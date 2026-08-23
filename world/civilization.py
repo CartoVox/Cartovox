@@ -1,0 +1,366 @@
+"""
+Where people would actually settle.
+
+Rather than sprinkling cities at random, this scores every land cell on the
+things that historically decided where dense societies formed, then picks
+hearths by greedy selection with a minimum separation so cradles do not all
+pile into one river valley.
+
+The single most important term is the irrigation bonus: the great early
+civilisations did not appear where rainfall was highest, they appeared where a
+big river crossed a dry, warm plain. Egypt, Mesopotamia, the Indus and the
+Yellow River are all that pattern. Rain-fed temperate farmland scores well too,
+but it produces broad settlement rather than a hearth.
+"""
+
+import numpy as np
+
+from .sphere import jump_flood_distance, smoothstep, normalize
+from .biomes import BIOME_INDEX
+
+
+CRADLE_TYPES = [
+    "river-valley irrigation",
+    "rain-fed agrarian heartland",
+    "maritime / archipelagic",
+    "highland basin",
+    "monsoon delta",
+    "steppe margin / pastoral",
+]
+
+
+class Civilization:
+    def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy, aridity):
+        self.g = grid
+        self.cfg = cfg
+        self.elev = elev
+        self.land = land
+        self.climate = climate
+        self.hydro = hydro
+        self.biome = biome_id
+        self.canopy = canopy
+        self.aridity = aridity
+
+    # ------------------------------------------------------------------
+
+    def score(self):
+        g, cfg = self.g, self.cfg
+        L = self.land
+        t_ann = self.climate.temp_annual
+        t_cold = self.climate.temp_coldest
+        t_hot = self.climate.temp_warmest
+        p_ann = self.climate.precip_annual
+        slope = self.hydro.max_slope
+        elev = self.elev
+
+        coast_dist, _ = jump_flood_distance(g, ~L)
+        self.coast_dist = coast_dist
+
+        # -- growing season ------------------------------------------------
+        temps = np.stack([s["temperature"] for s in self.climate.seasons.values()])
+        growing = (temps > 6.0).sum(axis=0) / temps.shape[0]
+        heat_stress = smoothstep(40.0, 30.0, t_hot)
+        frost = smoothstep(-26.0, -4.0, t_cold)
+        season = growing * heat_stress * frost
+
+        # -- water ---------------------------------------------------------
+        disch = self.hydro.discharge_m3yr
+        river = normalize(np.log10(np.maximum(disch, 1.0)))
+        river = smoothstep(0.55, 0.95, river)
+        rain_ok = smoothstep(0.55, 1.25, self.aridity) * smoothstep(3.6, 2.2, self.aridity)
+
+        # The hydraulic-civilisation term: a big river through dry warm country.
+        irrigation = river * smoothstep(1.15, 0.45, self.aridity) * smoothstep(8.0, 19.0, t_ann)
+
+        # -- soil ----------------------------------------------------------
+        floodplain = smoothstep(0.006, 0.0008, slope) * smoothstep(6000.0, 60000.0,
+                                                                  self.hydro.drainage_km2)
+        # Fresh volcanic and young-orogen soils are far richer than old shields.
+        young_crust = smoothstep(1400.0, 200.0, self._distance_to_relief())
+        soil = np.clip(0.35 + 0.75 * floodplain + 0.30 * young_crust, 0.0, 1.0)
+
+        # -- terrain workability -------------------------------------------
+        workable = smoothstep(0.05, 0.006, slope) * smoothstep(3600.0, 900.0, elev)
+
+        # -- sea access and harbours ---------------------------------------
+        landf = L.astype(float)
+        enclosure = g.smooth(landf, passes=9, weight=0.55)
+        shallow_water = (~L) & (elev > -260.0)
+        sheltered = np.where(shallow_water, enclosure, 0.0)
+        harbour = g.smooth(sheltered, passes=5, weight=0.55)
+        harbour = np.where(L, harbour, 0.0) * smoothstep(220.0, 0.0, coast_dist)
+        sea_access = smoothstep(400.0, 0.0, coast_dist)
+
+        # -- metals, stone and defensible ground ---------------------------
+        d_relief = self._distance_to_relief()
+        # Best is *near* mountains, not in them: ore and timber within reach,
+        # farmland underfoot.
+        highland_access = np.exp(-(((d_relief - 190.0) / 230.0) ** 2))
+
+        # -- penalties -----------------------------------------------------
+        jungle_cost = 1.0 - 0.30 * smoothstep(0.75, 0.98, self.canopy) * smoothstep(
+            18.0, 25.0, t_ann)
+        swamp = self.biome == BIOME_INDEX["wetland"]
+        disease = 1.0 - 0.22 * swamp.astype(float)
+
+        # -- combine -------------------------------------------------------
+        # Irrigation and rainfall are weighted to be roughly peers. Pushing the
+        # irrigation term much above rain-fed farming makes every hearth on the
+        # planet a desert river valley; the historical record has both patterns,
+        # and the other terms should be free to break the tie.
+        agriculture = season * soil * np.clip(
+            rain_ok + cfg.irrigation_gain * irrigation, 0.0, 1.6)
+
+        raw = (
+            cfg.w_agriculture * agriculture
+            + cfg.w_water * (0.5 * river + 0.5 * irrigation)
+            + cfg.w_coast * (0.6 * harbour + 0.4 * sea_access)
+            + cfg.w_terrain * workable
+            + cfg.w_highland * highland_access
+            + cfg.w_season * season
+        ) * jungle_cost * disease
+
+        raw = np.where(L, raw, 0.0)
+        raw = np.where(self.hydro.water, raw * 0.15, raw)      # not on the lake itself
+        raw = g.smooth(raw, passes=2, weight=0.3) * L
+
+        self.components = {
+            "agriculture": agriculture * L,
+            "irrigation": irrigation * L,
+            "harbour": harbour * L,
+            "workable": workable * L,
+            "highland_access": highland_access * L,
+            "growing_season": season * L,
+        }
+        self.suitability = np.clip(normalize(raw) * L, 0.0, 1.0)
+        return self.suitability
+
+    def _distance_to_relief(self):
+        if not hasattr(self, "_drelief"):
+            rugged = self.land & (self.elev > 1500.0)
+            if not rugged.any():
+                rugged = self.land & (self.elev > np.percentile(self.elev[self.land], 92))
+            d, _ = jump_flood_distance(self.g, rugged)
+            self._drelief = d
+        return self._drelief
+
+    # ------------------------------------------------------------------
+
+    def pick_centres(self):
+        """
+        Greedy selection with a minimum separation on the sphere, per tier.
+
+        Each tier gets its own exclusion radius and its own working copy of the
+        score. Sharing one working field across tiers -- which is what this used
+        to do -- meant a cradle's 1,400 km exclusion stayed carved out of the
+        map for every later tier, so no town could exist within 1,400 km of a
+        capital. Regional plates framed on a capital therefore showed exactly
+        one settlement and an empty province around it, which is the opposite of
+        how settlement works: the ground near a great city is the *most* settled
+        ground there is.
+        """
+        g, cfg = self.g, self.cfg
+        h, w = g.h, g.w
+        base = self.suitability.reshape(-1)
+        dlat_km = np.pi * g.radius_km / h
+
+        def exclude(work, idx, min_sep_km):
+            """Zero the score within `min_sep_km` of one site."""
+            j, i = divmod(int(idx), w)
+            dj = int(np.ceil(min_sep_km / max(dlat_km, 1e-6))) + 1
+            lat = np.deg2rad(g.lat2d_deg[j, i])
+            dlon_km = max(2 * np.pi * g.radius_km * np.cos(lat) / w, 1e-6)
+            di = int(np.ceil(min_sep_km / dlon_km)) + 1
+            # Only the cells within the radius can be affected, so the test runs
+            # on a window rather than on the whole sphere. At several hundred
+            # sites a full-globe arccos per pick is most of the run.
+            if di >= w // 2 or dj >= h // 2:
+                d = np.arccos(np.clip(g.xyz.reshape(-1, 3) @ g.xyz[j, i], -1, 1))
+                work[d * g.radius_km < min_sep_km] = 0.0
+                return
+            rows = np.arange(max(0, j - dj), min(h, j + dj + 1))
+            cols = np.mod(np.arange(i - di, i + di + 1), w)
+            sel = np.ix_(rows, cols)
+            dd = np.arccos(np.clip(g.xyz[sel] @ g.xyz[j, i], -1, 1)) * g.radius_km
+            blk = work.reshape(h, w)
+            blk[sel] = np.where(dd < min_sep_km, 0.0, blk[sel])
+
+        placed = []
+
+        def take(n, min_sep_km):
+            work = base.copy()
+            for idx in placed:
+                exclude(work, idx, min_sep_km)
+            out = []
+            for _ in range(n):
+                idx = int(np.argmax(work))
+                if work[idx] <= 0.02:
+                    break
+                out.append(idx)
+                exclude(work, idx, min_sep_km)
+            placed.extend(out)
+            return out
+
+        def seed_unclaimed_landmasses(min_sep_km, min_area_km2):
+            """
+            One centre on every substantial landmass that the global draw
+            missed entirely.
+
+            `take` is a global greedy over suitability, and a global greedy can
+            shut a whole continent out: whichever landmass holds the highest
+            peaks of the score sweeps the draw, and a continent that is merely
+            slightly worse in absolute terms gets nothing. In one archipelago
+            world that left an 18-million-square-kilometre continent -- larger
+            than Africa, and with *better* 95th-percentile farmland than the
+            winner -- with no city, no realm, and 100% wilderness, while 76% of
+            the world's cities sat on a single landmass.
+
+            Concentration is realistic; Afro-Eurasia really does hold most of
+            Earth's ancient hearths. A blank continent is not. So the hearths
+            are still drawn globally, and only landmasses that came away with
+            nothing at all are given a seat here -- the smallest correction
+            that stops a continent from being a coloured shape with no name.
+            """
+            from .analysis import label_components
+            _lab, comps = label_components(g, self.land, min_area_km2=min_area_km2)
+            if not comps:
+                return []
+            claimed = {int(_lab.reshape(-1)[idx]) for idx in placed}
+            work = base.copy()
+            for idx in placed:
+                exclude(work, idx, min_sep_km)
+            out = []
+            for c in sorted(comps, key=lambda c: -c["area_km2"]):
+                if c["id"] in claimed:
+                    continue
+                flat = c["cells"][:, 0] * w + c["cells"][:, 1]
+                vals = work[flat]
+                j = int(np.argmax(vals))
+                # An ice sheet with no habitable cell stays empty, as it should.
+                if vals[j] <= 0.02:
+                    continue
+                idx = int(flat[j])
+                out.append(idx)
+                exclude(work, idx, min_sep_km)
+            placed.extend(out)
+            return out
+
+        cradle_idx = take(cfg.n_cradles, cfg.cradle_min_separation_km)
+
+        sec_sep = cfg.cradle_min_separation_km * 0.42
+        seeded = seed_unclaimed_landmasses(sec_sep, cfg.settled_landmass_min_km2)
+        second_idx = seeded + take(max(0, cfg.n_secondary - len(seeded)), sec_sep)
+        # A third tier. Twenty-one places on a planet is a diagram; a regional
+        # plate needs somewhere for a traveller to sleep between them. These
+        # never appear on a world sheet -- there they would be a rash of specks.
+        town_idx = take(cfg.n_towns, cfg.town_min_separation_km)
+
+        self.cradles = [self._describe(i, True) for i in cradle_idx]
+        self.secondary = [self._describe(i, False) for i in second_idx]
+        # A landmass seat is the only city on its continent, so it has to
+        # outrank the realm-seat cut however modest its farmland is. Without
+        # this a continent gains a city and stays 100% wilderness -- a named
+        # dot on ground nobody rules.
+        seeded_set = set(seeded)
+        for rec, idx in zip(self.secondary, second_idx):
+            rec["landmass_seat"] = idx in seeded_set
+        self.towns = [self._describe(i, False) for i in town_idx]
+        self._mark_ports()
+        return self.cradles, self.secondary
+
+    def _mark_ports(self):
+        """
+        Which coastal settlements are ports.
+
+        What counts as a good harbour is a property of this coastline, not a
+        number that can be written down in advance -- the shelter field peaks
+        near 0.3 on one world and near 0.9 on another, so a fixed threshold
+        marks everything a port on one seed and nothing on the next. Worse,
+        sites are chosen mostly for their farmland, so even a world's best
+        settled harbours sit well down its coastal distribution.
+
+        So the comparison is against the settlements themselves: of the ones
+        close enough to the sea to be trading at all, the better-sheltered half
+        are the ports. That is what "port" means on a map anyway -- not an
+        absolute quality of the bay, but which of these towns is the one you
+        sail to.
+        """
+        cfg = self.cfg
+        everyone = list(self.cradles) + list(self.secondary) + list(self.towns)
+        for rec in everyone:
+            rec["port"] = False
+        coastal = [r for r in everyone
+                   if r["coast_distance_km"] < cfg.port_max_coast_km
+                   and r["harbour"] > 0.0]
+        if not coastal:
+            return
+        coastal.sort(key=lambda r: -r["harbour"])
+        for rec in coastal[:max(1, int(len(coastal) * cfg.port_share))]:
+            rec["port"] = True
+
+    def _describe(self, idx, primary):
+        g = self.g
+        h, w = g.h, g.w
+        j, i = divmod(idx, w)
+        lat = float(g.lat2d_deg[j, i])
+        lon = float(g.lon2d_deg[j, i])
+
+        arid = float(self.aridity[j, i])
+        river = float(self.hydro.discharge_m3yr[j, i])
+        drain = float(self.hydro.drainage_km2[j, i])
+        harbour = float(self.components["harbour"][j, i])
+        elev = float(self.elev[j, i])
+        coast = float(self.coast_dist[j, i])
+        seas = float(
+            (self.climate.precip_wettest[j, i] - self.climate.precip_driest[j, i])
+            / max(self.climate.precip_wettest[j, i] + self.climate.precip_driest[j, i], 1e-6)
+        )
+
+        # Character follows from what the site actually offers.
+        if drain > 120000.0 and arid < 1.1 and elev < 900.0:
+            kind = "river-valley irrigation"
+        elif drain > 90000.0 and seas > 0.32 and coast < 320.0:
+            kind = "monsoon delta"
+        elif harbour > 0.02 and coast < 120.0:
+            kind = "maritime / archipelagic"
+        elif elev > 1200.0:
+            kind = "highland basin"
+        elif arid < 1.05:
+            kind = "steppe margin / pastoral"
+        else:
+            kind = "rain-fed agrarian heartland"
+
+        from .biomes import BIOME_NAMES
+        # A port is not a town that happens to be near water: it needs a coast
+        # close enough to walk to and a shore shape that shelters a hull. Both
+        # are already measured, so the map can mark it rather than guess.
+        # Filled in by _mark_ports once every site is known; see there for why
+        # it cannot be decided one settlement at a time.
+        is_port = False
+        return {
+            "index": int(idx),
+            "row": int(j),
+            "col": int(i),
+            "port": is_port,
+            "harbour": harbour,
+            "lat": lat,
+            "lon": lon,
+            "primary": bool(primary),
+            "kind": kind,
+            "suitability": float(self.suitability[j, i]),
+            "elevation_m": elev,
+            "biome": BIOME_NAMES[int(self.biome[j, i])],
+            "temp_annual_c": float(self.climate.temp_annual[j, i]),
+            "temp_coldest_c": float(self.climate.temp_coldest[j, i]),
+            "temp_warmest_c": float(self.climate.temp_warmest[j, i]),
+            "precip_mm": float(self.climate.precip_annual[j, i]),
+            "aridity": arid,
+            "drainage_km2": drain,
+            "discharge_m3yr": river,
+            "coast_distance_km": coast,
+        }
+
+    def run(self):
+        self.score()
+        self.pick_centres()
+        return self

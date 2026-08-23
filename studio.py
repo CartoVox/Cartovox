@@ -1,0 +1,866 @@
+#!/usr/bin/env python3
+"""
+Chronicles of the Realm — Fantasy Worldbuilding Studio Server
+
+Launches a local interactive web server for visual seed shopping, 
+3D planet globe inspection, 2D deep-zoom cartography, and world management.
+
+Usage:
+    python3 studio.py
+    python3 studio.py --port 8080
+"""
+
+import argparse
+import dataclasses
+import json
+import mimetypes
+import os
+import socketserver
+import threading
+import time
+import urllib.parse
+from http.server import HTTPServer, BaseHTTPRequestHandler
+from typing import Dict, Any
+
+from world.config import CONFIG, config_schema, apply_dict_overrides
+from world.presets import list_presets, get_preset_config
+from world.preview import generate_preview, scan_batch
+from world.brief import compile_brief, list_starter_briefs, normalize_brief
+from world.search import search_candidates, controlled_variations
+from world.manager import (list_worlds, get_world, register_world,
+                           update_world, delete_world, create_world_identity,
+                           rebuild_index, migrate_legacy_world, WORLDS_DIR)
+from world.manifest import (ensure_manifest, load_manifest, read_json,
+                            record_revision, restore_revision_files,
+                            atomic_write_json)
+from generate import build_world
+
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+WEB_DIR = os.path.join(BASE_DIR, "web")
+
+# In-memory generation jobs tracker
+JOBS: Dict[str, Dict[str, Any]] = {}
+JOBS_LOCK = threading.Lock()
+
+
+class GenerationCancelled(RuntimeError):
+    """Raised cooperatively at the next reported pipeline boundary."""
+
+
+def _pct(fraction):
+    """A fraction as a percentage, or None if it was never measured."""
+    return None if fraction is None else round(float(fraction) * 100.0, 1)
+
+
+def _new_job(world_id, seed, preset, first_line, first_step, *, cancellable=False):
+    return {
+        "status": "running",
+        "world_id": world_id,
+        "seed": seed,
+        "preset": preset,
+        "logs": [first_line],
+        "progress": 0.0,
+        "current_step": first_step,
+        "started_at": time.time(),
+        "elapsed": 0.0,
+        "eta": None,
+        "cancellable": bool(cancellable),
+    }
+
+
+def _job_reporters(world_id):
+    """
+    The log sink and the progress sink for one job.
+
+    These are deliberately separate. Logs are the transcript; progress is the
+    pipeline telling us where it is. Inferring the second from the first is
+    what used to leave the bar parked at 90% for ten minutes.
+    """
+
+    def log_cb(line):
+        with JOBS_LOCK:
+            job = JOBS.get(world_id)
+            if job is not None:
+                if job.get("cancellable") and job.get("cancel_requested"):
+                    raise GenerationCancelled("Cancelled by the author")
+                job["logs"].append(line)
+                job["elapsed"] = time.time() - job["started_at"]
+
+    def progress_cb(fraction, label):
+        with JOBS_LOCK:
+            job = JOBS.get(world_id)
+            if job is None:
+                return
+            if job.get("cancellable") and job.get("cancel_requested"):
+                raise GenerationCancelled("Cancelled by the author")
+            pct = max(0.0, min(100.0, float(fraction) * 100.0))
+            job["progress"] = round(max(job["progress"], pct), 1)
+            job["current_step"] = label
+            elapsed = time.time() - job["started_at"]
+            job["elapsed"] = round(elapsed, 1)
+            # Straight-line extrapolation on the weighted fraction. It is only
+            # honest once there is enough of the run behind it to divide by.
+            if job["progress"] >= 3.0 and elapsed > 5.0:
+                total = elapsed / (job["progress"] / 100.0)
+                job["eta"] = round(max(0.0, total - elapsed))
+            else:
+                job["eta"] = None
+
+    return log_cb, progress_cb
+
+
+class StudioHandler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        # Suppress noisy standard HTTP access logs
+        pass
+
+    def _send_json(self, data: Any, status: int = 200):
+        body = json.dumps(data).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_file(self, file_path: str, status: int = 200):
+        if not os.path.exists(file_path) or not os.path.isfile(file_path):
+            self.send_error(404, "File Not Found")
+            return
+        mime_type, _ = mimetypes.guess_type(file_path)
+        mime_type = mime_type or "application/octet-stream"
+        
+        file_size = os.path.getsize(file_path)
+        self.send_response(status)
+        self.send_header("Content-Type", mime_type)
+        self.send_header("Content-Length", str(file_size))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        with open(file_path, "rb") as f:
+            while chunk := f.read(65536):
+                self.wfile.write(chunk)
+
+    def do_OPTIONS(self):
+        self.send_response(200)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        query = urllib.parse.parse_qs(parsed.query)
+
+        # -------------------------------------------------------------
+        # API Routes
+        # -------------------------------------------------------------
+        if path == "/api/presets":
+            return self._send_json({"presets": list_presets()})
+
+        elif path == "/api/briefs":
+            return self._send_json({"briefs": list_starter_briefs()})
+
+        elif path == "/api/config":
+            preset = query.get("preset", [None])[0]
+            cfg = get_preset_config(preset) if preset else CONFIG
+            return self._send_json({
+                "groups": config_schema(cfg),
+                "preset": preset or "balanced",
+            })
+
+        elif path == "/api/worlds":
+            return self._send_json({"worlds": list_worlds()})
+
+        elif path == "/api/library/rebuild":
+            return self._send_json(rebuild_index())
+
+        elif path.startswith("/api/worlds/") and "/file/" in path:
+            parts = path.split("/")
+            world_id = parts[3]
+            filename = "/".join(parts[5:]) if len(parts) > 5 else ""
+            world_dir = os.path.realpath(os.path.join(WORLDS_DIR, world_id))
+            file_path = os.path.realpath(os.path.join(world_dir, filename))
+            # Stay inside the world folder: no .., no absolute escapes.
+            if not file_path.startswith(world_dir + os.sep):
+                return self._send_json({"error": "Invalid path"}, 400)
+            return self._send_file(file_path)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/plates"):
+            world_id = path.split("/")[3]
+            world_dir = os.path.join(WORLDS_DIR, world_id)
+            plates_dir = os.path.join(world_dir, "plates")
+            plates = []
+            if os.path.isdir(plates_dir):
+                for fn in sorted(os.listdir(plates_dir)):
+                    if not fn.endswith(".png"):
+                        continue
+                    kind = "world" if fn.startswith("00-") else (
+                        "region" if fn[:2].isdigit() and int(fn[:2]) >= 10
+                        else "continent")
+                    plates.append({
+                        "file": fn,
+                        "kind": kind,
+                        "title": fn[3:-4].replace("-", " ").title() if len(fn) > 7 else fn,
+                        "url": f"/api/worlds/{world_id}/file/plates/{fn}",
+                    })
+            styles = []
+            styles_dir = os.path.join(world_dir, "styles")
+            if os.path.isdir(styles_dir):
+                for fn in sorted(os.listdir(styles_dir)):
+                    if fn.endswith(".png"):
+                        key = fn.replace("style_", "").replace(".png", "")
+                        styles.append({
+                            "key": key,
+                            "file": fn,
+                            "url": f"/api/worlds/{world_id}/styles/{key}",
+                        })
+            return self._send_json({"plates": plates, "styles": styles})
+
+        elif path.startswith("/api/worlds/") and "/styles/" in path:
+            parts = path.split("/")
+            world_id = parts[3]
+            style_key = parts[5] if len(parts) > 5 else "tolkien"
+            style_path = os.path.join(WORLDS_DIR, world_id, "styles", f"style_{style_key}.png")
+            if os.path.exists(style_path):
+                return self._send_file(style_path)
+            return self._send_json({"error": "Style map not found"}, 404)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/export/svg"):
+            world_id = path.split("/")[3]
+            svg_path = os.path.join(WORLDS_DIR, world_id, "vectors", "world_map.svg")
+            if os.path.exists(svg_path):
+                self.send_response(200)
+                self.send_header("Content-Type", "image/svg+xml")
+                self.send_header("Content-Disposition", f'attachment; filename="{world_id}_world_map.svg"')
+                self.send_header("Content-Length", str(os.path.getsize(svg_path)))
+                self.end_headers()
+                with open(svg_path, "rb") as f:
+                    while chunk := f.read(65536):
+                        self.wfile.write(chunk)
+                return
+            return self._send_json({"error": "SVG map not found"}, 404)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/export/geojson"):
+            world_id = path.split("/")[3]
+            geo_path = os.path.join(WORLDS_DIR, world_id, "world_features.geojson")
+            if os.path.exists(geo_path):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/geo+json")
+                self.send_header("Content-Disposition", f'attachment; filename="{world_id}_features.geojson"')
+                self.send_header("Content-Length", str(os.path.getsize(geo_path)))
+                self.end_headers()
+                with open(geo_path, "rb") as f:
+                    while chunk := f.read(65536):
+                        self.wfile.write(chunk)
+                return
+            return self._send_json({"error": "GeoJSON not found"}, 404)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/export/vector_zip"):
+            world_id = path.split("/")[3]
+            zip_path = os.path.join(WORLDS_DIR, world_id, "vectors_bundle.zip")
+            if os.path.exists(zip_path):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", f'attachment; filename="{world_id}_vectors_bundle.zip"')
+                self.send_header("Content-Length", str(os.path.getsize(zip_path)))
+                self.end_headers()
+                with open(zip_path, "rb") as f:
+                    while chunk := f.read(65536):
+                        self.wfile.write(chunk)
+                return
+            return self._send_json({"error": "Vector bundle zip not found"}, 404)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/handbooks/zip"):
+            world_id = path.split("/")[3]
+            zip_path = os.path.join(WORLDS_DIR, world_id, "realm_handbooks.zip")
+            if os.path.exists(zip_path):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", f'attachment; filename="{world_id}_realm_handbooks.zip"')
+                self.send_header("Content-Length", str(os.path.getsize(zip_path)))
+                self.end_headers()
+                with open(zip_path, "rb") as f:
+                    while chunk := f.read(65536):
+                        self.wfile.write(chunk)
+                return
+            return self._send_json({"error": "Realm handbooks not found"}, 404)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/codex/zip"):
+            world_id = path.split("/")[3]
+            zip_path = os.path.join(WORLDS_DIR, world_id, "codex_vault.zip")
+            if os.path.exists(zip_path):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", f'attachment; filename="{world_id}_obsidian_vault.zip"')
+                self.send_header("Content-Length", str(os.path.getsize(zip_path)))
+                self.end_headers()
+                with open(zip_path, "rb") as f:
+                    while chunk := f.read(65536):
+                        self.wfile.write(chunk)
+                return
+            return self._send_json({"error": "Codex vault zip not found"}, 404)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/lore_overrides"):
+            world_id = path.split("/")[3]
+            world_dir = os.path.join(WORLDS_DIR, world_id)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            from world.lore_override import get_lore_overrides
+            return self._send_json({"overrides": get_lore_overrides(world_dir)})
+
+        elif path.startswith("/api/worlds/") and path.endswith("/names"):
+            world_id = path.split("/")[3]
+            world_dir = os.path.join(WORLDS_DIR, world_id)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            from world.naming import load_name_choices
+            return self._send_json({
+                "registry": read_json(os.path.join(world_dir, "name_registry.json"), {}),
+                "choices": load_name_choices(world_dir),
+            })
+
+        elif path.startswith("/api/worlds/"):
+            world_id = path.split("/")[3]
+            world = get_world(world_id)
+            if world:
+                return self._send_json(world)
+            return self._send_json({"error": "World not found"}, 404)
+
+        elif path == "/api/generate/status":
+            world_id = query.get("world_id", [""])[0]
+            seed = query.get("seed", [""])[0]
+            try:
+                since = max(0, int(query.get("since", ["0"])[0]))
+            except ValueError:
+                since = 0
+            idle = {"status": "idle", "logs": [], "log_total": 0, "progress": 0}
+            with JOBS_LOCK:
+                if world_id and world_id in JOBS:
+                    job = JOBS[world_id]
+                elif seed:
+                    try:
+                        sid = int(seed)
+                    except ValueError:
+                        sid = None
+                    job = next((j for j in JOBS.values() if j.get("seed") == sid),
+                               idle)
+                else:
+                    job = idle
+                # Copy under the lock: the worker thread is appending to this
+                # same dict, and json.dumps runs outside it.
+                out = dict(job)
+                logs = out.pop("logs", [])
+                out["log_total"] = len(logs)
+                # Send only what the client has not seen. A fourteen-minute run
+                # otherwise re-sends its whole transcript once a second.
+                out["logs"] = logs[since:] if since <= len(logs) else logs
+                out["log_from"] = since if since <= len(logs) else 0
+                if out.get("status") == "running" and out.get("started_at"):
+                    out["elapsed"] = round(time.time() - out["started_at"], 1)
+            return self._send_json(out)
+
+        # -------------------------------------------------------------
+        # Static Web UI Files
+        # -------------------------------------------------------------
+        if path == "/" or path == "/index.html":
+            return self._send_file(os.path.join(WEB_DIR, "index.html"))
+        elif path.startswith("/"):
+            static_file = os.path.join(WEB_DIR, path.lstrip("/"))
+            if os.path.exists(static_file) and os.path.isfile(static_file):
+                return self._send_file(static_file)
+
+        self.send_error(404, "Page Not Found")
+
+    def do_POST(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+
+        content_len = int(self.headers.get("Content-Length", 0))
+        body_bytes = self.rfile.read(content_len) if content_len > 0 else b"{}"
+        try:
+            body = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
+        except Exception:
+            body = {}
+
+        # -------------------------------------------------------------
+        # API Scan Batch
+        # -------------------------------------------------------------
+        if path == "/api/generate/cancel":
+            world_id = str(body.get("world_id") or "")
+            with JOBS_LOCK:
+                job = JOBS.get(world_id)
+                if not job:
+                    return self._send_json({"error": "Active job not found"}, 404)
+                if not job.get("cancellable"):
+                    return self._send_json(
+                        {"error": "This edit rebuild protects an existing world and cannot be cancelled mid-commit."},
+                        409)
+                if job.get("status") != "running":
+                    return self._send_json({"status": job.get("status")})
+                job["cancel_requested"] = True
+                job["current_step"] = "Cancellation requested; finishing the current safe unit…"
+            return self._send_json({"status": "cancelling", "world_id": world_id})
+
+        if path == "/api/scan":
+            seeds = body.get("seeds", [60613])
+            preset = body.get("preset", "balanced")
+            width = body.get("width", 240)
+            height = body.get("height", 120)
+            overrides = body.get("overrides", None)
+            
+            results = scan_batch(seeds, preset=preset, width=width, height=height, overrides=overrides)
+            return self._send_json({"results": results})
+
+        elif path == "/api/search":
+            return self._send_json(search_candidates(
+                body.get("brief"),
+                count=body.get("count", 6),
+                budget=body.get("budget", 30),
+                search_seed=body.get("search_seed", 60613),
+                width=body.get("width", 240),
+                height=body.get("height", 120),
+                expert_overrides=body.get("overrides") or {},
+            ))
+
+        elif path == "/api/variations":
+            return self._send_json(controlled_variations(
+                int(body.get("parent_seed", 60613)), body.get("brief"),
+                count=body.get("count", 6),
+                width=body.get("width", 240),
+                height=body.get("height", 120),
+                expert_overrides=body.get("overrides") or {},
+            ))
+
+        # -------------------------------------------------------------
+        # API Single Preview
+        # -------------------------------------------------------------
+        elif path == "/api/preview":
+            seed = body.get("seed", 60613)
+            preset = body.get("preset", "balanced")
+            width = body.get("width", 720)
+            height = body.get("height", 360)
+            overrides = body.get("overrides", None)
+            brief = body.get("brief") if isinstance(body.get("brief"), dict) else None
+            if brief:
+                cfg, resolved, messages = compile_brief(
+                    brief, seed=seed, width=width, height=height,
+                    expert_overrides=overrides or {})
+                preset = resolved["topology"]["archetype"]
+                # ``generate_preview`` owns grid replacement; pass every other
+                # resolved value so the preview matches the committed recipe.
+                resolved_values = {field.name: getattr(cfg, field.name)
+                                   for field in dataclasses.fields(cfg)
+                                   if field.name not in ("seed", "width", "height", "out_dir")}
+                preview = generate_preview(seed, preset=preset, width=width,
+                                           height=height, overrides=resolved_values)
+                preview["brief_messages"] = messages
+            else:
+                preview = generate_preview(seed, preset=preset, width=width,
+                                           height=height, overrides=overrides)
+            return self._send_json(preview)
+
+        # -------------------------------------------------------------
+        # API Generate Full World (Background Thread)
+        # -------------------------------------------------------------
+        elif path == "/api/generate":
+            seed = int(body.get("seed", 60613))
+            preset = body.get("preset", "balanced")
+            atlas = bool(body.get("atlas", True))
+            quick = bool(body.get("quick", False))
+            world_name = body.get("name", "")
+            user_overrides = body.get("overrides") or {}
+            world_brief = body.get("brief") if isinstance(body.get("brief"), dict) else None
+            
+            # A seed is a recipe input, not a project identity. Every commit
+            # gets an opaque folder, so repeating a seed/preset is always safe.
+            world_id = create_world_identity()
+            out_dir = os.path.join(WORLDS_DIR, world_id)
+            
+            n_over = len(user_overrides)
+            opening = (f"[   0.0s] starting seed {seed}, preset {preset}"
+                       + (f", {n_over} custom setting{'' if n_over == 1 else 's'}"
+                          if n_over else "")
+                       + (", quick" if quick else "")
+                       + (", with atlas" if atlas else ""))
+            with JOBS_LOCK:
+                JOBS[world_id] = _new_job(world_id, seed, preset, opening,
+                                          "Preparing the simulation…",
+                                          cancellable=True)
+            log_cb, progress_cb = _job_reporters(world_id)
+
+            def run_job():
+                t0 = time.time()
+                if world_brief:
+                    cfg, resolved_brief, brief_messages = compile_brief(
+                        world_brief, seed=seed, expert_overrides=user_overrides)
+                    preset_name = resolved_brief["topology"]["archetype"]
+                else:
+                    cfg = get_preset_config(preset)
+                    cfg = apply_dict_overrides(cfg, user_overrides)
+                    cfg = dataclasses.replace(cfg, seed=seed)
+                    resolved_brief = None
+                    brief_messages = []
+                    preset_name = preset
+                cfg = dataclasses.replace(cfg, out_dir=out_dir)
+                if quick:
+                    cfg = dataclasses.replace(cfg, width=cfg.width // 2, height=cfg.height // 2,
+                                              moisture_iterations=140, current_iterations=500)
+                ensure_manifest(out_dir, world_id=world_id, seed=seed,
+                                preset=preset_name,
+                                name=world_name or f"World {seed}",
+                                brief=resolved_brief, resolved_config=cfg)
+                if resolved_brief:
+                    atomic_write_json(os.path.join(out_dir, "world_brief.json"),
+                                      resolved_brief)
+                for message in brief_messages:
+                    log_cb(f"[brief:{message['level']}] {message['message']}")
+
+                try:
+                    stats = build_world(cfg, atlas_enabled=atlas,
+                                        log_callback=log_cb,
+                                        progress_callback=progress_cb)
+                    actual_name = (stats.get("names") or {}).get("world") or world_name or f"World {seed}"
+                    
+                    # Archive the FULL run's real measurements, not a low-res preview.
+                    p = stats.get("planet", {})
+                    landmasses = stats.get("landmasses", [])
+                    conts = [lm for lm in landmasses if lm.get("area_km2", 0) >= 2.0e6]
+                    reg_stats = {
+                        "continent_count": len(conts),
+                        "island_count": max(0, len(landmasses) - len(conts)),
+                        "largest_continent_mkm2": round(landmasses[0]["area_km2"]/1e6, 2) if landmasses else 0.0,
+                        "top_continents_mkm2": [round(lm["area_km2"]/1e6, 2) for lm in conts[:4]],
+                        "total_land_mkm2": round(p.get("land_area_km2", 0)/1e6, 2),
+                        "land_fraction_pct": round(p.get("land_fraction", 0)*100, 1),
+                        "polar_land_pct": _pct(p.get("polar_land_fraction")),
+                        "usable_land_pct": _pct(p.get("usable_land_fraction")),
+                        "northern_hemisphere_pct": _pct(p.get("northern_land_fraction")),
+                        "highest_peak_m": round(p.get("highest_point_m", 0)),
+                        "deepest_trench_m": round(p.get("deepest_point_m", 0)),
+                        # Which settings this world was actually built from.
+                        # The full resolved config is in world_config.json; the
+                        # overrides are kept here too so the library can show
+                        # at a glance that a world is not a plain preset run.
+                        "overrides": dict(user_overrides),
+                        "quick": quick,
+                    }
+                    register_world(world_id, seed=seed, name=actual_name,
+                                   preset=preset_name, stats=reg_stats,
+                                   resolved_config=cfg, brief=resolved_brief)
+                    record_revision(
+                        out_dir, kind="generation", label="Initial generation",
+                        resolved_config=cfg, brief=resolved_brief,
+                        extra={"atlas": atlas, "quick": quick,
+                               "overrides": dict(user_overrides)},
+                    )
+                    
+                    with JOBS_LOCK:
+                        JOBS[world_id]["status"] = "completed"
+                        JOBS[world_id]["progress"] = 100
+                        JOBS[world_id]["elapsed"] = round(time.time() - t0, 1)
+                        JOBS[world_id]["eta"] = 0
+                        JOBS[world_id]["current_step"] = f"Finished in {time.time() - t0:.1f}s"
+                except GenerationCancelled as exc:
+                    # A new world is built in its own opaque folder. Move the
+                    # incomplete folder to project-local trash so cancellation
+                    # can never leave a half-world in the Library.
+                    delete_world(world_id)
+                    with JOBS_LOCK:
+                        JOBS[world_id]["status"] = "cancelled"
+                        JOBS[world_id]["error"] = str(exc)
+                        JOBS[world_id]["eta"] = None
+                        JOBS[world_id]["current_step"] = "Cancelled safely; incomplete files moved to trash"
+                        JOBS[world_id]["logs"].append("[cancelled] The run stopped at a safe pipeline boundary.")
+                except Exception as e:
+                    import traceback
+                    err_msg = traceback.format_exc()
+                    with JOBS_LOCK:
+                        JOBS[world_id]["status"] = "failed"
+                        JOBS[world_id]["error"] = str(e)
+                        JOBS[world_id]["eta"] = None
+                        JOBS[world_id]["current_step"] = f"Failed: {e}"
+                        JOBS[world_id]["logs"].append(f"[ERROR] {err_msg}")
+
+            thread = threading.Thread(target=run_job, daemon=True)
+            thread.start()
+
+            return self._send_json({"status": "started", "world_id": world_id, "seed": seed})
+
+        elif path.startswith("/api/worlds/") and path.endswith("/migrate"):
+            world_id = path.split("/")[3]
+            migrated = migrate_legacy_world(world_id)
+            if migrated:
+                return self._send_json({"world": migrated})
+            return self._send_json({"error": "World not found"}, 404)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/checkpoint"):
+            world_id = path.split("/")[3]
+            world = get_world(world_id)
+            if not world or world.get("legacy"):
+                return self._send_json(
+                    {"error": "Open or safely adopt this world before checkpointing"}, 404)
+            world_dir = os.path.join(WORLDS_DIR, world_id)
+            manifest = load_manifest(world_dir) or {}
+            label = str(body.get("label") or "Author checkpoint").strip()[:120]
+            revision = record_revision(
+                world_dir, kind="checkpoint", label=label,
+                resolved_config=read_json(
+                    os.path.join(world_dir, "world_config.json"), {}),
+                brief=manifest.get("brief"),
+            )
+            rebuild_index()
+            return self._send_json({"revision": revision,
+                                    "world": get_world(world_id)})
+
+        elif (path.startswith("/api/worlds/") and "/revisions/" in path
+              and path.endswith("/restore")):
+            parts = path.split("/")
+            world_id = parts[3]
+            revision_id = parts[5] if len(parts) > 6 else ""
+            world_dir = os.path.join(WORLDS_DIR, world_id)
+            manifest = load_manifest(world_dir)
+            if not manifest:
+                return self._send_json({"error": "World not found"}, 404)
+            if not any(item.get("id") == revision_id
+                       for item in manifest.get("revisions", [])):
+                return self._send_json({"error": "Revision not found"}, 404)
+            seed = int(manifest.get("seed") or 60613)
+            preset = manifest.get("preset") or "balanced"
+            with JOBS_LOCK:
+                JOBS[world_id] = _new_job(
+                    world_id, seed, preset,
+                    f"[   0.0s] restoring {revision_id} into {world_id}",
+                    "Checkpointing the current canon…")
+            log_cb, progress_cb = _job_reporters(world_id)
+
+            def run_restore_job():
+                from world.override import resimulate_with_overrides
+                t0 = time.time()
+                try:
+                    current = load_manifest(world_dir) or {}
+                    record_revision(
+                        world_dir, kind="pre_restore", label=f"Before restoring {revision_id}",
+                        resolved_config=read_json(
+                            os.path.join(world_dir, "world_config.json"), {}),
+                        brief=current.get("brief"),
+                    )
+                    restored = restore_revision_files(world_dir, revision_id)
+                    log_cb(f"restored {len(restored['files'])} authoritative files from {revision_id}")
+                    resimulate_with_overrides(
+                        world_id, seed, preset, {}, log_callback=log_cb,
+                        progress_callback=progress_cb)
+                    restored_brief = read_json(
+                        os.path.join(world_dir, "world_brief.json"), None)
+                    record_revision(
+                        world_dir, kind="restore", label=f"Restored {revision_id}",
+                        resolved_config=read_json(
+                            os.path.join(world_dir, "world_config.json"), {}),
+                        brief=restored_brief,
+                        extra={"restored_from": revision_id},
+                    )
+                    with JOBS_LOCK:
+                        JOBS[world_id]["status"] = "completed"
+                        JOBS[world_id]["progress"] = 100
+                        JOBS[world_id]["elapsed"] = round(time.time() - t0, 1)
+                        JOBS[world_id]["current_step"] = f"Restored {revision_id}"
+                except GenerationCancelled as exc:
+                    with JOBS_LOCK:
+                        JOBS[world_id]["status"] = "cancelled"
+                        JOBS[world_id]["error"] = str(exc)
+                        JOBS[world_id]["eta"] = None
+                        JOBS[world_id]["current_step"] = "Restore cancelled"
+                        JOBS[world_id]["logs"].append("[cancelled] Restore stopped at a safe pipeline boundary.")
+                except Exception as exc:
+                    import traceback
+                    with JOBS_LOCK:
+                        JOBS[world_id]["status"] = "failed"
+                        JOBS[world_id]["error"] = str(exc)
+                        JOBS[world_id]["logs"].append(f"[ERROR] {traceback.format_exc()}")
+
+            threading.Thread(target=run_restore_job, daemon=True).start()
+            return self._send_json({"status": "started", "world_id": world_id,
+                                    "revision": revision_id})
+
+        elif path.startswith("/api/worlds/") and path.endswith("/resimulate"):
+            world_id = path.split("/")[3]
+            seed = int(body.get("seed", 60613))
+            preset = body.get("preset", "balanced")
+            overrides = body.get("overrides", {})
+
+            with JOBS_LOCK:
+                JOBS[world_id] = _new_job(
+                    world_id, seed, preset,
+                    f"[   0.0s] re-simulating {world_id} with your edits",
+                    "Applying sculpt edits…")
+            log_cb, progress_cb = _job_reporters(world_id)
+
+            def run_resim_job():
+                from world.override import resimulate_with_overrides
+                t0 = time.time()
+                try:
+                    resimulate_with_overrides(world_id, seed, preset, overrides,
+                                              log_callback=log_cb,
+                                              progress_callback=progress_cb)
+                    world_dir = os.path.join(WORLDS_DIR, world_id)
+                    manifest = load_manifest(world_dir) or {}
+                    record_revision(
+                        world_dir, kind="sculpt", label="Terrain sculpt",
+                        resolved_config=read_json(
+                            os.path.join(world_dir, "world_config.json"), {}),
+                        brief=manifest.get("brief"),
+                        extra={"operation_count": sum(
+                            len(value) for value in overrides.values()
+                            if isinstance(value, list))},
+                    )
+                    from world.diff import diff_world
+                    try:
+                        report = diff_world(os.path.join(WORLDS_DIR, world_id))
+                    except Exception:
+                        report = ""
+                    with JOBS_LOCK:
+                        job = JOBS.get(world_id)
+                        if job and report:
+                            job["logs"].append("")
+                            job["logs"].append("— continuity diff —")
+                            for ln in report.splitlines():
+                                job["logs"].append(ln)
+                        JOBS[world_id]["status"] = "completed"
+                        JOBS[world_id]["progress"] = 100
+                        JOBS[world_id]["current_step"] = f"Finished in {time.time() - t0:.1f}s"
+                except GenerationCancelled as exc:
+                    with JOBS_LOCK:
+                        JOBS[world_id]["status"] = "cancelled"
+                        JOBS[world_id]["error"] = str(exc)
+                        JOBS[world_id]["eta"] = None
+                        JOBS[world_id]["current_step"] = "Re-simulation cancelled"
+                        JOBS[world_id]["logs"].append("[cancelled] Re-simulation stopped at a safe pipeline boundary.")
+                except Exception as e:
+                    import traceback
+                    err_msg = traceback.format_exc()
+                    with JOBS_LOCK:
+                        JOBS[world_id]["status"] = "failed"
+                        JOBS[world_id]["error"] = str(e)
+                        JOBS[world_id]["logs"].append(f"[ERROR] {err_msg}")
+
+            threading.Thread(target=run_resim_job, daemon=True).start()
+            return self._send_json({"status": "started", "world_id": world_id, "seed": seed})
+
+        self.send_error(404, "Unknown API endpoint")
+
+    def do_PATCH(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        content_len = int(self.headers.get("Content-Length", 0))
+        body_bytes = self.rfile.read(content_len) if content_len > 0 else b"{}"
+        body = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
+
+        if path.startswith("/api/worlds/") and path.endswith("/names"):
+            world_id = path.split("/")[3]
+            world_dir = os.path.join(WORLDS_DIR, world_id)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            entity_id = str(body.get("entity_id", ""))
+            selected = str(body.get("selected", "")).strip()
+            if ":" not in entity_id or not selected:
+                return self._send_json(
+                    {"error": "entity_id and selected name are required"}, 400)
+            from world.naming import (choose_name, load_name_choices,
+                                      write_name_registry)
+            from world.lore_override import (get_lore_overrides,
+                                             save_lore_overrides,
+                                             reapply_to_world)
+            choice = choose_name(world_dir, entity_id, selected,
+                                 body.get("locked", True))
+            bucket, feature_id = entity_id.split(":", 1)
+            overrides = get_lore_overrides(world_dir)
+            overrides.setdefault("renames", {}).setdefault(bucket, {})[feature_id] = selected
+            save_lore_overrides(world_dir, overrides)
+            lore = reapply_to_world(world_dir)
+            summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+            registry = write_name_registry(world_dir, summary.get("names") or {},
+                                           int((load_manifest(world_dir) or {}).get("seed") or 0))
+            from world.manifest import update_manifest
+            manifest = update_manifest(world_dir, {"health": {
+                "maps_stale": True,
+                "reason": "A locked name changed; regenerate map labels when ready.",
+            }})
+            record_revision(
+                world_dir, kind="name_choice", label=f"Locked {selected}",
+                resolved_config=read_json(os.path.join(world_dir, "world_config.json"), {}),
+                brief=manifest.get("brief"),
+            )
+            return self._send_json({"choice": choice, "registry": registry,
+                                    "lore": lore})
+
+        if path.startswith("/api/worlds/") and path.endswith("/lore_overrides"):
+            world_id = path.split("/")[3]
+            world_dir = os.path.join(WORLDS_DIR, world_id)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            from world.lore_override import (save_lore_overrides,
+                                             reapply_to_world)
+            overrides = body.get("overrides", body)
+            save_lore_overrides(world_dir, overrides)
+            lore = reapply_to_world(world_dir)
+            manifest = load_manifest(world_dir) or {}
+            record_revision(
+                world_dir, kind="canon_edit", label="Lore and canon edit",
+                resolved_config=read_json(
+                    os.path.join(world_dir, "world_config.json"), {}),
+                brief=manifest.get("brief"),
+            )
+            return self._send_json({"overrides": overrides, "lore": lore})
+
+        if path.startswith("/api/worlds/"):
+            world_id = path.split("/")[3]
+            res = update_world(world_id, body)
+            if res:
+                return self._send_json(res)
+            return self._send_json({"error": "World not found"}, 404)
+        self.send_error(404)
+
+    def do_DELETE(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        if path.startswith("/api/worlds/"):
+            world_id = path.split("/")[3]
+            success = delete_world(world_id)
+            return self._send_json({"success": success})
+        self.send_error(404)
+
+
+class ThreadingHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
+    daemon_threads = True
+
+
+def run_server(port=8080):
+    server_address = ("", port)
+    try:
+        httpd = ThreadingHTTPServer(server_address, StudioHandler)
+    except OSError:
+        # Try next port
+        port += 1
+        server_address = ("", port)
+        httpd = ThreadingHTTPServer(server_address, StudioHandler)
+
+    print("-" * 72)
+    print(" 🧭 CHRONICLES OF THE REALM — Fantasy Worldbuilding Studio")
+    print(f" 🌍 Open your browser at: http://localhost:{port}")
+    print("    Press Ctrl+C to stop the server.")
+    print("-" * 72)
+
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down Studio server.")
+        httpd.server_close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Launch Fantasy Worldbuilding Studio")
+    parser.add_argument("--port", type=int, default=8080, help="Port to listen on (default 8080)")
+    args = parser.parse_args()
+    run_server(args.port)

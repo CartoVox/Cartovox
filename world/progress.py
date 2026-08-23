@@ -1,0 +1,138 @@
+"""
+A progress model for the long pipelines.
+
+The studio used to infer a percentage by looking for words in the log line.
+That read "measuring for names" as the final measuring pass and jumped the bar
+to 96% three minutes into a fourteen-minute run, then dropped it back to 90%
+and left it there for the ten minutes of plate rendering -- the phase that is
+most of the wall clock and the one that grows when you raise the resolution.
+
+The pipeline knows what it is doing. It should say so directly.
+
+The weights below are shares of wall clock measured on a full 1440x720 atlas
+run. They only steer a bar, so being a few points out costs nothing; being in
+the right order, monotonic, and honest about which phase is the long one is
+what matters. Phases that are skipped for a given run (no atlas, no fantasy)
+have their weight redistributed automatically.
+"""
+
+from typing import Callable, List, Optional, Sequence, Tuple
+
+
+# (key, label shown to the author, share of wall clock)
+FULL_PIPELINE: Sequence[Tuple[str, str, float]] = (
+    ("tectonics",    "Tectonics — plates, cratons, orogeny",            4.0),
+    ("climate",      "Climate — winds, currents, moisture transport",  16.0),
+    ("hydrology",    "Hydrology — depressions, flow routing, rivers",   1.0),
+    ("biomes",       "Biomes — Koeppen classification and canopy",      0.5),
+    ("civilisation", "Civilisation — suitability and hearths",          0.5),
+    ("fantasy",      "The impossible layer",                            1.5),
+    ("settlement",   "Roads, realms and sea lanes",                     0.5),
+    ("names",        "Naming the world",                                1.0),
+    ("maps",         "Rendering the data maps",                         2.0),
+    ("plates",       "Rendering the atlas plates",                     67.0),
+    ("dossier",      "Measuring the world, writing the dossier",        1.0),
+    ("lore",         "Forging lore, history and the codex vault",       1.0),
+    ("handbooks",    "Realm geography and the novel handbooks",         0.5),
+    ("styles",       "Visual styles and vector exports",                3.5),
+)
+
+# Re-simulation skips nothing but spends its time differently: it always
+# re-renders the whole stack, and sculpt edits sit in front of the climate.
+RESIM_PIPELINE: Sequence[Tuple[str, str, float]] = (
+    ("tectonics",    "Tectonics — rebuilding the plate mosaic",         4.0),
+    ("sculpt",       "Applying your terrain sculpt edits",              0.5),
+    ("climate",      "Climate — winds, currents, precipitation",       16.0),
+    ("hydrology",    "Hydrology — rivers and erosion channels",         1.0),
+    ("biomes",       "Biomes — vegetation and canopy",                  0.5),
+    ("civilisation", "Civilisation — cradles and road networks",        1.0),
+    ("fantasy",      "Fantasy — anomalies and your story pins",         1.5),
+    ("names",        "Naming, lore and the codex vault",                2.0),
+    ("maps",         "Rendering the data maps",                         2.0),
+    ("plates",       "Rendering the atlas plates",                     67.0),
+    ("styles",       "Visual styles and vector exports",                4.0),
+)
+
+
+class Progress:
+    """
+    Turns "I am in phase X, part i of n" into a fraction that only ever goes up.
+
+    Callers name a phase by key. Unknown keys are ignored rather than raised:
+    a mistyped key should not take down a fourteen-minute render.
+    """
+
+    def __init__(self, pipeline: Sequence[Tuple[str, str, float]],
+                 callback: Optional[Callable[[float, str], None]] = None,
+                 skip: Sequence[str] = ()):
+        skip = set(skip)
+        kept = [(k, lbl, w) for k, lbl, w in pipeline if k not in skip]
+        total = sum(w for _, _, w in kept) or 1.0
+
+        self._labels = {}
+        self._span = {}     # key -> (start_fraction, width_fraction)
+        self._order: List[str] = []
+        acc = 0.0
+        for key, label, weight in kept:
+            self._labels[key] = label
+            self._span[key] = (acc / total, weight / total)
+            self._order.append(key)
+            acc += weight
+
+        self._callback = callback
+        self._current: Optional[str] = None
+        self._fraction = 0.0
+
+    # -- reporting ------------------------------------------------------
+    @property
+    def fraction(self) -> float:
+        return self._fraction
+
+    @property
+    def phase_index(self) -> int:
+        if self._current is None:
+            return 0
+        return self._order.index(self._current) + 1
+
+    @property
+    def phase_count(self) -> int:
+        return len(self._order)
+
+    # -- driving --------------------------------------------------------
+    def enter(self, key: str, detail: str = "") -> None:
+        """Start a phase. The bar jumps to that phase's starting fraction."""
+        if key not in self._span:
+            return
+        self._current = key
+        self._emit(self._span[key][0], detail)
+
+    def sub(self, done: float, total: float = 1.0, detail: str = "") -> None:
+        """Report progress *within* the current phase; done/total in [0, 1]."""
+        if self._current is None or total <= 0:
+            return
+        start, width = self._span[self._current]
+        f = max(0.0, min(1.0, done / total))
+        self._emit(start + width * f, detail)
+
+    def finish(self, detail: str = "") -> None:
+        self._emit(1.0, detail)
+
+    def subfn(self) -> Callable[[float], None]:
+        """A closure a sub-system can call with a plain 0..1 float."""
+        return lambda f: self.sub(f)
+
+    # -- internals ------------------------------------------------------
+    def _emit(self, fraction: float, detail: str) -> None:
+        # Monotonic: a bar that walks backwards reads as a bug even when the
+        # underlying number is defensible.
+        self._fraction = max(self._fraction, max(0.0, min(1.0, fraction)))
+        if self._callback is None:
+            return
+        label = self._labels.get(self._current, "Working")
+        if detail:
+            label = f"{label} — {detail}"
+        try:
+            self._callback(self._fraction, label)
+        except Exception:
+            # Progress reporting must never be able to fail a render.
+            pass

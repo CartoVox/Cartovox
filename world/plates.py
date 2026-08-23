@@ -1,0 +1,226 @@
+"""
+Choosing what to draw.
+
+An atlas is a set of decisions about framing, and up to now those decisions were
+made by hand on the command line — which meant iterating on how the maps *look*
+required first guessing a `--atlas-region` and usually landing on an empty
+quarter of ocean.
+
+This picks the sheets automatically:
+
+    * one world plate, cropped to the band that actually has land in it
+    * one continent plate per major landmass
+    * one regional plate per hearth, framed on the thing that makes a region
+      worth drawing — a city, the coast it trades through, the range that waters
+      it, and any place of power close enough to matter
+
+Each plate is written into `world_summary.json`, so the framing is inspectable
+and reproducible rather than a number somebody typed once.
+"""
+
+import os
+
+import numpy as np
+
+from .analysis import label_components
+
+
+def reset_plate_dir(pdir):
+    """
+    Wipe previous plates so a new run cannot leave Liannrio next to Ilati.
+    """
+    if os.path.isdir(pdir):
+        for fn in os.listdir(pdir):
+            fp = os.path.join(pdir, fn)
+            if os.path.isfile(fp):
+                os.remove(fp)
+    else:
+        os.makedirs(pdir, exist_ok=True)
+    return pdir
+
+
+def _km_per_deg_lat(grid):
+    return np.pi * grid.radius_km / 180.0
+
+
+def _window_from_km(grid, lat_c, lon_c, height_km, aspect=1.35):
+    """A window of a given physical size, centred on a point."""
+    kpd = _km_per_deg_lat(grid)
+    lat_span = height_km / kpd
+    coslat = max(0.22, np.cos(np.deg2rad(lat_c)))
+    lon_span = (height_km * aspect) / (kpd * coslat)
+
+    lat0 = lat_c - lat_span / 2
+    lat1 = lat_c + lat_span / 2
+    # Keep the frame off the poles, where an equirectangular sheet smears.
+    if lat1 > 86.0:
+        lat0, lat1 = 86.0 - lat_span, 86.0
+    if lat0 < -86.0:
+        lat0, lat1 = -86.0, -86.0 + lat_span
+    lon0 = lon_c - lon_span / 2
+    lon1 = lon_c + lon_span / 2
+    # The renderer indexes columns directly, so a window may not straddle the
+    # map seam. center_continents already put that seam in open water.
+    if lon0 < -180.0:
+        lon0, lon1 = -180.0, -180.0 + lon_span
+    if lon1 > 180.0:
+        lon0, lon1 = 180.0 - lon_span, 180.0
+    return (lat0, lat1, lon0, lon1)
+
+
+def _bbox_window(grid, cells, margin=0.10, min_height_km=1500.0, aspect=1.35,
+                 max_expand=0.20):
+    """A window around a set of cells, padded and forced to a sane aspect."""
+    lat = grid.lat2d_deg[cells[:, 0], cells[:, 1]]
+    lon = grid.lon2d_deg[cells[:, 0], cells[:, 1]]
+    lat0, lat1 = float(lat.min()), float(lat.max())
+    lon0, lon1 = float(lon.min()), float(lon.max())
+
+    dh = (lat1 - lat0) * margin
+    dw = (lon1 - lon0) * margin
+    lat0, lat1 = lat0 - dh, lat1 + dh
+    lon0, lon1 = lon0 - dw, lon1 + dw
+
+    kpd = _km_per_deg_lat(grid)
+    lat_c = (lat0 + lat1) / 2
+    coslat = max(0.22, np.cos(np.deg2rad(lat_c)))
+    h_km = (lat1 - lat0) * kpd
+    w_km = (lon1 - lon0) * kpd * coslat
+    if h_km < min_height_km:
+        return _window_from_km(grid, lat_c, (lon0 + lon1) / 2, min_height_km, aspect)
+
+    # Widen or heighten so the sheet is never a sliver — but not so far that
+    # the next continent walks onto the plate.
+    want_w = h_km * aspect
+    if w_km < want_w:
+        extra = (want_w - w_km) / (kpd * coslat) / 2
+        cap = (lon1 - lon0) * max_expand / 2
+        extra = min(extra, cap)
+        lon0, lon1 = lon0 - extra, lon1 + extra
+    else:
+        extra = (w_km / aspect - h_km) / kpd / 2
+        cap = (lat1 - lat0) * max_expand / 2
+        extra = min(extra, cap)
+        lat0, lat1 = lat0 - extra, lat1 + extra
+
+    lat0, lat1 = max(-86.0, lat0), min(86.0, lat1)
+    if lon0 < -180.0:
+        lon1 += (-180.0 - lon0)
+        lon0 = -180.0
+    if lon1 > 180.0:
+        lon0 -= (lon1 - 180.0)
+        lon1 = 180.0
+    return (lat0, lat1, max(-180.0, lon0), min(180.0, lon1))
+
+
+def _slugify(s, fallback):
+    if not s:
+        return fallback
+    out = "".join(ch.lower() if ch.isalnum() else "-" for ch in s)
+    while "--" in out:
+        out = out.replace("--", "-")
+    return out.strip("-") or fallback
+
+
+def choose_plates(grid, cfg, land, elev, hydro, civ, fantasy, settle, names,
+                  max_continents=5, max_regions=6):
+    """
+    Returns a list of plate descriptions, world first, then continents, then
+    regions. Each is a dict the renderer and the JSON summary both understand.
+    """
+    plates = []
+    world_name = (names or {}).get("world") or "the world"
+
+    # ---- world plate --------------------------------------------------
+    rows = np.nonzero(land.any(axis=1))[0]
+    wregion = None
+    if len(rows):
+        pad_deg = 6.0
+        lat_hi = 90 - rows.min() * 180.0 / grid.h + pad_deg
+        lat_lo = 90 - rows.max() * 180.0 / grid.h - pad_deg
+        wregion = (max(-90.0, lat_lo), min(90.0, lat_hi), -180.0, 180.0)
+    plates.append({
+        "kind": "world",
+        "file": "00-world",
+        "title": world_name,
+        "mode": "world",
+        "region": wregion,
+        "width_px": int(cfg.plate_width_world),
+        "why": "the whole known world, cropped to the band that holds land",
+    })
+
+    # ---- one plate per continent ---------------------------------------
+    _, comps = label_components(grid, land, min_area_km2=2.0e6)
+    cont_names = (names or {}).get("continents", {})
+    for i, c in enumerate(comps[:max_continents], 1):
+        nm = cont_names.get(f"L{i}") or f"Continent {i}"
+        plates.append({
+            "kind": "continent",
+            "file": f"{i:02d}-{_slugify(nm, f'continent-{i}')}",
+            "title": nm,
+            "mode": "continent",
+            "region": _bbox_window(grid, c["cells"], margin=0.04,
+                                   min_height_km=1800.0, aspect=1.22,
+                                   max_expand=0.12),
+            "width_px": int(cfg.plate_width_continent),
+            "area_km2": c["area_km2"],
+            "why": f"landmass L{i}, {c['area_km2'] / 1e6:.1f} M km2",
+        })
+
+    # ---- one regional plate per hearth ---------------------------------
+    # Framed on what makes a region worth drawing rather than on the hearth
+    # alone: the city, the coast it trades through, the range that waters it.
+    if civ is not None and civ.cradles:
+        from .sphere import jump_flood_distance
+        coast = land & (np.minimum.reduce([
+            np.roll(land, 1, 0), np.roll(land, -1, 0),
+            np.roll(land, 1, 1), np.roll(land, -1, 1)]) == 0)
+        relief = land & (elev > 1400.0)
+        big_river = hydro.is_major_river if hasattr(hydro, "is_major_river") else None
+
+        realm_names = (names or {}).get("realms", {})
+        city_names = (names or {}).get("cities", {})
+        seen = []
+        for i, cr in enumerate(civ.cradles[:max_regions], 1):
+            lat_c = float(grid.lat2d_deg[cr["row"], cr["col"]])
+            lon_c = float(grid.lon2d_deg[cr["row"], cr["col"]])
+
+            # Pull the frame toward nearby coast and relief, so the sheet shows
+            # a coastline and a range instead of a thousand km of interior.
+            p = grid.xyz[cr["row"], cr["col"]]
+            d = np.arccos(np.clip(np.einsum("ijk,k->ij", grid.xyz, p), -1, 1)) \
+                * grid.radius_km
+            reach = cfg.plate_region_km * 0.75
+            pull_lat, pull_lon, wt = 0.0, 0.0, 0.0
+            for field, weight in ((coast, 1.0), (relief, 0.8)):
+                near = field & (d < reach)
+                if near.any():
+                    ys, xs = np.nonzero(near)
+                    pull_lat += weight * float(np.mean(grid.lat2d_deg[ys, xs]))
+                    pull_lon += weight * float(np.mean(grid.lon2d_deg[ys, xs]))
+                    wt += weight
+            if wt > 0:
+                # Only a third of the way, so the hearth stays on the sheet.
+                lat_c = lat_c * 0.66 + (pull_lat / wt) * 0.34
+                lon_c = lon_c * 0.66 + (pull_lon / wt) * 0.34
+
+            nm = realm_names.get(f"C{i}") or city_names.get(f"C{i}") or f"Region {i}"
+            has_power = False
+            if fantasy is not None:
+                for r in getattr(fantasy, "regions", []):
+                    dy = abs(r["lat"] - lat_c)
+                    if dy < 14 and abs(r["lon"] - lon_c) < 20:
+                        has_power = True
+                        break
+            plates.append({
+                "kind": "region",
+                "file": f"{10 + i:02d}-{_slugify(nm, f'region-{i}')}",
+                "title": nm,
+                "mode": "region",
+                "region": _window_from_km(grid, lat_c, lon_c, cfg.plate_region_km),
+                "width_px": int(cfg.plate_width_region),
+                "why": "hearth " + (city_names.get(f"C{i}") or f"C{i}")
+                       + ", its coast and its range"
+                       + (", with a place of power in reach" if has_power else ""),
+            })
+    return plates

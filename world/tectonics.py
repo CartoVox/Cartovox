@@ -1,0 +1,877 @@
+"""
+Plate tectonics: the layer everything else obeys.
+
+Pipeline
+  1. Scatter plate seeds on the sphere, grow noise-warped spherical Voronoi
+     cells from them -> irregular plates.
+  2. Give every plate a crust type, an age, and an Euler pole + angular rate.
+  3. Read the relative velocity across every plate boundary and classify each
+     boundary cell: collision, subduction, island arc, rift, ridge, transform.
+  4. Turn those classes into relief with distance-decayed profiles, plus
+     thermal subsidence of the seafloor away from ridges.
+  5. Drift hotspot chains across the moving plates.
+  6. Solve for the sea level that hits the target land fraction.
+"""
+
+import numpy as np
+
+from .sphere import Grid, Noise3D, jump_flood_distance, smoothstep
+
+# Boundary classes
+NONE, COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM = range(7)
+
+# Earth has roughly 40% continental crust and 29% dry land: the surplus is
+# continental shelf, drowned but still continent. A world needs at least this
+# ratio or its "land" is exposed ocean floor.
+CRUST_TO_LAND = 1.35
+BOUNDARY_NAMES = {
+    COLLIDE: "continental collision",
+    SUBDUCT: "oceanic subduction",
+    ARC: "intra-oceanic arc",
+    RIFT: "continental rift",
+    RIDGE: "spreading ridge",
+    TRANSFORM: "transform fault",
+}
+
+
+class Plate:
+    def __init__(self, pid, seed_xyz, continental, age_myr, euler_xyz, omega):
+        self.id = pid
+        self.seed_xyz = seed_xyz
+        self.continental = continental
+        self.age_myr = age_myr          # crustal age; older oceanic crust subducts
+        self.euler = euler_xyz          # unit vector: rotation pole
+        self.omega = omega              # deg / Myr
+
+    def velocity(self, xyz):
+        """Surface velocity field (cm/yr-ish units) as local (east, north)."""
+        w = np.deg2rad(self.omega) * self.euler          # angular velocity vector
+        v = np.cross(np.broadcast_to(w, xyz.shape), xyz)  # tangential, |r|=1
+        return v
+
+
+def _local_frame(grid: Grid):
+    """Unit east and north vectors at every cell."""
+    east = np.stack(
+        [-np.sin(grid.lon2d), np.cos(grid.lon2d), np.zeros_like(grid.lon2d)], axis=-1
+    )
+    north = np.stack(
+        [
+            -np.sin(grid.lat2d) * np.cos(grid.lon2d),
+            -np.sin(grid.lat2d) * np.sin(grid.lon2d),
+            np.cos(grid.lat2d),
+        ],
+        axis=-1,
+    )
+    return east, north
+
+
+class Tectonics:
+    def __init__(self, grid: Grid, cfg, rng: np.random.Generator):
+        self.grid = grid
+        self.cfg = cfg
+        self.rng = rng
+        self.noise = Noise3D(cfg.seed + 101)
+        self.east, self.north = _local_frame(grid)
+
+    # -- 1. plates --------------------------------------------------------
+
+    def build_plates(self):
+        cfg, rng, g = self.cfg, self.rng, self.grid
+        n = cfg.n_plates
+
+        # Jittered Fibonacci spiral: plates end up different sizes but none
+        # degenerate, which is what a real plate mosaic looks like.
+        i = np.arange(n) + 0.5
+        phi = np.arccos(1.0 - 2.0 * i / n)
+        theta = np.pi * (1.0 + 5.0**0.5) * i
+        seeds = np.stack(
+            [np.sin(phi) * np.cos(theta), np.sin(phi) * np.sin(theta), np.cos(phi)],
+            axis=-1,
+        )
+        seeds += rng.normal(0.0, 0.26, seeds.shape)
+        seeds /= np.linalg.norm(seeds, axis=-1, keepdims=True)
+
+        self.plates = []
+        for pid in range(n):
+            e = rng.normal(size=3)
+            e /= np.linalg.norm(e)
+            omega = rng.uniform(cfg.plate_speed_min, cfg.plate_speed_max)
+            age = rng.uniform(8, 178)          # seafloor age where crust is oceanic
+            self.plates.append(Plate(pid, seeds[pid], False, age, e, omega))
+
+        # Noise-warped Voronoi: warping the *query point* before the nearest
+        # seed test turns straight polygon edges into ragged natural sutures.
+        warp = np.stack(
+            [
+                self.noise.fbm(g.xyz, 4, 1.7, 2.0, 0.55, offset=k * 31.7)
+                for k in range(3)
+            ],
+            axis=-1,
+        )
+        q = g.xyz + warp * cfg.plate_boundary_warp
+        q /= np.linalg.norm(q, axis=-1, keepdims=True)
+
+        dots = np.stack([np.einsum("ijk,k->ij", q, p.seed_xyz) for p in self.plates])
+        self.plate_id = np.argmax(dots, axis=0).astype(np.int32)
+
+        self.build_cratons()
+
+        # Velocity field of whichever plate owns each cell
+        vel = np.zeros(g.xyz.shape)
+        for p in self.plates:
+            m = self.plate_id == p.id
+            v = p.velocity(g.xyz)
+            vel[m] = v[m]
+        self.vel_vec = vel
+        self.vel_e = np.einsum("ijk,ijk->ij", vel, self.east)
+        self.vel_n = np.einsum("ijk,ijk->ij", vel, self.north)
+        self.vel_mag = np.hypot(self.vel_e, self.vel_n)
+
+    # -- 1b. cratons ------------------------------------------------------
+
+    def _temperate_pull(self, v):
+        """
+        Slide a point on the sphere away from the poles, keeping its longitude.
+
+        `craton_max_latitude_deg` sets where continental nuclei stop being
+        placed. The squeeze is a tanh rather than a clamp: a hard cut-off piles
+        every affected craton onto the same parallel and draws a visible
+        straight edge across the map, whereas tanh leaves low latitudes almost
+        untouched and eases everything else inward.
+
+        Note this positions the *nucleus*. A craton still grows outward by up to
+        its own radius, so land reaches roughly `craton_radius_km` (~15 deg)
+        further poleward than the limit itself.
+        """
+        lim_deg = self.cfg.craton_max_latitude_deg
+        if lim_deg >= 89.0:
+            return v
+        lim = np.deg2rad(lim_deg)
+        lat = np.arcsin(np.clip(v[2], -1.0, 1.0))
+        lon = np.arctan2(v[1], v[0])
+        lat = lim * np.tanh(lat / lim)
+        return np.array([np.cos(lat) * np.cos(lon),
+                         np.cos(lat) * np.sin(lon),
+                         np.sin(lat)])
+
+    def build_cratons(self):
+        """
+        Continental crust is laid down as cratons, not as whole plates.
+
+        A plate is a slab of lithosphere; a continent is the buoyant, ancient
+        crust riding on top of one. Tying the two together forces every pair of
+        neighbouring continental plates to weld into one supercontinent. Seeding
+        cratons independently gives control over how many continents there are,
+        how big they are and how far apart -- and it is what actually happens:
+        real continents are collages of cratons stitched by old orogenies.
+        """
+        cfg, g, rng = self.cfg, self.grid, self.rng
+        n = cfg.n_cratons
+
+        def unit(v):
+            return v / np.linalg.norm(v)
+
+        temperate = self._temperate_pull
+
+        # Cratons cluster into assembly zones instead of spreading evenly: some
+        # weld into large composite continents, others sit alone as island
+        # continents. Evenly spaced nuclei produce a board of near-identical
+        # round islands, which is the one thing real geography never looks like.
+        cand = rng.normal(size=(400, 3))
+        cand /= np.linalg.norm(cand, axis=1, keepdims=True)
+        cand = np.array([temperate(c) for c in cand])
+        centres = [cand[0]]
+        while len(centres) < cfg.n_assemblies:
+            d = np.min(np.arccos(np.clip(cand @ np.array(centres).T, -1, 1)), axis=1)
+            centres.append(cand[int(rng.choice(np.argsort(d)[-8:]))])
+        centres = np.array(centres)
+
+        pts = []
+        for k in range(n):
+            base = centres[k % len(centres)]
+            if k >= len(centres) and rng.random() < cfg.lone_craton_chance:
+                base = centres[int(rng.integers(len(centres)))]
+                spread = rng.uniform(0.30, 0.62)      # radians away: a loner
+            else:
+                spread = rng.uniform(0.0, 0.20)       # welded into the assembly
+            off = rng.normal(size=3)
+            off = unit(off - off.dot(base) * base)
+            pts.append(temperate(unit(base * np.cos(spread) + off * np.sin(spread))))
+        pts = np.array(pts)
+
+        # A few large cratons and several small ones, like the real inventory.
+        radii = rng.lognormal(np.log(cfg.craton_radius_km), 0.42, n)
+        radii = np.clip(radii, cfg.craton_radius_km * 0.42, cfg.craton_radius_km * 2.0)
+
+        # This world's temperament. Drawn once per world from a lognormal, so
+        # most planets sit near the configured shaping and a rare one comes out
+        # far more lobed than the rest -- variety between worlds, not just
+        # within one.
+        spread = max(0.0, float(cfg.craton_shape_spread))
+        temper = float(rng.lognormal(0.0, spread)) if spread > 0 else 1.0
+        temper = float(np.clip(temper, 0.55, 2.2))
+        self.shape_temper = temper
+
+        self.cratons = []
+        for k in range(n):
+            # Lobes are laid down as a random walk out from the nucleus, so a
+            # craton comes out elongated and branching rather than circular.
+            # The walk has to actually leave the nucleus to do that: at half a
+            # radius per step with arms nearly as wide as the parent, every
+            # craton was a clump of overlapping discs, and a union of
+            # overlapping discs is a potato whatever you do to its edge.
+            lobes = []
+            cursor, r = pts[k], radii[k]
+            reach = cfg.craton_lobe_reach * temper
+            for _ in range(int(rng.integers(3, 8))):
+                lobes.append((cursor, r))
+                off = rng.normal(size=3)
+                off = unit(off - off.dot(cursor) * cursor)
+                ang = r / g.radius_km * rng.uniform(0.65, 1.35) * reach
+                cursor = unit(cursor * np.cos(ang) + off * np.sin(ang))
+                r = radii[k] * cfg.craton_lobe_taper * rng.uniform(0.75, 1.25)
+            self.cratons.append({"centre": pts[k], "radius_km": float(radii[k]),
+                                 "lobes": lobes})
+
+        # Domain warp: bending the query point before measuring distance to a
+        # craton is what turns cones into coastlines. It is applied to position
+        # rather than to the result, so the whole landmass deforms coherently
+        # instead of just getting a fuzzy edge.
+        warp = np.stack(
+            [self.noise.fbm(g.xyz, 5, 1.45, 2.05, 0.55, offset=310.0 + 41.0 * k)
+             for k in range(3)],
+            axis=-1,
+        )
+        # A second warp an octave and a half below the first. The fine one
+        # crinkles the shore; this one moves whole stretches of it, which is
+        # what puts a Hudson Bay or a Bay of Biscay into an outline instead of
+        # a uniform wobble.
+        gulf = np.stack(
+            [self.noise.fbm(g.xyz, 3, cfg.craton_gulf_scale, 2.0, 0.5,
+                            offset=770.0 + 53.0 * k)
+             for k in range(3)],
+            axis=-1,
+        )
+        # The warp follows the world's temperament only as its square root:
+        # applied in full, a lobed world did not merely grow gulfs, it tore its
+        # continents into an archipelago.
+        wq = g.xyz + warp * cfg.craton_warp \
+            + gulf * cfg.craton_gulf_warp * np.sqrt(temper)
+        wq /= np.linalg.norm(wq, axis=-1, keepdims=True)
+
+        # Continental-ness as a signed distance: >0 inside continental crust.
+        def field(scale):
+            best = np.full(self.plate_id.shape, -1e9)
+            for cr in self.cratons:
+                for c, r in cr["lobes"]:
+                    d = np.arccos(np.clip(np.einsum("ijk,k->ij", wq, c), -1, 1))
+                    best = np.maximum(best, r * scale - d * g.radius_km)
+            return best
+
+        # Rescale the whole inventory so continental crust covers the configured
+        # fraction of the globe; that is what fixes the land budget.
+        #
+        # There has to be enough crust to stand the requested land on. Sea level
+        # is solved by bisection to hit `target_land_fraction` whatever the
+        # cost, so asking for more land than there is continental crust does not
+        # fail -- it drains the sea into the ocean basins until enough *seafloor*
+        # is exposed to make up the difference. The result is a world whose
+        # median ground sits above 2,000 m and whose biomes are two-fifths bare
+        # alpine rock: pale, dead, and with no explanation offered to whoever
+        # asked for 40% land. Earth carries about 1.35 times as much continental
+        # crust as it has dry land, the surplus being continental shelf; the
+        # same ratio is the floor here.
+        want_crust = cfg.target_land_fraction * CRUST_TO_LAND
+        crust_fraction = float(cfg.continental_crust_fraction)
+        if want_crust > crust_fraction:
+            print(f"    note: {cfg.target_land_fraction:.0%} land needs more "
+                  f"continental crust than the configured "
+                  f"{crust_fraction:.0%}; raising it to {want_crust:.0%} so the "
+                  f"land is continent rather than drained sea floor.", flush=True)
+            crust_fraction = min(want_crust, 0.92)
+        self.crust_fraction = crust_fraction
+        scale = 1.0
+        for _ in range(24):
+            f = field(scale)
+            frac = float(g.cell_area_km2[f > 0].sum() / g.total_area_km2)
+            if abs(frac - crust_fraction) < 0.004:
+                break
+            scale *= (crust_fraction / max(frac, 1e-4)) ** 0.45
+        self.craton_scale = scale
+        self.craton_field = field(scale)
+        self.continental_mask = self.craton_field > 0.0
+
+    # -- 2. boundaries ----------------------------------------------------
+
+    def classify_boundaries(self):
+        g, cfg = self.grid, self.cfg
+        pid = self.plate_id
+        nb = g.neighbors8(pid)
+
+        # A cell is on a boundary if any neighbour belongs to another plate.
+        differs = nb != pid[None, :, :]
+        is_boundary = differs.any(axis=0)
+
+        # Direction toward the neighbouring plate, in grid steps.
+        # Order matches Grid.neighbors8: N,NE,E,SE,S,SW,W,NW. roll_x(a,-1)
+        # fetches the cell to the east, so that neighbour lies at +east.
+        off_e = np.array([0, 1, 1, 1, 0, -1, -1, -1], dtype=np.float64)
+        off_n = np.array([1, 1, 0, -1, -1, -1, 0, 1], dtype=np.float64)
+
+        wsum = differs.sum(axis=0).astype(np.float64)
+        ne = (differs * off_e[:, None, None]).sum(axis=0) / np.maximum(wsum, 1)
+        nn = (differs * off_n[:, None, None]).sum(axis=0) / np.maximum(wsum, 1)
+        mag = np.hypot(ne, nn)
+        ne = np.where(mag > 1e-9, ne / np.maximum(mag, 1e-9), 0.0)
+        nn = np.where(mag > 1e-9, nn / np.maximum(mag, 1e-9), 0.0)
+
+        # The dominant "other" plate at each boundary cell.
+        other = np.where(is_boundary, nb[0], pid)
+        for k in range(8):
+            other = np.where(is_boundary & (nb[k] != pid), nb[k], other)
+
+        # Relative velocity of the other plate w.r.t. ours, at this location.
+        ov_e = np.zeros_like(self.vel_e)
+        ov_n = np.zeros_like(self.vel_n)
+        for p in self.plates:
+            m = other == p.id
+            if not m.any():
+                continue
+            v = p.velocity(self.grid.xyz)
+            ov_e[m] = np.einsum("ijk,ijk->ij", v, self.east)[m]
+            ov_n[m] = np.einsum("ijk,ijk->ij", v, self.north)[m]
+
+        rel_e = ov_e - self.vel_e
+        rel_n = ov_n - self.vel_n
+        rel_mag = np.hypot(rel_e, rel_n)
+
+        # Positive = the two plates close on each other.
+        converge = -(rel_e * ne + rel_n * nn)
+        shear = np.abs(-rel_e * nn + rel_n * ne)
+
+        btype = np.full(pid.shape, NONE, dtype=np.int8)
+
+        # Crust type is read per cell, not per plate: what collides is the
+        # crust sitting at the suture, and a single plate can carry both.
+        own_cont = self.continental_mask
+        nb_cont = g.neighbors8(self.continental_mask)
+        other_cont = np.zeros_like(own_cont)
+        for k in range(8):
+            other_cont = np.where(is_boundary & (nb[k] != pid), nb_cont[k], other_cont)
+
+        ages = np.array([p.age_myr for p in self.plates])
+        own_age = ages[pid]
+        other_age = ages[np.clip(other, 0, None)]
+
+        frac = np.divide(converge, np.maximum(rel_mag, 1e-9))
+        conv = is_boundary & (frac > 0.30)
+        div = is_boundary & (frac < -0.30)
+        trans = is_boundary & ~conv & ~div
+
+        # An Andean margin is a plate boundary running *offshore* of a
+        # continent, not along its shoreline: the trench sits a few hundred
+        # kilometres out in oceanic crust, and the arc is built on the
+        # continental plate behind it. Testing crust type only in the boundary
+        # cell therefore almost never finds one -- it needs the craton edge to
+        # coincide with the plate edge to the pixel -- and the world ends up
+        # with no coastal cordilleras at all. Ask instead which side has
+        # continental crust within reach.
+        # Look a few hundred kilometres to either side along the boundary
+        # normal, not at the immediately adjacent cell: two neighbouring cells
+        # are ~26 km apart and effectively always agree about whether a
+        # continent is nearby, so a same-cell comparison never fires.
+        d_cont, _ = jump_flood_distance(g, self.continental_mask)
+        cont_near = (d_cont < cfg.arc_continent_reach_km).astype(np.float64)
+
+        R = cfg.arc_probe_km
+        jj, ii = np.meshgrid(np.arange(g.h), np.arange(g.w), indexing="ij")
+        step_y = R / g.dlat_km
+        step_x = R / np.maximum(g.dlon_km, 1e-6)
+
+        def probe(sign):
+            # +1 probes across the boundary, -1 probes back into our own plate
+            y = np.clip(np.rint(jj - sign * nn * step_y).astype(np.int64), 0, g.h - 1)
+            x = np.rint(ii + sign * ne * step_x).astype(np.int64) % g.w
+            return cont_near[y, x] > 0.5
+
+        other_near = probe(+1)
+        near = probe(-1)
+
+        # -- convergent --
+        cc = conv & own_cont & other_cont
+        btype[cc] = COLLIDE
+        oo = conv & ~own_cont & ~other_cont
+        btype[oo] = ARC
+        co = conv & (own_cont ^ other_cont)
+        btype[co] = SUBDUCT
+        # Intra-oceanic convergence with a continent close behind one side is
+        # an Andean margin, not an island arc.
+        andean = conv & ~cc & (near ^ other_near)
+        btype[andean] = SUBDUCT
+
+        # Overriding plate: continental crust always wins; between two oceanic
+        # plates the older, colder, denser slab goes down.
+        over = np.where(own_cont & ~other_cont, pid, np.where(other_cont & ~own_cont, other, -1))
+        # On an Andean margin the plate carrying the nearby continent overrides.
+        over = np.where((btype == SUBDUCT) & (over < 0),
+                        np.where(near, pid, other), over)
+        older_is_self = own_age > other_age
+        over = np.where(
+            (btype == ARC), np.where(older_is_self, other, pid), over
+        )
+        overriding = np.where(btype != NONE, over, -1).astype(np.int32)
+
+        # -- divergent --
+        rr = div & own_cont & other_cont
+        btype[rr] = RIFT
+        btype[div & ~(own_cont & other_cont)] = RIDGE
+
+        # -- transform --
+        btype[trans] = TRANSFORM
+
+        intensity = np.where(conv, np.abs(converge), 0.0)
+        intensity = np.where(div, np.abs(converge), intensity)
+        intensity = np.where(trans, shear, intensity)
+        # Normalise to 0..1 against a plausible maximum closing rate.
+        vmax = float(np.percentile(intensity[is_boundary], 96)) if is_boundary.any() else 1.0
+        intensity = np.clip(intensity / max(vmax, 1e-9), 0.0, 1.4)
+
+        self.is_boundary = is_boundary
+        self.btype = btype
+        self.b_intensity = intensity
+        self.b_overriding = overriding
+        self.other_plate = other
+        self.rel_speed = rel_mag
+
+    # -- 3. relief --------------------------------------------------------
+
+    def _field(self, btype_value):
+        """Distance (km) to nearest boundary of a class + its carried metadata."""
+        mask = self.btype == btype_value
+        if not mask.any():
+            big = np.full(self.plate_id.shape, self.grid.radius_km * np.pi)
+            z = np.zeros(self.plate_id.shape)
+            return big, z, np.full(self.plate_id.shape, -1, dtype=np.int32)
+        dist, seed = jump_flood_distance(self.grid, mask)
+        inten = self.b_intensity.reshape(-1)[np.maximum(seed, 0)]
+        over = self.b_overriding.reshape(-1)[np.maximum(seed, 0)]
+        # Jump flooding leaves faint radial seams where seed territories meet.
+        # A light smoothing of the distance and intensity fields removes them
+        # without changing the geology.
+        dist = self.grid.smooth(dist, passes=2, weight=0.5)
+        inten = self.grid.smooth(inten, passes=2, weight=0.5)
+        return dist, inten, over
+
+    def build_relief(self):
+        cfg, g, rng = self.cfg, self.grid, self.rng
+        n = self.noise
+
+        # --- continental-ness: 1 deep inside continental crust, 0 in ocean.
+        signed = self.craton_field.copy()
+
+        # Ragged margins: warp the signed distance across three scales so the
+        # coastline gains gulfs, then peninsulas, then a fringe of islands.
+        signed = signed + n.fbm(g.xyz, 6, 3.2, 2.1, 0.52, offset=7.7) * 360.0
+        signed += n.fbm(g.xyz, 4, 9.5, 2.0, 0.5, offset=51.3) * 165.0
+        signed += n.fbm(g.xyz, 4, 26.0, 2.0, 0.5, offset=88.9) * 70.0
+
+        # Rifted-off continental fragments: microcontinents and large offshore
+        # islands stranded in ocean crust. These give island realms somewhere
+        # to exist that is not a volcanic arc.
+        for _ in range(cfg.n_microcontinents):
+            p = rng.normal(size=3)
+            p /= np.linalg.norm(p)
+            p = self._temperate_pull(p)     # obeys the same latitude limit
+            reach = rng.uniform(260.0, 720.0)
+            d = np.arccos(np.clip(np.einsum("ijk,k->ij", g.xyz, p), -1, 1)) * g.radius_km
+            signed += rng.uniform(500.0, 950.0) * np.exp(-((d / reach) ** 2))
+
+        self.craton_distance = signed
+
+        # Map signed distance -> base elevation with an explicit shelf bench.
+        # The flat stretch between -260 and -60 km is the continental shelf,
+        # which is what later produces broad beaches and shallow seas.
+        so, si = cfg.shelf_outer_km, cfg.shelf_inner_km
+        xs = np.array([-1400.0, -so * 2.26, -so, -so * 0.52, -si, 110.0, 420.0, 1400.0])
+        ys = np.array(
+            [
+                cfg.oceanic_base_m,
+                cfg.oceanic_base_m * 0.86,
+                cfg.slope_depth_m,          # continental slope
+                cfg.shelf_depth_outer_m,    # outer shelf
+                cfg.shelf_depth_inner_m,    # inner shelf
+                cfg.coastal_plain_m,        # coastal plain
+                cfg.continental_base_m,
+                cfg.continental_base_m + 210.0,
+            ]
+        )
+        elev = np.interp(signed, xs, ys)
+
+        # --- seafloor thermal subsidence: depth grows as sqrt(crustal age),
+        # and age grows with distance from the spreading ridge.
+        d_ridge, ridge_int, _ = self._field(RIDGE)
+        ocean = signed < -160.0
+        subsid = -300.0 * np.sqrt(np.clip(d_ridge, 0, 9000) / 55.0)
+        elev = np.where(ocean, np.maximum(cfg.abyssal_floor_m, -2650.0 + subsid), elev)
+
+        # Ridge swell + axial rift valley
+        swell = cfg.ridge_height_m * np.exp(-((d_ridge / cfg.ridge_reach_km) ** 2))
+        axial = -520.0 * np.exp(-((d_ridge / 45.0) ** 2))
+        elev += np.where(ocean, swell * (0.55 + 0.45 * ridge_int) + axial, 0.0)
+
+        # --- collisional orogeny (continent vs continent): a high, wide belt
+        # with a plateau behind the front. Sinuosity comes from ridged noise.
+        d_col, col_int, _ = self._field(COLLIDE)
+        fabric = 0.55 + 0.45 * n.ridged(g.xyz, 6, 6.0, 2.05, 0.5, offset=13.1)
+        belt = np.exp(-((d_col / (cfg.collision_reach_km * 0.42)) ** 1.7))
+        plateau = 0.42 * np.exp(-((d_col / cfg.collision_reach_km) ** 2))
+        elev += (cfg.max_orogeny_m * cfg.relief_scale * col_int
+                 * (belt * fabric + plateau) * (signed > -220))
+
+        # --- subduction: arc/cordillera on the overriding plate, trench on the
+        # descending one, plus a small outer rise seaward of the trench.
+        d_sub, sub_int, sub_over = self._field(SUBDUCT)
+        on_over = self.plate_id == sub_over
+        cordillera = np.exp(-(((d_sub - 150.0) / 210.0) ** 2))
+        backarc = 0.30 * np.exp(-((d_sub / 520.0) ** 2))
+        elev += np.where(
+            on_over,
+            5100.0 * cfg.relief_scale * sub_int * (cordillera * fabric + backarc),
+            0.0,
+        )
+        trench = cfg.trench_depth_m * np.exp(-((d_sub / cfg.trench_reach_km) ** 2))
+        outer_rise = 380.0 * np.exp(-(((d_sub - 420.0) / 200.0) ** 2))
+        elev += np.where(~on_over & ocean, trench * sub_int + outer_rise, 0.0)
+
+        # --- intra-oceanic arcs: strings of volcanic islands over a trench.
+        d_arc, arc_int, arc_over = self._field(ARC)
+        arc_over_mask = self.plate_id == arc_over
+        beads = 0.5 + 0.5 * n.ridged(g.xyz, 4, 22.0, 2.0, 0.5, offset=61.9)
+        arc_ridge = (4600.0 * cfg.volcanism * arc_int
+                     * np.exp(-(((d_arc - 95.0) / 85.0) ** 2)) * beads)
+        elev += np.where(arc_over_mask & ocean, arc_ridge, 0.0)
+        elev += np.where(
+            ~arc_over_mask & ocean,
+            cfg.trench_depth_m * 0.82 * arc_int * np.exp(-((d_arc / 150.0) ** 2)),
+            0.0,
+        )
+
+        # --- continental rifts: floor drops, flanking shoulders rise.
+        #
+        # Rifting is segmented. Most stretches stall as a valley with high
+        # shoulders -- an East African rift -- but a few propagate far enough
+        # that the floor drops below the datum and the sea walks in, which is
+        # how the Red Sea and the Caspian happened. A slow field along the
+        # boundary picks which stretches fail, so a planet gets an inland sea or
+        # two instead of an identical trench everywhere. This is the cheapest
+        # thing in the whole simulation that gives a continent a silhouette.
+        d_rift, rift_int, _ = self._field(RIFT)
+
+        # A rift is a chain of grabens, not a ditch.
+        #
+        # The trough used to be cut at full depth along a boundary's entire
+        # length, so a rift 5,000 km long became a 5,000 km trench -- and at any
+        # generous land fraction that trench floods end to end and saws the
+        # continent in half. Four such channels, 4,500 km by 240 km, are what a
+        # rift boundary looked like from above.
+        #
+        # East Africa is the shape to copy: Albertine, Tanganyika, Malawi, each a
+        # few hundred kilometres, separated by structural highs the rift never
+        # broke through. This modulation puts those highs back, so the trough
+        # comes in segments and a flooded one is a sea rather than a canal.
+        segment = smoothstep(
+            1.0 - cfg.rift_segment_share - 0.16,
+            1.0 - cfg.rift_segment_share + 0.10,
+            0.5 + 0.5 * n.fbm(g.xyz, 3, cfg.rift_segment_scale, 2.0, 0.5,
+                              offset=419.0))
+        rift_int_full = rift_int
+        rift_int = rift_int * (cfg.rift_sill_floor
+                               + (1.0 - cfg.rift_sill_floor) * segment)
+
+        failed = smoothstep(1.0 - cfg.rift_flood_share - 0.18,
+                            1.0 - cfg.rift_flood_share + 0.06,
+                            0.5 + 0.5 * n.fbm(g.xyz, 3, 3.1, 2.0, 0.5, offset=307.1))
+        depth = cfg.rift_floor_m * (1.0 + cfg.rift_flood_gain * failed)
+        floor = depth * np.exp(-((d_rift / 70.0) ** 2))
+        # A rift that broke through has no shoulders left to speak of: the
+        # flanks have subsided with the floor and been buried in sediment.
+        shoulders = (cfg.rift_shoulder_m * (1.0 - 0.72 * failed)
+                     * np.exp(-(((d_rift - 135.0) / 95.0) ** 2)))
+        elev += np.where(signed > -260, rift_int * (floor + shoulders), 0.0)
+
+        # The ground between two grabens is an uplifted transfer zone, not
+        # merely a stretch where the trough is shallower.
+        #
+        # Segmenting the *intensity* alone leaves the sills sitting at whatever
+        # the ambient elevation happens to be, and where that is near sea level
+        # the segments join up and flood as one channel anyway -- the chain is
+        # only broken on paper. East Africa's grabens are separated by real
+        # highs (the Ubende and Rungwe blocks stand well above both basins they
+        # divide), and that is what actually keeps Tanganyika and Malawi two
+        # lakes rather than one strait. So the sill is given its own relief.
+        elev += np.where(signed > -260,
+                         rift_int_full * (1.0 - segment) * cfg.rift_sill_uplift_m
+                         * np.exp(-((d_rift / 110.0) ** 2)), 0.0)
+        self.rift_flooded = (rift_int * failed * np.exp(-((d_rift / 70.0) ** 2))) > 0.25
+
+        # --- transforms: fracture zones, modest but long and linear.
+        d_tr, tr_int, _ = self._field(TRANSFORM)
+        elev += tr_int * 520.0 * np.exp(-((d_tr / 85.0) ** 2)) * (
+            n.fbm(g.xyz, 3, 14.0, 2.0, 0.5, offset=77.3)
+        )
+
+        # --- hotspots: mantle plumes fixed while plates slide over them.
+        elev += self._hotspots(elev, ocean)
+
+        # --- cratons, shields and ancient fold belts inside the continents ---
+        interior = smoothstep(120.0, 900.0, signed)
+        shield = n.ridged(g.xyz, 5, 4.4, 2.0, 0.55, offset=91.1)
+        old_belt = smoothstep(0.25, 0.75, n.fbm(g.xyz, 3, 2.6, 2.0, 0.5, offset=133.7))
+        elev += interior * old_belt * np.maximum(shield, 0) * 1250.0
+        # Interior sedimentary basins: the broad, diffuse background sag.
+        basin = smoothstep(0.30, 0.85, -n.fbm(g.xyz, 3, 2.2, 2.0, 0.5, offset=201.5))
+        elev -= interior * basin * 620.0
+
+        # And a handful of discrete ones, deep enough that some of them drown.
+        #
+        # The background term above is everywhere and therefore shapes nothing:
+        # it lowers whole interiors uniformly and leaves the coastline a smooth
+        # rim. What gives a continent a bite out of it is a *particular* basin
+        # in a *particular* place -- Hudson Bay, the Baltic. Depth is drawn from
+        # a long tail, so most read as lowland, a few flood into gulfs, and
+        # rarely one is deep and broad enough to become an inland sea.
+        elev -= self._interior_basins(interior)
+
+        # --- fractal detail, scaled by crust type ---------------------------
+        detail = n.fbm(g.xyz, cfg.noise_octaves, cfg.noise_base_frequency,
+                       cfg.noise_lacunarity, cfg.noise_gain, offset=3.3)
+        fine = n.fbm(g.xyz, 5, 16.0, 2.1, 0.5, offset=44.4)
+        land_w = smoothstep(-400.0, 200.0, signed)
+        amp = cfg.oceanic_relief_m + (cfg.continental_relief_m - cfg.oceanic_relief_m) * land_w
+        # Rougher where the crust is tectonically active
+        activity = np.clip(col_int * np.exp(-d_col / 800.0) + sub_int * np.exp(-d_sub / 700.0), 0, 1.5)
+        rough = (detail + fine * 0.28) * amp * (1.0 + 0.9 * activity) * cfg.relief_scale
+        # Over continental crust, damp the *downward* excursions. Symmetric
+        # noise of this amplitude drowns continental interiors below sea level
+        # and leaves the landmasses moth-eaten; real cratons sit buoyantly
+        # above the datum and are dissected, not flooded.
+        elev += np.where(rough < 0, rough * (1.0 - 0.62 * land_w), rough)
+
+        # Where an arc trench overlaps a subduction trench the two profiles add
+        # and dig an implausible hole; a soft floor keeps the deepest sounding
+        # in the same range as a real hadal trench.
+        floor = cfg.trench_depth_m * 1.12
+        elev = np.where(elev < floor, floor - np.sqrt(np.maximum(floor - elev, 0)) * 12.0, elev)
+
+        # Same treatment at the top. Crust cannot support arbitrary stacking of
+        # orogeny, hotspot and noise; isostasy pushes back. Compress the tail
+        # rather than clipping it, so summits stay distinct.
+        ceil = cfg.summit_soft_ceiling_m * cfg.relief_scale
+        elev = np.where(elev > ceil, ceil + np.sqrt(np.maximum(elev - ceil, 0)) * 22.0, elev)
+
+        self.raw_elevation = elev
+        return elev
+
+    def _interior_basins(self, interior):
+        """
+        Discrete intracratonic sags, placed well inside continental crust.
+
+        Returns the amount to subtract from the elevation. Placement uses the
+        craton distance field, so a basin lands in a continental interior
+        rather than on a shore or an orogen -- the simulation is asked where
+        the interiors are rather than the renderer guessing.
+        """
+        g, cfg = self.grid, self.cfg
+        out = np.zeros(g.xyz.shape[:2], np.float64)
+        n_basins = int(getattr(cfg, "n_interior_basins", 0))
+        if n_basins <= 0:
+            return out
+
+        # Placed where there is continental crust around, but not so far inside
+        # that the sag can never reach a shore. A basin that cannot touch the
+        # rim makes a lowland, not a gulf, and a gulf is the thing that gives a
+        # coastline its shape.
+        deep_inside = interior > 0.30
+        if not deep_inside.any():
+            return out
+        ys, xs = np.nonzero(deep_inside)
+        reach = smoothstep(-150.0, 500.0, self.craton_field)
+        rng = self._basin_rng()
+        picks = rng.choice(len(ys), size=min(n_basins, len(ys)), replace=False)
+
+        self.interior_basins = []
+        for k in picks:
+            c = g.xyz[ys[k], xs[k]]
+            radius = float(cfg.interior_basin_km
+                           * rng.lognormal(0.0, 0.30))
+            depth = float(cfg.interior_basin_depth_m
+                          * rng.lognormal(0.0, cfg.interior_basin_depth_spread))
+            # The rare deep one. Drawn explicitly rather than left to the tail
+            # so the chance of a world having an inland sea is a number someone
+            # can set, not an accident of the distribution.
+            if rng.random() < cfg.interior_basin_flood_chance:
+                depth *= float(rng.uniform(1.6, 2.6))
+                radius *= float(rng.uniform(1.0, 1.5))
+            d = np.arccos(np.clip(np.einsum("ijk,k->ij", g.xyz, c), -1, 1)) \
+                * g.radius_km
+            # A basin is a dish, not a hole: flat-bottomed, with the sag dying
+            # smoothly at its rim.
+            # Warped, because a radially symmetric dish floods into a perfect
+            # circle and a perfect circle on a map reads as a drilled hole.
+            wob = self.noise.fbm(g.xyz, 3, 6.5, 2.0, 0.5,
+                                 offset=931.0 + 17.0 * float(k))
+            prof = np.clip(1.0 - (d / max(radius, 1.0)) ** 2
+                           + wob * cfg.interior_basin_wobble, 0.0, 1.0) ** 1.3
+            # Gated only enough to keep the sag off the open sea floor. Gating
+            # it by `interior` -- which is zero at the coast by construction --
+            # is what stopped these from ever cutting a bay.
+            out += reach * prof * depth
+            self.interior_basins.append(
+                {"lat": float(g.lat2d_deg[ys[k], xs[k]]),
+                 "lon": float(g.lon2d_deg[ys[k], xs[k]]),
+                 "radius_km": radius, "depth_m": depth})
+        return out
+
+    def _basin_rng(self):
+        """Own stream, so adding a basin does not renumber every later draw."""
+        return np.random.default_rng(self.cfg.seed * 7919 + 104729)
+
+    def _hotspots(self, elev, ocean):
+        cfg, g, rng = self.cfg, self.grid, self.rng
+        contrib = np.zeros(elev.shape)
+        self.hotspots = []
+
+        for k in range(cfg.n_hotspots):
+            p = rng.normal(size=3)
+            p /= np.linalg.norm(p)
+            # Which plate is currently over the plume?
+            dots = np.array([np.dot(p, pl.seed_xyz) for pl in self.plates])
+            plate = self.plates[int(np.argmax(dots))]
+
+            # Trail runs *backwards* along plate motion: the oldest island is
+            # furthest along the direction the plate has already travelled.
+            w = np.deg2rad(plate.omega) * plate.euler
+            v = np.cross(w, p)
+            vn = np.linalg.norm(v)
+            if vn < 1e-9:
+                continue
+            v /= vn
+
+            chain = []
+            for j in range(cfg.hotspot_chain_length):
+                # Angular step ~ 2.1 deg per link (about 225 km), jittered, so
+                # neighbouring edifices sit in deep water rather than touching.
+                ang = np.deg2rad(2.1 * j + rng.uniform(-0.45, 0.45))
+                pos = p * np.cos(ang) + v * np.sin(ang)
+                pos /= np.linalg.norm(pos)
+                age_frac = j / max(cfg.hotspot_chain_length - 1, 1)
+                chain.append((pos, age_frac))
+
+            # The swell is a property of the *chain*, not of each island in it.
+            # Adding it per link put seven overlapping 260 m swells along one
+            # line, which built a continuous ridge some 1,800 m high -- so the
+            # chain breached the surface as one long welt and every island in
+            # it came out a sliver parallel to its neighbours. Summed once,
+            # gently, it stays what it is: a broad rise the volcanoes sit on.
+            swell = np.zeros(elev.shape)
+            for pos, age_frac in chain:
+                d = np.arccos(np.clip(np.einsum("ijk,k->ij", g.xyz, pos), -1, 1)) * g.radius_km
+                # Young volcanoes are tall; old ones subside into guyots/atolls.
+                height = (4700.0 * cfg.volcanism * (1.0 - 0.72 * age_frac)
+                          * rng.uniform(0.75, 1.25))
+                # Discrete edifices: a shield volcano is ~100 km across, and the
+                # links are ~225 km apart, so they must not overlap or the chain
+                # fuses into a ridge instead of reading as a string of islands.
+                radius = cfg.hotspot_island_km * (1.0 + 0.55 * age_frac)
+                contrib += height * np.exp(-((d / radius) ** 2))
+                swell = np.maximum(swell, np.exp(-((d / 520.0) ** 2)))
+            contrib += cfg.hotspot_swell_m * swell
+
+            self.hotspots.append({"root": p, "plate": plate.id, "chain": chain})
+
+        return contrib * ocean.astype(float) + contrib * 0.35 * (~ocean)
+
+    # -- 4. sea level -----------------------------------------------------
+
+    def solve_sea_level(self, elev):
+        """Pick the level that yields the configured land fraction by area."""
+        g, cfg = self.grid, self.cfg
+        area = g.cell_area_km2
+        total = area.sum()
+        lo, hi = float(elev.min()), float(elev.max())
+        for _ in range(70):
+            mid = 0.5 * (lo + hi)
+            frac = float(area[elev > mid].sum() / total)
+            if frac > cfg.target_land_fraction:
+                lo = mid
+            else:
+                hi = mid
+        return 0.5 * (lo + hi)
+
+    def break_narrow_land(self, elev, level):
+        """
+        A strip of land a couple of cells wide is an island chain, not a blade.
+
+        Where the sea stands near the crest of a ridge, the shoreline is a level
+        set close to a maximum, and a level set near a maximum is a sliver. The
+        relief field is smooth at this resolution, so that sliver comes out as a
+        single unbroken blade — one world produced 2,350 km of ice 400 km wide,
+        tapering to a point, which reads as an artefact whatever its aspect
+        ratio says. Lower the land fraction and they multiply: at 15% land, 2.7%
+        of all landmasses came out this way, and four in five sat on no plate
+        boundary at all. Nothing structural was making them. Sea level was.
+
+        Real ridges at the waterline are not blades either. The Aleutians are
+        fourteen islands over 1,900 km; the Antarctic Peninsula trails a
+        scatter of them. What breaks them is relief finer than the simulation
+        resolves — drowned cross-valleys a few kilometres wide.
+
+        So detail is added back exactly where the map is pretending: on land
+        that is both near the waterline and narrow. A continent's interior is
+        untouched however low it lies, and a coastal plain fifty cells wide is
+        untouched however flat, because neither is where the lie is.
+        """
+        cfg, g = self.cfg, self.grid
+        if cfg.land_break_m <= 0.0:
+            return elev
+        land = elev > level
+        if not land.any():
+            return elev
+        from .sphere import jump_flood_distance
+        inland_km, _ = jump_flood_distance(g, ~land)
+        narrow = smoothstep(cfg.land_break_reach_km,
+                            cfg.land_break_reach_km * 0.25, inland_km)
+        low = np.exp(-(((elev - level) / cfg.land_break_relief_m) ** 2))
+        detail = self.noise.fbm(g.xyz, 4, cfg.land_break_scale, 2.0, 0.5,
+                                offset=911.0)
+
+        # More of it near the poles, because that is where the sheet lies most.
+        #
+        # An equirectangular map stretches east-west by 1/cos(latitude). The
+        # blade that started this — 2,353 by 396 km, a perfectly ordinary
+        # Italy-shaped landmass at true aspect 5.9 — sits at 74 deg south, where
+        # that factor is 3.6, and it is therefore *drawn* at an aspect of about
+        # 21. The terrain was never the problem; the projection was.
+        #
+        # The grid is stretched the same way, so a cell there is only about
+        # 7 km wide against 26 km tall, and the noise fields — isotropic in 3D —
+        # leave that extra east-west resolution unused. There is both room for
+        # finer detail near the poles and a reason to want it.
+        stretch = np.clip(1.0 / np.maximum(np.cos(np.deg2rad(g.lat2d_deg)), 1e-3),
+                          1.0, cfg.land_break_polar_cap)
+        return elev + land * narrow * low * stretch * cfg.land_break_m * detail
+
+    def run(self):
+        self.build_plates()
+        self.classify_boundaries()
+        elev = self.build_relief()
+        # Two passes: the first finds the waterline so narrowness can be
+        # measured against it, the second re-solves it once the narrow ground
+        # has been broken, so the configured land fraction still holds.
+        level = self.solve_sea_level(elev)
+        elev = self.break_narrow_land(elev, level)
+        level = self.solve_sea_level(elev)
+        self.elevation = elev - level          # re-datum so sea level == 0
+        self.land = self.elevation > 0.0
+        return self.elevation

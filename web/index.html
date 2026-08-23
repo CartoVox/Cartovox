@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Atlas Studio</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+  <!-- Fonts degrade gracefully to system serif/sans if offline. -->
+  <!-- JS libraries are vendored locally; the CDN is only a fallback. -->
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/marked.min.js"></script>
+  <script>
+    // Offline-first: if a vendored library is missing, fall back to the CDN.
+    (function () {
+      if (typeof THREE === 'undefined') {
+        var s = document.createElement('script');
+        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+        document.head.appendChild(s);
+      }
+      if (typeof marked === 'undefined') {
+        var s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/marked/marked.min.js';
+        document.head.appendChild(s);
+      }
+    })();
+  </script>
+</head>
+<body class="dark-theme">
+
+  <!-- Icon sprite. Line icons at a single 1.5px stroke weight, so the chrome
+       reads as one drawing instead of as a bag of emoji from six vendors. -->
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-generate" viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3.2"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></symbol>
+    <symbol id="i-atlas" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.8v12.7L9 17.2l6 2.3 5.5-2.3V4.5L15 6.8 9 4.5z"/><path d="M9 4.5v12.7M15 6.8v12.7"/></symbol>
+    <symbol id="i-lore" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15H6.5A2.5 2.5 0 0 0 4 20.5V5.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H19v3H6.5A2.5 2.5 0 0 1 4 20.5zM8 7.5h7M8 11h7"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 4h3.5v16H4zM9.5 4H13v16H9.5z"/><path d="m15.4 4.9 3.3.9-4.1 15.1-3.3-.9z"/></symbol>
+    <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h4l3.5 5 3.5 5h4M3 17h4l3.5-5M14 7h4"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7.5 10.5 12 15l4.5-4.5M4 20h16"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6.5h16M9 6.5V4.5h6v2M6.5 6.5 7.5 20h9l1-13.5M10.5 10v6M13.5 10v6"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.7 5.6 6.1.8-4.4 4.3 1.1 6.1-5.5-2.9-5.5 2.9 1.1-6.1L3.2 9.9l6.1-.8L12 3.5z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8.5 8.5M18 13.5V19a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 19V8a1.5 1.5 0 0 1 1.5-1.5H11"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></symbol>
+    <symbol id="i-sculpt" viewBox="0 0 24 24"><path d="M3 20h18M6 20l5-9 3 5 2-3 4 7"/><circle cx="8.5" cy="6" r="2"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 5 7 7-7 7"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+  </svg>
+
+  <div id="app">
+
+    <!-- ===================================================== Header ==== -->
+    <header class="app-header">
+      <a class="brand" href="#" title="Atlas Studio">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="13"/><path d="M16 4.5c3 4.2 4.5 8 4.5 11.5S19 23.3 16 27.5c-3-4.2-4.5-8-4.5-11.5S13 8.7 16 4.5zM3 16h26"/></svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">Atlas Studio</span>
+          <span class="brand-sub">simulated worlds, drawn by hand</span>
+        </span>
+      </a>
+
+      <nav class="nav-tabs" aria-label="Sections">
+        <button class="tab-btn active" data-tab="explorer" aria-label="Create">
+          <svg class="icon"><use href="#i-generate"/></svg><span>Create</span>
+        </button>
+        <button class="tab-btn" data-tab="compare" aria-label="Compare">
+          <svg class="icon"><use href="#i-shuffle"/></svg><span>Compare</span>
+          <span class="tab-count" id="compare-count">0</span>
+        </button>
+        <button class="tab-btn" data-tab="studio" aria-label="World">
+          <svg class="icon"><use href="#i-globe"/></svg><span>World</span>
+        </button>
+        <button class="tab-btn" data-tab="atlas" aria-label="Atlas">
+          <svg class="icon"><use href="#i-atlas"/></svg><span>Atlas</span>
+        </button>
+        <button class="tab-btn" data-tab="dossier" aria-label="Lore">
+          <svg class="icon"><use href="#i-lore"/></svg><span>Lore</span>
+        </button>
+        <button class="tab-btn" data-tab="archive" aria-label="Library">
+          <svg class="icon"><use href="#i-library"/></svg><span>Library</span>
+          <span class="tab-count" id="archive-count">0</span>
+        </button>
+      </nav>
+
+      <!-- One composer group rather than six loose controls. The options that
+           are set once and rarely changed live behind the disclosure. -->
+      <div class="header-actions">
+        <div class="composer">
+          <label class="composer-field">
+            <span>Shape</span>
+            <select id="header-preset-select"></select>
+          </label>
+          <span class="composer-sep" aria-hidden="true"></span>
+          <label class="composer-field composer-seed">
+            <span>Seed</span>
+            <input type="number" id="header-seed-input" value="60613" placeholder="60613">
+          </label>
+          <details class="composer-options">
+            <summary title="Generation options" aria-label="Generation options">
+              <svg class="icon"><use href="#i-settings"/></svg>
+            </summary>
+            <div class="popover">
+              <label class="switch">
+                <input type="checkbox" id="header-quick">
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-text">
+                  <strong>Quick</strong>
+                  <em>Half resolution. Much faster, coarser coastlines.</em>
+                </span>
+              </label>
+              <label class="switch">
+                <input type="checkbox" id="header-atlas" checked>
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-text">
+                  <strong>Illustrated atlas</strong>
+                  <em>Render the hand-drawn plates. Adds a few minutes.</em>
+                </span>
+              </label>
+            </div>
+          </details>
+        </div>
+        <button id="btn-quick-preview" class="btn btn-ghost">Preview</button>
+        <button id="btn-generate-full" class="btn btn-primary">Generate</button>
+      </div>
+    </header>
+
+    <!-- ====================================================== Main ==== -->
+    <main class="main-content">
+
+      <!-- -------------------------------------------------- Create ---- -->
+      <section id="tab-explorer" class="tab-view active">
+        <div class="foundry-layout">
+          <aside class="brief-panel">
+            <div class="side-head">
+              <span class="eyebrow">World brief</span>
+              <h1>Describe the world worth keeping</h1>
+              <p>Must-haves guide the search. The engine rejects weak matches
+                 before they reach your shortlist.</p>
+            </div>
+            <label class="brief-field">
+              <span>World thesis</span>
+              <textarea id="brief-thesis" rows="3" placeholder="A warm inner sea binds rival shores; the north is glaciated and difficult."></textarea>
+            </label>
+            <label class="brief-field">
+              <span>Story frame</span>
+              <select id="brief-story-frame">
+                <option value="epic">Epic world history</option>
+                <option value="maritime_rivalry">Maritime rivalry</option>
+                <option value="frontier">Dangerous frontier</option>
+                <option value="migration">Migration and diaspora</option>
+                <option value="trade_crossroads">Trade crossroads</option>
+                <option value="imperial_collapse">Imperial collapse</option>
+                <option value="exploration">Exploration</option>
+              </select>
+            </label>
+            <div class="brief-grid">
+              <label class="brief-field"><span>Geological age</span>
+                <select id="brief-geology-age"><option value="young">Young and violent</option><option value="mature" selected>Mature and varied</option><option value="old">Old and eroded</option></select>
+              </label>
+              <label class="brief-field"><span>Coasts</span>
+                <select id="brief-coasts"><option value="varied">Varied</option><option value="broken">Broken</option><option value="fjorded">Fjorded</option><option value="drowned">Drowned</option><option value="smooth">Broad and smooth</option></select>
+              </label>
+              <label class="brief-field"><span>Land coverage</span>
+                <select id="brief-land"><option value="low">Oceanic</option><option value="balanced" selected>Balanced</option><option value="high">Land-rich</option></select>
+              </label>
+              <label class="brief-field"><span>Mountains</span>
+                <select id="brief-mountains"><option value="subtle">Old and subtle</option><option value="prominent" selected>Prominent</option><option value="towering">Towering</option></select>
+              </label>
+              <label class="brief-field"><span>Climate</span>
+                <select id="brief-temperature"><option value="cold">Cold</option><option value="temperate" selected>Temperate</option><option value="warm">Warm</option></select>
+              </label>
+              <label class="brief-field"><span>Rainfall</span>
+                <select id="brief-wetness"><option value="arid">Arid</option><option value="varied" selected>Varied</option><option value="lush">Lush</option></select>
+              </label>
+              <label class="brief-field"><span>Seasons</span>
+                <select id="brief-seasons"><option value="gentle">Gentle</option><option value="varied" selected>Varied</option><option value="extreme">Extreme</option></select>
+              </label>
+              <label class="brief-field"><span>Great rivers</span>
+                <select id="brief-rivers"><option value="few">A few dominant rivers</option><option value="several" selected>Several</option><option value="many">Many river systems</option></select>
+              </label>
+              <label class="brief-field"><span>Civilisation</span>
+                <select id="brief-density"><option value="sparse">Sparse frontiers</option><option value="balanced" selected>Balanced</option><option value="dense">Dense old world</option></select>
+              </label>
+              <label class="brief-field"><span>Magic</span>
+                <select id="brief-magic"><option value="absent">Absent</option><option value="whispered">Whispered</option><option value="rare" selected>Rare and costly</option><option value="regional">Regional power</option><option value="common">Common</option><option value="world_defining">World-defining</option></select>
+              </label>
+              <label class="brief-field"><span>Maritime life</span>
+                <select id="brief-maritime"><option value="inland">Mostly inland</option><option value="mixed" selected>Mixed</option><option value="dominant">Sea-dominant</option></select>
+              </label>
+              <label class="brief-field"><span>Magic source</span>
+                <select id="brief-magic-source"><option value="geological" selected>World and geology</option><option value="celestial">Celestial cycles</option><option value="divine">Divine beings</option><option value="biological">Living systems</option><option value="unknown">Unknown</option></select>
+              </label>
+              <label class="brief-field"><span>Magic cost</span>
+                <select id="brief-magic-cost"><option value="low">Low</option><option value="moderate">Moderate</option><option value="high" selected>High</option><option value="catastrophic">Catastrophic</option></select>
+              </label>
+              <label class="brief-field"><span>Name length</span>
+                <select id="brief-name-length"><option value="3">Short</option><option value="4" selected>Novel-friendly</option><option value="5">Ceremonial</option></select>
+              </label>
+              <label class="brief-field"><span>Apostrophes</span>
+                <select id="brief-apostrophes"><option value="forbid">None</option><option value="rare" selected>Rare</option></select>
+              </label>
+            </div>
+            <label class="brief-field"><span>Must have</span>
+              <input id="brief-must-have" type="text" placeholder="critical land bridge, northern frontier">
+            </label>
+            <label class="brief-field"><span>Avoid</span>
+              <input id="brief-avoid" type="text" placeholder="one round blob, too much polar land">
+            </label>
+            <div class="brief-actions">
+              <button id="btn-roll-batch" class="btn btn-primary"><svg class="icon"><use href="#i-dice"/></svg> Find 6 strong matches</button>
+              <button id="btn-advanced-settings" class="btn btn-ghost">Advanced settings</button>
+            </div>
+            <div id="brief-messages" class="brief-messages" aria-live="polite"></div>
+          </aside>
+
+          <div class="candidate-stage">
+            <header class="page-head compact">
+              <div>
+                <span class="eyebrow">Candidate search</span>
+                <h2>Distinct worlds, measured against your brief</h2>
+              </div>
+              <div class="search-budget">
+                <label for="brief-budget">Search depth</label>
+                <select id="brief-budget"><option value="18">Quick</option><option value="36" selected>Thorough</option><option value="72">Deep</option></select>
+              </div>
+            </header>
+            <div class="archetypes">
+              <span class="field-label">Starting silhouette</span>
+              <div id="preset-pills" class="pill-group"></div>
+            </div>
+            <div class="roll-actions">
+              <button id="btn-roll-similar" class="btn btn-ghost"><svg class="icon"><use href="#i-shuffle"/></svg> Controlled variations</button>
+              <span id="candidate-search-summary" class="side-note"></span>
+            </div>
+            <div class="candidate-controls" aria-label="Shortlist controls">
+              <label><span>Show</span>
+                <select id="candidate-filter">
+                  <option value="all">All candidates</option>
+                  <option value="favorites">Favourites</option>
+                  <option value="kept">Not rejected</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </label>
+              <label><span>Sort</span>
+                <select id="candidate-sort">
+                  <option value="score">Best brief match</option>
+                  <option value="diversity">Most distinctive</option>
+                  <option value="land">Most land</option>
+                  <option value="seed">Seed number</option>
+                </select>
+              </label>
+              <button id="btn-clear-curation" class="btn btn-ghost btn-sm" type="button">Clear decisions</button>
+            </div>
+            <div id="seed-scan-status" class="scan-status hidden"><span class="spinner"></span><span id="scan-status-text">Searching candidate worlds…</span></div>
+            <div id="seed-grid" class="card-grid candidate-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ------------------------------------------------- Compare ---- -->
+      <section id="tab-compare" class="tab-view">
+        <div class="page compare-page">
+          <header class="page-head">
+            <h1>Compare the shortlist</h1>
+            <p>View the same facts side by side. Add two to six candidates from Create.</p>
+          </header>
+          <div id="compare-grid" class="compare-grid">
+            <div class="empty-state"><p>Select candidates using “Compare” on their cards.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------------------------------------------- Maps ---- -->
+      <section id="tab-studio" class="tab-view">
+        <div class="studio-layout">
+
+          <aside class="globe-panel">
+            <div id="world-dashboard" class="world-dashboard">
+              <span class="eyebrow">Active world</span>
+              <h2>No world committed</h2>
+              <p>Inspect a candidate or open a world from the Library.</p>
+            </div>
+            <div class="panel-head">
+              <h2>Planet</h2>
+              <div class="btn-row">
+                <button id="btn-toggle-spin" class="icon-btn" title="Toggle rotation">
+                  <svg class="icon"><use href="#i-rotate"/></svg>
+                </button>
+                <button id="btn-reset-globe" class="icon-btn" title="Recentre">
+                  <svg class="icon"><use href="#i-target"/></svg>
+                </button>
+              </div>
+            </div>
+            <div id="globe-container" class="globe-viewport">
+              <canvas id="globe-canvas"></canvas>
+              <div id="globe-status" class="globe-status">Waiting for a map…</div>
+              <div class="globe-hud" id="globe-hud">
+                <span id="globe-coords">drag to turn · scroll to zoom</span>
+              </div>
+            </div>
+            <!-- The measurements belong beside the planet, not squeezed into a
+                 single-line strip under the map where eight figures got 90px
+                 each and none of them could be read. -->
+            <div class="measurements">
+              <span class="side-label">Measured</span>
+              <div class="world-stats-strip" id="world-stats-strip"></div>
+            </div>
+          </aside>
+
+          <div class="map-panel">
+            <div class="panel-head map-head">
+              <div class="title-group">
+                <h2 id="active-world-title">World map</h2>
+                <span id="active-world-badge" class="badge">Preview</span>
+              </div>
+              <div class="btn-row">
+                <select id="map-style-select" class="select">
+                  <option value="relief">Physical relief</option>
+                  <option value="style_tolkien">Tolkien sepia</option>
+                  <option value="style_nautical">Antique nautical</option>
+                  <option value="style_modern">Modern atlas</option>
+                  <option value="style_grimdark">Grimdark</option>
+                </select>
+                <div class="dropdown-container">
+                  <button id="btn-export-dropdown" class="btn btn-ghost btn-sm">
+                    <svg class="icon"><use href="#i-download"/></svg> Export
+                    <svg class="icon icon-caret"><use href="#i-chevron"/></svg>
+                  </button>
+                  <div id="export-dropdown-menu" class="dropdown-menu hidden">
+                    <a href="#" id="btn-dl-svg">Scalable vector (SVG)</a>
+                    <a href="#" id="btn-dl-geojson">GIS features (GeoJSON)</a>
+                    <a href="#" id="btn-dl-vector-zip">Complete bundle (.zip)</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="layer-bar" id="layer-bar" role="tablist">
+              <button class="layer-btn active" data-layer="relief">Relief</button>
+              <button class="layer-btn" data-layer="biomes">Biomes</button>
+              <button class="layer-btn" data-layer="tectonics">Plates</button>
+              <button class="layer-btn" data-layer="temperature">Temperature</button>
+              <button class="layer-btn" data-layer="precipitation">Rainfall</button>
+              <button class="layer-btn" data-layer="civilization">Settlement</button>
+              <button class="layer-btn" data-layer="currents">Currents</button>
+              <button class="layer-btn" data-layer="atlas">Hand-drawn</button>
+            </div>
+
+            <!-- The sculptor is a mode, not a permanent toolbar: it only takes
+                 up the strip when it is switched on. -->
+            <details class="sculptor" id="editor-toolbar">
+              <summary>
+                <svg class="icon"><use href="#i-sculpt"/></svg>
+                <span>Sculpt terrain</span>
+                <span id="pending-edits-count" class="badge badge-accent" style="display:none;"></span>
+              </summary>
+              <div class="sculptor-body">
+                <div class="tool-group" role="group" aria-label="Sculpt tool">
+                  <button class="editor-tool-btn active" data-tool="view">View</button>
+                  <button class="editor-tool-btn" data-tool="mountain">Raise peak</button>
+                  <button class="editor-tool-btn" data-tool="ridge">Raise ridge</button>
+                  <button class="editor-tool-btn" data-tool="valley">Carve strait</button>
+                  <button class="editor-tool-btn" data-tool="river">Carve river</button>
+                  <button class="editor-tool-btn" data-tool="land">Add island</button>
+                  <button class="editor-tool-btn" data-tool="ocean">Deepen water</button>
+                  <button class="editor-tool-btn" data-tool="coast">Shape coast</button>
+                  <button class="editor-tool-btn" data-tool="flatten">Flatten</button>
+                  <button class="editor-tool-btn" data-tool="smooth">Smooth</button>
+                  <button class="editor-tool-btn" data-tool="pin">Story pin</button>
+                </div>
+                <label class="slider">
+                  <span>Radius</span>
+                  <input type="range" id="editor-radius-slider" min="50" max="800" step="25" value="250">
+                  <output id="editor-radius-val">250 km</output>
+                </label>
+                <label class="slider">
+                  <span>Height</span>
+                  <input type="range" id="editor-intensity-slider" min="300" max="4000" step="100" value="1800">
+                  <output id="editor-intensity-val">1800 m</output>
+                </label>
+                <div id="editor-impact-preview" class="editor-impact-preview" aria-live="polite">
+                  No pending edits. Terrain edits rebuild climate, rivers, biomes, settlements, routes, names, lore, and maps.
+                </div>
+                <div class="btn-row">
+                  <button id="btn-undo-edit" class="btn btn-ghost btn-sm" disabled>Undo</button>
+                  <button id="btn-redo-edit" class="btn btn-ghost btn-sm" disabled>Redo</button>
+                  <button id="btn-apply-resimulate" class="btn btn-primary btn-sm">Apply &amp; re-simulate</button>
+                  <button id="btn-clear-edits" class="icon-btn" title="Discard edits">
+                    <svg class="icon"><use href="#i-trash"/></svg>
+                  </button>
+                </div>
+              </div>
+            </details>
+
+            <div class="map-viewport" id="map-viewport">
+              <div class="map-canvas-container" id="map-container">
+                <img id="active-map-img" src="" alt="Active world map">
+              </div>
+              <div class="map-hud">
+                <span id="map-mouse-coords" class="hud-chip">Hover over the map</span>
+                <div class="zoom-controls">
+                  <button id="btn-zoom-out" title="Zoom out">−</button>
+                  <button id="btn-zoom-reset" title="Actual size">1:1</button>
+                  <button id="btn-zoom-in" title="Zoom in">+</button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      <!-- --------------------------------------------------- Atlas ---- -->
+      <section id="tab-atlas" class="tab-view">
+        <div class="atlas-layout">
+          <aside class="side-panel">
+            <div class="side-head">
+              <h2>Plates</h2>
+              <p>World, continent and regional sheets. The drawing language
+                 changes with the scale.</p>
+            </div>
+            <div id="atlas-plate-list" class="thumb-list">
+              <div class="empty-state">
+                <p>Generate a world with the illustrated atlas switched on, or
+                   open one from the library.</p>
+              </div>
+            </div>
+            <div class="side-head side-head-sub">
+              <h2>Ink styles</h2>
+              <p>The same world drawn by four different cartographers.</p>
+            </div>
+            <div id="atlas-style-list" class="thumb-list"></div>
+          </aside>
+
+          <div class="atlas-stage">
+            <div class="panel-head">
+              <div class="title-group">
+                <h2 id="atlas-plate-title">No plate selected</h2>
+                <span id="atlas-plate-kind" class="badge"></span>
+              </div>
+              <div class="btn-row">
+                <div class="zoom-controls">
+                  <button type="button" id="atlas-zoom-out" title="Zoom out">−</button>
+                  <span id="atlas-zoom-label">Fit</span>
+                  <button type="button" id="atlas-zoom-in" title="Zoom in">+</button>
+                </div>
+                <button type="button" id="atlas-zoom-fit" class="btn btn-ghost btn-sm">Fit</button>
+                <a id="atlas-open-full" class="btn btn-ghost btn-sm" href="#" target="_blank">
+                  <svg class="icon"><use href="#i-open"/></svg> Original
+                </a>
+              </div>
+            </div>
+            <div class="atlas-viewport" id="atlas-viewport">
+              <div class="atlas-zoom-wrap" id="atlas-zoom-wrap">
+                <img id="atlas-plate-img" alt="Atlas plate">
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ------------------------------------------------ Settings ---- -->
+      <section id="tab-settings" class="tab-view">
+        <div class="settings-layout">
+          <aside class="side-panel">
+            <div class="side-head">
+              <h2>World settings</h2>
+              <p>These override the Python defaults for the next generate. They
+                 are not written back to <code>config.py</code>.</p>
+            </div>
+            <div class="side-actions">
+              <button id="btn-settings-generate" class="btn btn-primary btn-block">Generate with these</button>
+              <button id="btn-settings-preset" class="btn btn-ghost btn-block">Load from preset</button>
+              <button id="btn-settings-reset" class="btn btn-ghost btn-block">Clear overrides</button>
+            </div>
+            <div id="settings-override-count" class="side-note">No overrides — using preset defaults.</div>
+            <nav id="settings-group-nav" class="settings-group-nav"></nav>
+          </aside>
+          <div class="settings-body" id="settings-body">
+            <div class="empty-state"><p>Loading settings…</p></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------------------------------------------- Lore ---- -->
+      <section id="tab-dossier" class="tab-view">
+        <div class="dossier-layout">
+          <aside class="side-panel">
+            <div class="side-head">
+              <h2>Codex</h2>
+            </div>
+            <div class="search-field">
+              <svg class="icon"><use href="#i-search"/></svg>
+              <input type="text" id="codex-search" placeholder="Search lore and realms">
+            </div>
+
+            <nav class="codex-nav">
+              <span class="side-label">Sections</span>
+              <ul class="toc-list" id="codex-category-list">
+                <li><a href="#" class="codex-nav-link active" data-view="overview">Overview</a></li>
+                <li><a href="#" class="codex-nav-link" data-view="realms">Realms &amp; geopolitics</a></li>
+                <li><a href="#" class="codex-nav-link" data-view="cultures">Cultures</a></li>
+                <li><a href="#" class="codex-nav-link" data-view="timeline">History</a></li>
+                <li><a href="#" class="codex-nav-link" data-view="religions">Pantheon</a></li>
+                <li><a href="#" class="codex-nav-link" data-view="trade">Trade &amp; economy</a></li>
+                <li><a href="#" class="codex-nav-link" data-view="places_of_power">Places of power</a></li>
+                <li><a href="#" class="codex-nav-link" data-view="story_hooks">Story hooks</a></li>
+                <li><a href="#" class="codex-nav-link" data-view="names">Naming studio</a></li>
+                <li><a href="#" class="codex-nav-link" data-view="raw_dossier">Physical dossier</a></li>
+              </ul>
+            </nav>
+
+            <div class="side-actions">
+              <button id="btn-export-obsidian-zip" class="btn btn-primary btn-block">
+                <svg class="icon"><use href="#i-download"/></svg> Obsidian vault (.zip)
+              </button>
+              <button id="btn-export-handbooks-zip" class="btn btn-ghost btn-block">Realm handbooks (.zip)</button>
+              <button id="btn-export-markdown" class="btn btn-ghost btn-block">WORLDBOOK.md</button>
+            </div>
+
+            <!-- Lore editor: author edits that survive regeneration -->
+            <details class="lore-editor" id="lore-editor">
+              <summary>
+                <span>Lore editor</span>
+                <span class="badge" id="lore-editor-status">survives regeneration</span>
+              </summary>
+              <div class="lore-editor-body" id="lore-editor-body">
+                <p class="side-note" id="le-no-world">Open a world from the library
+                   first — edits apply to the active world.</p>
+
+                <div class="le-group">
+                  <label>World name</label>
+                  <div class="le-row">
+                    <input id="le-world-name" type="text" placeholder="Rename the whole world">
+                    <button id="le-apply-world-name" class="btn btn-ghost btn-sm">Save</button>
+                  </div>
+                </div>
+
+                <div class="le-group">
+                  <label>Rename one thing</label>
+                  <select id="le-rename-kind">
+                    <option value="realm">Realm</option>
+                    <option value="city">City (capital)</option>
+                    <option value="power">Place of power</option>
+                    <option value="culture">Culture</option>
+                    <option value="religion">Religion</option>
+                    <option value="continent">Continent</option>
+                    <option value="ocean">Ocean</option>
+                  </select>
+                  <select id="le-rename-target"></select>
+                  <input id="le-rename-new" type="text" placeholder="New name">
+                  <button id="le-apply-rename" class="btn btn-primary btn-sm">Rename</button>
+                </div>
+
+                <div class="le-group">
+                  <label>Realm quick edit</label>
+                  <select id="le-realm-select"></select>
+                  <input id="le-realm-motto" type="text" placeholder="Motto">
+                  <input id="le-realm-ruler" type="text" placeholder="Ruler name">
+                  <button id="le-apply-realm" class="btn btn-primary btn-sm">Apply</button>
+                </div>
+
+                <div class="le-group">
+                  <label>Timeline event</label>
+                  <select id="le-era-select"></select>
+                  <input id="le-event-year" type="text" placeholder="Year 3451">
+                  <input id="le-event-text" type="text" placeholder="What happened">
+                  <button id="le-apply-event" class="btn btn-primary btn-sm">Add</button>
+                </div>
+
+                <div class="le-group">
+                  <label>Story hook</label>
+                  <input id="le-hook-title" type="text" placeholder="Title">
+                  <input id="le-hook-category" type="text" placeholder="Category">
+                  <input id="le-hook-synopsis" type="text" placeholder="Synopsis">
+                  <button id="le-apply-hook" class="btn btn-primary btn-sm">Add</button>
+                </div>
+
+                <div class="le-group">
+                  <label>Author note</label>
+                  <input id="le-note-slug" type="text" placeholder="slug">
+                  <textarea id="le-note-text" rows="4" placeholder="Private markdown note"></textarea>
+                  <button id="le-apply-note" class="btn btn-primary btn-sm">Save note</button>
+                </div>
+
+                <details class="le-group">
+                  <summary>Advanced: raw JSON overrides</summary>
+                  <textarea id="le-json" rows="10" spellcheck="false"></textarea>
+                  <button id="le-apply-json" class="btn btn-ghost btn-sm">Save JSON</button>
+                </details>
+              </div>
+            </details>
+          </aside>
+
+          <div class="dossier-content" id="dossier-content">
+            <div class="empty-state">
+              <p>Generate a world, or open one from the library, to read its codex.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ------------------------------------------------- Library ---- -->
+      <section id="tab-archive" class="tab-view">
+        <div class="page">
+          <header class="page-head">
+            <h1>World Library</h1>
+            <p>Committed worlds with stable identities, revision history, canon,
+               atlas plates, and recoverable deletion.</p>
+          </header>
+          <div id="archive-grid" class="card-grid"></div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ================================================ Generation ==== -->
+    <div id="generation-modal" class="modal hidden">
+      <div class="modal-content">
+        <div class="modal-head">
+          <h2 id="modal-title">Simulating the world</h2>
+          <button class="close-modal" id="btn-close-modal" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p id="generation-subtitle" class="modal-subtitle"></p>
+          <div class="progress-bar-container">
+            <div id="generation-progress-bar" class="progress-bar working"></div>
+          </div>
+          <div class="progress-meta">
+            <span id="generation-step-text" class="step-text">Initialising…</span>
+            <span id="generation-clock" class="progress-clock"></span>
+          </div>
+          <div class="log-terminal" id="generation-log-terminal"></div>
+        </div>
+        <div class="modal-foot">
+          <button id="btn-cancel-generation" class="btn btn-danger hidden">Cancel run</button>
+          <button id="btn-view-generated-world" class="btn btn-primary hidden">Open in studio</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="globe.js"></script>
+  <script src="editor.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

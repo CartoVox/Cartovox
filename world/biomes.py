@@ -1,0 +1,172 @@
+"""
+Biome classification.
+
+A Koeppen-style decision tree drives the top-level split (does water limit
+life here, or does cold?), then temperature, seasonality and terrain refine it
+into something a story can use. Seasonality matters as much as totals: 900 mm
+spread evenly is temperate forest, the same 900 mm dumped in one season is
+savanna.
+"""
+
+import numpy as np
+
+from .sphere import smoothstep
+
+# id, name, rgb, short description
+BIOMES = [
+    ("ocean",              "Open ocean",              (24, 52, 98)),
+    ("shelf",              "Shelf sea",               (46, 96, 152)),
+    ("reef",               "Warm reef shallows",      (74, 162, 174)),
+    ("lake",               "Freshwater lake",         (78, 134, 190)),
+    ("salt_pan",           "Salt pan",                (214, 209, 196)),
+    ("ice_cap",            "Ice cap",                 (246, 249, 252)),
+    ("polar_desert",       "Polar desert",            (206, 214, 222)),
+    ("tundra",             "Tundra",                  (150, 158, 136)),
+    ("alpine",             "Alpine zone",             (176, 172, 170)),
+    ("taiga",              "Boreal forest",           (44, 86, 68)),
+    ("cold_steppe",        "Cold steppe",             (158, 156, 112)),
+    ("cold_desert",        "Cold desert",             (188, 172, 146)),
+    ("temperate_forest",   "Temperate broadleaf forest", (78, 124, 60)),
+    ("temperate_rain",     "Temperate rainforest",    (36, 100, 72)),
+    ("temperate_grass",    "Temperate grassland",     (154, 172, 88)),
+    ("mediterranean",      "Mediterranean woodland",  (132, 146, 74)),
+    ("hot_desert",         "Subtropical desert",      (232, 202, 132)),
+    ("semi_arid",          "Semi-arid scrub",         (196, 176, 104)),
+    ("savanna",            "Tropical savanna",        (176, 172, 76)),
+    ("monsoon_forest",     "Monsoon forest",          (96, 146, 62)),
+    ("tropical_rain",      "Tropical rainforest",     (30, 104, 52)),
+    ("wetland",            "Wetland / marsh",         (96, 132, 112)),
+    ("mangrove",           "Mangrove coast",          (68, 118, 92)),
+]
+
+BIOME_INDEX = {b[0]: i for i, b in enumerate(BIOMES)}
+BIOME_COLORS = np.array([b[2] for b in BIOMES], dtype=np.uint8)
+BIOME_NAMES = [b[1] for b in BIOMES]
+
+
+def classify(grid, cfg, elev, land, climate, hydro):
+    """Returns (biome_id_map, canopy_density, aridity_index)."""
+    t_ann = climate.temp_annual
+    t_hot = climate.temp_warmest
+    t_cold = climate.temp_coldest
+    p_ann = climate.precip_annual
+    p_dry = climate.precip_driest
+    p_wet = climate.precip_wettest
+
+    b = np.full(elev.shape, BIOME_INDEX["ocean"], dtype=np.int16)
+
+    # ---- water ---------------------------------------------------------
+    sea = ~land
+    shelf = sea & (elev > -cfg.shelf_sea_depth_m)
+    reef = shelf & (elev > -cfg.reef_max_depth_m) & (climate.temp_annual > cfg.reef_min_temp_c)
+    b[sea] = BIOME_INDEX["ocean"]
+    b[shelf] = BIOME_INDEX["shelf"]
+    b[reef] = BIOME_INDEX["reef"]
+
+    # ---- how dry is it, really -----------------------------------------
+    # Koeppen aridity threshold: the same rainfall goes much further in a cold
+    # climate, and much less far if it all arrives in the hot season.
+    # Koeppen's rule is R = 20*T + offset, with offset 280 mm when the rain
+    # falls in the warm season, 0 when it falls in the cold season, 140 when it
+    # is spread evenly -- not 20*(T + offset), which doubles the threshold and
+    # turns most of the planet into desert.
+    warm_biased = p_wet > 1.7 * p_dry
+    offset = np.where(warm_biased, cfg.koppen_offset_summer_mm, cfg.koppen_offset_even_mm)
+    offset = np.where(p_dry > 0.85 * p_wet, cfg.koppen_offset_winter_mm, offset)
+    threshold = 20.0 * t_ann + offset
+    threshold = np.maximum(threshold, 60.0)
+    aridity = p_ann / np.maximum(threshold, 1e-6)     # <0.5 desert, <1 steppe
+
+    desert = aridity < 0.5
+    steppe = (aridity >= 0.5) & (aridity < 1.0)
+
+    seasonality = (p_wet - p_dry) / np.maximum(p_wet + p_dry, 1e-6)
+
+    # ---- the tree ------------------------------------------------------
+    polar = t_hot < 10.0
+    boreal = ~polar & (t_cold < -8.0)
+    tropical = t_cold >= 17.0
+    temperate = ~polar & ~boreal & ~tropical
+
+    L = land
+    out = b
+
+    # Polar
+    ice = L & polar & (t_hot < -2.0)
+    out = np.where(L & polar, BIOME_INDEX["tundra"], out)
+    out = np.where(L & polar & desert, BIOME_INDEX["polar_desert"], out)
+    out = np.where(ice, BIOME_INDEX["ice_cap"], out)
+
+    # Boreal
+    out = np.where(L & boreal, BIOME_INDEX["taiga"], out)
+    out = np.where(L & boreal & steppe, BIOME_INDEX["cold_steppe"], out)
+    out = np.where(L & boreal & desert, BIOME_INDEX["cold_desert"], out)
+
+    # Which season the rain actually arrives in
+    p_warm = climate.precip_warm_season
+    p_cold = climate.precip_cold_season
+    summer_dry = p_warm < 0.45 * p_cold          # true Mediterranean signature
+    dry_season = 1.0 - p_dry / np.maximum(p_wet, 1e-6)
+
+    # Temperate
+    med = temperate & summer_dry & (t_hot > 19.0)
+    wet_temp = temperate & (p_ann > cfg.temperate_rain_mm)
+    out = np.where(L & temperate, BIOME_INDEX["temperate_forest"], out)
+    out = np.where(L & wet_temp, BIOME_INDEX["temperate_rain"], out)
+    out = np.where(L & med, BIOME_INDEX["mediterranean"], out)
+    out = np.where(L & temperate & steppe, BIOME_INDEX["temperate_grass"], out)
+    out = np.where(L & temperate & desert & (t_ann < 12.0), BIOME_INDEX["cold_desert"], out)
+    out = np.where(L & temperate & desert & (t_ann >= 12.0), BIOME_INDEX["hot_desert"], out)
+
+    # Tropical, following Koeppen's A-group split. The distinction is absolute,
+    # not proportional: rainforest survives because even its driest season stays
+    # above roughly 60 mm/month, however much falls in the wet season. A ratio
+    # test instead classifies the entire equatorial belt as monsoon, because the
+    # ITCZ crossing overhead twice a year always leaves a relative minimum.
+    wet_floor = cfg.tropical_wet_floor_mm       # mm/yr rate ~ 60 mm/month
+    out = np.where(L & tropical, BIOME_INDEX["tropical_rain"], out)
+    out = np.where(L & tropical & (p_dry < wet_floor), BIOME_INDEX["monsoon_forest"], out)
+    out = np.where(L & tropical & (p_dry < wet_floor) & (p_ann < cfg.savanna_max_precip_mm),
+                   BIOME_INDEX["savanna"], out)
+    out = np.where(L & tropical & steppe, BIOME_INDEX["semi_arid"], out)
+    out = np.where(L & tropical & desert, BIOME_INDEX["hot_desert"], out)
+
+    # ---- terrain overrides ---------------------------------------------
+    # Alpine: above the local tree line, which falls roughly linearly with
+    # latitude (~4,300 m at the equator, ~1,000 m at 60°, sea level by ~78°).
+    # It must fall gently: a steeper law drives the treeline underground in the
+    # subpolar zone and mislabels every cold upland as alpine rock, which wipes
+    # out tundra and taiga entirely.
+    treeline_m = cfg.treeline_base_m - cfg.treeline_fall_m_per_deg * np.abs(grid.lat2d_deg)
+    # Only meaningful where trees could grow at all; past that latitude the
+    # polar branch above already has the right answer.
+    alpine = L & (elev > treeline_m) & (treeline_m > 300.0)
+    out = np.where(alpine, BIOME_INDEX["alpine"], out)
+    out = np.where(alpine & (t_hot < 0.0), BIOME_INDEX["ice_cap"], out)
+
+    # Wetlands: flat, wet, poorly drained ground near big rivers and deltas.
+    slope = hydro.max_slope
+    boggy = L & (slope < 0.0025) & (p_ann > 700.0) & (hydro.drainage_km2 > 4000.0)
+    out = np.where(boggy, BIOME_INDEX["wetland"], out)
+
+    # Mangrove: tropical, tidal, sheltered, essentially at sea level.
+    coastal = L & (elev < 12.0)
+    mangrove = coastal & (t_cold > 16.0) & (p_ann > 900.0)
+    out = np.where(mangrove, BIOME_INDEX["mangrove"], out)
+
+    # Standing water last, so it wins over whatever it sits in.
+    out = np.where(hydro.lake, BIOME_INDEX["lake"], out)
+    out = np.where(hydro.salt_pan, BIOME_INDEX["salt_pan"], out)
+
+    # ---- canopy density -------------------------------------------------
+    # How closed the forest is, 0 (bare) to 1 (full canopy). Drives how the
+    # woodland actually reads on the ground rather than just its label.
+    warmth = smoothstep(-6.0, 12.0, t_ann) * smoothstep(46.0, 30.0, t_hot)
+    water = smoothstep(0.55, 1.9, aridity)
+    steep = smoothstep(0.06, 0.012, slope)
+    above_treeline = smoothstep(0.0, 700.0, treeline_m - elev)
+    canopy = warmth * water * (0.55 + 0.45 * steep) * above_treeline
+    canopy = np.where(L, np.clip(canopy, 0.0, 1.0), 0.0)
+    canopy = grid.smooth(canopy, passes=2, weight=0.35) * L
+
+    return out.astype(np.int16), canopy, aridity

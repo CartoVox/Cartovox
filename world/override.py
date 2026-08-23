@@ -1,0 +1,457 @@
+"""
+The Author's Non-Destructive Override & Story-Seeding Engine.
+
+Allows authors to sculpt terrain (raise mountains, carve straits, add islands),
+place custom story pins (citadels, dungeons, ruins), and re-simulate the world.
+"""
+
+import dataclasses
+import json
+import math
+import os
+import time
+from typing import Dict, Any, List, Optional
+import numpy as np
+
+from .config import CONFIG, PlanetConfig, apply_dict_overrides
+from .sphere import Grid, best_seam_shift, recenter_fields
+from .tectonics import Tectonics
+from .climate import Climate
+from .hydrology import Hydrology
+from .biomes import classify
+from .civilization import Civilization
+from .settlement import Settlements
+from .fantasy import Fantasy
+from .names import NameForge
+from .lore import LoreForge
+from .codex import build_codex_vault
+from .export import export_vector_bundle
+from .styles import STYLE_RENDERERS
+from .manager import register_world, WORLDS_DIR
+import world.render as render
+import world.atlas as atlas
+from .plates import choose_plates, reset_plate_dir
+from .progress import Progress, RESIM_PIPELINE
+from .manifest import atomic_write_json, read_json
+from worldbook import write_worldbook, measure_only
+
+
+def get_world_overrides(world_dir: str) -> Dict[str, Any]:
+    """Load overrides.json from world directory."""
+    path = os.path.join(world_dir, "overrides.json")
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {"elevation_nudges": [], "custom_pois": [], "custom_realms": []}
+
+
+def _merge_overrides(stored: Dict[str, Any], incoming: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Append an incoming batch of author edits to the ones already recorded.
+
+    Every kind of edit here is an event -- this peak was raised, that pin was
+    dropped -- so merging is concatenation. Nothing is de-duplicated: two
+    identical nudges in the same place are two nudges, which is what the author
+    drew.
+    """
+    out = dict(stored or {})
+    for key, value in (incoming or {}).items():
+        if isinstance(value, list):
+            out[key] = list(out.get(key) or []) + value
+        else:
+            out[key] = value
+    for key in ("elevation_nudges", "custom_pois", "custom_realms"):
+        out.setdefault(key, [])
+    return out
+
+
+def save_world_overrides(world_dir: str, data: Dict[str, Any]):
+    """Save overrides.json to world directory."""
+    path = os.path.join(world_dir, "overrides.json")
+    atomic_write_json(path, data)
+
+
+def _resolved_config_for_world(world_dir: str, seed: int, preset: str) -> PlanetConfig:
+    """Load the exact configuration that produced a world.
+
+    Legacy worlds without ``world_config.json`` fall back to their preset.  A
+    saved config always wins, including Studio overrides and quick-run grid
+    settings, so a local sculpt cannot silently rebuild a different planet.
+    """
+    from .presets import get_preset_config
+
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    if isinstance(saved, dict) and saved:
+        cfg = apply_dict_overrides(CONFIG, saved)
+    else:
+        cfg = get_preset_config(preset)
+    return dataclasses.replace(cfg, seed=seed, out_dir=world_dir)
+
+
+def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, Any]]) -> np.ndarray:
+    """Apply non-destructive spherical terrain operations.
+
+    Older override files contain only ``delta_m`` and remain radial raise/lower
+    brushes. New records may select ``smooth``, ``flatten``, or ``coast`` and
+    can stretch the falloff along a bearing for ridges and river valleys.
+    """
+    if not nudges:
+        return elev
+
+    out = elev.copy()
+    xyz = grid.xyz
+    r_km = grid.radius_km
+
+    for nudge in nudges:
+        lat = float(nudge.get("lat", 0.0))
+        lon = float(nudge.get("lon", 0.0))
+        radius_km = max(10.0, float(nudge.get("radius_km", 200.0)))
+        delta_m = float(nudge.get("delta_m", 1500.0))
+        mode = str(nudge.get("mode", "delta"))
+        strength = min(1.0, max(0.05, float(nudge.get("strength", 0.7))))
+        aspect = min(8.0, max(1.0, float(nudge.get("aspect", 1.0))))
+        bearing = math.radians(float(nudge.get("bearing_deg", 0.0)))
+
+        # Target center vector
+        clat = math.cos(math.radians(lat))
+        tx = clat * math.cos(math.radians(lon))
+        ty = clat * math.sin(math.radians(lon))
+        tz = math.sin(math.radians(lat))
+        target_v = np.array([tx, ty, tz])
+
+        if aspect > 1.0:
+            # A local tangent-plane distance is appropriate for author brushes
+            # (capped at 800 km in Studio) and lets one click describe an
+            # elongated ridge or river course with a repeatable bearing.
+            target_lat = math.radians(lat)
+            target_lon = math.radians(lon)
+            dlon = (grid.lon2d - target_lon + math.pi) % (2.0 * math.pi) - math.pi
+            east = dlon * r_km * np.cos((grid.lat2d + target_lat) * 0.5)
+            north = (grid.lat2d - target_lat) * r_km
+            along = north * math.cos(bearing) + east * math.sin(bearing)
+            across = -north * math.sin(bearing) + east * math.cos(bearing)
+            dist_km = np.sqrt((along / aspect) ** 2 + across ** 2)
+        else:
+            dots = np.clip(np.einsum("ijk,k->ij", xyz, target_v), -1.0, 1.0)
+            dist_km = np.arccos(dots) * r_km
+
+        # Smooth Gaussian falloff
+        mask = dist_km < (radius_km * 2.0)
+        if mask.any():
+            sigma = radius_km * 0.5
+            falloff = np.exp(-0.5 * (dist_km[mask] / sigma) ** 2)
+            if mode == "smooth":
+                passes = max(1, min(12, int(round(radius_km / max(grid.dlat_km, 1.0)))))
+                softened = grid.smooth(out, passes=passes, weight=0.45)
+                alpha = np.clip(falloff * strength, 0.0, 1.0)
+                out[mask] = out[mask] * (1.0 - alpha) + softened[mask] * alpha
+            elif mode == "flatten":
+                target_m = float(nudge.get("target_m", np.median(out[mask])))
+                alpha = np.clip(falloff * strength, 0.0, 1.0)
+                out[mask] = out[mask] * (1.0 - alpha) + target_m * alpha
+            elif mode == "coast":
+                target_m = float(nudge.get("target_m", 0.0))
+                alpha = np.clip(falloff * strength, 0.0, 1.0)
+                out[mask] = out[mask] * (1.0 - alpha) + target_m * alpha
+            else:
+                out[mask] += falloff * delta_m
+
+    return out
+
+
+def resimulate_with_overrides(world_id: str, seed: int, preset: str,
+                              overrides_data: Dict[str, Any],
+                              log_callback=None,
+                              progress_callback=None) -> Dict[str, Any]:
+    """
+    Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
+    """
+    t_start = time.time()
+    out_dir = os.path.join(WORLDS_DIR, world_id)
+    os.makedirs(out_dir, exist_ok=True)
+
+    # Sculpt edits accumulate.
+    #
+    # The browser only ever holds the batch you have drawn since the page
+    # loaded, and this used to save exactly that batch over overrides.json --
+    # so raising a peak, applying, reloading, and raising a second peak lost
+    # the first one. The edits are advertised as author decisions that survive
+    # regeneration, so they have to be merged with what is already on disk
+    # rather than replacing it. (`get_world_overrides` was written for this and
+    # had never been called.)
+    overrides_data = _merge_overrides(get_world_overrides(out_dir), overrides_data)
+    save_world_overrides(out_dir, overrides_data)
+
+    prog = Progress(RESIM_PIPELINE, progress_callback)
+
+    def step(msg, phase=None):
+        if phase:
+            prog.enter(phase)
+        elapsed = time.time() - t_start
+        formatted = f"[{elapsed:6.1f}s] {msg}"
+        print(formatted, flush=True)
+        if log_callback:
+            log_callback(formatted)
+
+    step(f"Re-simulating {world_id} with author edits & story seeds...")
+
+    cfg = _resolved_config_for_world(out_dir, seed, preset)
+
+    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    rng = np.random.default_rng(seed)
+
+    # 1. Tectonics Base
+    step("tectonics: base plate mosaic...", phase="tectonics")
+    tec = Tectonics(grid, cfg, rng)
+    elev = tec.run()
+    land = tec.land
+
+    if cfg.center_continents:
+        shift = best_seam_shift(grid, land, cfg.seam_window_km)
+        if shift:
+            recenter_fields(tec, shift, grid.h, grid.w)
+            elev, land = tec.elevation, tec.land
+
+    # 2. Apply Elevation Sculpt Nudges
+    nudges = overrides_data.get("elevation_nudges", [])
+    if nudges:
+        step(f"applying {len(nudges)} terrain sculpt edits...", phase="sculpt")
+        elev = apply_elevation_nudges(grid, elev, nudges)
+        land = elev > 0.0
+
+    # 3. Climate Cascade
+    step("climate: re-computing winds, currents, and precipitation...",
+         phase="climate")
+    clim = Climate(grid, cfg, elev, land).run(progress=prog.subfn())
+
+    # 4. Hydrology Cascade
+    step("hydrology: routing rivers and carving erosion channels...",
+         phase="hydrology")
+    hyd = Hydrology(grid, cfg, elev, land, clim.precip_annual, clim.temp_annual)
+    hyd.land = land
+    hyd.run()
+    elev = hyd.elev
+
+    # 5. Biomes
+    step("biomes: updating vegetation & canopy...", phase="biomes")
+    biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd)
+
+    # 6. Civilization, then fantasy (so blight can tax travel), then roads
+    step("civilization: recalculating cradles & road networks...",
+         phase="civilisation")
+    civ = Civilization(grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity).run()
+
+    fant = None
+    if cfg.fantasy_enabled:
+        step("fantasy: placing magical anomalies and custom story pins...",
+             phase="fantasy")
+        fant = Fantasy(grid, cfg, elev, land, clim, hyd, biome_id, canopy,
+                       aridity, civ, np.random.default_rng(seed + 4242), tec=tec).run()
+
+    settle = Settlements(grid, cfg, elev, land, hyd, biome_id, civ,
+                         fantasy=fant).run()
+
+    # Inject custom Story Pins into fantasy regions
+    custom_pois = overrides_data.get("custom_pois", [])
+    if custom_pois and fant:
+        for cpoi in custom_pois:
+            fant.regions.append({
+                "name": cpoi.get("name", "Custom POI"),
+                "kind": cpoi.get("kind", "Mystic Landmark"),
+                "lat": float(cpoi.get("lat", 0.0)),
+                "lon": float(cpoi.get("lon", 0.0)),
+                "area_km2": float(cpoi.get("area_km2", 150000)),
+                "why": "an author-placed story pin",
+                "custom_lore": cpoi.get("description", "")
+            })
+
+    # 8. Naming & Lore Forge
+    step("naming & lore: forging updated chronicles and Obsidian vault...",
+         phase="names")
+    forge = NameForge(grid, cfg, civ, seed)
+    _pre = measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id, aridity, fantasy=fant)
+    named = forge.name_world(_pre, hyd, fantasy=fant, settle=settle)
+    from .naming import (write_name_registry, load_name_choices,
+                         apply_name_choices)
+    name_registry = write_name_registry(out_dir, named, seed)
+    named = apply_name_choices(named, load_name_choices(out_dir))
+
+    stats = write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
+                            biome_id, canopy, aridity, f"{out_dir}/WORLDBOOK.md",
+                            fantasy=fant, settle=settle, names=named)
+    stats["names"] = named
+    stats["name_registry"] = name_registry
+    stats["generation_intent"] = {
+        "magic_source": cfg.magic_source,
+        "magic_cost": cfg.magic_cost,
+        "name_max_syllables": cfg.name_max_syllables,
+        "name_apostrophe_policy": cfg.name_apostrophe_policy,
+    }
+
+    lore_forge = LoreForge(seed, named, civ, hyd, fant, settle, stats)
+    lore_data = lore_forge.generate_all_lore()
+    # The author's lore edits survive re-simulation too.
+    from .lore_override import (get_lore_overrides, apply_lore_overrides,
+                                save_generated_lore)
+    save_generated_lore(out_dir, lore_data)
+    lore_data = apply_lore_overrides(lore_data, get_lore_overrides(out_dir),
+                                     names=named)
+    build_codex_vault(out_dir, lore_data, stats)
+    stats["lore"] = lore_data
+
+    from .handbook import measure_realm_geography, build_handbooks
+    stats["realm_geography"] = measure_realm_geography(
+        grid, land, elev, hyd, civ, settle, fant, biome_id, named)
+    build_handbooks(out_dir, lore_data, stats)
+
+    # 9. Re-render the WHOLE stack, so every layer the studio shows (relief,
+    # biomes, plates, climate, civilisation, hand-drawn atlas, styles, vectors)
+    # comes from the sculpted world rather than from the run before it.
+    step("rendering full map stack, atlas plates, styles and vector exports...",
+         phase="maps")
+    o = out_dir
+    relief = render.render_relief(grid, cfg, elev, land, hyd,
+                                  f"{o}/01_relief.png",
+                                  title="Physical relief, rivers and lakes")
+    render.render_biomes(grid, cfg, elev, land, hyd, biome_id, canopy,
+                         f"{o}/02_biomes.png", title="Biomes and vegetation")
+    render.render_globes(grid, relief, f"{o}/03_globes.png")
+    render.render_plates(grid, tec, land, f"{o}/04_tectonics.png")
+    render.render_biome_legend(grid, land, biome_id, f"{o}/05_biome_key.png")
+
+    render.render_scalar(grid, land, clim.temp_annual, f"{o}/06_temperature_annual.png",
+                         "Mean annual surface temperature", "RdYlBu_r", "°C",
+                         vmin=-45, vmax=35)
+    render.render_scalar(grid, land, clim.precip_annual, f"{o}/07_precipitation_annual.png",
+                         "Mean annual precipitation", "YlGnBu", "mm / year",
+                         vmin=0, vmax=3600)
+    render.render_scalar(grid, land, clim.temp_warmest - clim.temp_coldest,
+                         f"{o}/08_seasonal_range.png",
+                         "Seasonal temperature range (continentality)", "magma",
+                         "°C between coldest and warmest season", vmin=0, vmax=55)
+    render.render_scalar(grid, land, aridity, f"{o}/09_aridity.png",
+                         "Aridity index (precipitation / Koeppen threshold; <1 is dry)",
+                         "BrBG", "index", vmin=0, vmax=3, mask_ocean=True)
+    render.render_scalar(grid, land, hyd.drainage_km2, f"{o}/10_drainage.png",
+                         "Drainage area (log scale)", "Blues", "log10 km²",
+                         mask_ocean=True, log=True, vmin=2, vmax=7)
+
+    render.render_currents(grid, land, clim, f"{o}/11_ocean_currents.png")
+    render.render_civilization(grid, land, civ, hyd, f"{o}/12_civilisation.png")
+
+    render.render_season_panel(grid, land, clim, f"{o}/13_seasonal_temperature.png",
+                               "temperature", "Seasonal surface temperature",
+                               "RdYlBu_r", "°C", -50, 40)
+    render.render_season_panel(grid, land, clim, f"{o}/14_seasonal_precipitation.png",
+                               "precip_mm", "Seasonal precipitation",
+                               "YlGnBu", "mm / year rate", 0, 4000)
+    for i, (name, data) in enumerate(clim.seasons.items(), 1):
+        render.render_winds(grid, land, name, data, f"{o}/15_winds_{i}_{name}.png")
+
+    plates_meta = []
+    # Atlas plates are the slowest render; only refresh them for worlds that
+    # already carry them (studio generations do, plain CLI runs may not).
+    has_plates = os.path.isdir(os.path.join(o, "plates")) or \
+        os.path.exists(os.path.join(o, "16_atlas_world.png"))
+    if has_plates:
+        try:
+            step("rendering atlas plates", phase="plates")
+            plates = choose_plates(grid, cfg, land, elev, hyd, civ, fant, settle,
+                                   named, max_continents=cfg.plate_max_continents,
+                                   max_regions=cfg.plate_max_regions)
+            pdir = reset_plate_dir(os.path.join(o, "plates"))
+            for i, pl in enumerate(plates):
+                prog.sub(i, len(plates),
+                         f"plate {i + 1} of {len(plates)}, {pl['file'][3:]}")
+                path = os.path.join(pdir, pl["file"] + ".png")
+                atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
+                                   path, civ=civ, fantasy=fant, settle=settle,
+                                   tec=tec, names=named, region=pl["region"],
+                                   width_px=pl["width_px"], title=pl["title"],
+                                   mode=pl["mode"], seed=cfg.seed)
+                rec = dict(pl)
+                rec["path"] = os.path.relpath(path, o)
+                plates_meta.append(rec)
+        except Exception as e:
+            print(f"Warning: atlas plate rendering failed: {e}")
+    stats["atlas_plates"] = plates_meta
+
+    # Render all 4 cartographic styles
+    step("rendering visual styles and vector exports", phase="styles")
+    styles_dir = os.path.join(o, "styles")
+    os.makedirs(styles_dir, exist_ok=True)
+    for skey, (sname, renderer) in STYLE_RENDERERS.items():
+        sim = renderer(grid, elev, land, hyd, names=named, width_px=1440,
+                       biome_id=biome_id, canopy=canopy, fantasy=fant,
+                       settle=settle)
+        sim.save(os.path.join(styles_dir, f"style_{skey}.png"))
+
+    # Render Vector & GIS Bundle
+    export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named)
+
+    # Save the raw data alongside the maps so downstream tooling sees the
+    # sculpted world too.
+    if cfg.save_npz:
+        np.savez_compressed(
+            f"{o}/world_data.npz",
+            elevation=elev.astype(np.float32),
+            land=land,
+            plate_id=tec.plate_id.astype(np.int16),
+            boundary_type=tec.btype,
+            temp_annual=clim.temp_annual.astype(np.float32),
+            temp_warmest=clim.temp_warmest.astype(np.float32),
+            temp_coldest=clim.temp_coldest.astype(np.float32),
+            precip_annual=clim.precip_annual.astype(np.float32),
+            wind_u=clim.wind_u_annual.astype(np.float32),
+            wind_v=clim.wind_v_annual.astype(np.float32),
+            current_u=clim.current_u.astype(np.float32),
+            current_v=clim.current_v.astype(np.float32),
+            sst_anomaly=clim.sst_anomaly.astype(np.float32),
+            drainage_km2=hyd.drainage_km2.astype(np.float32),
+            is_river=hyd.is_river,
+            lake=hyd.lake,
+            salt_pan=hyd.salt_pan,
+            biome_id=biome_id,
+            canopy=canopy.astype(np.float32),
+            aridity=aridity.astype(np.float32),
+            suitability=civ.suitability.astype(np.float32),
+            realm=settle.realm,
+            fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),
+            fantasy_intensity=(fant.intensity if fant is not None
+                               else np.zeros(biome_id.shape, np.float32)),
+        )
+
+    # Save summary json
+    atomic_write_json(f"{o}/world_summary.json", stats)
+    atomic_write_json(
+        f"{o}/world_config.json",
+        {field.name: getattr(cfg, field.name) for field in dataclasses.fields(cfg)},
+    )
+
+    actual_name = (named or {}).get("world", f"World {seed}")
+    abs_lat = np.abs(grid.lat2d_deg)
+    usable = float(grid.cell_area_km2[land & (abs_lat >= 8.0) & (abs_lat <= 58.0)].sum())
+    land_total = float(grid.cell_area_km2[land].sum())
+    preview_info = {
+        "continent_count": len([lm for lm in stats.get("landmasses", [])
+                                if lm.get("area_km2", 0) >= 2.0e6]),
+        "total_land_mkm2": round(land_total / 1e6, 2),
+        "usable_land_pct": round(usable / max(land_total, 1.0) * 100.0, 1),
+        "highest_peak_m": round(float(elev.max()))
+    }
+    register_world(world_id, seed=seed, name=actual_name, preset=preset, stats=preview_info)
+
+    # Snapshot AFTER the re-simulation so a continuity diff compares this
+    # sculpted world against the one before it.
+    from .diff import snapshot_world
+    try:
+        snapshot_world(out_dir, stats=stats, label="re-simulation")
+    except Exception as e:
+        print(f"Warning: snapshot failed: {e}")
+
+    prog.finish()
+    step(f"Re-simulation complete in {time.time() - t_start:.1f}s!")
+    return stats

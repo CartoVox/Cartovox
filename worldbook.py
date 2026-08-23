@@ -1,0 +1,873 @@
+"""
+Writes WORLDBOOK.md: every measurement of the finished world, in the form a
+worldbuilder actually needs it -- named-place-shaped entries with coordinates,
+sizes and climate, but no names.
+"""
+
+import numpy as np
+
+from world.analysis import (label_components, span_km, latitude_band_summary,
+                            biome_areas)
+from world.biomes import BIOME_NAMES, BIOME_INDEX
+from world.labels import interior_points
+from world.tectonics import (BOUNDARY_NAMES, COLLIDE, SUBDUCT, ARC, RIFT,
+                             RIDGE, TRANSFORM)
+
+
+def fmt_coord(lat, lon):
+    ns = "N" if lat >= 0 else "S"
+    ew = "E" if lon >= 0 else "W"
+    return f"{abs(lat):.1f}°{ns} {abs(lon):.1f}°{ew}"
+
+
+def _table(headers, rows):
+    out = ["| " + " | ".join(headers) + " |",
+           "|" + "|".join("---" for _ in headers) + "|"]
+    for r in rows:
+        out.append("| " + " | ".join(str(c) for c in r) + " |")
+    return "\n".join(out) + "\n"
+
+
+def _band_share(grid, area, land, pick):
+    """Share of the land area whose absolute latitude satisfies `pick`."""
+    lat = np.abs(grid.lat2d_deg)
+    total = float(area[land].sum())
+    if total <= 0:
+        return 0.0
+    return float(area[land & pick(lat)].sum() / total)
+
+
+def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
+                 aridity, fantasy=None):
+    """
+    The measurements the name forge needs, without writing anything.
+
+    Names have to exist before the atlas is drawn, but the dossier is written
+    after; this runs the component labelling once so both stages see the same
+    numbered features and a name never drifts between map and text.
+    """
+    area = grid.cell_area_km2
+    out = {"landmasses": [], "mountain_ranges": [], "rivers": [], "deserts": []}
+
+    def _rc(lat, lon):
+        r = int(np.clip((90.0 - lat) / 180.0 * grid.h, 0, grid.h - 1))
+        c = int(np.clip((lon + 180.0) / 360.0 * grid.w, 0, grid.w - 1))
+        return r, c
+
+    _, comps = label_components(grid, land, min_area_km2=8000.0)
+    for c in comps:
+        r, col = _rc(c["centroid_lat"], c["centroid_lon"])
+        out["landmasses"].append({
+            "area_km2": c["area_km2"],
+            "lat_range": [c["lat_min"], c["lat_max"]],
+            "centroid_lat": c["centroid_lat"], "centroid_lon": c["centroid_lon"],
+            "row": r, "col": col,
+        })
+
+    # Named generously: a regional plate frames a range the world sheet never
+    # had room for, and an unnamed feature on a regional plate is a hole.
+    _, rcomps = label_components(grid, land & (elev > 1800.0), min_area_km2=25000.0)
+    for c in rcomps[:40]:
+        r, col = _rc(c["centroid_lat"], c["centroid_lon"])
+        out["mountain_ranges"].append({
+            "area_km2": c["area_km2"],
+            "centroid_lat": c["centroid_lat"], "centroid_lon": c["centroid_lon"],
+            "row": r, "col": col,
+        })
+
+    for riv in sorted(hyd.rivers, key=lambda r: -r["drainage_km2"])[:60]:
+        path = riv.get("path")
+        if path is not None and len(path):
+            mid = int(path[len(path) // 2])
+            jr, jc = divmod(mid, grid.w)
+        else:
+            jr, jc = divmod(int(riv.get("mouth", 0)), grid.w)
+        out["rivers"].append({"basin_km2": riv["drainage_km2"], "row": jr, "col": jc})
+
+    # Lakes, so they can be named and therefore labelled. An unnamed lake is an
+    # invisible one: the atlas draws water it has no word for, and the reader
+    # gets a blue shape with nothing to call it. The anchor is the pole of
+    # inaccessibility rather than the centroid, so a name on a bent lake still
+    # lands in water.
+    out["lakes"] = []
+    _, kcomps = label_components(grid, hyd.lake, min_area_km2=6000.0)
+    for c in kcomps[:40]:
+        mask = np.zeros(land.shape, bool)
+        mask[c["cells"][:, 0], c["cells"][:, 1]] = True
+        pts = interior_points(mask, 1)
+        r, col = (pts[0][0], pts[0][1]) if pts else \
+            _rc(c["centroid_lat"], c["centroid_lon"])
+        out["lakes"].append({
+            "area_km2": c["area_km2"],
+            "centroid_lat": c["centroid_lat"], "centroid_lon": c["centroid_lon"],
+            "row": int(r), "col": int(col),
+        })
+
+    desert_ids = [BIOME_INDEX["hot_desert"], BIOME_INDEX["cold_desert"],
+                  BIOME_INDEX["polar_desert"]]
+    _, dcomps = label_components(grid, land & np.isin(biome_id, desert_ids),
+                                 min_area_km2=60000.0)
+    for c in dcomps[:20]:
+        r, col = _rc(c["centroid_lat"], c["centroid_lon"])
+        out["deserts"].append({
+            "area_km2": c["area_km2"],
+            "centroid_lat": c["centroid_lat"], "centroid_lon": c["centroid_lon"],
+            "row": r, "col": col,
+        })
+
+    # Open-water sites for ocean names: the points furthest from any shore, one
+    # per basin, so a name lands in open sea rather than in a bay.
+    from world.sphere import jump_flood_distance
+    d_shore, _ = jump_flood_distance(grid, land)
+    sea = ~land
+    work = np.where(sea, d_shore, -1.0)
+    out["ocean_sites"] = []
+    for _ in range(4):
+        idx = int(np.argmax(work))
+        r, c = divmod(idx, grid.w)
+        if work[r, c] < 900.0:
+            break
+        out["ocean_sites"].append({"row": r, "col": c,
+                                   "area_km2": float(work[r, c])})
+        p3 = grid.xyz[r, c]
+        far = np.arccos(np.clip(np.einsum("ijk,k->ij", grid.xyz, p3), -1, 1)) * grid.radius_km
+        work = np.where(far < 4200.0, -1.0, work)
+
+    out["water_bodies"] = measure_water_bodies(grid, land, d_shore)
+    return out
+
+
+def measure_water_bodies(grid, land, d_shore=None, closing_km=760.0):
+    """
+    The waters a coast encloses: inland seas, gulfs, bays and straits.
+
+    One ocean name on a whole plate is why the sea reads as a flat wash. Real
+    plates name the water the way they name the land, and the enclosed waters
+    are the ones a reader can actually point at.
+
+    Found by morphological closing of the land at `closing_km`: dilate the
+    coast by that distance, erode it back, and whatever sea is swallowed lies
+    inside a concavity of the coastline. It is a measurement, not a guess — a
+    body appears here because the shore really does wrap around it.
+
+    Each body is classified from its own geometry: how much water, and how long
+    it is against how wide. A strait is the shape that is much longer than it
+    is broad.
+    """
+    from world.sphere import jump_flood_distance
+    from world.analysis import label_components, span_km
+
+    sea = ~land
+    if d_shore is None:
+        d_shore, _ = jump_flood_distance(grid, land)
+    dilated = d_shore <= closing_km
+    d_out, _ = jump_flood_distance(grid, ~dilated)
+    enclosed = (d_out > closing_km) & sea
+
+    # A sea basin that never reaches the world ocean is an inland sea however
+    # wide it is, so it is found separately rather than by the closing radius.
+    _, basins = label_components(grid, sea, min_area_km2=0.0)
+    inland = np.zeros_like(sea)
+    for b in basins[1:]:                      # [0] is the world ocean
+        if b["area_km2"] >= 90000.0:
+            cells = b["cells"]
+            inland[cells[:, 0], cells[:, 1]] = True
+
+    out = []
+    seen = np.zeros_like(sea)
+    for mask, forced in ((inland, "sea"), (enclosed, None)):
+        _, comps = label_components(grid, mask & ~seen, min_area_km2=110000.0)
+        for c in comps[:14]:
+            cells = c["cells"]
+            seen[cells[:, 0], cells[:, 1]] = True
+            area = c["area_km2"]
+            length = span_km(grid, cells)
+            # Mean width of a ribbon is its area over its length; a strait is
+            # the body where that ratio is small.
+            width = area / max(length, 1.0)
+            if forced:
+                kind = "sea"
+            elif length > 3.6 * width and width < 340.0:
+                kind = "strait"
+            elif area > 2.2e6:
+                kind = "sea"
+            elif area > 5.0e5:
+                kind = "gulf"
+            else:
+                kind = "bay"
+            # The name goes at the deepest point of the body, which for a
+            # crescent-shaped gulf is nowhere near its centroid.
+            sub_r0, sub_r1 = int(cells[:, 0].min()), int(cells[:, 0].max()) + 1
+            sub_c0, sub_c1 = int(cells[:, 1].min()), int(cells[:, 1].max()) + 1
+            if sub_c1 - sub_c0 > grid.w * 0.75:      # wraps the seam; use centroid
+                r = int(np.clip((90.0 - c["centroid_lat"]) / 180.0 * grid.h,
+                                0, grid.h - 1))
+                col = int(np.clip((c["centroid_lon"] + 180.0) / 360.0 * grid.w,
+                                  0, grid.w - 1))
+            else:
+                sub = np.zeros((sub_r1 - sub_r0, sub_c1 - sub_c0), bool)
+                sub[cells[:, 0] - sub_r0, cells[:, 1] - sub_c0] = True
+                from world.labels import interior_points
+                ip = interior_points(sub, n=1)
+                if not ip:
+                    continue
+                r, col = ip[0][0] + sub_r0, ip[0][1] + sub_c0
+            out.append({"row": int(r), "col": int(col), "kind": kind,
+                        "area_km2": float(area), "length_km": float(length),
+                        "lat": float(grid.lat2d_deg[r, col]),
+                        "lon": float(grid.lon2d_deg[r, col])})
+    out.sort(key=lambda b: -b["area_km2"])
+    return out[:12]
+
+
+def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
+                    biome_id, canopy, aridity, path, fantasy=None, settle=None,
+                    names=None):
+    area = grid.cell_area_km2
+    total = grid.total_area_km2
+    L = land
+    stats = {}
+    s = []
+
+    # ------------------------------------------------------------------
+    world_name = (names or {}).get("world")
+    s.append(f"# {world_name}\n" if world_name else "# World Dossier\n")
+    s.append("Every figure below is measured from the simulation, not invented. "
+             "Names come from the language-family forge: deterministic from the "
+             "seed, so map and dossier always agree — rename anything you like, "
+             "the world underneath is yours.\n")
+
+    # ---- planet -------------------------------------------------------
+    circ = 2 * np.pi * cfg.radius_km
+    s.append("## 1. The planet\n")
+    planet = {
+        "seed": cfg.seed,
+        "radius_km": cfg.radius_km,
+        "circumference_km": round(circ),
+        "surface_area_km2": round(total),
+        "gravity_ms2": cfg.gravity,
+        "axial_tilt_deg": cfg.axial_tilt_deg,
+        "day_length_hours": cfg.day_length_hours,
+        "year_length_local_days": cfg.year_length_days,
+        "land_fraction": float(area[L].sum() / total),
+        "land_area_km2": float(area[L].sum()),
+        "ocean_area_km2": float(area[~L].sum()),
+        "highest_point_m": float(elev.max()),
+        "deepest_point_m": float(elev.min()),
+        "mean_land_elevation_m": float(np.average(elev[L], weights=area[L])),
+        "map_scale_km_per_px_equator": circ / cfg.width,
+        # How the land is distributed in latitude. The studio used to show these
+        # as a hard 0% because nothing measured them; a figure that reads as
+        # measured and is not is worse than no figure at all. "Usable" is the
+        # 8°-to-58° belt, the same definition seedscan.py quotes.
+        "polar_land_fraction": _band_share(grid, area, L, lambda a: a > 66.0),
+        "usable_land_fraction": _band_share(grid, area, L,
+                                            lambda a: (a >= 8.0) & (a <= 58.0)),
+        "northern_land_fraction": float(area[L & (grid.lat2d_deg > 0)].sum()
+                                        / max(float(area[L].sum()), 1e-9)),
+    }
+    stats["planet"] = planet
+    s.append(_table(
+        ["property", "value"],
+        [
+            ["radius", f"{cfg.radius_km:,.0f} km (Earth 6,371)"],
+            ["equatorial circumference", f"{circ:,.0f} km"],
+            ["surface area", f"{total/1e6:,.1f} million km²"],
+            ["surface gravity", f"{cfg.gravity} m/s² (0.98 g)"],
+            ["axial tilt", f"{cfg.axial_tilt_deg}° — seasons stronger than Earth's 23.4°"],
+            ["day", f"{cfg.day_length_hours} hours"],
+            ["year", f"{cfg.year_length_days:.0f} local days"],
+            ["land", f"{planet['land_fraction']:.1%} — {planet['land_area_km2']/1e6:,.1f} M km²"],
+            ["highest point", f"{planet['highest_point_m']:,.0f} m"],
+            ["deepest trench", f"{planet['deepest_point_m']:,.0f} m"],
+            ["mean land elevation", f"{planet['mean_land_elevation_m']:,.0f} m"],
+            ["map scale", f"{planet['map_scale_km_per_px_equator']:.1f} km per pixel at the equator"],
+        ]))
+    s.append(
+        "\n> **Why the slower day matters.** A 26-hour rotation weakens the Coriolis "
+        "effect by about 8% against Earth's. Wind belts and ocean gyres are therefore "
+        "slightly broader and slower to turn, so storm tracks wander further "
+        "poleward before they curl. A 24.5° tilt then drives a harder seasonal "
+        "swing than Earth's, which is why continental interiors below swing through "
+        "such wide annual ranges.\n")
+
+    # ---- tectonics ----------------------------------------------------
+    s.append("## 2. Tectonics — the layer everything else obeys\n")
+    seg = np.hypot(grid.dlat_km, grid.dlon_km)
+    bstats = []
+    for bt in (COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM):
+        m = tec.btype == bt
+        if not m.any():
+            continue
+        bstats.append([BOUNDARY_NAMES[bt], f"{seg[m].sum():,.0f} km",
+                       f"{int(m.sum()):,}"])
+    s.append(f"{cfg.n_plates} lithospheric plates carry {cfg.n_cratons} cratons. "
+             "Continental crust is seeded independently of the plate mosaic, which "
+             "is why the continents are collages rather than one welded "
+             "supercontinent.\n")
+    s.append(_table(["boundary type", "total length", "cells"], bstats))
+    stats["boundaries"] = {BOUNDARY_NAMES[bt]: float(seg[tec.btype == bt].sum())
+                           for bt in (COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM)
+                           if (tec.btype == bt).any()}
+    s.append(
+        "\n**How to read the tectonic map.** Red seams are continent-against-continent "
+        "collisions: they raise the highest, widest ranges and have no trench. Orange "
+        "seams are subduction: a trench offshore, then a volcanic cordillera 100–250 km "
+        "inland on the overriding plate — always asymmetric, always with the mountains "
+        "on the continental side. Blue seams are spreading ridges, where new seafloor "
+        "is made; the ocean deepens away from them as the crust cools, which is why the "
+        "abyssal plains sit at their particular depth. Purple seams are continental "
+        "rifts — the valleys that become seas if they keep opening.\n")
+
+    # ---- continents ---------------------------------------------------
+    s.append("## 3. Landmasses\n")
+    _, comps = label_components(grid, L, min_area_km2=8000.0)
+    cont_rows, island_rows = [], []
+    stats["landmasses"] = []
+    for i, c in enumerate(comps, 1):
+        cells = c["cells"]
+        e = elev[cells[:, 0], cells[:, 1]]
+        t = clim.temp_annual[cells[:, 0], cells[:, 1]]
+        p = clim.precip_annual[cells[:, 0], cells[:, 1]]
+        rec = {
+            "rank": i,
+            "area_km2": c["area_km2"],
+            "centroid": fmt_coord(c["centroid_lat"], c["centroid_lon"]),
+            "lat_range": [c["lat_min"], c["lat_max"]],
+            "extent_km": c["extent_km"],
+            "max_elev_m": float(e.max()),
+            "mean_elev_m": float(e.mean()),
+            "mean_temp_c": float(t.mean()),
+            "mean_precip_mm": float(p.mean()),
+        }
+        stats["landmasses"].append(rec)
+        nm = (names or {}).get("continents", {}).get(f"L{i}")
+        row = [f"L{i}" + (f" — **{nm}**" if nm else ""),
+               f"{c['area_km2']/1e6:,.2f} M km²",
+               f"{c['extent_km']:,.0f} km", fmt_coord(c["centroid_lat"], c["centroid_lon"]),
+               f"{c['lat_min']:+.0f}° to {c['lat_max']:+.0f}°",
+               f"{e.max():,.0f} m", f"{t.mean():.1f} °C", f"{p.mean():,.0f} mm"]
+        (cont_rows if c["area_km2"] >= 2.0e6 else island_rows).append(row)
+
+    hdr = ["#", "area", "greatest extent", "centroid", "latitude span",
+           "highest point", "mean temp", "mean rainfall"]
+    s.append(f"**Continents** (≥ 2 million km²) — {len(cont_rows)} of them:\n")
+    s.append(_table(hdr, cont_rows))
+    if island_rows:
+        s.append(f"\n**Major islands and microcontinents** — {len(island_rows)}:\n")
+        s.append(_table(hdr, island_rows[:22]))
+
+    # ---- the named waters ---------------------------------------------
+    # Every figure here is the same measurement the plate labelled, so a reader
+    # who finds a gulf on the map can look up why it is a gulf and not a bay.
+    bodies = measure_water_bodies(grid, L)
+    stats["water_bodies"] = bodies
+    if bodies:
+        s.append("\n### Enclosed waters\n")
+        s.append("Found by closing the coastline at 760 km and keeping the sea "
+                 "that the land wraps around; classified from each body's own "
+                 "area and its length against its mean width. A body is called "
+                 "a strait because it is more than three and a half times longer "
+                 "than it is broad, not because it looked like one.\n")
+        wrows = []
+        for i, b in enumerate(bodies, 1):
+            nm = (names or {}).get("waters", {}).get(f"W{i}")
+            wrows.append([f"W{i}" + (f" — **{nm}**" if nm else ""),
+                          b["kind"],
+                          f"{b['area_km2']/1e6:,.2f} M km²",
+                          f"{b['length_km']:,.0f} km",
+                          f"{b['area_km2']/max(b['length_km'], 1.0):,.0f} km",
+                          fmt_coord(b["lat"], b["lon"])])
+        s.append(_table(["#", "kind", "area", "greatest extent",
+                         "mean width", "centre"], wrows))
+
+    # ---- mountains ----------------------------------------------------
+    s.append("\n## 4. Mountain systems\n")
+    ranges = L & (elev > 1800.0)
+    _, rcomps = label_components(grid, ranges, min_area_km2=25000.0)
+    rrows = []
+    stats["mountain_ranges"] = []
+    for i, c in enumerate(rcomps[:16], 1):
+        cells = c["cells"]
+        e = elev[cells[:, 0], cells[:, 1]]
+        bt = tec.btype[cells[:, 0], cells[:, 1]]
+        # What built it: the dominant nearby boundary class
+        origin = "interior uplift / old shield"
+        d_col = _near(tec, grid, cells, COLLIDE)
+        d_sub = _near(tec, grid, cells, SUBDUCT)
+        if d_col < 700 and d_col <= d_sub:
+            origin = "continental collision"
+        elif d_sub < 700:
+            origin = "subduction cordillera"
+        rec = {"rank": i, "length_km": c["extent_km"], "area_km2": c["area_km2"],
+               "max_elev_m": float(e.max()), "mean_elev_m": float(e.mean()),
+               "centroid": fmt_coord(c["centroid_lat"], c["centroid_lon"]),
+               "origin": origin}
+        stats["mountain_ranges"].append(rec)
+        nm = (names or {}).get("ranges", {}).get(f"M{i}")
+        rrows.append([f"M{i}" + (f" — **{nm}**" if nm else ""),
+                      f"{c['extent_km']:,.0f} km",
+                      f"{c['area_km2']/1e3:,.0f} k km²", f"{e.max():,.0f} m",
+                      f"{e.mean():,.0f} m",
+                      fmt_coord(c["centroid_lat"], c["centroid_lon"]), origin])
+    s.append("Contiguous land above 1,800 m, longest first. 'Length' is the greatest "
+             "great-circle distance across the system.\n")
+    s.append(_table(["#", "length", "area", "highest", "mean elevation",
+                     "centroid", "how it formed"], rrows))
+
+    # ---- rivers -------------------------------------------------------
+    s.append("\n## 5. Rivers\n")
+    rivers = sorted(hyd.rivers, key=lambda r: -r["drainage_km2"])[:20]
+    rrows = []
+    stats["rivers"] = []
+    for i, r in enumerate(rivers, 1):
+        j, k = divmod(r["mouth"], grid.w)
+        lat = float(grid.lat2d_deg[j, k]); lon = float(grid.lon2d_deg[j, k])
+        # m^3/yr -> m^3/s
+        cumecs = r["discharge_m3yr"] / (cfg.year_length_days * cfg.day_length_hours * 3600.0)
+        rec = {"rank": i, "length_km": r["length_km"],
+               "basin_km2": r["drainage_km2"], "discharge_m3s": cumecs,
+               "mouth": fmt_coord(lat, lon)}
+        stats["rivers"].append(rec)
+        nm = (names or {}).get("rivers", {}).get(f"R{i}")
+        rrows.append([f"R{i}" + (f" — **{nm}**" if nm else ""),
+                      f"{r['length_km']:,.0f} km",
+                      f"{r['drainage_km2']/1e3:,.0f} k km²",
+                      f"{cumecs:,.0f} m³/s", fmt_coord(lat, lon)])
+    s.append("Twenty largest river systems by basin area. Discharge is modelled "
+             "runoff (rainfall minus evapotranspiration) routed downhill, so it "
+             "responds to the rain shadow of the ranges above.\n")
+    s.append(_table(["#", "length", "basin", "mean discharge", "mouth"], rrows))
+
+    lake_area = float(area[hyd.lake].sum())
+    pan_area = float(area[hyd.salt_pan].sum())
+    _, lcomps = label_components(grid, hyd.lake, min_area_km2=4000.0)
+    s.append(f"\n**Standing water.** {lake_area/1e3:,.0f} k km² of freshwater lake "
+             f"and {pan_area/1e3:,.0f} k km² of endorheic salt pan. "
+             f"{len(lcomps)} lakes exceed 4,000 km².\n")
+    if lcomps:
+        s.append(_table(
+            ["#", "area", "greatest extent", "centroid"],
+            [[f"K{i}", f"{c['area_km2']/1e3:,.1f} k km²", f"{c['extent_km']:,.0f} km",
+              fmt_coord(c["centroid_lat"], c["centroid_lon"])]
+             for i, c in enumerate(lcomps[:10], 1)]))
+    stats["standing_water"] = {"lake_km2": lake_area, "salt_pan_km2": pan_area}
+
+    # ---- climate ------------------------------------------------------
+    s.append("\n## 6. Climate\n")
+    bands = latitude_band_summary(grid, L, clim, biome_id)
+    stats["latitude_bands"] = bands
+    s.append(_table(
+        ["latitude band", "land area", "land share of band", "mean temp",
+         "seasonal swing", "mean rainfall"],
+        [[b["band"], f"{b['land_km2']/1e6:,.1f} M km²", f"{b.get('land_share',0):.0%}",
+          f"{b.get('temp_c',0):.1f} °C", f"{b.get('temp_range_c',0):.1f} °C",
+          f"{b.get('precip_mm',0):,.0f} mm"] for b in bands if b["land_km2"] > 0]))
+
+    s.append(
+        "\n**The circulation, in words.** Air rises at the heat equator and sheds its "
+        "moisture there — that band is the wettest ground on the planet. It descends "
+        f"near ±{cfg.hadley_edge_deg:.0f}°, warming and drying as it falls, and that "
+        "descending limb is where every hot desert on this world sits. Between "
+        f"±{cfg.hadley_edge_deg:.0f}° and ±{cfg.ferrel_edge_deg:.0f}° the westerlies "
+        "carry weather off the oceans onto west-facing coasts. Poleward of "
+        f"±{cfg.ferrel_edge_deg:.0f}° the polar easterlies take over and precipitation "
+        "collapses, because cold air simply cannot hold water.\n")
+    s.append(
+        f"\nThe heat equator itself migrates about ±{cfg.itcz_shift_deg:.0f}° with the "
+        "seasons, and further over land, which heats faster than sea. Wherever that "
+        "migration crosses a coast you get a monsoon: soaking wet in one half of the "
+        "year, bone dry in the other. Look for those on the seasonal precipitation "
+        "panel — they are the strongest wet/dry contrasts on the map.\n")
+
+    # ---- deserts ------------------------------------------------------
+    desert_ids = [BIOME_INDEX["hot_desert"], BIOME_INDEX["cold_desert"],
+                  BIOME_INDEX["polar_desert"]]
+    dmask = L & np.isin(biome_id, desert_ids)
+    _, dcomps = label_components(grid, dmask, min_area_km2=60000.0)
+    s.append("\n### Deserts\n")
+    s.append("Each of these is here for a reason the simulation can point to: "
+             "subtropical subsidence, a rain shadow behind a range, distance from any "
+             "ocean, a cold offshore current, or polar cold.\n")
+    drows = []
+    stats["deserts"] = []
+    for i, c in enumerate(dcomps[:12], 1):
+        cells = c["cells"]
+        latm = np.abs(grid.lat2d_deg[cells[:, 0], cells[:, 1]]).mean()
+        p = clim.precip_annual[cells[:, 0], cells[:, 1]].mean()
+        t = clim.temp_annual[cells[:, 0], cells[:, 1]].mean()
+        sst = clim.sst_anomaly
+        cause = _desert_cause(grid, cfg, clim, hyd, elev, cells, latm)
+        stats["deserts"].append({"rank": i, "area_km2": c["area_km2"],
+                                 "centroid": fmt_coord(c["centroid_lat"], c["centroid_lon"]),
+                                 "cause": cause, "precip_mm": float(p)})
+        drows.append([f"D{i}", f"{c['area_km2']/1e6:,.2f} M km²",
+                      fmt_coord(c["centroid_lat"], c["centroid_lon"]),
+                      f"{p:,.0f} mm", f"{t:.1f} °C", cause])
+    s.append(_table(["#", "area", "centroid", "rainfall", "mean temp", "cause"], drows))
+
+    # ---- biomes -------------------------------------------------------
+    s.append("\n## 7. Biomes and forests\n")
+    ba = biome_areas(grid, biome_id, BIOME_NAMES)
+    land_ba = [b for b in ba if b["biome"] not in
+               ("Open ocean", "Shelf sea", "Warm reef shallows")]
+    stats["biome_areas"] = ba
+    s.append(_table(
+        ["biome", "area", "share of land"],
+        [[b["biome"], f"{b['area_km2']/1e6:,.2f} M km²",
+          f"{b['area_km2']/max(float(area[L].sum()),1):.1%}"] for b in land_ba]))
+
+    forest_ids = [BIOME_INDEX[k] for k in
+                  ("taiga", "temperate_forest", "temperate_rain", "monsoon_forest",
+                   "tropical_rain", "mangrove")]
+    fmask = np.isin(biome_id, forest_ids) & L
+    s.append(
+        f"\n**Forest cover:** {area[fmask].sum()/1e6:,.1f} M km², "
+        f"{area[fmask].sum()/float(area[L].sum()):.0%} of land. Mean canopy closure "
+        f"in forested cells is {canopy[fmask].mean():.0%}.\n")
+    s.append(
+        "\n**What the forests look like.** Canopy closure is modelled separately from "
+        "biome label, so the same biome thins out as it approaches its limits. "
+        "Equatorial forest is closed, multi-storey and evergreen because it is never "
+        "water-stressed or cold. Monsoon forest carries the same structure but sheds "
+        "its leaves in the dry season — it is the seasonality, not the total rainfall, "
+        "that makes it deciduous. On mid-latitude west-facing coasts, where the "
+        "westerlies hit high ground, temperate rainforest forms: cool, enormous, "
+        "moss-heavy, and narrow, because it lives in the first hundred kilometres of "
+        "upslope. Boreal forest thins toward the tree line into open lichen woodland "
+        "rather than stopping at a hard edge. Along the leeward flanks of every "
+        "cordillera the canopy opens into woodland and then grassland within a few "
+        "hundred kilometres, which is where the rain shadow bites.\n")
+
+    # ---- civilisation -------------------------------------------------
+    s.append("\n## 8. Where civilisation begins\n")
+    s.append(
+        "Sites are scored on growing season, soil (alluvial floodplain and young "
+        "volcanic ground beat old shield), water — including the irrigation term that "
+        "rewards a large river crossing dry warm country — workable terrain, sheltered "
+        "harbours, and access to highland ore and timber. Dense jungle and marsh carry "
+        "a penalty. Cradles are then chosen greedily with a "
+        f"{cfg.cradle_min_separation_km:,.0f} km minimum separation so they do not all "
+        "land in one valley.\n")
+    crows = []
+    stats["cradles"] = civ.cradles
+    stats["secondary_centres"] = civ.secondary
+    for i, c in enumerate(civ.cradles, 1):
+        nm = (names or {}).get("cities", {}).get(f"C{i}")
+        crows.append([f"C{i}" + (f" — **{nm}**" if nm else ""),
+                      fmt_coord(c["lat"], c["lon"]), c["kind"],
+                      c["biome"], f"{c['temp_annual_c']:.1f} °C",
+                      f"{c['precip_mm']:,.0f} mm",
+                      f"{c['drainage_km2']/1e3:,.0f} k km²",
+                      f"{c['elevation_m']:,.0f} m",
+                      f"{c['coast_distance_km']:,.0f} km"])
+    s.append(_table(["#", "position", "character", "biome", "mean temp", "rainfall",
+                     "river basin", "elevation", "to coast"], crows))
+
+    s.append("\n**Secondary centres** — smaller hearths and likely colonial or "
+             "trade-founded cities:\n")
+    srows = []
+    for i, c in enumerate(civ.secondary, 1):
+        srows.append([f"s{i}", fmt_coord(c["lat"], c["lon"]), c["kind"], c["biome"],
+                      f"{c['precip_mm']:,.0f} mm", f"{c['elevation_m']:,.0f} m"])
+    s.append(_table(["#", "position", "character", "biome", "rainfall", "elevation"], srows))
+
+    # The third tier is too numerous to list, but the plates draw it, so the
+    # dossier has to account for it or the map is asserting something the book
+    # cannot back up.
+    towns = list(getattr(civ, "towns", []) or [])
+    if towns:
+        stats["towns"] = towns
+        ports = [c for c in (list(civ.cradles) + list(civ.secondary) + towns)
+                 if c.get("port")]
+        by_kind = {}
+        for c in towns:
+            by_kind[c["kind"]] = by_kind.get(c["kind"], 0) + 1
+        s.append(f"\n**Towns** — a third tier of {len(towns)} places, chosen the same "
+                 f"way at a {cfg.town_min_separation_km:,.0f} km separation. They are "
+                 "drawn on the continental and regional plates only; on a world sheet "
+                 "they would be a rash of specks. By character: "
+                 + ", ".join(f"{k} {v}" for k, v in sorted(by_kind.items(),
+                                                           key=lambda t: -t[1]))
+                 + ".\n")
+        s.append(f"\n**Ports** — {len(ports)} of the settlements lie within "
+                 f"{cfg.port_max_coast_km:,.0f} km of the sea and sit on the "
+                 "better-sheltered half of those coasts, so they carry the harbour "
+                 "symbol.\n")
+    forts = list(getattr(settle, "forts", []) or []) if settle is not None else []
+    if forts:
+        stats["passes"] = forts
+        s.append(f"\n**Held passes** — {len(forts)} places where a road has no choice "
+                 "but to climb. Each is the summit of a solved least-cost route that "
+                 f"gains at least {cfg.pass_min_climb_m:,.0f} m over its approach and "
+                 f"tops {cfg.pass_min_elev_m:,.0f} m; the plates put a keep on each "
+                 "one.\n")
+        frows = [[f"P{i}", fmt_coord(float(grid.lat2d_deg[f['row'], f['col']]),
+                                     float(grid.lon2d_deg[f['row'], f['col']])),
+                  f"{f['elev_m']:,.0f} m", f"{f['climb_m']:,.0f} m"]
+                 for i, f in enumerate(forts, 1)]
+        s.append(_table(["#", "position", "summit", "climb from the easier side"],
+                        frows))
+
+    s.append(
+        "\n**Reading the pattern for lore.** River-valley irrigation sites produce "
+        "early, centralised, bureaucratic states: the flood has to be measured and the "
+        "canals maintained, which requires records and a class of people who keep them. "
+        "Maritime sites produce trading confederations and colonies rather than "
+        "empires — their wealth is in routes, not in land, and they expand along "
+        "coasts. Rain-fed agrarian heartlands support the largest populations but "
+        "fragment politically, because no single choke point controls the water. "
+        "Highland basins stay independent far longer than their size warrants and are "
+        "where refuges and holdout cultures survive. Steppe margins are the friction "
+        "line: they generate mobile pastoralists whose relationship with the "
+        "neighbouring farming states is the engine of most of the world's history.\n")
+
+    # ---- realms and roads ---------------------------------------------
+    if settle is not None and getattr(settle, "realm", None) is not None:
+        realm = settle.realm
+        if (realm >= 0).any():
+            s.append("\n### Realms and roads\n")
+            s.append(
+                "Each realm is grown outward from its hearth by *travel cost*, not by "
+                "straight-line distance, so the frontiers settle onto the ranges and "
+                "the straits — which is where real borders end up. Roads take the "
+                "cheapest ground between neighbouring centres: they pay for slope, "
+                "altitude, marsh and river crossings, so they hug the valleys and "
+                "find the pass instead of climbing the peak.\n")
+            rows = []
+            for i, c in enumerate(civ.cradles, 1):
+                m = realm == (i - 1)
+                if not m.any():
+                    continue
+                rows.append([f"C{i}", fmt_coord(c["lat"], c["lon"]), c["kind"],
+                             f"{area[m].sum()/1e6:,.2f} M km²",
+                             f"{area[m].sum()/max(float(area[land].sum()),1):.1%}"])
+            s.append(_table(["seat", "position", "character", "territory",
+                             "share of land"], rows))
+            classes = getattr(settle, "road_class", []) or []
+            tally = {c: classes.count(c) for c in ("trunk", "spur", "track")}
+            s.append(f"\n{len(getattr(settle, 'roads', []))} roads link the centres "
+                     f"({tally['trunk']} trunk, {tally['spur']} spur, "
+                     f"{tally['track']} track — drawn at three weights, and a route "
+                     f"detours rather than crossing above "
+                     f"{cfg.road_wall_elev_m:,.0f} m). "
+                     f"{100*float(area[realm >= 0].sum())/max(float(area[land].sum()),1):.0f}% "
+                     "of the land falls inside some realm's reach; the rest is beyond "
+                     "anyone's writ. That share is solved rather than declared — the "
+                     f"reach is cut at whatever travel cost leaves "
+                     f"{cfg.wilderness_share:.0%} of the land unclaimed, because a "
+                     "fixed cost ceiling means something different on every world.\n")
+
+    # ---- the impossible layer ------------------------------------------
+    if fantasy is not None and getattr(fantasy, "regions", None):
+        s.append("\n## 9. Places of power\n")
+        s.append(
+            "The one layer that is *not* derived from physics — but its placement "
+            "is. Each kind knows what ground it wants, so a reader who asks why the "
+            "blight is here gets the same sort of answer the deserts give.\n")
+        rows = []
+        for i, r in enumerate(fantasy.regions, 1):
+            nm = (names or {}).get("powers", {}).get(f"P{i}")
+            rows.append([f"P{i}" + (f" — **{nm}**" if nm else ""), r["name"],
+                         fmt_coord(r["lat"], r["lon"]),
+                         f"{r['area_km2']/1e3:,.0f} k km²",
+                         r.get("why", "an author-placed story pin")])
+        s.append(_table(["#", "kind", "position", "extent", "why it is there"], rows))
+        stats["places_of_power"] = fantasy.regions
+        s.append(f"\n{len(getattr(fantasy, 'leylines', []))} leyline arcs connect them, "
+                 "laid out as a minimum spanning tree so the network links every site "
+                 "without redundant crossings.\n")
+        s.append(
+            "\nTo remove the magic entirely and keep the same physical world, set "
+            "`fantasy_enabled = false`. To keep some kinds and not others, set that "
+            "theme off — for example `--set theme_ocean=false` — or disable the "
+            "entire impossible layer with `--set fantasy_enabled=false`.\n")
+
+    # ---- the tongues ---------------------------------------------------
+    s.extend(_lexicon_section(names))
+
+    # ---- how to iterate -----------------------------------------------
+    s.append("\n## 11. Levers for the next iteration\n")
+    s.append(_table(
+        ["want", "change in `world/config.py`"],
+        [["no continents on the poles", "lower `craton_max_latitude_deg` (90 = off)"],
+         ["more, smaller continents", "raise `n_cratons`, lower `craton_radius_km`"],
+         ["one supercontinent", "lower `n_assemblies` to 2 and `lone_craton_chance` to 0.1"],
+         ["more coastline and islands", "raise `craton_warp` and `n_microcontinents`"],
+         ["a wetter world", "raise `global_mean_precip_mm` or `evaporation_rate`"],
+         ["harsher seasons", "raise `axial_tilt_deg`"],
+         ["tighter wind belts / stronger storms", "lower `day_length_hours`"],
+         ["bigger deserts", "raise `hadley_edge_deg` toward 35, lower `evaporation_rate`"],
+         ["higher mountains", "raise `max_orogeny_m` and `summit_soft_ceiling_m`"],
+         ["more rivers drawn", "lower `river_threshold_km2`"],
+         ["an ice age", "lower `equator_sst_c` and `polar_sst_c` by 6–8 °C"],
+         ["more/fewer hearths", "`n_cradles`, `n_secondary`, `cradle_min_separation_km`"],
+         ["a different world entirely", "`--seed N` on the command line"]]))
+
+    with open(path, "w") as fh:
+        fh.write("\n".join(s))
+    return stats
+
+
+# How many entries of one tongue the lexicon prints before it stops. A full
+# gazetteer of every named cell would be longer than the rest of the dossier
+# and would not be read; what is cut is stated rather than silently dropped.
+_LEXICON_ROWS = 16
+
+_BUCKET_LABEL = {
+    "world": "the world", "continents": "continent", "oceans": "ocean",
+    "waters": "enclosed water", "ranges": "range", "rivers": "river",
+    "rivers_far": "river (far bank)", "lakes": "lake", "deserts": "desert",
+    "cities": "settlement", "realms": "realm", "powers": "place of power",
+}
+
+
+def _lexicon_section(names):
+    """
+    The tongues, and what the names on the plates are built from.
+
+    The point of naming a world in language families rather than from one pool
+    is that the names then *mean* things, and a meaning nobody can look up is
+    the same as no meaning at all. This is where a reader who wondered why a
+    glacier and the river below it share a syllable finds out that they do.
+    """
+    names = names or {}
+    tongues = names.get("tongues") or {}
+    etym = names.get("etymology") or {}
+    if not tongues or not etym:
+        return []
+
+    # Regroup every named feature under the tongue that named it.
+    by_lang = {}
+    for bucket, entries in etym.items():
+        if not isinstance(entries, dict):
+            continue
+        for fid, rec in entries.items():
+            if not isinstance(rec, dict) or not rec.get("lang"):
+                continue
+            by_lang.setdefault(rec["lang"], []).append((bucket, fid, rec))
+
+    s = ["\n## 10. Tongues and names\n"]
+    s.append(
+        "Every name on the plates is assembled from a dictionary, not from a bag "
+        "of syllables. Each tongue holds a few dozen morphemes, each with a gloss "
+        "and a set of semantic domains; each kind of feature declares the domains "
+        "it wants, and a candidate name whose roots say nothing about the thing "
+        "being named is thrown away and drawn again. That is why the deserts here "
+        "are built from words for sand, sun and thirst and the glaciers from words "
+        "for ice — and why the etymology below is a record of how the name was "
+        "made rather than a story told about it afterwards.\n")
+    s.append(
+        "A feature takes the tongue of the nearest hearth, so the language "
+        "boundaries on the map are the settlement pattern, not a decision. "
+        "Hearths close enough to share a stock share a dictionary and hold a few "
+        "loanwords from a neighbour, which is why two realms a thousand "
+        "kilometres apart sound related and two on opposite coasts do not.\n")
+
+    for key, meta in tongues.items():
+        rows_all = by_lang.get(key, [])
+        hearths = meta.get("hearths") or []
+        who = (", ".join(hearths) if hearths
+               else "no living hearth — the old tongue, kept for places of power")
+        s.append(f"\n### {key.capitalize()}\n")
+        s.append(f"*{meta.get('blurb', '')}*\n")
+        bits = [f"**Spoken at**: {who}",
+                f"**Stress**: {meta.get('stress', 'penultimate')}"]
+        if meta.get("loans"):
+            bits.append("**Loanwords from**: " + ", ".join(meta["loans"]))
+        bits.append(f"**Names on the plates**: {len(rows_all)}")
+        s.append("  \n".join(bits) + "\n")
+        if not rows_all:
+            continue
+        rows = []
+        for bucket, fid, rec in rows_all[:_LEXICON_ROWS]:
+            roots = " + ".join(f"*{r['form']}* “{r['meaning']}”"
+                               for r in rec.get("roots", []) if r.get("form"))
+            # A name a neighbour can already say comes back unchanged; printing
+            # it twice suggests a difference that is not there.
+            exo = rec.get("exonym") or ""
+            if exo.lower() in str(rec.get("name", "")).lower():
+                exo = "—"
+            rows.append([f"**{rec['name']}**",
+                         _BUCKET_LABEL.get(bucket, bucket),
+                         roots or "—",
+                         rec.get("gloss", "—"),
+                         rec.get("say", "—"),
+                         exo])
+        s.append(_table(["name", "what it is", "roots", "so the name means",
+                         "said", "as neighbours say it"], rows))
+        if len(rows_all) > _LEXICON_ROWS:
+            s.append(f"\n…and {len(rows_all) - _LEXICON_ROWS} more names in this "
+                     "tongue, listed by feature in the sections above.\n")
+    return s
+
+
+def _near(tec, grid, cells, bt):
+    """Mean distance from a region to the nearest boundary of a given class."""
+    m = tec.btype == bt
+    if not m.any():
+        return 1e9
+    by, bx = np.nonzero(m)
+    if len(by) > 2500:
+        pick = np.linspace(0, len(by) - 1, 2500).astype(int)
+        by, bx = by[pick], bx[pick]
+    bxyz = grid.xyz[by, bx]
+    sample = cells[np.linspace(0, len(cells) - 1, min(len(cells), 150)).astype(int)]
+    cxyz = grid.xyz[sample[:, 0], sample[:, 1]]
+    dots = np.clip(cxyz @ bxyz.T, -1, 1)
+    return float((np.arccos(dots).min(axis=1) * grid.radius_km).mean())
+
+
+def _desert_cause(grid, cfg, clim, hyd, elev, cells, latm):
+    """Attribute a desert to the mechanism that actually dried it out."""
+    ys, xs = cells[:, 0], cells[:, 1]
+    t = clim.temp_annual[ys, xs].mean()
+    if t < -5.0 or latm > 66:
+        return "polar — air too cold to hold moisture"
+
+    dsea = clim.dist_to_sea[ys, xs].mean()
+    subtropical = abs(latm - cfg.hadley_edge_deg) < 13.0
+
+    u = clim.wind_u_annual[ys, xs].mean()
+    v = clim.wind_v_annual[ys, xs].mean()
+    shadowed, upwind_high = _upwind_relief(grid, elev, cells, u, v)
+
+    # Order matters. Subtropical subsidence is the single largest desert-making
+    # mechanism on any rotating wet planet, so it is tested before orography;
+    # a rain shadow is only credited when most of the region genuinely has high
+    # ground upwind of it, not merely when a mountain exists somewhere nearby.
+    if subtropical and shadowed < 0.45:
+        if dsea < 700:
+            return "subtropical subsidence, reinforced by a cold offshore current"
+        return "subtropical subsidence (descending Hadley limb)"
+    if shadowed > 0.45:
+        return f"rain shadow — {upwind_high:,.0f} m of upwind relief"
+    if dsea > 1100:
+        return f"continental interior — {dsea:,.0f} km from the sea"
+    if subtropical:
+        return "subtropical subsidence (descending Hadley limb)"
+    return "distance from any moisture source"
+
+
+def _upwind_relief(grid, elev, cells, u, v, reach_cells=30):
+    """
+    Returns (fraction of the region that has high ground upwind, typical height).
+
+    Taking a single maximum over the whole region instead would report a rain
+    shadow for any desert with one mountain anywhere upwind of any of its
+    cells -- which is nearly all of them.
+    """
+    if abs(u) < 1e-6 and abs(v) < 1e-6:
+        return 0.0, 0.0
+    n = np.hypot(u, v)
+    du, dv = u / n, v / n
+    sample = cells[np.linspace(0, len(cells) - 1, min(len(cells), 400)).astype(int)]
+    h, w = grid.h, grid.w
+    per_cell = np.zeros(len(sample))
+    for step in range(3, reach_cells, 3):
+        ys = np.clip(sample[:, 0] + int(round(dv * step)), 0, h - 1)
+        xs = (sample[:, 1] - int(round(du * step))) % w
+        per_cell = np.maximum(per_cell, elev[ys, xs])
+    shadowed = float((per_cell > 1200.0).mean())
+    typical = float(np.median(per_cell[per_cell > 1200.0])) if shadowed > 0 else 0.0
+    return shadowed, typical

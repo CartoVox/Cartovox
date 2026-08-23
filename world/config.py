@@ -1,0 +1,658 @@
+"""
+Every knob the world turns on.
+
+Nothing that shapes the world is hidden inside a module: if a number matters, it
+is here. Edit and re-run, or override any single field from the command line
+without touching the file:
+
+    python3 generate.py --set n_cratons=16 --set axial_tilt_deg=32
+    python3 generate.py --list-config          # every field, value and type
+
+Fields are grouped in the order the simulation uses them.
+"""
+
+import os
+from dataclasses import dataclass, fields, replace
+
+
+@dataclass
+class PlanetConfig:
+    # ================================================================
+    # IDENTITY AND GRID
+    # ================================================================
+    seed: int = 60613
+
+    # Equirectangular lat/lon sampling of the sphere. width = 2 * height keeps
+    # cells square at the equator. Cost scales with width * height.
+    width: int = 1440
+    height: int = 720
+
+    # ================================================================
+    # THE PLANET
+    # ================================================================
+    radius_km: float = 6100.0          # Earth 6371
+    gravity: float = 9.6               # m/s^2
+    axial_tilt_deg: float = 24.5       # drives seasonal strength; Earth 23.4
+    day_length_hours: float = 26.0     # shorter day = stronger Coriolis
+    year_length_days: float = 402.0    # local days per orbit
+    solar_constant: float = 1395.0     # W/m^2 at the top of the atmosphere
+
+    target_land_fraction: float = 0.30  # sea level is solved to hit this
+    sea_level_m: float = 0.0
+
+    # ================================================================
+    # TECTONICS — plates
+    # ================================================================
+    n_plates: int = 15
+    plate_speed_min: float = 0.6               # deg / Myr
+    plate_speed_max: float = 3.2
+    plate_boundary_warp: float = 0.30          # raggedness of plate sutures
+
+    # ================================================================
+    # TECTONICS — continents
+    # ================================================================
+    # Continental crust is seeded as cratons riding on the plates, independently
+    # of the plate mosaic. This is what controls how many continents exist.
+    n_cratons: int = 12
+    n_assemblies: int = 5                      # clusters that cratons weld into
+    lone_craton_chance: float = 0.45           # chance a craton drifts off alone
+    craton_radius_km: float = 1500.0           # median nucleus radius
+    craton_warp: float = 0.115                 # domain warp (~700 km) -> coastlines
+
+    # --- how a continent is shaped, and how much worlds differ ------------
+    # Continents were a union of heavily overlapping discs, which is a potato
+    # however finely you crinkle its edge. These three give the silhouette its
+    # large-scale structure: arms that reach out from the nucleus, and a
+    # long-wavelength warp that pulls whole gulfs into the coast.
+    craton_lobe_reach: float = 1.25            # how far arms walk, in craton radii
+    craton_lobe_taper: float = 0.62            # each arm's size, vs the one before
+    craton_gulf_warp: float = 0.26             # long-wavelength warp -> gulfs, capes
+    craton_gulf_scale: float = 5.0             # its frequency; lower = broader lobes
+
+    # Worlds should not all be the same *kind* of world. Each draws its own
+    # shaping strength from a lognormal around the values above, so most sit
+    # near them and one occasionally comes out wildly lobed -- a Europe rather
+    # than another Africa. Set to 0 for identical temperament everywhere.
+    craton_shape_spread: float = 0.38
+    continental_crust_fraction: float = 0.395  # of the globe, including shelves
+    n_microcontinents: int = 7                 # rifted-off fragments / big islands
+
+    # Keeps continental nuclei out of the polar caps. 90 = no limit. Land still
+    # reaches roughly one craton radius (~15 deg) further poleward than this.
+    craton_max_latitude_deg: float = 58.0
+
+    # ================================================================
+    # TECTONICS — relief
+    # ================================================================
+    continental_base_m: float = 420.0
+    oceanic_base_m: float = -4100.0
+    abyssal_floor_m: float = -5600.0
+    max_orogeny_m: float = 6100.0              # tallest collisional belt
+    trench_depth_m: float = -8900.0
+    summit_soft_ceiling_m: float = 6200.0      # relief compresses above this
+    ridge_height_m: float = 2200.0             # swell above the abyssal plain
+
+    # How far each boundary type's signal reaches, km
+    collision_reach_km: float = 620.0
+    subduction_reach_km: float = 430.0
+    rift_reach_km: float = 340.0
+    ridge_reach_km: float = 700.0
+    trench_reach_km: float = 190.0
+
+    # An Andean margin is a trench offshore of a continent, not on its shore.
+    arc_continent_reach_km: float = 650.0      # continent still overrides at this range
+    arc_probe_km: float = 420.0                # how far each side we look for one
+
+    # Rift segments that break through flood and become inland seas; the rest
+    # stall as valleys. Share is the fraction of rift length that fails.
+    rift_floor_m: float = -1500.0              # trough depth of a stalled rift
+    rift_shoulder_m: float = 1350.0            # flanking uplift of a stalled rift
+    # Rifts come in segments separated by structural highs the rift never broke
+    # through -- Albertine, Tanganyika, Malawi rather than one ditch. Without
+    # this a long boundary floods end to end and saws its continent in half.
+    rift_segment_share: float = 0.45           # fraction of rift length that is graben
+    rift_segment_scale: float = 44.0           # segment length; higher = shorter
+    rift_sill_floor: float = 0.18
+    rift_sill_uplift_m: float = 420.0  # structural high between grabens
+
+    # Narrow, near-waterline land is broken into chains: the simulation does
+    # not resolve the cross-valleys that do it in reality.
+    land_break_m: float = 260.0        # amplitude of the added detail
+    land_break_scale: float = 130.0    # its wavelength (higher = finer)
+    land_break_reach_km: float = 190.0 # how far inland counts as narrow
+    land_break_relief_m: float = 420.0 # how far above the waterline counts as low
+    land_break_polar_cap: float = 3.2  # extra detail where the map stretches              # how deep the trough is *at* a sill
+
+    rift_flood_share: float = 0.34             # fraction of rift length that fails
+    rift_flood_gain: float = 1.9               # extra depth on a failed segment
+
+    # --- intracratonic basins ---------------------------------------------
+    # Broad, shallow sags well inside a landmass. On Earth these are Hudson
+    # Bay, the Baltic, the Michigan and Williston basins: the reason a
+    # continent has a bite out of it rather than a smooth rim. A few of them do
+    # more for a silhouette than any amount of crinkling the coast, because
+    # they work at the scale a reader actually sees.
+    #
+    # Depth is drawn per basin from a long-tailed distribution. Most stay dry
+    # and read as lowland; some flood into gulfs; and once in a while a world
+    # gets one deep and wide enough to be an inland sea. That last case is rare
+    # by design rather than forbidden -- it is the feature a world gets
+    # remembered for.
+    n_interior_basins: int = 3
+    interior_basin_km: float = 1050.0          # median radius
+    interior_basin_depth_m: float = 850.0      # median sag at the centre
+    interior_basin_depth_spread: float = 0.62  # lognormal sigma; the long tail
+    interior_basin_flood_chance: float = 0.22  # share drawn deep enough to drown
+    interior_basin_wobble: float = 0.85        # irregularity; 0 = a perfect dish
+
+    n_hotspots: int = 9
+    hotspot_chain_length: int = 7              # islands per mature chain
+    hotspot_island_km: float = 62.0            # radius of one shield volcano
+    hotspot_swell_m: float = 420.0             # the rise the whole chain sits on
+
+    # Continental shelf profile. The flat bench between these two distances is
+    # what later produces broad beaches and shallow seas.
+    shelf_outer_km: float = 230.0
+    shelf_inner_km: float = 30.0
+    slope_depth_m: float = -1500.0
+    shelf_depth_outer_m: float = -140.0
+    shelf_depth_inner_m: float = -55.0
+    coastal_plain_m: float = 90.0
+
+    # --- Freedom from Earth ------------------------------------------
+    # This is a fantasy world; Earth's values are a starting point, not a
+    # ceiling. These two multiply the whole relief and volcanic signal, so you
+    # can build a young, violent planet or a worn-down old one without
+    # re-tuning a dozen separate numbers.
+    relief_scale: float = 1.0                  # 2.0 = towering, 0.5 = worn down
+    volcanism: float = 1.0                     # scales hotspots and arc volcanoes
+
+    # Fractal detail
+    noise_octaves: int = 8
+    noise_base_frequency: float = 2.1
+    noise_lacunarity: float = 2.03
+    noise_gain: float = 0.5
+    continental_relief_m: float = 900.0        # noise amplitude on land
+    oceanic_relief_m: float = 620.0            # noise amplitude on seafloor
+
+    # ================================================================
+    # PRESENTATION OF THE SPHERE
+    # ================================================================
+    # Slide the map's left/right edge into open ocean so continents are drawn
+    # whole instead of split across the seam. Longitude is arbitrary on an
+    # invented world, so this costs nothing physically.
+    center_continents: bool = True
+    seam_window_km: float = 1500.0             # width of ocean gap to look for
+
+    # ================================================================
+    # CLIMATE — temperature
+    # ================================================================
+    equator_sst_c: float = 29.5
+    polar_sst_c: float = -10.0
+    temp_profile_exponent: float = 0.42        # lower = flatter mid-latitudes
+    ice_albedo_cooling_c: float = 5.0          # bounded ice-albedo correction
+    ocean_thermal_damping: float = 0.26        # seasonal swing kept over water
+    land_thermal_damping: float = 0.30         # seasonal swing kept over land
+    continentality_gain: float = 0.85          # extra swing far inland
+    lapse_rate_c_per_km: float = 6.2
+    heat_transport_passes: int = 14            # meridional heat transport strength
+    max_seasonal_swing_c: float = 45.0         # rail on the seasonal excursion
+    seasons: tuple = ("midwinter", "spring", "midsummer", "autumn")
+
+    # ================================================================
+    # CLIMATE — circulation
+    # ================================================================
+    hadley_edge_deg: float = 31.0              # subtropical high latitude
+    ferrel_edge_deg: float = 61.0              # subpolar low latitude
+    itcz_shift_deg: float = 9.0                # ITCZ migration each way
+    itcz_land_boost: float = 0.85              # extra migration over hot land
+    thermal_pressure_gain: float = 0.45        # strength of monsoon lows
+    pressure_smoothing_km: float = 550.0       # scale below which SLP is unresolved
+    divergence_smoothing_km: float = 450.0     # scale below which divergence is noise
+    max_wind_ms: float = 32.0
+
+    # ================================================================
+    # CLIMATE — rainfall
+    # ================================================================
+    moisture_iterations: int = 260
+    evaporation_rate: float = 0.050
+    orographic_gain: float = 2.9               # rain on windward slopes
+    convergence_gain: float = 3.2              # rain in the ITCZ and storm tracks
+    convective_gain: float = 1.60              # rain from heat and humidity
+    rainout_base: float = 0.0060               # rain needs uplift, not just time
+    subsidence_suppression: float = 0.88       # descending air suppresses rain
+    land_recycle: float = 0.68                 # share of rain that transpires back
+    eddy_mixing: float = 0.45                  # transient-storm moisture transport
+    eddy_length_km: float = 420.0
+    storm_wander_ms: float = 3.2               # storm-track meander amplitude
+    global_mean_precip_mm: float = 1100.0      # planetary water budget; Earth ~1000
+
+    # ================================================================
+    # CLIMATE — ocean
+    # ================================================================
+    current_iterations: int = 900              # elliptic solver sweeps
+    current_relaxation: float = 1.20           # over-relaxation factor
+    wind_drift_gain: float = 5.0e3             # direct Ekman-style surface drift
+    current_sst_gain: float = 6.0              # max SST anomaly from advection, C
+    sst_advect_iterations: int = 90
+
+    # ================================================================
+    # HYDROLOGY
+    # ================================================================
+    river_threshold_km2: float = 9000.0        # drainage needed to draw a river
+    major_river_threshold_km2: float = 220000.0
+
+    erosion_passes: int = 2                    # stream-power + hillslope rounds
+    erosion_strength: float = 1.0
+
+    # A delta is drawn only where the simulation says one is owed: a big river
+    # arriving with no gradient left, onto a shelf shallow enough to build on.
+    delta_min_drainage_km2: float = 450000.0
+    delta_max_slope: float = 0.0013            # m/m over the last stretch
+    delta_max_depth_m: float = -260.0          # sea floor at the mouth
+    delta_reach_km: float = 190.0              # fan length for the largest rivers
+
+    # A freshwater lake needs real depth and real inflow, or every shallow flat
+    # left behind by depression filling comes out under water.
+    # Depth is judged at the basin's deepest point, inflow and area for the
+    # basin as a whole. A basin filled to only a few tens of metres is a damp
+    # flat that the depression fill happened to close, not a lake worth drawing.
+    lake_shore_depth_m: float = 8.0    # water depth that counts as shoreline
+    lake_min_depth_m: float = 55.0     # a lake's DEEPEST point must reach this
+    lake_min_drainage_km2: float = 22000.0
+    # And a real lake is a place, not a puddle: anything smaller than this is
+    # dropped, so a world gets a few great lakes rather than a rash of them.
+    # All three tests are asked of the whole basin — see hydrology.classify_water
+    # for why asking them per cell produced lakes shaped like rivers.
+    lake_min_area_km2: float = 6000.0
+    # A salt pan is shallow by definition, so it gets a much lower bar.
+    saltpan_min_depth_m: float = 6.0
+    saltpan_min_drainage_km2: float = 2000.0
+    saltpan_evaporative_threshold: float = 0.42
+
+    # ================================================================
+    # BIOMES
+    # ================================================================
+    treeline_base_m: float = 4300.0            # tree line at the equator
+    treeline_fall_m_per_deg: float = 55.0      # how fast it falls with latitude
+    tropical_wet_floor_mm: float = 720.0       # driest season above this = rainforest
+    temperate_rain_mm: float = 1700.0          # above this = temperate rainforest
+    savanna_max_precip_mm: float = 1800.0
+    koppen_offset_summer_mm: float = 280.0     # aridity threshold, summer-wet
+    koppen_offset_even_mm: float = 140.0
+    koppen_offset_winter_mm: float = 0.0
+    reef_max_depth_m: float = 70.0
+    reef_min_temp_c: float = 21.0
+    shelf_sea_depth_m: float = 220.0
+
+    # ================================================================
+    # THE IMPOSSIBLE LAYER
+    # ================================================================
+    # Magical regions are selected as linked themes that read the physical
+    # world. Use the theme flags and n_themes; set fantasy_enabled False for a
+    # mundane world. The legacy per-kind controls below remain loadable for old
+    # config files but are hidden until a future placer gives them honest
+    # independent semantics.
+    fantasy_enabled: bool = True
+    # Themes, not a catalogue. Each is one linked story anchored where the
+    # physical world justifies it; most of the planet stays ordinary.
+    theme_volcanic: bool = True
+    theme_blight: bool = True
+    theme_fey: bool = True
+    theme_ocean: bool = True
+    theme_frost: bool = True
+    theme_fungal: bool = True
+    n_themes: int = 3                      # pick this many of the enabled themes
+    magic_source: str = "geological"      # lore-system source: geological, celestial, divine, biological, or unknown
+    magic_cost: str = "high"              # lore-system cost: low, moderate, high, or catastrophic
+    # A place should read as a place, not as a paint spill: ~200-900 km across,
+    # not the 5-6 million km2 the old per-kind placer produced.
+    power_radius_km: float = 460.0
+    n_blightlands: int = 2
+    blight_radius_km: float = 900.0
+    n_ashlands: int = 2
+    ash_radius_km: float = 520.0
+    n_firelands: int = 3
+    fire_radius_km: float = 300.0
+    n_fungal_forests: int = 3
+    fungal_radius_km: float = 480.0
+    n_feywoods: int = 3
+    feywood_radius_km: float = 460.0
+    n_frostbound: int = 2
+    frost_radius_km: float = 700.0
+    n_glasswastes: int = 2
+    glass_radius_km: float = 420.0
+    n_skylands: int = 3
+    skyland_radius_km: float = 320.0
+    n_sunken: int = 3
+    sunken_radius_km: float = 380.0
+    n_maelstroms: int = 2
+    maelstrom_radius_km: float = 260.0
+    leyline_max_km: float = 9000.0
+    draw_leylines: bool = False                # arcane overlay; off the main plates
+
+    # ================================================================
+    # CIVILISATION
+    # ================================================================
+    n_cradles: int = 7                         # primary hearths
+    n_secondary: int = 14                      # secondary centres
+    n_towns: int = 420                         # third tier, only on close-in plates
+    # Every landmass at least this big gets a named city, even if the
+    # global draw for hearths passed it over entirely.
+    settled_landmass_min_km2: float = 1.0e6
+    cradle_min_separation_km: float = 1400.0
+    town_min_separation_km: float = 190.0
+    irrigation_gain: float = 0.95              # desert-river farming vs rain-fed
+    # Relative weights of the suitability terms; they need not sum to 1.
+    w_agriculture: float = 0.42
+    w_water: float = 0.13
+    w_coast: float = 0.14
+    w_terrain: float = 0.13
+    w_highland: float = 0.09
+    w_season: float = 0.09
+    # Roads and realms
+    build_roads: bool = True
+    road_coarsen: int = 4                      # solve routes on a coarser grid
+    road_max_link_km: float = 2600.0           # longest single road drawn
+    road_wall_elev_m: float = 4000.0           # above this a road detours to a pass
+    build_realms: bool = True                  # political regions around hearths
+    realm_max_cost: float = 1250.0             # hard ceiling on a realm's reach
+    wilderness_share: float = 0.28             # share of land left unclaimed
+    n_minor_realms: int = 8                    # extra polities from secondary seats
+    # A keep goes where the road has to climb: the summit of a route that
+    # crosses real relief is a pass, and a pass is worth holding.
+    pass_min_elev_m: float = 900.0
+    pass_min_climb_m: float = 550.0
+    pass_min_separation_km: float = 700.0
+
+    build_sea_lanes: bool = True
+    port_max_coast_km: float = 160.0           # a settlement this near the sea can be a port
+    port_share: float = 0.5                    # of those, the better-sheltered share
+    sea_lane_max_km: float = 3200.0
+
+    # ================================================================
+    # NAMING
+    # ================================================================
+    name_max_syllables: int = 4                # candidates longer than this are redrawn
+    name_apostrophe_policy: str = "rare"       # rare keeps language rules; forbid removes apostrophes
+
+    # ================================================================
+    # OUTPUT
+    # ================================================================
+    out_dir: str = "out"
+    hillshade_exaggeration: float = 5.0
+    hillshade_azimuth_deg: float = 315.0
+    draw_graticule: bool = True
+    graticule_step_deg: int = 30
+    draw_titles: bool = True
+    globe_size: int = 520
+    # Output size and sampling. The plate widths are the delivered resolution;
+    # the supersample factor is how many samples every drawn edge gets before it
+    # is resolved down, which is what makes a coastline read as a drawn line
+    # rather than a staircase.
+    #
+    # Both cost time and memory *quadratically*, and memory is the binding
+    # constraint: a 4200 px continent plate at a factor of 3 peaks near 24 GB,
+    # and the same plate at a factor of 2 near 16 GB. The renderer warns before
+    # it starts if a plate looks too big for the machine. Drop the factor to 2
+    # first — it is the cheaper of the two and costs the least visually.
+    atlas_supersample: int = 3                 # samples per output pixel, per axis
+    plate_width_world: int = 4800
+    plate_width_continent: int = 4200
+    plate_width_region: int = 3600
+
+    atlas_margin: bool = True                  # legend and scale on paper, not on the map
+    atlas_crop_to_land: bool = True            # world plate crops to the inhabited band
+    palette: str = "atlas"                     # ground ramp: atlas | parchment
+    # Coast and sea. Widths are in final-image pixels, so a line keeps its
+    # weight whether the sheet is a world map or one river valley.
+    atlas_coast_weight_px: float = 1.7         # the inked shoreline itself
+    atlas_coast_hachures: int = 2              # concentric offshore strokes
+    atlas_shelf_stroke: bool = True            # a firmer line at the shelf break
+    atlas_depth_contours: bool = True          # engraved isobaths in open water
+    atlas_sea_rhumbs: bool = True              # faint portolan web over the sea
+    atlas_coast_detail: float = 0.30           # sub-cell crinkle on the shoreline
+    atlas_ground_softness: float = 0.55        # biome-edge blur, in grid cells
+    atlas_river_meander: float = 0.38          # channel wander, in grid cells
+    plate_region_km: float = 1500.0            # height of an auto-framed regional plate
+    plate_max_continents: int = 5
+    plate_max_regions: int = 6
+    brush_variants: int = 6                    # painted stamp variants per kind
+    save_npz: bool = True
+    save_json: bool = True
+
+
+CONFIG = PlanetConfig()
+
+
+# ---------------------------------------------------------------------------
+# What a field is allowed to be
+# ---------------------------------------------------------------------------
+# Bounds are here to stop a setting *breaking* the world, not to stop it being
+# strange. A 54-degree tilt, a world of islands, a planet with twice Earth's
+# relief -- those are the interesting end of the range and they stay reachable.
+# What is bounded is the handful of values that make the simulation meaningless
+# (a land fraction of zero has no sea level to solve for), that cost memory
+# quadratically, or that are a count and cannot be negative.
+#
+# Anything absent from this table is unbounded on purpose.
+LIMITS = {
+    # identity and grid -- resolution costs time and memory as w*h
+    "width": (180, 5760),
+    "height": (90, 2880),
+
+    # the planet
+    "radius_km": (800.0, 40000.0),
+    "gravity": (0.5, 40.0),
+    "axial_tilt_deg": (0.0, 90.0),        # past 90 the poles simply swap
+    "day_length_hours": (1.0, 2000.0),
+    "year_length_days": (2.0, 100000.0),
+    "solar_constant": (50.0, 6000.0),
+    # 0 leaves nothing to solve a sea level against; 1 leaves no sea.
+    "target_land_fraction": (0.02, 0.90),
+
+    # tectonics -- counts, and fractions of a sphere
+    "n_plates": (2, 200),
+    "n_cratons": (1, 200),
+    "n_assemblies": (1, 60),
+    "n_microcontinents": (0, 200),
+    "n_hotspots": (0, 200),
+    "hotspot_chain_length": (1, 60),
+    "continental_crust_fraction": (0.02, 0.95),
+    "lone_craton_chance": (0.0, 1.0),
+    "craton_max_latitude_deg": (0.0, 90.0),
+    "rift_flood_share": (0.0, 1.0),
+    "rift_segment_share": (0.05, 1.0),
+    "rift_segment_scale": (1.0, 200.0),
+    "rift_sill_floor": (0.0, 0.55),
+    "rift_sill_uplift_m": (0.0, 4000.0),
+    "land_break_m": (0.0, 3000.0),
+    "land_break_scale": (4.0, 400.0),
+    "land_break_reach_km": (0.0, 3000.0),
+    "land_break_relief_m": (10.0, 6000.0),
+    "land_break_polar_cap": (1.0, 12.0),
+    "rift_floor_m": (-9000.0, 0.0),
+    "rift_shoulder_m": (0.0, 6000.0),
+    "rift_flood_gain": (0.0, 6.0),
+    "rift_reach_km": (40.0, 1500.0),
+    "interior_basin_flood_chance": (0.0, 1.0),
+    "n_interior_basins": (0, 40),
+
+    # climate -- iteration counts, and shares
+    "moisture_iterations": (1, 4000),
+    "current_iterations": (1, 8000),
+    "heat_transport_passes": (0, 200),
+    "sst_advect_iterations": (0, 2000),
+    "hadley_edge_deg": (1.0, 89.0),
+    "ferrel_edge_deg": (1.0, 89.0),
+
+    # hydrology and biomes
+    "erosion_passes": (0, 10),
+    "river_threshold_km2": (1.0, 1.0e7),
+    "lake_shore_depth_m": (1.0, 200.0),
+    "lake_min_depth_m": (1.0, 8000.0),
+
+    # civilisation -- counts
+    "settled_landmass_min_km2": (1.0e4, 5.0e7),
+    "n_cradles": (1, 200),
+    "n_secondary": (0, 500),
+    "n_towns": (0, 4000),
+    "n_minor_realms": (0, 200),
+    "road_coarsen": (1, 32),
+    "wilderness_share": (0.0, 0.9),
+    "port_share": (0.0, 1.0),
+    "name_max_syllables": (2, 8),
+
+    # output -- these two cost memory quadratically; see atlas_supersample
+    "atlas_supersample": (1, 4),
+    "plate_width_world": (600, 12000),
+    "plate_width_continent": (600, 12000),
+    "plate_width_region": (600, 12000),
+    "plate_max_continents": (0, 40),
+    "plate_max_regions": (0, 40),
+    "brush_variants": (1, 32),
+}
+
+
+def clamp_field(name, value):
+    """A value forced into its field's allowed range, or unchanged if free."""
+    bounds = LIMITS.get(name)
+    if bounds is None or isinstance(value, bool) or not isinstance(value, (int, float)):
+        return value, False
+    lo, hi = bounds
+    out = min(max(value, lo), hi)
+    if isinstance(value, int) and not isinstance(value, bool):
+        out = int(round(out))
+    return out, out != value
+
+
+# Fields the studio should not expose as sliders (identity / paths, or legacy
+# controls that the current runtime does not read). Keeping legacy fields in the
+# dataclass preserves old config files without pretending they affect a run.
+_HIDDEN_IN_STUDIO = {
+    "out_dir", "save_npz", "save_json",
+    "sea_level_m", "rift_reach_km", "subduction_reach_km",
+    "globe_size", "atlas_crop_to_land",
+    "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",
+    "n_firelands", "fire_radius_km", "n_fungal_forests", "fungal_radius_km",
+    "n_feywoods", "feywood_radius_km", "n_frostbound", "frost_radius_km",
+    "n_glasswastes", "glass_radius_km", "n_skylands", "skyland_radius_km",
+    "n_sunken", "sunken_radius_km", "n_maelstroms", "maelstrom_radius_km",
+}
+
+
+def config_schema(cfg: PlanetConfig = None):
+    """
+    Grouped field list for the studio: name, type, value, note, group.
+    Notes come from the trailing comments in this file.
+    """
+    cfg = cfg or CONFIG
+    src_path = os.path.join(os.path.dirname(__file__), "config.py")
+    try:
+        src = open(src_path, encoding="utf-8").read()
+    except OSError:
+        src = ""
+
+    notes = {}
+    groups_by_field = {}
+    current_group = "General"
+    lines = src.splitlines()
+    i = 0
+    while i < len(lines):
+        stripped = lines[i].strip()
+        if stripped.startswith("# ==="):
+            i += 1
+            while i < len(lines) and lines[i].strip().startswith("# ==="):
+                i += 1
+            if i < len(lines) and lines[i].strip().startswith("# "):
+                title = lines[i].strip()[2:].strip()
+                if title and not title.startswith("==="):
+                    current_group = title
+                i += 1
+                while i < len(lines) and lines[i].strip().startswith("# ==="):
+                    i += 1
+            continue
+        if stripped.startswith("#"):
+            i += 1
+            continue
+        if ":" in stripped:
+            name = stripped.split(":", 1)[0].strip()
+            if name.isidentifier():
+                groups_by_field[name] = current_group
+                if "#" in stripped:
+                    notes[name] = stripped.split("#", 1)[1].strip()
+        i += 1
+
+    groups = []
+    by_id = {}
+    for f in fields(cfg):
+        if f.name in _HIDDEN_IN_STUDIO:
+            continue
+        val = getattr(cfg, f.name)
+        if isinstance(val, bool):
+            typ = "bool"
+        elif isinstance(val, int):
+            typ = "int"
+        elif isinstance(val, float):
+            typ = "float"
+        elif isinstance(val, tuple):
+            typ = "tuple"
+            val = ",".join(str(x) for x in val)
+        else:
+            typ = "str"
+            val = str(val)
+        gid = groups_by_field.get(f.name, "Other")
+        if gid not in by_id:
+            rec = {"id": gid, "name": gid, "fields": []}
+            by_id[gid] = rec
+            groups.append(rec)
+        bounds = LIMITS.get(f.name)
+        by_id[gid]["fields"].append({
+            "name": f.name,
+            "type": typ,
+            "value": val,
+            "note": notes.get(f.name, ""),
+            "min": None if bounds is None else bounds[0],
+            "max": None if bounds is None else bounds[1],
+        })
+    return groups
+
+
+def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
+    """Apply a {field: value} map, coercing to each field's declared type."""
+    if not overrides:
+        return cfg
+    known = {f.name: f for f in fields(cfg)}
+    updates = {}
+    for key, raw in overrides.items():
+        if key not in known:
+            continue
+        cur = getattr(cfg, key)
+        try:
+            if isinstance(cur, bool):
+                if isinstance(raw, bool):
+                    val = raw
+                else:
+                    val = str(raw).strip().lower() in ("1", "true", "yes", "on")
+            elif isinstance(cur, int) and not isinstance(cur, bool):
+                val = int(raw)
+            elif isinstance(cur, float):
+                val = float(raw)
+            elif isinstance(cur, tuple):
+                if isinstance(raw, (list, tuple)):
+                    val = tuple(raw)
+                else:
+                    val = tuple(x.strip() for x in str(raw).split(","))
+            else:
+                val = raw
+        except (TypeError, ValueError):
+            continue
+        # Last line of defence: the studio bounds its inputs, but the API is
+        # reachable without it, and a value outside these ranges does not make
+        # a strange world -- it makes a broken one.
+        val, clamped = clamp_field(key, val)
+        if clamped:
+            print(f"    note: {key} was outside its allowed range and has been "
+                  f"clamped to {val}.", flush=True)
+        updates[key] = val
+    return replace(cfg, **updates) if updates else cfg

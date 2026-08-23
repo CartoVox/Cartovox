@@ -1,0 +1,341 @@
+"""
+Spherical grid, 3D coherent noise, and grid utilities.
+
+The world is a sphere. This module provides the equirectangular sampling of it
+(lat/lon arrays plus unit vectors per cell) and the noise / distance primitives
+every later stage builds on. All neighbourhood operations wrap in longitude and
+reflect at the poles.
+"""
+
+import numpy as np
+
+
+class Grid:
+    """Equirectangular sampling of a sphere."""
+
+    def __init__(self, width: int, height: int, radius_km: float):
+        self.w = width
+        self.h = height
+        self.radius_km = radius_km
+
+        # Cell centres, not edges: avoids singular rows exactly at the poles.
+        lat_deg = 90.0 - (np.arange(height) + 0.5) * (180.0 / height)
+        lon_deg = -180.0 + (np.arange(width) + 0.5) * (360.0 / width)
+
+        self.lat_deg = lat_deg
+        self.lon_deg = lon_deg
+        self.lat = np.deg2rad(lat_deg)
+        self.lon = np.deg2rad(lon_deg)
+
+        self.lat2d = np.repeat(self.lat[:, None], width, axis=1)
+        self.lon2d = np.repeat(self.lon[None, :], height, axis=0)
+        self.lat2d_deg = np.rad2deg(self.lat2d)
+        self.lon2d_deg = np.rad2deg(self.lon2d)
+
+        # Unit vectors, shape (h, w, 3)
+        cl = np.cos(self.lat2d)
+        self.xyz = np.stack(
+            [cl * np.cos(self.lon2d), cl * np.sin(self.lon2d), np.sin(self.lat2d)],
+            axis=-1,
+        )
+
+        # Metric: physical size of a cell
+        self.dlat_km = np.pi * radius_km / height
+        self.dlon_km = 2.0 * np.pi * radius_km / width * np.cos(self.lat2d)
+        self.dlon_km = np.maximum(self.dlon_km, 1e-6)
+        self.cell_area_km2 = self.dlat_km * self.dlon_km
+        self.total_area_km2 = float(self.cell_area_km2.sum())
+
+    # -- neighbourhood helpers -------------------------------------------
+
+    def roll_x(self, a, n):
+        """Shift east/west; longitude wraps."""
+        return np.roll(a, n, axis=1)
+
+    def roll_y(self, a, n):
+        """Shift north/south; poles reflect (and flip hemisphere-wise in x)."""
+        out = np.roll(a, n, axis=0)
+        half = self.w // 2
+        if n > 0:  # rows came from the north edge
+            out[:n] = np.roll(np.flip(a[:n], axis=0), half, axis=1)
+        elif n < 0:
+            out[n:] = np.roll(np.flip(a[n:], axis=0), half, axis=1)
+        return out
+
+    def neighbors8(self, a):
+        """Stack of the 8 neighbours in fixed order (N,NE,E,SE,S,SW,W,NW)."""
+        n = self.roll_y(a, 1)
+        s = self.roll_y(a, -1)
+        return np.stack(
+            [
+                n,
+                self.roll_x(n, -1),
+                self.roll_x(a, -1),
+                self.roll_x(s, -1),
+                s,
+                self.roll_x(s, 1),
+                self.roll_x(a, 1),
+                self.roll_x(n, 1),
+            ]
+        )
+
+    def gradient(self, field):
+        """Spatial gradient in units-per-km. Returns (d/deast, d/dnorth)."""
+        de = (self.roll_x(field, -1) - self.roll_x(field, 1)) / (2.0 * self.dlon_km)
+        dn = (self.roll_y(field, 1) - self.roll_y(field, -1)) / (2.0 * self.dlat_km)
+        return de, dn
+
+    def divergence(self, ue, un):
+        """Divergence of a vector field on the sphere, per km."""
+        cl = np.cos(self.lat2d)
+        due = (self.roll_x(ue, -1) - self.roll_x(ue, 1)) / (2.0 * self.dlon_km)
+        vn = un * cl
+        dvn = (self.roll_y(vn, 1) - self.roll_y(vn, -1)) / (2.0 * self.dlat_km)
+        return due + dvn / np.maximum(cl, 1e-3)
+
+    def smooth(self, field, passes=1, weight=0.5):
+        """Cheap diffusive smoothing that respects sphere topology."""
+        out = field.astype(np.float64, copy=True)
+        for _ in range(passes):
+            nb = self.neighbors8(out)
+            # weight cardinal neighbours more than diagonals
+            avg = (nb[0] + nb[2] + nb[4] + nb[6]) * 0.175 + (
+                nb[1] + nb[3] + nb[5] + nb[7]
+            ) * 0.075
+            out = out * (1.0 - weight) + avg * weight
+        return out
+
+    def smooth_km(self, field, length_km):
+        """
+        Smooth to a physical length scale rather than a cell count.
+
+        `smooth(passes=N)` blurs over sqrt(N) *cells*, so doubling the grid
+        resolution halves the physical smoothing length and small-scale ripple
+        survives that did not before. Anything differentiated downstream -- and
+        wind divergence is a second derivative -- then amplifies that ripple
+        into visible artefacts at high resolution only. This cascade of halving
+        offsets reaches a given distance in O(log n) passes and behaves the same
+        at any resolution.
+        """
+        cell_km = np.pi * self.radius_km / self.h
+        o = max(1, int(round(length_km / cell_km)))
+        out = field
+        while o >= 1:
+            out = (
+                out
+                + self.roll_x(out, o) + self.roll_x(out, -o)
+                + self.roll_y(out, o) + self.roll_y(out, -o)
+            ) / 5.0
+            o //= 2
+        return out
+
+    def great_circle_km(self, xyz_a, xyz_b):
+        dot = np.clip(np.sum(xyz_a * xyz_b, axis=-1), -1.0, 1.0)
+        return np.arccos(dot) * self.radius_km
+
+
+# ---------------------------------------------------------------------------
+# Coherent 3D noise (gradient / Perlin style), fully vectorised.
+# Sampling it on the sphere's unit vectors gives seamless noise with no polar
+# pinching and no wrap seam.
+# ---------------------------------------------------------------------------
+
+_GRAD3 = np.array(
+    [
+        [1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0],
+        [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1],
+        [0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1],
+    ],
+    dtype=np.float64,
+)
+
+
+class Noise3D:
+    def __init__(self, seed: int):
+        rng = np.random.default_rng(seed)
+        p = rng.permutation(512).astype(np.int32) % 256
+        self.perm = np.concatenate([p, p]).astype(np.int32)
+
+    def _hash(self, xi, yi, zi):
+        p = self.perm
+        return p[(p[(p[xi & 255] + (yi & 255)) & 511] + (zi & 255)) & 511] % 12
+
+    def sample(self, x, y, z):
+        xi = np.floor(x).astype(np.int32)
+        yi = np.floor(y).astype(np.int32)
+        zi = np.floor(z).astype(np.int32)
+        xf, yf, zf = x - xi, y - yi, z - zi
+
+        def fade(t):
+            return t * t * t * (t * (t * 6 - 15) + 10)
+
+        u, v, w = fade(xf), fade(yf), fade(zf)
+
+        def grad(dx, dy, dz):
+            g = _GRAD3[self._hash(xi + dx, yi + dy, zi + dz)]
+            return g[..., 0] * (xf - dx) + g[..., 1] * (yf - dy) + g[..., 2] * (zf - dz)
+
+        n000, n100 = grad(0, 0, 0), grad(1, 0, 0)
+        n010, n110 = grad(0, 1, 0), grad(1, 1, 0)
+        n001, n101 = grad(0, 0, 1), grad(1, 0, 1)
+        n011, n111 = grad(0, 1, 1), grad(1, 1, 1)
+
+        x00 = n000 + u * (n100 - n000)
+        x10 = n010 + u * (n110 - n010)
+        x01 = n001 + u * (n101 - n001)
+        x11 = n011 + u * (n111 - n011)
+        y0 = x00 + v * (x10 - x00)
+        y1 = x01 + v * (x11 - x01)
+        return (y0 + w * (y1 - y0)) * 1.4  # roughly normalise to [-1, 1]
+
+    def fbm(self, xyz, octaves=6, freq=2.0, lacunarity=2.0, gain=0.5, offset=0.0):
+        """Fractal Brownian motion sampled on unit vectors."""
+        total = np.zeros(xyz.shape[:-1])
+        amp, f, norm = 1.0, freq, 0.0
+        for o in range(octaves):
+            p = xyz * f + (offset + o * 17.31)
+            total += amp * self.sample(p[..., 0], p[..., 1], p[..., 2])
+            norm += amp
+            amp *= gain
+            f *= lacunarity
+        return total / max(norm, 1e-9)
+
+    def ridged(self, xyz, octaves=6, freq=2.0, lacunarity=2.0, gain=0.5, offset=0.0):
+        """Ridged multifractal: sharp crests, good for mountain fabric."""
+        total = np.zeros(xyz.shape[:-1])
+        amp, f, norm = 1.0, freq, 0.0
+        for o in range(octaves):
+            p = xyz * f + (offset + o * 23.77)
+            n = 1.0 - np.abs(self.sample(p[..., 0], p[..., 1], p[..., 2]))
+            total += amp * (n * n)
+            norm += amp
+            amp *= gain
+            f *= lacunarity
+        return total / max(norm, 1e-9) * 2.0 - 1.0
+
+
+# ---------------------------------------------------------------------------
+# Jump-flooding distance transform (no scipy needed).
+# ---------------------------------------------------------------------------
+
+def jump_flood_distance(grid: Grid, mask: np.ndarray, labels: np.ndarray | None = None):
+    """
+    Great-circle distance (km) from every cell to the nearest True cell in
+    `mask`, plus the label carried from that nearest cell.
+
+    Uses jump flooding: O(log n) passes of vectorised numpy, exact enough for
+    geology at this resolution.
+    """
+    h, w = grid.h, grid.w
+
+    # Index of the nearest seed, flattened; -1 = unknown
+    seed = np.full((h, w), -1, dtype=np.int64)
+    flat_idx = np.arange(h * w).reshape(h, w)
+    seed[mask] = flat_idx[mask]
+    if not mask.any():
+        return np.full((h, w), grid.radius_km * np.pi), seed
+
+    xyz_flat = np.ascontiguousarray(grid.xyz.reshape(-1, 3))
+
+    # Compare with the dot product rather than the arc length: it is monotonic
+    # in great-circle distance, so ordering is identical and we skip ~10^8
+    # arccos evaluations. Unknown cells score -2 (worse than any real dot).
+    def score_of(seed_map):
+        sxyz = xyz_flat[np.maximum(seed_map, 0)]
+        s = np.einsum("ijk,ijk->ij", grid.xyz, sxyz)
+        return np.where(seed_map >= 0, s, -2.0)
+
+    step = 1 << int(np.ceil(np.log2(max(w, h))))
+    while step >= 1:
+        best_seed = seed
+        best_s = score_of(seed)
+        for dy in (-step, 0, step):
+            for dx in (-step, 0, step):
+                if dx == 0 and dy == 0:
+                    continue
+                cand = grid.roll_x(grid.roll_y(seed, dy), dx)
+                cs = score_of(cand)
+                better = cs > best_s
+                best_s = np.where(better, cs, best_s)
+                best_seed = np.where(better, cand, best_seed)
+        seed = best_seed
+        step //= 2
+
+    final = score_of(seed)
+    dist = np.where(
+        seed >= 0,
+        np.arccos(np.clip(final, -1.0, 1.0)) * grid.radius_km,
+        grid.radius_km * np.pi,
+    )
+
+    if labels is None:
+        return dist, seed
+    lab_flat = labels.reshape(-1)
+    out_lab = np.where(seed >= 0, lab_flat[np.clip(seed, 0, None)], -1)
+    return dist, out_lab
+
+
+def best_seam_shift(grid, land, window_km=1500.0):
+    """
+    Find the column shift that puts the map's left/right edge in open ocean.
+
+    An equirectangular sheet has to be cut somewhere, and wherever the cut falls
+    that continent appears in two pieces, half on each side. Nothing about the
+    planet decides where the cut goes -- the prime meridian is arbitrary -- so
+    choose it: slide the seam into the widest stretch of ocean.
+
+    Returns the shift to pass to np.roll(..., axis=1).
+    """
+    area = grid.cell_area_km2
+    col_land = (land * area).sum(axis=0)
+
+    cell_km = 2.0 * np.pi * grid.radius_km / grid.w
+    w = int(np.clip(round(window_km / max(cell_km, 1e-6)), 1, grid.w // 3))
+
+    # Circular moving sum: how much land a seam of this width would cut through
+    # at each possible position.
+    ext = np.concatenate([col_land, col_land[:w]])
+    sums = np.convolve(ext, np.ones(w), mode="valid")[: grid.w]
+    start = int(np.argmin(sums))
+    seam = (start + w // 2) % grid.w
+    return int(-seam % grid.w)
+
+
+def recenter_fields(obj, shift, h, w):
+    """
+    Roll every (h, w) field on an object along longitude.
+
+    Longitude is a free choice here: insolation, Coriolis and plate rotation all
+    depend on latitude, so shifting the world east or west changes nothing
+    physical. Doing it before climate runs keeps every derived field and every
+    reported coordinate in one consistent frame.
+    """
+    if shift % w == 0:
+        return
+    for name, val in list(vars(obj).items()):
+        if isinstance(val, np.ndarray) and val.ndim >= 2 and val.shape[:2] == (h, w):
+            setattr(obj, name, np.roll(val, shift, axis=1))
+
+
+def normalize(a, lo=0.0, hi=1.0):
+    amin, amax = float(np.min(a)), float(np.max(a))
+    if amax - amin < 1e-12:
+        return np.full_like(a, (lo + hi) * 0.5)
+    return (a - amin) / (amax - amin) * (hi - lo) + lo
+
+
+def smoothstep(edge0, edge1, x):
+    """
+    Smooth 0->1 ramp between the two edges.
+
+    edge1 may be *below* edge0, which gives a descending ramp -- that form is
+    used all over this codebase ("1 when cold", "1 when close to the coast").
+    Guarding the denominator with max(..., eps) silently destroys that case:
+    the divisor collapses to eps and the ramp degenerates into a hard step in
+    the wrong direction.
+    """
+    denom = edge1 - edge0
+    if abs(denom) < 1e-12:
+        return np.where(np.asarray(x) >= edge1, 1.0, 0.0)
+    t = np.clip((x - edge0) / denom, 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)

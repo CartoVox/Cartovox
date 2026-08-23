@@ -1,0 +1,678 @@
+"""
+Four cartographers, one world.
+
+The point of this module is *not* four filters over one drawing. Each of these
+is a different tradition with its own decisions about what a map is for:
+
+1. **Tolkien sepia** — ink on parchment. Almost no colour. Relief is drawn, not
+   shaded: profile carets along the crest of a range, tufts where the canopy
+   closes, nothing anywhere else. Emptiness is the point.
+2. **Antique nautical** — a working sea chart. The sea is the subject: rhumb
+   webs, wind roses, soundings, hachured shores. The land is a blank silhouette
+   because a pilot does not care what is inland.
+3. **Modern atlas** — hypsometric tint, multidirectional relief, graticule,
+   legend. Everything measured, nothing evocative.
+4. **Grimdark** — ash and slate. Land is charcoal, snow is bone, and the
+   crimson is spent only on the things that kill you: the frontier, the
+   volcanic seam, the places of power.
+
+They share one skeleton (`_Sheet`), which computes the handful of fields all
+four need — a smooth land ramp, a signed distance to the shore in pixels, a
+hillshade, the river network. Everything above that is each style's own.
+
+A signed distance is what makes a coastline drawable rather than thresholded: a
+line specified in pixels then holds its weight at any output size, and offshore
+hachures can be laid at fixed spacings instead of by repeated dilation.
+"""
+
+import math
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+from .sphere import Grid
+
+
+# ---------------------------------------------------------------------------
+# Shared skeleton
+# ---------------------------------------------------------------------------
+
+def _font(size, style="body"):
+    """Deferred to the atlas so all of the map output uses one type stack."""
+    from .atlas import _font as atlas_font
+    return atlas_font(size, style)
+
+
+def _blur(a, r):
+    """Separable box blur on a float array (Pillow's blur rejects mode 'F')."""
+    k = max(1, int(round(r)))
+    out = np.asarray(a, np.float32)
+    win = 2 * k + 1
+    for _ in range(2):
+        pad = np.pad(out, ((k, k), (0, 0)), mode="edge")
+        c = np.vstack([np.zeros((1, out.shape[1]), np.float32), np.cumsum(pad, axis=0)])
+        out = (c[win:, :] - c[:-win, :]) / win
+        pad = np.pad(out, ((0, 0), (k, k)), mode="edge")
+        c = np.hstack([np.zeros((out.shape[0], 1), np.float32), np.cumsum(pad, axis=1)])
+        out = (c[:, win:] - c[:, :-win]) / win
+    return out
+
+
+def _ramp(stops, arr):
+    vals = np.array([s[0] for s in stops], np.float32)
+    cols = np.array([s[1] for s in stops], np.float32)
+    out = np.empty(arr.shape + (3,), np.float32)
+    for c in range(3):
+        out[..., c] = np.interp(arr, vals, cols[:, c])
+    return out
+
+
+def _hillshade(grid: Grid, elev, vert_exag=4.5, az_deg=315.0, alt_deg=42.0):
+    dzdx = (np.roll(elev, -1, 1) - np.roll(elev, 1, 1)) / (2 * grid.dlon_km * 1000.0)
+    dzdy = (grid.roll_y(elev, -1) - grid.roll_y(elev, 1)) / (2 * grid.dlat_km * 1000.0)
+    dzdx = dzdx * vert_exag
+    dzdy = dzdy * vert_exag
+    slope = np.arctan(np.hypot(dzdx, dzdy))
+    aspect = np.arctan2(dzdy, -dzdx)
+    az = np.deg2rad(360.0 - az_deg + 90.0)
+    alt = np.deg2rad(alt_deg)
+    sh = np.sin(alt) * np.cos(slope) + np.cos(alt) * np.sin(slope) * np.cos(az - aspect)
+    return np.clip(sh, 0.0, 1.0)
+
+
+class _Sheet:
+    """The fields every style needs, computed once at output resolution."""
+
+    def __init__(self, grid, elev, land, hydro, width_px, biome_id=None,
+                 canopy=None):
+        self.grid = grid
+        self.rng = np.random.default_rng(20240818)
+        h, w = elev.shape
+        self.W = int(width_px)
+        self.H = int(width_px * h / w)
+        self.ppc = self.W / w                      # output pixels per grid cell
+        self.land_cells = land
+
+        def up(a, mode=Image.BICUBIC):
+            return np.asarray(Image.fromarray(np.asarray(a, np.float32), mode="F")
+                              .resize((self.W, self.H), mode), np.float32)
+
+        self.up = up
+        self.elev = up(elev)
+
+        # Land as something a pen could have drawn: bicubic plus a sub-cell
+        # blur, so the shore is a curve rather than a staircase of chamfers.
+        self.lf = _blur(up(land.astype(np.float32)), max(1.0, self.ppc * 0.28))
+        self.mask = self.lf > 0.5
+
+        # Signed distance to the shore, in output pixels, positive on land.
+        from .labels import depth_inside
+        lc = np.asarray(land, bool)
+        far = up(depth_inside(lc, border_is_outside=False)
+                 - depth_inside(~lc, border_is_outside=False)) * self.ppc
+        gy, gx = np.gradient(self.lf)
+        near = (self.lf - 0.5) / np.maximum(np.hypot(gx, gy), 1e-4)
+        take = np.clip((self.ppc * 0.55 - np.abs(near)) / (self.ppc * 0.25), 0, 1)
+        take *= (np.abs(far) < self.ppc * 1.2)
+        self.sd = np.where(np.isfinite(near), near, 0.0) * take + far * (1 - take)
+
+        self.hill = up(_hillshade(grid, elev, vert_exag=5.0))
+        self.hill2 = up(_hillshade(grid, elev, vert_exag=3.0, az_deg=225.0))
+        self.river = up(getattr(hydro, "is_river", np.zeros_like(land)).astype(np.float32),
+                        Image.BILINEAR)
+        self.lake = up(getattr(hydro, "lake", np.zeros_like(land)).astype(np.float32),
+                       Image.BILINEAR)
+        self.hydro = hydro
+        self.biome = biome_id
+        self.canopy = canopy
+
+    # -- drawing helpers ------------------------------------------------
+
+    def band(self, centre, width, feather=1.0):
+        """Antialiased alpha for a stroke `centre` pixels from the shoreline."""
+        t = np.abs(self.sd - centre)
+        return np.clip((width * 0.5 + feather - t) / max(feather, 1e-3), 0, 1)
+
+    def tint(self, img, alpha, colour):
+        lay = np.zeros((self.H, self.W, 4), np.uint8)
+        lay[..., 0], lay[..., 1], lay[..., 2] = colour[:3]
+        lay[..., 3] = np.clip(alpha * colour[3], 0, 255).astype(np.uint8)
+        return Image.alpha_composite(img, Image.fromarray(lay))
+
+    def coast(self, img, colour, weight=1.6, hachures=0, spacing=4.0,
+              hachure_colour=None, fade=0.6):
+        """Inked shore, with optional concentric offshore strokes."""
+        for k in range(1, hachures + 1):
+            a = self.band(-weight * spacing * k, weight * 0.8) * (~self.mask)
+            col = hachure_colour or colour
+            img = self.tint(img, a, (*col[:3], int(col[3] * (fade ** (k - 1)))))
+        return self.tint(img, self.band(0.0, weight, feather=0.8), colour)
+
+    def rivers(self, img, colour, weight=1.0, threshold=0.28):
+        a = np.clip((self.river - threshold) * 3.0, 0, 1) * self.mask
+        return self.tint(img, a ** (1.0 / max(weight, 0.2)), colour)
+
+    def river_lines(self, img, colour, top=44, thin=1.0, fat=3.4):
+        """
+        The main stems only, drawn as tapered polylines.
+
+        A hand-drawn map does not show the whole dendritic network -- at world
+        scale that is a texture, and it turns a parchment sheet into a dark
+        smear. It shows the rivers a traveller would name, thickening toward
+        the sea.
+        """
+        rivers = sorted(getattr(self.hydro, "rivers", []),
+                        key=lambda r: -r["drainage_km2"])[:top]
+        if not rivers:
+            return img
+        drain = getattr(self.hydro, "drainage_km2", None)
+        gw = self.grid.w
+        lay = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(lay, "RGBA")
+        for riv in rivers:
+            pts, wid = [], []
+            phase = float((int(riv.get("mouth", 0)) % 977) * 0.0643)
+            for fi in riv["path"]:
+                ry, rx = divmod(int(fi), gw)
+                pts.append(((rx + 0.5) * self.ppc, (ry + 0.5) * self.ppc))
+                lv = (np.log10(max(float(drain[ry, rx]), 1.0)) - 3.9
+                      if drain is not None else 1.0)
+                wid.append(float(np.clip(thin + lv * (fat - thin) / 3.0, thin, fat)))
+            from .atlas import _meander
+            pts = _meander(pts, self.ppc * 0.38, self.ppc * 3.1, phase)
+            for i in range(len(pts) - 1):
+                # Longitude wraps; a segment that jumps the seam would be drawn
+                # straight across the whole sheet.
+                if abs(pts[i][0] - pts[i + 1][0]) > self.W * 0.5:
+                    continue
+                d.line([pts[i], pts[i + 1]], fill=colour,
+                       width=int(round((wid[i] + wid[i + 1]) * 0.5)))
+        return Image.alpha_composite(img, lay)
+
+    def ridge_marks(self, threshold_m=1500.0, spacing_px=13.0, cap=2600):
+        """
+        Points along the crests of the high ground, for styles that *draw*
+        relief instead of shading it.
+
+        Ridgeness is elevation above its own local mean, which is positive
+        exactly on a crest; greedy selection in descending order with a spacing
+        rule then walks the crest instead of filling the massif.
+        """
+        m = self.mask & (self.elev > threshold_m)
+        if not m.any():
+            return np.zeros((0, 3))
+        broad = _blur(self.elev, max(4.0, spacing_px * 3.0))
+        ridgeness = (self.elev - broad) * m
+        thr = float(np.percentile(ridgeness[m], 62))
+        cand = m & (ridgeness > thr)
+        ys, xs = np.nonzero(cand)
+        if not len(ys):
+            return np.zeros((0, 3))
+        order = np.argsort(-ridgeness[ys, xs])
+        ys, xs = ys[order], xs[order]
+        step = max(1, len(ys) // 60000)
+        taken_y, taken_x, out = [], [], []
+        s2 = spacing_px * spacing_px
+        for y, x in zip(ys[::step], xs[::step]):
+            ok = True
+            for ty, tx in zip(taken_y[-300:], taken_x[-300:]):
+                if (y - ty) ** 2 + (x - tx) ** 2 < s2:
+                    ok = False
+                    break
+            if ok:
+                taken_y.append(y)
+                taken_x.append(x)
+                out.append((y, x, float(np.clip((self.elev[y, x] - threshold_m)
+                                                / 2600.0, 0.15, 1.0))))
+                if len(out) >= cap:
+                    break
+        return np.array(out)
+
+    def canopy_marks(self, spacing_px=16.0, min_canopy=0.45, cap=2400):
+        """Blue-noise points in closed canopy, for hand-drawn tree tufts."""
+        if self.canopy is None:
+            return np.zeros((0, 2))
+        c = self.up(self.canopy, Image.BILINEAR)
+        m = self.mask & (c > min_canopy) & (self.river < 0.3)
+        ys, xs = np.nonzero(m)
+        if not len(ys):
+            return np.zeros((0, 2))
+        pick = self.rng.permutation(len(ys))[:cap * 14]
+        cell = max(1.0, spacing_px / math.sqrt(2))
+        gh, gw = int(self.H / cell) + 2, int(self.W / cell) + 2
+        grid = -np.ones((gh, gw), np.int32)
+        pts = []
+        s2 = spacing_px * spacing_px
+        for k in pick:
+            y, x = int(ys[k]), int(xs[k])
+            gy, gx = int(y / cell), int(x / cell)
+            ok = True
+            for dy in (-2, -1, 0, 1, 2):
+                for dx in (-2, -1, 0, 1, 2):
+                    ny, nx = gy + dy, gx + dx
+                    if 0 <= ny < gh and 0 <= nx < gw and grid[ny, nx] >= 0:
+                        py, px = pts[grid[ny, nx]]
+                        if (y - py) ** 2 + (x - px) ** 2 < s2:
+                            ok = False
+                            break
+                if not ok:
+                    break
+            if ok:
+                grid[gy, gx] = len(pts)
+                pts.append((y, x))
+                if len(pts) >= cap:
+                    break
+        return np.array(pts) if pts else np.zeros((0, 2))
+
+    def label(self, img, names, *, ink, halo, face="display", track=2,
+              sea_ink=None, sea_halo=None, scale=1.0, oceans=True):
+        """
+        Continent and ocean names, placed by the atlas's own engine.
+
+        Styles differ in their type, not in their standards: the same clipping,
+        collision and on-its-own-feature rules apply here as on a plate.
+        """
+        if not names:
+            return img
+        from .analysis import label_components
+        from .labels import LabelPlacer, interior_points, dilate
+
+        wet = ~self.land_cells
+        lp = LabelPlacer(img, margin=max(10.0, self.W * 0.012), water=wet,
+                         ppc=self.ppc)
+        base = max(11, int(self.W * 0.016 * scale))
+        f_cont = [(_font(base, face), track, None),
+                  (_font(int(base * 0.78), face), track, None),
+                  (_font(int(base * 0.62), face), 1, None)]
+        f_sea = [(_font(int(base * 0.78), "italic"), track, None),
+                 (_font(int(base * 0.6), "italic"), 1, None)]
+
+        def xy(row, col):
+            return ((col + 0.5) * self.ppc, (row + 0.5) * self.ppc)
+
+        if oceans:
+            for site in names.get("ocean_sites", []):
+                lp.area([xy(site["row"], site["col"])], site["name"], f_sea,
+                        fill=sea_ink or ink, halo=sea_halo or halo, halo_w=3,
+                        pad=10, want="water", wet_max=0.10)
+
+        _lab, comps = label_components(self.grid, self.land_cells,
+                                       min_area_km2=2.0e6)
+        for i, c in enumerate(comps[:8], 1):
+            nm = names.get("continents", {}).get(f"L{i}")
+            if not nm:
+                continue
+            m = np.zeros_like(self.land_cells)
+            cells = c["cells"]
+            m[cells[:, 0], cells[:, 1]] = True
+            cands = [xy(y, x) for y, x, _d in interior_points(m, n=3)]
+            if cands:
+                lp.area(cands, nm, f_cont, fill=ink, halo=halo, halo_w=4, pad=12,
+                        on=dilate(m, 2), on_min=0.80)
+        lp.flush()
+        return img
+
+
+# ---------------------------------------------------------------------------
+# 1. Tolkien sepia: ink on parchment
+# ---------------------------------------------------------------------------
+
+def render_tolkien_style(grid, elev, land, hydro, names=None, width_px=1440,
+                         biome_id=None, canopy=None, **_kw):
+    """
+    Ink on warm parchment, in the manner of the Middle-earth endpapers.
+
+    Six marks and nothing else: shoreline, offshore hachures, profile ranges,
+    forest tufts, rivers, names. No hillshade, no colour ramp, no biome fill --
+    the old version shaded every slope that faced away from the sun, which on a
+    continent is most of it, and the landmasses came out as black blobs.
+    """
+    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy)
+    PAPER = (238, 227, 201)
+    LAND = (243, 233, 209)
+    INK = (58, 44, 30)
+
+    img = Image.new("RGBA", (sh.W, sh.H), (*PAPER, 255))
+    # Land sits a shade lighter than the sea, which is the whole tonal range.
+    img = sh.tint(img, np.clip(sh.lf * 1.4 - 0.2, 0, 1), (*LAND, 255))
+    img = sh.tint(img, np.clip(1.0 - sh.lf * 1.6, 0, 1), (206, 194, 170, 120))
+
+    w = max(1.2, sh.W / 900.0)
+    img = sh.coast(img, (*INK, 235), weight=w, hachures=4, spacing=4.2,
+                   hachure_colour=(96, 80, 58, 130), fade=0.60)
+
+    d = ImageDraw.Draw(img, "RGBA")
+
+    # Rivers: main stems only, as ink lines that thicken downstream.
+    img = sh.river_lines(img, (78, 64, 46, 225), top=46,
+                         thin=max(1.0, sh.W / 1400.0),
+                         fat=max(2.4, sh.W / 380.0))
+    d = ImageDraw.Draw(img, "RGBA")
+
+    # Forest: a tuft, three strokes, the way it is drawn by hand.
+    # Sparse on purpose. A tuft on every closed-canopy pixel is a texture, not
+    # a forest, and it swallows the ranges the sheet is really about.
+    tufts = sh.canopy_marks(spacing_px=max(11.0, sh.W / 78.0), min_canopy=0.58,
+                            cap=900)
+    tf = max(2.4, sh.W / 260.0)
+    for y, x in tufts:
+        d.arc([x - tf, y - tf * 1.1, x + tf, y + tf * 0.5], 180, 360,
+              fill=(104, 88, 62, 190), width=max(1, int(tf / 3)))
+        d.line([(x, y), (x, y + tf * 0.55)], fill=(104, 88, 62, 165),
+               width=max(1, int(tf / 4)))
+
+    # Ranges: profile carets on the crest, biggest first, so a chain reads as a
+    # chain of drawn peaks rather than as a grey smear.
+    peaks = sh.ridge_marks(threshold_m=1300.0,
+                           spacing_px=max(6.0, sh.W / 155.0), cap=1500)
+    if len(peaks):
+        peaks = peaks[np.argsort(peaks[:, 0])]      # back to front
+        for y, x, mag in peaks:
+            s = max(3.2, sh.W / 235.0) * (0.72 + 1.05 * mag)
+            apex = (x, y - s * 1.5)
+            d.polygon([(x - s, y), apex, (x + s, y)], fill=(238, 228, 204, 255))
+            d.line([(x - s, y), apex, (x + s, y)], fill=(62, 48, 32, 235),
+                   width=max(1, int(s / 5)))
+            # one hachure down the shadowed face
+            d.line([apex, (x + s * 0.45, y)], fill=(96, 78, 54, 190),
+                   width=max(1, int(s / 7)))
+
+    img = sh.label(img, names, ink=(52, 40, 26), halo=(242, 232, 208),
+                   sea_ink=(96, 82, 60), sea_halo=(232, 222, 198),
+                   face="display", track=3, scale=1.05)
+
+    d = ImageDraw.Draw(img, "RGBA")
+    pad = max(5, int(sh.W * 0.006))
+    d.rectangle([0, 0, sh.W - 1, sh.H - 1], outline=(84, 64, 42, 235), width=pad)
+    d.rectangle([pad * 2, pad * 2, sh.W - pad * 2 - 1, sh.H - pad * 2 - 1],
+                outline=(122, 98, 66, 150), width=max(1, pad // 3))
+
+    # Paper: tone drift and a warm vignette, so the sheet reads as a sheet.
+    arr = np.asarray(img.convert("RGB"), np.float32)
+    yy, xx = np.mgrid[0:sh.H, 0:sh.W]
+    rad = np.hypot((xx - sh.W / 2) / (sh.W / 2), (yy - sh.H / 2) / (sh.H / 2))
+    vig = np.clip(1.04 - 0.26 * np.clip(rad - 0.5, 0, 2) ** 1.4, 0.6, 1.04)
+    grain = _blur(sh.rng.normal(0, 1, (sh.H, sh.W)).astype(np.float32), 2.0)
+    arr *= (vig * (1.0 + 0.035 * grain))[..., None]
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+
+
+# ---------------------------------------------------------------------------
+# 2. Antique nautical: the sea is the subject
+# ---------------------------------------------------------------------------
+
+def render_nautical_style(grid, elev, land, hydro, names=None, width_px=1440,
+                          biome_id=None, canopy=None, **_kw):
+    """
+    A working chart: rhumb webs, wind roses, soundings, hachured shores.
+
+    The land is left a blank silhouette on purpose. A pilot's chart says
+    nothing about what is inland because nothing inland can sink you.
+    """
+    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy)
+    VELLUM = (240, 231, 206)
+    SEA = (196, 214, 214)
+    INK = (52, 44, 34)
+
+    img = Image.new("RGBA", (sh.W, sh.H), (*VELLUM, 255))
+    img = sh.tint(img, np.clip(1.0 - sh.lf * 1.5, 0, 1), (*SEA, 155))
+    # Depth: the chart darkens as the bottom drops away, which is the one thing
+    # it is really for.
+    deep = np.clip(-sh.elev / 4500.0, 0, 1) * (~sh.mask)
+    img = sh.tint(img, deep ** 0.8, (108, 142, 150, 130))
+
+    w = max(1.2, sh.W / 950.0)
+
+    # Rhumb web first, under everything, from roses on open water.
+    d = ImageDraw.Draw(img, "RGBA")
+    centres = []
+    work = np.where(~sh.mask, sh.sd * -1.0, -1e9)
+    for _ in range(4):
+        idx = int(np.argmax(work))
+        cy, cx = divmod(idx, sh.W)
+        if work[cy, cx] <= 0:
+            break
+        centres.append((cx, cy))
+        yy, xx = np.mgrid[0:sh.H, 0:sh.W]
+        work = np.where((yy - cy) ** 2 + (xx - cx) ** 2
+                        < (sh.W * 0.26) ** 2, -1e9, work)
+    reach = math.hypot(sh.W, sh.H)
+    for cx, cy in centres:
+        for k in range(32):
+            ang = 2 * math.pi * k / 32
+            col = (128, 84, 66, 46) if k % 8 == 0 else (66, 92, 106, 30)
+            d.line([(cx, cy), (cx + math.cos(ang) * reach,
+                               cy + math.sin(ang) * reach)], fill=col, width=1)
+    # Keep the web off the land: a rhumb line is a bearing over water.
+    lay = np.asarray(img).copy()
+    base = np.zeros_like(lay)
+    base[..., :3] = VELLUM
+    base[..., 3] = 255
+    img = Image.fromarray(np.where(sh.mask[..., None], base, lay))
+
+    d = ImageDraw.Draw(img, "RGBA")
+    for cx, cy in centres:
+        ro, ri = sh.W * 0.022, sh.W * 0.006
+        for k in range(8):
+            a = k * math.pi / 4
+            am = a + math.pi / 8
+            d.polygon([(cx, cy),
+                       (cx + ro * math.cos(a), cy + ro * math.sin(a)),
+                       (cx + ri * math.cos(am), cy + ri * math.sin(am))],
+                      fill=(150, 92, 62, 190) if k % 2 == 0 else (46, 40, 34, 210))
+        d.ellipse([cx - ro * 1.5, cy - ro * 1.5, cx + ro * 1.5, cy + ro * 1.5],
+                  outline=(70, 60, 48, 120), width=1)
+
+    img = sh.coast(img, (*INK, 250), weight=w, hachures=5, spacing=3.6,
+                   hachure_colour=(62, 98, 112, 120), fade=0.66)
+
+    # Soundings: a scatter of depths on the shelf, as a chart carries.
+    d = ImageDraw.Draw(img, "RGBA")
+    fs = _font(max(7, int(sh.W * 0.0072)), "body")
+    shelf = (~sh.mask) & (sh.elev > -900.0) & (sh.sd < -sh.W * 0.004)
+    ys, xs = np.nonzero(shelf)
+    if len(ys):
+        pick = sh.rng.permutation(len(ys))[:260]
+        placed = []
+        for k in pick:
+            y, x = int(ys[k]), int(xs[k])
+            if any((y - py) ** 2 + (x - px) ** 2 < (sh.W * 0.022) ** 2
+                   for py, px in placed[-90:]):
+                continue
+            placed.append((y, x))
+            d.text((x, y), f"{int(round(-sh.elev[y, x] / 10) * 10)}",
+                   font=fs, anchor="mm", fill=(66, 88, 100, 190))
+
+    img = sh.label(img, names, ink=(56, 46, 34), halo=(240, 232, 210),
+                   sea_ink=(48, 78, 92), sea_halo=(226, 236, 234),
+                   face="display", track=3, scale=1.0)
+
+    d = ImageDraw.Draw(img, "RGBA")
+    pad = max(5, int(sh.W * 0.006))
+    d.rectangle([0, 0, sh.W - 1, sh.H - 1], outline=(74, 54, 38, 235), width=pad)
+    d.rectangle([pad * 2, pad * 2, sh.W - pad * 2 - 1, sh.H - pad * 2 - 1],
+                outline=(146, 116, 78, 160), width=max(1, pad // 3))
+
+    # Cartouche, bottom left, on its own panel of vellum.
+    world = (names or {}).get("world") or "Orbis"
+    ft = _font(max(13, int(sh.W * 0.017)), "display")
+    fsub = _font(max(9, int(sh.W * 0.0095)), "italic")
+    bw, bh = int(sh.W * 0.30), int(sh.H * 0.10)
+    bx, by = pad * 3, sh.H - pad * 3 - bh
+    d.rectangle([bx, by, bx + bw, by + bh], fill=(243, 235, 212, 232),
+                outline=(112, 86, 58, 210), width=max(1, pad // 3))
+    d.text((bx + bw * 0.5, by + bh * 0.38), f"TYPVS ORBIS {world.upper()}",
+           font=ft, anchor="mm", fill=(58, 44, 30))
+    d.text((bx + bw * 0.5, by + bh * 0.72), "descripta ex mensuris",
+           font=fsub, anchor="mm", fill=(104, 82, 56))
+
+    # Foxing: the age spots a four-hundred-year-old chart carries.
+    arr = np.asarray(img.convert("RGB"), np.float32)
+    spots = _blur(sh.rng.normal(0, 1, (sh.H, sh.W)).astype(np.float32),
+                  max(2.0, sh.W / 260.0))
+    fox = np.clip((spots - 0.9) * 1.6, 0, 1)
+    arr[..., 0] -= fox * 14
+    arr[..., 1] -= fox * 26
+    arr[..., 2] -= fox * 38
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+
+
+# ---------------------------------------------------------------------------
+# 3. Modern atlas: measured, not evocative
+# ---------------------------------------------------------------------------
+
+LAND_COLOR_RAMP = [
+    (0.0,    (122, 158, 108)),
+    (250.0,  (168, 186, 122)),
+    (600.0,  (200, 194, 138)),
+    (1200.0, (204, 172, 124)),
+    (2000.0, (180, 140, 110)),
+    (3200.0, (154, 122, 110)),
+    (4500.0, (196, 188, 188)),
+    (6000.0, (248, 250, 253)),
+]
+
+SEA_COLOR_RAMP = [
+    (-9000.0, (16, 38, 72)),
+    (-4500.0, (28, 66, 112)),
+    (-1500.0, (46, 100, 150)),
+    (-300.0,  (68, 138, 182)),
+    (-60.0,   (112, 178, 210)),
+    (0.0,     (156, 210, 230)),
+]
+
+
+def render_modern_style(grid, elev, land, hydro, names=None, width_px=1440,
+                        biome_id=None, canopy=None, **_kw):
+    """Hypsometric tint, multidirectional relief, graticule and a legend."""
+    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy)
+    rgb = np.where(sh.mask[..., None],
+                   _ramp(LAND_COLOR_RAMP, sh.elev),
+                   _ramp(SEA_COLOR_RAMP, sh.elev))
+    hs = sh.hill * 0.7 + sh.hill2 * 0.3
+    rgb = rgb * np.where(sh.mask, hs * 0.62 + 0.72, 1.0)[..., None]
+    img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).convert("RGBA")
+
+    img = sh.river_lines(img, (34, 96, 148, 240), top=90,
+                         thin=max(1.0, sh.W / 1500.0),
+                         fat=max(2.4, sh.W / 400.0))
+    img = sh.tint(img, np.clip((sh.lake - 0.4) * 2.5, 0, 1) * sh.mask,
+                  (78, 148, 190, 245))
+    img = sh.coast(img, (22, 32, 44, 220), weight=max(1.0, sh.W / 1300.0))
+
+    d = ImageDraw.Draw(img, "RGBA")
+    for lat in range(-60, 90, 30):
+        y = int((90 - lat) / 180 * sh.H)
+        d.line([(0, y), (sh.W, y)], fill=(255, 255, 255, 40), width=1)
+    for lon in range(-150, 180, 30):
+        x = int((lon + 180) / 360 * sh.W)
+        d.line([(x, 0), (x, sh.H)], fill=(255, 255, 255, 40), width=1)
+
+    img = sh.label(img, names, ink=(250, 250, 250), halo=(30, 40, 52),
+                   sea_ink=(232, 244, 250), sea_halo=(20, 44, 70),
+                   face="body", track=2, scale=0.95)
+
+    # Hypsometric key, because this is the style that owes the reader one.
+    d = ImageDraw.Draw(img, "RGBA")
+    fk = _font(max(8, int(sh.W * 0.0085)), "body")
+    kw, kh = int(sh.W * 0.24), int(sh.H * 0.028)
+    kx, ky = int(sh.W * 0.035), sh.H - int(sh.H * 0.085)
+    d.rectangle([kx - 8, ky - 22, kx + kw + 8, ky + kh + 10],
+                fill=(255, 255, 255, 178), outline=(40, 50, 60, 200), width=1)
+    for i in range(kw):
+        m = i / kw * 6000.0
+        col = tuple(int(v) for v in _ramp(LAND_COLOR_RAMP, np.array([m]))[0])
+        d.line([(kx + i, ky), (kx + i, ky + kh)], fill=col)
+    d.text((kx, ky - 18), "elevation, metres", font=fk, fill=(28, 36, 46))
+    for frac, lab in ((0.0, "0"), (0.5, "3,000"), (1.0, "6,000")):
+        d.text((kx + kw * frac, ky + kh + 3), lab, font=fk,
+               anchor="ma" if frac == 0.5 else ("la" if frac == 0 else "ra"),
+               fill=(28, 36, 46))
+
+    d.rectangle([0, 0, sh.W - 1, sh.H - 1], outline=(30, 40, 52, 255),
+                width=max(2, int(sh.W * 0.002)))
+    return img.convert("RGB")
+
+
+# ---------------------------------------------------------------------------
+# 4. Grimdark: ash, slate, and crimson spent sparingly
+# ---------------------------------------------------------------------------
+
+def render_grimdark_style(grid, elev, land, hydro, names=None, width_px=1440,
+                          biome_id=None, canopy=None, fantasy=None, settle=None,
+                          **_kw):
+    """
+    Charcoal ground, bone snow, black water, and crimson kept for the things
+    that kill you.
+
+    The previous version filled every land pixel with red, which read as a heat
+    map and told the reader nothing. Red is a scarce resource here: the
+    volcanic seam, the frontier, and the places of power get it, and nothing
+    else does.
+    """
+    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy)
+    img = Image.new("RGBA", (sh.W, sh.H), (12, 14, 19, 255))
+
+    # Water: near-black, lifting a little on the shelf.
+    shelfy = np.clip((sh.elev + 3000.0) / 3000.0, 0, 1) * (~sh.mask)
+    img = sh.tint(img, shelfy, (26, 32, 42, 210))
+
+    # Land: charcoal, lit hard from the north-west so ridges tear white.
+    img = sh.tint(img, np.clip(sh.lf * 1.5 - 0.25, 0, 1), (44, 46, 52, 255))
+    hs = sh.hill
+    lit = np.clip((hs - 0.55) / 0.45, 0, 1) * sh.mask
+    img = sh.tint(img, lit ** 1.4, (206, 210, 220, 235))
+    dark = np.clip((0.34 - hs) / 0.34, 0, 1) * sh.mask
+    img = sh.tint(img, dark ** 1.2, (10, 11, 15, 210))
+
+    # Ash: high ground goes pale, the way a burnt country does.
+    ash = np.clip((sh.elev - 2600.0) / 2200.0, 0, 1) * sh.mask
+    img = sh.tint(img, ash, (176, 172, 168, 190))
+
+    img = sh.river_lines(img, (14, 17, 24, 235), top=70,
+                         thin=max(1.0, sh.W / 1500.0),
+                         fat=max(2.2, sh.W / 430.0))
+    img = sh.coast(img, (196, 200, 210, 245), weight=max(1.2, sh.W / 1100.0),
+                   hachures=2, spacing=3.2, hachure_colour=(72, 80, 94, 150))
+
+    # The crimson budget: volcanic ground first.
+    if fantasy is not None:
+        from .fantasy import FANTASY_INDEX
+        fid = getattr(fantasy, "id_map", None)
+        if fid is not None:
+            burn = np.isin(fid, [v for k, v in FANTASY_INDEX.items()
+                                 if k in ("firelands", "ashland", "blightland")])
+            if burn.any():
+                a = sh.up(burn.astype(np.float32), Image.BILINEAR)
+                img = sh.tint(img, np.clip(a * 1.6 - 0.2, 0, 1), (168, 40, 44, 190))
+
+    # then the frontier.
+    if settle is not None and getattr(settle, "realm", None) is not None:
+        rr = np.asarray(Image.fromarray(settle.realm.astype(np.int32), mode="I")
+                        .resize((sh.W, sh.H), Image.NEAREST), np.int32)
+        bd = ((rr != np.roll(rr, 1, 0)) | (rr != np.roll(rr, 1, 1))) \
+            & sh.mask & (rr >= 0)
+        img = sh.tint(img, bd.astype(np.float32), (150, 34, 40, 220))
+
+    img = sh.label(img, names, ink=(222, 220, 216), halo=(10, 12, 16),
+                   sea_ink=(150, 158, 172), sea_halo=(8, 10, 14),
+                   face="display", track=3, scale=1.0)
+
+    d = ImageDraw.Draw(img, "RGBA")
+    pad = max(4, int(sh.W * 0.004))
+    d.rectangle([0, 0, sh.W - 1, sh.H - 1], outline=(8, 8, 10, 255), width=pad * 2)
+    d.rectangle([pad * 2, pad * 2, sh.W - pad * 2 - 1, sh.H - pad * 2 - 1],
+                outline=(132, 28, 34, 210), width=max(1, pad // 2))
+    return img.convert("RGB")
+
+
+# ---------------------------------------------------------------------------
+# Dispatcher
+# ---------------------------------------------------------------------------
+
+STYLE_RENDERERS = {
+    "tolkien": ("Tolkien Sepia Hand-Drawn", render_tolkien_style),
+    "nautical": ("Antique Renaissance Chart", render_nautical_style),
+    "modern": ("Modern Color Atlas", render_modern_style),
+    "grimdark": ("Grimdark Obsidian & Blood", render_grimdark_style),
+}

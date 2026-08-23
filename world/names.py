@@ -1,0 +1,1971 @@
+"""
+Toponymy — the layer that turns a terrain diagram into a setting.
+
+Names are generated per *language family*, not from one global pool. Each
+civilisation hearth speaks something, neighbouring hearths that grew from the
+same stock share a lexicon, and a continent away it sounds different. That is
+the whole trick: the moment a river and the city standing on it are recognisably
+in the same language, the map starts reading as a place somebody lives in
+rather than as a list of features.
+
+The second trick is that names here *mean* something. A family is not a bag of
+phonemes but a small dictionary: every morpheme carries a gloss and a set of
+semantic tags, and every feature kind declares which tags it wants. A glacier
+is built from roots that mean ice; a desert from roots that mean sand, sun or
+dryness; a port from water, trade and craft. A candidate whose roots say nothing
+about the thing being named is thrown away and redrawn.
+
+That constraint is what the old syllable-assembler could not express. It could
+produce `Sketmark Waste` — a noise with an English word bolted on, where the
+stem was as likely to mean "greenwood" as anything — and it could produce `Naar`
+twice in four draws. Now the stem has to earn the generic term, the etymology
+falls out of the construction for free, and the worldbook can print it.
+
+Every feature is named deterministically from the world seed plus its own
+identity, so a name never moves between runs of the same world, and a feature
+takes its language from whichever hearth is nearest — which means a river
+crossing a frontier can be named twice, exactly as real border rivers are.
+"""
+
+import hashlib
+import json
+import re
+
+import numpy as np
+
+
+def _stable_hash(obj) -> int:
+    """
+    A cross-process deterministic hash. Python's builtin hash() salts strings
+    per interpreter run, which would rename the whole world on every launch;
+    this one hashes the same value to the same int forever.
+    """
+    payload = json.dumps(obj, sort_keys=True, default=str).encode("utf-8")
+    return int.from_bytes(hashlib.sha256(payload).digest()[:8], "big")
+
+
+# ---------------------------------------------------------------------------
+# Deterministic picking
+# ---------------------------------------------------------------------------
+# Everything random in this module goes through these three, and every one of
+# them takes the generator explicitly. Nothing reads a global source of
+# randomness, because the world has to rebuild byte-identically in a fresh
+# process.
+
+
+def _pick(rng, seq):
+    seq = list(seq)
+    if not seq:
+        return None
+    return seq[int(rng.integers(0, len(seq)))]
+
+
+def _chance(rng, p):
+    return bool(p) and float(rng.random()) < float(p)
+
+
+def _pick_weighted(rng, items, weight):
+    """Weighted choice with a floor, so a zero-weight item is unlikely, not impossible."""
+    items = list(items)
+    if not items:
+        return None
+    w = np.array([max(0.15, float(weight(it))) for it in items])
+    total = float(w.sum())
+    if total <= 0:
+        return items[0]
+    r = float(rng.random()) * total
+    acc = 0.0
+    for it, wi in zip(items, w):
+        acc += float(wi)
+        if r <= acc:
+            return it
+    return items[-1]
+
+
+# ---------------------------------------------------------------------------
+# Morphemes
+# ---------------------------------------------------------------------------
+# A lexicon line is `form|gloss|tags`. Keeping it as text rather than as nested
+# dicts is deliberate: these files are edited by a person adding words, and a
+# dictionary should read like a dictionary.
+
+
+def _parse_lex(block):
+    out = []
+    for line in block.strip().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = [p.strip() for p in line.split("|")]
+        form = parts[0]
+        gloss = parts[1] if len(parts) > 1 else ""
+        tags = [t.strip() for t in (parts[2] if len(parts) > 2 else "").split(",")]
+        out.append({"form": form, "meaning": gloss,
+                    "tags": tuple(t for t in tags if t)})
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Semantics
+# ---------------------------------------------------------------------------
+# The tag vocabulary. Every morpheme in every family draws from this list and
+# nothing else, which is what lets a Skaldic root and a Kemetic root compete for
+# the same slot on the same terms.
+#
+#   land water sky sun night dark ice white fire stone sand dry depths
+#   plant air sacred void death blood war craft trade power time
+#
+# PRIMARY is what a kind is *about*; a name has to touch it or it is redrawn.
+# BROAD is the wider field the name may also draw on, used to weight the pick
+# and as the fallback when a family has nothing primary to offer.
+
+PRIMARY_DOMAINS = {
+    "world":     ["land", "sky", "time"],
+    "continent": ["land", "sky"],
+    "range":     ["stone", "sky"],
+    "river":     ["water"],
+    "sea":       ["water"],
+    # A gulf's primary domain is water and only water. Admitting `land` here let
+    # a bay be named "place of the desert" on the strength of its land root,
+    # which is the exact failure the type-fit gate exists to stop.
+    "gulf":      ["water"],
+    "bay":       ["water"],
+    "strait":    ["water"],
+    "forest":    ["plant"],
+    "desert":    ["sand", "dry", "sun"],
+    "lake":      ["water"],
+    "realm":     ["power"],
+    "city":      ["land", "craft", "trade"],
+    "person":    ["blood", "power", "sacred"],
+}
+
+BROAD_DOMAINS = {
+    "world":     ["land", "sky", "time", "sacred", "power"],
+    "continent": ["land", "sky", "power", "time"],
+    "range":     ["stone", "sky", "ice", "land"],
+    "river":     ["water", "land", "plant"],
+    "sea":       ["water", "sky", "void", "air"],
+    "gulf":      ["water", "land", "air"],
+    "bay":       ["water", "land", "trade"],
+    "strait":    ["water", "land", "war"],
+    "forest":    ["plant", "dark", "sacred", "land"],
+    "desert":    ["sand", "sun", "dry", "land", "fire"],
+    "lake":      ["water", "sacred", "ice"],
+    "realm":     ["power", "land", "war", "blood"],
+    "city":      ["land", "craft", "trade", "water"],
+    "person":    ["blood", "power", "sacred", "war"],
+}
+
+# Glosses that already say what the feature is. `Duin` means "running water",
+# so "The Duin River" is a stutter and "The Duin" is what a map would print.
+# This is the check that stops the generic term being decoration.
+KIND_NOUNS = {
+    "river":     ("river", "water", "stream", "current", "flow", "brook"),
+    "sea":       ("sea", "ocean", "deep", "tide", "surf"),
+    "gulf":      ("sea", "bay", "gulf", "inlet"),
+    "bay":       ("bay", "inlet", "harbour", "harbor", "cove", "creek"),
+    "strait":    ("strait", "channel", "narrows", "passage"),
+    "lake":      ("lake", "mere", "pool", "spring", "water"),
+    "forest":    ("forest", "wood", "woods", "grove", "timber", "greenwood"),
+    "desert":    ("desert", "sand", "sands", "waste", "wastes", "dune", "dunes"),
+    "range":     ("mountain", "mount", "peak", "height", "ridge", "summit"),
+    "city":      ("city", "town", "village", "home", "house", "hall",
+                  "settlement", "stead", "market"),
+    "realm":     ("realm", "kingdom", "empire", "rule", "reign", "dominion"),
+    "continent": ("land", "country", "continent", "world"),
+}
+
+_ARTICLE_RE = re.compile(r"^(the|a|an|of the|of|from|to|that which is|that which)\s+", re.I)
+
+
+def _overlap(tags, domains):
+    d = set(domains or ())
+    return sum(1 for t in (tags or ()) if t in d)
+
+
+def _preferred_pool(bank, kind):
+    """
+    Narrow a morpheme bank to what the kind is actually about, widening only
+    when the family has nothing on point. Doing this before the weighted pick
+    rather than only inside it is what makes a glacier reliably icy: weighting
+    alone still lets the long tail through often enough to notice.
+    """
+    primary = PRIMARY_DOMAINS.get(kind, ())
+    tagged = [m for m in bank if _overlap(m["tags"], primary)]
+    if tagged:
+        return tagged
+    broad = BROAD_DOMAINS.get(kind, ())
+    related = [m for m in bank if _overlap(m["tags"], broad)]
+    return related or list(bank)
+
+
+def _has_type_fit(parts, kind, strict=True):
+    """
+    At least one morpheme has to mean something the kind is about.
+
+    `strict` asks for the primary domain, which is what most candidates are
+    judged on. It has to be relaxable, because a family can simply lack the
+    words: khorash has no morpheme meaning anything green, so a khorash forest
+    judged strictly would fail every draw and fall back to whatever came out
+    first — which is how `Cthenedhurumbralmor` reached the map.
+    """
+    primary = PRIMARY_DOMAINS.get(kind, ())
+    broad = BROAD_DOMAINS.get(kind, ())
+    if primary and any(_overlap(p["tags"], primary) for p in parts):
+        return True
+    if strict and primary:
+        return False
+    return any(_overlap(p["tags"], broad) for p in parts)
+
+
+def _first_sense(gloss):
+    """`beautiful, complete` -> `beautiful`. A name uses one sense, not all of them."""
+    chunks = [c.strip() for c in re.split(r"[;/]", str(gloss)) if c.strip()]
+    if not chunks:
+        return ""
+    bits = [b.strip() for b in chunks[0].split(",") if b.strip()]
+    return bits[0] if bits else chunks[0]
+
+
+def _strip_grammar(sense):
+    s = _ARTICLE_RE.sub("", str(sense).lower())
+    s = re.sub(r"\s+(itself|own)$", "", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _compose_gloss(parts):
+    """
+    Read the compound the way a philologist would: the last content morpheme is
+    the head, the first is what modifies it. `khaz` + `dum` is not "stone-born,
+    excavated hall" but "excavated hall of the stone-born", which is what the
+    name actually says.
+    """
+    senses = [_strip_grammar(_first_sense(p["meaning"])) for p in parts]
+    senses = [s for s in senses if s and s != "the"]
+    if not senses:
+        return "the unnamed"
+    if len(senses) == 1:
+        return senses[0]
+    head, mod = senses[-1], senses[0]
+    if head == mod:
+        return head
+    return f"{head} of the {mod}"
+
+
+def _gloss_says_kind(gloss, kind):
+    words = set(re.findall(r"[a-z]+", str(gloss).lower()))
+    return bool(words & set(KIND_NOUNS.get(kind, ())))
+
+
+# ---------------------------------------------------------------------------
+# Phonotactics
+# ---------------------------------------------------------------------------
+
+_VOWELS = set("aeiouy'")
+_CONS = "bcdfghjklmnpqrstvwxz"
+_BANNED = {
+    "stay", "laa", "yian", "the", "and", "sea", "run", "hold", "mark",
+    "vale", "ford", "gate", "pass", "city", "town", "land", "wood",
+    "mere", "holt", "burg", "wick", "home", "hall", "star", "moon",
+}
+
+
+def _letters(w):
+    s = str(w).lower()
+    if s.startswith("al-") or s.startswith("el-"):
+        s = s[3:]
+    return "".join(ch for ch in s if ch.isalpha())
+
+
+def _coda(s):
+    m = re.search(rf"[{_CONS}]+$", s, re.I)
+    return m.group(0) if m else ""
+
+
+def _onset(s):
+    m = re.match(rf"^[{_CONS}]+", s, re.I)
+    return m.group(0) if m else ""
+
+
+def _ends_vowel(s):
+    return bool(re.search(r"[aeiouy]$", s, re.I))
+
+
+def _starts_vowel(s):
+    return bool(re.match(r"^[aeiouy]", s, re.I))
+
+
+# Real and famous-invented places the lexicons can assemble by accident.
+#
+# This risk went *up* when the families stopped being phoneme bags: the
+# morphemes are now drawn from real language stock, so `stan` + `ford` is
+# Stanford and `kawa` + `saki` is Kawasaki. A real capital — or Tolkien's — in
+# an invented world breaks the fiction on sight. This is not a gazetteer and is
+# not meant to be: it is the short list of names recognisable enough that a
+# reader would stop at them, drawn from the words these six families actually
+# hold. A collision is redrawn, not mangled, so the world loses nothing.
+_REAL_PLACES = frozenset("""
+beijing nanjing shanghai tianjin chongqing chengdu wuhan xian shenzhen harbin
+qingdao kunming lhasa hunan hubei henan hebei shandong shanxi sichuan yunnan
+taipei tokyo kyoto osaka nagoya sendai sapporo seoul busan hanoi saigon
+kawasaki yamato yokohama kagoshima hiroshima nagasaki kanazawa matsuyama
+okayama toyama shirakawa ishikawa yamagata morioka kumamoto fujiyama fujisan
+baghdad basra mosul riyadh medina mecca jeddah aden amman damascus aleppo
+beirut cairo alexandria khartoum rabat fez tunis tripoli algiers tehran shiraz
+isfahan kabul kandahar lahore karachi delhi mumbai chennai kolkata dhaka
+samarkand bukhara khiva nishapur merv memphis karnak luxor abydos giza aswan
+waziristan baluchistan hindustan turkestan kurdistan dagestan rajasthan
+nubia kemet sinai faiyum saqqara amarna tanis bubastis dahshur
+bergen oslo trondheim stavanger uppsala malmo gothenburg helsinki turku
+reykjavik copenhagen aarhus hamburg bremen lubeck danzig riga tallinn
+london dublin bristol norwich york durham lincoln exeter cardiff belfast
+stanford burnham oxford cambridge winchester nottingham birmingham sheffield
+manchester liverpool newcastle edinburgh glasgow aberdeen dundee hastings
+paris lyon marseille bordeaux toulouse rouen nantes calais rennes
+madrid barcelona valencia seville granada toledo lisbon porto braga
+rome milan naples turin venice florence genoa palermo verona siena
+athens sparta corinth thebes delphi rhodes crete cyprus malta
+hawaii honolulu maui kauai oahu samoa tonga fiji rotorua waikato molokai
+auckland wellington otago taranaki rangitoto aotearoa tahiti moorea whanganui
+tongariro ruapehu rarotonga savaii upolu hawaiki motutapu waiheke
+vienna prague krakow warsaw budapest belgrade sofia bucharest kiev odessa
+moscow kazan samara omsk tomsk irkutsk vladivostok novgorod
+moria erebor gondor mordor rivendell lothlorien khazaddum valinor numenor
+anduin mithrandir celebrant gondolin nargothrond doriath beleriand imladris
+minastirith edoras rohan isengard orthanc osgiliath belegost nogrod angband
+utumno rlyeh yuggoth kadath arkham innsmouth dunwich
+""".split())
+
+
+def _is_real_place(word):
+    return _letters(word) in _REAL_PLACES
+
+
+def _tidy(w):
+    """Squeeze the artefacts of concatenation: triples, vowel pileups, doubled marks."""
+    out = []
+    for ch in w:
+        if len(out) >= 2 and ch == out[-1] == out[-2]:
+            continue
+        out.append(ch)
+    w = "".join(out)
+    res, run = [], 0
+    for ch in w:
+        if ch in _VOWELS and ch != "'":
+            run += 1
+            if run > 3:
+                continue
+        else:
+            run = 0
+        res.append(ch)
+    w = "".join(res)
+    for bad, good in (("''", "'"), ("qq", "q"), ("hh", "h"), ("jj", "j"), ("--", "-")):
+        w = w.replace(bad, good)
+    return w.strip("'-")
+
+
+def _glue(rng, forms, spec):
+    """
+    Join morphemes the way the family joins them.
+
+    Concatenation alone gives `Khazdhurdum` and `Aeaqiaa`. Every family declares
+    how it resolves the seam: how long a consonant cluster it tolerates, which
+    vowel it drops when two meet, whether it inserts a linking vowel instead,
+    and whether it ever reaches for an apostrophe.
+    """
+    apos_budget = 1 if _chance(rng, spec.get("apostrophe", 0.0)) else 0
+    forms = [f for f in forms if f]
+    if not forms:
+        return ""
+    out = forms[0]
+    joiners = [j for j in spec.get("joiners", ("", "")) if j != "'"]
+    max_cluster = int(spec.get("max_cluster", 2))
+    open_syllable = bool(spec.get("open_syllable"))
+    fill = list(spec.get("fill_vowels", ("a", "e", "i")))
+
+    for raw in forms[1:]:
+        piece = str(raw).strip("'-")
+        if not piece:
+            continue
+        # `mor` + `mor` is not a name, it is a stutter.
+        if out.lower().endswith(piece.lower()):
+            continue
+        if apos_budget > 0 and (spec.get("apostrophe", 0.0) >= 0.3 or _chance(rng, 0.85)):
+            out += ("" if out.endswith("'") else "'") + piece
+            apos_budget -= 1
+            continue
+        joiner = _pick(rng, joiners) if joiners else ""
+        if joiner == "-":
+            out += "-" + piece
+            continue
+        if _ends_vowel(out) and _starts_vowel(piece):
+            if re.search(r"q[aeiouy]$", out, re.I):
+                out += piece
+            elif len(piece) <= 5 and len(out) >= 4:
+                out = out[:-1] + piece      # elide the first of the two vowels
+            elif len(piece) > 1:
+                out += piece[1:]
+            else:
+                out += piece
+            continue
+        # A linking vowel is for a seam that is genuinely hard to say: a coda
+        # running straight into an onset. Testing the combined length alone
+        # counted a bare onset as a cluster, so `yama` + `kumo` came out
+        # `Yamaakumo` — a vowel inserted between a vowel and a consonant, which
+        # is the one place it can never help.
+        coda, onset = _coda(out), _onset(piece)
+        if coda and onset and (open_syllable or len(coda + onset) >= max_cluster):
+            out += _pick(rng, fill)
+        out += piece
+    return out
+
+
+def _cluster_score(letters, spec):
+    """How many consonant runs are longer than this family is willing to say."""
+    hard = int(spec.get("hard_cluster", 4))
+    return sum(1 for m in re.findall(rf"[{_CONS}]{{3,}}", letters, re.I) if len(m) >= hard)
+
+
+def _core_of(name):
+    """The name without the English scaffolding a place name gets wrapped in."""
+    s = re.sub(r"^(the|of the|of)\s+", "", str(name), flags=re.I)
+    return s.strip()
+
+
+def _is_ugly(name, spec):
+    """
+    The gate between the lexicon and the map.
+
+    Legal morphemes still concatenate into things no reader will attempt twice.
+    Each test here corresponds to a shape that actually came out of this
+    generator and had to be thrown away.
+    """
+    core = _core_of(name)
+    letters = _letters(core)
+    if not (int(spec.get("min_len", 5)) <= len(letters) <= int(spec.get("max_len", 12))):
+        return True
+    if re.search(r"[aeiouy]{4,}", letters):
+        return True
+    if re.search(r"(.)\1\1", core, re.I):
+        return True
+    allow_apos = spec.get("apostrophe", 0.0) > 0.2
+    if core.count("'") > (1 if allow_apos else 0):
+        return True
+    if re.match(r"^['\-]", core) or re.search(r"['\-]$", core):
+        return True
+    # One hyphen is a bound article or a linked compound; two is a filing code.
+    if core.count("-") > 1:
+        return True
+    if _cluster_score(letters, spec):
+        return True
+    if len(re.findall(r"[aeiouy]", letters)) < 2:
+        return True
+    # A repeated three-letter run reads as a typo even when both halves are real
+    # morphemes: `Vorvorath`, `Ranarana`.
+    if re.search(r"(.{3,})\1", letters):
+        return True
+    if letters in _BANNED:
+        return True
+    return False
+
+
+def _title(raw):
+    """
+    Capitalise across spaces, hyphens and apostrophes, then put the Arabic-style
+    article back in lower case — `al-Qanat`, not `Al-Qanat`, which is how the
+    world already prints it.
+    """
+    parts = re.split(r"([\s\-']+)", str(raw))
+    out = "".join(p if re.fullmatch(r"[\s\-']+", p or "") or not p
+                  else p[0].upper() + p[1:] for p in parts)
+    return re.sub(r"^(Al|El)-", lambda m: m.group(1).lower() + "-", out)
+
+
+# ---------------------------------------------------------------------------
+# Pronunciation
+# ---------------------------------------------------------------------------
+# A gazetteer entry that cannot be read aloud is half an entry. The syllabifier
+# is crude by linguistics standards and exactly good enough for a reader who
+# wants to know where the stress falls.
+
+_DIGRAPHS = ("th", "kh", "gh", "zh", "sh", "ch", "ph", "ng", "qu", "dh", "rh")
+
+_READABLE = {
+    "aa": "ah", "ae": "ay", "ai": "y", "ao": "ow", "au": "ow", "ea": "ee",
+    "ee": "ee", "ei": "ay", "eu": "yoo", "ia": "ya", "ie": "ee", "io": "yo",
+    "oa": "oh", "oe": "oh", "oi": "oy", "oo": "oo", "ou": "oo", "ua": "wa",
+    "ue": "weh", "ui": "wee",
+    "th": "th", "kh": "kh", "gh": "gh", "zh": "zh", "sh": "sh", "ch": "ch",
+    "ph": "f", "ng": "ng", "qu": "kw", "dh": "dh", "rh": "r",
+}
+
+_IPA = [
+    ("aa", "ɑː"), ("ae", "aɪ"), ("ai", "aɪ"), ("ao", "aʊ"), ("au", "aʊ"),
+    ("ea", "iː"), ("ee", "iː"), ("ei", "eɪ"), ("eu", "ju"), ("ia", "iə"),
+    ("ie", "iː"), ("io", "io"), ("oa", "oʊ"), ("oe", "oʊ"), ("oi", "ɔɪ"),
+    ("oo", "uː"), ("ou", "uː"), ("ua", "uə"), ("ue", "ue"), ("ui", "ui"),
+    ("th", "θ"), ("kh", "x"), ("gh", "ɣ"), ("zh", "ʒ"), ("sh", "ʃ"),
+    ("ch", "tʃ"), ("ph", "f"), ("ng", "ŋ"), ("qu", "kw"), ("dh", "ð"),
+    ("rh", "r"), ("oy", "ɔɪ"), ("ay", "eɪ"), ("q", "ʔ"), ("x", "ks"), ("c", "k"), ("j", "j"),
+    ("a", "ɑ"), ("e", "ɛ"), ("i", "ɪ"), ("o", "ɔ"), ("u", "ʊ"), ("y", "i"),
+]
+
+
+def _is_vowel_char(ch, prev):
+    if ch in "aeiou":
+        return True
+    if ch == "y":
+        return not prev or prev not in "aeiou"
+    return False
+
+
+# Consonant pairs a mouth can start a syllable with, so `li-brith` beats
+# `lib-rith`. Without this the split falls where the letters happen to sit
+# rather than where the syllable does.
+_ONSETS = frozenset("""
+br bl cl cr dr fl fr gl gr kl kr pl pr sc sk sl sm sn sp st sw tr tw
+thr str spr shr chr phl phr wr
+""".split())
+
+# ...and the one digraph that cannot: `ng` is a single sound no syllable starts
+# with, so it belongs to the coda even between two vowels. Without this,
+# `Thingewald` syllabifies as `thi-nge-wald`.
+_NO_ONSET = frozenset(("ng",))
+
+
+def _syllables(name):
+    """
+    Split a name into syllables, roughly.
+
+    Two rules carry it: a single consonant between vowels belongs to the
+    following syllable (the maximal-onset principle), and a vowel on its own is
+    a syllable. Requiring a syllable to be two letters before it could close —
+    which is what this did first — glued the consonant onto the wrong side and
+    turned `Ikakohatu` into `ik-ak-oh-at-u`.
+    """
+    out = []
+    for part in re.split(r"[\s\-]+", str(name)):
+        if not part:
+            continue
+        for chunk in [c for c in part.split("'") if c]:
+            s = re.sub(r"[^a-z]", "", chunk.lower())
+            toks, i = [], 0
+            while i < len(s):
+                two = s[i:i + 2]
+                if two in _DIGRAPHS:
+                    toks.append((two, "c"))
+                    i += 2
+                    continue
+                toks.append((s[i], "v" if _is_vowel_char(s[i], s[i - 1] if i else "") else "c"))
+                i += 1
+            cur, had_v, diph = "", False, False
+            for i, (raw, kind) in enumerate(toks):
+                if kind == "v":
+                    # Two vowels are one nucleus only if they spell a diphthong
+                    # this world actually uses; a third always starts over.
+                    if had_v and not (not diph and (cur[-1:] + raw) in _READABLE):
+                        out.append(cur)
+                        cur, had_v, diph = "", False, False
+                    elif had_v:
+                        diph = True
+                    cur += raw
+                    had_v = True
+                elif had_v and raw not in _NO_ONSET:
+                    nxt = toks[i + 1] if i + 1 < len(toks) else None
+                    nxt2 = toks[i + 2] if i + 2 < len(toks) else None
+                    if nxt and nxt[1] == "v":
+                        out.append(cur)                    # V . C V
+                        cur, had_v, diph = raw, False, False
+                    elif (nxt and nxt2 and nxt2[1] == "v"
+                          and (raw + nxt[0]) in _ONSETS):
+                        out.append(cur)                    # V . C C V
+                        cur, had_v, diph = raw, False, False
+                    else:
+                        cur += raw                         # V C . C V
+                else:
+                    cur += raw
+            if cur:
+                out.append(cur)
+    return out or [str(name).lower()]
+
+
+def _map_chunk(s, table):
+    out, i = "", 0
+    s = s.lower()
+    while i < len(s):
+        two = s[i:i + 2]
+        if two in table:
+            out += table[two]
+            i += 2
+        elif s[i] in table:
+            out += table[s[i]]
+            i += 1
+        else:
+            out += s[i]
+            i += 1
+    return out
+
+
+def _to_ipa(syl):
+    s, out, i = syl.lower(), "", 0
+    while i < len(s):
+        for k, v in _IPA:
+            if s.startswith(k, i):
+                out += v
+                i += len(k)
+                break
+        else:
+            out += s[i]
+            i += 1
+    return out
+
+
+def pronounce(name, stress="penultimate"):
+    """Readable stress plus IPA. The stressed syllable is upper-cased."""
+    syls = _syllables(name)
+    n = len(syls)
+    if n <= 1:
+        idx = 0
+    elif stress == "initial":
+        idx = 0
+    elif stress == "final":
+        idx = n - 1
+    else:
+        idx = max(0, n - 2)
+    readable = "-".join((_map_chunk(s, _READABLE).upper() if i == idx
+                         else _map_chunk(s, _READABLE).lower())
+                        for i, s in enumerate(syls))
+    ipa = ".".join(("ˈ" if i == idx else "") + _to_ipa(s) for i, s in enumerate(syls))
+    return readable, f"/{ipa}/"
+
+
+# Regular sound shifts, applied to get the shape a neighbouring people would
+# reach for. This is how exonyms actually happen: not a different word, the same
+# word worn down by a mouth that has no /x/ in it.
+_SOUND_SHIFTS = (
+    (r"kh", "k"), (r"gh", "g"), (r"zh", "z"), (r"dh", "d"), (r"q(?!u)", "k"),
+    (r"ae", "ay"), (r"x([aeiou])", r"z\1"), (r"ph", "f"), (r"([aeiou])\1", r"\1"),
+)
+
+
+def exonym(name):
+    """
+    What the neighbours call it, after their mouths have had it a while.
+
+    Only the sound shifts: `Vaelaear` becomes `Vaylayar`, `Khazdum` becomes
+    `Kazdum`. A long name is not also shortened, because shortening it removes
+    the head — the part that carries the meaning — and `Sandviknes` worn down
+    to `Sandvikn` is not an exonym, it is a truncated string. A name a
+    neighbour can already say comes back unchanged, and the callers that print
+    this suppress it when it does.
+    """
+    s = re.sub(r"['’]", "", _core_of(name))
+    for pat, rep in _SOUND_SHIFTS:
+        s = re.sub(pat, rep, s, flags=re.I)
+    return _title(_tidy(s))
+
+
+# ---------------------------------------------------------------------------
+# Language families
+# ---------------------------------------------------------------------------
+# Six dictionaries and six mouths. `prefixes` lead, `suffixes` close, `stems`
+# do either; `patterns` say which shapes the family builds; `generic` is the
+# English word a map prints beside the name, per feature kind.
+#
+# The lexicons are drawn from the tongues in the Onomasticon, mapped onto this
+# world's existing six families so a saved world keeps its geography of sound:
+# vahlen stays northern, aeloria stays liquid, qadir stays arid, shen stays
+# eastern, khorash stays old and harsh. Motu has no counterpart there and is
+# written here.
+
+FAMILIES = {
+    "vahlen": {            # northern, consonant-heavy, hard endings
+        "blurb": "Northern. Compound roots, hard weather, kennings hammered flat.",
+        "stress": "initial",
+        "apostrophe": 0.0,
+        "joiners": ("", ""),
+        "max_cluster": 3,
+        "hard_cluster": 4,
+        "fill_vowels": ("a", "e", "o"),
+        "min_len": 5,
+        "max_len": 13,
+        "patterns": (("prefix", "stem"), ("stem", "stem"), ("stem", "suffix"),
+                     ("prefix", "suffix"), ("prefix", "stem", "suffix")),
+        "prefixes": _parse_lex("""
+isk|ice-born|ice,white
+varg|wolf|war,blood,dark
+hrafn|raven|death,sky,sacred
+jarn|iron|craft,war,stone
+skjold|shield|war
+stein|stone|stone,land
+fjall|mountain|stone,sky,land
+hav|the open sea|water
+eldr|fire|fire
+storm|tempest|air,sky,water
+run|secret mark|sacred,craft
+knarr|trading hull|water,trade,craft
+ulf|wolf-kin|war,blood
+bjorn|bear|war,land
+orm|wyrm|void,water,war
+gull|gold|craft,sun
+ask|ash-tree|plant,sacred
+natt|night|night,dark
+frost|rime|ice,air
+aethel|noble blood|power,blood
+beor|bright warrior|war,sun
+burn|stream|water
+holt|wood|plant
+north|the cold quarter|ice,land
+gar|spear|war
+here|the host|war,power
+sandr|drift-sand|sand,dry
+skir|the bright waste|dry,sun,land
+"""),
+        "stems": _parse_lex("""
+heimr|home-world|land
+gardr|enclosure|land,war
+fjordr|deep inlet|water,land
+vetr|winter|ice,time
+blod|blood|blood,war
+bein|bone|death,stone
+skald|the reciter|sacred,air
+thing|the assembly|power,land
+jarl|chieftain|power,war
+norn|fate-weaver|sacred,time,void
+hild|battle|war
+sig|victory|war,power
+fimbul|the mighty one|power,ice,time
+thrym|uproar|war,stone,air
+ljos|light|sun,sacred
+skugg|shadow|dark
+brim|surf|water
+jokul|glacier|ice,land,stone
+wic|trading place|trade,land
+ford|the crossing|water,land
+burg|fortified town|war,stone
+wald|forest power|plant,power
+frith|peace-pact|sacred,power
+mearh|the horse|land,war
+eofor|boar|war,land
+sumar|high summer|sun,plant
+thurs|the thirsting giant|dry,void,war
+brenn|the burnt ground|fire,dry,land
+sandvik|the sand-reach|sand,dry,water
+"""),
+        "suffixes": _parse_lex("""
+heim|world, home|land
+gard|yard, hold|land,war
+fjord|the drowned valley|water
+vik|bay, creek|water,land
+dal|dale|land
+fell|bare mountain|stone,land
+lund|sacred grove|plant,sacred
+stad|stead, place|land
+rik|realm|power,land
+nes|nose of land|land,water
+borg|fortified place|war,stone
+holt|wood|plant
+oy|island|land,water
+ham|home|land
+mere|mere|water
+wold|high open ground|land,plant
+sand|the sands|sand,dry
+scaer|the bare shelf|dry,stone,land
+"""),
+        "generic": {
+            "range": ["Spine", "Teeth", "Wall", "Horns", "Rime", "Bulwark"],
+            "river": ["Water", "Race", "Run", "Flood"],
+            "sea": ["Sea", "Deep", "Reach", "Sound"],
+            "gulf": ["Bight", "Firth", "Bay"],
+            "bay": ["Cove", "Wick", "Haven"],
+            "strait": ["Sound", "Narrows", "Gate"],
+            "forest": ["Wood", "Weald", "Holt"],
+            "desert": ["Waste", "Barrens", "Scour"],
+            "lake": ["Mere", "Water", "Tarn"],
+            "realm": ["March", "Reach", "Hold", "Dominion"],
+        },
+    },
+    "aeloria": {           # liquid, open, many vowels
+        "blurb": "Liquid and open. Long vowels, soft codas, a court cadence.",
+        "stress": "penultimate",
+        "apostrophe": 0.0,
+        "joiners": ("", ""),
+        "max_cluster": 2,
+        "hard_cluster": 4,
+        "fill_vowels": ("a", "e", "i"),
+        "min_len": 5,
+        "max_len": 12,
+        "patterns": (("prefix", "stem"), ("prefix", "stem", "suffix"),
+                     ("stem", "stem"), ("stem", "suffix"), ("prefix", "suffix")),
+        "prefixes": _parse_lex("""
+ael|starlight|sky,sacred,sun
+vael|veil of mist|sky,water,air
+lir|sung tone|sacred,air
+sela|still water|water,sacred
+thel|morning dew|water,plant
+iaen|dusk-gold|sky,sun,time
+orel|old root|plant,land
+vyn|west-wind|air,sky
+sael|grace|sacred
+nara|kept memory|sacred,time
+elen|radiance|sky,sun
+calen|greenwood|plant,land
+ithil|moon-silver|sky,night,ice
+fael|leaf-fall|plant,time
+cael|heaven-vault|sky,sacred
+sil|silver sheen|craft,sky,ice
+lor|dreaming|sacred,night
+gwen|blessed white|sacred,ice,white
+mith|pale grey|sky,ice
+thal|the crossing|water,land
+yen|long age|time
+nim|white purity|ice,sacred,white
+rhun|sunrise|sun,land
+galad|gleam-tree|plant,sun,sacred
+arn|high-throned|power,sacred
+parth|bare sunlit ground|dry,sand,land
+"""),
+        "stems": _parse_lex("""
+anor|the sun|sun,sky,sacred
+loth|blossom|plant,sacred
+van|a winding way|land,water
+oren|living tree|plant,land
+thil|beaded dew|water,plant
+dolen|the hidden place|dark,sacred,land
+duin|running water|water
+eryn|deep forest|plant,land,dark
+aear|open sea|water,sky
+lass|a single leaf|plant
+tath|willow-shade|plant,water
+menel|the firmament|sky,sacred
+celeb|worked silver|craft,ice
+gland|a holy mere|water,sacred
+rhos|whispered spray|water,air
+nell|a bell of water|water,sacred
+brith|pebbled shore|land,water,stone
+gwael|the soaring|air,sky
+harad|the warm south|sun,sand,land
+forod|the cold north|ice,air,land
+peleth|the waning|time,death
+cuil|breath of life|sacred,plant
+talan|a high flet|plant,land
+siril|bright rivulet|water,sun
+lhun|blue deep|water,sky
+niphred|pale frost-flower|ice,plant,white
+amroth|the high climb|land,plant,sky
+aran|the king|power,blood
+hir|lord of the march|power,war
+lith|ash and grit|sand,dry,death
+"""),
+        "suffixes": _parse_lex("""
+an|land, country|land
+iel|daughter|blood,sacred
+ion|descendant|blood,land
+ath|host|power
+en|place|land
+as|realm|land
+ond|stone|stone
+uil|ever-flowing|water,time
+eth|name-spell|sacred
+ar|high noble|power,sacred
+il|star-mark|sky,sacred
+wen|maiden|sacred
+las|leaf-realm|plant
+dor|dwelling|land
+rim|great host|power,war
+lyn|mere|water
+iath|fenced realm|land,power
+aur|the sunlit ground|sun,dry
+"""),
+        "generic": {
+            "range": ["Crown", "Spires", "Heights", "Silverpeaks"],
+            "river": ["Flow", "Silver", "Course", "Rill"],
+            "sea": ["Sea", "Waters", "Bay", "Gulf"],
+            "gulf": ["Gulf", "Bay", "Embrace"],
+            "bay": ["Bay", "Shallows", "Anchorage"],
+            "strait": ["Strait", "Channel", "Narrows"],
+            "forest": ["Wood", "Grove", "Greenwood"],
+            "desert": ["Wastes", "Dust", "Emptiness"],
+            "lake": ["Mirror", "Lake", "Pool"],
+            "realm": ["Realm", "Court", "Domain", "Principality"],
+        },
+    },
+    "qadir": {             # arid south, emphatic consonants, article prefix
+        "blurb": "Arid and courtly. Emphatic consonants, an article that binds, "
+                 "river-throne formality.",
+        "stress": "final",
+        "apostrophe": 0.0,
+        # The linking hyphen is the family's signature (`al-Qanat`, `Per-Maat`)
+        # and stops being a signature the moment a third of every name has one.
+        "joiners": ("", "", "", "-"),
+        "max_cluster": 2,
+        "hard_cluster": 4,
+        "fill_vowels": ("a", "i", "u"),
+        "min_len": 5,
+        "max_len": 13,
+        "article": ("al-", "el-"),
+        "article_chance": 0.26,
+        "patterns": (("prefix", "stem"), ("prefix", "stem", "suffix"),
+                     ("stem", "suffix"), ("prefix", "suffix"), ("stem", "stem")),
+        "prefixes": _parse_lex("""
+dar|house of|land,sacred
+shah|king|power
+nur|light|sun,sacred
+zar|gold|craft,sun
+qasr|palace-fort|stone,power
+bab|gate|land,war
+ras|headland|land,water
+jann|garden, paradise|plant,sacred
+sahra|desert|sand,dry,land
+kavir|salt-waste|sand,dry
+magh|the west|land,sun
+neb|lord|power
+amun|the hidden|sacred,dark
+per|house of|land,sacred
+ankh|life|sacred,blood
+djet|eternity|time,sacred
+nub|gold|craft,sun
+khem|black land|land,dark
+tah|earth|land,stone
+sett|the storm-other|air,war,void
+men|established|power,stone
+mer|beloved|sacred,blood
+haj|the crossing-road|land,sacred,trade
+sam|the high sky|sky,air
+bustan|walled orchard|plant,land,water
+"""),
+        "stems": _parse_lex("""
+qafila|the long file|trade,land
+wahat|water-island|water,land,plant
+amir|commander|power,war
+wazir|the counsellor|power,craft
+jinn|smokeless fire|fire,void,sacred
+sirok|the burning wind|air,sand,fire
+mihrab|prayer-niche|sacred,stone
+suq|covered market|trade
+qanat|hidden water-road|water,craft
+attar|flower-oil|plant,craft
+lazur|blue stone|craft,sky
+murr|funeral gum|death,sacred,craft
+magus|star-reader|sacred,sky
+hotep|peace-offering|sacred
+nefer|the completed thing|sacred,craft
+maat|rightness|sacred,power
+duat|the night-road|death,night,void
+akhet|horizon of stone|stone,sacred,sky
+tekhen|sun-needle|stone,sun,sacred
+shesep|the asker|stone,sacred,void
+sepat|river-province|land,water
+seshen|that which rises|plant,water,sacred
+rimal|the moving sand|sand,dry
+bahr|the great water|water
+nakhla|the date-grove|plant,water,land
+sidr|the thorn-tree|plant,dry
+"""),
+        "suffixes": _parse_lex("""
+abad|settled place|land
+istan|the land of|land,power
+shahr|city|land,power
+iyya|the way of|sacred,power
+un|plural host|power
+id|of the line|blood
+dar|house|land
+iyah|feminine realm|land,blood
+ahr|river|water
+ur|the great one|power
+akhet|horizon|sky,sun,land
+ka|soul|sacred
+ra|the sun's aspect|sun,sacred
+is|of the place|land
+"""),
+        "generic": {
+            "range": ["Ridge", "Fangs", "Anvil", "Ramparts"],
+            "river": ["Vein", "Water", "Life"],
+            "sea": ["Sea", "Gulf", "Straits"],
+            "gulf": ["Gulf", "Bay", "Basin"],
+            "bay": ["Bay", "Harbour", "Roads"],
+            "strait": ["Strait", "Neck", "Passage"],
+            "forest": ["Thicket", "Shade", "Oasis Wood"],
+            "desert": ["Sands", "Empty Quarter", "Furnace", "Wastes"],
+            "lake": ["Basin", "Water", "Pan"],
+            "realm": ["Caliphate", "Sultanate", "Emirate", "Dominion"],
+        },
+    },
+    "shen": {              # eastern, simple open syllables
+        "blurb": "Eastern. Open syllables, seal-like compounds, court diction.",
+        "stress": "initial",
+        "apostrophe": 0.0,
+        "joiners": ("", ""),
+        "max_cluster": 1,
+        "hard_cluster": 3,
+        "open_syllable": True,
+        "fill_vowels": ("a", "o", "u", "i"),
+        "min_len": 5,
+        "max_len": 12,
+        "patterns": (("prefix", "stem"), ("stem", "suffix"),
+                     ("prefix", "suffix"), ("stem", "stem"),
+                     ("prefix", "stem", "suffix")),
+        "prefixes": _parse_lex("""
+ama|heaven|sky,sacred
+kami|spirit|sacred
+yama|mountain|stone,land,sky
+kawa|river|water
+sora|sky|sky,air
+hana|flower|plant,sacred
+kaze|wind|air
+tsuki|moon|night,sky,ice
+nami|wave|water
+mori|forest|plant,land
+take|bamboo, warrior|plant,war
+shiro|castle, white|stone,war,white
+kuro|the black|dark
+yuki|snow|ice,white
+umi|sea|water
+ishi|stone|stone
+akai|red-dawn|sun,fire
+suna|sand|sand,dry
+kare|the withered thing|dry,plant
+dai|the great one|power
+hi|sun, day|sun,time
+"""),
+        "stems": _parse_lex("""
+miya|shrine-house|sacred,land
+tono|lord|power
+bushi|those who serve|war,blood
+torii|gate between|sacred,land
+oni|the other face|void,war,dark
+ryu|dragon|sky,water,power
+kitsu|fox-change|sacred,night
+hotaru|firefly|night,fire,plant
+kagura|god-dance|sacred,air
+michi|the road|land,sacred
+taisho|great general|war,power
+nushi|name-holder|power,land
+sato|village|land
+hanae|brief blossom|plant,time
+tsukimi|moon-viewing|night,sacred
+kumo|cloud|sky,air,water
+tanbo|the flooded field|plant,water,land
+kura|the storehouse|trade,craft
+hideri|the long drought|dry,sun,death
+sabaku|the sand country|sand,dry,land
+mikado|the honoured gate|power,sacred
+"""),
+        "suffixes": _parse_lex("""
+gawa|river|water
+yama|mount|stone,land
+jima|island|land,water
+hara|plain|land
+misaki|cape|land,water
+mori|grove|plant
+shima|island|land,water
+dera|temple|sacred
+bashi|bridge|land,water,craft
+numa|marsh|water,plant
+oka|low hill|land
+machi|the town|land,trade
+koku|the country|land,power
+no|the open plain|land,dry
+"""),
+        "generic": {
+            "range": ["Mountains", "Cloudwall", "Nine Peaks"],
+            "river": ["River", "Long Water", "Jade Water"],
+            "sea": ["Sea", "Eastern Waters", "Gulf"],
+            "gulf": ["Gulf", "Bay", "Bowl"],
+            "bay": ["Bay", "Inlet", "Landing"],
+            "strait": ["Strait", "Throat", "Passage"],
+            "forest": ["Forest", "Bamboo Sea", "Green Vault"],
+            "desert": ["Desert", "Dry Sea", "Stone Waste"],
+            "lake": ["Lake", "Still Water"],
+            "realm": ["Empire", "Kingdom", "Province", "Domain"],
+        },
+    },
+    "motu": {              # island south, open syllables, doubled vowels
+        "blurb": "Island south. Every syllable open, the sea as the first noun.",
+        "stress": "penultimate",
+        "apostrophe": 0.0,
+        "joiners": ("", ""),
+        "max_cluster": 1,
+        "hard_cluster": 3,
+        "open_syllable": True,
+        "fill_vowels": ("a", "e", "i", "o", "u"),
+        "min_len": 5,
+        "max_len": 13,
+        "patterns": (("prefix", "stem"), ("stem", "suffix"),
+                     ("prefix", "suffix"), ("stem", "stem"),
+                     ("prefix", "stem", "suffix")),
+        "prefixes": _parse_lex("""
+moana|deep ocean|water
+rangi|sky|sky,sacred
+maunga|mountain|stone,land
+awa|channel|water,land
+mata|face, eye|sacred,land
+tapu|forbidden, holy|sacred,void
+ika|fish|water,plant
+hau|wind|air
+ao|the daylight world|sun,sky
+po|the long night|night,dark,void
+kai|food, eating|plant,trade
+wai|fresh water|water
+one|sand|sand,land
+toa|warrior, ironwood|war,plant
+whenua|the land that bore us|land,blood
+uru|the entering-in|land,water
+ra|the sun|sun,sacred
+kohu|dry mist|dry,air
+"""),
+        "stems": _parse_lex("""
+motu|severed island|land,water
+tangata|the people|blood
+waka|the hull|water,craft,trade
+marae|the meeting ground|sacred,land
+atua|the elder powers|sacred,void
+mana|inherited weight|power,sacred
+puna|the spring|water,sacred
+uira|lightning|sky,fire
+kupe|the first navigator|water,time,sacred
+tohunga|keeper of rites|sacred,craft
+manu|bird|sky,air
+rakau|standing timber|plant
+korero|the spoken record|sacred,time
+ahi|fire-keeping|fire
+tai|the tide|water,time
+kohatu|black stone|stone,dark
+karanga|the calling-in|sacred,air
+ngaro|the lost thing|void,death,time
+pakihi|the sun-baked flat|dry,sand,land
+werawera|the standing heat|fire,sun,dry
+rangatira|the chief line|power,blood
+"""),
+        "suffixes": _parse_lex("""
+nui|the great one|power
+roa|the long reach|land,time
+iti|the lesser place|land
+tapu|the set-apart ground|sacred
+moana|of the ocean|water
+rangi|of the sky|sky
+vai|of the water|water
+one|of the sand|sand,land
+uta|the inland side|land
+tai|the seaward side|water
+ariki|of the high line|power,blood
+ora|the living thing|sacred,plant
+kura|of the red rank|power,sacred
+para|of the dry flat|dry,sand,land
+"""),
+        "generic": {
+            "range": ["Backbone", "Smoking Hills", "High Places"],
+            "river": ["Water", "Running Water"],
+            "sea": ["Ocean", "Great Water", "Passage"],
+            "gulf": ["Great Bay", "Lagoon", "Basin"],
+            "bay": ["Bay", "Lagoon", "Shelter"],
+            "strait": ["Passage", "Narrows", "Channel"],
+            "forest": ["Forest", "Deep Green"],
+            "desert": ["Burnt Land", "Dry Country"],
+            "lake": ["Still Water", "Lake"],
+            "realm": ["Isles", "Confederacy", "Reach"],
+        },
+    },
+    "khorash": {           # old, harsh, for ancient and ruined things
+        "blurb": "The old tongue. Delvings, void-words, and names older than "
+                 "whoever lives near them now.",
+        "stress": "final",
+        "apostrophe": 0.24,
+        "joiners": ("'", "", ""),
+        "max_cluster": 4,
+        "hard_cluster": 5,
+        "fill_vowels": ("u", "a", "o"),
+        "min_len": 5,
+        "max_len": 14,
+        "patterns": (("prefix", "stem"), ("stem", "suffix"), ("stem", "stem"),
+                     ("prefix", "suffix"), ("prefix", "stem", "suffix")),
+        "prefixes": _parse_lex("""
+khaz|stone-born|stone,land
+dhur|the deep|depths,dark,stone
+thrak|forge-fire|fire,craft,war
+baraz|red-gold|craft,sun
+grim|helm-visor|war,stone
+uld|ancient hall|land,power,time
+kolg|coal-heart|fire,dark
+mohr|dark ore|dark,stone
+skar|jagged edge|stone,war
+dul|a delve|depths,stone
+narag|black fire|fire,dark
+zhar|molten flow|fire,craft,water
+xal|the uncounted|void,time
+zoth|black milk|void,water,dark
+qel|the angle|void,stone
+ghul|hungering echo|death,void
+uln|below-time|time,depths,void
+vor|the turning|void,time
+nigh|the almost-named|void,dark
+ix|the shard|stone,void
+isaz|the rime-cut|ice,white,stone
+sekh|the sun-scoured ground|dry,sun,death
+vaur|the root-choked ground|plant,dark,land
+agh|the drowning|water,death,void
+"""),
+        "stems": _parse_lex("""
+karak|a mountain-hold|stone,land,power
+gund|underground|depths,land
+skarn|waste-rock|stone,dry
+ashurn|ash-drift|sand,dry,fire
+nud|hollow|depths
+felak|hewer|craft,war
+aznul|bitter water|water,dark
+zigil|spike of ore|stone,craft
+azoth|the primal solvent|void,craft,sacred
+nghar|throat of the world|depths,void,air
+vhor|spiral hunger|void,death
+cthene|the non-colour|void,dark
+sotha|the later silence|time,void,death
+thol|a pit that thinks|depths,void,stone
+phlage|the cold burning|fire,ice,void
+umbral|the bodiless shade|dark,void
+rixen|broken interval|time,void
+nyxil|lidless dark|night,void,sky
+vulth|ash of angels|death,sacred,sky
+shathur|cloud-peak|sky,stone
+brokk|smith-secret|craft,fire
+gorth|the strangling wood|plant,dark,void
+morgh|black bough|plant,dark
+skell|bare thorn|plant,war,dry
+nkai|the low wet city|depths,water,void
+ulhu|that which dreams wetly|water,void,night
+uzbad|lord of the delve|power,blood
+thror|the burgeoning line|power,blood,time
+"""),
+        "suffixes": _parse_lex("""
+dum|excavated hall|depths,land
+bar|home|land
+ul|the deep|depths
+rond|vault|stone,land
+thul|echo|depths,air
+kaz|hewn stone|stone,craft
+nun|the under-place|depths
+ruk|the broken thing|war,stone
+oth|the ending|void,time
+azh|the stain|void,blood
+aeth|breath inverted|air,void
+urzh|the buried vowel|depths,void
+qar|of the angle|void,stone
+goth|the darkening|dark,void
+mor|the blackness|dark,death
+gath|the wall-work|war,stone
+zad|throne of|power
+dun|the dead flat|dry,land,sand
+drun|standing timber|plant
+lun|drowned water|water,dark
+"""),
+        "generic": {
+            "range": ["Fangs", "Black Teeth", "Broken Wall"],
+            "river": ["Black Water", "Scar", "Vein"],
+            "sea": ["Drowned Sea", "Black Water"],
+            "gulf": ["Maw", "Gulf", "Sink"],
+            "bay": ["Bight", "Hollow", "Bay"],
+            "strait": ["Gullet", "Narrows", "Rift"],
+            "forest": ["Tanglewood", "Old Wood"],
+            "desert": ["Ash Waste", "Cinders", "Dead Lands"],
+            "lake": ["Sunken Water", "Black Mere"],
+            "realm": ["Dominion", "Shadow", "Old Kingdom"],
+        },
+    },
+}
+
+FAMILY_ORDER = list(FAMILIES)
+
+# How many places one root may head before the world starts sounding like a
+# generator. Two is too tight for a tongue naming two hundred features out of a
+# fifty-word dictionary; four stops reading as a language.
+_HEAD_CAP = 3
+
+
+class Language:
+    """
+    One family, instantiated as a particular speech community.
+
+    Two hearths of the same stock each take a subset of the family's dictionary
+    and may hold a few loanwords from a neighbour, so they are audibly related
+    without being the same language — which is the thing the old engine could
+    not do, because copying a family wholesale made neighbours identical.
+    """
+
+    def __init__(self, key, seed, loan_from=None):
+        self.key = key
+        self.spec = spec = FAMILIES[key]
+        self.loan_from = loan_from if loan_from in FAMILIES and loan_from != key else None
+        rng = np.random.default_rng(seed)
+
+        def take(pool, keep):
+            n = max(6, int(round(len(pool) * keep)))
+            n = min(n, len(pool))
+            idx = rng.choice(len(pool), size=n, replace=False)
+            return [pool[i] for i in sorted(idx)]
+
+        self.prefixes = take(spec["prefixes"], 0.78)
+        self.stems = take(spec["stems"], 0.78)
+        self.suffixes = take(spec["suffixes"], 0.80)
+
+        # Loanwords. A frontier people borrows the words for things the
+        # neighbours had first, which is why a small, fixed share is right and a
+        # blend of equals is not.
+        if self.loan_from:
+            other = FAMILIES[self.loan_from]
+            for bank, key_ in ((self.prefixes, "prefixes"),
+                               (self.stems, "stems"),
+                               (self.suffixes, "suffixes")):
+                pool = other[key_]
+                n = max(1, len(pool) // 6)
+                idx = rng.choice(len(pool), size=min(n, len(pool)), replace=False)
+                bank.extend(pool[i] for i in sorted(idx))
+
+        self.generic = spec["generic"]
+        self.stress = spec.get("stress", "penultimate")
+
+    # -- assembly ------------------------------------------------------
+
+    def _bank(self, slot):
+        return {"prefix": self.prefixes, "suffix": self.suffixes}.get(slot, self.stems)
+
+    def _take(self, rng, slot, kind, used, narrow):
+        bank = [m for m in self._bank(slot) if m["form"].lower() not in used]
+        if not bank:
+            bank = self._bank(slot)
+        pool = _preferred_pool(bank, kind) if narrow else bank
+        broad = BROAD_DOMAINS.get(kind, ())
+        chosen = _pick_weighted(rng, pool, lambda m: 1 + _overlap(m["tags"], broad) * 6)
+        if chosen:
+            used.add(chosen["form"].lower())
+        return chosen
+
+    def _assemble(self, rng, kind):
+        """
+        One candidate: pick a shape, then fill it.
+
+        Exactly one slot is the *anchor* and must come from the on-topic pool;
+        the others draw from the whole dictionary, weighted toward the kind but
+        not confined to it. Narrowing every slot was the obvious thing to do and
+        the wrong one: vahlen holds four words for sun and dryness, so every
+        desert it named began with the same morpheme — `Sumarwold`, `Sumarvik`,
+        `Sumareljos`. One anchor guarantees the name is about the thing; the
+        free slots are where the variety lives.
+        """
+        # Two-morpheme names are the common shape in every real toponymy; three
+        # is the exception, and a name that reaches four stops being sayable.
+        two = [p for p in self.spec["patterns"] if len(p) == 2]
+        rest = [p for p in self.spec["patterns"] if len(p) != 2]
+        pattern = _pick(rng, two) if (two and _chance(rng, 0.80)) else _pick(rng, rest or two)
+        # The head of a compound is its last element, and the head is where a
+        # language usually puts the word that classifies the thing — `Jokulfell`
+        # is a mountain of the glacier, `Jokulostad` is a homestead of one. So
+        # the anchor sits on the head most of the time, and wanders otherwise.
+        anchor = (len(pattern) - 1 if _chance(rng, 0.62)
+                  else int(rng.integers(0, len(pattern))))
+        used, parts = set(), []
+        for i, slot in enumerate(pattern):
+            m = self._take(rng, slot, kind, used, narrow=(i == anchor))
+            if m:
+                parts.append(m)
+        if len(parts) < 2:
+            m = self._take(rng, "stem", kind, used, narrow=True)
+            if m:
+                parts.append(m)
+        return parts
+
+    def stem(self, rng, kind, tries=26):
+        """
+        A bare name in this language: morphemes, glued, filtered.
+
+        Returns (display, parts). The loop is the whole quality mechanism — a
+        candidate is rejected for being unsayable, for saying nothing about the
+        kind, or for colliding with somewhere a reader has heard of, and the
+        cost of a redraw is nothing. The type-fit test relaxes for the last
+        third of the attempts so a family that lacks the vocabulary settles for
+        a related word instead of for the first thing it happened to build.
+        """
+        sayable = None
+        first = None
+        for attempt in range(tries):
+            parts = self._assemble(rng, kind)
+            if not parts:
+                continue
+            raw = _tidy(_glue(rng, [p["form"] for p in parts], self.spec))
+            name = _title(raw)
+            if first is None:
+                first = (name, parts)
+            if _is_ugly(name, self.spec) or _is_real_place(name):
+                continue
+            if sayable is None:
+                sayable = (name, parts)
+            if _has_type_fit(parts, kind, strict=attempt < tries * 2 // 3):
+                return name, parts
+        return sayable or first or ("Aeth", [])
+
+    def _article(self, rng, name):
+        # A bound article on a name that already carries a linking hyphen gives
+        # `el-Rasuqanat-Ahr`, which reads as a catalogue number.
+        arts = self.spec.get("article")
+        if arts and "-" not in name and _chance(rng, self.spec.get("article_chance", 0.0)):
+            return _title(_pick(rng, arts) + name)
+        return name
+
+    # -- the public shapes ---------------------------------------------
+
+    # Landmarks a place gets named after: a crossing, a shelter, a grave. These
+    # are what make a toponymy sound lived-in rather than generated -- real maps
+    # are full of somebody's ford and somebody's rest, and almost every one of
+    # them is a person plus a thing that happened there.
+    POSSESSIVE_HEADS = {
+        "city": ["Ford", "Crossing", "Rest", "Watch", "Landing", "Gate",
+                 "Bridge", "Mill", "Hold", "Barrow"],
+        "range": ["Seat", "Throne", "Watch", "Grave", "Anvil"],
+        "river": ["Ford", "Race", "Crossing", "Bend"],
+        "forest": ["Wood", "Chase", "Hunt"],
+        "lake": ["Mere", "Pool", "Rest"],
+        "bay": ["Anchorage", "Landing", "Refuge"],
+    }
+
+    def _possessive(self, stem):
+        """`stem`'s -- the apostrophe rule real English place names use."""
+        return stem + ("'" if stem.endswith("s") else "'s")
+
+    def compose(self, rng, kind):
+        """
+        Everything the world knows about one name: the name, what it is built
+        from, what it means, how to say it, and what the neighbours call it.
+        """
+        base_kind = kind if kind in PRIMARY_DOMAINS else "continent"
+        stem, parts = self.stem(rng, base_kind)
+        gloss = _compose_gloss(parts)
+        name = self._decorate(rng, stem, gloss, kind)
+        # Say the name, not the English scaffolding around it: the reader needs
+        # `STAYN-borg`, not `BUL-wark-of-stayn-borg`.
+        readable, ipa = pronounce(stem, self.stress)
+        return {
+            "name": name,
+            # The bare name under the English scaffolding. The forge dedupes on
+            # this rather than on `name`, because "Isles of Matariki" and
+            # "Matariki" are two labels for the same word.
+            "stem": stem,
+            "kind": kind,
+            "lang": self.key,
+            "roots": [{"form": _title(p["form"]), "meaning": _first_sense(p["meaning"])}
+                      for p in parts],
+            "gloss": gloss,
+            "say": readable,
+            "ipa": ipa,
+            "exonym": exonym(stem),
+        }
+
+    def _decorate(self, rng, stem, gloss, kind):
+        """Wrap the bare name in whatever scaffolding a map of this kind prints."""
+        # Continents and the world itself are just a name. A generic term on a
+        # landmass ("The Wastes of X") is how they started reading as labels
+        # instead of places.
+        if kind in ("continent", "world", "person"):
+            return stem
+        if kind == "city":
+            stem = self._article(rng, stem)
+            heads = self.POSSESSIVE_HEADS["city"]
+            roll = float(rng.random())
+            # A minority of settlements are named for something that happened
+            # at them rather than for what the words mean. Kept a minority on
+            # purpose: a map where every town is Somebody's Ford is as
+            # monotonous as a map where none of them are.
+            #
+            # Only short names take one. Bolting a head onto a three-morpheme
+            # compound produced `Fjordreviklanding` and `Thrakbrokkbarhold`:
+            # the trick works because the base is a person or a small word, and
+            # stops working the moment the base is already a mouthful.
+            if len(_letters(stem)) <= 7:
+                if roll < 0.10:
+                    return f"{self._possessive(stem)} {_pick(rng, heads)}"
+                if roll < 0.17:
+                    return _title(_tidy(stem + str(_pick(rng, heads)).lower()))
+            return stem
+
+        stem = self._article(rng, stem)
+        gens = self.generic.get(kind)
+        if not gens:
+            return stem
+        # The stem already says "running water"; it does not also need "River".
+        if _gloss_says_kind(gloss, kind):
+            if kind == "river":
+                return f"The {stem}"
+            return stem
+
+        gen = str(_pick(rng, gens))
+        roll = float(rng.random())
+        heads = self.POSSESSIVE_HEADS.get(kind)
+        if heads and roll > 0.93 and len(_letters(stem)) <= 9:
+            return f"{self._possessive(stem)} {_pick(rng, heads)}"
+        if kind in ("range", "sea", "gulf", "bay", "strait", "desert", "forest", "lake"):
+            if roll < 0.38:
+                return f"The {gen} of {stem}"
+            if roll < 0.74:
+                return f"{stem} {gen}"
+            return stem
+        if kind == "river":
+            if roll < 0.50:
+                return f"The {stem}"
+            if roll < 0.86:
+                return f"{stem} {gen}"
+            return f"The {gen} of {stem}"
+        if kind == "realm":
+            return f"{gen} of {stem}" if roll < 0.5 else stem
+        return stem
+
+    def place(self, rng, kind):
+        """A full place name. The string form of `compose`."""
+        return self.compose(rng, kind)["name"]
+
+    def city(self, rng):
+        return self.compose(rng, "city")["name"]
+
+    def person(self, rng):
+        """
+        A given name — the roots a people uses for its own children, which is
+        blood, rank and the sacred, not geography.
+        """
+        return self.compose(rng, "person")["name"]
+
+    def demonym(self, name):
+        """
+        A people-name from a city stem, not 'The {City} Folk'.
+
+        A demonym is shorter than the place: Roma gives Roman, Napoli gives
+        Neapolitan, and nobody has ever called themselves a Vaurzigildumi. The
+        stem is cut back to a syllable boundary near seven letters first, which
+        is where the mouth would have cut it anyway.
+        """
+        s = _core_of(name or "")
+        if s.lower().startswith("al-") or s.lower().startswith("el-"):
+            s = s[3:]
+        s = re.split(r"[\s'\-]", s)[0]
+        if not s:
+            return "the folk"
+        # Trim to whole syllables, stopping at whichever boundary sits closest
+        # to seven letters.
+        syls = _syllables(s)
+        base, i = "", 0
+        while i < len(syls) and (len(base) < 4 or len(base) + len(syls[i]) <= 7):
+            base += syls[i]
+            i += 1
+        s = (base or s)[:9]
+        s = s[0].upper() + s[1:]
+        key = self.key
+        if key == "vahlen":
+            return (s[:-1] if s[-1].lower() in "aeiouy" else s) + "ish"
+        if key == "aeloria":
+            return s if s.lower().endswith("n") else s + "n"
+        if key in ("qadir", "khorash"):
+            return s if s.lower().endswith("i") else (
+                s[:-1] if s[-1].lower() in "aeouy" else s) + "i"
+        if key == "motu":
+            return s if s.lower().endswith(("a", "i", "u")) else s + "a"
+        if key == "shen":
+            return s if s.lower().endswith(("n", "i")) else s + "ese"
+        return s
+
+
+# ---------------------------------------------------------------------------
+
+class NameForge:
+    """
+    Assigns a language to every hearth, then names features in the language of
+    whichever hearth is nearest.
+    """
+
+    def __init__(self, grid, cfg, civ, seed):
+        self.g = grid
+        self.cfg = cfg
+        self.civ = civ
+        self.seed = int(seed)
+        rng = np.random.default_rng(self.seed ^ 0x5EED)
+
+        cradles = civ.cradles
+        keys = list(FAMILY_ORDER)
+        rng.shuffle(keys)
+
+        # Hearths within this distance of one already assigned inherit its
+        # family: neighbours should sound related, a continent away should not.
+        SHARE_KM = 4200.0
+        xyz = grid.xyz
+        self.hearth_lang = []
+        for i, c in enumerate(cradles):
+            fam, loan = None, None
+            pi = xyz[c["row"], c["col"]]
+            for j in range(i):
+                pj = xyz[cradles[j]["row"], cradles[j]["col"]]
+                dist = float(np.arccos(np.clip(np.dot(pi, pj), -1, 1)) * grid.radius_km)
+                if dist < SHARE_KM and rng.random() < 0.7:
+                    fam = self.hearth_lang[j].key
+                    # A daughter speech keeps its parent's dictionary and picks
+                    # up a handful of words from somewhere else, so the two
+                    # hearths read as kin rather than as a copy-paste.
+                    loan = keys[(i + 1) % len(keys)]
+                    break
+            if fam is None:
+                fam = keys[i % len(keys)]
+            self.hearth_lang.append(
+                Language(fam, self.seed + 1000 * i + _stable_hash(fam) % 997,
+                         loan_from=loan))
+
+        self.ancient = Language("khorash", self.seed + 77)
+        self._cache = {}
+        self.etymology = {}
+        self._skeletons = set()
+        self._openings = set()
+        self._names = set()
+        self._heads = {}
+
+    # ------------------------------------------------------------------
+
+    def _rng_for(self, key):
+        h = _stable_hash((self.seed, key)) % (2 ** 31)
+        return np.random.default_rng(h)
+
+    @staticmethod
+    def _shape(rec):
+        """
+        The two ways a new name can sound like an old one.
+
+        The consonant spine is what a reader remembers, and it catches
+        `Uldgund` against `Uldgundbar`. The opening is what a reader reads
+        first, and it catches what the spine cannot: `Lithan` and `Lithas`
+        have different spines and are the same name.
+
+        Both are taken from the stem, not from the decorated label — `Isles of
+        Matariki` and `Matariki` are one word wearing two hats.
+        """
+        s = _letters(rec.get("stem") or rec.get("name") or "")
+        return re.sub(r"[aeiouy]", "", s)[:4], s[:5]
+
+    def _fresh(self, lang, key, kind, tries=20):
+        """
+        Compose a name that does not sound like one this world already used.
+
+        Each feature is seeded from its own identity so that its name never
+        moves between runs — which also means nothing stops two features
+        landing on the same draw. Two tests: the consonant spine, which catches
+        `Uldgund` against `Uldgundbar`, and a cap on how many places one root
+        may lead. Real toponymies do repeat their roots — there are two dozen
+        Newtowns — but a range called Jokulfell beside Jokulborg beside
+        Jokulethrym reads as a generator, not as a language.
+
+        Both have to be able to give up: a world with two hundred khorash
+        features and two khorash words for dryness must repeat itself somewhere.
+        But giving up means taking the *least* repetitive candidate seen, not
+        the last one drawn — returning the last is how two places of power both
+        came out `Karak'Skell`.
+        """
+        best, best_score = None, None
+        for salt in range(tries):
+            rng = self._rng_for(key if salt == 0 else (key, salt))
+            rec = lang.compose(rng, kind)
+            spine, opening = self._shape(rec)
+            head = self._lead_root(rec)
+            seen_heads = self._heads.get(head, 0)
+            max_syllables = max(2, int(getattr(self.cfg, "name_max_syllables", 4)))
+            apostrophe_policy = str(getattr(
+                self.cfg, "name_apostrophe_policy", "rare")).lower()
+            policy_bad = (
+                len(_syllables(rec.get("stem") or rec.get("name") or "")) > max_syllables
+                or (apostrophe_policy in ("forbid", "never", "none")
+                    and "'" in rec.get("name", ""))
+            )
+            # Ranked, worst term first: the author's readability policy, then
+            # an outright repeat, a shared spine/opening, and an over-used root.
+            score = (1 if policy_bad else 0,
+                     1 if rec["name"] in self._names else 0,
+                     1 if spine in self._skeletons else 0,
+                     1 if opening in self._openings else 0,
+                     seen_heads)
+            if score < (0, 0, 0, 0, _HEAD_CAP):
+                best = rec
+                break
+            if best_score is None or score < best_score:
+                best, best_score = rec, score
+        if best:
+            best = dict(best)
+            max_syllables = max(2, int(getattr(self.cfg, "name_max_syllables", 4)))
+            old_stem = str(best.get("stem") or "")
+            stem_syllables = _syllables(old_stem)
+            if old_stem and len(stem_syllables) > max_syllables:
+                short_stem = _title("".join(stem_syllables[:max_syllables]))
+                best["name"] = str(best.get("name") or old_stem).replace(
+                    old_stem, short_stem)
+                best["stem"] = short_stem
+                best["say"], best["ipa"] = pronounce(
+                    short_stem, getattr(lang, "stress", "penultimate"))
+                best["exonym"] = exonym(short_stem)
+            apostrophe_policy = str(getattr(
+                self.cfg, "name_apostrophe_policy", "rare")).lower()
+            if apostrophe_policy in ("forbid", "never", "none"):
+                # Possessive templates are converted to the compact map form
+                # ("Yukijima Bend") instead of leaving an ungrammatical bare s.
+                best["name"] = re.sub(r"['’]s\b", "", best["name"])
+                best["name"] = best["name"].replace("'", "").replace("’", "")
+                best["stem"] = str(best.get("stem") or "").replace("'", "").replace("’", "")
+            if best["name"] in self._names:
+                # Repeated village names are realistic, but on a fantasy map
+                # they look like generator collisions. Keep the semantic name
+                # and add the kind of stable qualifier real settlements gain.
+                qualifiers = ("Old", "New", "Upper", "Lower", "East",
+                              "West", "North", "South")
+                start = _stable_hash((self.seed, key, "qualifier")) % len(qualifiers)
+                for offset in range(len(qualifiers)):
+                    qualifier = qualifiers[(start + offset) % len(qualifiers)]
+                    candidate = f"{qualifier} {best['name']}"
+                    if candidate not in self._names:
+                        best["name"] = candidate
+                        best["roots"] = ([{"form": qualifier,
+                                          "meaning": qualifier.lower()}]
+                                         + list(best.get("roots") or []))
+                        best["say"], best["ipa"] = pronounce(
+                            best["stem"], getattr(lang, "stress", "penultimate"))
+                        break
+            spine, opening = self._shape(best)
+            self._names.add(best["name"])
+            self._skeletons.add(spine)
+            self._openings.add(opening)
+            h = self._lead_root(best)
+            self._heads[h] = self._heads.get(h, 0) + 1
+        return best
+
+    @staticmethod
+    def _lead_root(rec):
+        roots = rec.get("roots") or []
+        return roots[0]["form"].lower() if roots else ""
+
+    def lang_at(self, row, col):
+        """The language of the nearest hearth to this cell."""
+        if not self.civ.cradles:
+            return self.ancient
+        p = self.g.xyz[row, col]
+        best, bi = 1e18, 0
+        for i, c in enumerate(self.civ.cradles):
+            q = self.g.xyz[c["row"], c["col"]]
+            d = 1.0 - float(np.dot(p, q))
+            if d < best:
+                best, bi = d, i
+        return self.hearth_lang[bi]
+
+    def _record(self, bucket, key, rec):
+        self.etymology.setdefault(bucket, {})[key] = rec
+
+    def name(self, kind, key, row=None, col=None, lang=None, bucket=None):
+        """Deterministic name for a feature. `key` must be stable across runs."""
+        ck = (kind, key)
+        if ck in self._cache:
+            return self._cache[ck]
+        if lang is None:
+            lang = self.lang_at(row, col) if row is not None else self.ancient
+        rec = self._fresh(lang, ck, kind)
+        self._cache[ck] = rec["name"]
+        if bucket:
+            self._record(bucket, key, rec)
+        return rec["name"]
+
+    # ------------------------------------------------------------------
+
+    def name_world(self, stats, hydro, fantasy=None, settle=None):
+        """
+        Walk everything the dossier measured and give it a name.
+
+        Returns a dict of {feature-id: name} that the atlas draws and the
+        worldbook prints, so map and dossier always agree. `etymology` carries
+        the same ids to what each name is built from, which is what the
+        gazetteer and the codex print underneath it.
+        """
+        g = self.g
+        out = {"world": None, "languages": {}, "continents": {}, "oceans": {},
+               "waters": {}, "ranges": {}, "rivers": {}, "lakes": {},
+               "deserts": {}, "cities": {}, "realms": {}, "powers": {},
+               "demonyms": {}, "peoples": {}}
+
+        if self.hearth_lang:
+            rec = self._fresh(self.hearth_lang[0], ("world", 0), "world")
+            out["world"] = rec["name"]
+            self._record("world", "world", rec)
+        else:
+            out["world"] = "Aeth"
+
+        for i, lg in enumerate(self.hearth_lang):
+            out["languages"][f"C{i+1}"] = lg.key
+
+        def _rc(rec, lat_key="centroid_lat", lon_key="centroid_lon"):
+            if rec.get("row") is not None and rec.get("col") is not None:
+                return int(rec["row"]), int(rec["col"])
+            if lat_key in rec and lon_key in rec:
+                r = int(np.clip((90.0 - rec[lat_key]) / 180.0 * g.h, 0, g.h - 1))
+                c = int(np.clip((rec[lon_key] + 180.0) / 360.0 * g.w, 0, g.w - 1))
+                return r, c
+            return None, None
+
+        # Oceans: named from the largest bodies of open water, in the tongue of
+        # whichever shore looks at them.
+        out["ocean_sites"] = []
+        for i, site in enumerate(stats.get("ocean_sites", []), 1):
+            r, c = site["row"], site["col"]
+            nm = self.name("sea", f"O{i}", r, c, bucket="oceans")
+            out["oceans"][f"O{i}"] = nm
+            out["ocean_sites"].append({"row": r, "col": c, "name": nm,
+                                       "area_km2": site.get("area_km2", 0.0)})
+
+        # The waters the coast encloses. A plate with one ocean name and a flat
+        # blue field reads as unfinished; these are what a reader points at.
+        out["waters"] = {}
+        out["water_sites"] = []
+        for i, body in enumerate(stats.get("water_bodies", []), 1):
+            r, c = body["row"], body["col"]
+            nm = self.name(body.get("kind", "bay"), f"W{i}", r, c, bucket="waters")
+            out["waters"][f"W{i}"] = nm
+            out["water_sites"].append({"row": r, "col": c, "name": nm,
+                                       "kind": body.get("kind", "bay"),
+                                       "area_km2": body.get("area_km2", 0.0),
+                                       "lat": body.get("lat"),
+                                       "lon": body.get("lon")})
+
+        for i, rec in enumerate(stats.get("landmasses", []), 1):
+            if rec["area_km2"] < 2.0e6:
+                continue
+            r, c = _rc(rec)
+            if r is None:
+                r = int(np.clip((90 - (rec["lat_range"][0] + rec["lat_range"][1]) / 2)
+                                / 180 * g.h, 0, g.h - 1))
+                c = int(np.clip((rec.get("centroid_lon", 0.0) + 180.0) / 360.0 * g.w,
+                                0, g.w - 1))
+            out["continents"][f"L{i}"] = self.name("continent", f"L{i}", r, c,
+                                                   bucket="continents")
+
+        for i, rec in enumerate(stats.get("mountain_ranges", []), 1):
+            r, c = _rc(rec)
+            out["ranges"][f"M{i}"] = self.name("range", f"M{i}", r, c, bucket="ranges")
+
+        # Lakes carry their sites with them the way the seas do, so the atlas
+        # can label one without re-deriving where the water is.
+        out["lake_sites"] = []
+        for i, rec in enumerate(stats.get("lakes", []), 1):
+            r, c = _rc(rec)
+            nm = self.name("lake", f"K{i}", r, c, bucket="lakes")
+            out["lakes"][f"K{i}"] = nm
+            out["lake_sites"].append({"row": r, "col": c, "name": nm,
+                                      "area_km2": rec.get("area_km2", 0.0)})
+
+        # Rivers, and the second name a frontier river carries.
+        #
+        # A border river is named twice in reality -- once on each bank, in each
+        # neighbour's tongue -- and which name a map prints tells you whose map
+        # it is. Here both are kept: the plate sets them either side of a solidus
+        # on the close-in sheets, where there is room to read them.
+        realm = getattr(settle, "realm", None) if settle is not None else None
+        out["rivers_far"] = {}
+        for i, rec in enumerate(stats.get("rivers", []), 1):
+            r, c = _rc(rec)
+            out["rivers"][f"R{i}"] = self.name("river", f"R{i}", r, c, bucket="rivers")
+            if realm is None or r is None:
+                continue
+            near_lang = self.lang_at(r, c)
+            path = None
+            for riv in getattr(hydro, "rivers", []):
+                p = riv.get("path")
+                if p is not None and len(p) and (int(p[len(p) // 2]) == r * g.w + c):
+                    path = p
+                    break
+            if path is None:
+                continue
+            owners = set()
+            for f in path[::3]:
+                y, x = divmod(int(f), g.w)
+                v = int(realm[y, x])
+                if v >= 0:
+                    owners.add(v)
+            if len(owners) < 2:
+                continue
+            # The far bank's name comes from the tongue of the *other* realm's
+            # hearth, which is the whole point: two peoples, two words.
+            for who in sorted(owners):
+                if who >= len(self.hearth_lang):
+                    continue
+                other = self.hearth_lang[who]
+                if other is near_lang:
+                    continue
+                far = self._fresh(other, ("river-far", f"R{i}"), "river")
+                out["rivers_far"][f"R{i}"] = far["name"]
+                self._record("rivers_far", f"R{i}", far)
+                break
+
+        for i, rec in enumerate(stats.get("deserts", []), 1):
+            r, c = _rc(rec)
+            out["deserts"][f"D{i}"] = self.name("desert", f"D{i}", r, c, bucket="deserts")
+
+        for i, c in enumerate(self.civ.cradles, 1):
+            lang = self.hearth_lang[i - 1]
+            crec = self._fresh(lang, ("city", f"C{i}"), "city")
+            city = crec["name"]
+            out["cities"][f"C{i}"] = city
+            self._record("cities", f"C{i}", crec)
+            rrec = self._fresh(lang, ("realm", f"C{i}"), "realm")
+            out["realms"][f"C{i}"] = rrec["name"]
+            self._record("realms", f"C{i}", rrec)
+            demo = lang.demonym(city)
+            out["demonyms"][f"C{i}"] = demo
+            out["peoples"][f"C{i}"] = f"the {demo}"
+
+        # Realm ownership includes secondary seats as minor polities.  Older
+        # builds gave those cells owner IDs but no name anywhere else in the
+        # product. Name them by the same stable C<owner> key the atlas uses,
+        # while keeping their already-generated secondary-city name as capital.
+        realm_seats = list(getattr(settle, "realm_seats", []) or []) \
+            if settle is not None else []
+        for owner, seat in enumerate(realm_seats[len(self.civ.cradles):],
+                                     len(self.civ.cradles) + 1):
+            lang = self.lang_at(seat["row"], seat["col"])
+            key = f"C{owner}"
+            rrec = self._fresh(lang, ("minor-realm", key), "realm")
+            out["realms"][key] = rrec["name"]
+            out["languages"][key] = lang.key
+            self._record("realms", key, rrec)
+        for i, c in enumerate(self.civ.secondary, 1):
+            out["cities"][f"s{i}"] = self.name("city", f"s{i}", c["row"], c["col"],
+                                               bucket="cities")
+        for i, c in enumerate(getattr(self.civ, "towns", []), 1):
+            out["cities"][f"t{i}"] = self.name("city", f"t{i}", c["row"], c["col"],
+                                               bucket="cities")
+
+        if fantasy is not None:
+            for i, r in enumerate(getattr(fantasy, "regions", []), 1):
+                # Author-placed story pins keep the name the author gave them.
+                if r.get("custom_lore") or r.get("author_named"):
+                    out["powers"][f"P{i}"] = r.get("name", f"Site {i}")
+                    continue
+                # Places of power take the old tongue, not the local one --
+                # they are older than whoever lives near them now.
+                # The generic has to match the thing: a maelstrom called an
+                # "Ash Waste" or a silverwood called "Cinders" reads as a bug,
+                # because it is one.
+                gen = {"firelands": "desert", "ashland": "desert",
+                       "glasswaste": "desert", "blightland": "desert",
+                       "feywood": "forest", "fungal": "forest",
+                       "frostbound": "range", "skyland": "range",
+                       "maelstrom": "sea", "sunken": "sea"}.get(r["kind"], "desert")
+                prec = self._fresh(self.ancient, ("power", f"P{i}"), gen)
+                out["powers"][f"P{i}"] = prec["name"]
+                self._record("powers", f"P{i}", prec)
+
+        out["etymology"] = self.etymology
+        # What each tongue is, for the gazetteer's lexicon appendix and the
+        # codex's Tongues page. Only the families actually spoken here.
+        spoken = {lg.key for lg in self.hearth_lang} | {"khorash"}
+        out["tongues"] = {
+            k: {"blurb": FAMILIES[k]["blurb"],
+                "stress": FAMILIES[k].get("stress", "penultimate"),
+                "hearths": sorted(f"C{i+1}" for i, lg in enumerate(self.hearth_lang)
+                                  if lg.key == k),
+                "loans": sorted({lg.loan_from for lg in self.hearth_lang
+                                 if lg.key == k and lg.loan_from})}
+            for k in FAMILY_ORDER if k in spoken
+        }
+        self.named = out
+        return out

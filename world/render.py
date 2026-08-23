@@ -1,0 +1,426 @@
+"""
+Map rendering.
+
+Two styles on purpose:
+  * the relief and biome sheets are composited by hand in numpy so they look
+    like maps rather than like plots -- hypsometric tints, hillshade, tapered
+    rivers, a drawn coastline;
+  * the physical sheets (winds, currents, plates, climate) are matplotlib, so
+    they carry the scales and legends you need to actually read the numbers.
+"""
+
+import os
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.colors import LinearSegmentedColormap, ListedColormap, BoundaryNorm
+
+from .biomes import BIOME_COLORS, BIOME_NAMES
+from .tectonics import (COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM,
+                        BOUNDARY_NAMES)
+from .sphere import smoothstep, normalize
+
+
+# ---------------------------------------------------------------------------
+# Shared helpers
+# ---------------------------------------------------------------------------
+
+def hillshade(grid, elev, vert_exag=5.0, azimuth_deg=315.0, altitude_deg=42.0):
+    dzdx = (np.roll(elev, -1, 1) - np.roll(elev, 1, 1)) / (2 * grid.dlon_km * 1000.0)
+    dzdy = (grid.roll_y(elev, -1) - grid.roll_y(elev, 1)) / (2 * grid.dlat_km * 1000.0)
+    dzdx *= vert_exag
+    dzdy *= vert_exag
+    slope = np.arctan(np.hypot(dzdx, dzdy))
+    aspect = np.arctan2(dzdy, -dzdx)
+    az = np.deg2rad(360.0 - azimuth_deg + 90.0)
+    alt = np.deg2rad(altitude_deg)
+    sh = np.sin(alt) * np.cos(slope) + np.cos(alt) * np.sin(slope) * np.cos(az - aspect)
+    return np.clip(sh, 0.0, 1.0)
+
+
+def _ramp(stops):
+    """stops: list of (value, (r,g,b)). Returns f(value_array) -> float rgb."""
+    vals = np.array([s[0] for s in stops], dtype=np.float64)
+    cols = np.array([s[1] for s in stops], dtype=np.float64)
+
+    def f(x):
+        out = np.empty(x.shape + (3,))
+        for c in range(3):
+            out[..., c] = np.interp(x, vals, cols[:, c])
+        return out
+
+    return f
+
+
+LAND_RAMP = _ramp([
+    (0.0,    (128, 158, 106)),
+    (150.0,  (150, 172, 112)),
+    (400.0,  (176, 184, 122)),
+    (900.0,  (192, 176, 122)),
+    (1600.0, (186, 154, 112)),
+    (2400.0, (168, 132, 104)),
+    (3200.0, (150, 124, 112)),
+    (4200.0, (176, 168, 168)),
+    (5200.0, (238, 242, 246)),
+    (9000.0, (255, 255, 255)),
+])
+
+SEA_RAMP = _ramp([
+    (-11000.0, (6, 18, 46)),
+    (-6000.0,  (12, 32, 70)),
+    (-4000.0,  (20, 50, 96)),
+    (-2000.0,  (30, 72, 124)),
+    (-600.0,   (44, 98, 152)),
+    (-200.0,   (66, 130, 176)),
+    (-60.0,    (108, 168, 200)),
+    (0.0,      (146, 196, 216)),
+])
+
+
+def river_field(grid, hydro, cfg):
+    """Tapered river ribbon: width grows downstream with drainage area."""
+    drain = hydro.drainage_km2
+    strength = np.zeros(drain.shape)
+    thr = cfg.river_threshold_km2
+    m = hydro.is_river & hydro.land if hasattr(hydro, "land") else hydro.is_river
+    r = np.log10(np.maximum(drain, 1.0)) - np.log10(thr)
+    strength = np.where(hydro.is_river, np.clip(r / 2.2, 0.06, 1.0), 0.0)
+
+    # Grow the wide reaches outward so trunk rivers read at map scale.
+    wide = strength.copy()
+    acc = strength.copy()
+    for k in range(3):
+        nb = grid.neighbors8(wide)
+        wide = np.maximum(wide * 0.0, nb.max(axis=0) - 0.30 - 0.16 * k)
+        acc = np.maximum(acc, wide)
+    return np.clip(acc, 0.0, 1.0)
+
+
+# ---------------------------------------------------------------------------
+# Hero sheets
+# ---------------------------------------------------------------------------
+
+def render_relief(grid, cfg, elev, land, hydro, out_path, title=None):
+    sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
+    rgb = np.where(land[..., None], LAND_RAMP(np.maximum(elev, 0.0)),
+                   SEA_RAMP(np.minimum(elev, 0.0)))
+
+    # Light the land firmly, the seabed softly.
+    shade = np.where(land, 0.42 + 0.78 * sh, 0.80 + 0.30 * sh)[..., None]
+    rgb = rgb * shade
+
+    # Shelf glow: a pale rim that makes the continental shelf legible.
+    shelf = (~land) & (elev > -260.0)
+    rgb = np.where(shelf[..., None], rgb * 0.85 + np.array([110, 168, 190]) * 0.15, rgb)
+
+    # Water
+    riv = river_field(grid, hydro, cfg)
+    river_col = np.array([46, 96, 158], dtype=np.float64)
+    rgb = rgb * (1 - riv[..., None] * 0.92) + river_col * (riv[..., None] * 0.92)
+    rgb = np.where(hydro.lake[..., None], np.array([64, 118, 176]) * (0.7 + 0.5 * sh[..., None]), rgb)
+    rgb = np.where(hydro.salt_pan[..., None], np.array([226, 222, 208]) * (0.7 + 0.5 * sh[..., None]), rgb)
+
+    # Coastline
+    nb = grid.neighbors8(land.astype(np.int8))
+    coast = land & (nb.min(axis=0) == 0)
+    rgb = np.where(coast[..., None], rgb * 0.42, rgb)
+
+    img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    if cfg.draw_graticule:
+        _graticule(img, grid, cfg.graticule_step_deg)
+    # Caption a copy, and hand back the clean sheet. The globe renderer
+    # reprojects whatever it is given, and the caption bar sits on the top rows
+    # of the image -- which are the north polar cap -- so a captioned sheet
+    # paints a black smear over the pole of every globe.
+    captioned = img.copy()
+    if title and cfg.draw_titles:
+        _caption(captioned, title)
+    captioned.save(out_path)
+    return img
+
+
+def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path, title=None):
+    sh = hillshade(grid, elev, cfg.hillshade_exaggeration * 0.8, cfg.hillshade_azimuth_deg)
+    rgb = BIOME_COLORS[biome_id].astype(np.float64)
+
+    # Modulate forest colour by how closed the canopy is.
+    dark = rgb * 0.72
+    rgb = np.where(land[..., None], rgb * (1 - 0.35 * canopy[..., None]) + dark * (0.35 * canopy[..., None]), rgb)
+
+    shade = np.where(land, 0.55 + 0.62 * sh, 0.9 + 0.2 * sh)[..., None]
+    rgb = rgb * shade
+
+    riv = river_field(grid, hydro, cfg)
+    rgb = rgb * (1 - riv[..., None] * 0.85) + np.array([48, 104, 168]) * (riv[..., None] * 0.85)
+
+    nb = grid.neighbors8(land.astype(np.int8))
+    coast = land & (nb.min(axis=0) == 0)
+    rgb = np.where(coast[..., None], rgb * 0.45, rgb)
+
+    img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    if cfg.draw_graticule:
+        _graticule(img, grid, cfg.graticule_step_deg)
+    if title and cfg.draw_titles:
+        _caption(img, title)
+    img.save(out_path)
+    return img
+
+
+def _graticule(img, grid, step=30):
+    d = ImageDraw.Draw(img, "RGBA")
+    w, h = img.size
+    for lon in range(-180, 181, step):
+        x = (lon + 180) / 360.0 * w
+        d.line([(x, 0), (x, h)], fill=(255, 255, 255, 34), width=1)
+    for lat in range(-90, 91, step):
+        y = (90 - lat) / 180.0 * h
+        d.line([(0, y), (w, y)], fill=(255, 255, 255, 34), width=1)
+    d.line([(0, h / 2), (w, h / 2)], fill=(255, 255, 255, 70), width=1)
+
+
+def _caption(img, text):
+    d = ImageDraw.Draw(img, "RGBA")
+    try:
+        font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Times New Roman.ttf", 26)
+    except Exception:
+        font = ImageFont.load_default()
+    d.rectangle([0, 0, img.size[0], 40], fill=(0, 0, 0, 110))
+    d.text((14, 8), text, fill=(240, 238, 230, 255), font=font)
+
+
+# ---------------------------------------------------------------------------
+# Orthographic globes
+# ---------------------------------------------------------------------------
+
+def render_globes(grid, base_img, out_path, size=520, views=((0, 20), (90, 20), (180, 20), (270, 20)),
+                  background=(14, 16, 22)):
+    """Reproject the finished equirectangular sheet onto globes."""
+    src = np.asarray(base_img).astype(np.float64)
+    h, w = src.shape[:2]
+    tiles = []
+    for lon0, lat0 in views:
+        yy, xx = np.mgrid[0:size, 0:size]
+        u = (xx - size / 2) / (size / 2 - 2)
+        v = -(yy - size / 2) / (size / 2 - 2)
+        rho = np.hypot(u, v)
+        inside = rho <= 1.0
+        c = np.arcsin(np.clip(rho, 0, 1))
+        lat0r, lon0r = np.deg2rad(lat0), np.deg2rad(lon0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            lat = np.arcsin(np.cos(c) * np.sin(lat0r) + v * np.sin(c) * np.cos(lat0r) / np.maximum(rho, 1e-9))
+            lon = lon0r + np.arctan2(u * np.sin(c),
+                                     rho * np.cos(lat0r) * np.cos(c) - v * np.sin(lat0r) * np.sin(c))
+        px = ((np.rad2deg(lon) + 180.0) % 360.0) / 360.0 * w
+        py = (90.0 - np.rad2deg(lat)) / 180.0 * h
+        x0 = np.clip(px.astype(int), 0, w - 1)
+        y0 = np.clip(py.astype(int), 0, h - 1)
+        tile = src[y0, x0]
+        tile[~inside] = background
+        # soft limb
+        limb = np.clip((1.0 - rho) * 26.0, 0, 1)[..., None]
+        tile = tile * (0.35 + 0.65 * limb) + np.array(background) * (1 - limb) * 0.0
+        tiles.append(np.clip(tile, 0, 255).astype(np.uint8))
+
+    pad = 16
+    cols = 2
+    rows = int(np.ceil(len(tiles) / cols))
+    canvas = np.full((rows * size + pad * (rows + 1), cols * size + pad * (cols + 1), 3),
+                     background, dtype=np.uint8)
+    for i, t in enumerate(tiles):
+        r, c = divmod(i, cols)
+        y = pad + r * (size + pad)
+        x = pad + c * (size + pad)
+        canvas[y:y + size, x:x + size] = t
+    Image.fromarray(canvas).save(out_path)
+
+
+# ---------------------------------------------------------------------------
+# Analytical sheets (matplotlib)
+# ---------------------------------------------------------------------------
+
+def _base_fig(grid, figsize=(16, 8.6)):
+    fig, ax = plt.subplots(figsize=figsize, dpi=110)
+    ax.set_xlim(-180, 180)
+    ax.set_ylim(-90, 90)
+    ax.set_xticks(range(-180, 181, 30))
+    ax.set_yticks(range(-90, 91, 30))
+    ax.tick_params(labelsize=8, colors="#555")
+    ax.grid(alpha=0.15, lw=0.5)
+    return fig, ax
+
+
+def _coast(ax, grid, land, color="k", lw=0.7):
+    ax.contour(grid.lon_deg, grid.lat_deg, land.astype(float), levels=[0.5],
+               colors=color, linewidths=lw)
+
+
+def _finish(fig, ax, title, path, cbar=None, label=""):
+    ax.set_title(title, fontsize=13, pad=10)
+    if cbar is not None:
+        cb = fig.colorbar(cbar, ax=ax, fraction=0.025, pad=0.015)
+        cb.set_label(label, fontsize=9)
+        cb.ax.tick_params(labelsize=8)
+    fig.tight_layout()
+    fig.savefig(path, facecolor="white")
+    plt.close(fig)
+
+
+def render_plates(grid, tec, land, out_path):
+    fig, ax = _base_fig(grid)
+    n = len(tec.plates)
+    cmap = plt.get_cmap("tab20", n)
+    ax.pcolormesh(grid.lon_deg, grid.lat_deg, tec.plate_id, cmap=cmap, alpha=0.55,
+                  shading="auto", vmin=0, vmax=n - 1)
+
+    styles = {
+        COLLIDE:   ("#b00020", 2.6, "continental collision (fold mountains)"),
+        SUBDUCT:   ("#ff7f0e", 2.4, "subduction margin (trench + cordillera)"),
+        ARC:       ("#8c6d1f", 1.8, "intra-oceanic arc"),
+        RIDGE:     ("#1f77b4", 1.6, "spreading ridge"),
+        RIFT:      ("#7b1fa2", 2.0, "continental rift"),
+        TRANSFORM: ("#4a4a4a", 1.0, "transform fault"),
+    }
+    for bt, (col, lw, lab) in styles.items():
+        m = tec.btype == bt
+        if not m.any():
+            continue
+        yy, xx = np.nonzero(m)
+        ax.scatter(grid.lon_deg[xx], grid.lat_deg[yy], s=lw * 1.6, c=col,
+                   marker="s", linewidths=0, label=lab)
+
+    # Plate motion vectors. Direction is what matters here, so normalise:
+    # the raw angular velocities are small enough that a shared scale renders
+    # every arrow as a dot.
+    step = 36
+    ue = tec.vel_e[::step, ::step]
+    un = tec.vel_n[::step, ::step]
+    mag = np.hypot(ue, un)
+    ref = max(float(np.percentile(mag, 90)), 1e-12)
+    scale_f = np.clip(mag / ref, 0.35, 1.4) / np.maximum(mag, 1e-12)
+    ax.quiver(grid.lon_deg[::step], grid.lat_deg[::step],
+              ue * scale_f, un * scale_f,
+              color="#111", scale=30, width=0.0022, alpha=0.75)
+
+    _coast(ax, grid, land, color="#111", lw=0.8)
+    ax.legend(loc="lower left", fontsize=7.5, framealpha=0.9, markerscale=4, ncol=3)
+    _finish(fig, ax, "Plate mosaic, boundary types and plate motion", out_path)
+
+
+def render_scalar(grid, land, field, out_path, title, cmap, label,
+                  vmin=None, vmax=None, mask_ocean=False, log=False):
+    fig, ax = _base_fig(grid)
+    f = np.where(~land, np.nan, field) if mask_ocean else field
+    if log:
+        f = np.log10(np.maximum(f, 1e-3))
+    im = ax.pcolormesh(grid.lon_deg, grid.lat_deg, f, cmap=cmap, shading="auto",
+                       vmin=vmin, vmax=vmax)
+    _coast(ax, grid, land, color="#111", lw=0.8)
+    _finish(fig, ax, title, out_path, cbar=im, label=label)
+
+
+def render_winds(grid, land, season_name, data, out_path):
+    fig, ax = _base_fig(grid)
+    im = ax.pcolormesh(grid.lon_deg, grid.lat_deg, data["pressure"], cmap="RdBu_r",
+                       shading="auto", vmin=-16, vmax=16)
+    step = 22
+    u = data["wind_u"][::step, ::step]
+    v = data["wind_v"][::step, ::step]
+    # Compress the length scale: a handful of cells with steep pressure
+    # gradients would otherwise draw arrows long enough to cross the map and
+    # bury the pattern everywhere else.
+    mag = np.hypot(u, v)
+    ref = max(float(np.percentile(mag, 85)), 1e-9)
+    shown = np.sqrt(np.clip(mag / ref, 0.0, 3.0)) / np.maximum(mag, 1e-9)
+    ax.quiver(grid.lon_deg[::step], grid.lat_deg[::step], u * shown, v * shown,
+              color="#111", scale=42, width=0.0016, alpha=0.85)
+    _coast(ax, grid, land, color="#111", lw=0.9)
+    _finish(fig, ax,
+            f"Surface pressure and prevailing winds — {season_name} "
+            f"(solar declination {data['declination_deg']:+.1f}°)",
+            out_path, cbar=im, label="sea-level pressure anomaly (hPa)")
+
+
+def render_currents(grid, land, climate, out_path):
+    fig, ax = _base_fig(grid)
+    im = ax.pcolormesh(grid.lon_deg, grid.lat_deg,
+                       np.where(land, np.nan, climate.sst_anomaly),
+                       cmap="RdBu_r", shading="auto", vmin=-6, vmax=6)
+    # streamplot requires a strictly increasing y axis; our grid runs north to
+    # south, so flip both the axis and the fields (v flips sign with the axis).
+    speed = np.hypot(climate.current_u, climate.current_v)
+    ax.streamplot(grid.lon_deg, grid.lat_deg[::-1],
+                  climate.current_u[::-1], climate.current_v[::-1],
+                  density=2.2, linewidth=np.clip(speed[::-1] * 2.2, 0.2, 1.8),
+                  color="#0d0d0d", arrowsize=0.6)
+    _coast(ax, grid, land, color="#111", lw=0.9)
+    _finish(fig, ax, "Wind-driven surface currents and the sea-surface temperature "
+                     "anomaly they carry", out_path, cbar=im,
+            label="SST anomaly vs zonal mean (°C)")
+
+
+def render_biome_legend(grid, land, biome_id, out_path):
+    fig, ax = _base_fig(grid)
+    cmap = ListedColormap(BIOME_COLORS / 255.0)
+    ax.pcolormesh(grid.lon_deg, grid.lat_deg, biome_id, cmap=cmap, shading="auto",
+                  vmin=0, vmax=len(BIOME_NAMES) - 1)
+    _coast(ax, grid, land, color="#111", lw=0.8)
+    present = sorted(set(biome_id.reshape(-1).tolist()))
+    handles = [plt.Line2D([], [], marker="s", ls="", markersize=8,
+                          color=BIOME_COLORS[i] / 255.0, label=BIOME_NAMES[i])
+               for i in present]
+    ax.legend(handles=handles, loc="center left", bbox_to_anchor=(1.005, 0.5),
+              fontsize=7.5, frameon=False)
+    ax.set_title("Biomes", fontsize=13, pad=10)
+    fig.tight_layout()
+    fig.savefig(out_path, facecolor="white", bbox_inches="tight")
+    plt.close(fig)
+
+
+def render_civilization(grid, land, civ, hydro, out_path):
+    fig, ax = _base_fig(grid)
+    im = ax.pcolormesh(grid.lon_deg, grid.lat_deg,
+                       np.where(land, civ.suitability, np.nan),
+                       cmap="YlOrRd", shading="auto", vmin=0, vmax=1)
+    ax.contour(grid.lon_deg, grid.lat_deg, hydro.is_major_river.astype(float),
+               levels=[0.5], colors="#1f4e79", linewidths=0.6)
+    _coast(ax, grid, land, color="#111", lw=0.8)
+
+    for k, c in enumerate(civ.cradles, 1):
+        ax.plot(c["lon"], c["lat"], marker="*", ms=17, color="#111",
+                markerfacecolor="#ffd447", mew=1.1, zorder=5)
+        ax.annotate(f"C{k}", (c["lon"], c["lat"]), textcoords="offset points",
+                    xytext=(9, 6), fontsize=9, fontweight="bold", zorder=6)
+    for k, c in enumerate(civ.secondary, 1):
+        ax.plot(c["lon"], c["lat"], marker="o", ms=6, color="#111",
+                markerfacecolor="#ffffff", mew=0.9, zorder=4)
+        ax.annotate(f"s{k}", (c["lon"], c["lat"]), textcoords="offset points",
+                    xytext=(6, 4), fontsize=6.5, zorder=6)
+
+    _finish(fig, ax, "Settlement suitability, civilisation cradles (★) and "
+                     "secondary centres (○)", out_path, cbar=im,
+            label="suitability index")
+
+
+def render_season_panel(grid, land, climate, out_path, key, title, cmap, label,
+                        vmin, vmax, mask_ocean=False):
+    fig, axes = plt.subplots(2, 2, figsize=(17, 9.6), dpi=105)
+    for ax, (name, data) in zip(axes.ravel(), climate.seasons.items()):
+        f = data[key]
+        if mask_ocean:
+            f = np.where(land, f, np.nan)
+        im = ax.pcolormesh(grid.lon_deg, grid.lat_deg, f, cmap=cmap,
+                           shading="auto", vmin=vmin, vmax=vmax)
+        ax.contour(grid.lon_deg, grid.lat_deg, land.astype(float), levels=[0.5],
+                   colors="k", linewidths=0.6)
+        ax.set_title(f"{name}  (declination {data['declination_deg']:+.1f}°)",
+                     fontsize=10)
+        ax.set_xticks([]); ax.set_yticks([])
+    fig.suptitle(title, fontsize=14)
+    cb = fig.colorbar(im, ax=axes, fraction=0.02, pad=0.012)
+    cb.set_label(label, fontsize=9)
+    fig.savefig(out_path, facecolor="white", bbox_inches="tight")
+    plt.close(fig)

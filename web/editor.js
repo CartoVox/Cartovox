@@ -1,0 +1,384 @@
+/**
+ * Chronicles of the Realm — Map Editor & Story-Seeding Controller
+ */
+
+class MapEditor {
+  constructor() {
+    this.activeTool = 'view'; // 'view' | 'mountain' | 'valley' | 'land' | 'ocean' | 'pin'
+    this.brushRadiusKm = 250;
+    this.brushIntensityM = 1800;
+    this.pendingEdits = {
+      elevation_nudges: [],
+      custom_pois: []
+    };
+    this.history = [];
+    this.redoStack = [];
+    this.currentWorldId = null;
+    this.isMouseDown = false;
+    
+    this.init();
+  }
+
+  init() {
+    this.bindEvents();
+  }
+
+  bindEvents() {
+    // Tool buttons
+    document.querySelectorAll('.editor-tool-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.editor-tool-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.activeTool = btn.dataset.tool;
+        
+        const container = document.getElementById('map-container');
+        if (container) {
+          container.style.cursor = this.activeTool === 'view' ? 'grab' : 'crosshair';
+        }
+      });
+    });
+
+    // Brush Sliders
+    const radiusSlider = document.getElementById('editor-radius-slider');
+    const radiusVal = document.getElementById('editor-radius-val');
+    if (radiusSlider) {
+      radiusSlider.addEventListener('input', (e) => {
+        this.brushRadiusKm = parseInt(e.target.value);
+        if (radiusVal) radiusVal.textContent = `${this.brushRadiusKm} km`;
+      });
+    }
+
+    const intensitySlider = document.getElementById('editor-intensity-slider');
+    const intensityVal = document.getElementById('editor-intensity-val');
+    if (intensitySlider) {
+      intensitySlider.addEventListener('input', (e) => {
+        this.brushIntensityM = parseInt(e.target.value);
+        if (intensityVal) intensityVal.textContent = `${this.brushIntensityM} m`;
+      });
+    }
+
+    // Map Click Handler for Sculpting and Pin Dropping
+    const img = document.getElementById('active-map-img');
+    if (img) {
+      img.addEventListener('click', (e) => {
+        if (this.activeTool === 'view') return;
+
+        const rect = img.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const nx = Math.max(0, Math.min(1, x / rect.width));
+        const ny = Math.max(0, Math.min(1, y / rect.height));
+
+        const lon = parseFloat((nx * 360.0 - 180.0).toFixed(2));
+        const lat = parseFloat(((1.0 - ny) * 180.0 - 90.0).toFixed(2));
+
+        if (this.activeTool === 'mountain') {
+          this.addElevationNudge(lat, lon, this.brushRadiusKm, this.brushIntensityM);
+        } else if (this.activeTool === 'ridge') {
+          this.addTerrainOperation(lat, lon, {
+            radius_km: this.brushRadiusKm,
+            delta_m: this.brushIntensityM,
+            aspect: 3.5,
+            bearing_deg: 45,
+            mode: 'delta',
+            label: 'ridge'
+          });
+        } else if (this.activeTool === 'valley') {
+          this.addElevationNudge(lat, lon, this.brushRadiusKm, -this.brushIntensityM);
+        } else if (this.activeTool === 'river') {
+          this.addTerrainOperation(lat, lon, {
+            radius_km: Math.max(50, Math.round(this.brushRadiusKm * 0.55)),
+            delta_m: -Math.max(300, Math.round(this.brushIntensityM * 0.45)),
+            aspect: 5,
+            bearing_deg: 0,
+            mode: 'delta',
+            label: 'river valley'
+          });
+        } else if (this.activeTool === 'land') {
+          this.addElevationNudge(lat, lon, this.brushRadiusKm, 1200);
+        } else if (this.activeTool === 'ocean') {
+          this.addElevationNudge(lat, lon, this.brushRadiusKm, -2500);
+        } else if (this.activeTool === 'coast') {
+          this.addTerrainOperation(lat, lon, {
+            radius_km: this.brushRadiusKm, mode: 'coast', target_m: 0,
+            strength: 0.82, label: 'coast shaping'
+          });
+        } else if (this.activeTool === 'flatten') {
+          this.addTerrainOperation(lat, lon, {
+            radius_km: this.brushRadiusKm, mode: 'flatten',
+            strength: 0.78, label: 'flattening'
+          });
+        } else if (this.activeTool === 'smooth') {
+          this.addTerrainOperation(lat, lon, {
+            radius_km: this.brushRadiusKm, mode: 'smooth',
+            strength: 0.7, label: 'smoothing'
+          });
+        } else if (this.activeTool === 'pin') {
+          this.promptStoryPin(lat, lon);
+        }
+      });
+    }
+
+    // Re-simulate Button
+    const btnResim = document.getElementById('btn-apply-resimulate');
+    if (btnResim) {
+      btnResim.addEventListener('click', () => this.applyAndResimulate());
+    }
+
+    // Clear Edits Button
+    const btnClear = document.getElementById('btn-clear-edits');
+    if (btnClear) {
+      btnClear.addEventListener('click', () => {
+        if (confirm('Clear all unsaved terrain sculpts and custom pins?')) {
+          this.pendingEdits = { elevation_nudges: [], custom_pois: [] };
+          this.history = [];
+          this.redoStack = [];
+          this.clearPersisted();
+          this.updateEditsBadge();
+        }
+      });
+    }
+
+    document.getElementById('btn-undo-edit')?.addEventListener('click', () => this.undo());
+    document.getElementById('btn-redo-edit')?.addEventListener('click', () => this.redo());
+  }
+
+  recordOperation(bucket, value) {
+    this.pendingEdits[bucket].push(value);
+    this.history.push({ bucket, value: structuredClone(value) });
+    this.redoStack = [];
+    this.updateEditsBadge();
+  }
+
+  storageKey(worldId = this.currentWorldId) {
+    return worldId ? `fantasymap.pendingEdits.${worldId}` : null;
+  }
+
+  activateWorld(worldId) {
+    if (this.currentWorldId === worldId) return;
+    this.currentWorldId = worldId || null;
+    this.pendingEdits = { elevation_nudges: [], custom_pois: [] };
+    this.history = [];
+    this.redoStack = [];
+    const key = this.storageKey();
+    if (key) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(key) || '{}');
+        this.pendingEdits = Object.assign(this.pendingEdits, saved.pendingEdits || {});
+        this.history = Array.isArray(saved.history) ? saved.history : [];
+        this.redoStack = Array.isArray(saved.redoStack) ? saved.redoStack : [];
+      } catch (_) {
+        localStorage.removeItem(key);
+      }
+    }
+    this.updateEditsBadge();
+  }
+
+  persistPending() {
+    const key = this.storageKey();
+    if (!key) return;
+    const count = (this.pendingEdits.elevation_nudges || []).length +
+      (this.pendingEdits.custom_pois || []).length;
+    if (!count && !this.history.length && !this.redoStack.length) {
+      localStorage.removeItem(key);
+      return;
+    }
+    localStorage.setItem(key, JSON.stringify({
+      pendingEdits: this.pendingEdits,
+      history: this.history,
+      redoStack: this.redoStack,
+    }));
+  }
+
+  clearPersisted() {
+    const key = this.storageKey();
+    if (key) localStorage.removeItem(key);
+  }
+
+  undo() {
+    const operation = this.history.pop();
+    if (!operation) return;
+    this.pendingEdits[operation.bucket].pop();
+    this.redoStack.push(operation);
+    this.updateEditsBadge();
+    this.flashFeedback('Undid the last pending edit');
+  }
+
+  redo() {
+    const operation = this.redoStack.pop();
+    if (!operation) return;
+    this.pendingEdits[operation.bucket].push(structuredClone(operation.value));
+    this.history.push(operation);
+    this.updateEditsBadge();
+    this.flashFeedback('Restored the last pending edit');
+  }
+
+  addElevationNudge(lat, lon, radiusKm, deltaM) {
+    this.addTerrainOperation(lat, lon, {
+      mode: 'delta',
+      label: deltaM > 0 ? 'peak' : 'depression',
+      radius_km: radiusKm,
+      delta_m: deltaM,
+    });
+  }
+
+  addTerrainOperation(lat, lon, options) {
+    const operation = Object.assign({
+      lat: lat,
+      lon: lon,
+    }, options);
+    const label = operation.label || operation.mode || 'terrain edit';
+    delete operation.label;
+    this.recordOperation('elevation_nudges', operation);
+    this.flashFeedback(`Applied ${label} at ${lat}°, ${lon}°`);
+  }
+
+  promptStoryPin(lat, lon) {
+    const name = prompt(`Enter Name for Story Pin at (${lat}°, ${lon}°):`, "The Citadel of the Sun");
+    if (!name) return;
+    const kind = prompt("Enter Landmark Kind (e.g. Fortress, Ancient Ruins, Dungeon, Holy Shrine):", "Fortress") || "Landmark";
+    const desc = prompt("Enter Lore or Secret Description for this site:", "An ancient pre-Cataclysm stronghold guarded by celestial stone sentinels.") || "";
+
+    this.recordOperation('custom_pois', {
+      name: name,
+      lat: lat,
+      lon: lon,
+      kind: kind,
+      description: desc
+    });
+    this.flashFeedback(`Added Story Pin: "${name}"`);
+  }
+
+  updateEditsBadge() {
+    const badge = document.getElementById('pending-edits-count');
+    const terrainCount = this.pendingEdits.elevation_nudges.length;
+    const pinCount = this.pendingEdits.custom_pois.length;
+    const count = terrainCount + pinCount;
+    if (badge) {
+      badge.textContent = count > 0 ? `${count} Pending Edits` : '';
+      badge.style.display = count > 0 ? 'inline-block' : 'none';
+    }
+    const undo = document.getElementById('btn-undo-edit');
+    const redo = document.getElementById('btn-redo-edit');
+    if (undo) undo.disabled = this.history.length === 0;
+    if (redo) redo.disabled = this.redoStack.length === 0;
+    this.persistPending();
+    const preview = document.getElementById('editor-impact-preview');
+    if (preview) {
+      if (!count) {
+        preview.textContent = 'No pending edits. Terrain edits rebuild climate, rivers, biomes, settlements, routes, names, lore, and maps.';
+        preview.classList.remove('has-edits');
+      } else {
+        const parts = [];
+        if (terrainCount) parts.push(`${terrainCount} terrain brush${terrainCount === 1 ? '' : 'es'} will rebuild every dependent world layer`);
+        if (pinCount) parts.push(`${pinCount} story pin${pinCount === 1 ? '' : 's'} will enter the fantasy atlas and Codex`);
+        preview.textContent = `${parts.join('; ')}. The current revision remains restorable.`;
+        preview.classList.add('has-edits');
+      }
+    }
+  }
+
+  flashFeedback(msg) {
+    const coordsHUD = document.getElementById('map-mouse-coords');
+    if (coordsHUD) {
+      const original = coordsHUD.textContent;
+      coordsHUD.textContent = `✨ ${msg}`;
+      coordsHUD.style.borderColor = 'var(--accent-gold)';
+      setTimeout(() => {
+        coordsHUD.textContent = original;
+        coordsHUD.style.borderColor = 'rgba(255, 255, 255, 0.1)';
+      }, 2000);
+    }
+  }
+
+  async applyAndResimulate() {
+    if (!window.state || !window.state.activeWorldId) {
+      alert('Please select or generate a full world first before applying sculpt edits!');
+      return;
+    }
+
+    const worldId = window.state.activeWorldId;
+    const seed = window.state.activeSeed;
+    const preset = window.state.activePreset;
+
+    const modal = document.getElementById('generation-modal');
+    const progressBar = document.getElementById('generation-progress-bar');
+    const stepText = document.getElementById('generation-step-text');
+    const logTerminal = document.getElementById('generation-log-terminal');
+    const subtitle = document.getElementById('generation-subtitle');
+    const clock = document.getElementById('generation-clock');
+    const nEdits = (this.pendingEdits.elevation_nudges || []).length +
+                   (this.pendingEdits.custom_pois || []).length;
+
+    if (!nEdits) {
+      alert('There are no pending terrain or story-pin edits to apply.');
+      return;
+    }
+    const terrainCount = (this.pendingEdits.elevation_nudges || []).length;
+    const impact = terrainCount
+      ? 'This will rebuild terrain, climate, rivers, biomes, settlements, routes, names, lore, and every map.'
+      : 'This will rebuild the fantasy layer, labels, lore, and maps.';
+    if (!confirm(`${impact}\n\nA new restorable revision will be recorded. Continue?`)) return;
+    window.state.isGenerating = true;
+
+    if (modal) modal.classList.remove('hidden');
+    if (progressBar) {
+      progressBar.style.width = '0%';
+      progressBar.classList.add('working');
+      progressBar.classList.remove('failed');
+    }
+    if (stepText) stepText.textContent = 'Cascading your edits through the whole world…';
+    if (subtitle) {
+      subtitle.textContent = `${worldId} · seed ${seed} · ${preset} · ` +
+        `${nEdits} author edit${nEdits === 1 ? '' : 's'}`;
+    }
+    if (clock) clock.textContent = 'elapsed 0s';
+    if (logTerminal) logTerminal.innerHTML = '';
+    document.getElementById('btn-cancel-generation')?.classList.add('hidden');
+
+    try {
+      const res = await fetch(`/api/worlds/${worldId}/resimulate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          seed: seed,
+          preset: preset,
+          overrides: this.pendingEdits
+        })
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 're-simulation request failed');
+
+      // One poller serves both pipelines: it reports the phase the server
+      // declares, ticks a clock between phases, and streams only new log lines.
+      window.pollGenerationLogs(worldId, {
+        doneText: 'Re-simulation complete — every layer rebuilt from your edits.',
+        onComplete: () => {
+          // The server has folded this batch into the world's stored overrides,
+          // so the client must drop it — otherwise the next apply would send it
+          // again and the same peak would be raised twice.
+          if (window.mapEditor) {
+            window.mapEditor.pendingEdits = { elevation_nudges: [], custom_pois: [] };
+            window.mapEditor.history = [];
+            window.mapEditor.redoStack = [];
+            window.mapEditor.clearPersisted();
+            window.mapEditor.updateEditsBadge();
+          }
+        }
+      });
+    } catch (err) {
+      console.error('Re-simulation failed:', err);
+      window.state.isGenerating = false;
+      if (stepText) stepText.textContent = `Could not start re-simulation: ${err.message}`;
+      if (progressBar) {
+        progressBar.classList.remove('working');
+        progressBar.classList.add('failed');
+      }
+    }
+  }
+}
+
+// Instantiate on load
+window.mapEditor = null;
+document.addEventListener('DOMContentLoaded', () => {
+  window.mapEditor = new MapEditor();
+});

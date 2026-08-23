@@ -1,0 +1,232 @@
+"""
+Ultra-fast sub-second world preview & thumbnail generator.
+
+Runs a lightweight simulation grid (e.g. 360x180 or 480x240) to produce
+quick geographic stats and visual preview images in ~0.3-0.6s.
+"""
+
+import base64
+import dataclasses
+import io
+import time
+from typing import Dict, List, Optional, Any
+
+import numpy as np
+from PIL import Image
+
+from .config import CONFIG, PlanetConfig
+from .sphere import Grid, best_seam_shift, recenter_fields
+from .tectonics import Tectonics
+from .analysis import label_components
+from .presets import get_preset_config
+from .metrics import structural_metrics, evaluate_topology, story_affordances
+
+
+# ---------------------------------------------------------------------------
+# Fast Hypsometric Color Ramps
+# ---------------------------------------------------------------------------
+
+LAND_STOPS = [
+    (0.0,    (128, 158, 106)),
+    (150.0,  (150, 172, 112)),
+    (400.0,  (176, 184, 122)),
+    (900.0,  (192, 176, 122)),
+    (1600.0, (186, 154, 112)),
+    (2400.0, (168, 132, 104)),
+    (3200.0, (150, 124, 112)),
+    (4200.0, (176, 168, 168)),
+    (5200.0, (238, 242, 246)),
+    (9000.0, (255, 255, 255)),
+]
+
+SEA_STOPS = [
+    (-11000.0, (6, 18, 46)),
+    (-6000.0,  (12, 32, 70)),
+    (-4000.0,  (20, 50, 96)),
+    (-2000.0,  (30, 72, 124)),
+    (-600.0,   (44, 98, 152)),
+    (-200.0,   (66, 130, 176)),
+    (-60.0,    (108, 168, 200)),
+    (0.0,      (146, 196, 216)),
+]
+
+
+def _fast_ramp(elev: np.ndarray, stops: List) -> np.ndarray:
+    vals = np.array([s[0] for s in stops], dtype=np.float32)
+    cols = np.array([s[1] for s in stops], dtype=np.float32)
+    out = np.empty(elev.shape + (3,), dtype=np.float32)
+    for c in range(3):
+        out[..., c] = np.interp(elev, vals, cols[:, c])
+    return out
+
+
+def _fast_hillshade(grid: Grid, elev: np.ndarray, vert_exag: float = 4.5) -> np.ndarray:
+    dzdx = (np.roll(elev, -1, 1) - np.roll(elev, 1, 1)) / (2 * grid.dlon_km * 1000.0)
+    dzdy = (grid.roll_y(elev, -1) - grid.roll_y(elev, 1)) / (2 * grid.dlat_km * 1000.0)
+    dzdx *= vert_exag
+    dzdy *= vert_exag
+    slope = np.arctan(np.hypot(dzdx, dzdy))
+    aspect = np.arctan2(dzdy, -dzdx)
+    az = np.deg2rad(360.0 - 315.0 + 90.0)
+    alt = np.deg2rad(42.0)
+    sh = np.sin(alt) * np.cos(slope) + np.cos(alt) * np.sin(slope) * np.cos(az - aspect)
+    return np.clip(sh, 0.0, 1.0)
+
+
+def render_fast_relief(grid: Grid, elev: np.ndarray, land: np.ndarray) -> Image.Image:
+    """Render an RGB relief PIL Image from elevation and landmask."""
+    land_rgb = _fast_ramp(elev, LAND_STOPS)
+    sea_rgb = _fast_ramp(elev, SEA_STOPS)
+    
+    # Mix land and sea
+    base = np.where(land[..., None], land_rgb, sea_rgb)
+    
+    # Compute hillshade
+    hs = _fast_hillshade(grid, elev)
+    
+    # Apply shading
+    # Land gets full hillshade modulation, sea gets subtle relief
+    land_shade = np.clip((hs - 0.5) * 0.75 + 1.0, 0.4, 1.4)[..., None]
+    sea_shade = np.clip((hs - 0.5) * 0.35 + 1.0, 0.7, 1.2)[..., None]
+    shaded = np.where(land[..., None], base * land_shade, base * sea_shade)
+    
+    # Coastline highlight
+    is_coast = land & ~np.all(grid.neighbors8(land), axis=0)
+    shaded[is_coast] = shaded[is_coast] * 0.65 + np.array([40, 30, 20]) * 0.35
+    
+    img_arr = np.clip(shaded, 0, 255).astype(np.uint8)
+    return Image.fromarray(img_arr, mode="RGB")
+
+
+def image_to_base64(img: Image.Image, format: str = "JPEG", quality: int = 85) -> str:
+    """Encode a PIL image to a data URL string."""
+    buf = io.BytesIO()
+    img.save(buf, format=format, quality=quality)
+    encoded = base64.b64encode(buf.getvalue()).decode("utf-8")
+    mime = "image/jpeg" if format.upper() == "JPEG" else "image/png"
+    return f"data:{mime};base64,{encoded}"
+
+
+# ---------------------------------------------------------------------------
+# Core Preview Generator
+# ---------------------------------------------------------------------------
+
+def generate_preview(
+    seed: int,
+    preset: str = "balanced",
+    width: int = 360,
+    height: int = 180,
+    overrides: Optional[Dict[str, Any]] = None,
+    include_image: bool = True
+) -> Dict[str, Any]:
+    """
+    Generate a fast preview of a world in ~0.3-0.6 seconds.
+    
+    Returns:
+        dict with metadata, geographical statistics, and base64 thumbnail image.
+    """
+    t0 = time.time()
+    
+    # Build config
+    cfg = get_preset_config(preset)
+    cfg = dataclasses.replace(cfg, seed=seed, width=width, height=height)
+    if overrides:
+        for k, v in overrides.items():
+            if hasattr(cfg, k):
+                cur = getattr(cfg, k)
+                if isinstance(cur, bool) and isinstance(v, str):
+                    v = v.lower() in ("1", "true", "yes")
+                elif isinstance(cur, (int, float)) and not isinstance(v, type(cur)):
+                    v = type(cur)(v)
+                cfg = dataclasses.replace(cfg, **{k: v})
+                
+    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    rng = np.random.default_rng(seed)
+    
+    tec = Tectonics(grid, cfg, rng)
+    elev = tec.run()
+    land = tec.land
+    
+    if cfg.center_continents:
+        shift = best_seam_shift(grid, land, cfg.seam_window_km)
+        if shift:
+            recenter_fields(tec, shift, grid.h, grid.w)
+            elev, land = tec.elevation, tec.land
+            
+    # Measure geography
+    area = grid.cell_area_km2
+    total_area = grid.total_area_km2
+    land_area = float(area[land].sum())
+    land_frac = land_area / total_area if total_area > 0 else 0
+    
+    _, comps = label_components(grid, land, min_area_km2=4.0e4)
+    sizes = sorted([float(c["area_km2"]) for c in comps], reverse=True)
+    
+    # Continents: >= 2.0M km²
+    continents = [s for s in sizes if s >= 2.0e6]
+    islands_count = len(sizes) - len(continents)
+    
+    abs_lat = np.abs(grid.lat2d_deg)
+    polar_land = float(area[land & (abs_lat > 66.0)].sum())
+    polar_frac = polar_land / land_area if land_area > 0 else 0
+    
+    usable_land = float(area[land & (abs_lat >= 8.0) & (abs_lat <= 58.0)].sum())
+    usable_frac = usable_land / land_area if land_area > 0 else 0
+    
+    nh_land = float(area[land & (grid.lat2d_deg > 0.0)].sum())
+    nh_balance = nh_land / land_area if land_area > 0 else 0.5
+    
+    max_elev = float(elev[land].max()) if land.any() else 0.0
+    min_elev = float(elev.min())
+    
+    elapsed_ms = (time.time() - t0) * 1000.0
+    
+    metrics = structural_metrics(grid, land, elev)
+    result = {
+        "seed": seed,
+        "preset": preset,
+        "elapsed_ms": round(elapsed_ms, 1),
+        "stats": {
+            "continent_count": len(continents),
+            "island_count": islands_count,
+            "largest_continent_mkm2": round(sizes[0] / 1e6, 2) if sizes else 0.0,
+            "top_continents_mkm2": [round(s / 1e6, 2) for s in continents[:4]],
+            "total_land_mkm2": round(land_area / 1e6, 2),
+            "land_fraction_pct": round(land_frac * 100.0, 1),
+            "polar_land_pct": round(polar_frac * 100.0, 1),
+            "usable_land_pct": round(usable_frac * 100.0, 1),
+            "northern_hemisphere_pct": round(nh_balance * 100.0, 1),
+            "highest_peak_m": round(max_elev),
+            "deepest_trench_m": round(min_elev),
+        },
+        "metrics": metrics,
+        "contract": evaluate_topology(preset, metrics),
+        "story_affordances": story_affordances(metrics),
+    }
+    
+    if include_image:
+        img = render_fast_relief(grid, elev, land)
+        result["thumbnail"] = image_to_base64(img, format="JPEG", quality=82)
+        
+    return result
+
+
+def scan_batch(
+    seeds: List[int],
+    preset: str = "balanced",
+    width: int = 360,
+    height: int = 180,
+    overrides: Optional[Dict[str, Any]] = None
+) -> List[Dict[str, Any]]:
+    """Scan a batch of seeds and return their previews with stats."""
+    return [
+        generate_preview(
+            seed=s,
+            preset=preset,
+            width=width,
+            height=height,
+            overrides=overrides,
+            include_image=True
+        )
+        for s in seeds
+    ]

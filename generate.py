@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""
+Build the world, render the atlas, and write the dossier.
+
+    python3 generate.py                 # full run at the configured resolution
+    python3 generate.py --quick         # half resolution, for fast iteration
+    python3 generate.py --seed 1234     # try a different world
+
+Everything downstream of tectonics is derived, so changing one number in
+world/config.py and re-running propagates through geology, climate, rivers,
+biomes and settlement in one pass.
+"""
+
+import argparse
+import dataclasses
+import json
+import os
+import time
+
+import numpy as np
+
+from world.config import CONFIG
+from world.sphere import Grid, best_seam_shift, recenter_fields
+from world.tectonics import Tectonics, BOUNDARY_NAMES
+from world.climate import Climate
+from world.hydrology import Hydrology
+from world.biomes import classify, BIOME_NAMES, BIOME_INDEX
+from world.civilization import Civilization
+from world import render, analysis, atlas
+from world.plates import choose_plates, reset_plate_dir
+from world.fantasy import Fantasy
+from world.settlement import Settlements
+from world.names import NameForge
+from world.progress import Progress, FULL_PIPELINE
+from worldbook import write_worldbook
+
+
+def apply_overrides(cfg, assignments):
+    """Apply `--set key=value` pairs, coercing to each field's declared type."""
+    fields = {f.name: f for f in dataclasses.fields(cfg)}
+    for item in assignments:
+        if "=" not in item:
+            raise SystemExit(f"--set expects KEY=VALUE, got {item!r}")
+        key, raw = item.split("=", 1)
+        key = key.strip()
+        if key not in fields:
+            close = [k for k in fields if key.lower() in k.lower()]
+            hint = f"  Did you mean: {', '.join(sorted(close)[:6])}" if close else ""
+            raise SystemExit(f"unknown config field {key!r}.{hint}\n"
+                             f"  Run --list-config to see all {len(fields)} fields.")
+        cur = getattr(cfg, key)
+        try:
+            # bool before int: bool is a subclass of int, so the int branch
+            # would otherwise swallow it and turn "false" into an error.
+            if isinstance(cur, bool):
+                val = raw.strip().lower() in ("1", "true", "yes", "on")
+            elif isinstance(cur, int):
+                val = int(raw)
+            elif isinstance(cur, float):
+                val = float(raw)
+            elif isinstance(cur, tuple):
+                val = tuple(x.strip() for x in raw.split(","))
+            else:
+                val = raw
+        except ValueError:
+            raise SystemExit(f"cannot read {raw!r} as {type(cur).__name__} for {key}")
+        cfg = dataclasses.replace(cfg, **{key: val})
+    return cfg
+
+
+def list_config(cfg):
+    src = open(os.path.join(os.path.dirname(__file__), "world", "config.py")).read()
+    print(f"{'field':<34} {'type':<7} {'value'}")
+    print("-" * 78)
+    for f in dataclasses.fields(cfg):
+        val = getattr(cfg, f.name)
+        # Surface the trailing comment from config.py as the description.
+        note = ""
+        for line in src.splitlines():
+            if line.strip().startswith(f.name + ":") and "#" in line:
+                note = "  # " + line.split("#", 1)[1].strip()
+                break
+        print(f"{f.name:<34} {type(val).__name__:<7} {val}{note}")
+    print(f"\n{len(dataclasses.fields(cfg))} fields. Override any of them:")
+    print("  python3 generate.py --set n_cratons=16 --set axial_tilt_deg=32")
+
+
+def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
+                progress_callback=None):
+    """
+    Run full world generation pipeline for a given configuration.
+    Returns the stats dictionary.
+
+    `progress_callback(fraction, label)` is called as each phase starts and,
+    inside the two long phases (climate and atlas plates), as each of their
+    sub-steps lands. Without it the run is silent but identical.
+    """
+    os.makedirs(cfg.out_dir, exist_ok=True)
+    t_start = time.time()
+
+    skip = []
+    if not (atlas_enabled or atlas_region):
+        skip.append("plates")
+    if not cfg.fantasy_enabled:
+        skip.append("fantasy")
+    prog = Progress(FULL_PIPELINE, progress_callback, skip=skip)
+
+    def step(msg, phase=None):
+        if phase:
+            prog.enter(phase)
+        elapsed = time.time() - t_start
+        formatted = f"[{elapsed:6.1f}s] {msg}"
+        print(formatted, flush=True)
+        if log_callback:
+            log_callback(formatted)
+
+    step(f"seed {cfg.seed} — grid {cfg.width}x{cfg.height} "
+         f"({cfg.width * cfg.height / 1e6:.2f}M cells)")
+
+    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    rng = np.random.default_rng(cfg.seed)
+
+    # ---- 1. tectonics -------------------------------------------------
+    step("tectonics: plates, cratons, boundaries, orogeny", phase="tectonics")
+    tec = Tectonics(grid, cfg, rng)
+    elev = tec.run()
+    land = tec.land
+
+    # Put the map seam in open water so continents are drawn whole rather than
+    # sliced in half across the left and right edges.
+    if cfg.center_continents:
+        shift = best_seam_shift(grid, land, cfg.seam_window_km)
+        if shift:
+            recenter_fields(tec, shift, grid.h, grid.w)
+            elev, land = tec.elevation, tec.land
+            step(f"  seam moved into open ocean "
+                 f"({shift * 360.0 / grid.w:+.0f}° of longitude)")
+
+    step(f"  land {grid.cell_area_km2[land].sum() / grid.total_area_km2:.1%}, "
+         f"relief {elev.min():.0f} m to {elev.max():.0f} m")
+
+    # ---- 2. climate ---------------------------------------------------
+    step("climate: insolation, pressure, winds, currents, moisture transport",
+         phase="climate")
+    clim = Climate(grid, cfg, elev, land).run(progress=prog.subfn())
+    step(f"  temp {clim.temp_annual[land].min():.1f}..{clim.temp_annual[land].max():.1f} C, "
+         f"precip {clim.precip_annual[land].min():.0f}..{clim.precip_annual[land].max():.0f} mm")
+
+    # ---- 3. hydrology -------------------------------------------------
+    step("hydrology: depression filling, flow routing, rivers, erosion",
+         phase="hydrology")
+    hyd = Hydrology(grid, cfg, elev, land, clim.precip_annual, clim.temp_annual)
+    hyd.land = land
+    hyd.run()
+    elev = hyd.elev
+    step(f"  {len(hyd.rivers)} river systems, longest "
+         f"{max((r['length_km'] for r in hyd.rivers), default=0):.0f} km")
+
+    # ---- 4. biomes ----------------------------------------------------
+    step("biomes: Koeppen classification and canopy", phase="biomes")
+    biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd)
+
+    # ---- 5. civilisation ----------------------------------------------
+    step("civilisation: suitability and hearth selection", phase="civilisation")
+    civ = Civilization(grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity).run()
+    step(f"  {len(civ.cradles)} cradles, {len(civ.secondary)} secondary centres")
+
+    # ---- 5b. the impossible layer, then roads and realms ---------------
+    # Fantasy first so a blight can raise the travel cost of the ground it
+    # sits on: roads go around it, and the realm frontier hardens on its edge.
+    fant = None
+    if cfg.fantasy_enabled:
+        step("the impossible layer", phase="fantasy")
+        fant = Fantasy(grid, cfg, elev, land, clim, hyd, biome_id, canopy,
+                       aridity, civ, np.random.default_rng(cfg.seed + 4242),
+                       tec=tec).run()
+        step(f"  {len(fant.regions)} places of power across "
+             f"{len(getattr(fant, 'themes', []))} themes")
+
+    step("roads, realms", phase="settlement")
+    settle = Settlements(grid, cfg, elev, land, hyd, biome_id, civ,
+                         fantasy=fant).run()
+    step(f"  {len(settle.roads)} roads")
+
+    # ---- 5c. names -----------------------------------------------------
+    step("naming the world", phase="names")
+    forge = NameForge(grid, cfg, civ, cfg.seed)
+
+    # ---- 6. render ----------------------------------------------------
+    step("measuring for names")
+    from worldbook import measure_only
+    _pre = measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
+                        aridity, fantasy=fant)
+    named = forge.name_world(_pre, hyd, fantasy=fant, settle=settle)
+    from world.naming import (write_name_registry, load_name_choices,
+                              apply_name_choices)
+    name_registry = write_name_registry(cfg.out_dir, named, cfg.seed)
+    named = apply_name_choices(named, load_name_choices(cfg.out_dir))
+
+    step("rendering maps and visualizations", phase="maps")
+    o = cfg.out_dir
+    relief = render.render_relief(grid, cfg, elev, land, hyd,
+                                  f"{o}/01_relief.png",
+                                  title="Physical relief, rivers and lakes")
+    biome_img = render.render_biomes(grid, cfg, elev, land, hyd, biome_id, canopy,
+                                     f"{o}/02_biomes.png", title="Biomes and vegetation")
+    render.render_globes(grid, relief, f"{o}/03_globes.png")
+    render.render_plates(grid, tec, land, f"{o}/04_tectonics.png")
+    render.render_biome_legend(grid, land, biome_id, f"{o}/05_biome_key.png")
+
+    render.render_scalar(grid, land, clim.temp_annual, f"{o}/06_temperature_annual.png",
+                         "Mean annual surface temperature", "RdYlBu_r", "°C",
+                         vmin=-45, vmax=35)
+    render.render_scalar(grid, land, clim.precip_annual, f"{o}/07_precipitation_annual.png",
+                         "Mean annual precipitation", "YlGnBu", "mm / year",
+                         vmin=0, vmax=3600)
+    render.render_scalar(grid, land, clim.temp_warmest - clim.temp_coldest,
+                         f"{o}/08_seasonal_range.png",
+                         "Seasonal temperature range (continentality)", "magma",
+                         "°C between coldest and warmest season", vmin=0, vmax=55)
+    render.render_scalar(grid, land, aridity, f"{o}/09_aridity.png",
+                         "Aridity index (precipitation / Koeppen threshold; <1 is dry)",
+                         "BrBG", "index", vmin=0, vmax=3, mask_ocean=True)
+    render.render_scalar(grid, land, hyd.drainage_km2, f"{o}/10_drainage.png",
+                         "Drainage area (log scale)", "Blues", "log10 km²",
+                         mask_ocean=True, log=True, vmin=2, vmax=7)
+
+    render.render_currents(grid, land, clim, f"{o}/11_ocean_currents.png")
+    render.render_civilization(grid, land, civ, hyd, f"{o}/12_civilisation.png")
+
+    render.render_season_panel(grid, land, clim, f"{o}/13_seasonal_temperature.png",
+                               "temperature", "Seasonal surface temperature",
+                               "RdYlBu_r", "°C", -50, 40)
+    render.render_season_panel(grid, land, clim, f"{o}/14_seasonal_precipitation.png",
+                               "precip_mm", "Seasonal precipitation",
+                               "YlGnBu", "mm / year rate", 0, 4000)
+    for i, (name, data) in enumerate(clim.seasons.items(), 1):
+        render.render_winds(grid, land, name, data, f"{o}/15_winds_{i}_{name}.png")
+
+    plates_meta = []
+    if atlas_enabled or atlas_region:
+        step("choosing atlas plates", phase="plates")
+        plates = choose_plates(grid, cfg, land, elev, hyd, civ, fant, settle,
+                               named, max_continents=cfg.plate_max_continents,
+                               max_regions=cfg.plate_max_regions)
+        if atlas_region:
+            box = [float(v) for v in atlas_region.split(",")]
+            plates = [p for p in plates if p["kind"] == "world"] + [{
+                "kind": "region", "file": "custom-region", "title": None,
+                "mode": None, "region": (box[0], box[1], box[2], box[3]),
+                "width_px": 2600, "why": "window given on the command line",
+            }]
+        if not atlas_enabled:
+            plates = [p for p in plates if p["kind"] != "world"]
+
+        pdir = reset_plate_dir(os.path.join(o, "plates"))
+        step(f"rendering {len(plates)} plates")
+        for i, pl in enumerate(plates):
+            # Announce the plate before drawing it, not after: each one takes
+            # a minute or more, and a bar that only moves on completion looks
+            # stalled for exactly as long as the work actually takes.
+            prog.sub(i, len(plates),
+                     f"plate {i + 1} of {len(plates)}, {pl['file'][3:]}")
+            path = os.path.join(pdir, pl["file"] + ".png")
+            atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
+                               path, civ=civ, fantasy=fant, settle=settle,
+                               tec=tec, names=named, region=pl["region"],
+                               width_px=pl["width_px"], title=pl["title"],
+                               mode=pl["mode"], seed=cfg.seed)
+            rec = dict(pl)
+            rec["path"] = os.path.relpath(path, o)
+            plates_meta.append(rec)
+            step(f"  {pl['kind']:<9} {pl['file']}")
+
+    # ---- 7. dossier, lore + data --------------------------------------
+    step("measuring world and writing dossier", phase="dossier")
+    stats = write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
+                            biome_id, canopy, aridity, f"{o}/WORLDBOOK.md",
+                            fantasy=fant, settle=settle, names=named)
+    stats["names"] = named
+    stats["name_registry"] = name_registry
+    stats["atlas_plates"] = plates_meta
+    stats["generation_intent"] = {
+        "magic_source": cfg.magic_source,
+        "magic_cost": cfg.magic_cost,
+        "name_max_syllables": cfg.name_max_syllables,
+        "name_apostrophe_policy": cfg.name_apostrophe_policy,
+    }
+
+    step("forging world lore, geopolitics, history, and Obsidian vault",
+         phase="lore")
+    from world.lore import LoreForge
+    from world.codex import build_codex_vault
+    from world.lore_override import (get_lore_overrides, apply_lore_overrides,
+                                     save_generated_lore)
+    lore_forge = LoreForge(cfg.seed, named, civ, hyd, fant, settle, stats)
+    generated_lore = lore_forge.generate_all_lore()
+    save_generated_lore(o, generated_lore)
+    # The author's text edits survive every regeneration.
+    lore_data = apply_lore_overrides(generated_lore, get_lore_overrides(cfg.out_dir),
+                                     names=named)
+    build_codex_vault(o, lore_data, stats)
+    stats["lore"] = lore_data
+
+    step("measuring realm geography and writing novel handbooks",
+         phase="handbooks")
+    from world.handbook import measure_realm_geography, build_handbooks
+    stats["realm_geography"] = measure_realm_geography(
+        grid, land, elev, hyd, civ, settle, fant, biome_id, named)
+    build_handbooks(o, lore_data, stats)
+
+    step("rendering visual styles (Tolkien, Nautical, Modern, Grimdark) and vector exports",
+         phase="styles")
+    from world.styles import STYLE_RENDERERS
+    from world.export import export_vector_bundle
+    styles_dir = os.path.join(o, "styles")
+    os.makedirs(styles_dir, exist_ok=True)
+    for skey, (sname, renderer) in STYLE_RENDERERS.items():
+        try:
+            sim = renderer(grid, elev, land, hyd, names=named, width_px=1440,
+                           biome_id=biome_id, canopy=canopy, fantasy=fant,
+                           settle=settle)
+            sim.save(os.path.join(styles_dir, f"style_{skey}.png"))
+        except Exception as e:
+            print(f"Warning: Failed to render style {skey}: {e}")
+    try:
+        export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named)
+    except Exception as e:
+        print(f"Warning: Failed to export vector bundle: {e}")
+
+    if cfg.save_npz:
+        np.savez_compressed(
+            f"{o}/world_data.npz",
+            elevation=elev.astype(np.float32),
+            land=land,
+            plate_id=tec.plate_id.astype(np.int16),
+            boundary_type=tec.btype,
+            temp_annual=clim.temp_annual.astype(np.float32),
+            temp_warmest=clim.temp_warmest.astype(np.float32),
+            temp_coldest=clim.temp_coldest.astype(np.float32),
+            precip_annual=clim.precip_annual.astype(np.float32),
+            wind_u=clim.wind_u_annual.astype(np.float32),
+            wind_v=clim.wind_v_annual.astype(np.float32),
+            current_u=clim.current_u.astype(np.float32),
+            current_v=clim.current_v.astype(np.float32),
+            sst_anomaly=clim.sst_anomaly.astype(np.float32),
+            drainage_km2=hyd.drainage_km2.astype(np.float32),
+            is_river=hyd.is_river,
+            lake=hyd.lake,
+            salt_pan=hyd.salt_pan,
+            biome_id=biome_id,
+            canopy=canopy.astype(np.float32),
+            aridity=aridity.astype(np.float32),
+            suitability=civ.suitability.astype(np.float32),
+            realm=settle.realm,
+            fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),
+            fantasy_intensity=(fant.intensity if fant is not None
+                               else np.zeros(biome_id.shape, np.float32)),
+        )
+    # The exact configuration this world was built from, next to the world.
+    #
+    # Without it a saved world cannot be reproduced or diagnosed. A world
+    # generated from the studio's settings tab carried no record of the
+    # settings at all, so when one of them turned out to have four inland
+    # canals through its continents there was no way to tell whether the code
+    # or the settings had produced them -- neither the shipped preset nor the
+    # commit before it rebuilt that coastline, and the answer was simply lost.
+    from world.manifest import atomic_write_json
+    atomic_write_json(
+        f"{o}/world_config.json",
+        {f.name: getattr(cfg, f.name) for f in dataclasses.fields(cfg)},
+    )
+
+    if cfg.save_json:
+        atomic_write_json(f"{o}/world_summary.json", stats)
+
+    # Snapshot for continuity diffing: the next sculpt can be explained.
+    from world.diff import snapshot_world
+    try:
+        snapshot_world(o, stats=stats, label="generation")
+    except Exception as e:
+        print(f"Warning: snapshot failed: {e}")
+
+    prog.finish()
+    step(f"done — atlas, dossier and data all in {o}/")
+    return stats
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        description="Generate a physically-derived fantasy world.")
+    ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--quick", action="store_true", help="half resolution")
+    ap.add_argument("--out", default=None, help="output directory")
+    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+                    dest="overrides",
+                    help="override any config field; repeatable")
+    ap.add_argument("--list-config", action="store_true",
+                    help="print every config field and exit")
+    ap.add_argument("--atlas", action="store_true",
+                    help="render the full illustrated atlas: world, continent "
+                         "and regional plates, framed automatically")
+    ap.add_argument("--atlas-region", default=None,
+                    metavar="LAT0,LAT1,LON0,LON1",
+                    help="render an illustrated regional map of this window")
+    args = ap.parse_args()
+
+    cfg = CONFIG
+    if args.seed is not None:
+        cfg = dataclasses.replace(cfg, seed=args.seed)
+    if args.quick:
+        cfg = dataclasses.replace(cfg, width=cfg.width // 2, height=cfg.height // 2,
+                                  moisture_iterations=140, current_iterations=500)
+    if args.out:
+        cfg = dataclasses.replace(cfg, out_dir=args.out)
+    cfg = apply_overrides(cfg, args.overrides)
+
+    if args.list_config:
+        list_config(cfg)
+        return
+
+    build_world(cfg, atlas_enabled=args.atlas, atlas_region=args.atlas_region)
+
+
+if __name__ == "__main__":
+    main()

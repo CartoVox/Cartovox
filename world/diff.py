@@ -1,0 +1,232 @@
+"""
+Continuity diffing: what did that sculpt actually change?
+
+Every generation and re-simulation stores a snapshot of world_summary.json in
+<world>/snapshots/. Diffing the current summary against the latest snapshot
+that differs from it answers the author's real question after an edit: which
+rivers moved, which hearths drifted, whose frontier shrank — measured, not
+guessed.
+
+    from world.diff import snapshot_world, diff_world
+    snapshot_world("worlds/world_60613_balanced")
+    print(diff_world("worlds/world_60613_balanced"))
+"""
+
+import json
+import os
+import time
+from typing import Any, Dict, List, Optional
+
+MAX_SNAPSHOTS = 40
+
+
+def snapshots_dir(world_dir: str) -> str:
+    return os.path.join(world_dir, "snapshots")
+
+
+def snapshot_world(world_dir: str, stats: Optional[Dict[str, Any]] = None,
+                   label: Optional[str] = None) -> Optional[str]:
+    """
+    Store a copy of the world summary. Returns the snapshot path, or None when
+    there is no summary to snapshot (e.g. a folder that is not a world).
+    """
+    if stats is None:
+        path = os.path.join(world_dir, "world_summary.json")
+        if not os.path.exists(path):
+            return None
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                stats = json.load(f)
+        except Exception:
+            return None
+
+    d = snapshots_dir(world_dir)
+    os.makedirs(d, exist_ok=True)
+    ts = time.strftime("%Y%m%d-%H%M%S")
+    snap_path = os.path.join(d, f"summary-{ts}.json")
+    with open(snap_path, "w", encoding="utf-8") as f:
+        json.dump(stats, f, indent=2)
+
+    meta_path = os.path.join(d, "meta.json")
+    meta: List[Dict[str, Any]] = []
+    if os.path.exists(meta_path):
+        try:
+            with open(meta_path, "r", encoding="utf-8") as f:
+                meta = json.load(f)
+        except Exception:
+            meta = []
+    meta.append({"ts": ts, "label": label or "snapshot",
+                 "file": os.path.basename(snap_path)})
+    meta = meta[-MAX_SNAPSHOTS:]
+    with open(meta_path, "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=2)
+
+    # prune old files
+    kept = {m["file"] for m in meta}
+    for fname in os.listdir(d):
+        if fname.startswith("summary-") and fname not in kept:
+            try:
+                os.remove(os.path.join(d, fname))
+            except OSError:
+                pass
+    return snap_path
+
+
+def _list_snapshots(world_dir: str) -> List[Dict[str, Any]]:
+    meta_path = os.path.join(snapshots_dir(world_dir), "meta.json")
+    if not os.path.exists(meta_path):
+        return []
+    try:
+        with open(meta_path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return []
+
+
+# ---------------------------------------------------------------------------
+# Measured differences
+# ---------------------------------------------------------------------------
+
+def _fmt(n, unit="", dp=1):
+    try:
+        v = float(n)
+    except (TypeError, ValueError):
+        return str(n)
+    return f"{v:,.{dp}f}{unit}"
+
+
+def _km_between(lat0, lon0, lat1, lon1):
+    import math
+    r = 6100.0
+    p0 = math.radians(lat0), math.radians(lon0)
+    p1 = math.radians(lat1), math.radians(lon1)
+    d = math.acos(min(1.0, max(-1.0,
+        math.sin(p0[0]) * math.sin(p1[0]) +
+        math.cos(p0[0]) * math.cos(p1[0]) * math.cos(p0[1] - p1[1]))))
+    return d * r
+
+
+def diff_stats(old: Dict[str, Any], new: Dict[str, Any]) -> List[str]:
+    """Return a list of human-readable change lines, measured not invented."""
+    lines: List[str] = []
+
+    op, np_ = old.get("planet") or {}, new.get("planet") or {}
+    if op and np_:
+        for key, label, unit, dp in [
+            ("land_fraction", "land fraction", "%", 1),
+            ("land_area_km2", "land area", " M km²", 2),
+            ("highest_point_m", "highest point", " m", 0),
+            ("deepest_point_m", "deepest trench", " m", 0),
+            ("mean_land_elevation_m", "mean land elevation", " m", 0),
+        ]:
+            a, b = op.get(key), np_.get(key)
+            if a is None or b is None or abs(float(b) - float(a)) < 1e-9:
+                continue
+            if key == "land_fraction":
+                lines.append(f"planet: {label} {float(a)*100:,.1f}% → "
+                             f"{float(b)*100:,.1f}%")
+            elif key == "land_area_km2":
+                lines.append(f"planet: {label} {_fmt(a/1e6, ' M km²', 2)} → "
+                             f"{_fmt(b/1e6, ' M km²', 2)}")
+            else:
+                lines.append(f"planet: {label} {_fmt(a, unit, dp)} → {_fmt(b, unit, dp)}")
+
+    old_lm = old.get("landmasses") or []
+    new_lm = new.get("landmasses") or []
+    if len(old_lm) != len(new_lm):
+        lines.append(f"landmasses: {len(old_lm)} → {len(new_lm)}")
+    for i in range(min(len(old_lm), len(new_lm))):
+        a, b = old_lm[i], new_lm[i]
+        da = abs(b.get("area_km2", 0) - a.get("area_km2", 0))
+        if da > 50000:
+            lines.append(f"landmass #{i+1}: area {_fmt(a['area_km2']/1e6, ' M km²')} → "
+                         f"{_fmt(b['area_km2']/1e6, ' M km²')} "
+                         f"({'+' if b['area_km2'] > a['area_km2'] else ''}{_fmt(da/1e6, ' M km²')})")
+
+    old_cr = old.get("cradles") or []
+    new_cr = new.get("cradles") or []
+    if len(old_cr) != len(new_cr):
+        lines.append(f"hearths: {len(old_cr)} → {len(new_cr)}")
+    for i in range(min(len(old_cr), len(new_cr))):
+        a, b = old_cr[i], new_cr[i]
+        km = _km_between(a.get("lat", 0), a.get("lon", 0),
+                         b.get("lat", 0), b.get("lon", 0))
+        if km > 40:
+            lines.append(f"hearth C{i+1}: moved {_fmt(km, ' km', 0)} "
+                         f"({a.get('kind')} → {b.get('kind') if a.get('kind') != b.get('kind') else 'same character'})")
+        elif a.get("kind") != b.get("kind"):
+            lines.append(f"hearth C{i+1}: character {a.get('kind')} → {b.get('kind')}")
+
+    # realms: territory share from lore
+    old_lo = old.get("lore") or {}
+    new_lo = new.get("lore") or {}
+    old_re, new_re = old_lo.get("realms") or [], new_lo.get("realms") or []
+    if old_re and new_re and len(old_re) == len(new_re):
+        for i in range(len(old_re)):
+            a, b = old_re[i].get("territory_share_pct"), new_re[i].get("territory_share_pct")
+            if a is not None and b is not None and abs(b - a) >= 0.05:
+                lines.append(f"realm {new_re[i].get('name', i)}: territory "
+                             f"{_fmt(a, '%')} → {_fmt(b, '%')}")
+
+    old_pp = old.get("places_of_power") or []
+    new_pp = new.get("places_of_power") or []
+    if len(old_pp) != len(new_pp):
+        lines.append(f"places of power: {len(old_pp)} → {len(new_pp)}")
+
+    old_nm = old.get("names") or {}
+    new_nm = new.get("names") or {}
+    if old_nm and new_nm:
+        for bucket in ("continents", "oceans", "ranges", "rivers", "cities",
+                       "realms", "powers"):
+            a = old_nm.get(bucket) or {}
+            b = new_nm.get(bucket) or {}
+            for k in sorted(set(a) & set(b)):
+                if a[k] != b[k]:
+                    lines.append(f"name {bucket} {k}: {a[k]} → {b[k]}")
+
+    return lines
+
+
+def diff_world(world_dir: str) -> str:
+    """
+    Compare the current world_summary.json with the most recent snapshot that
+    differs from it, and return a markdown report (empty string when there is
+    no baseline or no change).
+    """
+    cur_path = os.path.join(world_dir, "world_summary.json")
+    if not os.path.exists(cur_path):
+        return ""
+    try:
+        with open(cur_path, "r", encoding="utf-8") as f:
+            current = json.load(f)
+    except Exception:
+        return ""
+
+    d = snapshots_dir(world_dir)
+    meta = _list_snapshots(world_dir)
+    baseline = None
+    for m in reversed(meta):
+        snap_path = os.path.join(d, m["file"])
+        if not os.path.exists(snap_path):
+            continue
+        try:
+            with open(snap_path, "r", encoding="utf-8") as f:
+                snap = json.load(f)
+        except Exception:
+            continue
+        if snap != current:
+            baseline = (m, snap)
+            break
+
+    if baseline is None:
+        return ""
+
+    m, old = baseline
+    lines = diff_stats(old, current)
+    if not lines:
+        return ""
+
+    out = [f"## Continuity diff vs {m['ts']} ({m.get('label', 'snapshot')})", ""]
+    out += [f"- {ln}" for ln in lines]
+    out.append("")
+    return "\n".join(out)

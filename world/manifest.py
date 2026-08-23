@@ -1,0 +1,264 @@
+"""Durable identity, revision, and atomic-write helpers for saved worlds.
+
+The rendered files at the root of a world directory remain the active working
+copy for compatibility with the existing Studio.  ``world.json`` is the source
+of truth, while ``revisions/`` records immutable metadata and the small
+authoritative data files needed to understand or restore an earlier state.
+
+Large raster exports are deliberately not copied into every revision.  They are
+derived artifacts and can be rebuilt from a revision's config, seeds, overrides,
+and canon.  This keeps revision creation fast enough to happen on every edit.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+import re
+import shutil
+import tempfile
+import time
+import uuid
+from typing import Any, Dict, Iterable, Optional
+
+
+SCHEMA_VERSION = 1
+MANIFEST_NAME = "world.json"
+REVISION_DIR = "revisions"
+
+# Files that define a world rather than merely render it.  These are copied into
+# each revision so an edit can always be diagnosed and replayed.
+AUTHORITATIVE_FILES = (
+    "world_config.json",
+    "world_summary.json",
+    "world_lore.generated.json",
+    "world_lore.json",
+    "lore_overrides.json",
+    "overrides.json",
+    "world_brief.json",
+    "name_choices.json",
+    "name_registry.json",
+)
+
+
+def utc_timestamp() -> int:
+    return int(time.time())
+
+
+def atomic_write_json(path: str, data: Any) -> None:
+    """Write JSON atomically without leaving a half-written project file."""
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=2, ensure_ascii=False, default=str)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def read_json(path: str, default: Any = None) -> Any:
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError, TypeError):
+        return default
+
+
+def new_world_id() -> str:
+    """Return an opaque identity that can never collide by seed or preset."""
+    return "world_" + uuid.uuid4().hex[:12]
+
+
+def manifest_path(world_dir: str) -> str:
+    return os.path.join(world_dir, MANIFEST_NAME)
+
+
+def load_manifest(world_dir: str) -> Optional[Dict[str, Any]]:
+    data = read_json(manifest_path(world_dir))
+    return data if isinstance(data, dict) else None
+
+
+def _normalise_config(config: Any) -> Optional[Dict[str, Any]]:
+    if config is None:
+        return None
+    if dataclasses.is_dataclass(config):
+        return {field.name: getattr(config, field.name)
+                for field in dataclasses.fields(config)}
+    if isinstance(config, dict):
+        return dict(config)
+    raise TypeError("resolved_config must be a dataclass or mapping")
+
+
+def ensure_manifest(world_dir: str, *, world_id: Optional[str] = None,
+                    seed: Optional[int] = None, preset: str = "balanced",
+                    name: Optional[str] = None, brief: Optional[Dict[str, Any]] = None,
+                    resolved_config: Any = None) -> Dict[str, Any]:
+    """Load a manifest or create a compatible one for a legacy/new world."""
+    os.makedirs(world_dir, exist_ok=True)
+    existing = load_manifest(world_dir)
+    now = utc_timestamp()
+    if existing:
+        changed = False
+        for key, value in (("seed", seed), ("preset", preset), ("name", name)):
+            if value is not None and existing.get(key) != value:
+                existing[key] = value
+                changed = True
+        if brief is not None and existing.get("brief") != brief:
+            existing["brief"] = brief
+            changed = True
+        cfg = _normalise_config(resolved_config)
+        if cfg is not None and existing.get("resolved_config") != cfg:
+            existing["resolved_config"] = cfg
+            changed = True
+        if changed:
+            existing["updated_at"] = now
+            atomic_write_json(manifest_path(world_dir), existing)
+        return existing
+
+    folder_id = os.path.basename(os.path.abspath(world_dir))
+    data: Dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "id": world_id or folder_id or new_world_id(),
+        "name": name or (f"World {seed}" if seed is not None else "Untitled World"),
+        "seed": seed,
+        "preset": preset,
+        "created_at": now,
+        "updated_at": now,
+        "active_revision": None,
+        "revisions": [],
+        "brief": brief,
+        "resolved_config": _normalise_config(resolved_config),
+        "is_favorite": False,
+        "tags": [],
+        "notes": "",
+    }
+    atomic_write_json(manifest_path(world_dir), data)
+    return data
+
+
+def _next_revision_id(manifest: Dict[str, Any]) -> str:
+    nums = []
+    for rev in manifest.get("revisions", []):
+        match = re.fullmatch(r"r(\d+)", str(rev.get("id", "")))
+        if match:
+            nums.append(int(match.group(1)))
+    return f"r{(max(nums, default=0) + 1):04d}"
+
+
+def record_revision(world_dir: str, *, kind: str, label: str = "",
+                    resolved_config: Any = None, brief: Optional[Dict[str, Any]] = None,
+                    extra: Optional[Dict[str, Any]] = None,
+                    files: Iterable[str] = AUTHORITATIVE_FILES) -> Dict[str, Any]:
+    """Capture an immutable, replayable revision of the active world data."""
+    manifest = ensure_manifest(world_dir, resolved_config=resolved_config,
+                               brief=brief)
+    revision_id = _next_revision_id(manifest)
+    revision_dir = os.path.join(world_dir, REVISION_DIR, revision_id)
+    os.makedirs(revision_dir, exist_ok=False)
+
+    captured = []
+    for filename in files:
+        source = os.path.join(world_dir, filename)
+        if not os.path.isfile(source):
+            continue
+        target = os.path.join(revision_dir, filename)
+        with open(source, "rb") as src, open(target, "wb") as dst:
+            while True:
+                chunk = src.read(1024 * 1024)
+                if not chunk:
+                    break
+                dst.write(chunk)
+        captured.append(filename)
+
+    now = utc_timestamp()
+    record: Dict[str, Any] = {
+        "id": revision_id,
+        "parent": manifest.get("active_revision"),
+        "kind": kind,
+        "label": label or kind.replace("_", " ").title(),
+        "created_at": now,
+        "files": captured,
+    }
+    if extra:
+        record["metadata"] = dict(extra)
+    atomic_write_json(os.path.join(revision_dir, "revision.json"), record)
+
+    manifest.setdefault("revisions", []).append(record)
+    manifest["active_revision"] = revision_id
+    manifest["updated_at"] = now
+    cfg = _normalise_config(resolved_config)
+    if cfg is not None:
+        manifest["resolved_config"] = cfg
+    if brief is not None:
+        manifest["brief"] = brief
+    atomic_write_json(manifest_path(world_dir), manifest)
+    return record
+
+
+def restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
+    """Restore one revision's authoritative files into the active working copy.
+
+    Rendered artifacts are intentionally excluded; callers should re-run the
+    simulator after this copy.  Each replacement is atomic, and the revision
+    identifier is strictly validated so it cannot escape the project folder.
+    """
+    if not re.fullmatch(r"r\d{4,}", str(revision_id)):
+        raise ValueError("Invalid revision identifier")
+    manifest = load_manifest(world_dir)
+    if not manifest:
+        raise FileNotFoundError("World has no revision manifest")
+    record = next((item for item in manifest.get("revisions", [])
+                   if item.get("id") == revision_id), None)
+    if not record:
+        raise FileNotFoundError(f"Revision {revision_id} does not exist")
+    revision_dir = os.path.join(world_dir, REVISION_DIR, revision_id)
+    restored = []
+    captured = {name for name in record.get("files", [])
+                if name in AUTHORITATIVE_FILES}
+    # Absence is part of a snapshot.  For example, restoring the initial
+    # generation must remove terrain overrides that were authored later.
+    for filename in AUTHORITATIVE_FILES:
+        active = os.path.join(world_dir, filename)
+        if filename not in captured and os.path.isfile(active):
+            os.unlink(active)
+    for filename in record.get("files", []):
+        if filename not in AUTHORITATIVE_FILES:
+            continue
+        source = os.path.join(revision_dir, filename)
+        if not os.path.isfile(source):
+            continue
+        fd, tmp = tempfile.mkstemp(prefix=".restore-", dir=world_dir)
+        os.close(fd)
+        try:
+            shutil.copyfile(source, tmp)
+            os.replace(tmp, os.path.join(world_dir, filename))
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+        restored.append(filename)
+    return {"revision": record, "files": restored}
+
+
+def update_manifest(world_dir: str, updates: Dict[str, Any]) -> Dict[str, Any]:
+    manifest = ensure_manifest(world_dir)
+    allowed = {"name", "is_favorite", "tags", "notes", "brief",
+               "resolved_config", "active_revision", "health"}
+    for key, value in updates.items():
+        if key in allowed:
+            manifest[key] = value
+    manifest["updated_at"] = utc_timestamp()
+    atomic_write_json(manifest_path(world_dir), manifest)
+    return manifest

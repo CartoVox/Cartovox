@@ -1,0 +1,123 @@
+"""
+Measuring the finished world.
+
+Connected-component labelling on the wrapped sphere, plus the derived numbers
+the world dossier reports: continent areas, mountain-range lengths, river
+lengths, desert extents, island inventories and climate-zone budgets.
+"""
+
+import numpy as np
+
+
+def label_components(grid, mask, min_area_km2=0.0):
+    """
+    Flood-fill connected regions of `mask`. Longitude wraps; the poles connect
+    across the seam the same way the grid's roll_y does.
+
+    Returns (label_map, list of {id, area_km2, cells, centroid, bbox}).
+    """
+    h, w = grid.h, grid.w
+    area = grid.cell_area_km2
+    lab = np.full((h, w), -1, dtype=np.int32)
+    comps = []
+    cur = 0
+
+    stack = []
+    for y0, x0 in np.argwhere(mask):
+        if lab[y0, x0] != -1:
+            continue
+        stack.append((int(y0), int(x0)))
+        lab[y0, x0] = cur
+        cells = []
+        a = 0.0
+        while stack:
+            y, x = stack.pop()
+            cells.append((y, x))
+            a += area[y, x]
+            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                ny, nx = y + dy, (x + dx) % w
+                if ny < 0 or ny >= h:
+                    continue
+                if mask[ny, nx] and lab[ny, nx] == -1:
+                    lab[ny, nx] = cur
+                    stack.append((ny, nx))
+        cells = np.array(cells)
+        comps.append(
+            {
+                "id": cur,
+                "area_km2": float(a),
+                "cells": cells,
+                "n_cells": len(cells),
+            }
+        )
+        cur += 1
+
+    comps = [c for c in comps if c["area_km2"] >= min_area_km2]
+    for c in comps:
+        cells = c["cells"]
+        xyz = grid.xyz[cells[:, 0], cells[:, 1]]
+        centroid = xyz.mean(axis=0)
+        centroid /= max(np.linalg.norm(centroid), 1e-12)
+        c["centroid_lat"] = float(np.rad2deg(np.arcsin(np.clip(centroid[2], -1, 1))))
+        c["centroid_lon"] = float(np.rad2deg(np.arctan2(centroid[1], centroid[0])))
+        c["lat_min"] = float(grid.lat2d_deg[cells[:, 0], cells[:, 1]].min())
+        c["lat_max"] = float(grid.lat2d_deg[cells[:, 0], cells[:, 1]].max())
+        c["extent_km"] = span_km(grid, cells)
+    comps.sort(key=lambda c: -c["area_km2"])
+    return lab, comps
+
+
+def span_km(grid, cells, sample=520):
+    """
+    Greatest great-circle distance between any two cells of a region -- the
+    honest way to quote the length of a mountain range or a continent.
+    """
+    if len(cells) == 0:
+        return 0.0
+    if len(cells) > sample:
+        idx = np.linspace(0, len(cells) - 1, sample).astype(int)
+        cells = cells[idx]
+    xyz = grid.xyz[cells[:, 0], cells[:, 1]]
+    dots = np.clip(xyz @ xyz.T, -1.0, 1.0)
+    return float(np.arccos(dots).max() * grid.radius_km)
+
+
+def latitude_band_summary(grid, land, climate, biome_id, bands=None):
+    if bands is None:
+        bands = [(-90, -66), (-66, -35), (-35, -23), (-23, 0),
+                 (0, 23), (23, 35), (35, 66), (66, 90)]
+    rows = []
+    lat = grid.lat2d_deg
+    area = grid.cell_area_km2
+    for lo, hi in bands:
+        m = (lat >= lo) & (lat < hi)
+        ml = m & land
+        if not ml.any():
+            rows.append({"band": f"{lo}..{hi}", "land_km2": 0.0})
+            continue
+        rows.append(
+            {
+                "band": f"{lo:+d}° to {hi:+d}°",
+                "land_km2": float(area[ml].sum()),
+                "land_share": float(area[ml].sum() / max(area[m].sum(), 1e-9)),
+                "temp_c": float(np.average(climate.temp_annual[ml], weights=area[ml])),
+                "temp_range_c": float(
+                    np.average((climate.temp_warmest - climate.temp_coldest)[ml],
+                               weights=area[ml])
+                ),
+                "precip_mm": float(np.average(climate.precip_annual[ml], weights=area[ml])),
+            }
+        )
+    return rows
+
+
+def biome_areas(grid, biome_id, names):
+    area = grid.cell_area_km2
+    out = []
+    for i, nm in enumerate(names):
+        m = biome_id == i
+        if not m.any():
+            continue
+        out.append({"biome": nm, "area_km2": float(area[m].sum())})
+    out.sort(key=lambda r: -r["area_km2"])
+    return out

@@ -1,0 +1,47 @@
+# Private author material and generated worlds
+worlds/
+out/
+outputs/
+tests/golden/
+*.md
+
+# Generated map data, exports, and media
+*.npz
+*.zip
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.pdf
+
+# Runtime logs and local configuration
+*.log
+*.tmp
+*.bak
+.env
+.env.*
+!.env.example
+
+# Python caches and environments
+__pycache__/
+*.py[cod]
+*.pyo
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+
+# Editors, assistants, and operating-system metadata
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Optional frontend dependency installs
+node_modules/
