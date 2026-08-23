@@ -110,6 +110,8 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     assert "check_for_updates" in js
     assert "download_update" in js
     assert "open_downloaded_update" in js
+    assert "open_feedback_page" in js
+    assert 'id="btn-desktop-feedback"' in html
 
 
 def test_update_bridge_delegates_only_fixed_native_actions(tmp_path):
@@ -151,4 +153,20 @@ def test_update_bridge_delegates_only_fixed_native_actions(tmp_path):
         ("download",),
         ("open",),
         ("release",),
+    ]
+
+
+def test_feedback_bridge_opens_only_the_fixed_issue_form(tmp_path):
+    opened = []
+    api = DesktopApi(
+        make_session(tmp_path),
+        path_opener=lambda _path: None,
+        url_opener=lambda url: opened.append(url) or True,
+    )
+
+    result = api.open_feedback_page()
+
+    assert result["ok"] is True
+    assert opened == [
+        "https://github.com/harsit14/FantasyMapGenerator/issues/new/choose"
     ]

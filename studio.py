@@ -14,10 +14,13 @@ import argparse
 import base64
 import binascii
 import dataclasses
+import hmac
+import html
 import io
 import json
 import mimetypes
 import os
+import secrets
 import socketserver
 import threading
 import time
@@ -51,6 +54,8 @@ from generate import build_world
 BASE_DIR = str(resource_root())
 WEB_DIR = str(resource_path("web"))
 HISTORIES_DIR = os.path.join(WORLDS_DIR, ".geologic-history")
+SESSION_HEADER = "X-Atlas-Session"
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 # In-memory generation jobs tracker
 JOBS: Dict[str, Dict[str, Any]] = {}
@@ -198,6 +203,78 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _request_origin(self, value: str) -> tuple[str, int] | None:
+        """Return a validated loopback host/port pair from Host or Origin."""
+        try:
+            parsed = urllib.parse.urlsplit(
+                value if "://" in value else f"//{value}"
+            )
+            hostname = (parsed.hostname or "").lower()
+            port = parsed.port
+        except ValueError:
+            return None
+        if hostname not in LOOPBACK_HOSTS or port is None:
+            return None
+        return hostname, port
+
+    @property
+    def _server_port(self) -> int:
+        return int(self.server.server_address[1])
+
+    def _trusted_host(self) -> bool:
+        authority = self._request_origin(self.headers.get("Host", ""))
+        return bool(authority and authority[1] == self._server_port)
+
+    def _authorize_mutation(self) -> bool:
+        """Accept writes only from the page served by this Atlas process.
+
+        The random header cannot be attached by another website without a
+        successful CORS preflight (which Atlas rejects). Host validation also
+        prevents a DNS-rebinding page from reading the token-bearing index.
+        Native tools may omit Origin, but they still need the session token.
+        """
+        if not self._trusted_host():
+            self._send_json({"error": "Untrusted local request host"}, 403)
+            return False
+        origin = self.headers.get("Origin")
+        if origin:
+            authority = self._request_origin(origin)
+            if not authority or authority[1] != self._server_port:
+                self._send_json(
+                    {"error": "Cross-origin requests are not supported"}, 403
+                )
+                return False
+        expected = str(getattr(self.server, "atlas_session_token", ""))
+        supplied = self.headers.get(SESSION_HEADER, "")
+        if not expected or not hmac.compare_digest(supplied, expected):
+            self._send_json(
+                {"error": "Missing or invalid Atlas session token"}, 403
+            )
+            return False
+        return True
+
+    def _send_index(self):
+        """Serve the dashboard with this process's unguessable write token."""
+        index_path = os.path.join(WEB_DIR, "index.html")
+        try:
+            with open(index_path, "r", encoding="utf-8") as handle:
+                source = handle.read()
+        except OSError:
+            return self.send_error(404, "Dashboard not found")
+        token = html.escape(
+            str(getattr(self.server, "atlas_session_token", "")), quote=True
+        )
+        body = source.replace("__ATLAS_SESSION_TOKEN__", token).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
 
@@ -214,6 +291,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime_type)
         self.send_header("Content-Length", str(file_size))
         self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
         if download_name:
             safe_name = os.path.basename(download_name).replace('"', "")
             self.send_header("Content-Disposition",
@@ -229,6 +307,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.send_error(403, "Cross-origin requests are not supported")
 
     def do_GET(self):
+        if not self._trusted_host():
+            return self._send_json({"error": "Untrusted local request host"}, 403)
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query)
@@ -597,15 +677,22 @@ class StudioHandler(BaseHTTPRequestHandler):
         # Static Web UI Files
         # -------------------------------------------------------------
         if path == "/" or path == "/index.html":
-            return self._send_file(os.path.join(WEB_DIR, "index.html"))
+            return self._send_index()
         elif path.startswith("/"):
-            static_file = os.path.join(WEB_DIR, path.lstrip("/"))
+            web_root = os.path.realpath(WEB_DIR)
+            static_file = os.path.realpath(os.path.join(
+                web_root, urllib.parse.unquote(path).lstrip("/")
+            ))
+            if not static_file.startswith(web_root + os.sep):
+                return self._send_json({"error": "Invalid static path"}, 400)
             if os.path.exists(static_file) and os.path.isfile(static_file):
                 return self._send_file(static_file)
 
         self.send_error(404, "Page Not Found")
 
     def do_POST(self):
+        if not self._authorize_mutation():
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
@@ -1140,6 +1227,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.send_error(404, "Unknown API endpoint")
 
     def do_PATCH(self):
+        if not self._authorize_mutation():
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         content_len = int(self.headers.get("Content-Length", 0))
@@ -1212,6 +1301,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_DELETE(self):
+        if not self._authorize_mutation():
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         if path.startswith("/api/worlds/"):
@@ -1237,6 +1328,7 @@ def create_server(port=8080, host="127.0.0.1"):
         port += 1
         server_address = (host, port)
         httpd = ThreadingHTTPServer(server_address, StudioHandler)
+    httpd.atlas_session_token = secrets.token_urlsafe(32)
     return httpd, int(httpd.server_address[1])
 
 

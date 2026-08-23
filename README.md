@@ -49,6 +49,25 @@ editable atlas, naming system, history, and writing workspace.
 Requires **Python 3.10+**. The application runs locally and does not require an
 account, API key, database, or external service.
 
+### Tester builds
+
+Published macOS and Windows installers appear on the project's
+[Releases page](https://github.com/harsit14/FantasyMapGenerator/releases).
+Each release states its supported operating systems and processor architecture.
+Early technical-alpha builds may be unsigned and trigger an unknown-developer
+warning; do not download Atlas Studio installers from mirrors or third-party
+links. The app stores generated worlds locally and never includes them in its
+privacy-conscious diagnostics archive.
+
+After installation, open **Generation options → Manual & app support** for the
+five-minute guide, version and storage information, verified updates, and the
+bug-report form. A useful generation report includes the seed, preset,
+Preview/Quick/Full mode, any Advanced Settings overrides, and the exact
+simulation-health finding. Inspect all screenshots and diagnostics before
+posting them to a public issue.
+
+### Run from source
+
 ```bash
 git clone https://github.com/harsit14/FantasyMapGenerator.git
 cd FantasyMapGenerator
@@ -103,6 +122,8 @@ is not a cross-compiler, so build the macOS DMG on macOS and the Windows Setup
 executable on Windows:
 
 ```bash
+python3 -m venv desktop/.build/venv
+source desktop/.build/venv/bin/activate  # Windows: desktop\.build\venv\Scripts\activate
 python3 -m pip install -r desktop/build/requirements.txt
 python3 desktop/build/build.py --installer
 ```
@@ -112,6 +133,10 @@ and build caches stay under ignored desktop-only directories. The GitHub Actions
 workflow can build both operating-system artifacts manually or from a `v…` tag.
 These early installers are unsigned: signing, Apple notarization, and clean-PC
 release testing remain required before presenting them as trusted public builds.
+
+The dashboard and API share one loopback-only origin. Atlas validates the local
+Host and Origin and requires a random per-process token for every state-changing
+request; it does not expose the world library as a network service.
 
 To publish an update, change `APP_VERSION` in `desktop/version.py`, commit and
 test that version, then push a matching tag such as `v0.2.0`. The tagged desktop
@@ -125,6 +150,8 @@ the installed app opens it automatically once per version.
 If a result looks wrong, the most useful report includes the seed, preset,
 Quick/full mode, any Advanced Settings overrides, and a screenshot of the map
 or simulation-health warning.
+Bug reports and feature requests use the structured forms under
+[GitHub Issues](https://github.com/harsit14/FantasyMapGenerator/issues/new/choose).
 
 The usual workflow is:
 
@@ -945,3 +972,8 @@ python3 generate.py --set polar_sst_c=8 --set equator_sst_c=34 \
 
 The one hard constraint is the sphere itself. Tectonics, Coriolis and ocean
 gyres all need a rotating globe; past that, the numbers are yours.
+
+## License
+
+Atlas Studio is available under the [MIT License](LICENSE). Generated worlds,
+maps, lore, and other author-created output remain the user's own material.

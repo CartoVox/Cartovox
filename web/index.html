@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__">
   <title>Atlas Studio</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -948,6 +949,7 @@
               <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="logs">Open logs</button>
               <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="data">Open app data</button>
               <button type="button" id="btn-desktop-diagnostics" class="btn btn-primary btn-sm">Create diagnostics</button>
+              <button type="button" id="btn-desktop-feedback" class="btn btn-ghost btn-sm">Report a bug</button>
             </div>
             <p class="desktop-privacy">The diagnostics archive contains build details and
               redacted app logs—never generated worlds, maps, lore, briefs, shortlist notes,
@@ -964,6 +966,8 @@
               <li>Treat generated lore as a proposal and physical outputs as a worldbuilding model, not scientific forecasting.</li>
               <li>Finished projects stay in your local Atlas worlds folder; brief and shortlist notes stay in this app unless you export or share them.</li>
             </ul>
+            <p><a href="https://github.com/harsit14/FantasyMapGenerator/issues/new/choose"
+                  target="_blank" rel="noopener noreferrer">Report a bug or suggest a feature on GitHub</a>.</p>
           </section>
         </div>
         <div class="modal-foot manual-foot">

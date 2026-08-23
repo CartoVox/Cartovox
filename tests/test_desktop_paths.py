@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from world import paths
@@ -63,6 +64,65 @@ class DesktopPathTests(unittest.TestCase):
         constructor.assert_called_once_with(("127.0.0.1", 0), studio.StudioHandler)
         self.assertIs(server, fake_server)
         self.assertEqual(port, 43125)
+
+    def test_loopback_server_rejects_cross_origin_writes_and_dns_rebinding(self):
+        import studio
+
+        token = "test-session-token"
+
+        def handler(headers):
+            instance = studio.StudioHandler.__new__(studio.StudioHandler)
+            instance.server = SimpleNamespace(
+                server_address=("127.0.0.1", 43125),
+                atlas_session_token=token,
+            )
+            instance.headers = headers
+            instance.rejection = None
+            instance._send_json = lambda body, status=200: setattr(
+                instance, "rejection", (body, status)
+            )
+            return instance
+
+        missing_token = handler({"Host": "127.0.0.1:43125"})
+        self.assertFalse(missing_token._authorize_mutation())
+        self.assertEqual(missing_token.rejection[1], 403)
+
+        cross_origin = handler({
+            "Host": "127.0.0.1:43125",
+            "Origin": "https://attacker.example",
+            studio.SESSION_HEADER: token,
+        })
+        self.assertFalse(cross_origin._authorize_mutation())
+        self.assertEqual(cross_origin.rejection[1], 403)
+
+        rebound = handler({
+            "Host": "attacker.example:43125",
+            studio.SESSION_HEADER: token,
+        })
+        self.assertFalse(rebound._trusted_host())
+        self.assertFalse(rebound._authorize_mutation())
+
+        valid = handler({
+            "Host": "localhost:43125",
+            "Origin": "http://127.0.0.1:43125",
+            studio.SESSION_HEADER: token,
+        })
+        self.assertTrue(valid._authorize_mutation())
+        self.assertIsNone(valid.rejection)
+
+    def test_dashboard_contains_session_placeholder_for_runtime_injection(self):
+        index = (
+            Path(__file__).resolve().parents[1] / "web" / "index.html"
+        ).read_text(encoding="utf-8")
+        app = (
+            Path(__file__).resolve().parents[1] / "web" / "app.js"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn(
+            'name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__"',
+            index,
+        )
+        self.assertIn("headers.set('X-Atlas-Session'", app)
 
 
 if __name__ == "__main__":

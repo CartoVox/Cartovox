@@ -15,6 +15,7 @@ import platform
 import subprocess
 import sys
 import urllib.request
+import webbrowser
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,6 +28,10 @@ from world.paths import data_root, worlds_root
 
 
 PathOpener = Callable[[Path], None]
+UrlOpener = Callable[[str], bool]
+FEEDBACK_URL = (
+    "https://github.com/harsit14/FantasyMapGenerator/issues/new/choose"
+)
 
 
 def _open_folder(path: Path) -> None:
@@ -47,10 +52,14 @@ class DesktopApi:
         session: DesktopSession,
         *,
         path_opener: Optional[PathOpener] = None,
+        url_opener: Optional[UrlOpener] = None,
         update_manager: Optional[UpdateManager] = None,
     ):
         self.session = session
         self._path_opener = path_opener or _open_folder
+        self._url_opener = url_opener or (
+            lambda url: bool(webbrowser.open(url, new=2))
+        )
         self._updates = update_manager or UpdateManager(session.app_data_dir)
 
     @property
@@ -104,6 +113,18 @@ class DesktopApi:
     def open_update_release_page(self) -> dict:
         """Open the project's validated GitHub release page in the default browser."""
         return self._updates.open_release_page()
+
+    def open_feedback_page(self) -> dict:
+        """Open the one fixed public issue-form URL; arbitrary URLs are forbidden."""
+        try:
+            if not self._url_opener(FEEDBACK_URL):
+                raise RuntimeError("The browser did not open the feedback page.")
+            return {"ok": True, "url": FEEDBACK_URL}
+        except (OSError, RuntimeError) as exc:
+            logging.getLogger(LOGGER_NAME).warning(
+                "Could not open feedback page: %s", exc
+            )
+            return {"ok": False, "error": str(exc)}
 
     def open_folder(self, kind: str) -> dict:
         """Open a known Atlas directory; arbitrary paths never cross the bridge."""

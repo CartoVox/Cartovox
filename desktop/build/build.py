@@ -130,6 +130,14 @@ def _macos_installer() -> Path:
             "-ov", "-format", "UDZO",
             str(destination),
         ])
+        signing_identity = os.environ.get(
+            "ATLAS_MACOS_CODESIGN_IDENTITY", ""
+        ).strip()
+        if signing_identity:
+            run([
+                "codesign", "--force", "--timestamp", "--sign",
+                signing_identity, str(destination),
+            ])
     finally:
         if staging.exists():
             shutil.rmtree(staging)
