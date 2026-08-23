@@ -984,6 +984,25 @@ function setupLayerSwitcher() {
     });
   }
 
+  const btnDlOrbit = document.getElementById('btn-dl-orbit');
+  if (btnDlOrbit) {
+    btnDlOrbit.addEventListener('click', async (e) => {
+      e.preventDefault();
+      if (!state.activeWorldId) return alert('Open or generate a world first!');
+      const response = await fetch(
+        `/api/worlds/${state.activeWorldId}/file/orbital_forcing.json`);
+      if (!response.ok) {
+        return alert('This world predates orbital provenance. Re-simulate it once to create the report.');
+      }
+      const href = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = `${state.activeWorldId}_orbital_forcing.json`;
+      link.click();
+      URL.revokeObjectURL(href);
+    });
+  }
+
   if (btnDlSvg) {
     btnDlSvg.addEventListener('click', (e) => {
       e.preventDefault();
@@ -1038,6 +1057,7 @@ function applyLayer(layerName) {
     precipitation: '07_precipitation_annual.png',
     civilization: '12_civilisation.png',
     currents: '11_ocean_currents.png',
+    tides: '16_tidal_range.png',
     atlas: 'plates/00-world.png',
   };
 
@@ -1048,6 +1068,8 @@ function applyLayer(layerName) {
     img.onerror = null;
     if (layerName === 'atlas') {
       img.src = `/api/worlds/${state.activeWorldId}/file/16_atlas_world.png`;
+    } else if (layerName === 'tides') {
+      img.src = `/api/worlds/${state.activeWorldId}/file/01_relief.png`;
     }
   };
   img.src = imgUrl;
@@ -1480,12 +1502,20 @@ function formatHistoryMetric(value, kind) {
   return String(Math.round(numeric));
 }
 
+function formatOrbitMetric(value, digits, suffix = '') {
+  if (value === undefined || value === null || !Number.isFinite(Number(value))) {
+    return '—';
+  }
+  return `${Number(value).toFixed(digits)}${suffix}`;
+}
+
 function renderGeologicSnapshot(index) {
   const history = state.activeGeologicHistory;
   if (!history?.snapshots?.length) return;
   state.activeGeologicSnapshot = Math.max(0, Math.min(history.snapshots.length - 1, Number(index) || 0));
   const snapshot = history.snapshots[state.activeGeologicSnapshot];
   const metrics = snapshot.metrics || {};
+  const orbit = metrics.orbital_state || {};
   elements.historyTimeline.value = String(state.activeGeologicSnapshot);
   elements.historyFrame.src = snapshot.frame_url || '';
   document.getElementById('history-age').textContent = `${Math.round(snapshot.age_myr)} Myr`;
@@ -1496,6 +1526,8 @@ function renderGeologicSnapshot(index) {
     ['Largest landmass', formatHistoryMetric(metrics.largest_continental_component_share, 'percent')],
     ['Dry land', formatHistoryMetric(metrics.dry_land_fraction, 'percent')],
     ['Mean land climate', formatHistoryMetric(metrics.mean_land_temperature_c, 'temperature')],
+    ['Axial tilt', formatOrbitMetric(orbit.obliquity_deg, 2, '°')],
+    ['Orbital eccentricity', formatOrbitMetric(orbit.eccentricity, 4)],
   ].map(([label, value]) => `<div class="history-metric"><span>${label}</span><strong>${value}</strong></div>`).join('');
 
   const events = snapshot.events_since_previous_snapshot || {};
@@ -1638,6 +1670,9 @@ function setupGeologicHistory() {
       snapshot_interval_myr: 20,
       n_plates: Number(document.getElementById('history-plates').value || 12),
       continental_fraction: Number(document.getElementById('history-land-fraction').value || 0.36),
+      star_luminosity_solar: Number(document.getElementById('history-star-luminosity').value || 1),
+      orbital_distance_au: Number(document.getElementById('history-orbital-distance').value || 1),
+      milankovitch_enabled: document.getElementById('history-milankovitch').checked,
     };
     if (state.historyMaskDirty) payload.initial_mask = canvas.toDataURL('image/png');
     try {

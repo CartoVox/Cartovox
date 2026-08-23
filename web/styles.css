@@ -425,6 +425,13 @@ a { color: inherit; text-decoration: none; }
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 10px;
 }
+.history-cycle-switch {
+  margin: 1px 0 17px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+}
 .continent-sketch-head {
   display: flex;
   align-items: flex-start;
@@ -515,13 +522,14 @@ a { color: inherit; text-decoration: none; }
 .history-timeline-labels span:nth-child(2) { color: var(--accent-hi); }
 .history-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--bg-panel);
 }
 .history-metric { min-width: 0; padding: 13px 14px; border-right: 1px solid var(--line); }
-.history-metric:last-child { border-right: 0; }
+.history-metric:nth-child(3n) { border-right: 0; }
+.history-metric:nth-child(-n+3) { border-bottom: 1px solid var(--line); }
 .history-metric span { display: block; color: var(--ink-3); font-size: 9px; letter-spacing: .07em; text-transform: uppercase; }
 .history-metric strong { display: block; margin-top: 4px; font-size: 16px; font-weight: 600; }
 .history-events { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
@@ -2012,8 +2020,9 @@ input[type=range]::-moz-range-thumb {
   .history-stage { overflow: visible; padding: 26px 14px 72px; }
   .history-empty { min-height: 260px; }
   .history-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .history-metric:nth-child(2) { border-right: 0; }
-  .history-metric:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+  .history-metric:nth-child(3n) { border-right: 1px solid var(--line); }
+  .history-metric:nth-child(2n) { border-right: 0; }
+  .history-metric:nth-child(-n+4) { border-bottom: 1px solid var(--line); }
   .history-actions { flex-direction: column; }
   .history-actions .btn { width: 100%; }
   .continent-sketch-tools { grid-template-columns: auto auto minmax(90px, 1fr) auto; }

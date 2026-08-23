@@ -24,6 +24,7 @@ from world.sphere import Grid, best_seam_shift, recenter_fields
 from world.tectonics import Tectonics, BOUNDARY_NAMES
 from world.climate import Climate
 from world.hydrology import Hydrology
+from world.tides import Tides
 from world.biomes import classify, BIOME_NAMES, BIOME_INDEX
 from world.civilization import Civilization
 from world import render, analysis, atlas
@@ -148,7 +149,13 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     # ---- 2. climate ---------------------------------------------------
     step("climate: insolation, pressure, winds, currents, moisture transport",
          phase="climate")
-    clim = Climate(grid, cfg, elev, land).run(progress=prog.subfn())
+    selected_orbit = None
+    if tec.foundation is not None:
+        selected_orbit = (tec.foundation.manifest.get("metrics") or {}).get(
+            "orbital_state")
+    clim = Climate(
+        grid, cfg, elev, land, orbital_state=selected_orbit).run(
+            progress=prog.subfn())
     step(f"  temp {clim.temp_annual[land].min():.1f}..{clim.temp_annual[land].max():.1f} C, "
          f"precip {clim.precip_annual[land].min():.0f}..{clim.precip_annual[land].max():.0f} mm")
 
@@ -161,6 +168,11 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     elev = hyd.elev
     step(f"  {len(hyd.rivers)} river systems, longest "
          f"{max((r['length_km'] for r in hyd.rivers), default=0):.0f} km")
+    hyd.tides = Tides(
+        grid, cfg, elev, land, orbital_state=clim.orbital_state).run()
+    if hyd.tides.enabled:
+        step(f"  tides {hyd.tides.stats['median_coastal_range_m']:.1f} m median, "
+             f"{hyd.tides.stats['maximum_coastal_range_m']:.1f} m maximum coastal range")
 
     # ---- 4. biomes ----------------------------------------------------
     step("biomes: Koeppen classification and canopy", phase="biomes")
@@ -246,6 +258,14 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                                "YlGnBu", "mm / year rate", 0, 4000)
     for i, (name, data) in enumerate(clim.seasons.items(), 1):
         render.render_winds(grid, land, name, data, f"{o}/15_winds_{i}_{name}.png")
+    tidal_values = hyd.tides.coastal_range_m[
+        hyd.tides.coastal_range_m > 0]
+    tidal_vmax = max(4.0, float(np.percentile(
+        tidal_values, 99))) if tidal_values.size else 4.0
+    render.render_scalar(
+        grid, land, hyd.tides.coastal_range_m, f"{o}/16_tidal_range.png",
+        "Typical coastal tidal range", "viridis", "metres, low to high tide",
+        vmin=0, vmax=tidal_vmax)
 
     plates_meta = []
     if atlas_enabled or atlas_region:
@@ -299,6 +319,9 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     from world.tectonic_provenance import write_tectonic_provenance
     stats["tectonic_provenance"] = write_tectonic_provenance(
         o, grid, tec, elev, land)
+    from world.orbit import write_orbital_provenance
+    stats["orbital_forcing"] = write_orbital_provenance(
+        o, clim, hyd.tides)
     if foundation_manifest is not None:
         stats["geologic_foundation"] = {
             "selected_age_myr": tec.foundation_selected_age_myr,
@@ -385,6 +408,20 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             is_river=hyd.is_river,
             lake=hyd.lake,
             salt_pan=hyd.salt_pan,
+            tidal_range_m=hyd.tides.tidal_range_m,
+            coastal_tidal_range_m=hyd.tides.coastal_range_m,
+            intertidal_fraction=hyd.tides.intertidal_fraction,
+            orbital_obliquity_deg=np.array(
+                [clim.orbital_state["obliquity_deg"]], dtype=np.float32),
+            orbital_eccentricity=np.array(
+                [clim.orbital_state["eccentricity"]], dtype=np.float32),
+            orbital_precession_deg=np.array(
+                [clim.orbital_state["precession_deg"]], dtype=np.float32),
+            orbital_distance_au=np.array(
+                [clim.orbital_state["semi_major_axis_au"]], dtype=np.float32),
+            annual_mean_stellar_flux_wm2=np.array([
+                clim.orbital_state["annual_mean_stellar_flux_wm2"]],
+                dtype=np.float32),
             biome_id=biome_id,
             canopy=canopy.astype(np.float32),
             aridity=aridity.astype(np.float32),

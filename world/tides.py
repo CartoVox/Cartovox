@@ -1,0 +1,169 @@
+"""Equilibrium and coastal-amplification tide model.
+
+This is intentionally a climatological layer.  It derives the astronomical
+tide-raising potential from the star, moon, planet size and surface gravity,
+then estimates where shelves and funnel-shaped coasts amplify that signal.  It
+does not step an hourly shallow-water equation, so the result is a typical
+range and intertidal footprint rather than a tide table for a particular day.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .orbit import (AU_KM, EARTH_GRAVITY_MS2, EARTH_RADIUS_KM,
+                    LUNAR_MASS_EARTH, SOLAR_MASS_EARTH,
+                    fixed_orbital_state)
+from .sphere import jump_flood_distance, smoothstep
+
+
+class Tides:
+    def __init__(self, grid, cfg, elevation, land, orbital_state=None):
+        self.g = grid
+        self.cfg = cfg
+        self.elev = np.asarray(elevation, dtype=np.float64)
+        self.land = np.asarray(land, dtype=bool)
+        self.ocean = ~self.land
+        self.orbit = fixed_orbital_state(cfg, orbital_state)
+        self.enabled = bool(getattr(cfg, "tides_enabled", True))
+
+    def _equilibrium_components(self):
+        cfg = self.cfg
+        radius_km = float(cfg.radius_km)
+        planet_mass_earth = (
+            float(cfg.gravity) / EARTH_GRAVITY_MS2
+            * (radius_km / EARTH_RADIUS_KM) ** 2)
+        planet_mass_earth = max(planet_mass_earth, 1e-9)
+
+        moon_mass = max(float(getattr(cfg, "moon_mass_lunar", 0.0)), 0.0)
+        moon_distance = max(float(getattr(cfg, "moon_distance_km", 384400.0)),
+                            radius_km * 1.01)
+        lunar_amplitude = (
+            radius_km * 1000.0
+            * (moon_mass * LUNAR_MASS_EARTH / planet_mass_earth)
+            * (radius_km / moon_distance) ** 3)
+
+        star_distance_km = self.orbit.semi_major_axis_au * AU_KM
+        stellar_amplitude = (
+            radius_km * 1000.0
+            * (self.orbit.star_mass_solar * SOLAR_MASS_EARTH
+               / planet_mass_earth)
+            * (radius_km / star_distance_km) ** 3)
+
+        # Each equilibrium amplitude is measured from mean sea level; a range
+        # spans low to high tide. Inclined lunar orbits spread rather than erase
+        # the forcing, so only a modest projection factor belongs here.
+        inclination = np.deg2rad(float(getattr(
+            cfg, "moon_inclination_deg", 5.1)))
+        lunar_amplitude *= 0.75 + 0.25 * abs(np.cos(inclination))
+        return float(2.0 * lunar_amplitude), float(2.0 * stellar_amplitude)
+
+    def _semidiurnal_period_hours(self):
+        rotation_days = float(self.cfg.day_length_hours) / 24.0
+        orbit_days = max(float(getattr(
+            self.cfg, "moon_orbital_period_days", 27.3217)), 1e-6)
+        relative_cycles_day = abs(1.0 / rotation_days - 1.0 / orbit_days)
+        if relative_cycles_day < 1e-9:
+            return float("inf")
+        return 24.0 / (2.0 * relative_cycles_day)
+
+    def run(self):
+        g, cfg = self.g, self.cfg
+        lunar_range, stellar_range = self._equilibrium_components()
+        equilibrium = lunar_range + stellar_range
+        if not self.enabled:
+            equilibrium = 0.0
+
+        neighbours = g.neighbors8(self.land)
+        coast_land = self.land & ~np.all(neighbours, axis=0)
+        coast_ocean = self.ocean & np.any(neighbours, axis=0)
+        shoreline = coast_land | coast_ocean
+        distance, _ = jump_flood_distance(g, shoreline)
+
+        # Broad shelves give the wave time to shoal; locally enclosed water is
+        # a proxy for bays and tapering channels. Both fields are smooth at
+        # hundreds of kilometres because the history grid cannot resolve a
+        # harbour-scale fluid mesh honestly.
+        shallow_ocean = self.ocean * smoothstep(-1800.0, -30.0, self.elev)
+        shelf = g.smooth_km(shallow_ocean.astype(float), 360.0)
+        local_land = g.smooth_km(self.land.astype(float), 520.0)
+        # High amplification belongs to genuinely enclosed/tapering shores,
+        # not every ordinary coast. Keeping the funnel response steep gives
+        # open coasts modest ranges while still allowing Bay-of-Fundy-like
+        # outliers to emerge from the map's own shape.
+        funnel = smoothstep(0.42, 0.78, local_land)
+        coastal = np.exp(-distance / 260.0)
+        latitude_response = 0.72 + 0.28 * np.cos(g.lat2d) ** 2
+        amplification = 0.70 + coastal * (
+            1.25 * shelf + 7.2 * funnel ** 2.0)
+        amplification *= latitude_response
+        amplification *= max(float(getattr(cfg, "tidal_amplification", 1.0)), 0.0)
+
+        max_range = max(float(getattr(cfg, "max_tidal_range_m", 18.0)), 0.0)
+        self.tidal_range_m = np.clip(
+            equilibrium * amplification, 0.0, max_range).astype(np.float32)
+        self.coastal_range_m = np.where(
+            distance <= 320.0, self.tidal_range_m, 0.0).astype(np.float32)
+
+        # Fractional cell coverage acknowledges that a climate cell contains a
+        # shoreline below its centre elevation. First estimate which side of
+        # the unresolved beach profile the cell centre occupies, then cap it by
+        # an actual shore-band width. Without that geometric cap a 200 km
+        # preview cell could become 100% tidal flat merely because its centre
+        # happened to be near sea level.
+        half_range = 0.5 * self.coastal_range_m
+        coastal_relief_scale = max(8.0, np.pi * g.radius_km / g.h * 0.7)
+        land_fraction = np.clip(
+            (half_range + coastal_relief_scale - self.elev)
+            / coastal_relief_scale, 0.0, 1.0)
+        sea_fraction = np.clip(
+            (self.elev + half_range + coastal_relief_scale)
+            / coastal_relief_scale, 0.0, 1.0)
+        land_fraction = land_fraction * land_fraction * (3.0 - 2.0 * land_fraction)
+        sea_fraction = sea_fraction * sea_fraction * (3.0 - 2.0 * sea_fraction)
+        beach_slope = 0.0015 + 0.0040 * (1.0 - np.clip(shelf, 0.0, 1.0))
+        intertidal_width_km = np.clip(
+            self.coastal_range_m / np.maximum(beach_slope * 1000.0, 1e-9),
+            0.0, 20.0)
+        cell_width_km = np.sqrt(np.maximum(g.cell_area_km2, 1e-9))
+        # Half the unresolved band is assigned to the land shore cell and half
+        # to the adjacent sea cell, avoiding double-counting its full width.
+        shore_band_cap = np.clip(
+            0.5 * intertidal_width_km / cell_width_km, 0.0, 0.65)
+        self.intertidal_fraction = np.where(
+            coast_land, land_fraction * shore_band_cap,
+            np.where(coast_ocean, sea_fraction * shore_band_cap,
+                     0.0)).astype(np.float32)
+        # A narrow but real band should affect a coastal cell's biome even when
+        # it occupies only a few tenths of a percent of a coarse global cell.
+        self.intertidal = self.intertidal_fraction > 0.001
+        self.macrotidal = shoreline & (self.coastal_range_m >= 4.0)
+
+        coast_values = self.coastal_range_m[shoreline]
+        if coast_values.size:
+            median = float(np.median(coast_values))
+            p95 = float(np.percentile(coast_values, 95))
+            maximum = float(np.max(coast_values))
+            macro_share = float(np.mean(coast_values >= 4.0))
+        else:
+            median = p95 = maximum = macro_share = 0.0
+        spring = lunar_range + stellar_range
+        neap = abs(lunar_range - stellar_range)
+        self.stats = {
+            "enabled": self.enabled,
+            "model": "equilibrium tide with shelf and coastal-funnel amplification",
+            "is_hourly_hydrodynamic_simulation": False,
+            "lunar_equilibrium_range_m": lunar_range if self.enabled else 0.0,
+            "stellar_equilibrium_range_m": stellar_range if self.enabled else 0.0,
+            "equilibrium_range_m": equilibrium,
+            "semidiurnal_period_hours": self._semidiurnal_period_hours(),
+            "spring_to_neap_range_ratio": float(
+                spring / max(neap, 1e-9)) if self.enabled else 0.0,
+            "median_coastal_range_m": median,
+            "p95_coastal_range_m": p95,
+            "maximum_coastal_range_m": maximum,
+            "macrotidal_coast_share": macro_share,
+            "intertidal_area_km2": float(np.sum(
+                g.cell_area_km2 * self.intertidal_fraction)),
+        }
+        return self

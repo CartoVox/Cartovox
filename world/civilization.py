@@ -90,6 +90,20 @@ class Civilization:
         harbour = g.smooth(sheltered, passes=5, weight=0.55)
         harbour = np.where(L, harbour, 0.0) * smoothstep(220.0, 0.0, coast_dist)
         sea_access = smoothstep(400.0, 0.0, coast_dist)
+        tides = getattr(self.hydro, "tides", None)
+        if tides is not None and tides.enabled:
+            tidal_range = tides.coastal_range_m
+            # Moderate tides flush harbours and open estuaries; extreme ranges
+            # expose broad flats and make fixed quays difficult. The effect is
+            # useful but subordinate to the actual shape of the harbour.
+            tidal_port = (smoothstep(0.25, 1.8, tidal_range)
+                          * smoothstep(11.0, 4.5, tidal_range))
+            harbour *= 0.78 + 0.42 * tidal_port
+            intertidal_cost = 1.0 - 0.28 * tides.intertidal_fraction
+        else:
+            tidal_range = np.zeros_like(elev)
+            tidal_port = np.zeros_like(elev)
+            intertidal_cost = 1.0
 
         # -- metals, stone and defensible ground ---------------------------
         d_relief = self._distance_to_relief()
@@ -118,7 +132,7 @@ class Civilization:
             + cfg.w_terrain * workable
             + cfg.w_highland * highland_access
             + cfg.w_season * season
-        ) * jungle_cost * disease
+        ) * jungle_cost * disease * intertidal_cost
 
         raw = np.where(L, raw, 0.0)
         raw = np.where(self.hydro.water, raw * 0.15, raw)      # not on the lake itself
@@ -128,6 +142,7 @@ class Civilization:
             "agriculture": agriculture * L,
             "irrigation": irrigation * L,
             "harbour": harbour * L,
+            "tidal_port": tidal_port * L,
             "workable": workable * L,
             "highland_access": highland_access * L,
             "growing_season": season * L,

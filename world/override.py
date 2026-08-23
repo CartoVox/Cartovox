@@ -18,6 +18,7 @@ from .sphere import Grid, Noise3D, best_seam_shift, recenter_fields
 from .tectonics import Tectonics
 from .climate import Climate
 from .hydrology import Hydrology
+from .tides import Tides
 from .biomes import classify
 from .civilization import Civilization
 from .settlement import Settlements
@@ -254,7 +255,13 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # 3. Climate Cascade
     step("climate: re-computing winds, currents, and precipitation...",
          phase="climate")
-    clim = Climate(grid, cfg, elev, land).run(progress=prog.subfn())
+    selected_orbit = None
+    if tec.foundation is not None:
+        selected_orbit = (tec.foundation.manifest.get("metrics") or {}).get(
+            "orbital_state")
+    clim = Climate(
+        grid, cfg, elev, land, orbital_state=selected_orbit).run(
+            progress=prog.subfn())
 
     # 4. Hydrology Cascade
     step("hydrology: routing rivers and carving erosion channels...",
@@ -263,6 +270,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     hyd.land = land
     hyd.run()
     elev = hyd.elev
+    hyd.tides = Tides(
+        grid, cfg, elev, land, orbital_state=clim.orbital_state).run()
 
     # 5. Biomes
     step("biomes: updating vegetation & canopy...", phase="biomes")
@@ -322,6 +331,9 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     from .tectonic_provenance import write_tectonic_provenance
     stats["tectonic_provenance"] = write_tectonic_provenance(
         out_dir, grid, tec, elev, land)
+    from .orbit import write_orbital_provenance
+    stats["orbital_forcing"] = write_orbital_provenance(
+        out_dir, clim, hyd.tides)
     if tec.foundation is not None:
         stats["geologic_foundation"] = {
             "selected_age_myr": tec.foundation_selected_age_myr,
@@ -398,6 +410,14 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                "YlGnBu", "mm / year rate", 0, 4000)
     for i, (name, data) in enumerate(clim.seasons.items(), 1):
         render.render_winds(grid, land, name, data, f"{o}/15_winds_{i}_{name}.png")
+    tidal_values = hyd.tides.coastal_range_m[
+        hyd.tides.coastal_range_m > 0]
+    tidal_vmax = max(4.0, float(np.percentile(
+        tidal_values, 99))) if tidal_values.size else 4.0
+    render.render_scalar(
+        grid, land, hyd.tides.coastal_range_m, f"{o}/16_tidal_range.png",
+        "Typical coastal tidal range", "viridis", "metres, low to high tide",
+        vmin=0, vmax=tidal_vmax)
 
     plates_meta = []
     # Atlas plates are the slowest render; only refresh them for worlds that
@@ -475,6 +495,20 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             is_river=hyd.is_river,
             lake=hyd.lake,
             salt_pan=hyd.salt_pan,
+            tidal_range_m=hyd.tides.tidal_range_m,
+            coastal_tidal_range_m=hyd.tides.coastal_range_m,
+            intertidal_fraction=hyd.tides.intertidal_fraction,
+            orbital_obliquity_deg=np.array(
+                [clim.orbital_state["obliquity_deg"]], dtype=np.float32),
+            orbital_eccentricity=np.array(
+                [clim.orbital_state["eccentricity"]], dtype=np.float32),
+            orbital_precession_deg=np.array(
+                [clim.orbital_state["precession_deg"]], dtype=np.float32),
+            orbital_distance_au=np.array(
+                [clim.orbital_state["semi_major_axis_au"]], dtype=np.float32),
+            annual_mean_stellar_flux_wm2=np.array([
+                clim.orbital_state["annual_mean_stellar_flux_wm2"]],
+                dtype=np.float32),
             biome_id=biome_id,
             canopy=canopy.astype(np.float32),
             aridity=aridity.astype(np.float32),

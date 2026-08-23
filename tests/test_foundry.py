@@ -13,6 +13,7 @@ from PIL import Image
 
 from world.audit import analyze_previews, render_contact_sheet
 from world.brief import compile_brief, starter_brief, validate_brief
+from world.climate import Climate
 from world.codex import build_codex_vault
 from world.config import CONFIG
 from world.geologic_history import (
@@ -25,6 +26,9 @@ from world.manifest import (ensure_manifest, load_manifest, record_revision,
 from world.metrics import evaluate_brief_contract
 from world.naming import build_name_registry, phonetic_key
 from world.override import _resolved_config_for_world, apply_elevation_nudges
+from world.orbit import (annual_mean_stellar_flux, fixed_orbital_state,
+                         milankovitch_state, stellar_flux_wm2,
+                         write_orbital_provenance)
 from world.preview import image_to_base64
 from world.projection import (WEB_MERCATOR_MAX_LAT, mercator_y,
                               reproject_equirectangular_image,
@@ -36,6 +40,7 @@ from world.styles import (render_ink_style, render_political_base_style,
 from world.tectonic_provenance import build_tectonic_provenance
 from world.tectonics import (Tectonics, count_four_way_junctions,
                              repair_four_way_junctions)
+from world.tides import Tides
 from world import manager
 import studio
 
@@ -344,6 +349,9 @@ class GeologicHistoryTests(unittest.TestCase):
                 - initial.metrics["continental_crust_fraction"]), 0.04)
             self.assertGreaterEqual(int(final.state.plate_id.min()), 0)
             self.assertLess(int(final.state.plate_id.max()), cfg.n_plates)
+            self.assertIn("obliquity_deg", final.metrics["orbital_state"])
+            self.assertIn("eccentricity", final.metrics["orbital_state"])
+            self.assertIn("precession_deg", final.metrics["orbital_state"])
             for snapshot in history.snapshots:
                 self.assertTrue(np.isfinite(snapshot.state.elevation_m).all())
                 self.assertTrue(np.isfinite(snapshot.state.temperature_c).all())
@@ -356,6 +364,115 @@ class GeologicHistoryTests(unittest.TestCase):
                     "seafloor_spreading", "continental_rifting", "subduction",
                     "continental_collision"):
                 self.assertGreater(totals[process], 0)
+
+
+class OrbitalAndTideTests(unittest.TestCase):
+    def test_stellar_flux_obeys_distance_and_eccentricity(self):
+        near_cfg = replace(
+            CONFIG, star_luminosity_solar=1.0, orbital_distance_au=1.0,
+            orbital_eccentricity=0.0)
+        far_cfg = replace(near_cfg, orbital_distance_au=2.0)
+        near = fixed_orbital_state(near_cfg)
+        far = fixed_orbital_state(far_cfg)
+        self.assertAlmostEqual(
+            annual_mean_stellar_flux(far)
+            / annual_mean_stellar_flux(near), 0.25, places=7)
+
+        eccentric = fixed_orbital_state(replace(
+            near_cfg, orbital_eccentricity=0.2, periapsis_phase_deg=0.0))
+        periapsis = float(stellar_flux_wm2(eccentric, 0.0))
+        apoapsis = float(stellar_flux_wm2(eccentric, 0.5))
+        self.assertAlmostEqual(periapsis / apoapsis, 2.25, places=6)
+
+    def test_stellar_luminosity_changes_the_climate_heat_budget(self):
+        grid = Grid(80, 40, CONFIG.radius_km)
+        land = grid.xyz[..., 0] > 0.18
+        elevation = np.where(land, 180.0, -2800.0)
+        base = replace(
+            CONFIG, width=80, height=40, current_iterations=18,
+            sst_advect_iterations=3, moisture_iterations=10,
+            heat_transport_passes=3)
+        dim = Climate(
+            grid, replace(base, star_luminosity_solar=0.72),
+            elevation, land).run()
+        bright = Climate(
+            grid, replace(base, star_luminosity_solar=1.32),
+            elevation, land).run()
+        high_flux = Climate(
+            grid, replace(base, solar_constant=1600.0),
+            elevation, land).run()
+        self.assertGreater(
+            float(np.mean(bright.temp_annual - dim.temp_annual)), 20.0)
+        self.assertLess(dim.radiative_temperature_offset_c, 0.0)
+        self.assertGreater(bright.radiative_temperature_offset_c, 0.0)
+        self.assertGreater(high_flux.radiative_temperature_offset_c, 0.0)
+
+    def test_milankovitch_state_is_deterministic_bounded_and_time_varying(self):
+        cfg = CycleConfig(seed=1977)
+        first = milankovitch_state(cfg, 12.345)
+        repeat = milankovitch_state(cfg, 12.345)
+        later = milankovitch_state(cfg, 12.362)
+        self.assertEqual(first, repeat)
+        self.assertNotEqual(first, later)
+        self.assertGreaterEqual(first.obliquity_deg, 0.0)
+        self.assertLessEqual(first.obliquity_deg, 90.0)
+        self.assertGreaterEqual(first.eccentricity, 0.0)
+        self.assertLessEqual(first.eccentricity, 0.35)
+
+    def test_deep_time_star_and_distance_change_climate_proxy(self):
+        common = dict(
+            seed=44, width=48, height=24, duration_myr=100.0,
+            milankovitch_enabled=False)
+        dim_cycle = GeologicCycle(CycleConfig(
+            **common, star_luminosity_solar=0.70,
+            orbital_distance_au=1.15))
+        bright_cycle = GeologicCycle(CycleConfig(
+            **common, star_luminosity_solar=1.30,
+            orbital_distance_au=0.92))
+        elevation = np.zeros((24, 48), dtype=np.float32)
+        dim_temp, _ = dim_cycle._climate(50.0, elevation)
+        bright_temp, _ = bright_cycle._climate(50.0, elevation)
+        self.assertGreater(float(np.mean(bright_temp - dim_temp)), 25.0)
+
+    def test_lunar_and_stellar_tides_create_bounded_intertidal_coasts(self):
+        grid = Grid(96, 48, CONFIG.radius_km)
+        land = grid.xyz[..., 0] > 0.12
+        elevation = np.where(land, 5.0, -80.0)
+        earthlike = Tides(grid, replace(
+            CONFIG, width=96, height=48, max_tidal_range_m=18.0),
+            elevation, land).run()
+        double_moon = Tides(grid, replace(
+            CONFIG, width=96, height=48, moon_mass_lunar=2.0,
+            max_tidal_range_m=18.0), elevation, land).run()
+        self.assertGreater(earthlike.stats["stellar_equilibrium_range_m"], 0.0)
+        self.assertGreater(earthlike.stats["lunar_equilibrium_range_m"], 0.0)
+        self.assertGreater(
+            double_moon.stats["equilibrium_range_m"],
+            earthlike.stats["equilibrium_range_m"])
+        self.assertLessEqual(float(earthlike.tidal_range_m.max()), 18.0)
+        self.assertGreater(earthlike.stats["intertidal_area_km2"], 0.0)
+        self.assertTrue(np.isfinite(earthlike.intertidal_fraction).all())
+
+    def test_orbital_provenance_records_forcing_and_model_scope(self):
+        grid = Grid(64, 32, CONFIG.radius_km)
+        land = grid.xyz[..., 0] > 0.15
+        elevation = np.where(land, 80.0, -900.0)
+        cfg = replace(
+            CONFIG, width=64, height=32, current_iterations=12,
+            sst_advect_iterations=2, moisture_iterations=8,
+            heat_transport_passes=2, orbital_eccentricity=0.08)
+        climate = Climate(grid, cfg, elevation, land).run()
+        tides = Tides(grid, cfg, elevation, land,
+                      orbital_state=climate.orbital_state).run()
+        with tempfile.TemporaryDirectory() as root:
+            summary = write_orbital_provenance(root, climate, tides)
+            manifest = read_json(os.path.join(root, summary["manifest"]), {})
+        self.assertEqual(manifest["schema_version"], 1)
+        self.assertAlmostEqual(
+            manifest["orbital_state"]["eccentricity"], 0.08)
+        self.assertEqual(len(manifest["seasonal_samples"]), 4)
+        self.assertFalse(manifest["model_scope"]["n_body_orbital_integration"])
+        self.assertFalse(manifest["model_scope"]["tides_are_hourly_hydrodynamics"])
 
 
 class CommunityFeedbackTests(unittest.TestCase):

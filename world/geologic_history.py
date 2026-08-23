@@ -26,6 +26,9 @@ from PIL import Image, ImageDraw
 
 from .analysis import label_components
 from .manifest import atomic_write_json
+from .orbit import (OrbitalState, REFERENCE_SOLAR_CONSTANT_WM2,
+                    annual_insolation_by_latitude, annual_mean_stellar_flux,
+                    milankovitch_state)
 from .sphere import Grid, Noise3D, jump_flood_distance, normalize
 
 
@@ -86,6 +89,20 @@ class CycleConfig:
     crust_diffusion: float = 0.08
     co2_start_ppm: float = 1100.0
     co2_end_ppm: float = 420.0
+    solar_constant_wm2: float = 1395.0
+    star_luminosity_solar: float = 1.0
+    star_mass_solar: float = 1.0
+    orbital_distance_au: float = 1.0
+    milankovitch_enabled: bool = True
+    obliquity_mean_deg: float = 23.44
+    obliquity_amplitude_deg: float = 2.4
+    obliquity_period_myr: float = 0.041
+    eccentricity_mean: float = 0.028
+    eccentricity_short_amplitude: float = 0.018
+    eccentricity_short_period_myr: float = 0.095
+    eccentricity_long_amplitude: float = 0.012
+    eccentricity_long_period_myr: float = 0.405
+    precession_period_myr: float = 0.023
 
     def validate(self) -> "CycleConfig":
         if self.width < 24 or self.height < 12:
@@ -104,6 +121,10 @@ class CycleConfig:
             raise ValueError("snapshot interval cannot be shorter than one step")
         if self.convergence_start_myr <= self.breakup_end_myr:
             raise ValueError("convergence must begin after the breakup phase")
+        if min(self.obliquity_period_myr, self.eccentricity_short_period_myr,
+               self.eccentricity_long_period_myr,
+               self.precession_period_myr) <= 0.0:
+            raise ValueError("Milankovitch periods must be positive")
         return self
 
 
@@ -145,7 +166,7 @@ class GeologicState:
 class GeologicSnapshot:
     age_myr: float
     state: GeologicState
-    metrics: Dict[str, float]
+    metrics: Dict[str, object]
     events: Dict[str, int]
     plate_seed_xyz: np.ndarray
     plate_euler_xyz: np.ndarray
@@ -798,12 +819,41 @@ class GeologicCycle:
 
     def _climate(self, time_myr: float, elevation_m: np.ndarray):
         cfg, g = self.cfg, self.grid
+        orbit = milankovitch_state(cfg, time_myr)
+        self._last_orbital_state = orbit.to_dict()
         progress = np.clip(time_myr / max(cfg.duration_myr, 1e-9), 0.0, 1.0)
         co2 = cfg.co2_start_ppm * (cfg.co2_end_ppm / cfg.co2_start_ppm) ** progress
         greenhouse = 3.0 * np.log2(max(co2, 1.0) / 280.0)
         latitude = np.abs(g.lat2d_deg)
         temperature = 30.0 - 42.0 * np.sin(np.deg2rad(latitude)) ** 1.35
-        temperature += greenhouse - np.maximum(elevation_m, 0.0) * 0.0060
+
+        # Luminosity, orbital distance, and eccentricity now change the heat
+        # budget rather than cancelling during normalisation. Obliquity changes
+        # the annual latitudinal distribution while leaving the global energy
+        # conserved. Precession is retained as a seasonal diagnostic; it does
+        # not spuriously alter the annual-mean temperature field.
+        reference = OrbitalState(
+            age_myr=time_myr,
+            obliquity_deg=cfg.obliquity_mean_deg,
+            eccentricity=0.0,
+            precession_deg=0.0,
+            semi_major_axis_au=1.0,
+            star_luminosity_solar=1.0,
+            star_mass_solar=cfg.star_mass_solar,
+            solar_constant_wm2=REFERENCE_SOLAR_CONSTANT_WM2,
+            milankovitch_enabled=False)
+        flux_ratio = annual_mean_stellar_flux(orbit) / max(
+            annual_mean_stellar_flux(reference), 1e-9)
+        radiative_delta = 288.0 * (flux_ratio ** 0.25 - 1.0)
+        q_orbit = annual_insolation_by_latitude(g.lat2d, orbit, samples=24)
+        q_reference = annual_insolation_by_latitude(
+            g.lat2d, reference, samples=24)
+        q_orbit /= max(float(np.average(q_orbit, weights=g.cell_area_km2)), 1e-9)
+        q_reference /= max(float(np.average(
+            q_reference, weights=g.cell_area_km2)), 1e-9)
+        latitude_pattern = np.clip((q_orbit - q_reference) * 11.0, -7.0, 7.0)
+        temperature += (greenhouse + radiative_delta + latitude_pattern
+                        - np.maximum(elevation_m, 0.0) * 0.0060)
 
         land = elevation_m > 0.0
         coast_distance, _ = jump_flood_distance(g, ~land)
@@ -815,6 +865,10 @@ class GeologicCycle:
         precipitation -= 720.0 * subtropical_dry
         precipitation *= np.where(land, 0.38 + 0.62 * moisture_reach, 1.0)
         precipitation += np.maximum(elevation_m, 0.0) / 3000.0 * 180.0
+        precipitation *= np.clip(
+            1.0 + (temperature - (30.0 - 42.0 * np.sin(
+                np.deg2rad(latitude)) ** 1.35)) * 0.012,
+            0.72, 1.35)
         return temperature, np.clip(precipitation, 40.0, 3600.0)
 
     def step(self, dt_myr: Optional[float] = None) -> Dict[str, int]:
@@ -836,7 +890,7 @@ class GeologicCycle:
 
     # -- snapshots and metrics ---------------------------------------
 
-    def _metrics(self, state: GeologicState) -> Dict[str, float]:
+    def _metrics(self, state: GeologicState) -> Dict[str, object]:
         g = self.grid
         continental = state.crust_kind == CONTINENTAL
         land = state.elevation_m > 0.0
@@ -864,6 +918,7 @@ class GeologicCycle:
                 np.mean(state.temperature_c[land])) if land.any() else 0.0,
             "mean_land_precipitation_mm": float(
                 np.mean(state.precipitation_mm[land])) if land.any() else 0.0,
+            "orbital_state": dict(getattr(self, "_last_orbital_state", {})),
         }
 
     def _snapshot(self, events: Optional[Dict[str, int]] = None) -> GeologicSnapshot:

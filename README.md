@@ -14,6 +14,9 @@ editable atlas, naming system, history, and writing workspace.
   favourites, rejections, notes, comparisons, and controlled variations.
 - Simulates a spherical planet from tectonics through climate, currents,
   hydrology, biomes, settlement, realms, roads, and rule-based fantasy regions.
+- Models axial tilt, orbital eccentricity and precession, star luminosity and
+  distance, deterministic Milankovitch-style deep-time forcing, and an
+  astronomical/coastal tidal-range layer with intertidal habitats.
 - Presents the result as an interactive globe, deep-zoom map, measured dossier,
   illustrated atlas, language-aware names, and an Obsidian-ready lore vault.
 - Exports global maps in equirectangular or Web Mercator projection, including
@@ -146,6 +149,7 @@ The same workflow is available from the command line:
 ```bash
 python3 evolve.py --seed 60613 --out out/my-cycle
 python3 evolve.py --duration-myr 500 --step-myr 5 --snapshot-myr 25
+python3 evolve.py --star-luminosity 0.85 --orbital-distance 0.92
 python3 evolve.py --initial-mask my-supercontinent.png --select-age 240
 python3 generate.py --set geologic_foundation_path=out/my-cycle/selected_foundation.json
 ```
@@ -156,7 +160,10 @@ multi-lobed supercontinent. Each time step transports crust with its plate,
 creates ocean floor only at spreading centres, accumulates continental-rift
 progress, ages and subducts oceanic crust, thickens colliding continents, welds
 sutured plate groups, erodes unsupported relief, and recomputes a lightweight
-geological climate proxy.
+geological climate proxy. When Milankovitch forcing is enabled, every recorded
+era also stores the axial tilt, eccentricity, climatic-precession phase, and
+stellar flux that drove its climate. Selecting that era carries the exact
+orbital state into the finished high-resolution world.
 
 The output contains:
 
@@ -176,8 +183,10 @@ depends on the original experiment folder.
 This is a finite-area tectonic history model, not a claim of full mantle
 dynamics. It makes breakup, spreading, subduction, collision, suturing,
 erosion, and crustal continuity inspectable and reproducible; mantle convection
-and paleoclimate remain simplified. Authors who do not choose Deep Time keep
-the established snapshot generator and its existing behaviour.
+and paleoclimate remain simplified. Its Milankovitch cycles are deterministic
+quasiperiodic forcing rather than an N-body integration. Authors who do not
+choose Deep Time keep the established snapshot generator and can set a fixed
+orbit in Planet settings.
 
 To audit the generator instead of selecting a lucky result, scan an untouched
 batch into a contact sheet, structured report, and recurring-tendency summary:
@@ -218,13 +227,17 @@ plate mosaic + cratons
 mountains, trenches, rifts, arcs, island chains, seafloor age
         ↓  sea level solved for the target land fraction
                     ↓
-axial tilt + orbit → insolation → temperature (with ice-albedo)
+star luminosity + distance + eccentric orbit + axial tilt
+        ↓  inverse-square flux + Kepler residence time + seasons
+insolation → temperature (with ice-albedo)
         ↓  pressure belts + thermal lows over land
       WINDS → wind-stress curl → OCEAN GYRES → SST anomalies
         ↓  moisture picked up over warm sea, carried, dropped where air rises
    PRECIPITATION (orographic, convergent, convective; suppressed where air sinks)
         ↓
 depression filling → flow routing → RIVERS, LAKES → stream-power erosion
+        ↓  moon + star tide potential, shelves and coastal funnels
+TIDAL RANGE → INTERTIDAL HABITAT + PORT SUITABILITY
         ↓
 BIOMES (Köppen)  →  SETTLEMENT SUITABILITY  →  civilisation hearths
 ```
@@ -243,11 +256,13 @@ BIOMES (Köppen)  →  SETTLEMENT SUITABILITY  →  civilisation hearths
 | `12_civilisation.png` | settlement suitability, cradles (★), secondary centres (○) |
 | `13`–`14` | four-season temperature and precipitation panels |
 | `15_winds_*.png` | pressure and prevailing winds, one per season |
+| `16_tidal_range.png` | typical coastal tidal range from astronomical forcing and shelf/funnel amplification |
 | `16_atlas_world.png` | illustrated hand-drawn style, whole world (`--atlas`) |
 | `17_atlas_region.png` | illustrated regional map (`--atlas-region`) |
 | `world_data.npz` | every field as a numpy array, for your own tooling |
 | `world_summary.json` | all measurements as structured data |
 | `tectonic_provenance.json` | plate Euler poles, boundary motion and measured relief signals; identifies either the default snapshot model or the selected deep-time era |
+| `orbital_forcing.json` | exact orbit, seasonal distance/flux samples, climate offset, tidal statistics, and model limitations |
 | `projections/mercator/` | square Web Mercator relief and biome exports (`--mercator`) |
 
 Load the raw data with:
@@ -528,6 +543,9 @@ Common levers:
 | more coastline and islands | raise `craton_warp`, `n_microcontinents` |
 | a wetter world | raise `global_mean_precip_mm` or `evaporation_rate` |
 | harsher seasons | raise `axial_tilt_deg` |
+| a hotter or colder star system | `star_luminosity_solar`, `orbital_distance_au` |
+| unequal seasonal lengths and strengths | `orbital_eccentricity`, `periapsis_phase_deg` |
+| stronger or weaker tides | `moon_mass_lunar`, `moon_distance_km`, `tidal_amplification` |
 | tighter wind belts | lower `day_length_hours` (stronger Coriolis) |
 | bigger deserts | raise `hadley_edge_deg`, raise `subsidence_suppression` |
 | higher mountains | raise `max_orogeny_m`, `summit_soft_ceiling_m` |
@@ -548,8 +566,10 @@ Common levers:
 | `world/sphere.py` | spherical grid, 3D noise, jump-flood distance, smoothing |
 | `world/tectonics.py` | plates, cratons, boundary classification, relief, sea level |
 | `world/geologic_history.py` | opt-in persistent crust, plate evolution, geological events and era snapshots |
+| `world/orbit.py` | stellar flux, eccentric orbits, seasons, and Milankovitch-style forcing |
 | `world/climate.py` | insolation, temperature, pressure, winds, currents, rainfall |
 | `world/hydrology.py` | depression filling, flow routing, rivers, lakes, erosion |
+| `world/tides.py` | lunar/stellar equilibrium tides, coastal amplification and intertidal area |
 | `world/biomes.py` | Köppen classification and canopy density |
 | `world/civilization.py` | settlement scoring and hearth selection |
 | `world/settlement.py` | least-cost roads and travel-cost realms |
@@ -594,6 +614,17 @@ Things that are approximated, in case you build lore that leans on them:
 - **Four seasons, not twelve months.** Köppen thresholds that are defined
   per-month are applied per-season here, so climate boundaries are slightly
   coarser than a real classification would give.
+- **Orbital cycles are forcing, not celestial mechanics.** Fixed worlds use
+  inverse-square stellar flux and Kepler residence-time weighting for their
+  configured orbit. Deep Time combines the familiar obliquity, eccentricity,
+  and climatic-precession bands as reproducible quasiperiodic terms; it does
+  not integrate perturbations from a complete planetary system or let orbital
+  parameters feed back into plate motion.
+- **Tides are climatological, not a tide table.** The moon and star set an
+  equilibrium range, then continental shelf and coastal-enclosure proxies
+  amplify it. This is useful for macrotidal coasts, intertidal habitat, and
+  port suitability, but it is not an hourly shallow-water simulation and does
+  not resolve amphidromic systems, local harbour resonance, or multiple moons.
 - **No thermohaline circulation.** Ocean currents are wind-driven only. There is
   no deep overturning, so no conveyor-belt heat transport.
 - **Erosion runs two passes**, not to equilibrium. River valleys are real but

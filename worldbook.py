@@ -246,9 +246,12 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         "circumference_km": round(circ),
         "surface_area_km2": round(total),
         "gravity_ms2": cfg.gravity,
-        "axial_tilt_deg": cfg.axial_tilt_deg,
+        "axial_tilt_deg": float(clim.orbital_state["obliquity_deg"]),
         "day_length_hours": cfg.day_length_hours,
         "year_length_local_days": cfg.year_length_days,
+        "orbital_state": dict(clim.orbital_state),
+        "radiative_temperature_offset_c": float(
+            clim.radiative_temperature_offset_c),
         "land_fraction": float(area[L].sum() / total),
         "land_area_km2": float(area[L].sum()),
         "ocean_area_km2": float(area[~L].sum()),
@@ -266,7 +269,15 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         "northern_land_fraction": float(area[L & (grid.lat2d_deg > 0)].sum()
                                         / max(float(area[L].sum()), 1e-9)),
     }
+    tides = getattr(hyd, "tides", None)
+    tide_stats = dict(tides.stats) if tides is not None else {
+        "enabled": False,
+        "model": "not calculated",
+    }
+    planet["tides"] = tide_stats
     stats["planet"] = planet
+    stats["tides"] = tide_stats
+    orbit = clim.orbital_state
     s.append(_table(
         ["property", "value"],
         [
@@ -274,9 +285,21 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
             ["equatorial circumference", f"{circ:,.0f} km"],
             ["surface area", f"{total/1e6:,.1f} million km²"],
             ["surface gravity", f"{cfg.gravity} m/s² (0.98 g)"],
-            ["axial tilt", f"{cfg.axial_tilt_deg}° — seasons stronger than Earth's 23.4°"],
+            ["axial tilt", f"{orbit['obliquity_deg']:.2f}° "
+             "(Earth currently 23.4°)"],
             ["day", f"{cfg.day_length_hours} hours"],
             ["year", f"{cfg.year_length_days:.0f} local days"],
+            ["star", f"{orbit['star_mass_solar']:.2f} solar masses, "
+             f"{orbit['star_luminosity_solar']:.2f} solar luminosities"],
+            ["orbit", f"a={orbit['semi_major_axis_au']:.3f} AU, "
+             f"e={orbit['eccentricity']:.4f}"],
+            ["periapsis / apoapsis", f"{orbit['periapsis_distance_au']:.3f} / "
+             f"{orbit['apoapsis_distance_au']:.3f} AU"],
+            ["mean stellar flux", f"{orbit['annual_mean_stellar_flux_wm2']:,.0f} W/m²"],
+            ["coastal tides", (
+                f"median {tide_stats.get('median_coastal_range_m', 0):.1f} m, "
+                f"maximum {tide_stats.get('maximum_coastal_range_m', 0):.1f} m"
+                if tide_stats.get("enabled") else "disabled")],
             ["land", f"{planet['land_fraction']:.1%} — {planet['land_area_km2']/1e6:,.1f} M km²"],
             ["highest point", f"{planet['highest_point_m']:,.0f} m"],
             ["deepest trench", f"{planet['deepest_point_m']:,.0f} m"],
@@ -284,12 +307,14 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
             ["map scale", f"{planet['map_scale_km_per_px_equator']:.1f} km per pixel at the equator"],
         ]))
     s.append(
-        "\n> **Why the slower day matters.** A 26-hour rotation weakens the Coriolis "
-        "effect by about 8% against Earth's. Wind belts and ocean gyres are therefore "
-        "slightly broader and slower to turn, so storm tracks wander further "
-        "poleward before they curl. A 24.5° tilt then drives a harder seasonal "
-        "swing than Earth's, which is why continental interiors below swing through "
-        "such wide annual ranges.\n")
+        f"\n> **Orbital forcing.** A {cfg.day_length_hours:g}-hour rotation sets "
+        "the Coriolis scale for winds and gyres. "
+        f"A {orbit['obliquity_deg']:.2f}° tilt sets the seasonal geometry; "
+        "stellar luminosity, orbital distance and eccentricity set the energy "
+        "received through the year. The tide layer derives the astronomical "
+        "forcing from the star and moon, then applies shelf and coastal-funnel "
+        "amplification. It reports a typical range and intertidal footprint, not "
+        "an hourly hydrodynamic tide table.\n")
 
     # ---- tectonics ----------------------------------------------------
     s.append("## 2. Tectonics — the layer everything else obeys\n")

@@ -555,11 +555,19 @@ class StudioHandler(BaseHTTPRequestHandler):
                 plates = max(3, min(36, int(body.get("n_plates", 12))))
                 continent_fraction = max(
                     0.08, min(0.65, float(body.get("continental_fraction", 0.36))))
+                star_luminosity = max(
+                    0.05, min(20.0, float(body.get("star_luminosity_solar", 1.0))))
+                orbital_distance = max(
+                    0.05, min(50.0, float(body.get("orbital_distance_au", 1.0))))
                 cfg = dataclasses.replace(
                     CycleConfig(), seed=seed, width=height * 2, height=height,
                     duration_myr=duration, step_myr=step,
                     snapshot_interval_myr=snapshot_interval, n_plates=plates,
                     continental_fraction=continent_fraction,
+                    star_luminosity_solar=star_luminosity,
+                    orbital_distance_au=orbital_distance,
+                    milankovitch_enabled=bool(
+                        body.get("milankovitch_enabled", True)),
                     breakup_end_myr=duration * 0.36,
                     convergence_start_myr=duration * 0.46)
 

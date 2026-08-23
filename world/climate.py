@@ -26,6 +26,10 @@ seasonal cycle rather than an annual average.
 
 import numpy as np
 
+from .orbit import (annual_mean_stellar_flux, daily_mean_insolation,
+                    fixed_orbital_state, orbital_distance_au,
+                    orbital_time_weights, REFERENCE_SOLAR_CONSTANT_WM2,
+                    stellar_flux_wm2)
 from .sphere import Grid, smoothstep
 
 RHO_AIR = 1.22
@@ -41,13 +45,15 @@ def magnus_qsat(t_c):
 
 
 class Climate:
-    def __init__(self, grid: Grid, cfg, elevation, land):
+    def __init__(self, grid: Grid, cfg, elevation, land, orbital_state=None):
         self.g = grid
         self.cfg = cfg
         self.elev = elevation
         self.land = land
         self.ocean = ~land
         self.elev_km = np.maximum(elevation, 0.0) / 1000.0
+        self.orbit = fixed_orbital_state(cfg, orbital_state)
+        self.orbital_state = self.orbit.to_dict()
 
         omega = 2.0 * np.pi / (cfg.day_length_hours * 3600.0)
         self.f = 2.0 * omega * np.sin(grid.lat2d)
@@ -67,18 +73,12 @@ class Climate:
 
     def declination(self, phase):
         """Solar declination, radians. phase 0 = northern midwinter."""
-        return -np.deg2rad(self.cfg.axial_tilt_deg) * np.cos(2.0 * np.pi * phase)
+        return -np.deg2rad(self.orbit.obliquity_deg) * np.cos(2.0 * np.pi * phase)
 
-    def insolation(self, decl):
+    def insolation(self, decl, phase=0.0):
         """Daily-mean top-of-atmosphere flux, W/m^2. Handles polar day/night."""
-        lat = self.g.lat2d
-        cos_h = -np.tan(lat) * np.tan(decl)
-        cos_h = np.clip(cos_h, -1.0, 1.0)
-        H = np.arccos(cos_h)
-        q = (self.cfg.solar_constant / np.pi) * (
-            H * np.sin(lat) * np.sin(decl) + np.cos(lat) * np.cos(decl) * np.sin(H)
-        )
-        return np.maximum(q, 0.0)
+        return daily_mean_insolation(
+            self.g.lat2d, decl, float(stellar_flux_wm2(self.orbit, phase)))
 
     # ------------------------------------------------------------------
     # Temperature
@@ -113,7 +113,10 @@ class Climate:
         """
         cfg, g = self.cfg, self.g
         phases = np.linspace(0.0, 1.0, 12, endpoint=False)
-        q_ann = np.mean([self.insolation(self.declination(p)) for p in phases], axis=0)
+        orbital_weights = orbital_time_weights(self.orbit, phases)
+        q_stack = np.stack([
+            self.insolation(self.declination(p), p) for p in phases])
+        q_ann = np.tensordot(orbital_weights, q_stack, axes=(0, 0))
         self.q_annual = q_ann
         self._insol_ref = float(q_ann.max())
 
@@ -129,8 +132,18 @@ class Climate:
         # Bounded ice cooling: it can deepen a cold pole but never run away.
         self.ice_fraction = smoothstep(0.0, -14.0, base)
         self._annual_base = base
+        # The profile above intentionally calibrates its *shape* to the
+        # configured equator/pole temperatures. Restore the energy level here:
+        # luminosity and distance must not disappear merely because the shape
+        # is normalised. At the legacy L=1, a=1, e=0 defaults this is exactly 0.
+        flux_ratio = (annual_mean_stellar_flux(self.orbit)
+                      / REFERENCE_SOLAR_CONSTANT_WM2)
+        self.radiative_temperature_offset_c = float(
+            288.0 * (flux_ratio ** 0.25 - 1.0))
         self._annual_mean_raw = g.smooth(
-            base - cfg.ice_albedo_cooling_c * self.ice_fraction, passes=4, weight=0.4)
+            base - cfg.ice_albedo_cooling_c * self.ice_fraction
+            + self.radiative_temperature_offset_c,
+            passes=4, weight=0.4)
 
         # The seasonal *anomaly* is measured against the mean of the seasonal
         # fields, not against the level above. Those two are not equal -- the
@@ -140,14 +153,17 @@ class Climate:
         # temperature on the planet. Defining it this way makes the swing
         # average to zero by construction, so the annual mean is exactly the
         # level and the two definitions can never drift apart again.
-        self._seasonal_ref = np.mean(
-            [self._to_temp(self._shape(self.insolation(self.declination(p))))
-             for p in phases], axis=0)
+        seasonal_stack = np.stack([
+            self._to_temp(self._shape(
+                self.insolation(self.declination(p), p)))
+            for p in phases])
+        self._seasonal_ref = np.tensordot(
+            orbital_weights, seasonal_stack, axes=(0, 0))
 
-    def base_temperature(self, decl):
+    def base_temperature(self, decl, phase=0.0):
         """Surface temperature before ocean-current and wind corrections."""
         cfg = self.cfg
-        seasonal = self._to_temp(self._shape(self.insolation(decl)))
+        seasonal = self._to_temp(self._shape(self.insolation(decl, phase)))
         # Bound the swing. When the annual profile is nearly flat -- which it is
         # on a high-tilt world, where every latitude ends up with a similar
         # yearly total -- the rescale onto [polar, equator] has an enormous gain,
@@ -188,7 +204,8 @@ class Climate:
 
         # ITCZ follows the sun, and overshoots further over land because land
         # heats faster than sea.
-        itcz = np.rad2deg(decl) / cfg.axial_tilt_deg * cfg.itcz_shift_deg
+        itcz = (np.rad2deg(decl) / max(self.orbit.obliquity_deg, 1e-6)
+                * cfg.itcz_shift_deg)
         land_pull = g.smooth(self.land.astype(float), passes=10, weight=0.6)
         itcz_line = itcz * (1.0 + cfg.itcz_land_boost * land_pull)
         y = lat - itcz_line
@@ -608,18 +625,21 @@ class Climate:
         # Pass 1: temperature and winds without ocean currents, so we can build
         # the currents; pass 2 folds the resulting SST anomalies back in.
         phases = np.linspace(0.0, 1.0, 4, endpoint=False)
+        season_weights = orbital_time_weights(self.orbit, phases)
         prelim_u, prelim_v = [], []
         for i, ph in enumerate(phases):
             decl = self.declination(ph)
-            t = self.base_temperature(decl)
+            t = self.base_temperature(decl, ph)
             p = self.pressure_field(t, decl)
             uu, vv = self.winds(p)
             prelim_u.append(uu)
             prelim_v.append(vv)
             beat(i + 1)
 
-        u_ann = np.mean(prelim_u, axis=0)
-        v_ann = np.mean(prelim_v, axis=0)
+        u_ann = np.tensordot(
+            season_weights, np.stack(prelim_u), axes=(0, 0))
+        v_ann = np.tensordot(
+            season_weights, np.stack(prelim_v), axes=(0, 0))
         self.current_u, self.current_v = self.ocean_currents(u_ann, v_ann)
 
         t_ref = self._annual_mean_raw
@@ -633,7 +653,7 @@ class Climate:
         # Pass 2: the real seasons
         for si, (name, ph) in enumerate(zip(cfg.seasons, phases)):
             decl = self.declination(ph)
-            t = self.base_temperature(decl)
+            t = self.base_temperature(decl, ph)
             t = t + self.sst_anomaly * np.where(self.ocean, 1.0, coastal_reach * 0.75)
             t = g.smooth(t, passes=2, weight=0.4)
 
@@ -645,6 +665,9 @@ class Climate:
 
             self.seasons[name] = {
                 "declination_deg": float(np.rad2deg(decl)),
+                "orbital_distance_au": float(orbital_distance_au(
+                    self.orbit, ph)),
+                "stellar_flux_wm2": float(stellar_flux_wm2(self.orbit, ph)),
                 "temperature": t,
                 "pressure": p,
                 "wind_u": uu,
@@ -656,7 +679,10 @@ class Climate:
         # Calibrate to a global mean rather than to a percentile: pinning the
         # planet's water budget is meaningful, pinning the 99th percentile just
         # ties the whole scale to whichever cell happens to be the wettest.
-        raw_all = np.mean([s["precip_raw"] for s in self.seasons.values()], axis=0)
+        raw_all = np.tensordot(
+            season_weights,
+            np.stack([s["precip_raw"] for s in self.seasons.values()]),
+            axes=(0, 0))
         ref = float(np.average(raw_all, weights=g.cell_area_km2))
         scale = cfg.global_mean_precip_mm / max(ref, 1e-12)
         for s in self.seasons.values():
@@ -677,12 +703,14 @@ class Climate:
         # that the poles have become the warm end of the planet. Temperature is
         # cheap to evaluate, so there is no reason to accept the bias.
         stack = []
-        for ph in np.linspace(0.0, 1.0, 12, endpoint=False):
-            t = self.base_temperature(self.declination(ph))
+        temp_phases = np.linspace(0.0, 1.0, 12, endpoint=False)
+        for ph in temp_phases:
+            t = self.base_temperature(self.declination(ph), ph)
             t = t + self.sst_anomaly * np.where(self.ocean, 1.0, coastal_reach * 0.75)
             stack.append(g.smooth(t, passes=2, weight=0.4))
         temps = np.stack(stack)
-        self.temp_annual = temps.mean(axis=0)
+        temp_weights = orbital_time_weights(self.orbit, temp_phases)
+        self.temp_annual = np.tensordot(temp_weights, temps, axes=(0, 0))
         self.temp_warmest = temps.max(axis=0)
         self.temp_coldest = temps.min(axis=0)
         precs = np.stack([s["precip_mm"] for s in self.seasons.values()])
@@ -700,7 +728,13 @@ class Climate:
         jj, ii = np.indices(warm_idx.shape)
         self.precip_warm_season = precs[warm_idx, jj, ii]
         self.precip_cold_season = precs[cold_idx, jj, ii]
-        self.wind_u_annual = np.mean([s["wind_u"] for s in self.seasons.values()], axis=0)
-        self.wind_v_annual = np.mean([s["wind_v"] for s in self.seasons.values()], axis=0)
+        self.wind_u_annual = np.tensordot(
+            season_weights,
+            np.stack([s["wind_u"] for s in self.seasons.values()]),
+            axes=(0, 0))
+        self.wind_v_annual = np.tensordot(
+            season_weights,
+            np.stack([s["wind_v"] for s in self.seasons.values()]),
+            axes=(0, 0))
         beat(10)
         return self

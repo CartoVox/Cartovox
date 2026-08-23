@@ -149,8 +149,13 @@ def classify(grid, cfg, elev, land, climate, hydro):
     boggy = L & (slope < 0.0025) & (p_ann > 700.0) & (hydro.drainage_km2 > 4000.0)
     out = np.where(boggy, BIOME_INDEX["wetland"], out)
 
-    # Mangrove: tropical, tidal, sheltered, essentially at sea level.
-    coastal = L & (elev < 12.0)
+    # Mangrove: tropical, genuinely intertidal, and essentially at sea level.
+    # Older worlds without a tide layer retain the elevation fallback.
+    tides = getattr(hydro, "tides", None)
+    if tides is not None and tides.enabled:
+        coastal = L & tides.intertidal & (tides.coastal_range_m >= 0.25)
+    else:
+        coastal = L & (elev < 12.0)
     mangrove = coastal & (t_cold > 16.0) & (p_ann > 900.0)
     out = np.where(mangrove, BIOME_INDEX["mangrove"], out)
 

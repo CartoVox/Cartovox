@@ -35,7 +35,22 @@ class PlanetConfig:
     axial_tilt_deg: float = 24.5       # drives seasonal strength; Earth 23.4
     day_length_hours: float = 26.0     # shorter day = stronger Coriolis
     year_length_days: float = 402.0    # local days per orbit
-    solar_constant: float = 1395.0     # W/m^2 at the top of the atmosphere
+    solar_constant: float = 1395.0     # W/m^2 for a Sun-like star at 1 AU
+    star_luminosity_solar: float = 1.0 # stellar luminosity in Suns
+    star_mass_solar: float = 1.0       # stellar mass in Suns; also drives solar tide
+    orbital_distance_au: float = 1.0   # semi-major axis in astronomical units
+    orbital_eccentricity: float = 0.0  # 0 circular; Earth currently ~0.0167
+    periapsis_phase_deg: float = 0.0   # 0 = periapsis at northern midwinter
+
+    # One dominant moon and an equilibrium-plus-coastal-amplification tide
+    # model. The tide is a climatological range, not an hourly fluid solve.
+    tides_enabled: bool = True
+    moon_mass_lunar: float = 1.0       # mass relative to Earth's Moon
+    moon_distance_km: float = 384400.0
+    moon_orbital_period_days: float = 27.3217
+    moon_inclination_deg: float = 5.1
+    tidal_amplification: float = 1.0   # shelf/funnel response multiplier
+    max_tidal_range_m: float = 18.0
 
     target_land_fraction: float = 0.30  # sea level is solved to hit this
     sea_level_m: float = 0.0
@@ -455,6 +470,17 @@ LIMITS = {
     "day_length_hours": (1.0, 2000.0),
     "year_length_days": (2.0, 100000.0),
     "solar_constant": (50.0, 6000.0),
+    "star_luminosity_solar": (0.001, 1000.0),
+    "star_mass_solar": (0.01, 100.0),
+    "orbital_distance_au": (0.01, 1000.0),
+    "orbital_eccentricity": (0.0, 0.92),
+    "periapsis_phase_deg": (0.0, 360.0),
+    "moon_mass_lunar": (0.0, 1000.0),
+    "moon_distance_km": (1000.0, 100000000.0),
+    "moon_orbital_period_days": (0.1, 100000.0),
+    "moon_inclination_deg": (0.0, 180.0),
+    "tidal_amplification": (0.0, 20.0),
+    "max_tidal_range_m": (0.0, 200.0),
     # 0 leaves nothing to solve a sea level against; 1 leaves no sea.
     "target_land_fraction": (0.02, 0.90),
 
