@@ -1,0 +1,198 @@
+"""Inspectable evidence for the kinematic tectonic snapshot.
+
+This report deliberately separates what the generator calculates from what it
+does not.  Plates have Euler rotations and boundaries are classified from their
+relative motion.  The model does not integrate those plates through geological
+time, so it must not be described as a simulated supercontinent cycle.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from typing import Any, Dict, Optional
+
+import numpy as np
+
+from .sphere import jump_flood_distance
+from .tectonics import (ARC, COLLIDE, RIFT, RIDGE, SUBDUCT, TRANSFORM,
+                        BOUNDARY_NAMES)
+
+
+BOUNDARY_ORDER = (COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM)
+
+
+def _number(value: float, digits: int = 2) -> Optional[float]:
+    return round(float(value), digits) if np.isfinite(value) else None
+
+
+def _percentile(field: np.ndarray, mask: np.ndarray, q: float,
+                digits: int = 1) -> Optional[float]:
+    values = np.asarray(field)[mask]
+    if not values.size:
+        return None
+    return _number(np.percentile(values, q), digits)
+
+
+def _euler_pole(euler: np.ndarray) -> Dict[str, float]:
+    vector = np.asarray(euler, dtype=float)
+    lat = math.degrees(math.asin(float(np.clip(vector[2], -1.0, 1.0))))
+    lon = math.degrees(math.atan2(float(vector[1]), float(vector[0])))
+    return {"latitude_deg": round(lat, 3), "longitude_deg": round(lon, 3)}
+
+
+def _response(elevation: np.ndarray, near: np.ndarray, reference: np.ndarray,
+              expected: str) -> Dict[str, Any]:
+    near_median = _percentile(elevation, near, 50)
+    reference_median = _percentile(elevation, reference, 50)
+    difference = None
+    if near_median is not None and reference_median is not None:
+        difference = round(near_median - reference_median, 1)
+    return {
+        "expected_signal": expected,
+        "sample_cells": int(near.sum()),
+        "median_near_m": near_median,
+        "median_reference_m": reference_median,
+        "difference_m": difference,
+        "near_p10_m": _percentile(elevation, near, 10),
+        "near_p90_m": _percentile(elevation, near, 90),
+    }
+
+
+def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
+                              land: Optional[np.ndarray] = None) -> Dict[str, Any]:
+    """Return a JSON-safe audit of plates, boundaries, motion, and relief."""
+    elev = np.asarray(elevation, dtype=float)
+    land = np.asarray(tectonics.land if land is None else land, dtype=bool)
+    area = np.asarray(grid.cell_area_km2, dtype=float)
+    total_area = max(float(area.sum()), 1.0)
+
+    plates = []
+    continental = np.asarray(tectonics.continental_mask, dtype=bool)
+    for plate in tectonics.plates:
+        mask = tectonics.plate_id == plate.id
+        plate_area = float(area[mask].sum())
+        continental_area = float(area[mask & continental].sum())
+        plates.append({
+            "id": int(plate.id),
+            "area_mkm2": round(plate_area / 1e6, 3),
+            "planet_area_share": round(plate_area / total_area, 5),
+            "continental_crust_share": round(
+                continental_area / max(plate_area, 1.0), 5),
+            "oceanic_crust_reference_age_myr": round(float(plate.age_myr), 2),
+            "angular_speed_deg_per_myr": round(float(plate.omega), 4),
+            "euler_pole": _euler_pole(plate.euler),
+        })
+
+    boundary_rows = []
+    for boundary_type in BOUNDARY_ORDER:
+        mask = tectonics.btype == boundary_type
+        # Boundaries occupy cells on both sides of a seam. Half of the local
+        # square-cell span is therefore a more useful line-length estimate than
+        # counting the whole double-width raster band.
+        span_km = np.sqrt(area)
+        approx_length = float((span_km[mask] * 0.5).sum())
+        boundary_rows.append({
+            "type": BOUNDARY_NAMES[boundary_type],
+            "code": int(boundary_type),
+            "cells": int(mask.sum()),
+            "approx_length_km": round(approx_length),
+            "median_relative_speed_cm_per_year": _number(
+                np.percentile(tectonics.rel_speed[mask], 50)
+                * grid.radius_km * 0.1, 3) if mask.any() else None,
+            "median_normalized_intensity": _percentile(
+                tectonics.b_intensity, mask, 50, digits=3),
+            "land_share": round(float(mask[land].sum()) / max(int(mask.sum()), 1), 4),
+            "elevation_p10_m": _percentile(elev, mask, 10),
+            "elevation_median_m": _percentile(elev, mask, 50),
+            "elevation_p90_m": _percentile(elev, mask, 90),
+        })
+
+    if np.asarray(tectonics.is_boundary).any():
+        distance_to_boundary, _ = jump_flood_distance(
+            grid, np.asarray(tectonics.is_boundary, dtype=bool))
+    else:
+        distance_to_boundary = np.full(elev.shape, np.inf)
+    stable_ocean = (~land) & (distance_to_boundary >= 700.0)
+    stable_land = land & (distance_to_boundary >= 700.0)
+
+    def near_boundary(boundary_type: int, reach_km: float) -> np.ndarray:
+        source = tectonics.btype == boundary_type
+        if not source.any():
+            return np.zeros(elev.shape, dtype=bool)
+        distance, _ = jump_flood_distance(grid, source)
+        return distance <= reach_km
+
+    ridge_near = near_boundary(RIDGE, 260.0) & ~land
+    collision_near = near_boundary(COLLIDE, 320.0) & land
+    rift_near = near_boundary(RIFT, 220.0) & land
+    trench_near = (near_boundary(SUBDUCT, 180.0)
+                   | near_boundary(ARC, 160.0)) & ~land
+
+    signals = {
+        "spreading_ridge_swell": _response(
+            elev, ridge_near, stable_ocean,
+            "ocean floor near spreading ridges should stand above old basin floor"),
+        "subduction_trench": _response(
+            elev, trench_near, stable_ocean,
+            "the low tail near convergent ocean boundaries should deepen"),
+        "continental_collision_uplift": _response(
+            elev, collision_near, stable_land,
+            "continental collision zones should rise above stable continental crust"),
+        "continental_rift_relief": _response(
+            elev, rift_near, stable_land,
+            "rift floors and shoulders should widen the local elevation range"),
+    }
+    # Trench depth is a lower-tail signal; make the directly comparable value
+    # explicit instead of asking a reader to infer it from the medians.
+    trench = signals["subduction_trench"]
+    stable_ocean_p10 = _percentile(elev, stable_ocean, 10)
+    trench["reference_p10_m"] = stable_ocean_p10
+    trench["p10_difference_m"] = (
+        round(trench["near_p10_m"] - stable_ocean_p10, 1)
+        if trench["near_p10_m"] is not None and stable_ocean_p10 is not None
+        else None)
+
+    ridge_delta = signals["spreading_ridge_swell"]["difference_m"]
+    collision_delta = signals["continental_collision_uplift"]["difference_m"]
+    trench_delta = trench["p10_difference_m"]
+    checks = {
+        "finite_motion_fields": bool(
+            np.isfinite(tectonics.vel_e).all()
+            and np.isfinite(tectonics.vel_n).all()
+            and np.isfinite(tectonics.rel_speed).all()),
+        "spreading_ridges_present": bool((tectonics.btype == RIDGE).any()),
+        "ridge_swell_signal_positive": None if ridge_delta is None else ridge_delta > 0,
+        "trench_low_tail_deepens": None if trench_delta is None else trench_delta < 0,
+        "collision_uplift_signal_positive": (
+            None if collision_delta is None else collision_delta > 0),
+    }
+
+    return {
+        "schema_version": 1,
+        "model_scope": {
+            "kind": "single kinematic snapshot",
+            "simulates_geological_time": False,
+            "simulates_supercontinent_cycle": False,
+            "boundary_basis": (
+                "relative Euler-rotation velocity projected onto each plate boundary"),
+            "relief_basis": (
+                "distance-decayed profiles for collisions, subduction, arcs, "
+                "rifts, ridges, transforms, and hotspot tracks"),
+        },
+        "plate_count": len(plates),
+        "plates": plates,
+        "boundaries": boundary_rows,
+        "relief_signals": signals,
+        "checks": checks,
+    }
+
+
+def write_tectonic_provenance(out_dir: str, grid, tectonics,
+                              elevation: np.ndarray,
+                              land: Optional[np.ndarray] = None) -> Dict[str, Any]:
+    """Build and atomically save `tectonic_provenance.json`."""
+    from .manifest import atomic_write_json
+    report = build_tectonic_provenance(grid, tectonics, elevation, land)
+    atomic_write_json(os.path.join(out_dir, "tectonic_provenance.json"), report)
+    return report

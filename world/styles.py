@@ -1,7 +1,7 @@
 """
-Four cartographers, one world.
+Five cartographers, one world.
 
-The point of this module is *not* four filters over one drawing. Each of these
+The point of this module is *not* five filters over one drawing. Each of these
 is a different tradition with its own decisions about what a map is for:
 
 1. **Tolkien sepia** — ink on parchment. Almost no colour. Relief is drawn, not
@@ -12,12 +12,14 @@ is a different tradition with its own decisions about what a map is for:
    because a pilot does not care what is inland.
 3. **Modern atlas** — hypsometric tint, multidirectional relief, graticule,
    legend. Everything measured, nothing evocative.
-4. **Grimdark** — ash and slate. Land is charcoal, snow is bone, and the
+4. **Black & white** — clean printable ink. White paper, black coast and type,
+   sparse grey hachures, profile peaks, rivers, and forest marks.
+5. **Grimdark** — ash and slate. Land is charcoal, snow is bone, and the
    crimson is spent only on the things that kill you: the frontier, the
    volcanic seam, the places of power.
 
 They share one skeleton (`_Sheet`), which computes the handful of fields all
-four need — a smooth land ramp, a signed distance to the shore in pixels, a
+five need — a smooth land ramp, a signed distance to the shore in pixels, a
 hillshade, the river network. Everything above that is each style's own.
 
 A signed distance is what makes a coastline drawable rather than thresholded: a
@@ -25,7 +27,10 @@ line specified in pixels then holds its weight at any output size, and offshore
 hachures can be laid at fixed spacings instead of by repeated dilation.
 """
 
+import json
 import math
+import os
+from types import SimpleNamespace
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -164,7 +169,11 @@ class _Sheet:
         rivers = sorted(getattr(self.hydro, "rivers", []),
                         key=lambda r: -r["drainage_km2"])[:top]
         if not rivers:
-            return img
+            # Saved raw worlds retain the river mask even when their traced
+            # polyline catalogue predates this style. Use that measured mask
+            # for lazy derived renders instead of dropping rivers altogether.
+            return self.rivers(img, colour, weight=max(0.8, fat / 2.0),
+                               threshold=0.18)
         drain = getattr(self.hydro, "drainage_km2", None)
         gw = self.grid.w
         lay = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
@@ -595,7 +604,61 @@ def render_modern_style(grid, elev, land, hydro, names=None, width_px=1440,
 
 
 # ---------------------------------------------------------------------------
-# 4. Grimdark: ash, slate, and crimson spent sparingly
+# 4. Black and white: printable working ink
+# ---------------------------------------------------------------------------
+
+def render_ink_style(grid, elev, land, hydro, names=None, width_px=1440,
+                     biome_id=None, canopy=None, **_kw):
+    """High-contrast linework for printing, annotation, and photocopying."""
+    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy)
+    img = Image.new("RGBA", (sh.W, sh.H), (255, 255, 255, 255))
+
+    # Keep tonal ink scarce. Land is only just off-white; the coast, named
+    # rivers, symbols, and labels carry the hierarchy when printed cheaply.
+    img = sh.tint(img, np.clip(sh.lf * 1.4 - 0.2, 0, 1), (246, 246, 246, 255))
+    img = sh.coast(
+        img, (8, 8, 8, 255), weight=max(1.2, sh.W / 1000.0),
+        hachures=4, spacing=4.2, hachure_colour=(92, 92, 92, 125), fade=0.62)
+    img = sh.river_lines(
+        img, (18, 18, 18, 235), top=54,
+        thin=max(1.0, sh.W / 1500.0), fat=max(2.4, sh.W / 410.0))
+
+    d = ImageDraw.Draw(img, "RGBA")
+    # Closed canopy is indicated with sparse edge-like tufts, leaving generous
+    # blank ground for an author to write on the printout.
+    tufts = sh.canopy_marks(
+        spacing_px=max(13.0, sh.W / 68.0), min_canopy=0.60, cap=760)
+    tf = max(2.1, sh.W / 310.0)
+    for y, x in tufts:
+        d.arc([x - tf, y - tf, x + tf, y + tf * 0.55], 190, 350,
+              fill=(42, 42, 42, 205), width=max(1, int(tf / 3)))
+        d.line([(x, y), (x, y + tf * 0.62)], fill=(42, 42, 42, 180),
+               width=max(1, int(tf / 4)))
+
+    peaks = sh.ridge_marks(
+        threshold_m=1350.0, spacing_px=max(7.0, sh.W / 150.0), cap=1450)
+    if len(peaks):
+        for y, x, mag in peaks[np.argsort(peaks[:, 0])]:
+            size = max(3.0, sh.W / 250.0) * (0.70 + 1.0 * mag)
+            apex = (x, y - size * 1.45)
+            d.line([(x - size, y), apex, (x + size, y)],
+                   fill=(12, 12, 12, 245), width=max(1, int(size / 5)))
+            d.line([apex, (x + size * 0.42, y)],
+                   fill=(88, 88, 88, 190), width=max(1, int(size / 7)))
+
+    img = sh.label(
+        img, names, ink=(0, 0, 0), halo=(255, 255, 255),
+        sea_ink=(54, 54, 54), sea_halo=(255, 255, 255),
+        face="display", track=3, scale=1.02)
+    d = ImageDraw.Draw(img, "RGBA")
+    pad = max(4, int(sh.W * 0.004))
+    d.rectangle([pad, pad, sh.W - pad - 1, sh.H - pad - 1],
+                outline=(0, 0, 0, 255), width=max(2, pad // 2))
+    return img.convert("L")
+
+
+# ---------------------------------------------------------------------------
+# 5. Grimdark: ash, slate, and crimson spent sparingly
 # ---------------------------------------------------------------------------
 
 def render_grimdark_style(grid, elev, land, hydro, names=None, width_px=1440,
@@ -674,5 +737,41 @@ STYLE_RENDERERS = {
     "tolkien": ("Tolkien Sepia Hand-Drawn", render_tolkien_style),
     "nautical": ("Antique Renaissance Chart", render_nautical_style),
     "modern": ("Modern Color Atlas", render_modern_style),
+    "ink": ("Black & White Print Map", render_ink_style),
     "grimdark": ("Grimdark Obsidian & Blood", render_grimdark_style),
 }
+
+
+def render_saved_ink_style(world_dir, width_px=1440):
+    """Lazily add the print style to a world generated before it existed."""
+    def read_json(path):
+        if not os.path.isfile(path):
+            return {}
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError("world_data.npz is required to derive the ink style")
+    config_path = os.path.join(world_dir, "world_config.json")
+    summary_path = os.path.join(world_dir, "world_summary.json")
+    config = read_json(config_path)
+    summary = read_json(summary_path)
+    with np.load(data_path) as data:
+        elevation = np.asarray(data["elevation"], dtype=float)
+        land = np.asarray(data["land"], dtype=bool)
+        rivers = np.asarray(data["is_river"], dtype=bool)
+        lakes = np.asarray(data["lake"], dtype=bool)
+        canopy = (np.asarray(data["canopy"], dtype=float)
+                  if "canopy" in data else np.zeros_like(elevation))
+    grid = Grid(elevation.shape[1], elevation.shape[0],
+                float(config.get("radius_km", 6371.0)))
+    hydro = SimpleNamespace(is_river=rivers, lake=lakes, rivers=[])
+    image = render_ink_style(
+        grid, elevation, land, hydro, names=summary.get("names") or {},
+        width_px=width_px, canopy=canopy)
+    styles_dir = os.path.join(world_dir, "styles")
+    os.makedirs(styles_dir, exist_ok=True)
+    output = os.path.join(styles_dir, "style_ink.png")
+    image.save(output)
+    return output

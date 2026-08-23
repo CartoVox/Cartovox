@@ -16,6 +16,8 @@ editable atlas, naming system, history, and writing workspace.
   hydrology, biomes, settlement, realms, roads, and rule-based fantasy regions.
 - Presents the result as an interactive globe, deep-zoom map, measured dossier,
   illustrated atlas, language-aware names, and an Obsidian-ready lore vault.
+- Exports global maps in equirectangular or Web Mercator projection, including
+  a high-contrast black-and-white style designed for printing and annotation.
 - Preserves author decisions with stable world IDs, locked names, lore
   overrides, checkpoints, revisions, and recoverable deletion.
 
@@ -104,6 +106,7 @@ python3 generate.py --seed 12345          # a completely different world
 python3 generate.py --seed 12345 --out worlds/12345    # keep it separately
 python3 generate.py --set n_cratons=16    # override any setting, repeatable
 python3 generate.py --list-config         # all current settings, values and notes
+python3 generate.py --mercator            # also export square Web Mercator maps
 ```
 
 A plain run **overwrites** `out/`. Use `--out` to keep worlds side by side; the
@@ -121,6 +124,18 @@ python3 seedscan.py --max-lat 55 1 2 3    # try a craton latitude limit too
 It prints continent count and sizes, island count, how much land is polar, how
 much is in the usable belt, and hemisphere balance. Pick one, then
 `python3 generate.py --seed N`.
+
+To audit the generator instead of selecting a lucky result, scan an untouched
+batch into a contact sheet, structured report, and recurring-tendency summary:
+
+```bash
+python3 worldaudit.py --count 12
+python3 worldaudit.py 101 202 303 404 --preset archipelago
+```
+
+Audit products stay local under `out/audit/` by default. The report includes
+the unfiltered preset-match rate, so merely passing hard safety checks cannot
+hide worlds that missed a softer silhouette target.
 
 Requires numpy, pillow and matplotlib. No other dependencies.
 
@@ -178,6 +193,8 @@ BIOMES (Köppen)  →  SETTLEMENT SUITABILITY  →  civilisation hearths
 | `17_atlas_region.png` | illustrated regional map (`--atlas-region`) |
 | `world_data.npz` | every field as a numpy array, for your own tooling |
 | `world_summary.json` | all measurements as structured data |
+| `tectonic_provenance.json` | plate Euler poles, boundary motion and measured relief signals; explicitly a snapshot, not a time simulation |
+| `projections/mercator/` | square Web Mercator relief and biome exports (`--mercator`) |
 
 Load the raw data with:
 
@@ -390,13 +407,14 @@ labels 03-fyrnfau.png: 24 set, 6 dropped, 0 clipped, 0 overlapping, 0 off their 
   dropped: rangex1, riverx2, townx3
 ```
 
-### Four styles, four cartographers
+### Five styles, five cartographers
 
-`world/styles.py` renders the same world as four traditions, not four filters:
+`world/styles.py` renders the same world as five traditions, not five filters:
 ink-on-parchment with drawn profile ranges; a working nautical chart with rhumb
 webs, wind roses and soundings and a deliberately blank interior; a modern
-hypsometric atlas with graticule and elevation key; and a grimdark sheet where
-red is spent only on the frontier and the burning ground.
+hypsometric atlas with graticule and elevation key; a printable black-and-white
+sheet with sparse working ink; and a grimdark sheet where red is spent only on
+the frontier and the burning ground.
 
 ## The impossible layer
 
@@ -486,7 +504,10 @@ Common levers:
 | `world/metrics.py` | topology contracts, shape distance and story affordances |
 | `world/manifest.py` | atomic project identity and restorable revisions |
 | `world/labels.py` | type placement: neat line, feature masks, curved setting |
-| `world/styles.py` | four cartographic traditions rendered from the same world |
+| `world/styles.py` | five cartographic traditions rendered from the same world |
+| `world/projection.py` | spherical Web Mercator reprojection and export bundles |
+| `world/tectonic_provenance.py` | inspectable plate motion, boundary and relief evidence |
+| `world/audit.py` | multi-seed distributions, repetition flags and contact sheets |
 | `world/render.py` | satellite-style map rendering |
 | `world/atlas.py` | illustrated hand-drawn atlas rendering |
 | `world/brushes.py` | procedural painted sprite stamps |
@@ -499,11 +520,18 @@ Common levers:
 | `lore_edit.py` | edit a world's lore from the command line, no re-simulation |
 | `verify.py` | legibility, golden-image, determinism, history-independence and runtime checks |
 | `devplate.py` | caches one simulation and re-renders plates from it |
+| `worldaudit.py` | CLI for honest multi-seed tendency reports |
 
 ## Known limits
 
 Things that are approximated, in case you build lore that leans on them:
 
+- **Tectonics is one kinematic snapshot, not a supercontinent cycle.** Plate
+  boundaries are classified from relative Euler-rotation velocities and drive
+  ridges, trenches, arcs, rifts and orogeny, but the plates are not integrated
+  through hundreds of millions of years. Each full world writes
+  `tectonic_provenance.json` so that distinction and the measured signals are
+  inspectable.
 - **Four seasons, not twelve months.** Köppen thresholds that are defined
   per-month are applied per-season here, so climate boundaries are slightly
   coarser than a real classification would give.

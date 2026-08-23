@@ -290,6 +290,9 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         "name_max_syllables": cfg.name_max_syllables,
         "name_apostrophe_policy": cfg.name_apostrophe_policy,
     }
+    from .tectonic_provenance import write_tectonic_provenance
+    stats["tectonic_provenance"] = write_tectonic_provenance(
+        out_dir, grid, tec, elev, land)
 
     lore_forge = LoreForge(seed, named, civ, hyd, fant, settle, stats)
     lore_data = lore_forge.generate_all_lore()
@@ -316,8 +319,13 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     relief = render.render_relief(grid, cfg, elev, land, hyd,
                                   f"{o}/01_relief.png",
                                   title="Physical relief, rivers and lakes")
-    render.render_biomes(grid, cfg, elev, land, hyd, biome_id, canopy,
-                         f"{o}/02_biomes.png", title="Biomes and vegetation")
+    biome_img = render.render_biomes(
+        grid, cfg, elev, land, hyd, biome_id, canopy,
+        f"{o}/02_biomes.png", title="Biomes and vegetation")
+    projection_sources = os.path.join(o, "projection_sources")
+    os.makedirs(projection_sources, exist_ok=True)
+    relief.save(os.path.join(projection_sources, "01_relief.png"))
+    biome_img.save(os.path.join(projection_sources, "02_biomes.png"))
     render.render_globes(grid, relief, f"{o}/03_globes.png")
     render.render_plates(grid, tec, land, f"{o}/04_tectonics.png")
     render.render_biome_legend(grid, land, biome_id, f"{o}/05_biome_key.png")
@@ -379,7 +387,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             print(f"Warning: atlas plate rendering failed: {e}")
     stats["atlas_plates"] = plates_meta
 
-    # Render all 4 cartographic styles
+    # Render every cartographic style from the same measured world.
     step("rendering visual styles and vector exports", phase="styles")
     styles_dir = os.path.join(o, "styles")
     os.makedirs(styles_dir, exist_ok=True)
@@ -401,6 +409,10 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             land=land,
             plate_id=tec.plate_id.astype(np.int16),
             boundary_type=tec.btype,
+            boundary_intensity=tec.b_intensity.astype(np.float32),
+            plate_velocity_east=tec.vel_e.astype(np.float32),
+            plate_velocity_north=tec.vel_n.astype(np.float32),
+            continental_crust=tec.continental_mask,
             temp_annual=clim.temp_annual.astype(np.float32),
             temp_warmest=clim.temp_warmest.astype(np.float32),
             temp_coldest=clim.temp_coldest.astype(np.float32),

@@ -4,12 +4,17 @@ import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
+from PIL import Image
 
+from world.audit import analyze_previews, render_contact_sheet
 from world.brief import compile_brief, starter_brief, validate_brief
 from world.codex import build_codex_vault
+from world.config import CONFIG
 from world.lore_override import (apply_lore_overrides, reapply_to_world,
                                  save_generated_lore, save_lore_overrides)
 from world.manifest import (ensure_manifest, load_manifest, record_revision,
@@ -17,7 +22,14 @@ from world.manifest import (ensure_manifest, load_manifest, record_revision,
 from world.metrics import evaluate_brief_contract
 from world.naming import build_name_registry, phonetic_key
 from world.override import _resolved_config_for_world, apply_elevation_nudges
+from world.preview import image_to_base64
+from world.projection import (WEB_MERCATOR_MAX_LAT, mercator_y,
+                              reproject_equirectangular_image,
+                              render_saved_projection_source)
 from world.sphere import Grid
+from world.styles import render_ink_style, render_saved_ink_style
+from world.tectonic_provenance import build_tectonic_provenance
+from world.tectonics import Tectonics
 from world import manager
 import studio
 
@@ -210,6 +222,126 @@ class NamingTests(unittest.TestCase):
         registry = build_name_registry(named, 7)
         self.assertGreater(registry["audit"]["high_conflicts"], 0)
         self.assertEqual(phonetic_key("Phaelyn"), phonetic_key("Faelin"))
+
+
+class CommunityFeedbackTests(unittest.TestCase):
+    def test_web_mercator_is_square_and_preserves_the_equator(self):
+        rows = np.repeat(np.arange(180, dtype=np.uint8)[:, None], 360, axis=1)
+        source = Image.fromarray(rows, mode="L")
+        first = reproject_equirectangular_image(source)
+        second = reproject_equirectangular_image(source)
+        self.assertEqual(first.size, (360, 360))
+        self.assertEqual(first.tobytes(), second.tobytes())
+        self.assertAlmostEqual(float(mercator_y(WEB_MERCATOR_MAX_LAT)),
+                               np.pi, places=6)
+        # Centre rows in both projections represent the equator.
+        self.assertLess(abs(first.getpixel((180, 180)) - 90), 2)
+        # Web Mercator clips near 85 degrees rather than smearing the pole.
+        self.assertGreater(first.getpixel((180, 0)), 2)
+
+    def test_legacy_world_rebuilds_clean_projection_sources(self):
+        height, width = 32, 64
+        yy, xx = np.mgrid[0:height, 0:width]
+        land = ((xx - 32) ** 2 / 18 ** 2 +
+                (yy - 16) ** 2 / 9 ** 2) < 1
+        elevation = np.where(land, 700.0, -3400.0)
+        zeros = np.zeros_like(elevation)
+        with tempfile.TemporaryDirectory() as root:
+            np.savez_compressed(
+                os.path.join(root, "world_data.npz"),
+                elevation=elevation, land=land,
+                drainage_km2=zeros, is_river=zeros.astype(bool),
+                lake=zeros.astype(bool), salt_pan=zeros.astype(bool),
+                biome_id=zeros.astype(np.int16), canopy=zeros,
+            )
+            with open(os.path.join(root, "world_config.json"), "w") as handle:
+                json.dump({"draw_titles": True}, handle)
+            relief_path = render_saved_projection_source(root, "relief")
+            biome_path = render_saved_projection_source(root, "biomes")
+            with Image.open(relief_path) as relief, Image.open(biome_path) as biomes:
+                self.assertEqual(relief.size, (width, height))
+                self.assertEqual(biomes.size, (width, height))
+                # A caption bar would make the entire upper-left corner dark.
+                self.assertGreater(sum(relief.convert("RGB").getpixel((2, 2))), 80)
+
+    def test_black_and_white_style_is_printable_high_contrast(self):
+        grid = Grid(64, 32, 6371.0)
+        yy, xx = np.mgrid[0:grid.h, 0:grid.w]
+        land = ((xx - 32) ** 2 / 18 ** 2 + (yy - 16) ** 2 / 9 ** 2) < 1
+        elev = np.where(land, 300 + 2400 * np.exp(
+            -((xx - 32) ** 2 + (yy - 16) ** 2) / 80), -3600).astype(float)
+        hydro = SimpleNamespace(
+            is_river=np.zeros_like(land), lake=np.zeros_like(land), rivers=[])
+        image = render_ink_style(
+            grid, elev, land, hydro, width_px=320,
+            canopy=np.where(land, 0.7, 0.0))
+        self.assertEqual(image.mode, "L")
+        self.assertEqual(image.size, (320, 160))
+        low, high = image.getextrema()
+        self.assertLess(low, 30)
+        self.assertGreater(high, 245)
+        with tempfile.TemporaryDirectory() as root:
+            np.savez_compressed(
+                os.path.join(root, "world_data.npz"), elevation=elev, land=land,
+                is_river=hydro.is_river, lake=hydro.lake,
+                canopy=np.where(land, 0.7, 0.0))
+            with open(os.path.join(root, "world_config.json"), "w") as handle:
+                json.dump({"radius_km": 6371.0}, handle)
+            with open(os.path.join(root, "world_summary.json"), "w") as handle:
+                json.dump({"names": {}}, handle)
+            output = render_saved_ink_style(root, width_px=320)
+            self.assertTrue(os.path.isfile(output))
+
+    def test_tectonic_provenance_states_scope_and_motion_basis(self):
+        cfg = replace(CONFIG, seed=717, width=96, height=48)
+        grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+        tectonics = Tectonics(grid, cfg, np.random.default_rng(cfg.seed))
+        elevation = tectonics.run()
+        report = build_tectonic_provenance(
+            grid, tectonics, elevation, tectonics.land)
+        self.assertEqual(report["plate_count"], cfg.n_plates)
+        self.assertFalse(report["model_scope"]["simulates_geological_time"])
+        self.assertFalse(report["model_scope"]["simulates_supercontinent_cycle"])
+        self.assertEqual(len(report["boundaries"]), 6)
+        self.assertTrue(report["checks"]["finite_motion_fields"])
+        self.assertTrue(all("euler_pole" in plate for plate in report["plates"]))
+
+    def test_multi_seed_audit_finds_near_duplicates_and_writes_gallery(self):
+        signatures = [
+            [0] * 288,
+            [0] * 288,
+            [15 if i % 3 == 0 else 0 for i in range(288)],
+        ]
+        thumbnail = image_to_base64(Image.new("RGB", (48, 24), "navy"))
+        previews = []
+        for index, signature in enumerate(signatures):
+            previews.append({
+                "seed": 100 + index,
+                "preset": "balanced",
+                "thumbnail": thumbnail,
+                "contract": {"passed": index != 1},
+                "metrics": {
+                    "shape_signature": signature,
+                    "major_continent_count": 4,
+                    "island_count": 10,
+                    "land_fraction": 0.31,
+                    "largest_land_share": 0.55,
+                    "polar_land_share": 0.1,
+                    "coast_complexity": 25,
+                    "inland_sea_area_mkm2": 0.4,
+                },
+            })
+        analysis = analyze_previews(previews)
+        self.assertEqual(analysis["seed_count"], 3)
+        self.assertAlmostEqual(analysis["contract_pass_rate"], 2 / 3, places=4)
+        self.assertEqual(
+            analysis["shape_diversity"]["near_duplicate_pair_count"], 1)
+        with tempfile.TemporaryDirectory() as root:
+            path = render_contact_sheet(
+                previews, os.path.join(root, "gallery.png"), columns=2)
+            with Image.open(path) as gallery:
+                self.assertGreater(gallery.width, 48)
+                self.assertGreater(gallery.height, 24)
 
 
 if __name__ == "__main__":

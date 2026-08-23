@@ -164,9 +164,10 @@ def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path, titl
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
+    captioned = img.copy()
     if title and cfg.draw_titles:
-        _caption(img, title)
-    img.save(out_path)
+        _caption(captioned, title)
+    captioned.save(out_path)
     return img
 
 

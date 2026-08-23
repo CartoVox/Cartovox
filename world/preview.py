@@ -16,7 +16,7 @@ from PIL import Image
 
 from .config import CONFIG, PlanetConfig
 from .sphere import Grid, best_seam_shift, recenter_fields
-from .tectonics import Tectonics
+from .tectonics import (ARC, COLLIDE, NONE, RIDGE, SUBDUCT, Tectonics)
 from .analysis import label_components
 from .presets import get_preset_config
 from .metrics import structural_metrics, evaluate_topology, story_affordances
@@ -182,6 +182,14 @@ def generate_preview(
     elapsed_ms = (time.time() - t0) * 1000.0
     
     metrics = structural_metrics(grid, land, elev)
+    active_boundary_cells = max(int((tec.btype != NONE).sum()), 1)
+    metrics.update({
+        "plate_count": len(tec.plates),
+        "ridge_boundary_share": float((tec.btype == RIDGE).sum())
+        / active_boundary_cells,
+        "convergent_boundary_share": float(np.isin(
+            tec.btype, (COLLIDE, SUBDUCT, ARC)).sum()) / active_boundary_cells,
+    })
     result = {
         "seed": seed,
         "preset": preset,

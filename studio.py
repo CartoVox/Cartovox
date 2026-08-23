@@ -124,7 +124,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_file(self, file_path: str, status: int = 200):
+    def _send_file(self, file_path: str, status: int = 200,
+                   download_name: str | None = None):
         if not os.path.exists(file_path) or not os.path.isfile(file_path):
             self.send_error(404, "File Not Found")
             return
@@ -137,6 +138,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(file_size))
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Access-Control-Allow-Origin", "*")
+        if download_name:
+            safe_name = os.path.basename(download_name).replace('"', "")
+            self.send_header("Content-Disposition",
+                             f'attachment; filename="{safe_name}"')
         self.end_headers()
         with open(file_path, "rb") as f:
             while chunk := f.read(65536):
@@ -224,9 +229,70 @@ class StudioHandler(BaseHTTPRequestHandler):
             world_id = parts[3]
             style_key = parts[5] if len(parts) > 5 else "tolkien"
             style_path = os.path.join(WORLDS_DIR, world_id, "styles", f"style_{style_key}.png")
+            if style_key == "ink" and not os.path.exists(style_path):
+                try:
+                    from world.styles import render_saved_ink_style
+                    style_path = render_saved_ink_style(
+                        os.path.join(WORLDS_DIR, world_id))
+                except (OSError, KeyError, ValueError):
+                    pass
             if os.path.exists(style_path):
                 return self._send_file(style_path)
             return self._send_json({"error": "Style map not found"}, 404)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/export/mercator"):
+            world_id = path.split("/")[3]
+            source_key = query.get("source", ["relief"])[0]
+            source_map = {
+                "relief": os.path.join("projection_sources", "01_relief.png"),
+                "biomes": os.path.join("projection_sources", "02_biomes.png"),
+                "style_tolkien": os.path.join("styles", "style_tolkien.png"),
+                "style_nautical": os.path.join("styles", "style_nautical.png"),
+                "style_modern": os.path.join("styles", "style_modern.png"),
+                "style_ink": os.path.join("styles", "style_ink.png"),
+                "style_grimdark": os.path.join("styles", "style_grimdark.png"),
+            }
+            relative_source = source_map.get(source_key)
+            if not relative_source:
+                return self._send_json({"error": "Unsupported Mercator source"}, 400)
+
+            worlds_root = os.path.realpath(WORLDS_DIR)
+            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
+            if not world_dir.startswith(worlds_root + os.sep):
+                return self._send_json({"error": "Invalid world"}, 400)
+            source_path = os.path.realpath(os.path.join(world_dir, relative_source))
+            if not source_path.startswith(world_dir + os.sep):
+                return self._send_json({"error": "Invalid source map"}, 400)
+            if not os.path.isfile(source_path) and source_key in {"relief", "biomes"}:
+                # Legacy worlds predate clean projection sources. Rebuild one
+                # from their saved numerical fields so the historical title
+                # strip is not stretched across the Mercator polar cap.
+                try:
+                    from world.projection import render_saved_projection_source
+                    source_path = render_saved_projection_source(
+                        world_dir, source_key)
+                except (OSError, KeyError, ValueError, json.JSONDecodeError):
+                    source_path = ""
+            elif not os.path.isfile(source_path) and source_key == "style_ink":
+                try:
+                    from world.styles import render_saved_ink_style
+                    source_path = render_saved_ink_style(world_dir)
+                except (OSError, KeyError, ValueError):
+                    source_path = ""
+            if not os.path.isfile(source_path):
+                return self._send_json({"error": "Source map not found"}, 404)
+            export_dir = os.path.join(world_dir, "projections", "mercator")
+            output_name = f"{os.path.splitext(os.path.basename(relative_source))[0]}_mercator.png"
+            output_path = os.path.join(export_dir, output_name)
+            try:
+                from world.projection import export_mercator_image
+                export_mercator_image(source_path, output_path)
+            except (OSError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            return self._send_file(
+                output_path,
+                download_name=f"{world_id}_{output_name}",
+            )
 
         elif path.startswith("/api/worlds/") and path.endswith("/export/svg"):
             world_id = path.split("/")[3]

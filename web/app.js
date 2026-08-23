@@ -930,7 +930,45 @@ function setupLayerSwitcher() {
     });
   }
 
+  const btnDlMercator = document.getElementById('btn-dl-mercator');
+  if (btnDlMercator) {
+    btnDlMercator.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (!state.activeWorldId) return alert('Open or generate a world first!');
+      const selected = document.getElementById('map-style-select')?.value
+        || state.activeLayer || 'relief';
+      const supported = selected === 'relief' || selected === 'biomes'
+        || selected.startsWith('style_');
+      if (!supported) {
+        return alert('Mercator export is available for Relief, Biomes, and cartographic styles.');
+      }
+      window.open(
+        `/api/worlds/${state.activeWorldId}/export/mercator?source=${encodeURIComponent(selected)}`,
+        '_blank'
+      );
+    });
+  }
+
   const btnDlSvg = document.getElementById('btn-dl-svg');
+  const btnDlTectonics = document.getElementById('btn-dl-tectonics');
+  if (btnDlTectonics) {
+    btnDlTectonics.addEventListener('click', async (e) => {
+      e.preventDefault();
+      if (!state.activeWorldId) return alert('Open or generate a world first!');
+      const response = await fetch(
+        `/api/worlds/${state.activeWorldId}/file/tectonic_provenance.json`);
+      if (!response.ok) {
+        return alert('This world predates tectonic provenance. Re-simulate it once to create the report.');
+      }
+      const href = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = `${state.activeWorldId}_tectonic_provenance.json`;
+      link.click();
+      URL.revokeObjectURL(href);
+    });
+  }
+
   if (btnDlSvg) {
     btnDlSvg.addEventListener('click', (e) => {
       e.preventDefault();
@@ -961,7 +999,12 @@ function setupLayerSwitcher() {
 function applyStyle(styleKey) {
   if (!state.activeWorldId) return;
   const imgUrl = `/api/worlds/${state.activeWorldId}/styles/${styleKey}`;
-  elements.activeMapImg.src = imgUrl;
+  const img = elements.activeMapImg;
+  img.onerror = () => {
+    img.onerror = null;
+    applyLayer('relief');
+  };
+  img.src = imgUrl;
   if (window.planetGlobe) {
     window.planetGlobe.updateTexture(imgUrl);
   }
