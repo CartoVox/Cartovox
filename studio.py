@@ -43,6 +43,7 @@ from world.geologic_history import (
     CycleConfig, GeologicCycle, load_initial_mask, save_history,
     select_saved_foundation)
 from world.cell_inspector import inspect_world_cell
+from world.generation_quality import enforce_studio_quality
 from world.paths import resource_root, resource_path
 from generate import build_world
 
@@ -874,9 +875,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                 if terrain_bytes is not None:
                     cfg = dataclasses.replace(
                         cfg, terrain_heightmap_path=terrain_filename)
-                if quick:
-                    cfg = dataclasses.replace(cfg, width=cfg.width // 2, height=cfg.height // 2,
-                                              moisture_iterations=140, current_iterations=500)
+                cfg, quality_adjustments = enforce_studio_quality(
+                    cfg, quick=quick)
+                for field, adjustment in quality_adjustments.items():
+                    log_cb(
+                        "[quality] "
+                        f"{field} {adjustment['requested']} -> "
+                        f"{adjustment['effective']} for the "
+                        f"{adjustment['tier']} tier")
                 if terrain_bytes is not None:
                     os.makedirs(out_dir, exist_ok=True)
                     terrain_path = os.path.join(out_dir, terrain_filename)
@@ -924,6 +930,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                         # at a glance that a world is not a plain preset run.
                         "overrides": dict(user_overrides),
                         "quick": quick,
+                        "quality": "quick" if quick else "full",
+                        "quality_adjustments": quality_adjustments,
                     }
                     register_world(world_id, seed=seed, name=actual_name,
                                    preset=preset_name, stats=reg_stats,
@@ -933,6 +941,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                         resolved_config=archive_cfg, brief=resolved_brief,
                         extra={"atlas": atlas, "quick": quick,
                                "overrides": dict(user_overrides),
+                               "quality_adjustments": quality_adjustments,
                                "geologic_history_id": foundation_history_id or None,
                                "terrain_import": terrain_filename or None},
                     )

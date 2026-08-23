@@ -2,6 +2,8 @@
  * Chronicles of the Realm — Main Web Studio Controller
  */
 
+const SIMULATION_HEALTH_SCHEMA_VERSION = 2;
+
 // Global State
 const state = {
   presets: [],
@@ -1207,7 +1209,9 @@ function renderSimulationHealth(report, canLoad) {
 }
 
 async function loadSimulationHealth(world) {
-  if (!world?.id || world.simulation_health || world.summary?.simulation_health) return;
+  if (!world?.id) return;
+  const embedded = world.simulation_health || world.summary?.simulation_health;
+  if (Number(embedded?.schema_version || 0) >= SIMULATION_HEALTH_SCHEMA_VERSION) return;
   try {
     const response = await fetch(`/api/worlds/${encodeURIComponent(world.id)}/health`);
     const report = await response.json();
@@ -2739,8 +2743,10 @@ window.loadWorldIntoStudio = async (worldId, options = {}) => {
       fillBriefForm(state.activeBrief);
       saveBrief();
     }
-    await loadSettingsSchema({ reset: true,
-      values: world.manifest?.resolved_config || {} });
+    // Opening a world is inspection, not an implicit "clone this recipe"
+    // action. Loading its resolved config here used to contaminate the next
+    // generation (including preview-sized grids and solver budgets).
+    await loadSettingsSchema({ reset: true });
     elements.activeWorldTitle.textContent = world.name;
     elements.activeWorldBadge.textContent = world.active_revision
       ? `${world.active_revision} · ${world.revision_count} revision${world.revision_count === 1 ? '' : 's'}`

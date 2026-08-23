@@ -68,7 +68,7 @@ class SimulationHealthTests(unittest.TestCase):
         report = self._report(tectonic_provenance=provenance)
         finding = next(check for check in report["checks"]
                        if check["id"] == "tectonics.ridge_swell_signal_positive")
-        self.assertEqual(report["schema_version"], 1)
+        self.assertEqual(report["schema_version"], 2)
         self.assertEqual(finding["status"], "warning")
         self.assertEqual(finding["location"]["layer"], "tectonics")
         self.assertLess(report["score"], 100)
@@ -84,6 +84,14 @@ class SimulationHealthTests(unittest.TestCase):
         self.assertEqual(finding["status"], "error")
         self.assertEqual(finding["location"]["row"], 7)
         self.assertEqual(finding["location"]["column"], 19)
+
+    def test_undersampled_committed_grid_is_flagged_as_coarse(self):
+        report = self._report()
+        finding = next(check for check in report["checks"]
+                       if check["id"] == "data.production_resolution")
+        self.assertEqual(finding["status"], "warning")
+        self.assertEqual(finding["evidence"]["width"], 40)
+        self.assertIn("look coarse", finding["message"])
 
     def test_looping_river_is_reported_as_blocking(self):
         path = np.array([10 * 40 + value for value in (12, 13, 14, 13, 12)])

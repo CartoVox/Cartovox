@@ -15,7 +15,8 @@ from world.audit import analyze_previews, render_contact_sheet
 from world.brief import compile_brief, starter_brief, validate_brief
 from world.climate import Climate
 from world.codex import build_codex_vault
-from world.config import CONFIG
+from world.config import CONFIG, config_schema
+from world.generation_quality import enforce_studio_quality
 from world.geologic_history import (
     CONTINENTAL, CycleConfig, GeologicCycle, load_foundation,
     load_initial_mask, save_history, select_saved_foundation)
@@ -45,6 +46,57 @@ from world.tides import Tides
 from world.taste import assess_candidate_taste, normalize_taste_profile
 from world import manager
 import studio
+
+
+class StudioQualityGuardTests(unittest.TestCase):
+    def test_full_generation_repairs_preview_sized_recipe(self):
+        low = replace(
+            CONFIG, width=180, height=90,
+            moisture_iterations=40, current_iterations=120)
+
+        fixed, adjustments = enforce_studio_quality(low, quick=False)
+
+        self.assertEqual((fixed.width, fixed.height), (1440, 720))
+        self.assertEqual(
+            (fixed.moisture_iterations, fixed.current_iterations),
+            (260, 900))
+        self.assertEqual(adjustments["width"]["requested"], 180)
+        self.assertEqual(adjustments["width"]["tier"], "full")
+
+    def test_quick_generation_has_a_crisp_minimum_grid(self):
+        low = replace(
+            CONFIG, width=180, height=90,
+            moisture_iterations=40, current_iterations=120)
+
+        fixed, _ = enforce_studio_quality(low, quick=True)
+
+        self.assertEqual((fixed.width, fixed.height), (720, 360))
+        self.assertEqual(
+            (fixed.moisture_iterations, fixed.current_iterations),
+            (140, 500))
+
+    def test_studio_does_not_expose_preview_performance_internals(self):
+        names = {
+            field["name"]
+            for group in config_schema(CONFIG)
+            for field in group["fields"]
+        }
+        self.assertTrue({
+            "seed", "width", "height", "moisture_iterations",
+            "current_iterations",
+        }.isdisjoint(names))
+        self.assertIn("target_land_fraction", names)
+
+    def test_opening_world_does_not_load_its_recipe_as_pending_overrides(self):
+        root = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(root, "web", "app.js"), encoding="utf-8") as handle:
+            javascript = handle.read()
+        start = javascript.index("window.loadWorldIntoStudio")
+        end = javascript.index("window.toggleFavorite", start)
+        loader = javascript[start:end]
+        self.assertIn("loadSettingsSchema({ reset: true })", loader)
+        self.assertNotIn("resolved_config", loader)
+        self.assertIn("SIMULATION_HEALTH_SCHEMA_VERSION = 2", javascript)
 
 
 class ManifestTests(unittest.TestCase):

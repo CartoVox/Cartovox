@@ -20,7 +20,7 @@ from .sphere import Grid
 from .tectonics import ARC, COLLIDE, RIDGE, SUBDUCT
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 _PENALTIES = {"error": 18, "warning": 5}
 
 
@@ -137,6 +137,20 @@ def _area_average(grid: Grid, field: np.ndarray,
 def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
                  cfg: Any) -> None:
     expected = (grid.h, grid.w)
+    undersampled = grid.w < 720 or grid.h < 360
+    report.add(
+        "data.production_resolution", "Data integrity",
+        "warning" if undersampled else "pass",
+        "The committed world has atlas-quality source resolution",
+        (f"The saved simulation grid is only {grid.w} by {grid.h}; relief, "
+         "biomes, coastlines, rivers, and data exports will look coarse."
+         if undersampled else
+         f"The {grid.w} by {grid.h} source grid can support crisp finished maps."),
+        evidence={"width": grid.w, "height": grid.h,
+                  "recommended_minimum": [720, 360]},
+        expectation="Committed worlds should use at least the Quick tier's 720 by 360 grid.",
+        suggested_action="Regenerate from the same seed with Quick or Full quality; Preview grids are not archival outputs.",
+    )
     wrong_shapes = {
         key: list(np.asarray(value).shape)
         for key, value in arrays.items()

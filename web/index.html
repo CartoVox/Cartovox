@@ -661,7 +661,7 @@
           </button>
           <div>
             <strong>Advanced world settings</strong>
-            <span>Overrides are kept while you move between screens.</span>
+            <span>Overrides are kept while you move between Create screens.</span>
           </div>
           <button type="button" class="text-btn" data-open-manual>Manual</button>
         </div>
@@ -670,7 +670,8 @@
             <div class="side-head">
               <h2>World settings</h2>
               <p>These override the Python defaults for the next generate. They
-                 are not written back to <code>config.py</code>.</p>
+                 are not written back to <code>config.py</code>. Opening a saved
+                 world never changes this pending recipe.</p>
             </div>
             <div class="side-actions">
               <button id="btn-settings-generate" class="btn btn-primary btn-block">Generate with these</button>
@@ -959,6 +960,7 @@
             <ul>
               <li>Save the seed and preset when reporting a strange result.</li>
               <li>Try Preview or Quick before committing to a full-resolution run.</li>
+              <li>Preview is disposable; Quick commits at least a 720 × 360 source grid, while Full commits at least 1440 × 720.</li>
               <li>Treat generated lore as a proposal and physical outputs as a worldbuilding model, not scientific forecasting.</li>
               <li>Finished projects stay in your local Atlas worlds folder; brief and shortlist notes stay in this app unless you export or share them.</li>
             </ul>

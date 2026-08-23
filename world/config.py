@@ -598,8 +598,12 @@ def clamp_field(name, value):
 # controls that the current runtime does not read). Keeping legacy fields in the
 # dataclass preserves old config files without pretending they affect a run.
 _HIDDEN_IN_STUDIO = {
-    "out_dir", "save_npz", "save_json", "geologic_foundation_path",
+    "seed", "out_dir", "save_npz", "save_json", "geologic_foundation_path",
     "terrain_heightmap_path",
+    # Studio owns these through its explicit Preview, Quick, and Full quality
+    # tiers. Exposing raw grid and solver budgets let an old preview recipe
+    # quietly degrade the next finished world's every map and numerical field.
+    "width", "height", "moisture_iterations", "current_iterations",
     "sea_level_m", "rift_reach_km", "subduction_reach_km",
     "globe_size", "atlas_crop_to_land",
     "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",
