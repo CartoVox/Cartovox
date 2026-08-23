@@ -1,0 +1,344 @@
+"""Bedrock and soil profiles derived from the simulated physical world.
+
+This layer deliberately sits after climate, hydrology, and biome classification:
+soil is not a random texture. Parent material comes from tectonic setting and
+crustal age; depth and rockiness respond to relief and erosion; drainage and
+organic matter respond to water and temperature; rivers, volcanic ground, and
+wetlands deposit distinctive young material on top.
+
+The model is a worldbuilding-scale pedology, not a chemical soil solver. Its
+continuous fields are kept alongside the readable classes so settlement and
+future resource models can use measurements instead of category names.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .biomes import BIOME_INDEX
+from .sphere import Noise3D, jump_flood_distance, smoothstep
+from .tectonics import ARC, COLLIDE, RIDGE, RIFT, SUBDUCT
+
+
+# key, display name, RGB, short interpretation
+BEDROCKS = [
+    ("water", "Submerged substrate", (47, 83, 112), "Below present sea level."),
+    ("ancient_shield", "Ancient crystalline shield", (111, 103, 111),
+     "Old, resistant continental interior with commonly thin rocky cover."),
+    ("sedimentary_basin", "Sedimentary basin", (181, 157, 112),
+     "Low-relief continental basin accumulating layered sediment."),
+    ("continental", "Continental crystalline rock", (151, 137, 123),
+     "Mixed felsic continental basement away from a diagnostic setting."),
+    ("young_orogen", "Young orogenic rock", (126, 112, 102),
+     "Recently uplifted and faulted mountain-belt material."),
+    ("volcanic_arc", "Volcanic arc or hotspot rock", (113, 78, 70),
+     "Young volcanic parent material around arcs and hotspot provinces."),
+    ("rift_basalt", "Rift basalt", (82, 91, 91),
+     "Mafic rock emplaced along an active continental rift."),
+    ("carbonate_platform", "Carbonate platform", (210, 205, 174),
+     "Warm, low coastal platform dominated by carbonate sediment."),
+]
+
+SOILS = [
+    ("water", "No terrestrial soil", (53, 94, 132), "Open water or standing water."),
+    ("rocky", "Shallow rocky soil", (137, 132, 128),
+     "Thin, stony cover over exposed or resistant bedrock."),
+    ("brown_earth", "Brown forest soil", (133, 92, 57),
+     "Moderately weathered soil with balanced moisture and fertility."),
+    ("podzol", "Acidic podzol", (167, 149, 130),
+     "Leached, often thin soil beneath cool coniferous vegetation."),
+    ("black_earth", "Black grassland soil", (67, 57, 48),
+     "Deep organic-rich soil formed beneath productive grassland."),
+    ("laterite", "Leached tropical soil", (174, 76, 48),
+     "Strongly weathered tropical soil; often deep but nutrient-poor."),
+    ("arid", "Arid mineral soil", (211, 173, 105),
+     "Dry, weakly developed soil with little organic accumulation."),
+    ("alluvial", "Alluvial floodplain soil", (103, 82, 49),
+     "Young sediment renewed by rivers and floodplain deposition."),
+    ("volcanic", "Volcanic ash soil", (73, 67, 64),
+     "Young porous soil developed from ash or basaltic material."),
+    ("peat", "Peat and waterlogged soil", (68, 74, 52),
+     "Organic wet ground with persistently poor drainage."),
+    ("permafrost", "Permafrost soil", (185, 196, 198),
+     "Cold, shallow active layer over seasonally or permanently frozen ground."),
+]
+
+BEDROCK_INDEX = {row[0]: index for index, row in enumerate(BEDROCKS)}
+BEDROCK_NAMES = [row[1] for row in BEDROCKS]
+BEDROCK_COLORS = np.asarray([row[2] for row in BEDROCKS], dtype=np.uint8)
+SOIL_INDEX = {row[0]: index for index, row in enumerate(SOILS)}
+SOIL_NAMES = [row[1] for row in SOILS]
+SOIL_COLORS = np.asarray([row[2] for row in SOILS], dtype=np.uint8)
+
+
+class SurfaceGeology:
+    """Derive readable soil classes and continuous physical soil properties."""
+
+    def __init__(self, grid, cfg, elevation, land, tectonics, climate,
+                 hydrology, biome_id, aridity):
+        self.g = grid
+        self.cfg = cfg
+        self.elevation = np.asarray(elevation, dtype=float)
+        self.land = np.asarray(land, dtype=bool)
+        self.tectonics = tectonics
+        self.climate = climate
+        self.hydrology = hydrology
+        self.biome_id = np.asarray(biome_id)
+        self.aridity = np.asarray(aridity, dtype=float)
+        self.noise = Noise3D(int(cfg.seed) + 73013)
+
+    def _distance(self, mask):
+        return jump_flood_distance(self.g, np.asarray(mask, dtype=bool))[0]
+
+    def _hotspot_distance(self):
+        source = np.zeros(self.land.shape, dtype=bool)
+        xyz = self.g.xyz.reshape(-1, 3)
+        for hotspot in getattr(self.tectonics, "hotspots", []) or []:
+            chain = hotspot.get("chain", []) if isinstance(hotspot, dict) else []
+            points = [row[0] for row in chain if len(row)]
+            if not points and isinstance(hotspot, dict) and hotspot.get("root") is not None:
+                points = [hotspot["root"]]
+            for point in points:
+                index = int(np.argmax(xyz @ np.asarray(point, dtype=float)))
+                source.reshape(-1)[index] = True
+        return self._distance(source)
+
+    def _parent_material(self):
+        g, tec, L = self.g, self.tectonics, self.land
+        boundary = np.asarray(getattr(tec, "btype", np.zeros(L.shape)), dtype=np.int16)
+        active = L & np.isin(boundary, (COLLIDE, SUBDUCT, ARC, RIFT))
+        active_distance = self._distance(active)
+        collide_distance = self._distance(L & np.isin(boundary, (COLLIDE, SUBDUCT)))
+        volcanic_distance = np.minimum(
+            self._distance(L & np.isin(boundary, (ARC, SUBDUCT))),
+            self._hotspot_distance(),
+        )
+        rift_distance = self._distance(L & np.isin(boundary, (RIFT, RIDGE)))
+
+        # Hydrology stores vertical metres per horizontal kilometre. Convert
+        # to the dimensionless rise/run gradients used by the pedology rules.
+        slope = np.asarray(self.hydrology.max_slope, dtype=float) / 1000.0
+        continental = np.asarray(
+            getattr(tec, "continental_mask", L), dtype=bool)
+        broad_lowland = (
+            smoothstep(1250.0, 120.0, self.elevation)
+            * smoothstep(0.028, 0.0025, slope)
+        )
+        age_noise = 0.5 + 0.5 * self.noise.fbm(
+            g.xyz, octaves=4, freq=2.4, lacunarity=2.03, gain=0.52,
+            offset=31.0)
+        old_interior = (
+            smoothstep(380.0, 1750.0, active_distance)
+            * (0.72 + 0.28 * age_noise)
+            * continental
+        )
+        craton_field = getattr(tec, "craton_field", None)
+        if isinstance(craton_field, np.ndarray) and craton_field.shape == L.shape:
+            # The signed craton field is a better shield proxy than plate-edge
+            # distance alone: an old continental nucleus may cross a modern
+            # plate boundary without ceasing to be ancient crust.
+            craton_core = smoothstep(120.0, 1150.0, craton_field)
+            old_interior = np.maximum(
+                old_interior,
+                craton_core * (0.76 + 0.24 * age_noise) * continental,
+            )
+
+        foundation_age = getattr(tec, "foundation_crust_age_myr", None)
+        if isinstance(foundation_age, np.ndarray) and foundation_age.shape == L.shape:
+            crust_age = np.maximum(np.asarray(foundation_age, dtype=float), 0.0)
+            old_interior = np.maximum(
+                old_interior,
+                smoothstep(900.0, 2600.0, crust_age) * continental,
+            )
+        else:
+            crust_age = np.clip(
+                180.0 + 2450.0 * old_interior + 360.0 * age_noise,
+                0.0, 4200.0)
+
+        bedrock = np.full(L.shape, BEDROCK_INDEX["water"], dtype=np.int16)
+        bedrock[L] = BEDROCK_INDEX["continental"]
+        bedrock[L & (old_interior > 0.63)] = BEDROCK_INDEX["ancient_shield"]
+
+        basin = (
+            L & continental & (broad_lowland > 0.57)
+            & (active_distance > 330.0) & (old_interior < 0.58)
+        )
+        bedrock[basin] = BEDROCK_INDEX["sedimentary_basin"]
+
+        warm_coast = (
+            L & (self.elevation < 420.0)
+            & (np.asarray(self.climate.temp_annual) > 17.0)
+            & (self._distance(~L) < 230.0)
+            & (slope < 0.014)
+            & (active_distance > 380.0)
+            & (age_noise > 0.50)
+        )
+        bedrock[warm_coast] = BEDROCK_INDEX["carbonate_platform"]
+
+        orogen = L & (collide_distance < 420.0) & (
+            (self.elevation > 850.0) | (slope > 0.025))
+        bedrock[orogen] = BEDROCK_INDEX["young_orogen"]
+        bedrock[L & (rift_distance < 165.0)] = BEDROCK_INDEX["rift_basalt"]
+        bedrock[L & (volcanic_distance < 220.0)] = BEDROCK_INDEX["volcanic_arc"]
+
+        self.active_boundary_distance_km = active_distance
+        self.volcanic_distance_km = volcanic_distance
+        self.crust_age_myr = np.where(L, crust_age, 0.0)
+        self.bedrock_id = bedrock
+        self.old_interior = old_interior
+        return bedrock
+
+    def _profiles(self):
+        cfg, L = self.cfg, self.land
+        # See Hydrology.flow_directions(): step length is measured in km, so
+        # its maximum slope is m/km rather than a dimensionless gradient.
+        slope = np.asarray(self.hydrology.max_slope, dtype=float) / 1000.0
+        drainage_area = np.asarray(self.hydrology.drainage_km2, dtype=float)
+        temperature = np.asarray(self.climate.temp_annual, dtype=float)
+        precipitation = np.asarray(self.climate.precip_annual, dtype=float)
+        ice = np.asarray(getattr(self.climate, "ice_fraction", np.zeros(L.shape)),
+                         dtype=float)
+
+        warmth = smoothstep(-8.0, 22.0, temperature) * smoothstep(38.0, 26.0, temperature)
+        moisture = smoothstep(160.0, 1250.0, precipitation)
+        weathering = np.clip(warmth * (0.28 + 0.72 * moisture), 0.0, 1.0)
+        # A few-percent grade is normal soil-bearing country, not bare rock.
+        # Only genuinely steep terrain should approach the erosional ceiling.
+        # At a global raster, a 0.8% grade is already dissected country and a
+        # 5.5% cell-to-cell grade represents severe mountain relief.
+        erosion = smoothstep(0.008, 0.055, slope)
+        upstream_cells = drainage_area / np.maximum(
+            np.asarray(self.g.cell_area_km2, dtype=float), 1.0)
+        deposition = (
+            smoothstep(4.0, 24.0, upstream_cells)
+            * smoothstep(0.012, 0.0012, slope)
+        )
+        volcanic = smoothstep(330.0, 35.0, self.volcanic_distance_km)
+
+        detail = self.noise.fbm(
+            self.g.xyz, octaves=4, freq=14.0, lacunarity=2.05, gain=0.48,
+            offset=87.0)
+        detail = 0.86 + 0.22 * np.clip(detail, -1.0, 1.0)
+        base_depth = float(getattr(cfg, "soil_profile_depth_m", 2.4))
+        depth = base_depth * (
+            0.30 + 0.72 * weathering + 0.58 * deposition + 0.28 * volcanic)
+        depth *= (1.0 - 0.58 * erosion)
+        # Shields are often thin and patchy, but "old" must not mean that an
+        # entire continental interior has only centimetres of soil.
+        depth *= (1.0 - 0.24 * self.old_interior)
+        depth *= detail
+        depth = np.where(L, np.clip(depth, 0.04, 8.0), 0.0)
+
+        floodplain = deposition > 0.54
+        wet_flat = (
+            moisture * smoothstep(0.010, 0.0015, slope)
+            * smoothstep(1.30, 0.62, self.aridity)
+        )
+        free_drainage = np.clip(
+            0.22 + 0.48 * smoothstep(0.001, 0.035, slope)
+            + 0.24 * smoothstep(0.3, 1.8, depth)
+            - 0.58 * wet_flat,
+            0.0, 1.0)
+        free_drainage = np.where(L, free_drainage, 0.0)
+
+        shield = self.bedrock_id == BEDROCK_INDEX["ancient_shield"]
+        orogen = self.bedrock_id == BEDROCK_INDEX["young_orogen"]
+        rockiness = np.clip(
+            0.05 + 0.56 * erosion + 0.24 * self.old_interior
+            + 0.15 * shield + 0.23 * orogen
+            - 0.38 * deposition - 0.16 * volcanic,
+            0.0, 1.0)
+        rockiness = np.where(L, rockiness, 0.0)
+
+        grass = np.isin(self.biome_id, (
+            BIOME_INDEX["temperate_grass"], BIOME_INDEX["cold_steppe"],
+            BIOME_INDEX["savanna"],
+        ))
+        forest = np.isin(self.biome_id, (
+            BIOME_INDEX["temperate_forest"], BIOME_INDEX["temperate_rain"],
+            BIOME_INDEX["taiga"],
+        ))
+        organic = np.clip(
+            0.08 + 0.54 * grass + 0.24 * forest + 0.48 * wet_flat
+            - 0.34 * smoothstep(27.0, 36.0, temperature)
+            - 0.44 * smoothstep(1.0, 0.35, self.aridity),
+            0.0, 1.0)
+        organic = np.where(L, organic, 0.0)
+
+        parent = np.choose(self.bedrock_id, np.array([
+            0.0, 0.24, 0.58, 0.45, 0.50, 0.78, 0.68, 0.56,
+        ]))
+        leaching = (
+            smoothstep(1300.0, 3000.0, precipitation)
+            * smoothstep(18.0, 28.0, temperature)
+        )
+        fertility = np.clip(
+            parent + 0.34 * deposition + 0.24 * organic + 0.22 * volcanic
+            + 0.08 * weathering - 0.38 * leaching - 0.32 * rockiness
+            - 0.20 * smoothstep(0.72, 0.25, free_drainage),
+            0.0, 1.0)
+        fertility = np.where(L, fertility, 0.0)
+
+        soil = np.full(L.shape, SOIL_INDEX["water"], dtype=np.int16)
+        soil[L] = SOIL_INDEX["brown_earth"]
+        soil[L & np.isin(self.biome_id, (
+            BIOME_INDEX["taiga"], BIOME_INDEX["cold_desert"]
+        ))] = SOIL_INDEX["podzol"]
+        soil[L & grass & (organic > 0.42) & (self.aridity > 0.62)] = \
+            SOIL_INDEX["black_earth"]
+        soil[L & np.isin(self.biome_id, (
+            BIOME_INDEX["tropical_rain"], BIOME_INDEX["monsoon_forest"]
+        )) & (leaching > 0.44)] = SOIL_INDEX["laterite"]
+        soil[L & np.isin(self.biome_id, (
+            BIOME_INDEX["hot_desert"], BIOME_INDEX["cold_desert"],
+            BIOME_INDEX["semi_arid"]
+        ))] = SOIL_INDEX["arid"]
+        # Exposed parent rock beats the ordinary climate-zone soil. Exceptional
+        # cover-forming processes below can still lay permafrost, peat, ash, or
+        # young alluvium over that substrate.
+        soil[L & ((depth < 0.34) | (rockiness > 0.72))] = SOIL_INDEX["rocky"]
+        soil[L & shield & (depth < 1.15) & (rockiness > 0.36)] = \
+            SOIL_INDEX["rocky"]
+        soil[L & (ice > 0.18)] = SOIL_INDEX["permafrost"]
+        soil[L & (wet_flat > 0.48) & (organic > 0.46)] = SOIL_INDEX["peat"]
+        soil[L & (volcanic > 0.58)] = SOIL_INDEX["volcanic"]
+        soil[L & floodplain] = SOIL_INDEX["alluvial"]
+        soil[np.asarray(getattr(self.hydrology, "water", np.zeros(L.shape)),
+                        dtype=bool)] = SOIL_INDEX["water"]
+
+        self.soil_id = soil
+        self.soil_depth_m = depth
+        self.fertility = fertility
+        self.rockiness = rockiness
+        self.drainage = free_drainage
+        self.organic_carbon = organic
+
+    def _summary(self):
+        area = np.asarray(self.g.cell_area_km2, dtype=float)
+        land_area = float(area[self.land].sum())
+        shares = {}
+        for index, name in enumerate(SOIL_NAMES):
+            if index == SOIL_INDEX["water"]:
+                continue
+            shares[name] = round(
+                float(area[self.land & (self.soil_id == index)].sum())
+                / max(land_area, 1.0), 5)
+        values = self.land & ~np.asarray(
+            getattr(self.hydrology, "water", np.zeros(self.land.shape)), bool)
+        self.summary = {
+            "model": "tectonics-climate-hydrology-biome pedology",
+            "soil_land_shares": shares,
+            "median_depth_m": round(float(np.median(self.soil_depth_m[values])), 3)
+                if values.any() else 0.0,
+            "median_fertility": round(float(np.median(self.fertility[values])), 3)
+                if values.any() else 0.0,
+            "rocky_land_share": round(float(
+                area[self.land & (self.rockiness >= 0.65)].sum()
+                / max(land_area, 1.0)), 5),
+        }
+
+    def run(self):
+        self._parent_material()
+        self._profiles()
+        self._summary()
+        return self

@@ -20,6 +20,7 @@ from .climate import Climate
 from .hydrology import Hydrology
 from .tides import Tides
 from .biomes import classify
+from .surface import SurfaceGeology
 from .civilization import Civilization
 from .settlement import Settlements
 from .fantasy import Fantasy
@@ -302,10 +303,16 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     step("biomes: updating vegetation & canopy...", phase="biomes")
     biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd)
 
+    step("surface geology: rebuilding bedrock and soil profiles...")
+    surface = SurfaceGeology(
+        grid, cfg, elev, land, tec, clim, hyd, biome_id, aridity).run()
+
     # 6. Civilization, then fantasy (so blight can tax travel), then roads
     step("civilization: recalculating cradles & road networks...",
          phase="civilisation")
-    civ = Civilization(grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity).run()
+    civ = Civilization(
+        grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
+        surface=surface).run()
 
     fant = None
     if cfg.fantasy_enabled:
@@ -315,7 +322,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                        aridity, civ, np.random.default_rng(seed + 4242), tec=tec).run()
 
     settle = Settlements(grid, cfg, elev, land, hyd, biome_id, civ,
-                         fantasy=fant).run()
+                         fantasy=fant, surface=surface).run()
 
     # Inject custom Story Pins into fantasy regions
     custom_pois = overrides_data.get("custom_pois", [])
@@ -353,6 +360,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         "name_max_syllables": cfg.name_max_syllables,
         "name_apostrophe_policy": cfg.name_apostrophe_policy,
     }
+    stats["surface_geology"] = surface.summary
     from .tectonic_provenance import write_tectonic_provenance
     stats["tectonic_provenance"] = write_tectonic_provenance(
         out_dir, grid, tec, elev, land)
@@ -455,6 +463,9 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         grid, land, hyd.tides.coastal_range_m, f"{o}/16_tidal_range.png",
         "Typical coastal tidal range", "viridis", "metres, low to high tide",
         vmin=0, vmax=tidal_vmax)
+    render.render_soils(
+        grid, cfg, elev, land, hyd, surface, f"{o}/17_soils.png",
+        title="Surface geology and soils")
 
     plates_meta = []
     # Atlas plates are the slowest render; only refresh them for worlds that
@@ -550,6 +561,14 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             biome_id=biome_id,
             canopy=canopy.astype(np.float32),
             aridity=aridity.astype(np.float32),
+            bedrock_id=surface.bedrock_id,
+            soil_id=surface.soil_id,
+            soil_depth_m=surface.soil_depth_m.astype(np.float32),
+            soil_fertility=surface.fertility.astype(np.float32),
+            soil_rockiness=surface.rockiness.astype(np.float32),
+            soil_drainage=surface.drainage.astype(np.float32),
+            soil_organic_carbon=surface.organic_carbon.astype(np.float32),
+            surface_crust_age_myr=surface.crust_age_myr.astype(np.float32),
             suitability=civ.suitability.astype(np.float32),
             realm=settle.realm,
             fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),

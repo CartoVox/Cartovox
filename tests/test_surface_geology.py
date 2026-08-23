@@ -1,0 +1,186 @@
+"""Regression tests for the causal bedrock and soil layer."""
+
+import os
+import tempfile
+from dataclasses import replace
+from types import SimpleNamespace
+
+import numpy as np
+from PIL import Image
+
+from world.biomes import BIOME_INDEX
+from world.cell_inspector import inspect_world_cell
+from world.civilization import Civilization
+from world.config import CONFIG
+from world.render import render_soils
+from world.scientific_export import FIELD_METADATA
+from world.sphere import Grid
+from world.surface import (
+    BEDROCK_INDEX,
+    SOIL_INDEX,
+    SurfaceGeology,
+)
+from world.tectonics import ARC
+
+
+def synthetic_surface_world(width=96, height=48):
+    grid = Grid(width, height, CONFIG.radius_km)
+    land = grid.xyz[..., 0] > -0.55
+    elevation = np.where(land, 380.0, -3200.0)
+    elevation += np.where(land, 600.0 * np.maximum(grid.xyz[..., 2], 0.0), 0.0)
+
+    boundary = np.zeros((height, width), np.int8)
+    boundary[:, width * 3 // 4] = ARC
+    continental = land.copy()
+    tectonics = SimpleNamespace(
+        btype=boundary,
+        b_intensity=(boundary > 0).astype(float),
+        continental_mask=continental,
+        hotspots=[],
+    )
+
+    temperature = 25.0 - 30.0 * np.abs(grid.lat2d_deg) / 90.0
+    precipitation = 900.0 + 900.0 * np.cos(grid.lat2d) ** 2
+    climate = SimpleNamespace(
+        temp_annual=temperature,
+        precip_annual=precipitation,
+        ice_fraction=np.clip((np.abs(grid.lat2d_deg) - 67.0) / 15.0, 0.0, 1.0),
+    )
+
+    # Hydrology exposes slope in metres per kilometre.
+    slope = np.full((height, width), 12.0)
+    drainage = np.full((height, width), 800.0)
+    floodplain = land & (grid.lon2d_deg < -85.0) & (np.abs(grid.lat2d_deg) < 24.0)
+    slope[floodplain] = 0.8
+    drainage[floodplain] = 3000000.0
+    lake = np.zeros((height, width), bool)
+    water = ~land | lake
+    hydrology = SimpleNamespace(
+        max_slope=slope,
+        drainage_km2=drainage,
+        water=water,
+        lake=lake,
+        is_river=floodplain,
+        river_branches=[],
+        rivers=[],
+    )
+
+    biome = np.full((height, width), BIOME_INDEX["temperate_forest"], np.int16)
+    biome[floodplain] = BIOME_INDEX["temperate_grass"]
+    biome[np.abs(grid.lat2d_deg) > 62.0] = BIOME_INDEX["tundra"]
+    aridity = np.where(land, 1.15, 0.0)
+    cfg = replace(CONFIG, width=width, height=height, seed=4471)
+    return grid, cfg, elevation, land, tectonics, climate, hydrology, biome, aridity
+
+
+def test_surface_geology_is_deterministic_bounded_and_causally_varied():
+    args = synthetic_surface_world()
+    first = SurfaceGeology(*args).run()
+    second = SurfaceGeology(*args).run()
+
+    np.testing.assert_array_equal(first.soil_id, second.soil_id)
+    np.testing.assert_allclose(first.fertility, second.fertility)
+    assert np.all((first.fertility >= 0.0) & (first.fertility <= 1.0))
+    assert np.all((first.rockiness >= 0.0) & (first.rockiness <= 1.0))
+    assert np.all((first.drainage >= 0.0) & (first.drainage <= 1.0))
+    assert np.all(first.soil_depth_m >= 0.0)
+
+    alluvial = first.soil_id == SOIL_INDEX["alluvial"]
+    volcanic = first.soil_id == SOIL_INDEX["volcanic"]
+    shield = first.bedrock_id == BEDROCK_INDEX["ancient_shield"]
+    assert alluvial.any()
+    assert volcanic.any()
+    assert shield.any()
+    assert float(np.median(first.fertility[alluvial])) > float(
+        np.median(first.fertility[shield]))
+    assert first.summary["median_depth_m"] > 0.0
+
+
+def test_measured_soils_change_settlement_suitability():
+    width, height = 40, 20
+    grid = Grid(width, height, CONFIG.radius_km)
+    shape = (height, width)
+    land = np.ones(shape, bool)
+    elevation = np.full(shape, 250.0)
+    temperature = np.full(shape, 16.0)
+    precipitation = np.full(shape, 850.0)
+    seasons = {
+        str(index): {"temperature": np.full(shape, value)}
+        for index, value in enumerate((9.0, 16.0, 23.0, 15.0))
+    }
+    climate = SimpleNamespace(
+        temp_annual=temperature,
+        temp_coldest=np.full(shape, 5.0),
+        temp_warmest=np.full(shape, 25.0),
+        precip_annual=precipitation,
+        precip_wettest=np.full(shape, 1000.0),
+        precip_driest=np.full(shape, 700.0),
+        seasons=seasons,
+    )
+    hydro = SimpleNamespace(
+        max_slope=np.full(shape, 0.006),
+        discharge_m3yr=np.full(shape, 2.0e8),
+        drainage_km2=np.full(shape, 4000.0),
+        water=np.zeros(shape, bool),
+        tides=None,
+    )
+    fertile = np.full(shape, 0.16)
+    fertile[:, : width // 2] = 0.92
+    rocky = np.full(shape, 0.82)
+    rocky[:, : width // 2] = 0.08
+    surface = SimpleNamespace(
+        fertility=fertile,
+        rockiness=rocky,
+        drainage=np.full(shape, 0.72),
+        soil_depth_m=np.where(rocky < 0.5, 2.2, 0.22),
+    )
+    civilization = Civilization(
+        grid, replace(CONFIG, width=width, height=height), elevation, land,
+        climate, hydro,
+        np.full(shape, BIOME_INDEX["temperate_grass"], np.int16),
+        np.zeros(shape), np.full(shape, 1.0), surface=surface)
+
+    suitability = civilization.score()
+
+    assert float(suitability[:, : width // 2].mean()) > float(
+        suitability[:, width // 2:].mean()) + 0.25
+    assert "soil_fertility" in civilization.components
+    assert "soil_workability" in civilization.components
+
+
+def test_soil_map_inspector_and_scientific_allowlist_expose_the_new_layer():
+    args = synthetic_surface_world(width=80, height=40)
+    grid, cfg, elevation, land, _, _, hydrology, _, _ = args
+    surface = SurfaceGeology(*args).run()
+    with tempfile.TemporaryDirectory() as root:
+        target = os.path.join(root, "soils.png")
+        render_soils(grid, cfg, elevation, land, hydrology, surface, target)
+        assert Image.open(target).size == (80, 40)
+
+        np.savez_compressed(
+            os.path.join(root, "world_data.npz"),
+            elevation=elevation.astype(np.float32), land=land,
+            biome_id=np.zeros(land.shape, np.int16),
+            realm=np.full(land.shape, -1, np.int16),
+            plate_id=np.zeros(land.shape, np.int16),
+            boundary_type=np.zeros(land.shape, np.int8),
+            bedrock_id=surface.bedrock_id, soil_id=surface.soil_id,
+            soil_depth_m=surface.soil_depth_m,
+            soil_fertility=surface.fertility,
+            soil_rockiness=surface.rockiness,
+            soil_drainage=surface.drainage,
+            soil_organic_carbon=surface.organic_carbon,
+            surface_crust_age_myr=surface.crust_age_myr,
+        )
+        cell = inspect_world_cell(root, 0.0, -120.0)
+        geology = cell["surface_geology"]
+        assert geology["soil"] is not None
+        assert geology["bedrock"] is not None
+        assert geology["soil_depth_m"] is not None
+
+    expected = {
+        "bedrock_id", "soil_id", "soil_depth_m", "soil_fertility",
+        "soil_rockiness", "soil_drainage", "soil_organic_carbon",
+        "surface_crust_age_myr",
+    }
+    assert expected <= FIELD_METADATA.keys()

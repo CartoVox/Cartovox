@@ -20,6 +20,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap, ListedColormap, BoundaryNorm
 
 from .biomes import BIOME_COLORS, BIOME_NAMES
+from .surface import SOIL_COLORS
 from .tectonics import (COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM,
                         BOUNDARY_NAMES)
 from .sphere import smoothstep, normalize
@@ -254,6 +255,46 @@ def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path, titl
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     img = _composite_rivers(
         img, grid, hydro, cfg,)
+    if cfg.draw_graticule:
+        _graticule(img, grid, cfg.graticule_step_deg)
+    captioned = img.copy()
+    if title and cfg.draw_titles:
+        _caption(captioned, title)
+    captioned.save(out_path)
+    return img
+
+
+def render_soils(grid, cfg, elev, land, hydro, surface, out_path, title=None):
+    """Render categorical soils while retaining relief and river context."""
+    sh = hillshade(
+        grid, elev, cfg.hillshade_exaggeration * 0.58,
+        cfg.hillshade_azimuth_deg)
+    rgb = SOIL_COLORS[np.asarray(surface.soil_id, dtype=np.int16)].astype(np.float64)
+
+    depth = np.clip(np.asarray(surface.soil_depth_m, dtype=float) / 3.5, 0.0, 1.0)
+    rock = np.asarray(surface.rockiness, dtype=float)
+    material = (0.90 + 0.10 * depth - 0.10 * rock)[..., None]
+    shade = np.where(land, 0.58 + 0.58 * sh, 0.88 + 0.18 * sh)[..., None]
+    rgb = rgb * material * shade
+
+    # Oceans keep the familiar bathymetric ramp; the soil classification is a
+    # terrestrial layer, not an excuse to flatten all water into one swatch.
+    ocean = ~land
+    rgb = np.where(
+        ocean[..., None],
+        SEA_RAMP(np.minimum(elev, 0.0)) * (0.88 + 0.18 * sh[..., None]),
+        rgb)
+    rgb = np.where(
+        hydro.lake[..., None],
+        np.array([65, 120, 176], dtype=float) * (0.72 + 0.42 * sh[..., None]),
+        rgb)
+
+    neighbours = grid.neighbors8(land.astype(np.int8))
+    coast = land & (neighbours.min(axis=0) == 0)
+    rgb = np.where(coast[..., None], rgb * 0.46, rgb)
+
+    img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    img = _composite_rivers(img, grid, hydro, cfg)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     captioned = img.copy()

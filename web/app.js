@@ -1476,6 +1476,7 @@ async function inspectMapCell(lat, lon) {
     const s = data.surface || {};
     const c = data.climate || {};
     const h = data.hydrology || {};
+    const sg = data.surface_geology || {};
     const e = data.ecology || {};
     const civ = data.civilization || {};
     const f = data.fantasy || {};
@@ -1494,6 +1495,15 @@ async function inspectMapCell(lat, lon) {
         ['Annual rain', cellValue(c.precipitation_annual_mm, ' mm', 0)],
         ['Ice cover', cellValue(c.ice_fraction == null ? null : c.ice_fraction * 100, '%', 1)],
         ['Canopy', cellValue(e.canopy_fraction == null ? null : e.canopy_fraction * 100, '%', 0)],
+      ])}</section>
+      <section><h4>Soil &amp; substrate</h4>${cellRows([
+        ['Soil', cellValue(sg.soil)],
+        ['Bedrock', cellValue(sg.bedrock)],
+        ['Profile depth', cellValue(sg.soil_depth_m, ' m', 2)],
+        ['Fertility', cellValue(sg.fertility == null ? null : sg.fertility * 100, '%', 0)],
+        ['Rockiness', cellValue(sg.rockiness == null ? null : sg.rockiness * 100, '%', 0)],
+        ['Free drainage', cellValue(sg.drainage == null ? null : sg.drainage * 100, '%', 0)],
+        ['Organic carbon', cellValue(sg.organic_carbon == null ? null : sg.organic_carbon * 100, '%', 0)],
       ])}</section>
       <section><h4>Water</h4>${cellRows([
         ['Drainage area', cellValue(h.drainage_km2, ' km²', 0)],
@@ -1772,6 +1782,7 @@ function applyLayer(layerName) {
   const layerFileMap = {
     relief: '01_relief.png',
     biomes: '02_biomes.png',
+    soils: '17_soils.png',
     tectonics: '04_tectonics.png',
     temperature: '06_temperature_annual.png',
     precipitation: '07_precipitation_annual.png',
@@ -1789,6 +1800,10 @@ function applyLayer(layerName) {
     if (layerName === 'atlas') {
       img.src = `/api/worlds/${state.activeWorldId}/file/16_atlas_world.png`;
     } else if (layerName === 'tides') {
+      img.src = `/api/worlds/${state.activeWorldId}/file/01_relief.png`;
+    } else {
+      // Legacy worlds predate newer derived layers such as soils. Keep their
+      // workspace usable until the author deliberately re-simulates them.
       img.src = `/api/worlds/${state.activeWorldId}/file/01_relief.png`;
     }
   };

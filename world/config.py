@@ -326,6 +326,14 @@ class PlanetConfig:
     saltpan_evaporative_threshold: float = 0.42
 
     # ================================================================
+    # SURFACE GEOLOGY AND SOILS
+    # ================================================================
+    # Parent material comes from tectonics; climate, drainage, vegetation and
+    # slope then build or strip the soil profile. This is a worldbuilding-scale
+    # pedology model rather than a chemical soil-horizon solver.
+    soil_profile_depth_m: float = 2.4          # mature soil depth on workable ground
+
+    # ================================================================
     # BIOMES
     # ================================================================
     treeline_base_m: float = 4300.0            # tree line at the equator
@@ -579,6 +587,7 @@ LIMITS = {
     "river_threshold_km2": (1.0, 1.0e7),
     "lake_shore_depth_m": (1.0, 200.0),
     "lake_min_depth_m": (1.0, 8000.0),
+    "soil_profile_depth_m": (0.1, 12.0),
 
     # civilisation -- counts
     "settled_landmass_min_km2": (1.0e4, 5.0e7),

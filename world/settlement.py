@@ -21,7 +21,8 @@ from .biomes import BIOME_INDEX
 
 
 class Settlements:
-    def __init__(self, grid, cfg, elev, land, hydro, biome_id, civ, fantasy=None):
+    def __init__(self, grid, cfg, elev, land, hydro, biome_id, civ,
+                 fantasy=None, surface=None):
         self.g = grid
         self.cfg = cfg
         self.elev = elev
@@ -30,6 +31,7 @@ class Settlements:
         self.biome = biome_id
         self.civ = civ
         self.fant = fantasy
+        self.surface = surface
 
     # ------------------------------------------------------------------
 
@@ -51,6 +53,12 @@ class Settlements:
         cost += 5.0 * (self.biome == BIOME_INDEX["wetland"])    # marsh hurts
         cost += 4.0 * (self.biome == BIOME_INDEX["ice_cap"])
         cost += 3.0 * self.hyd.is_river                         # fords and bridges
+        if self.surface is not None:
+            # Rocky shield ground and waterlogged organic soils do not make
+            # travel impossible, but they measurably redirect roads toward
+            # deeper, better-drained corridors.
+            cost += 3.4 * np.asarray(self.surface.rockiness, dtype=float)
+            cost += 2.6 * (1.0 - np.asarray(self.surface.drainage, dtype=float))
         # A blight (and the ash that rides with a volcanic theme) is ground
         # people stop travelling through. Roads bend around it; the realm
         # frontier hardens on its edge and the interior goes unclaimed.

@@ -30,7 +30,8 @@ CRADLE_TYPES = [
 
 
 class Civilization:
-    def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy, aridity):
+    def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy,
+                 aridity, surface=None):
         self.g = grid
         self.cfg = cfg
         self.elev = elev
@@ -40,6 +41,7 @@ class Civilization:
         self.biome = biome_id
         self.canopy = canopy
         self.aridity = aridity
+        self.surface = surface
 
     # ------------------------------------------------------------------
 
@@ -73,14 +75,29 @@ class Civilization:
         irrigation = river * smoothstep(1.15, 0.45, self.aridity) * smoothstep(8.0, 19.0, t_ann)
 
         # -- soil ----------------------------------------------------------
-        floodplain = smoothstep(0.006, 0.0008, slope) * smoothstep(6000.0, 60000.0,
-                                                                  self.hydro.drainage_km2)
-        # Fresh volcanic and young-orogen soils are far richer than old shields.
-        young_crust = smoothstep(1400.0, 200.0, self._distance_to_relief())
-        soil = np.clip(0.35 + 0.75 * floodplain + 0.30 * young_crust, 0.0, 1.0)
+        # New worlds carry a measured pedology layer. Retain the old compact
+        # proxy for legacy callers and focused unit tests that do not construct
+        # the full surface-geology pipeline.
+        if self.surface is not None:
+            soil = np.asarray(self.surface.fertility, dtype=float)
+            soil_workability = (
+                (1.0 - 0.72 * np.asarray(self.surface.rockiness, dtype=float))
+                * (0.55 + 0.45 * np.asarray(self.surface.drainage, dtype=float))
+                * smoothstep(0.12, 0.85,
+                             np.asarray(self.surface.soil_depth_m, dtype=float))
+            )
+        else:
+            floodplain = smoothstep(0.006, 0.0008, slope) * smoothstep(
+                6000.0, 60000.0, self.hydro.drainage_km2)
+            young_crust = smoothstep(1400.0, 200.0, self._distance_to_relief())
+            soil = np.clip(
+                0.35 + 0.75 * floodplain + 0.30 * young_crust, 0.0, 1.0)
+            soil_workability = np.ones_like(soil)
 
         # -- terrain workability -------------------------------------------
-        workable = smoothstep(0.05, 0.006, slope) * smoothstep(3600.0, 900.0, elev)
+        workable = (smoothstep(0.05, 0.006, slope)
+                    * smoothstep(3600.0, 900.0, elev)
+                    * soil_workability)
 
         # -- sea access and harbours ---------------------------------------
         landf = L.astype(float)
@@ -146,6 +163,8 @@ class Civilization:
             "workable": workable * L,
             "highland_access": highland_access * L,
             "growing_season": season * L,
+            "soil_fertility": soil * L,
+            "soil_workability": soil_workability * L,
         }
         self.suitability = np.clip(normalize(raw) * L, 0.0, 1.0)
         return self.suitability
@@ -373,6 +392,10 @@ class Civilization:
             "drainage_km2": drain,
             "discharge_m3yr": river,
             "coast_distance_km": coast,
+            "soil_fertility": (float(self.surface.fertility[j, i])
+                                if self.surface is not None else None),
+            "soil_rockiness": (float(self.surface.rockiness[j, i])
+                                if self.surface is not None else None),
         }
 
     def run(self):

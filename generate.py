@@ -26,6 +26,7 @@ from world.climate import Climate
 from world.hydrology import Hydrology
 from world.tides import Tides
 from world.biomes import classify, BIOME_NAMES, BIOME_INDEX
+from world.surface import SurfaceGeology
 from world.civilization import Civilization
 from world import render, analysis, atlas
 from world.plates import choose_plates, reset_plate_dir
@@ -195,9 +196,15 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     step("biomes: Koeppen classification and canopy", phase="biomes")
     biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd)
 
+    step("surface geology: bedrock, soil depth, fertility and rockiness")
+    surface = SurfaceGeology(
+        grid, cfg, elev, land, tec, clim, hyd, biome_id, aridity).run()
+
     # ---- 5. civilisation ----------------------------------------------
     step("civilisation: suitability and hearth selection", phase="civilisation")
-    civ = Civilization(grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity).run()
+    civ = Civilization(
+        grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
+        surface=surface).run()
     step(f"  {len(civ.cradles)} cradles, {len(civ.secondary)} secondary centres")
 
     # ---- 5b. the impossible layer, then roads and realms ---------------
@@ -214,7 +221,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
 
     step("roads, realms", phase="settlement")
     settle = Settlements(grid, cfg, elev, land, hyd, biome_id, civ,
-                         fantasy=fant).run()
+                         fantasy=fant, surface=surface).run()
     step(f"  {len(settle.roads)} roads")
 
     # ---- 5c. names -----------------------------------------------------
@@ -283,6 +290,9 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         grid, land, hyd.tides.coastal_range_m, f"{o}/16_tidal_range.png",
         "Typical coastal tidal range", "viridis", "metres, low to high tide",
         vmin=0, vmax=tidal_vmax)
+    render.render_soils(
+        grid, cfg, elev, land, hyd, surface, f"{o}/17_soils.png",
+        title="Surface geology and soils")
 
     plates_meta = []
     if atlas_enabled or atlas_region:
@@ -333,6 +343,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         "name_max_syllables": cfg.name_max_syllables,
         "name_apostrophe_policy": cfg.name_apostrophe_policy,
     }
+    stats["surface_geology"] = surface.summary
     from world.tectonic_provenance import write_tectonic_provenance
     stats["tectonic_provenance"] = write_tectonic_provenance(
         o, grid, tec, elev, land)
@@ -456,6 +467,14 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             biome_id=biome_id,
             canopy=canopy.astype(np.float32),
             aridity=aridity.astype(np.float32),
+            bedrock_id=surface.bedrock_id,
+            soil_id=surface.soil_id,
+            soil_depth_m=surface.soil_depth_m.astype(np.float32),
+            soil_fertility=surface.fertility.astype(np.float32),
+            soil_rockiness=surface.rockiness.astype(np.float32),
+            soil_drainage=surface.drainage.astype(np.float32),
+            soil_organic_carbon=surface.organic_carbon.astype(np.float32),
+            surface_crust_age_myr=surface.crust_age_myr.astype(np.float32),
             suitability=civ.suitability.astype(np.float32),
             realm=settle.realm,
             fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),

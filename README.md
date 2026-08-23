@@ -17,6 +17,9 @@ editable atlas, naming system, history, and writing workspace.
   and written notes or rejection reasons never leave the browser.
 - Simulates a spherical planet from tectonics through climate, currents,
   hydrology, biomes, settlement, realms, roads, and rule-based fantasy regions.
+- Derives bedrock and explicit soil profiles from tectonic setting, crustal
+  age, climate, slope, vegetation, drainage, river deposition, and volcanism;
+  fertility, depth, rockiness, and drainage then affect farms and roads.
 - Models axial tilt, orbital eccentricity and precession, star luminosity and
   distance, deterministic Milankovitch-style deep-time forcing, and an
   astronomical/coastal tidal-range layer with intertidal habitats.
@@ -424,7 +427,9 @@ depression filling → flow routing → RIVERS, LAKES → stream-power erosion
         ↓  moon + star tide potential, shelves and coastal funnels
 TIDAL RANGE → INTERTIDAL HABITAT + PORT SUITABILITY
         ↓
-BIOMES (Köppen)  →  SETTLEMENT SUITABILITY  →  civilisation hearths
+BIOMES (Köppen) → BEDROCK + SOIL PROFILES → SETTLEMENT SUITABILITY
+                                                ↓
+                                     civilisation hearths + roads
 ```
 
 ## What comes out
@@ -442,6 +447,7 @@ BIOMES (Köppen)  →  SETTLEMENT SUITABILITY  →  civilisation hearths
 | `13`–`14` | four-season temperature and precipitation panels |
 | `15_winds_*.png` | pressure and prevailing winds, one per season |
 | `16_tidal_range.png` | typical coastal tidal range from astronomical forcing and shelf/funnel amplification |
+| `17_soils.png` | categorical terrestrial soils over relief, rivers, and lakes |
 | `16_atlas_world.png` | illustrated hand-drawn style, whole world (`--atlas`) |
 | `17_atlas_region.png` | illustrated regional map (`--atlas-region`) |
 | `world_data.npz` | every field as a numpy array, for your own tooling |
@@ -762,6 +768,7 @@ Common levers:
 | `world/hydrology.py` | depression filling, flow routing, rivers, lakes, erosion |
 | `world/tides.py` | lunar/stellar equilibrium tides, coastal amplification and intertidal area |
 | `world/biomes.py` | Köppen classification and canopy density |
+| `world/surface.py` | tectonic bedrock, soil classes, depth, fertility, drainage and rockiness |
 | `world/civilization.py` | settlement scoring and hearth selection |
 | `world/settlement.py` | least-cost roads and travel-cost realms |
 | `world/fantasy.py` | magical regions and leylines, placed by rule |
@@ -826,6 +833,11 @@ Things that are approximated, in case you build lore that leans on them:
   buys sharper divides for a few seconds.
 - **Rivers are D8** (flow leaves a cell in one of eight directions), so channels
   can look slightly angular at full zoom, and braided reaches never appear.
+- **Soils are regional pedology, not laboratory horizons.** The model derives
+  readable parent material and profile properties for worldbuilding and land-use
+  decisions; it does not solve mineral chemistry, texture fractions, pH, or
+  horizon-by-horizon transport. On snapshot worlds, crustal age is an explicit
+  tectonic proxy. A selected Deep Time foundation supplies its simulated age.
 - **Ice sheets are diagnosed, not simulated.** Ice appears where the climate is
   cold enough; it does not flow, depress the crust, or lock up sea level.
 - **Land needs crust to stand on.** Sea level is solved by bisection to hit

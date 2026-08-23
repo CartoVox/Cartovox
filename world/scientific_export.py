@@ -20,7 +20,7 @@ from PIL import Image
 from .manifest import read_json
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # Public, documented cell fields only.  Keeping this allowlist here makes the
 # download's privacy boundary auditable and prevents later project files from
@@ -49,6 +49,14 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "biome_id": {"title": "Biome identifier", "units": "category"},
     "canopy": {"title": "Vegetation canopy fraction", "units": "0 to 1"},
     "aridity": {"title": "Aridity index", "units": "dimensionless"},
+    "bedrock_id": {"title": "Bedrock parent-material class", "units": "category"},
+    "soil_id": {"title": "Terrestrial soil class", "units": "category"},
+    "soil_depth_m": {"title": "Estimated soil profile depth", "units": "metres"},
+    "soil_fertility": {"title": "Relative soil fertility", "units": "0 to 1"},
+    "soil_rockiness": {"title": "Surface rockiness", "units": "0 to 1"},
+    "soil_drainage": {"title": "Free-drainage index", "units": "0 to 1"},
+    "soil_organic_carbon": {"title": "Relative soil organic carbon", "units": "0 to 1"},
+    "surface_crust_age_myr": {"title": "Estimated surface-parent crust age", "units": "million years"},
     "suitability": {"title": "Settlement suitability", "units": "0 to 1"},
     "realm": {"title": "Realm assignment", "units": "category, negative is wilderness"},
     "fantasy_id": {"title": "Fantasy-region identifier", "units": "category"},
@@ -60,7 +68,7 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
 
 _CATEGORICAL = {
     "plate_id", "boundary_type", "biome_id", "realm", "fantasy_id",
-    "geologic_terrane_id",
+    "geologic_terrane_id", "bedrock_id", "soil_id",
 }
 _BOOLEAN = {"land", "continental_crust", "is_river", "lake", "salt_pan"}
 _METADATA_FILES = (

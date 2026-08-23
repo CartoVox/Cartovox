@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 
 from .biomes import BIOME_NAMES
+from .surface import BEDROCK_NAMES, SOIL_NAMES
 from .tectonics import BOUNDARY_NAMES
 
 
@@ -104,6 +105,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
                       if 0 <= biome_id < len(BIOME_NAMES) else "Unclassified")
         boundary_name = (BOUNDARY_NAMES.get(boundary_code, "plate interior")
                          if boundary_code else "plate interior")
+        bedrock_id = int(_cell(data, "bedrock_id", row, col, shape, -1))
+        soil_id = int(_cell(data, "soil_id", row, col, shape, -1))
 
         return {
             "coordinates": {
@@ -167,6 +170,26 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "coastal_tidal_range_m", row, col, shape), 2),
                 "intertidal_fraction": _round(_cell(
                     data, "intertidal_fraction", row, col, shape), 3),
+            },
+            "surface_geology": {
+                "bedrock_id": bedrock_id if bedrock_id >= 0 else None,
+                "bedrock": (BEDROCK_NAMES[bedrock_id]
+                            if 0 <= bedrock_id < len(BEDROCK_NAMES) else None),
+                "soil_id": soil_id if soil_id >= 0 else None,
+                "soil": (SOIL_NAMES[soil_id]
+                         if 0 <= soil_id < len(SOIL_NAMES) else None),
+                "soil_depth_m": _round(_cell(
+                    data, "soil_depth_m", row, col, shape), 2),
+                "fertility": _round(_cell(
+                    data, "soil_fertility", row, col, shape), 3),
+                "rockiness": _round(_cell(
+                    data, "soil_rockiness", row, col, shape), 3),
+                "drainage": _round(_cell(
+                    data, "soil_drainage", row, col, shape), 3),
+                "organic_carbon": _round(_cell(
+                    data, "soil_organic_carbon", row, col, shape), 3),
+                "surface_crust_age_myr": _round(_cell(
+                    data, "surface_crust_age_myr", row, col, shape), 1),
             },
             "ecology": {
                 "biome_id": biome_id if biome_id >= 0 else None,
