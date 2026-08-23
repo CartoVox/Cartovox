@@ -19,6 +19,7 @@ tests/golden/
 !docs/screenshots/*.jpg
 
 # Runtime logs and local configuration
+.atlas-studio/
 *.log
 *.tmp
 *.bak

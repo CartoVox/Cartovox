@@ -56,6 +56,21 @@ JOBS: Dict[str, Dict[str, Any]] = {}
 JOBS_LOCK = threading.Lock()
 
 
+def active_jobs_snapshot():
+    """Return a small, immutable view of work unsafe to interrupt on app close."""
+    with JOBS_LOCK:
+        return [
+            {
+                "world_id": world_id,
+                "current_step": job.get("current_step"),
+                "progress": job.get("progress"),
+                "cancellable": bool(job.get("cancellable")),
+            }
+            for world_id, job in JOBS.items()
+            if job.get("status") == "running"
+        ]
+
+
 def _history_dir(history_id: str) -> str:
     """Resolve an opaque history id without permitting path traversal."""
     clean = str(history_id or "")
@@ -182,7 +197,6 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
 
@@ -199,7 +213,6 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime_type)
         self.send_header("Content-Length", str(file_size))
         self.send_header("Cache-Control", "no-cache")
-        self.send_header("Access-Control-Allow-Origin", "*")
         if download_name:
             safe_name = os.path.basename(download_name).replace('"', "")
             self.send_header("Content-Disposition",
@@ -210,11 +223,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self.wfile.write(chunk)
 
     def do_OPTIONS(self):
-        self.send_response(200)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.end_headers()
+        # The Studio UI and API intentionally share one loopback origin. Do
+        # not opt the local API into cross-origin requests from arbitrary sites.
+        self.send_error(403, "Cross-origin requests are not supported")
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -226,6 +237,13 @@ class StudioHandler(BaseHTTPRequestHandler):
         # -------------------------------------------------------------
         if path == "/api/health":
             return self._send_json({"status": "ok", "app": "Atlas Studio"})
+
+        elif path == "/api/app-state":
+            active_jobs = active_jobs_snapshot()
+            return self._send_json({
+                "active_jobs": active_jobs,
+                "safe_to_close": not active_jobs,
+            })
 
         elif path == "/api/presets":
             return self._send_json({"presets": list_presets()})
