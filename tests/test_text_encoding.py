@@ -1,0 +1,83 @@
+"""Cross-platform safeguards for text files read and written by the app."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+RUNTIME_SOURCES = (
+    *PROJECT_ROOT.glob("*.py"),
+    *(PROJECT_ROOT / "world").rglob("*.py"),
+    *(
+        path
+        for path in (PROJECT_ROOT / "desktop").rglob("*.py")
+        if ".build" not in path.parts and "__pycache__" not in path.parts
+    ),
+)
+
+
+def _literal_mode(call: ast.Call, position: int, default: str | None) -> str | None:
+    for keyword in call.keywords:
+        if keyword.arg == "mode" and isinstance(keyword.value, ast.Constant):
+            return keyword.value.value if isinstance(keyword.value.value, str) else None
+    if len(call.args) > position and isinstance(call.args[position], ast.Constant):
+        value = call.args[position].value
+        return value if isinstance(value, str) else None
+    return default
+
+
+def _has_keyword(call: ast.Call, name: str) -> bool:
+    return any(keyword.arg == name for keyword in call.keywords)
+
+
+def _implicit_text_accesses(path: Path) -> list[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    failures: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+
+        label: str | None = None
+        mode: str | None = None
+        if isinstance(node.func, ast.Name) and node.func.id == "open":
+            label = "open"
+            mode = _literal_mode(node, 1, "r")
+        elif (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr == "open"
+            and (node.args or any(keyword.arg == "mode" for keyword in node.keywords))
+        ):
+            # Path.open has its mode in position zero.  Restrict this check to
+            # literal modes so Image.open and webbrowser.open are not mistaken
+            # for filesystem text access.
+            mode = _literal_mode(node, 0, None)
+            if mode is not None:
+                label = "Path.open"
+        elif isinstance(node.func, ast.Attribute) and node.func.attr == "write_text":
+            if not _has_keyword(node, "encoding"):
+                failures.append(f"{path.relative_to(PROJECT_ROOT)}:{node.lineno} write_text")
+            continue
+        elif (
+            isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "os"
+            and node.func.attr == "fdopen"
+        ):
+            label = "os.fdopen"
+            mode = _literal_mode(node, 1, "r")
+
+        if label and mode and "b" not in mode and not _has_keyword(node, "encoding"):
+            failures.append(f"{path.relative_to(PROJECT_ROOT)}:{node.lineno} {label}({mode!r})")
+    return failures
+
+
+def test_runtime_text_file_accesses_declare_their_encoding():
+    """Prevent Windows locale codecs from corrupting or rejecting app text."""
+    failures = [
+        failure
+        for path in RUNTIME_SOURCES
+        for failure in _implicit_text_accesses(path)
+    ]
+    assert not failures, "Text access must declare an encoding:\n" + "\n".join(failures)

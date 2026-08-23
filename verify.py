@@ -188,12 +188,12 @@ def check_golden(seed=DEFAULT_SEEDS[0], update=False):
         shutil.rmtree(out, ignore_errors=True)
 
     if update or not os.path.exists(ref_path):
-        with open(ref_path, "w") as fh:
+        with open(ref_path, "w", encoding="utf-8") as fh:
             json.dump({"seed": seed, "plates": got}, fh, indent=1, sort_keys=True)
         return _log(True, f"golden: wrote {len(got)} reference plates for seed {seed}"
                           + ("" if update else " (none existed)"))
 
-    with open(ref_path) as fh:
+    with open(ref_path, "r", encoding="utf-8") as fh:
         ref = json.load(fh)["plates"]
     ok = True
     if set(ref) != set(got):

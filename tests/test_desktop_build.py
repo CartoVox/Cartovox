@@ -40,6 +40,14 @@ def test_windows_resource_uses_central_version(tmp_path, monkeypatch):
     assert f"filevers=({expected_file_version}, 0)" in resource
 
 
+def test_windows_installer_fallback_matches_central_version():
+    root = Path(__file__).resolve().parents[1]
+    script = (root / "desktop" / "installer" / "windows" / "atlas-studio.nsi").read_text(
+        encoding="utf-8"
+    )
+    assert f'!define APP_VERSION "{APP_VERSION}"' in script
+
+
 def test_release_tag_must_match_central_version():
     validate_release_tag(f"v{APP_VERSION}")
     with pytest.raises(RuntimeError, match="does not match"):

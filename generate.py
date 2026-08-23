@@ -73,7 +73,9 @@ def apply_overrides(cfg, assignments):
 
 
 def list_config(cfg):
-    src = open(os.path.join(os.path.dirname(__file__), "world", "config.py")).read()
+    config_path = os.path.join(os.path.dirname(__file__), "world", "config.py")
+    with open(config_path, "r", encoding="utf-8") as handle:
+        src = handle.read()
     print(f"{'field':<34} {'type':<7} {'value'}")
     print("-" * 78)
     for f in dataclasses.fields(cfg):
