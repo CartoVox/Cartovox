@@ -64,12 +64,17 @@ class SingleInstanceLock:
         if self.acquired:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        handle = self.path.open("a+b")
+        # Windows byte-range locks become invalid if the locked byte is
+        # truncated and recreated. Keep a small fixed record instead: byte 0
+        # is the permanent lock byte and the remaining bytes hold a
+        # human-readable owner PID. ``touch`` is safe if two startups race;
+        # the OS lock below remains the authority.
+        self.path.touch(exist_ok=True)
+        handle = self.path.open("r+b")
         try:
-            handle.seek(0)
-            if handle.read(1) == b"":
-                handle.seek(0)
-                handle.write(b"0")
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() < 64:
+                handle.write(b" " * (64 - handle.tell()))
                 handle.flush()
             handle.seek(0)
             if os.name == "nt":
@@ -86,9 +91,9 @@ class SingleInstanceLock:
                 "Atlas Studio is already open for this user."
             ) from exc
 
-        handle.seek(0)
-        handle.truncate()
-        handle.write(str(os.getpid()).encode("ascii"))
+        owner = str(os.getpid()).encode("ascii")[:31].ljust(31, b" ")
+        handle.seek(1)
+        handle.write(owner)
         handle.flush()
         self._handle = handle
 
