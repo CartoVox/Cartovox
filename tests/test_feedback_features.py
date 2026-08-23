@@ -13,7 +13,13 @@ from PIL import Image
 from world.cell_inspector import inspect_world_cell
 from world.climate import Climate
 from world.config import CONFIG
-from world.render import _river_overlay
+from world.render import (
+    PRECIPITATION_BOUNDS_MM,
+    PRECIPITATION_COLORS,
+    _river_overlay,
+    precipitation_color_scale,
+    render_precipitation,
+)
 from world.sphere import Grid
 from world.terrain_import import import_heightfield
 
@@ -89,6 +95,31 @@ class FeedbackFeatureTests(unittest.TestCase):
         self.assertGreater(int((alpha > 0).sum()), len(path))
         self.assertTrue((alpha[:, :4] > 0).any())
         self.assertTrue((alpha[:, -4:] > 0).any())
+
+    def test_precipitation_scale_uses_fixed_physical_bands(self):
+        cmap, norm = precipitation_color_scale()
+        below = PRECIPITATION_BOUNDS_MM[:-1] + 0.1
+        indices = np.asarray(norm(below), dtype=int)
+        self.assertEqual(indices.tolist(), list(range(len(PRECIPITATION_COLORS))))
+        self.assertEqual(int(norm(np.array([25.0]))[0]), 1)
+        self.assertEqual(int(norm(np.array([10006.0]))[0]), len(PRECIPITATION_COLORS))
+        self.assertEqual(cmap.N, len(PRECIPITATION_COLORS))
+
+    def test_precipitation_renderer_writes_a_labelled_categorical_map(self):
+        with tempfile.TemporaryDirectory() as root:
+            grid = Grid(80, 40, CONFIG.radius_km)
+            land = grid.xyz[..., 0] > -0.2
+            rainfall = np.linspace(0.0, 5200.0, grid.w)[None, :]
+            rainfall = np.repeat(rainfall, grid.h, axis=0)
+            target = os.path.join(root, "rainfall.png")
+
+            render_precipitation(grid, land, rainfall, target)
+
+            image = Image.open(target)
+            self.assertGreater(image.width, 1000)
+            self.assertGreater(image.height, 700)
+            self.assertGreater(len(image.convert("RGB").getcolors(maxcolors=1_000_000)),
+                               len(PRECIPITATION_COLORS))
 
 
 if __name__ == "__main__":

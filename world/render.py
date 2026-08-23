@@ -25,6 +25,33 @@ from .tectonics import (COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM,
 from .sphere import smoothstep, normalize
 
 
+# Fixed annual-rainfall classes, closely following the thresholds used by
+# familiar world-climate maps.  These are deliberately not per-world
+# quantiles: a colour must mean the same number of millimetres in every atlas.
+PRECIPITATION_BOUNDS_MM = np.array([
+    0, 25, 75, 125, 225, 275, 375, 475,
+    725, 975, 1475, 2475, 4975, 7475, 10005,
+], dtype=float)
+PRECIPITATION_COLORS = [
+    "#eeeeee",  # 0–24: virtually rainless
+    "#d1d1d1",  # 25–74
+    "#a6a8aa",  # 75–124
+    "#c97878",  # 125–224
+    "#d9a17d",  # 225–274
+    "#ffc66d",  # 275–374
+    "#fff36a",  # 375–474
+    "#9af39b",  # 475–724
+    "#32df43",  # 725–974
+    "#10b52d",  # 975–1474
+    "#087d2c",  # 1475–2474
+    "#08736a",  # 2475–4974
+    "#bc32ba",  # 4975–7474
+    "#74207c",  # 7475–10004
+]
+PRECIPITATION_OVER_COLOR = "#1775d1"
+PRECIPITATION_OCEAN_COLOR = "#e3e8eb"
+
+
 # ---------------------------------------------------------------------------
 # Shared helpers
 # ---------------------------------------------------------------------------
@@ -389,6 +416,54 @@ def render_scalar(grid, land, field, out_path, title, cmap, label,
                        vmin=vmin, vmax=vmax)
     _coast(ax, grid, land, color="#111", lw=0.8)
     _finish(fig, ax, title, out_path, cbar=im, label=label)
+
+
+def precipitation_color_scale():
+    """Return the shared categorical rainfall palette and physical thresholds."""
+    cmap = ListedColormap(PRECIPITATION_COLORS, name="atlas_annual_rainfall")
+    cmap.set_under(PRECIPITATION_COLORS[0])
+    cmap.set_over(PRECIPITATION_OVER_COLOR)
+    cmap.set_bad(PRECIPITATION_OCEAN_COLOR)
+    norm = BoundaryNorm(PRECIPITATION_BOUNDS_MM, cmap.N, clip=False)
+    return cmap, norm
+
+
+def render_precipitation(grid, land, field, out_path):
+    """Render total annual rainfall as comparable, discrete mm/year bands."""
+    fig, ax = _base_fig(grid, figsize=(17, 8.6))
+    ax.set_facecolor(PRECIPITATION_OCEAN_COLOR)
+    rainfall = np.ma.masked_where(~land, np.maximum(np.asarray(field), 0.0))
+    cmap, norm = precipitation_color_scale()
+    im = ax.pcolormesh(
+        grid.lon_deg,
+        grid.lat_deg,
+        rainfall,
+        cmap=cmap,
+        norm=norm,
+        shading="auto",
+    )
+    _coast(ax, grid, land, color="#34383b", lw=0.75)
+    ax.set_title("Total annual rainfall — discrete bands", fontsize=13, pad=10)
+    cb = fig.colorbar(
+        im,
+        ax=ax,
+        fraction=0.032,
+        pad=0.018,
+        boundaries=PRECIPITATION_BOUNDS_MM,
+        ticks=PRECIPITATION_BOUNDS_MM,
+        # Equal-height swatches keep the dry thresholds legible; the labels
+        # carry the unequal physical ranges.
+        spacing="uniform",
+        extend="max",
+    )
+    tick_labels = [f"{int(value):,}" for value in PRECIPITATION_BOUNDS_MM]
+    tick_labels[-1] += "+"
+    cb.set_ticklabels(tick_labels)
+    cb.set_label("total annual precipitation (mm/year)", fontsize=9)
+    cb.ax.tick_params(labelsize=7.5)
+    fig.tight_layout()
+    fig.savefig(out_path, facecolor="white")
+    plt.close(fig)
 
 
 def render_winds(grid, land, season_name, data, out_path):
