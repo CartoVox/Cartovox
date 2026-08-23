@@ -2319,10 +2319,18 @@ input[type=range]::-moz-range-thumb {
 
 /* =========================================================== responsive == */
 
-@media (max-width: 1280px) {
+/* At ordinary 13–15 inch desktop widths the complete seven-label navigation
+   is wider than its flexible grid track. Preserve the active section's label
+   for orientation and collapse only inactive labels before they can overflow
+   into the Shape composer. */
+@media (max-width: 1520px) {
   .brand-sub { display: none; }
-  .tab-btn span:not(.tab-count) { display: none; }
+  .tab-btn:not(.active) span:not(.tab-count) { display: none; }
   .tab-btn { padding: 8px 10px; }
+}
+
+@media (max-width: 1280px) {
+  .tab-btn span:not(.tab-count) { display: none; }
 }
 
 /* The desktop composer is still useful at compact laptop widths. Collapse

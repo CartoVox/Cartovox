@@ -1,4 +1,5 @@
 import logging
+import os
 import threading
 
 import pytest
@@ -107,6 +108,29 @@ def test_server_that_exits_during_startup_closes_without_shutdown(tmp_path):
     assert server.close_calls == 1
     with SingleInstanceLock(tmp_path / "atlas-studio.lock"):
         pass
+
+
+def test_frozen_session_keeps_matplotlib_cache_between_launches(
+    tmp_path, monkeypatch
+):
+    server = FakeServer()
+    monkeypatch.setattr("desktop.lifecycle.sys.frozen", True, raising=False)
+    monkeypatch.delenv("MPLCONFIGDIR", raising=False)
+    session = DesktopSession(
+        app_data_dir=tmp_path,
+        server_factory=lambda port, host: (server, server.server_address[1]),
+        readiness_probe=lambda url: server.serving.is_set(),
+        startup_timeout=1,
+    )
+
+    session.start()
+    try:
+        assert (tmp_path / "cache" / "matplotlib").is_dir()
+        assert os.environ["MPLCONFIGDIR"] == str(
+            tmp_path / "cache" / "matplotlib"
+        )
+    finally:
+        session.stop()
 
 
 def test_configure_logging_does_not_duplicate_same_file_handler(tmp_path):

@@ -7,8 +7,8 @@ world simulator.
 
 from __future__ import annotations
 
-import logging
 import json
+import logging
 import os
 import sys
 import threading
@@ -234,6 +234,13 @@ class DesktopSession:
             return self
 
         self._lock.acquire()
+        if getattr(sys, "frozen", False):
+            # PyInstaller intentionally chooses a fresh Matplotlib cache for
+            # one-file bundles. Atlas is a stable one-folder app, so retaining
+            # the font cache avoids rebuilding it on every desktop launch.
+            matplotlib_cache = self.app_data_dir / "cache" / "matplotlib"
+            matplotlib_cache.mkdir(parents=True, exist_ok=True)
+            os.environ["MPLCONFIGDIR"] = str(matplotlib_cache)
         self.log_path = configure_logging(self.app_data_dir / "logs")
         logger = logging.getLogger(LOGGER_NAME)
         try:

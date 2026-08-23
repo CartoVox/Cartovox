@@ -20,6 +20,8 @@ tests/golden/
 
 # Runtime logs and local configuration
 .atlas-studio/
+desktop/.build/
+desktop/dist/
 *.log
 *.tmp
 *.bak

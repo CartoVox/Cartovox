@@ -81,6 +81,21 @@ ignored `.atlas-studio/` directory. The packaged app will place generated worlds
 under the operating system's per-user application-data directory; source runs
 retain the ignored `worlds/` folder in this checkout.
 
+Installer builds are reproducible from the platform they target. PyInstaller
+is not a cross-compiler, so build the macOS DMG on macOS and the Windows Setup
+executable on Windows:
+
+```bash
+python3 -m pip install -r desktop/build/requirements.txt
+python3 desktop/build/build.py --installer
+```
+
+Finished installers land in `desktop/dist/installers/`; intermediate bundles
+and build caches stay under ignored desktop-only directories. The GitHub Actions
+workflow can build both operating-system artifacts manually or from a `v…` tag.
+These early installers are unsigned: signing, Apple notarization, and clean-PC
+release testing remain required before presenting them as trusted public builds.
+
 First-time testers can open the **5-minute manual** from the Create dashboard.
 If a result looks wrong, the most useful report includes the seed, preset,
 Quick/full mode, any Advanced Settings overrides, and a screenshot of the map
