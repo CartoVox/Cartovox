@@ -21,6 +21,9 @@ from .resources import RESOURCE_NAMES
 from .tectonics import BOUNDARY_NAMES
 
 
+CELL_RESPONSE_SCHEMA_VERSION = 1
+
+
 def _read_json(path: str) -> dict[str, Any]:
     try:
         with open(path, "r", encoding="utf-8") as handle:
@@ -112,6 +115,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             data, "resource_primary_id", row, col, shape, -1))
 
         return {
+            "schema_version": CELL_RESPONSE_SCHEMA_VERSION,
             "coordinates": {
                 "latitude": _round(latitude, 4),
                 "longitude": _round(longitude, 4),

@@ -20,6 +20,37 @@ from PIL import Image
 WEB_MERCATOR_MAX_LAT = math.degrees(math.atan(math.sinh(math.pi)))
 
 
+def render_saved_precipitation(world_dir: str) -> str:
+    """Build the current rainfall sheet from an existing world's saved fields."""
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError(
+            "world_data.npz is required to rebuild the rainfall map")
+
+    from .render import render_precipitation_products
+    from .sphere import Grid
+
+    saved_config = {}
+    config_path = os.path.join(world_dir, "world_config.json")
+    if os.path.isfile(config_path):
+        with open(config_path, "r", encoding="utf-8") as handle:
+            saved_config = json.load(handle)
+        if not isinstance(saved_config, dict):
+            saved_config = {}
+
+    with np.load(data_path, allow_pickle=False) as data:
+        if not {"elevation", "land", "precip_annual"}.issubset(data.files):
+            raise ValueError("saved world is missing rainfall fields")
+        height, width = data["elevation"].shape
+        land = np.asarray(data["land"], dtype=bool)
+        rainfall = np.asarray(data["precip_annual"], dtype=float)
+        if land.shape != (height, width) or rainfall.shape != (height, width):
+            raise ValueError("saved rainfall fields do not match the world grid")
+
+    grid = Grid(width, height, float(saved_config.get("radius_km", 6371.0)))
+    return render_precipitation_products(grid, land, rainfall, world_dir)
+
+
 def render_saved_projection_source(world_dir: str, source_key: str) -> str:
     """Rebuild a clean relief or biome sheet for a legacy saved world.
 

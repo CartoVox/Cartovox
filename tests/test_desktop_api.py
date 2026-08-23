@@ -14,6 +14,7 @@ def make_session(root: Path):
         app_data_dir=state,
         log_path=log_path,
         url="http://127.0.0.1:1",
+        active_jobs=lambda: [],
     )
 
 
@@ -111,6 +112,8 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     assert "download_update" in js
     assert "open_downloaded_update" in js
     assert "open_feedback_page" in js
+    assert "Atlas components are out of sync" in js
+    assert "/rainfall-bands" in js
     assert 'id="btn-desktop-feedback"' in html
     assert 'id="desktop-beta-id"' in html
     assert "info.beta_access?.license_id" in js
@@ -140,10 +143,13 @@ def test_update_bridge_delegates_only_fixed_native_actions(tmp_path):
             return {"ok": True}
 
     updates = FakeUpdates()
+    closed = []
     api = DesktopApi(
         make_session(tmp_path),
         path_opener=lambda _path: None,
         update_manager=updates,
+        window_closer=lambda: closed.append(True),
+        close_scheduler=lambda _delay, action: action(),
     )
 
     assert api.check_for_updates(True)["ok"] is True
@@ -156,6 +162,34 @@ def test_update_bridge_delegates_only_fixed_native_actions(tmp_path):
         ("open",),
         ("release",),
     ]
+    assert closed == [True]
+
+
+def test_update_install_waits_for_active_world_work(tmp_path):
+    class FakeUpdates:
+        supported = True
+
+        def __init__(self):
+            self.opened = False
+
+        def open_installer(self):
+            self.opened = True
+            return {"ok": True}
+
+    session = make_session(tmp_path)
+    session.active_jobs = lambda: [{"world_id": "world_busy"}]
+    updates = FakeUpdates()
+    api = DesktopApi(
+        session,
+        path_opener=lambda _path: None,
+        update_manager=updates,
+    )
+
+    result = api.open_downloaded_update()
+
+    assert result["ok"] is False
+    assert "still running" in result["error"]
+    assert updates.opened is False
 
 
 def test_feedback_bridge_opens_only_the_fixed_issue_form(tmp_path):

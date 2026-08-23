@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
@@ -15,17 +16,57 @@ from world.climate import Climate
 from world.config import CONFIG
 from world.hydrology import Hydrology
 from world.render import (
+    PRECIPITATION_BANDS_FILENAME,
+    PRECIPITATION_LEGACY_FILENAME,
     PRECIPITATION_BOUNDS_MM,
     PRECIPITATION_COLORS,
     _river_overlay,
     precipitation_color_scale,
     render_precipitation,
+    render_precipitation_products,
 )
+from world.projection import render_saved_precipitation
 from world.sphere import Grid
 from world.terrain_import import import_heightfield
 
 
 class FeedbackFeatureTests(unittest.TestCase):
+    def test_studio_routes_return_cell_contract_and_banded_rainfall(self):
+        import studio
+
+        with tempfile.TemporaryDirectory() as root:
+            world_dir = os.path.join(root, "world_test")
+            os.makedirs(world_dir)
+            shape = (4, 8)
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"),
+                elevation=np.zeros(shape, dtype=np.float32),
+                land=np.ones(shape, dtype=bool),
+                precip_annual=np.full(shape, 725.0, dtype=np.float32),
+            )
+            with patch.object(studio, "WORLDS_DIR", root):
+                handler = studio.StudioHandler.__new__(studio.StudioHandler)
+                handler.path = "/api/worlds/world_test/cell?lat=0&lon=0"
+                captured = {}
+                handler._send_json = lambda data, status=200: captured.update(
+                    data=data, status=status)
+                with patch.object(studio.StudioHandler, "_trusted_host", return_value=True):
+                    handler.do_GET()
+                self.assertEqual(captured["status"], 200)
+                self.assertEqual(captured["data"]["schema_version"], 1)
+                self.assertIn("coordinates", captured["data"])
+                self.assertIn("surface", captured["data"])
+
+                handler.path = "/api/worlds/world_test/rainfall-bands"
+                sent_files = []
+                handler._send_file = lambda path, **_kwargs: sent_files.append(path)
+                with patch.object(studio.StudioHandler, "_trusted_host", return_value=True):
+                    handler.do_GET()
+                self.assertEqual(len(sent_files), 1)
+                self.assertEqual(
+                    os.path.basename(sent_files[0]), PRECIPITATION_BANDS_FILENAME)
+                self.assertTrue(os.path.isfile(sent_files[0]))
+
     def test_cell_inspector_maps_coordinates_and_reads_legacy_safe_fields(self):
         with tempfile.TemporaryDirectory() as root:
             shape = (4, 8)
@@ -38,6 +79,7 @@ class FeedbackFeatureTests(unittest.TestCase):
             with open(os.path.join(root, "world_summary.json"), "w") as handle:
                 json.dump({"names": {"realms": {"C1": "Aster"}}}, handle)
             cell = inspect_world_cell(root, 67.5, -157.5)
+            self.assertEqual(cell["schema_version"], 1)
             self.assertEqual(cell["coordinates"]["row"], 0)
             self.assertEqual(cell["coordinates"]["column"], 0)
             self.assertEqual(cell["civilization"]["realm"], "Aster")
@@ -142,6 +184,43 @@ class FeedbackFeatureTests(unittest.TestCase):
             self.assertGreater(image.height, 700)
             self.assertGreater(len(image.convert("RGB").getcolors(maxcolors=1_000_000)),
                                len(PRECIPITATION_COLORS))
+
+    def test_saved_world_rebuilds_versioned_rainfall_and_legacy_alias(self):
+        with tempfile.TemporaryDirectory() as root:
+            shape = (20, 40)
+            land = np.ones(shape, dtype=bool)
+            rainfall = np.repeat(
+                np.linspace(0.0, 5200.0, shape[1])[None, :], shape[0], axis=0)
+            np.savez_compressed(
+                os.path.join(root, "world_data.npz"),
+                elevation=np.zeros(shape, dtype=np.float32),
+                land=land,
+                precip_annual=rainfall.astype(np.float32),
+            )
+            with open(
+                os.path.join(root, "world_config.json"), "w", encoding="utf-8"
+            ) as handle:
+                json.dump({"radius_km": 6100.0}, handle)
+
+            versioned = render_saved_precipitation(root)
+            legacy = os.path.join(root, PRECIPITATION_LEGACY_FILENAME)
+
+            self.assertEqual(os.path.basename(versioned), PRECIPITATION_BANDS_FILENAME)
+            self.assertTrue(os.path.isfile(legacy))
+            with open(versioned, "rb") as current, open(legacy, "rb") as compatible:
+                self.assertEqual(current.read(), compatible.read())
+
+    def test_precipitation_product_writer_uses_versioned_filename(self):
+        with tempfile.TemporaryDirectory() as root:
+            grid = Grid(40, 20, CONFIG.radius_km)
+            land = np.ones((grid.h, grid.w), dtype=bool)
+            rainfall = np.full((grid.h, grid.w), 725.0)
+
+            versioned = render_precipitation_products(grid, land, rainfall, root)
+
+            self.assertEqual(os.path.basename(versioned), PRECIPITATION_BANDS_FILENAME)
+            self.assertTrue(os.path.isfile(os.path.join(
+                root, PRECIPITATION_LEGACY_FILENAME)))
 
 
 if __name__ == "__main__":

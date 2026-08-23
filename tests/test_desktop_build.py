@@ -46,6 +46,8 @@ def test_windows_installer_fallback_matches_central_version():
         encoding="utf-8"
     )
     assert f'!define APP_VERSION "{APP_VERSION}"' in script
+    assert 'FindWindow $0 "" "Atlas Studio"' in script
+    assert "fully close Atlas Studio" in script
 
 
 def test_release_tag_must_match_central_version():

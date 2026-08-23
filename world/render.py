@@ -10,6 +10,7 @@ Two styles on purpose:
 """
 
 import os
+import shutil
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -52,6 +53,8 @@ PRECIPITATION_COLORS = [
 ]
 PRECIPITATION_OVER_COLOR = "#1775d1"
 PRECIPITATION_OCEAN_COLOR = "#e3e8eb"
+PRECIPITATION_BANDS_FILENAME = "07_precipitation_bands_v1.png"
+PRECIPITATION_LEGACY_FILENAME = "07_precipitation_annual.png"
 
 
 # ---------------------------------------------------------------------------
@@ -580,6 +583,22 @@ def render_precipitation(grid, land, field, out_path):
     fig.tight_layout()
     fig.savefig(out_path, facecolor="white")
     plt.close(fig)
+
+
+def render_precipitation_products(grid, land, field, out_dir):
+    """Write the current banded rainfall map and its compatibility alias.
+
+    The versioned filename prevents an old continuous-colour raster from being
+    mistaken for the current product after an application update.  The legacy
+    alias remains for exports, scripts, and saved dashboards that know the
+    original filename.
+    """
+    os.makedirs(out_dir, exist_ok=True)
+    versioned = os.path.join(out_dir, PRECIPITATION_BANDS_FILENAME)
+    legacy = os.path.join(out_dir, PRECIPITATION_LEGACY_FILENAME)
+    render_precipitation(grid, land, field, versioned)
+    shutil.copyfile(versioned, legacy)
+    return versioned
 
 
 def render_winds(grid, land, season_name, data, out_path):

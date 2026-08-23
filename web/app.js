@@ -1474,6 +1474,11 @@ async function inspectMapCell(lat, lon) {
       `/api/worlds/${encodeURIComponent(state.activeWorldId)}/cell?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'cell query failed');
+    if (!data || data.schema_version !== 1 || !data.coordinates || !data.surface) {
+      throw new Error(
+        'Atlas components are out of sync. Fully close Atlas Studio, reopen it, and try again.'
+      );
+    }
     const s = data.surface || {};
     const c = data.climate || {};
     const h = data.hydrology || {};
@@ -1816,11 +1821,21 @@ function applyLayer(layerName) {
 
   const file = layerFileMap[layerName] || '01_relief.png';
   renderMapLayerLegend(layerName);
-  const imgUrl = `/api/worlds/${state.activeWorldId}/file/${file}`;
+  const imgUrl = layerName === 'precipitation'
+    ? `/api/worlds/${state.activeWorldId}/rainfall-bands`
+    : `/api/worlds/${state.activeWorldId}/file/${file}`;
   const img = elements.activeMapImg;
   img.onerror = () => {
     img.onerror = null;
-    if (layerName === 'atlas') {
+    if (layerName === 'precipitation') {
+      // A very old world may have only the original continuous-colour sheet
+      // and no saved numerical fields from which to rebuild the bands.
+      img.onerror = () => {
+        img.onerror = null;
+        img.src = `/api/worlds/${state.activeWorldId}/file/01_relief.png`;
+      };
+      img.src = `/api/worlds/${state.activeWorldId}/file/07_precipitation_annual.png`;
+    } else if (layerName === 'atlas') {
       img.src = `/api/worlds/${state.activeWorldId}/file/16_atlas_world.png`;
     } else if (layerName === 'tides') {
       img.src = `/api/worlds/${state.activeWorldId}/file/01_relief.png`;

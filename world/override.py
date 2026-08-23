@@ -447,9 +447,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     render.render_scalar(grid, land, clim.temp_annual, f"{o}/06_temperature_annual.png",
                          "Mean annual surface temperature", "RdYlBu_r", "°C",
                          vmin=-45, vmax=35)
-    render.render_precipitation(
-        grid, land, clim.precip_annual,
-        f"{o}/07_precipitation_annual.png")
+    render.render_precipitation_products(
+        grid, land, clim.precip_annual, o)
     render.render_scalar(grid, land, clim.temp_warmest - clim.temp_coldest,
                          f"{o}/08_seasonal_range.png",
                          "Seasonal temperature range (continentality)", "magma",

@@ -258,6 +258,7 @@ def main() -> int:
         else:
             window_options["url"] = session.url
         window = webview.create_window(APP_TITLE, **window_options)
+        desktop_api._window_closer = window.destroy
         # pywebview event arguments vary by backend; capture our one window
         # explicitly instead of depending on optional callback injection.
         window.events.closing += lambda: _confirm_close_if_busy(window, session)

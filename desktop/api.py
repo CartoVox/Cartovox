@@ -14,6 +14,7 @@ import os
 import platform
 import subprocess
 import sys
+import threading
 import urllib.request
 import webbrowser
 import zipfile
@@ -29,9 +30,16 @@ from world.paths import data_root, worlds_root
 
 PathOpener = Callable[[Path], None]
 UrlOpener = Callable[[str], bool]
+CloseScheduler = Callable[[float, Callable[[], None]], None]
 FEEDBACK_URL = (
     "https://github.com/harsit14/FantasyMapGenerator-Beta/issues/new/choose"
 )
+
+
+def _schedule_close(delay: float, action: Callable[[], None]) -> None:
+    timer = threading.Timer(delay, action)
+    timer.daemon = True
+    timer.start()
 
 
 def _open_folder(path: Path) -> None:
@@ -54,6 +62,8 @@ class DesktopApi:
         path_opener: Optional[PathOpener] = None,
         url_opener: Optional[UrlOpener] = None,
         update_manager: Optional[UpdateManager] = None,
+        window_closer: Optional[Callable[[], None]] = None,
+        close_scheduler: Optional[CloseScheduler] = None,
     ):
         # Keep the lifecycle object out of pywebview's recursively exposed JS
         # surface; only the allowlisted methods on this bridge are public.
@@ -63,6 +73,8 @@ class DesktopApi:
             lambda url: bool(webbrowser.open(url, new=2))
         )
         self._updates = update_manager or UpdateManager(session.app_data_dir)
+        self._window_closer = window_closer
+        self._close_scheduler = close_scheduler or _schedule_close
 
     @property
     def _folders(self) -> dict[str, Path]:
@@ -109,8 +121,25 @@ class DesktopApi:
         return self._updates.download()
 
     def open_downloaded_update(self) -> dict:
-        """Re-verify and open the downloaded installer after explicit user action."""
-        return self._updates.open_installer()
+        """Open a verified installer, then retire the old app process safely."""
+        jobs = self._session.active_jobs()
+        if jobs:
+            return {
+                "ok": False,
+                "error": (
+                    "A world operation is still running. Let it finish or cancel it "
+                    "before installing the update."
+                ),
+            }
+        result = self._updates.open_installer()
+        if result.get("ok") and self._window_closer is not None:
+            self._close_scheduler(0.4, self._window_closer)
+            result["closing"] = True
+            result["message"] = (
+                "Installer opened. Atlas Studio will now close so the old service "
+                "cannot remain underneath the updated dashboard."
+            )
+        return result
 
     def open_update_release_page(self) -> dict:
         """Open the project's validated GitHub release page in the default browser."""

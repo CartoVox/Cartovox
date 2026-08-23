@@ -404,6 +404,27 @@ class StudioHandler(BaseHTTPRequestHandler):
             except FileNotFoundError as exc:
                 return self._send_json({"error": str(exc)}, 404)
 
+        elif path.startswith("/api/worlds/") and path.endswith("/rainfall-bands"):
+            world_id = path.split("/")[3]
+            worlds_root = os.path.realpath(WORLDS_DIR)
+            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
+            if not world_dir.startswith(worlds_root + os.sep):
+                return self._send_json({"error": "Invalid world"}, 400)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            try:
+                from world.render import PRECIPITATION_BANDS_FILENAME
+                rainfall_path = os.path.join(
+                    world_dir, PRECIPITATION_BANDS_FILENAME)
+                if not os.path.isfile(rainfall_path):
+                    from world.projection import render_saved_precipitation
+                    rainfall_path = render_saved_precipitation(world_dir)
+                return self._send_file(rainfall_path)
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, KeyError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
         elif path.startswith("/api/worlds/") and "/file/" in path:
             parts = path.split("/")
             world_id = parts[3]
