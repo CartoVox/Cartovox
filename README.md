@@ -50,6 +50,10 @@ The usual workflow is:
    basins, plateaus, and detail brushes, lock names, edit canon, create
    checkpoints, and export maps or lore material.
 
+Or open **Deep Time** first to generate or draw an initial supercontinent,
+simulate its breakup and reassembly, scrub through the recorded eras, and
+choose one era as the tectonic foundation for the normal finished-world build.
+
 ![Brief-driven candidate search](docs/screenshots/dashboard-search.jpg)
 
 ## Example output
@@ -129,14 +133,21 @@ much is in the usable belt, and hemisphere balance. Pick one, then
 
 ### Experimental geological history
 
-The normal Studio and `generate.py` still use the stable snapshot tectonics
-model. A separate opt-in experiment now evolves persistent plates and
-continental terranes through deep time:
+The normal Studio and `generate.py` use the stable snapshot tectonics model by
+default. The opt-in **Deep Time** workspace evolves persistent plates and
+continental terranes before the familiar world pipeline begins. In Studio you
+can paint the initial supercontinent, run the cycle, scrub across every saved
+era, keep an era as the foundation, and choose **Generate a finished world
+from it**. All history experiments remain local under the ignored `worlds/`
+workspace.
+
+The same workflow is available from the command line:
 
 ```bash
 python3 evolve.py --seed 60613 --out out/my-cycle
 python3 evolve.py --duration-myr 500 --step-myr 5 --snapshot-myr 25
 python3 evolve.py --initial-mask my-supercontinent.png --select-age 240
+python3 generate.py --set geologic_foundation_path=out/my-cycle/selected_foundation.json
 ```
 
 An initial mask may be any black-and-white image: white is continental crust
@@ -154,10 +165,19 @@ The output contains:
 - `frames/` — inspectable maps of the recorded eras;
 - `selected_foundation.json` and `.npz` — the era nearest `--select-age`.
 
-This is the first foundation of the supercontinent-cycle work, not a claim of
-full mantle dynamics. The selected-era artifact is durable and testable, but
-the Studio does not yet promote it into a finished high-resolution world; the
-current generator remains unchanged while that integration is developed.
+When an era is promoted, the high-resolution generator preserves its evolved
+plate inventory, welded plate groups, continental terranes, crust age,
+thickness, rift progress, motions, relief inheritance, and selected geological
+age. It then runs the full-resolution boundary response, climate, currents,
+rivers, biomes, settlements, realms, names, lore, and map exports. The finished
+project receives its own `geologic_foundation.json` and `.npz`, so it no longer
+depends on the original experiment folder.
+
+This is a finite-area tectonic history model, not a claim of full mantle
+dynamics. It makes breakup, spreading, subduction, collision, suturing,
+erosion, and crustal continuity inspectable and reproducible; mantle convection
+and paleoclimate remain simplified. Authors who do not choose Deep Time keep
+the established snapshot generator and its existing behaviour.
 
 To audit the generator instead of selecting a lucky result, scan an untouched
 batch into a contact sheet, structured report, and recurring-tendency summary:
@@ -227,7 +247,7 @@ BIOMES (Köppen)  →  SETTLEMENT SUITABILITY  →  civilisation hearths
 | `17_atlas_region.png` | illustrated regional map (`--atlas-region`) |
 | `world_data.npz` | every field as a numpy array, for your own tooling |
 | `world_summary.json` | all measurements as structured data |
-| `tectonic_provenance.json` | plate Euler poles, boundary motion and measured relief signals; explicitly a snapshot, not a time simulation |
+| `tectonic_provenance.json` | plate Euler poles, boundary motion and measured relief signals; identifies either the default snapshot model or the selected deep-time era |
 | `projections/mercator/` | square Web Mercator relief and biome exports (`--mercator`) |
 
 Load the raw data with:
@@ -564,13 +584,13 @@ Common levers:
 
 Things that are approximated, in case you build lore that leans on them:
 
-- **Tectonics is one kinematic snapshot, not a supercontinent cycle.** Plate
-  boundaries are classified from relative Euler-rotation velocities and drive
-  ridges, trenches, arcs, rifts and orogeny, but the plates are not integrated
-  through hundreds of millions of years. Each full world writes
-  `tectonic_provenance.json` so that distinction and the measured signals are
-  inspectable. The plate raster also resolves sampled four-way crosses into
-  nearby triple junctions and records the before/after topology in that report.
+- **Deep Time is opt-in and finite-area.** The default generator remains one
+  kinematic snapshot. Deep Time transports persistent raster crust across
+  persistent plates for hundreds of millions of years, but it does not solve
+  mantle convection or reconstruct Earth's full thermochemical physics. Each
+  full world writes `tectonic_provenance.json`, which identifies the model used
+  and exposes its measured signals. Both models also repair sampled four-way
+  plate crosses into nearby triple junctions and record the topology audit.
 - **Four seasons, not twelve months.** Köppen thresholds that are defined
   per-month are applied per-season here, so climate boundaries are slightly
   coarser than a real classification would give.

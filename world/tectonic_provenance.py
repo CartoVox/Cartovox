@@ -169,10 +169,28 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
         "triple_junction_topology_only": (
             count_four_way_junctions(tectonics.plate_id) == 0),
     }
-
-    return {
-        "schema_version": 1,
-        "model_scope": {
+    foundation = getattr(tectonics, "foundation", None)
+    if foundation is not None:
+        checks["finite_foundation_fields"] = bool(all(
+            np.isfinite(field).all() for field in (
+                tectonics.foundation_crust_age_myr,
+                tectonics.foundation_crust_thickness_km,
+                tectonics.foundation_elevation_m)))
+        model_scope = {
+            "kind": "selected deep-time era refined as a finished world",
+            "simulates_geological_time": True,
+            "simulates_supercontinent_cycle": True,
+            "selected_age_myr": tectonics.foundation_selected_age_myr,
+            "history_phase": foundation.manifest.get("phase"),
+            "boundary_basis": (
+                "evolved persistent plate Euler motions projected onto each "
+                "active, unsutured boundary"),
+            "relief_basis": (
+                "inherited deep-time crust age, thickness and relief, refined "
+                "with high-resolution boundary response profiles"),
+        }
+    else:
+        model_scope = {
             "kind": "single kinematic snapshot",
             "simulates_geological_time": False,
             "simulates_supercontinent_cycle": False,
@@ -181,7 +199,11 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
             "relief_basis": (
                 "distance-decayed profiles for collisions, subduction, arcs, "
                 "rifts, ridges, transforms, and hotspot tracks"),
-        },
+        }
+
+    return {
+        "schema_version": 1,
+        "model_scope": model_scope,
         "plate_count": len(plates),
         "plate_topology": {
             "four_way_junction_blocks": count_four_way_junctions(
@@ -190,6 +212,9 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
                 getattr(tectonics, "plate_junctions_before", 0)),
             "cells_reassigned_to_resolve_junctions": int(
                 getattr(tectonics, "plate_junction_cells_reassigned", 0)),
+            "sutured_plate_group_count": (
+                int(len(np.unique(tectonics.foundation_plate_group_id)))
+                if foundation is not None else None),
             "continental_boundary_share": round(
                 float((tectonics.is_boundary & continental).sum())
                 / max(int(tectonics.is_boundary.sum()), 1), 5),

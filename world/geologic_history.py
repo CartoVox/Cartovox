@@ -920,6 +920,214 @@ def load_initial_mask(path: str, width: int, height: int) -> np.ndarray:
     return painted & (luminance >= 127.5)
 
 
+@dataclass
+class GeologicFoundation:
+    """One selected era, ready to seed the finished-world pipeline."""
+
+    manifest: Dict[str, object]
+    plate_id: np.ndarray
+    crust_kind: np.ndarray
+    terrane_id: np.ndarray
+    crust_age_myr: np.ndarray
+    crust_thickness_km: np.ndarray
+    rift_progress: np.ndarray
+    elevation_m: np.ndarray
+    temperature_c: np.ndarray
+    precipitation_mm: np.ndarray
+    plate_seed_xyz: np.ndarray
+    plate_euler_xyz: np.ndarray
+    plate_speed_deg_myr: np.ndarray
+    plate_group_id: np.ndarray
+
+    @property
+    def selected_age_myr(self) -> float:
+        return float(self.manifest.get("selected_age_myr", 0.0))
+
+    @property
+    def plate_count(self) -> int:
+        return int(len(self.plate_seed_xyz))
+
+    @property
+    def shape(self):
+        return self.plate_id.shape
+
+    def resample(self, height: int, width: int) -> Dict[str, np.ndarray]:
+        """Resample this foundation onto another equirectangular grid."""
+        if height < 2 or width < 4:
+            raise ValueError("target foundation grid is too small")
+        categorical = {
+            "plate_id": self.plate_id,
+            "crust_kind": self.crust_kind,
+            "terrane_id": self.terrane_id,
+        }
+        continuous = {
+            "crust_age_myr": self.crust_age_myr,
+            "crust_thickness_km": self.crust_thickness_km,
+            "rift_progress": self.rift_progress,
+            "elevation_m": self.elevation_m,
+            "temperature_c": self.temperature_c,
+            "precipitation_mm": self.precipitation_mm,
+        }
+        result = {
+            name: _resample_nearest(array, height, width)
+            for name, array in categorical.items()
+        }
+        result.update({
+            name: _resample_bilinear(array, height, width)
+            for name, array in continuous.items()
+        })
+        result["plate_id"] = result["plate_id"].astype(np.int16)
+        result["crust_kind"] = result["crust_kind"].astype(np.uint8)
+        result["terrane_id"] = result["terrane_id"].astype(np.int16)
+        return result
+
+
+def _target_sample_coordinates(source_size: int, target_size: int):
+    coordinate = ((np.arange(target_size, dtype=np.float64) + 0.5)
+                  * source_size / target_size - 0.5)
+    lower = np.floor(coordinate).astype(np.int64)
+    blend = coordinate - lower
+    return lower, blend
+
+
+def _resample_nearest(array: np.ndarray, height: int, width: int) -> np.ndarray:
+    source = np.asarray(array)
+    if source.ndim != 2:
+        raise ValueError("foundation rasters must be two-dimensional")
+    sy = np.floor((np.arange(height) + 0.5) * source.shape[0] / height).astype(int)
+    sx = np.floor((np.arange(width) + 0.5) * source.shape[1] / width).astype(int)
+    sy = np.clip(sy, 0, source.shape[0] - 1)
+    sx %= source.shape[1]
+    return source[np.ix_(sy, sx)].copy()
+
+
+def _resample_bilinear(array: np.ndarray, height: int, width: int) -> np.ndarray:
+    source = np.asarray(array, dtype=np.float64)
+    if source.ndim != 2:
+        raise ValueError("foundation rasters must be two-dimensional")
+    y0, wy = _target_sample_coordinates(source.shape[0], height)
+    x0, wx = _target_sample_coordinates(source.shape[1], width)
+    y0 = np.clip(y0, 0, source.shape[0] - 1)
+    y1 = np.clip(y0 + 1, 0, source.shape[0] - 1)
+    x0 %= source.shape[1]
+    x1 = (x0 + 1) % source.shape[1]
+    north = (source[np.ix_(y0, x0)] * (1.0 - wx)[None, :]
+             + source[np.ix_(y0, x1)] * wx[None, :])
+    south = (source[np.ix_(y1, x0)] * (1.0 - wx)[None, :]
+             + source[np.ix_(y1, x1)] * wx[None, :])
+    return (north * (1.0 - wy)[:, None] + south * wy[:, None]).astype(np.float32)
+
+
+def _resolve_foundation_path(path: str, base_dir: Optional[str]) -> str:
+    candidates = [path]
+    if base_dir and not os.path.isabs(path):
+        candidates.append(os.path.join(base_dir, path))
+    for candidate in candidates:
+        if os.path.isfile(candidate):
+            return os.path.abspath(candidate)
+    raise FileNotFoundError(f"geological foundation not found: {path}")
+
+
+def load_foundation(path: str, base_dir: Optional[str] = None) -> GeologicFoundation:
+    """Load and validate a selected geological-era artifact."""
+    resolved = _resolve_foundation_path(path, base_dir)
+    manifest: Dict[str, object]
+    if resolved.lower().endswith(".json"):
+        with open(resolved, "r", encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        if manifest.get("kind") != "geologic-cycle-foundation":
+            raise ValueError("foundation manifest has the wrong kind")
+        data_name = str(manifest.get("data_file") or "selected_foundation.npz")
+        data_path = _resolve_foundation_path(data_name, os.path.dirname(resolved))
+    elif resolved.lower().endswith(".npz"):
+        data_path = resolved
+        manifest = {
+            "schema_version": 1,
+            "kind": "geologic-cycle-foundation",
+            "selected_age_myr": 0.0,
+            "data_file": os.path.basename(resolved),
+        }
+    else:
+        raise ValueError("foundation path must end in .json or .npz")
+
+    required = (
+        "plate_id", "crust_kind", "terrane_id", "crust_age_myr",
+        "crust_thickness_km", "elevation_m", "temperature_c",
+        "precipitation_mm", "plate_seed_xyz", "plate_euler_xyz",
+        "plate_speed_deg_myr")
+    with np.load(data_path) as data:
+        missing = [name for name in required if name not in data.files]
+        if missing:
+            raise ValueError(
+                "foundation is missing required fields: " + ", ".join(missing))
+        arrays = {name: np.asarray(data[name]).copy() for name in required}
+        shape = arrays["plate_id"].shape
+        if len(shape) != 2 or min(shape) < 2:
+            raise ValueError("foundation plate raster has an invalid shape")
+        for name in required[1:8]:
+            if arrays[name].shape != shape:
+                raise ValueError(f"foundation field {name} does not match plate grid")
+        rift_progress = (np.asarray(data["rift_progress"]).copy()
+                         if "rift_progress" in data.files
+                         else np.zeros(shape, dtype=np.float32))
+        plate_groups = (np.asarray(data["plate_group_id"]).copy()
+                        if "plate_group_id" in data.files
+                        else np.arange(len(arrays["plate_seed_xyz"]), dtype=np.int16))
+
+    count = len(arrays["plate_seed_xyz"])
+    if arrays["plate_seed_xyz"].shape != (count, 3) \
+            or arrays["plate_euler_xyz"].shape != (count, 3) \
+            or arrays["plate_speed_deg_myr"].shape != (count,):
+        raise ValueError("foundation plate motion arrays have invalid shapes")
+    if plate_groups.shape != (count,):
+        raise ValueError("foundation plate groups do not match plate count")
+    if int(np.min(arrays["plate_id"])) < 0 \
+            or int(np.max(arrays["plate_id"])) >= count:
+        raise ValueError("foundation plate IDs fall outside its plate inventory")
+    for name, array in arrays.items():
+        if not np.isfinite(array).all():
+            raise ValueError(f"foundation field {name} contains non-finite values")
+    if rift_progress.shape != shape or not np.isfinite(rift_progress).all():
+        raise ValueError("foundation rift progress is invalid")
+
+    return GeologicFoundation(
+        manifest=dict(manifest),
+        rift_progress=rift_progress.astype(np.float32),
+        plate_group_id=plate_groups.astype(np.int16),
+        **arrays)
+
+
+def write_foundation_copy(foundation: GeologicFoundation, output_dir: str,
+                          basename: str = "geologic_foundation") -> Dict[str, object]:
+    """Copy a normalized foundation into a finished world project."""
+    os.makedirs(output_dir, exist_ok=True)
+    data_name = basename + ".npz"
+    np.savez_compressed(
+        os.path.join(output_dir, data_name),
+        plate_id=foundation.plate_id,
+        crust_kind=foundation.crust_kind,
+        terrane_id=foundation.terrane_id,
+        crust_age_myr=foundation.crust_age_myr,
+        crust_thickness_km=foundation.crust_thickness_km,
+        rift_progress=foundation.rift_progress,
+        elevation_m=foundation.elevation_m,
+        temperature_c=foundation.temperature_c,
+        precipitation_mm=foundation.precipitation_mm,
+        plate_seed_xyz=foundation.plate_seed_xyz,
+        plate_euler_xyz=foundation.plate_euler_xyz,
+        plate_speed_deg_myr=foundation.plate_speed_deg_myr,
+        plate_group_id=foundation.plate_group_id)
+    manifest = dict(foundation.manifest)
+    manifest.update({
+        "schema_version": 1,
+        "kind": "geologic-cycle-foundation",
+        "data_file": data_name,
+        "copied_into_world": True,
+    })
+    atomic_write_json(os.path.join(output_dir, basename + ".json"), manifest)
+    return manifest
+
+
 def _snapshot_colours(snapshot: GeologicSnapshot) -> np.ndarray:
     state = snapshot.state
     ocean = state.crust_kind == OCEANIC
@@ -1084,6 +1292,71 @@ def save_history(history: GeologicHistory, output_dir: str,
     }
     atomic_write_json(os.path.join(output_dir, "history.json"), manifest)
     return manifest
+
+
+def select_saved_foundation(history_dir: str,
+                            selected_age_myr: float) -> Dict[str, object]:
+    """Promote the nearest saved history snapshot without rerunning time.
+
+    The Studio timeline calls this when an author scrubs to a promising era.
+    Every numerical snapshot is already present in ``history_data.npz``; this
+    function only repackages the selected arrays as the stable foundation
+    contract consumed by the finished-world generator.
+    """
+    history_path = os.path.join(history_dir, "history.json")
+    manifest = history_from_json(history_path)
+    snapshots = manifest.get("snapshots") or []
+    if not snapshots:
+        raise ValueError("geologic history has no snapshots")
+    try:
+        requested = float(selected_age_myr)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("selected geological age must be a number") from exc
+    if not np.isfinite(requested):
+        raise ValueError("selected geological age must be finite")
+    row = min(snapshots, key=lambda item: abs(float(item["age_myr"]) - requested))
+    prefix = str(row["array_prefix"])
+    data_name = str(manifest.get("history_data_file") or "history_data.npz")
+    data_path = os.path.join(history_dir, os.path.basename(data_name))
+    raster_names = (
+        "plate_id", "crust_kind", "terrane_id", "crust_age_myr",
+        "crust_thickness_km", "rift_progress", "elevation_m",
+        "temperature_c", "precipitation_mm")
+    plate_names = (
+        "plate_seed_xyz", "plate_euler_xyz", "plate_speed_deg_myr",
+        "plate_group_id")
+    with np.load(data_path) as data:
+        arrays = {}
+        for name in raster_names + plate_names:
+            key = f"{prefix}_{name}"
+            if key not in data.files:
+                raise ValueError(f"saved geological era is missing {name}")
+            arrays[name] = np.asarray(data[key]).copy()
+
+    foundation_path = os.path.join(history_dir, "selected_foundation.npz")
+    np.savez_compressed(foundation_path, **arrays)
+    config = manifest.get("config") or {}
+    foundation = {
+        "schema_version": 1,
+        "kind": "geologic-cycle-foundation",
+        "selected_age_myr": float(row["age_myr"]),
+        "grid": {
+            "width": int(config.get("width", arrays["plate_id"].shape[1])),
+            "height": int(config.get("height", arrays["plate_id"].shape[0])),
+            "radius_km": float(config.get("radius_km", 6371.0)),
+        },
+        "seed": int(config.get("seed", 0)),
+        "phase": row.get("phase"),
+        "metrics": row.get("metrics") or {},
+        "events_since_previous_snapshot": (
+            row.get("events_since_previous_snapshot") or {}),
+        "data_file": os.path.basename(foundation_path),
+    }
+    atomic_write_json(
+        os.path.join(history_dir, "selected_foundation.json"), foundation)
+    manifest["selected_foundation"] = foundation
+    atomic_write_json(history_path, manifest)
+    return foundation
 
 
 def history_from_json(path: str) -> Dict[str, object]:

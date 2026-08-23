@@ -125,6 +125,12 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     tec = Tectonics(grid, cfg, rng)
     elev = tec.run()
     land = tec.land
+    foundation_manifest = None
+    if tec.foundation is not None:
+        from world.geologic_history import write_foundation_copy
+        foundation_manifest = write_foundation_copy(tec.foundation, cfg.out_dir)
+        step(f"  promoted geological era "
+             f"{tec.foundation_selected_age_myr:g} Myr as tectonic foundation")
 
     # Put the map seam in open water so continents are drawn whole rather than
     # sliced in half across the left and right edges.
@@ -293,6 +299,17 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     from world.tectonic_provenance import write_tectonic_provenance
     stats["tectonic_provenance"] = write_tectonic_provenance(
         o, grid, tec, elev, land)
+    if foundation_manifest is not None:
+        stats["geologic_foundation"] = {
+            "selected_age_myr": tec.foundation_selected_age_myr,
+            "source_seed": foundation_manifest.get("seed"),
+            "phase": foundation_manifest.get("phase"),
+            "plate_count": len(tec.plates),
+            "sutured_plate_group_count": int(len(np.unique(
+                tec.foundation_plate_group_id))),
+            "manifest": "geologic_foundation.json",
+            "data": "geologic_foundation.npz",
+        }
 
     step("forging world lore, geopolitics, history, and Obsidian vault",
          phase="lore")
@@ -336,6 +353,15 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         print(f"Warning: Failed to export vector bundle: {e}")
 
     if cfg.save_npz:
+        geologic_arrays = {}
+        if tec.foundation is not None:
+            geologic_arrays = {
+                "geologic_terrane_id": tec.foundation_terrane_id,
+                "geologic_crust_age_myr": tec.foundation_crust_age_myr,
+                "geologic_crust_thickness_km": tec.foundation_crust_thickness_km,
+                "geologic_foundation_age_myr": np.array(
+                    [tec.foundation_selected_age_myr], dtype=np.float32),
+            }
         np.savez_compressed(
             f"{o}/world_data.npz",
             elevation=elev.astype(np.float32),
@@ -367,6 +393,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),
             fantasy_intensity=(fant.intensity if fant is not None
                                else np.zeros(biome_id.shape, np.float32)),
+            **geologic_arrays,
         )
     # The exact configuration this world was built from, next to the world.
     #
@@ -377,10 +404,10 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     # or the settings had produced them -- neither the shipped preset nor the
     # commit before it rebuilt that coastline, and the answer was simply lost.
     from world.manifest import atomic_write_json
-    atomic_write_json(
-        f"{o}/world_config.json",
-        {f.name: getattr(cfg, f.name) for f in dataclasses.fields(cfg)},
-    )
+    saved_config = {f.name: getattr(cfg, f.name) for f in dataclasses.fields(cfg)}
+    if foundation_manifest is not None:
+        saved_config["geologic_foundation_path"] = "geologic_foundation.json"
+    atomic_write_json(f"{o}/world_config.json", saved_config)
 
     if cfg.save_json:
         atomic_write_json(f"{o}/world_summary.json", stats)

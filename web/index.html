@@ -71,6 +71,9 @@
         <button class="tab-btn active" data-tab="explorer" aria-label="Create">
           <svg class="icon"><use href="#i-generate"/></svg><span>Create</span>
         </button>
+        <button class="tab-btn" data-tab="history" aria-label="Deep Time">
+          <svg class="icon"><use href="#i-rotate"/></svg><span>Deep Time</span>
+        </button>
         <button class="tab-btn" data-tab="compare" aria-label="Compare">
           <svg class="icon"><use href="#i-shuffle"/></svg><span>Compare</span>
           <span class="tab-count" id="compare-count">0</span>
@@ -261,6 +264,112 @@
             </div>
             <div id="seed-scan-status" class="scan-status hidden"><span class="spinner"></span><span id="scan-status-text">Searching candidate worlds…</span></div>
             <div id="seed-grid" class="card-grid candidate-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ----------------------------------------------- Deep Time ---- -->
+      <section id="tab-history" class="tab-view">
+        <div class="history-layout">
+          <aside class="history-controls">
+            <div class="side-head">
+              <span class="eyebrow">Geological foundry</span>
+              <h1>Begin before the world had a name</h1>
+              <p>Assemble one continent, let persistent plates break it apart
+                 and collide again, then keep the era whose scars tell the
+                 right story.</p>
+            </div>
+
+            <div class="history-fields">
+              <label class="brief-field"><span>History seed</span>
+                <input id="history-seed" type="number" value="60613">
+              </label>
+              <label class="brief-field"><span>Duration</span>
+                <select id="history-duration">
+                  <option value="300">300 million years</option>
+                  <option value="420" selected>420 million years</option>
+                  <option value="600">600 million years</option>
+                </select>
+              </label>
+              <label class="brief-field"><span>Major plates</span>
+                <input id="history-plates" type="number" min="5" max="24" value="12">
+              </label>
+              <label class="brief-field"><span>Continental crust</span>
+                <select id="history-land-fraction">
+                  <option value="0.28">Sparse · 28%</option>
+                  <option value="0.36" selected>Earthlike · 36%</option>
+                  <option value="0.44">Land-rich · 44%</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="continent-sketch-head">
+              <div>
+                <span class="field-label">Initial supercontinent</span>
+                <p>Leave untouched for a generated outline, or paint your own
+                   in white. The map wraps at its left and right edges.</p>
+              </div>
+              <span id="history-mask-state" class="badge">Generated</span>
+            </div>
+            <div class="continent-sketch-tools" role="toolbar" aria-label="Continent drawing tools">
+              <button id="history-brush" class="editor-tool-btn active" type="button">Add land</button>
+              <button id="history-eraser" class="editor-tool-btn" type="button">Erase</button>
+              <label class="slider">Brush
+                <input id="history-brush-size" type="range" min="4" max="44" value="18">
+              </label>
+              <button id="history-clear" class="editor-tool-btn" type="button">Clear</button>
+              <button id="history-generated" class="editor-tool-btn" type="button">Use generated</button>
+            </div>
+            <canvas id="history-mask-canvas" width="720" height="360"
+                    aria-label="Draw the initial supercontinent"></canvas>
+
+            <button id="btn-run-history" class="btn btn-primary history-run" type="button">
+              Simulate the cycle
+            </button>
+            <p id="history-run-status" class="side-note">A default run records 22 inspectable eras.</p>
+          </aside>
+
+          <div class="history-stage">
+            <header class="page-head compact history-stage-head">
+              <div>
+                <span class="eyebrow">Time machine</span>
+                <h2>Inspect the consequences</h2>
+                <p>Plate identity, crust age, terranes, climate proxies, and
+                   geological events persist from one frame to the next.</p>
+              </div>
+              <span id="history-selected-badge" class="badge hidden">Foundation selected</span>
+            </header>
+
+            <div id="history-empty" class="empty-state history-empty">
+              <p>Run a cycle to reveal the timeline. This experiment is kept
+                 separate from your finished-world library until you promote an era.</p>
+            </div>
+
+            <div id="history-result" class="history-result hidden">
+              <div class="history-frame-shell">
+                <img id="history-frame" alt="Selected geological era">
+                <div class="history-frame-caption">
+                  <strong id="history-age">0 Myr</strong>
+                  <span id="history-phase">assembled supercontinent</span>
+                </div>
+              </div>
+              <div class="history-timeline">
+                <div class="history-timeline-labels">
+                  <span>Initial assembly</span><span id="history-timeline-age">0 Myr</span><span>Future reassembly</span>
+                </div>
+                <input id="history-timeline" type="range" min="0" max="0" value="0" step="1">
+              </div>
+              <div id="history-metrics" class="history-metrics"></div>
+              <div>
+                <span class="field-label">Events since the previous era</span>
+                <div id="history-events" class="history-events"></div>
+              </div>
+              <div class="history-actions">
+                <button id="btn-select-era" class="btn btn-ghost" type="button">Keep this era as foundation</button>
+                <button id="btn-promote-era" class="btn btn-primary" type="button" disabled>Generate a finished world from it</button>
+              </div>
+              <p class="history-disclaimer">Deep Time is a finite-area tectonic history model, not a full mantle-convection solver. The selected era receives the full climate, rivers, biomes, settlement, and lore pipeline when promoted.</p>
+            </div>
           </div>
         </div>
       </section>

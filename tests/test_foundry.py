@@ -16,7 +16,8 @@ from world.brief import compile_brief, starter_brief, validate_brief
 from world.codex import build_codex_vault
 from world.config import CONFIG
 from world.geologic_history import (
-    CONTINENTAL, CycleConfig, GeologicCycle, load_initial_mask, save_history)
+    CONTINENTAL, CycleConfig, GeologicCycle, load_foundation,
+    load_initial_mask, save_history, select_saved_foundation)
 from world.lore_override import (apply_lore_overrides, reapply_to_world,
                                  save_generated_lore, save_lore_overrides)
 from world.manifest import (ensure_manifest, load_manifest, record_revision,
@@ -298,6 +299,64 @@ class GeologicHistoryTests(unittest.TestCase):
                 self.assertIn("rift_progress", data.files)
                 self.assertEqual(data["crust_kind"].shape, (cfg.height, cfg.width))
 
+            foundation_path = os.path.join(root, "selected_foundation.json")
+            foundation = load_foundation(foundation_path)
+            promoted = foundation.resample(64, 128)
+            self.assertEqual(promoted["plate_id"].shape, (64, 128))
+            world_cfg = replace(
+                CONFIG, seed=91, width=128, height=64, out_dir=root,
+                geologic_foundation_path="selected_foundation.json",
+                n_interior_basins=0, n_hotspots=0)
+            world_grid = Grid(128, 64, world_cfg.radius_km)
+            tectonics = Tectonics(
+                world_grid, world_cfg, np.random.default_rng(world_cfg.seed))
+            elevation = tectonics.run()
+            provenance = build_tectonic_provenance(
+                world_grid, tectonics, elevation, tectonics.land)
+            self.assertEqual(len(tectonics.plates), foundation.plate_count)
+            self.assertAlmostEqual(tectonics.foundation_selected_age_myr, 20.0)
+            self.assertTrue(np.isfinite(elevation).all())
+            self.assertTrue(
+                provenance["model_scope"]["simulates_supercontinent_cycle"])
+            self.assertTrue(provenance["checks"]["finite_foundation_fields"])
+            changed = select_saved_foundation(root, 39.0)
+            self.assertEqual(changed["selected_age_myr"], 40.0)
+            self.assertEqual(
+                load_foundation(foundation_path).selected_age_myr, 40.0)
+            self.assertEqual(
+                read_json(os.path.join(root, "history.json"), {})[
+                    "selected_foundation"]["selected_age_myr"], 40.0)
+
+    def test_deep_time_invariants_hold_across_multiple_seeds(self):
+        for seed in (7, 101, 60613):
+            cfg = CycleConfig(
+                seed=seed, width=80, height=40, n_plates=9,
+                duration_myr=120.0, step_myr=5.0,
+                snapshot_interval_myr=20.0,
+                breakup_end_myr=45.0, convergence_start_myr=60.0)
+            history = GeologicCycle(cfg).run()
+            initial = history.snapshots[0]
+            final = history.snapshots[-1]
+            self.assertEqual(initial.metrics["continental_components"], 1.0)
+            self.assertEqual(final.age_myr, cfg.duration_myr)
+            self.assertLess(abs(
+                final.metrics["continental_crust_fraction"]
+                - initial.metrics["continental_crust_fraction"]), 0.04)
+            self.assertGreaterEqual(int(final.state.plate_id.min()), 0)
+            self.assertLess(int(final.state.plate_id.max()), cfg.n_plates)
+            for snapshot in history.snapshots:
+                self.assertTrue(np.isfinite(snapshot.state.elevation_m).all())
+                self.assertTrue(np.isfinite(snapshot.state.temperature_c).all())
+                self.assertTrue(np.isfinite(snapshot.state.precipitation_mm).all())
+            totals = {
+                name: sum(int(row[name]) for row in history.event_ledger)
+                for name in history.event_ledger[0] if name != "age_myr"
+            }
+            for process in (
+                    "seafloor_spreading", "continental_rifting", "subduction",
+                    "continental_collision"):
+                self.assertGreater(totals[process], 0)
+
 
 class CommunityFeedbackTests(unittest.TestCase):
     def test_four_way_plate_cross_is_repaired_to_a_triple_junction(self):
@@ -434,6 +493,7 @@ class CommunityFeedbackTests(unittest.TestCase):
         self.assertEqual(report["plate_count"], cfg.n_plates)
         self.assertFalse(report["model_scope"]["simulates_geological_time"])
         self.assertFalse(report["model_scope"]["simulates_supercontinent_cycle"])
+        self.assertIsNone(tectonics.foundation)
         self.assertEqual(len(report["boundaries"]), 6)
         self.assertTrue(report["checks"]["finite_motion_fields"])
         self.assertTrue(report["checks"]["triple_junction_topology_only"])

@@ -322,6 +322,17 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     from .tectonic_provenance import write_tectonic_provenance
     stats["tectonic_provenance"] = write_tectonic_provenance(
         out_dir, grid, tec, elev, land)
+    if tec.foundation is not None:
+        stats["geologic_foundation"] = {
+            "selected_age_myr": tec.foundation_selected_age_myr,
+            "source_seed": tec.foundation.manifest.get("seed"),
+            "phase": tec.foundation.manifest.get("phase"),
+            "plate_count": len(tec.plates),
+            "sutured_plate_group_count": int(len(np.unique(
+                tec.foundation_plate_group_id))),
+            "manifest": "geologic_foundation.json",
+            "data": "geologic_foundation.npz",
+        }
 
     lore_forge = LoreForge(seed, named, civ, hyd, fant, settle, stats)
     lore_data = lore_forge.generate_all_lore()
@@ -432,6 +443,15 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # Save the raw data alongside the maps so downstream tooling sees the
     # sculpted world too.
     if cfg.save_npz:
+        geologic_arrays = {}
+        if tec.foundation is not None:
+            geologic_arrays = {
+                "geologic_terrane_id": tec.foundation_terrane_id,
+                "geologic_crust_age_myr": tec.foundation_crust_age_myr,
+                "geologic_crust_thickness_km": tec.foundation_crust_thickness_km,
+                "geologic_foundation_age_myr": np.array(
+                    [tec.foundation_selected_age_myr], dtype=np.float32),
+            }
         np.savez_compressed(
             f"{o}/world_data.npz",
             elevation=elev.astype(np.float32),
@@ -463,6 +483,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),
             fantasy_intensity=(fant.intensity if fant is not None
                                else np.zeros(biome_id.shape, np.float32)),
+            **geologic_arrays,
         )
 
     # Save summary json

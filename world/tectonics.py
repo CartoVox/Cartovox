@@ -147,11 +147,20 @@ class Tectonics:
         self.rng = rng
         self.noise = Noise3D(cfg.seed + 101)
         self.east, self.north = _local_frame(grid)
+        self.foundation = None
+        foundation_path = str(getattr(cfg, "geologic_foundation_path", "") or "")
+        if foundation_path:
+            from .geologic_history import load_foundation
+            self.foundation = load_foundation(
+                foundation_path, base_dir=getattr(cfg, "out_dir", None))
 
     # -- 1. plates --------------------------------------------------------
 
     def build_plates(self):
         cfg, rng, g = self.cfg, self.rng, self.grid
+        if self.foundation is not None:
+            self._build_foundation_plates()
+            return
         n = cfg.n_plates
 
         # Jittered Fibonacci spiral: plates end up different sizes but none
@@ -203,6 +212,76 @@ class Tectonics:
             m = self.plate_id == p.id
             v = p.velocity(g.xyz)
             vel[m] = v[m]
+        self.vel_vec = vel
+        self.vel_e = np.einsum("ijk,ijk->ij", vel, self.east)
+        self.vel_n = np.einsum("ijk,ijk->ij", vel, self.north)
+        self.vel_mag = np.hypot(self.vel_e, self.vel_n)
+
+    def _build_foundation_plates(self):
+        """Promote one selected deep-time era onto the finished-world grid."""
+        cfg, g = self.cfg, self.grid
+        foundation = self.foundation
+        fields = foundation.resample(g.h, g.w)
+        self.foundation_fields = fields
+        self.foundation_selected_age_myr = foundation.selected_age_myr
+        self.foundation_plate_group_id = foundation.plate_group_id.astype(np.int16)
+
+        self.plates = []
+        ocean = fields["crust_kind"] == 0
+        fallback_age = float(np.mean(fields["crust_age_myr"][ocean])) \
+            if ocean.any() else 80.0
+        for pid in range(foundation.plate_count):
+            on_plate = (fields["plate_id"] == pid) & ocean
+            age = (float(np.mean(fields["crust_age_myr"][on_plate]))
+                   if on_plate.any() else fallback_age)
+            continental_share = float(np.mean(
+                fields["crust_kind"][fields["plate_id"] == pid])) \
+                if (fields["plate_id"] == pid).any() else 0.0
+            self.plates.append(Plate(
+                pid, foundation.plate_seed_xyz[pid].astype(float),
+                continental_share >= 0.5, age,
+                foundation.plate_euler_xyz[pid].astype(float),
+                float(foundation.plate_speed_deg_myr[pid])))
+
+        self.plate_id = fields["plate_id"].astype(np.int32)
+        dots = np.stack([
+            np.einsum("ijk,k->ij", g.xyz, plate.seed_xyz)
+            for plate in self.plates])
+        self.plate_junctions_before = count_four_way_junctions(self.plate_id)
+        self.plate_id, self.plate_junction_cells_reassigned = \
+            repair_four_way_junctions(
+                self.plate_id, dots,
+                max_passes=cfg.plate_junction_repair_passes)
+        self.plate_junctions_after = count_four_way_junctions(self.plate_id)
+
+        continental = fields["crust_kind"] > 0
+        distance_in, _ = jump_flood_distance(g, ~continental)
+        distance_out, _ = jump_flood_distance(g, continental)
+        signed = np.where(continental, distance_in, -distance_out)
+        # The history grid carries the large-scale coastline. High-resolution
+        # coherent detail removes its pixel stair-step without inventing a new
+        # continent or changing the selected era's topology.
+        margin_detail = self.noise.fbm(
+            g.xyz, 5, 8.0, 2.05, 0.5, offset=517.0) * 85.0
+        self.craton_field = signed + margin_detail
+        self.continental_mask = self.craton_field > 0.0
+        self.crust_fraction = float(
+            g.cell_area_km2[self.continental_mask].sum() / g.total_area_km2)
+        self.craton_scale = 1.0
+        self.shape_temper = 1.0
+        self.cratons = []
+        self.foundation_terrane_id = fields["terrane_id"].astype(np.int16)
+        self.foundation_crust_age_myr = fields["crust_age_myr"].astype(np.float32)
+        self.foundation_crust_thickness_km = fields[
+            "crust_thickness_km"].astype(np.float32)
+        self.foundation_rift_progress = fields["rift_progress"].astype(np.float32)
+        self.foundation_elevation_m = fields["elevation_m"].astype(np.float32)
+
+        vel = np.zeros(g.xyz.shape)
+        for plate in self.plates:
+            mask = self.plate_id == plate.id
+            value = plate.velocity(g.xyz)
+            vel[mask] = value[mask]
         self.vel_vec = vel
         self.vel_e = np.einsum("ijk,ijk->ij", vel, self.east)
         self.vel_n = np.einsum("ijk,ijk->ij", vel, self.north)
@@ -391,6 +470,13 @@ class Tectonics:
 
         # A cell is on a boundary if any neighbour belongs to another plate.
         differs = nb != pid[None, :, :]
+        if hasattr(self, "foundation_plate_group_id"):
+            groups = self.foundation_plate_group_id
+            own_group = groups[pid]
+            neighbour_group = groups[np.clip(nb, 0, None)]
+            # Plates welded by a deep-time suture now share one motion. Their
+            # inherited contact remains provenance, not an active transform.
+            differs &= neighbour_group != own_group[None, :, :]
         is_boundary = differs.any(axis=0)
 
         # Direction toward the neighbouring plate, in grid steps.
@@ -409,7 +495,7 @@ class Tectonics:
         # The dominant "other" plate at each boundary cell.
         other = np.where(is_boundary, nb[0], pid)
         for k in range(8):
-            other = np.where(is_boundary & (nb[k] != pid), nb[k], other)
+            other = np.where(differs[k], nb[k], other)
 
         # Relative velocity of the other plate w.r.t. ours, at this location.
         ov_e = np.zeros_like(self.vel_e)
@@ -438,7 +524,7 @@ class Tectonics:
         nb_cont = g.neighbors8(self.continental_mask)
         other_cont = np.zeros_like(own_cont)
         for k in range(8):
-            other_cont = np.where(is_boundary & (nb[k] != pid), nb_cont[k], other_cont)
+            other_cont = np.where(differs[k], nb_cont[k], other_cont)
 
         ages = np.array([p.age_myr for p in self.plates])
         own_age = ages[pid]
@@ -552,14 +638,19 @@ class Tectonics:
 
         # Ragged margins: warp the signed distance across three scales so the
         # coastline gains gulfs, then peninsulas, then a fringe of islands.
-        signed = signed + n.fbm(g.xyz, 6, 3.2, 2.1, 0.52, offset=7.7) * 360.0
-        signed += n.fbm(g.xyz, 4, 9.5, 2.0, 0.5, offset=51.3) * 165.0
-        signed += n.fbm(g.xyz, 4, 26.0, 2.0, 0.5, offset=88.9) * 70.0
+        coast_detail = 0.38 if self.foundation is not None else 1.0
+        signed = signed + n.fbm(g.xyz, 6, 3.2, 2.1, 0.52, offset=7.7) \
+            * 360.0 * coast_detail
+        signed += n.fbm(g.xyz, 4, 9.5, 2.0, 0.5, offset=51.3) \
+            * 165.0 * coast_detail
+        signed += n.fbm(g.xyz, 4, 26.0, 2.0, 0.5, offset=88.9) \
+            * 70.0 * coast_detail
 
         # Rifted-off continental fragments: microcontinents and large offshore
         # islands stranded in ocean crust. These give island realms somewhere
         # to exist that is not a volcanic arc.
-        for _ in range(cfg.n_microcontinents):
+        microcontinents = 0 if self.foundation is not None else cfg.n_microcontinents
+        for _ in range(microcontinents):
             p = rng.normal(size=3)
             p /= np.linalg.norm(p)
             p = self._temperate_pull(p)     # obeys the same latitude limit
@@ -592,8 +683,22 @@ class Tectonics:
         # and age grows with distance from the spreading ridge.
         d_ridge, ridge_int, _ = self._field(RIDGE)
         ocean = signed < -160.0
-        subsid = -300.0 * np.sqrt(np.clip(d_ridge, 0, 9000) / 55.0)
+        if self.foundation is not None:
+            subsid = -330.0 * np.sqrt(
+                np.clip(self.foundation_crust_age_myr, 0.0, 220.0) / 10.0)
+        else:
+            subsid = -300.0 * np.sqrt(np.clip(d_ridge, 0, 9000) / 55.0)
         elev = np.where(ocean, np.maximum(cfg.abyssal_floor_m, -2650.0 + subsid), elev)
+
+        if self.foundation is not None:
+            history_base = np.where(
+                self.foundation_fields["crust_kind"] > 0,
+                340.0 + (self.foundation_crust_thickness_km - 36.0) * 55.0,
+                -2500.0 - 155.0 * np.sqrt(
+                    np.clip(self.foundation_crust_age_myr, 0.0, 220.0)))
+            inherited = g.smooth_km(
+                self.foundation_elevation_m - history_base, 260.0)
+            elev += np.clip(inherited, -2600.0, 4200.0) * 0.58
 
         # Ridge swell + axial rift valley
         swell = cfg.ridge_height_m * np.exp(-((d_ridge / cfg.ridge_reach_km) ** 2))

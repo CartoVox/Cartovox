@@ -23,6 +23,9 @@ const state = {
   isScanning: false,
   isGenerating: false,
   activeJobId: null,
+  activeGeologicHistory: null,
+  activeGeologicSnapshot: 0,
+  historyMaskDirty: false,
   
   // Codex State
   activeCodexView: 'overview',
@@ -80,6 +83,16 @@ const elements = {
   btnZoomIn: document.getElementById('btn-zoom-in'),
   btnZoomOut: document.getElementById('btn-zoom-out'),
   btnZoomReset: document.getElementById('btn-zoom-reset'),
+  historyMaskCanvas: document.getElementById('history-mask-canvas'),
+  historyMaskState: document.getElementById('history-mask-state'),
+  btnRunHistory: document.getElementById('btn-run-history'),
+  historyRunStatus: document.getElementById('history-run-status'),
+  historyResult: document.getElementById('history-result'),
+  historyEmpty: document.getElementById('history-empty'),
+  historyFrame: document.getElementById('history-frame'),
+  historyTimeline: document.getElementById('history-timeline'),
+  btnSelectEra: document.getElementById('btn-select-era'),
+  btnPromoteEra: document.getElementById('btn-promote-era'),
 };
 
 // ==========================================================================
@@ -95,11 +108,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupLoreEditor();
   setupAtlasViewer();
   setupBriefComposer();
+  setupGeologicHistory();
   
   await loadPresets();
   await loadBriefStarters();
   await loadArchive();
   await loadSettingsSchema();
+  await restoreLatestGeologicHistory();
 
   // Don't burn a dozen tectonics scans on every page load.
   if (elements.seedGrid && state.candidateWorlds.length) {
@@ -1451,6 +1466,229 @@ window.lockName = async (entityId, suggested) => {
 };
 
 // ==========================================================================
+// Deep-Time Geological Foundry
+// ==========================================================================
+function historySnapshot() {
+  const snapshots = state.activeGeologicHistory?.snapshots || [];
+  return snapshots[state.activeGeologicSnapshot] || null;
+}
+
+function formatHistoryMetric(value, kind) {
+  const numeric = Number(value || 0);
+  if (kind === 'percent') return `${Math.round(numeric * 100)}%`;
+  if (kind === 'temperature') return `${numeric.toFixed(1)}°C`;
+  return String(Math.round(numeric));
+}
+
+function renderGeologicSnapshot(index) {
+  const history = state.activeGeologicHistory;
+  if (!history?.snapshots?.length) return;
+  state.activeGeologicSnapshot = Math.max(0, Math.min(history.snapshots.length - 1, Number(index) || 0));
+  const snapshot = history.snapshots[state.activeGeologicSnapshot];
+  const metrics = snapshot.metrics || {};
+  elements.historyTimeline.value = String(state.activeGeologicSnapshot);
+  elements.historyFrame.src = snapshot.frame_url || '';
+  document.getElementById('history-age').textContent = `${Math.round(snapshot.age_myr)} Myr`;
+  document.getElementById('history-phase').textContent = snapshot.phase || 'geological era';
+  document.getElementById('history-timeline-age').textContent = `${Math.round(snapshot.age_myr)} Myr`;
+  document.getElementById('history-metrics').innerHTML = [
+    ['Continental fragments', formatHistoryMetric(metrics.continental_components)],
+    ['Largest landmass', formatHistoryMetric(metrics.largest_continental_component_share, 'percent')],
+    ['Dry land', formatHistoryMetric(metrics.dry_land_fraction, 'percent')],
+    ['Mean land climate', formatHistoryMetric(metrics.mean_land_temperature_c, 'temperature')],
+  ].map(([label, value]) => `<div class="history-metric"><span>${label}</span><strong>${value}</strong></div>`).join('');
+
+  const events = snapshot.events_since_previous_snapshot || {};
+  const eventLabels = {
+    seafloor_spreading: 'Seafloor spreading',
+    continental_rifting: 'Continental rifting',
+    opened_rift: 'Opened rifts',
+    subduction: 'Subduction',
+    continental_collision: 'Continental collision',
+    terrane_suture: 'Terrane sutures',
+  };
+  document.getElementById('history-events').innerHTML = Object.entries(eventLabels).map(([key, label]) => {
+    const count = Number(events[key] || 0);
+    return `<span class="history-event ${count ? 'is-active' : ''}">${label} · ${count.toLocaleString()}</span>`;
+  }).join('');
+
+  const chosen = Number(history.selected_foundation?.selected_age_myr);
+  const isSelected = Number.isFinite(chosen) && Math.abs(chosen - Number(snapshot.age_myr)) < 0.01;
+  document.getElementById('history-selected-badge').classList.toggle('hidden', !isSelected);
+  elements.btnSelectEra.textContent = isSelected ? 'This era is the foundation' : 'Keep this era as foundation';
+  elements.btnPromoteEra.disabled = !isSelected;
+}
+
+function showGeologicHistory(history) {
+  state.activeGeologicHistory = history;
+  elements.historyEmpty.classList.add('hidden');
+  elements.historyResult.classList.remove('hidden');
+  const snapshots = history.snapshots || [];
+  elements.historyTimeline.max = String(Math.max(0, snapshots.length - 1));
+  const selectedAge = Number(history.selected_foundation?.selected_age_myr);
+  let selectedIndex = snapshots.length - 1;
+  if (Number.isFinite(selectedAge)) {
+    selectedIndex = snapshots.reduce((best, item, index) =>
+      Math.abs(Number(item.age_myr) - selectedAge) < Math.abs(Number(snapshots[best].age_myr) - selectedAge)
+        ? index : best, 0);
+  }
+  renderGeologicSnapshot(selectedIndex);
+}
+
+async function restoreLatestGeologicHistory() {
+  if (!elements.historyResult) return;
+  try {
+    const listResponse = await fetch('/api/geologic-histories');
+    const list = await listResponse.json();
+    const latest = (list.histories || [])[0];
+    if (!latest) return;
+    const response = await fetch(`/api/geologic-history/${encodeURIComponent(latest.id)}`);
+    if (response.ok) showGeologicHistory(await response.json());
+  } catch (error) {
+    console.warn('Could not restore geological history:', error);
+  }
+}
+
+function setupGeologicHistory() {
+  const canvas = elements.historyMaskCanvas;
+  if (!canvas) return;
+  const context = canvas.getContext('2d', { alpha: false });
+  const paintOcean = () => {
+    context.fillStyle = '#07111c';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  };
+  paintOcean();
+
+  let drawing = false;
+  let mode = 'land';
+  let lastPoint = null;
+  const brushButton = document.getElementById('history-brush');
+  const eraserButton = document.getElementById('history-eraser');
+  const setMode = next => {
+    mode = next;
+    brushButton.classList.toggle('active', mode === 'land');
+    eraserButton.classList.toggle('active', mode === 'ocean');
+  };
+  brushButton.addEventListener('click', () => setMode('land'));
+  eraserButton.addEventListener('click', () => setMode('ocean'));
+
+  const pointFromEvent = event => {
+    const box = canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - box.left) * canvas.width / box.width,
+      y: (event.clientY - box.top) * canvas.height / box.height,
+    };
+  };
+  const drawStroke = (from, to) => {
+    const size = Number(document.getElementById('history-brush-size').value || 18) * canvas.width / 720;
+    context.strokeStyle = mode === 'land' ? '#ffffff' : '#07111c';
+    context.fillStyle = context.strokeStyle;
+    context.lineWidth = size;
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    [-canvas.width, 0, canvas.width].forEach(offset => {
+      context.beginPath();
+      context.moveTo(from.x + offset, from.y);
+      context.lineTo(to.x + offset, to.y);
+      context.stroke();
+      context.beginPath();
+      context.arc(to.x + offset, to.y, size / 2, 0, Math.PI * 2);
+      context.fill();
+    });
+    state.historyMaskDirty = true;
+    elements.historyMaskState.textContent = 'Hand drawn';
+  };
+  canvas.addEventListener('pointerdown', event => {
+    drawing = true;
+    canvas.setPointerCapture(event.pointerId);
+    lastPoint = pointFromEvent(event);
+    drawStroke(lastPoint, lastPoint);
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (!drawing) return;
+    const next = pointFromEvent(event);
+    drawStroke(lastPoint, next);
+    lastPoint = next;
+  });
+  const stopDrawing = () => { drawing = false; lastPoint = null; };
+  canvas.addEventListener('pointerup', stopDrawing);
+  canvas.addEventListener('pointercancel', stopDrawing);
+
+  document.getElementById('history-clear').addEventListener('click', () => {
+    paintOcean();
+    state.historyMaskDirty = true;
+    elements.historyMaskState.textContent = 'Empty drawing';
+  });
+  document.getElementById('history-generated').addEventListener('click', () => {
+    paintOcean();
+    state.historyMaskDirty = false;
+    elements.historyMaskState.textContent = 'Generated';
+  });
+
+  elements.historyTimeline.addEventListener('input', event => renderGeologicSnapshot(event.target.value));
+  elements.btnRunHistory.addEventListener('click', async () => {
+    if (elements.btnRunHistory.disabled) return;
+    elements.btnRunHistory.disabled = true;
+    elements.historyRunStatus.textContent = 'Evolving plates and persistent crust through deep time…';
+    const payload = {
+      seed: Number(document.getElementById('history-seed').value || 60613),
+      height: 120,
+      duration_myr: Number(document.getElementById('history-duration').value || 420),
+      step_myr: 5,
+      snapshot_interval_myr: 20,
+      n_plates: Number(document.getElementById('history-plates').value || 12),
+      continental_fraction: Number(document.getElementById('history-land-fraction').value || 0.36),
+    };
+    if (state.historyMaskDirty) payload.initial_mask = canvas.toDataURL('image/png');
+    try {
+      const response = await fetch('/api/geologic-history/run', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const history = await response.json();
+      if (!response.ok) throw new Error(history.error || 'deep-time simulation failed');
+      showGeologicHistory(history);
+      elements.historyRunStatus.textContent = `Recorded ${history.snapshots.length} eras across ${Math.round(payload.duration_myr)} million years.`;
+    } catch (error) {
+      elements.historyRunStatus.textContent = `Could not run the cycle: ${error.message}`;
+    } finally {
+      elements.btnRunHistory.disabled = false;
+    }
+  });
+
+  elements.btnSelectEra.addEventListener('click', async () => {
+    const snapshot = historySnapshot();
+    const history = state.activeGeologicHistory;
+    if (!snapshot || !history) return;
+    elements.btnSelectEra.disabled = true;
+    try {
+      const response = await fetch(`/api/geologic-history/${encodeURIComponent(history.id)}/select`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ age_myr: snapshot.age_myr }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'era selection failed');
+      showGeologicHistory(result.history);
+      elements.historyRunStatus.textContent = `${Math.round(result.foundation.selected_age_myr)} Myr is now the foundation for the finished world.`;
+    } catch (error) {
+      elements.historyRunStatus.textContent = `Could not select that era: ${error.message}`;
+    } finally {
+      elements.btnSelectEra.disabled = false;
+    }
+  });
+
+  elements.btnPromoteEra.addEventListener('click', () => {
+    const history = state.activeGeologicHistory;
+    if (!history) return;
+    const seed = Number(history.config?.seed || 60613);
+    elements.headerSeedInput.value = String(seed);
+    triggerFullGeneration(seed, elements.headerPresetSelect.value || 'balanced', {
+      foundationHistoryId: history.id,
+    });
+  });
+}
+
+// ==========================================================================
 // Actions & Generation Controls
 // ==========================================================================
 function setupActions() {
@@ -1546,7 +1784,8 @@ function setGenerationClock(pct, elapsed, eta) {
   elements.generationClock.textContent = parts.join('  ·  ');
 }
 
-window.triggerFullGeneration = async (seed, preset) => {
+window.triggerFullGeneration = async (seed, preset, options) => {
+  options = options || {};
   if (state.isGenerating) {
     // Silently ignoring the click reads as a dead button.
     elements.generationModal.classList.remove('hidden');
@@ -1567,6 +1806,7 @@ window.triggerFullGeneration = async (seed, preset) => {
   elements.generationStepText.textContent = 'Starting the simulation…';
   elements.generationSubtitle.textContent =
     `Seed ${seed} · ${preset}` +
+    (options.foundationHistoryId ? ' · selected deep-time era' : '') +
     (nOver ? ` · ${nOver} custom setting${nOver === 1 ? '' : 's'}` : ' · preset defaults') +
     (quick ? ' · quick' : '') + (atlas ? ' · full atlas' : '');
   elements.generationClock.textContent = '0%  ·  elapsed 0s';
@@ -1578,7 +1818,10 @@ window.triggerFullGeneration = async (seed, preset) => {
     const res = await fetch('/api/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ seed, preset, atlas, quick, overrides, brief })
+      body: JSON.stringify({
+        seed, preset, atlas, quick, overrides, brief,
+        foundation_history_id: options.foundationHistoryId || null,
+      })
     });
 
     const data = await res.json();

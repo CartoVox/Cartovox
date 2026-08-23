@@ -11,7 +11,9 @@ Usage:
 """
 
 import argparse
+import base64
 import dataclasses
+import io
 import json
 import mimetypes
 import os
@@ -19,8 +21,11 @@ import socketserver
 import threading
 import time
 import urllib.parse
+import uuid
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from typing import Dict, Any
+
+from PIL import Image
 
 from world.config import CONFIG, config_schema, apply_dict_overrides
 from world.presets import list_presets, get_preset_config
@@ -33,15 +38,69 @@ from world.manager import (list_worlds, get_world, register_world,
 from world.manifest import (ensure_manifest, load_manifest, read_json,
                             record_revision, restore_revision_files,
                             atomic_write_json)
+from world.geologic_history import (
+    CycleConfig, GeologicCycle, load_initial_mask, save_history,
+    select_saved_foundation)
 from generate import build_world
 
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(BASE_DIR, "web")
+HISTORIES_DIR = os.path.join(WORLDS_DIR, ".geologic-history")
 
 # In-memory generation jobs tracker
 JOBS: Dict[str, Dict[str, Any]] = {}
 JOBS_LOCK = threading.Lock()
+
+
+def _history_dir(history_id: str) -> str:
+    """Resolve an opaque history id without permitting path traversal."""
+    clean = str(history_id or "")
+    if not clean.startswith("history_") or not clean.replace("_", "").isalnum():
+        raise ValueError("invalid geological history id")
+    return os.path.join(HISTORIES_DIR, clean)
+
+
+def _history_response(history_id: str, manifest: Dict[str, Any]):
+    """Add local HTTP frame URLs to a durable history manifest."""
+    public = dict(manifest)
+    public["id"] = history_id
+    public["snapshots"] = []
+    for snapshot in manifest.get("snapshots") or []:
+        row = dict(snapshot)
+        if row.get("frame"):
+            filename = os.path.basename(str(row["frame"]))
+            row["frame_url"] = (
+                f"/api/geologic-history/{urllib.parse.quote(history_id)}/frame/"
+                f"{urllib.parse.quote(filename)}")
+        public["snapshots"].append(row)
+    return public
+
+
+def _list_geologic_histories():
+    if not os.path.isdir(HISTORIES_DIR):
+        return []
+    rows = []
+    for history_id in sorted(os.listdir(HISTORIES_DIR), reverse=True):
+        try:
+            history_dir = _history_dir(history_id)
+        except ValueError:
+            continue
+        manifest = read_json(os.path.join(history_dir, "history.json"), {})
+        if manifest.get("kind") != "geologic-cycle-history":
+            continue
+        config = manifest.get("config") or {}
+        selected = manifest.get("selected_foundation") or {}
+        rows.append({
+            "id": history_id,
+            "seed": config.get("seed"),
+            "duration_myr": config.get("duration_myr"),
+            "snapshot_count": len(manifest.get("snapshots") or []),
+            "selected_age_myr": selected.get("selected_age_myr"),
+            "modified_at": os.path.getmtime(
+                os.path.join(history_dir, "history.json")),
+        })
+    return sorted(rows, key=lambda row: row["modified_at"], reverse=True)
 
 
 class GenerationCancelled(RuntimeError):
@@ -178,6 +237,30 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path == "/api/worlds":
             return self._send_json({"worlds": list_worlds()})
+
+        elif path == "/api/geologic-histories":
+            return self._send_json({"histories": _list_geologic_histories()})
+
+        elif path.startswith("/api/geologic-history/"):
+            parts = path.strip("/").split("/")
+            if len(parts) < 3:
+                return self._send_json({"error": "Geological history not found"}, 404)
+            try:
+                history_id = urllib.parse.unquote(parts[2])
+                history_dir = _history_dir(history_id)
+            except ValueError as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            if len(parts) == 5 and parts[3] == "frame":
+                filename = os.path.basename(urllib.parse.unquote(parts[4]))
+                if filename != urllib.parse.unquote(parts[4]):
+                    return self._send_json({"error": "Invalid frame path"}, 400)
+                return self._send_file(os.path.join(history_dir, "frames", filename))
+            if len(parts) == 3:
+                manifest = read_json(os.path.join(history_dir, "history.json"), {})
+                if manifest.get("kind") == "geologic-cycle-history":
+                    return self._send_json(_history_response(history_id, manifest))
+                return self._send_json({"error": "Geological history not found"}, 404)
+            return self._send_json({"error": "Geological history route not found"}, 404)
 
         elif path == "/api/library/rebuild":
             return self._send_json(rebuild_index())
@@ -457,6 +540,79 @@ class StudioHandler(BaseHTTPRequestHandler):
         # -------------------------------------------------------------
         # API Scan Batch
         # -------------------------------------------------------------
+        if path == "/api/geologic-history/run":
+            try:
+                seed = int(body.get("seed", 60613))
+                height = max(48, min(180, int(body.get("height", 120))))
+                duration = max(100.0, min(800.0, float(body.get("duration_myr", 420))))
+                step = max(2.0, min(15.0, float(body.get("step_myr", 5))))
+                snapshot_interval = max(
+                    step, min(100.0, float(body.get("snapshot_interval_myr", 20))))
+                if duration / step > 400:
+                    raise ValueError("This run requests too many geological time steps")
+                if duration / snapshot_interval > 80:
+                    raise ValueError("This run requests too many timeline snapshots")
+                plates = max(3, min(36, int(body.get("n_plates", 12))))
+                continent_fraction = max(
+                    0.08, min(0.65, float(body.get("continental_fraction", 0.36))))
+                cfg = dataclasses.replace(
+                    CycleConfig(), seed=seed, width=height * 2, height=height,
+                    duration_myr=duration, step_myr=step,
+                    snapshot_interval_myr=snapshot_interval, n_plates=plates,
+                    continental_fraction=continent_fraction,
+                    breakup_end_myr=duration * 0.36,
+                    convergence_start_myr=duration * 0.46)
+
+                history_id = f"history_{uuid.uuid4().hex[:12]}"
+                history_dir = _history_dir(history_id)
+                os.makedirs(history_dir, exist_ok=False)
+                initial_mask = None
+                mask_data = body.get("initial_mask")
+                if mask_data:
+                    if not isinstance(mask_data, str) or "," not in mask_data:
+                        raise ValueError("initial continent drawing is not a valid image")
+                    header, encoded = mask_data.split(",", 1)
+                    if header != "data:image/png;base64":
+                        raise ValueError("initial continent drawing must be a PNG")
+                    raw = base64.b64decode(encoded, validate=True)
+                    if len(raw) > 8 * 1024 * 1024:
+                        raise ValueError("initial continent drawing is too large")
+                    with Image.open(io.BytesIO(raw)) as image:
+                        image.verify()
+                    mask_path = os.path.join(history_dir, "initial_continent.png")
+                    with open(mask_path, "wb") as handle:
+                        handle.write(raw)
+                    initial_mask = load_initial_mask(mask_path, cfg.width, cfg.height)
+
+                history = GeologicCycle(cfg, initial_mask).run()
+                selected_age = float(body.get("selected_age_myr", duration))
+                manifest = save_history(
+                    history, history_dir, selected_age_myr=selected_age,
+                    render_frames=True)
+                return self._send_json(_history_response(history_id, manifest), 201)
+            except Exception as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+        if (path.startswith("/api/geologic-history/")
+                and path.endswith("/select")):
+            parts = path.strip("/").split("/")
+            if len(parts) != 4:
+                return self._send_json({"error": "Invalid geological history route"}, 404)
+            try:
+                history_id = urllib.parse.unquote(parts[2])
+                history_dir = _history_dir(history_id)
+                if not os.path.isdir(history_dir):
+                    return self._send_json({"error": "Geological history not found"}, 404)
+                foundation = select_saved_foundation(
+                    history_dir, body.get("age_myr", 0))
+                manifest = read_json(os.path.join(history_dir, "history.json"), {})
+                return self._send_json({
+                    "foundation": foundation,
+                    "history": _history_response(history_id, manifest),
+                })
+            except Exception as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
         if path == "/api/generate/cancel":
             world_id = str(body.get("world_id") or "")
             with JOBS_LOCK:
@@ -542,6 +698,18 @@ class StudioHandler(BaseHTTPRequestHandler):
             world_name = body.get("name", "")
             user_overrides = body.get("overrides") or {}
             world_brief = body.get("brief") if isinstance(body.get("brief"), dict) else None
+            foundation_history_id = str(body.get("foundation_history_id") or "")
+            foundation_path = ""
+            if foundation_history_id:
+                try:
+                    foundation_dir = _history_dir(foundation_history_id)
+                    foundation_path = os.path.join(
+                        foundation_dir, "selected_foundation.json")
+                except ValueError as exc:
+                    return self._send_json({"error": str(exc)}, 400)
+                if not os.path.isfile(foundation_path):
+                    return self._send_json(
+                        {"error": "Select an era from that geological history first"}, 400)
             
             # A seed is a recipe input, not a project identity. Every commit
             # gets an opaque folder, so repeating a seed/preset is always safe.
@@ -552,6 +720,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             opening = (f"[   0.0s] starting seed {seed}, preset {preset}"
                        + (f", {n_over} custom setting{'' if n_over == 1 else 's'}"
                           if n_over else "")
+                       + (", from selected deep-time era" if foundation_path else "")
                        + (", quick" if quick else "")
                        + (", with atlas" if atlas else ""))
             with JOBS_LOCK:
@@ -573,6 +742,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                     resolved_brief = None
                     brief_messages = []
                     preset_name = preset
+                if foundation_path:
+                    cfg = dataclasses.replace(
+                        cfg, geologic_foundation_path=foundation_path)
                 cfg = dataclasses.replace(cfg, out_dir=out_dir)
                 if quick:
                     cfg = dataclasses.replace(cfg, width=cfg.width // 2, height=cfg.height // 2,
@@ -591,6 +763,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                     stats = build_world(cfg, atlas_enabled=atlas,
                                         log_callback=log_cb,
                                         progress_callback=progress_cb)
+                    archive_cfg = (dataclasses.replace(
+                        cfg, geologic_foundation_path="geologic_foundation.json")
+                        if foundation_path else cfg)
                     actual_name = (stats.get("names") or {}).get("world") or world_name or f"World {seed}"
                     
                     # Archive the FULL run's real measurements, not a low-res preview.
@@ -618,12 +793,13 @@ class StudioHandler(BaseHTTPRequestHandler):
                     }
                     register_world(world_id, seed=seed, name=actual_name,
                                    preset=preset_name, stats=reg_stats,
-                                   resolved_config=cfg, brief=resolved_brief)
+                                   resolved_config=archive_cfg, brief=resolved_brief)
                     record_revision(
                         out_dir, kind="generation", label="Initial generation",
-                        resolved_config=cfg, brief=resolved_brief,
+                        resolved_config=archive_cfg, brief=resolved_brief,
                         extra={"atlas": atlas, "quick": quick,
-                               "overrides": dict(user_overrides)},
+                               "overrides": dict(user_overrides),
+                               "geologic_history_id": foundation_history_id or None},
                     )
                     
                     with JOBS_LOCK:

@@ -48,6 +48,9 @@ class PlanetConfig:
     plate_speed_max: float = 3.2
     plate_boundary_warp: float = 0.30          # raggedness of plate sutures
     plate_junction_repair_passes: int = 12     # raster four-way crosses -> triple points
+    # Empty keeps the stable snapshot generator. Point this at a selected
+    # geologic-cycle foundation JSON/NPZ to promote that era into a full world.
+    geologic_foundation_path: str = ""
 
     # ================================================================
     # TECTONICS — continents
@@ -538,7 +541,7 @@ def clamp_field(name, value):
 # controls that the current runtime does not read). Keeping legacy fields in the
 # dataclass preserves old config files without pretending they affect a run.
 _HIDDEN_IN_STUDIO = {
-    "out_dir", "save_npz", "save_json",
+    "out_dir", "save_npz", "save_json", "geologic_foundation_path",
     "sea_level_m", "rift_reach_km", "subduction_reach_km",
     "globe_size", "atlas_crop_to_land",
     "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",
