@@ -52,7 +52,7 @@ account, API key, database, or external service.
 ### Tester builds
 
 Published Apple Silicon macOS, Intel macOS, and Windows installers appear on the project's
-[Releases page](https://github.com/harsit14/FantasyMapGenerator/releases).
+[public beta Releases page](https://github.com/harsit14/FantasyMapGenerator-Beta/releases).
 Each release states its supported operating systems and processor architecture.
 Early technical-alpha builds may be unsigned and trigger an unknown-developer
 warning; do not download Atlas Studio installers from mirrors or third-party
@@ -63,8 +63,8 @@ Controlled beta installers ask for a unique Atlas access key on first launch.
 The project owner sends one key to each invited tester. Verification is offline:
 there is no account, telemetry, hardware fingerprint, or activation server, and
 the key remains in the tester's local application-data folder. This is a cohort
-gate for ordinary installer use, not DRM; because the source is public, it is
-not intended to stop someone from modifying their own copy.
+gate for ordinary installer use, not DRM: an offline key can still be shared
+and cannot be centrally revoked.
 
 After installation, open **Generation options → Manual & app support** for the
 five-minute guide, version and storage information, verified updates, and the
@@ -165,9 +165,12 @@ request; it does not expose the world library as a network service.
 To publish an update, change `APP_VERSION` in `desktop/version.py`, commit and
 test that version, then push a matching tag such as `v0.2.0`. The tagged desktop
 workflow rejects mismatched version metadata, builds both installers, creates a
-`SHA256SUMS.txt` manifest, and attaches everything to a published GitHub Release.
-The in-app updater deliberately reads Releases rather than branch files or
-short-lived Actions artifacts.
+`SHA256SUMS.txt` manifest, and attaches everything to the private development
+release. If the private repository has a fine-grained `BETA_RELEASE_TOKEN` with
+Contents write access only to `FantasyMapGenerator-Beta`, the same verified
+assets are also published to the public beta portal. The in-app updater reads
+that public portal rather than private branch files or short-lived Actions
+artifacts. Never use a broad developer token for this automation.
 
 First-time testers can open the **5-minute manual** from the Create dashboard;
 the installed app opens it automatically once per version.
@@ -175,7 +178,7 @@ If a result looks wrong, the most useful report includes the seed, preset,
 Quick/full mode, any Advanced Settings overrides, and a screenshot of the map
 or simulation-health warning.
 Bug reports and feature requests use the structured forms under
-[GitHub Issues](https://github.com/harsit14/FantasyMapGenerator/issues/new/choose).
+[public beta GitHub Issues](https://github.com/harsit14/FantasyMapGenerator-Beta/issues/new/choose).
 
 The usual workflow is:
 

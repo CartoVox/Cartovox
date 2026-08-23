@@ -36,7 +36,8 @@ def test_windows_resource_uses_central_version(tmp_path, monkeypatch):
     monkeypatch.setattr("desktop.build.build.BUILD_ROOT", tmp_path)
     resource = write_windows_version_info().read_text(encoding="utf-8")
     assert f"StringStruct('ProductVersion', '{APP_VERSION}')" in resource
-    assert "filevers=(0, 1, 0, 0)" in resource
+    expected_file_version = ", ".join(APP_VERSION.split("."))
+    assert f"filevers=({expected_file_version}, 0)" in resource
 
 
 def test_release_tag_must_match_central_version():

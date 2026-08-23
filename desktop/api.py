@@ -30,7 +30,7 @@ from world.paths import data_root, worlds_root
 PathOpener = Callable[[Path], None]
 UrlOpener = Callable[[str], bool]
 FEEDBACK_URL = (
-    "https://github.com/harsit14/FantasyMapGenerator/issues/new/choose"
+    "https://github.com/harsit14/FantasyMapGenerator-Beta/issues/new/choose"
 )
 
 

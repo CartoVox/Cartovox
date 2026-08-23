@@ -170,5 +170,5 @@ def test_feedback_bridge_opens_only_the_fixed_issue_form(tmp_path):
 
     assert result["ok"] is True
     assert opened == [
-        "https://github.com/harsit14/FantasyMapGenerator/issues/new/choose"
+        "https://github.com/harsit14/FantasyMapGenerator-Beta/issues/new/choose"
     ]
