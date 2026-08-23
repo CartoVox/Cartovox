@@ -23,7 +23,9 @@ editable atlas, naming system, history, and writing workspace.
   climate, water, biome, realm, settlement suitability, and fantasy intensity.
 - Scores a finished world's simulation health, explains unusual tectonic,
   climate, terrain, biome, river, and data-integrity signals, and jumps from a
-  warning to the relevant map layer and cell.
+  warning to the relevant map layer and cell. Suitable local warnings can
+  prepare a conservative sculpt brush, but never alter the world until the
+  author deliberately paints and confirms a full re-simulation.
 - Accepts an existing grayscale heightfield or a simple white-land/blue-water
   map as the foundation, then derives the downstream world systems from it.
 - Preserves full tributary networks and draws anti-aliased river hierarchy,
@@ -316,7 +318,7 @@ BIOMES (Köppen)  →  SETTLEMENT SUITABILITY  →  civilisation hearths
 | `17_atlas_region.png` | illustrated regional map (`--atlas-region`) |
 | `world_data.npz` | every field as a numpy array, for your own tooling |
 | `world_summary.json` | all measurements as structured data |
-| `simulation_health.json` | scored, evidence-backed checks with locations and honest model limits |
+| `simulation_health.json` | scored, evidence-backed checks with locations, revision-to-revision changes, and honest model limits |
 | `scientific_data_bundle.zip` | numeric GeoTIFFs with TFW/PRJ georeferencing, data dictionary, provenance, GeoJSON, and native NPZ; created from Studio's Export menu |
 | `terrain_import.json` | source checksum, height mapping and causal scope for imported terrain |
 | `tectonic_provenance.json` | plate Euler poles, boundary motion and measured relief signals; identifies either the default snapshot model or the selected deep-time era |

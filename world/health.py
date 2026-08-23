@@ -67,7 +67,8 @@ class _Report:
     def add(self, check_id: str, system: str, status: str, title: str,
             message: str, *, evidence: Optional[Mapping[str, Any]] = None,
             expectation: str = "", suggested_action: str = "",
-            location: Optional[Mapping[str, Any]] = None) -> None:
+            location: Optional[Mapping[str, Any]] = None,
+            repair: Optional[Mapping[str, Any]] = None) -> None:
         if status not in {"pass", "warning", "error", "info", "not_applicable"}:
             raise ValueError(f"Unknown health status: {status}")
         item: Dict[str, Any] = {
@@ -86,6 +87,8 @@ class _Report:
             item["suggested_action"] = suggested_action
         if location:
             item["location"] = dict(location)
+        if repair and location and status == "warning":
+            item["repair"] = dict(repair)
         self.checks.append(item)
 
     def finish(self, model_scope: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -261,6 +264,18 @@ def _compact_inland_water_check(report: _Report, grid: Grid,
         location=_location(grid, row, column, "relief"),
         expectation="Large enclosed seas usually develop elongated arms, shelves, and multiple lobes.",
         suggested_action="Inspect the marked basin; keep it for lore or reshape it with the basin/coast tools.",
+        repair={
+            "kind": "guided_sculpt",
+            "tool": "roughen",
+            "radius_km": int(np.clip(
+                np.sqrt(component["area_km2"] / np.pi) * 0.38, 200, 800)),
+            "intensity_m": 500,
+            "bearing_deg": 45,
+            "title": "Break up the basin outline",
+            "guidance": (
+                "Use one light terrain-detail stroke along the most artificial "
+                "shore segment, then inspect the result before adding another."),
+        },
     )
 
 
@@ -413,14 +428,27 @@ def _ecology_checks(report: _Report, grid: Grid,
     visible_speckle = speckle & (np.abs(grid.lat2d_deg) < 72.0)
     if not visible_speckle.any():
         visible_speckle = speckle
+    speckle_location = _first_location(grid, visible_speckle, "biomes")
     report.add(
         "ecology.biome_speckle", "Ecology", status,
         "Biome regions are spatially coherent",
         f"{share * 100:.2f}% of land cells are isolated from nearly all same-biome neighbours.",
         evidence={"isolated_land_cell_share": round(share, 5)},
-        location=_first_location(grid, visible_speckle, "biomes"),
+        location=speckle_location,
         expectation="Transitions may be sharp, but widespread one-cell noise is a raster artifact.",
         suggested_action="Inspect the marked area; adjust biome thresholds or smoothing only if the pattern is visible.",
+        repair={
+            "kind": "guided_sculpt",
+            "tool": "smooth",
+            "radius_km": 125,
+            "intensity_m": 400,
+            "bearing_deg": 45,
+            "title": "Conservative terrain smoothing",
+            "guidance": (
+                "Only use this if the speckle is visible in the map. One light "
+                "stroke can remove a threshold-scale relief artifact; it will "
+                "also rerun local drainage and climate."),
+        } if status == "warning" else None,
     )
 
 
@@ -446,15 +474,27 @@ def _hydrology_checks(report: _Report, grid: Grid,
         land_area = float(grid.cell_area_km2[land].sum())
         share = max_drainage / max(land_area, 1.0)
         status = "warning" if share > 0.72 else "pass"
+        basin_location = _peak_location(grid, drainage, land, "relief")
         report.add(
             "hydrology.dominant_basin", "Hydrology", status,
             "No single drainage basin overwhelms the land surface",
             f"The largest recorded catchment is {share * 100:.1f}% of all land area.",
             evidence={"largest_drainage_km2": round(max_drainage),
                       "land_area_share": round(share, 4)},
-            location=_peak_location(grid, drainage, land, "relief"),
+            location=basin_location,
             expectation="A planet-spanning basin can be valid, but should be an intentional world-defining feature.",
             suggested_action="Inspect the outlet and divides; sculpt a saddle if regional drainage is preferred.",
+            repair={
+                "kind": "guided_sculpt",
+                "tool": "ridge",
+                "radius_km": 450,
+                "intensity_m": 700,
+                "bearing_deg": 45,
+                "title": "Subtle drainage divide",
+                "guidance": (
+                    "Place a low ridge across a plausible saddle near the marked "
+                    "catchment, not directly over its river mouth."),
+            } if status == "warning" else None,
         )
 
     branches = list(getattr(hydrology, "river_branches", []) or [])
@@ -510,6 +550,17 @@ def _hydrology_checks(report: _Report, grid: Grid,
             location=first_turn,
             expectation="A few mountain hairpins are plausible; widespread reversals make rivers look synthetic.",
             suggested_action="Inspect the marked branch and smooth only the local drainage surface if needed.",
+            repair={
+                "kind": "guided_sculpt",
+                "tool": "smooth",
+                "radius_km": 150,
+                "intensity_m": 500,
+                "bearing_deg": 45,
+                "title": "Local drainage smoothing",
+                "guidance": (
+                    "Apply one conservative smoothing stroke around the hairpin; "
+                    "the next simulation will reroute the full drainage network."),
+            } if status == "warning" else None,
         )
     else:
         report.add(
@@ -630,9 +681,94 @@ def build_simulation_health(
     return report.finish(model_scope)
 
 
-def write_simulation_health(out_dir: str, grid: Grid, cfg: Any, **kwargs: Any
-                            ) -> Dict[str, Any]:
+def compare_health_reports(current: Mapping[str, Any],
+                           previous: Mapping[str, Any]) -> Dict[str, Any]:
+    """Describe diagnostic changes between two consecutive world revisions.
+
+    Check identifiers are intentionally stable, so the comparison does not
+    depend on wording or ordering.  A warning or error is a finding; moving to
+    pass/info/not-applicable (or disappearing from the available checks) marks
+    it resolved.  Error-to-warning transitions remain persistent but are also
+    called out as improved.
+    """
+    problem_statuses = {"warning", "error"}
+    severity = {"warning": 1, "error": 2}
+
+    def indexed(report: Mapping[str, Any]) -> Dict[str, Mapping[str, Any]]:
+        checks = report.get("checks", [])
+        if not isinstance(checks, list):
+            return {}
+        return {
+            str(check["id"]): check
+            for check in checks
+            if isinstance(check, Mapping) and check.get("id")
+        }
+
+    old_checks = indexed(previous)
+    new_checks = indexed(current)
+    old_problems = {
+        check_id for check_id, check in old_checks.items()
+        if check.get("status") in problem_statuses
+    }
+    new_problems = {
+        check_id for check_id, check in new_checks.items()
+        if check.get("status") in problem_statuses
+    }
+
+    def record(check_id: str) -> Dict[str, Any]:
+        old = old_checks.get(check_id, {})
+        new = new_checks.get(check_id, {})
+        representative = new or old
+        return {
+            "id": check_id,
+            "system": representative.get("system", "Simulation"),
+            "title": representative.get("title", check_id),
+            "previous_status": old.get("status", "absent"),
+            "current_status": new.get("status", "absent"),
+        }
+
+    persistent_ids = old_problems & new_problems
+    resolved = [record(check_id) for check_id in sorted(
+        old_problems - new_problems)]
+    introduced = [record(check_id) for check_id in sorted(
+        new_problems - old_problems)]
+    persistent = [record(check_id) for check_id in sorted(persistent_ids)]
+    improved = [
+        record(check_id) for check_id in sorted(persistent_ids)
+        if severity.get(str(new_checks[check_id].get("status")), 0)
+        < severity.get(str(old_checks[check_id].get("status")), 0)
+    ]
+    worsened = [
+        record(check_id) for check_id in sorted(persistent_ids)
+        if severity.get(str(new_checks[check_id].get("status")), 0)
+        > severity.get(str(old_checks[check_id].get("status")), 0)
+    ]
+    previous_score = int(previous.get("score", 0) or 0)
+    current_score = int(current.get("score", 0) or 0)
+    return {
+        "previous_score": previous_score,
+        "current_score": current_score,
+        "score_delta": current_score - previous_score,
+        "resolved": resolved,
+        "introduced": introduced,
+        "persistent": persistent,
+        "improved": improved,
+        "worsened": worsened,
+        "summary": (
+            f"{len(resolved)} resolved, {len(persistent)} persistent, "
+            f"and {len(introduced)} newly introduced since the previous revision."
+        ),
+    }
+
+
+def write_simulation_health(out_dir: str, grid: Grid, cfg: Any, *,
+                            previous_report: Optional[Mapping[str, Any]] = None,
+                            **kwargs: Any) -> Dict[str, Any]:
     report = build_simulation_health(grid, cfg, **kwargs)
+    if (isinstance(previous_report, Mapping)
+            and previous_report.get("schema_version") == SCHEMA_VERSION
+            and isinstance(previous_report.get("checks"), list)):
+        report["comparison"] = compare_health_reports(report, previous_report)
     atomic_write_json(os.path.join(out_dir, "simulation_health.json"), report)
     return report
 

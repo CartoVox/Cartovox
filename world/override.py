@@ -202,6 +202,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     t_start = time.time()
     out_dir = os.path.join(WORLDS_DIR, world_id)
     os.makedirs(out_dir, exist_ok=True)
+    previous_health = read_json(
+        os.path.join(out_dir, "simulation_health.json"), {}) or {}
 
     # Sculpt edits accumulate.
     #
@@ -368,6 +370,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         hydrology=hyd, civilization=civ, settlement=settle,
         biome_id=biome_id, tectonics=tec,
         tectonic_provenance=stats["tectonic_provenance"],
+        previous_report=previous_health,
     )
 
     lore_forge = LoreForge(seed, named, civ, hyd, fant, settle, stats)

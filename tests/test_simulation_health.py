@@ -14,6 +14,7 @@ from PIL import Image
 from world.config import CONFIG
 from world.health import (build_saved_simulation_health,
                           build_simulation_health,
+                          compare_health_reports,
                           load_or_build_simulation_health,
                           write_simulation_health)
 from world.sphere import Grid
@@ -108,6 +109,58 @@ class SimulationHealthTests(unittest.TestCase):
                        if check["id"] == "terrain.compact_inland_seas")
         self.assertEqual(finding["status"], "warning")
         self.assertEqual(finding["location"]["layer"], "relief")
+        self.assertEqual(finding["repair"]["kind"], "guided_sculpt")
+        self.assertEqual(finding["repair"]["tool"], "roughen")
+        self.assertGreaterEqual(finding["repair"]["radius_km"], 200)
+
+    def test_repairs_are_only_attached_to_located_review_findings(self):
+        report = self._report()
+        for finding in report["checks"]:
+            if "repair" in finding:
+                self.assertEqual(finding["status"], "warning")
+                self.assertIn("location", finding)
+                self.assertEqual(finding["repair"]["kind"], "guided_sculpt")
+
+    def test_revision_comparison_tracks_resolved_persistent_and_new_findings(self):
+        previous = {
+            "score": 72,
+            "checks": [
+                {"id": "a", "system": "Terrain", "title": "Round sea",
+                 "status": "warning"},
+                {"id": "b", "system": "Rivers", "title": "River loop",
+                 "status": "error"},
+                {"id": "c", "system": "Climate", "title": "Finite climate",
+                 "status": "pass"},
+            ],
+        }
+        current = {
+            "score": 90,
+            "checks": [
+                {"id": "a", "system": "Terrain", "title": "Round sea",
+                 "status": "pass"},
+                {"id": "b", "system": "Rivers", "title": "River loop",
+                 "status": "warning"},
+                {"id": "d", "system": "Ecology", "title": "Biome speckle",
+                 "status": "warning"},
+            ],
+        }
+        comparison = compare_health_reports(current, previous)
+        self.assertEqual(comparison["score_delta"], 18)
+        self.assertEqual([item["id"] for item in comparison["resolved"]], ["a"])
+        self.assertEqual([item["id"] for item in comparison["persistent"]], ["b"])
+        self.assertEqual([item["id"] for item in comparison["introduced"]], ["d"])
+        self.assertEqual([item["id"] for item in comparison["improved"]], ["b"])
+
+    def test_written_report_compares_itself_with_previous_revision(self):
+        with tempfile.TemporaryDirectory() as root:
+            previous = self._report()
+            previous["score"] = max(0, previous["score"] - 5)
+            report = write_simulation_health(
+                root, self.grid, self.cfg, elevation=self.elevation,
+                land=self.land, arrays=self.fields,
+                previous_report=previous)
+            self.assertIn("comparison", report)
+            self.assertEqual(report["comparison"]["score_delta"], 5)
 
     def test_saved_legacy_world_is_inspected_without_writing_a_report(self):
         with tempfile.TemporaryDirectory() as root:

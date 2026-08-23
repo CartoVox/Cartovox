@@ -1963,6 +1963,38 @@ input[type=range]::-moz-range-thumb {
   font-size: 8.5px;
   text-transform: uppercase;
 }
+.health-comparison {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 9px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg-sunken);
+}
+.health-comparison-heading,
+.health-comparison-counts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.health-comparison-heading > span {
+  color: var(--ink-2);
+  font-size: 9.5px;
+  font-weight: 600;
+}
+.health-comparison-heading > strong {
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 9px;
+}
+.health-comparison-counts { justify-content: flex-start; color: var(--ink-3); font-size: 8.5px; }
+.health-comparison-counts strong { color: var(--ink-2); font-family: var(--mono); }
+.health-comparison-detail { display: block; color: var(--ink-3); font-size: 8.5px; line-height: 1.35; }
+.health-comparison .is-positive { color: var(--success, #76b990); }
+.health-comparison .is-negative { color: #e08b86; }
 .health-checks, .health-more > div { display: flex; flex-direction: column; gap: 5px; margin-top: 9px; }
 .health-check {
   display: grid;
@@ -1979,8 +2011,6 @@ input[type=range]::-moz-range-thumb {
   font: inherit;
   text-align: left;
 }
-button.health-check { cursor: pointer; }
-button.health-check:hover { background: var(--bg-hover); color: var(--ink); }
 .health-check-icon {
   display: grid;
   place-items: center;
@@ -1996,7 +2026,29 @@ button.health-check:hover { background: var(--bg-hover); color: var(--ink); }
 .health-check strong, .health-check small { display: block; }
 .health-check strong { color: inherit; font-size: 10px; line-height: 1.25; }
 .health-check small { margin-top: 2px; color: var(--ink-3); font-size: 9px; line-height: 1.35; }
-.health-jump { align-self: center; color: var(--accent); font-size: 8.5px; white-space: nowrap; }
+.health-check-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+}
+.health-action {
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 8.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.health-action:hover { background: var(--bg-hover); color: var(--ink); }
+.health-action-repair { border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent); }
+.editor-impact-preview.guided-repair {
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
+  color: var(--ink);
+}
 .health-more { margin-top: 8px; }
 .health-more > summary {
   color: var(--ink-3);

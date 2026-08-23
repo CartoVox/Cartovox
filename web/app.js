@@ -763,21 +763,24 @@ function renderSimulationHealth(report, canLoad) {
   const findings = checks.filter(check => ['error', 'warning'].includes(check.status));
   const informational = checks.filter(check => ['info', 'not_applicable'].includes(check.status));
   const passed = checks.filter(check => check.status === 'pass');
+  const comparison = report.comparison || null;
   const statusLabel = report.status === 'attention' ? 'Needs attention'
     : report.status === 'review' ? 'Review suggested' : 'Healthy';
 
   const checkButton = (check) => {
     const location = check.location || null;
-    const action = location
-      ? `onclick="focusHealthFinding(${Number(location.latitude)}, ${Number(location.longitude)}, '${escapeHtml(location.layer || 'relief')}')"`
-      : '';
-    const tag = location ? 'button' : 'div';
-    const type = location ? 'type="button"' : '';
-    return `<${tag} ${type} class="health-check health-${escapeHtml(check.status)}" ${action}>
+    const actions = [];
+    if (location) {
+      actions.push(`<button type="button" class="health-action" onclick="focusHealthFinding(${Number(location.latitude)}, ${Number(location.longitude)}, '${escapeHtml(location.layer || 'relief')}')">View</button>`);
+    }
+    if (location && check.repair) {
+      actions.push(`<button type="button" class="health-action health-action-repair" onclick="prepareHealthRepair('${encodeURIComponent(check.id)}')">Prepare repair</button>`);
+    }
+    return `<div class="health-check health-${escapeHtml(check.status)}">
       <span class="health-check-icon">${check.status === 'error' ? '!' : check.status === 'warning' ? '△' : check.status === 'pass' ? '✓' : 'i'}</span>
       <span><strong>${escapeHtml(check.title || check.id)}</strong><small>${escapeHtml(check.message || '')}</small></span>
-      ${location ? '<span class="health-jump">View →</span>' : ''}
-    </${tag}>`;
+      ${actions.length ? `<span class="health-check-actions">${actions.join('')}</span>` : ''}
+    </div>`;
   };
 
   return `<details class="simulation-health health-${escapeHtml(report.status || 'healthy')}" ${findings.length ? 'open' : ''}>
@@ -791,6 +794,19 @@ function renderSimulationHealth(report, canLoad) {
       <span>${num(counts.warnings || 0)} warnings</span>
       <span>${num(counts.passed || 0)} passed</span>
     </div>
+    ${comparison ? `<div class="health-comparison">
+      <div class="health-comparison-heading">
+        <span>Since previous revision</span>
+        <strong class="${Number(comparison.score_delta) > 0 ? 'is-positive' : Number(comparison.score_delta) < 0 ? 'is-negative' : ''}">${Number(comparison.score_delta) > 0 ? '+' : ''}${num(comparison.score_delta || 0)} points</strong>
+      </div>
+      <div class="health-comparison-counts">
+        <span><strong>${num(comparison.resolved?.length || 0)}</strong> resolved</span>
+        <span><strong>${num(comparison.persistent?.length || 0)}</strong> persistent</span>
+        <span><strong>${num(comparison.introduced?.length || 0)}</strong> new</span>
+      </div>
+      ${comparison.resolved?.length ? `<small class="health-comparison-detail is-positive">Resolved: ${comparison.resolved.map(item => escapeHtml(item.title || item.id)).join(', ')}</small>` : ''}
+      ${comparison.introduced?.length ? `<small class="health-comparison-detail is-negative">New: ${comparison.introduced.map(item => escapeHtml(item.title || item.id)).join(', ')}</small>` : ''}
+    </div>` : ''}
     ${findings.length ? `<div class="health-checks">${findings.map(checkButton).join('')}</div>`
       : '<p class="health-clear">No blocking or review-level anomalies detected.</p>'}
     ${informational.length ? `<details class="health-more"><summary>Model limits &amp; unavailable checks (${informational.length})</summary><div>${informational.map(checkButton).join('')}</div></details>` : ''}
@@ -1117,6 +1133,22 @@ window.focusHealthFinding = (latitude, longitude, layer = 'relief') => {
     requestAnimationFrame(focus);
   } else {
     elements.activeMapImg.addEventListener('load', focus, { once: true });
+  }
+};
+
+window.prepareHealthRepair = (encodedCheckId) => {
+  const report = state.activeWorldData?.simulation_health
+    || state.activeWorldData?.summary?.simulation_health;
+  const checkId = decodeURIComponent(encodedCheckId || '');
+  const finding = report?.checks?.find(check => check.id === checkId);
+  if (!finding?.repair || !finding.location) return;
+  window.focusHealthFinding(
+    Number(finding.location.latitude), Number(finding.location.longitude),
+    finding.location.layer || 'relief');
+  const prepared = window.mapEditor?.prepareGuidedRepair(
+    finding.repair, finding);
+  if (!prepared) {
+    alert('This guided repair is unavailable in the current editor.');
   }
 };
 

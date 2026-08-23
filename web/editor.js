@@ -15,6 +15,7 @@ class MapEditor {
     this.history = [];
     this.redoStack = [];
     this.currentWorldId = null;
+    this.guidedRepair = null;
     this.isMouseDown = false;
     
     this.init();
@@ -197,6 +198,7 @@ class MapEditor {
     this.pendingEdits = { elevation_nudges: [], custom_pois: [] };
     this.history = [];
     this.redoStack = [];
+    this.guidedRepair = null;
     const key = this.storageKey();
     if (key) {
       try {
@@ -209,6 +211,50 @@ class MapEditor {
       }
     }
     this.updateEditsBadge();
+  }
+
+  prepareGuidedRepair(repair, finding = {}) {
+    if (!this.currentWorldId || !repair || repair.kind !== 'guided_sculpt') return false;
+    const allowedTools = new Set([
+      'ridge', 'roughen', 'smooth', 'coast', 'flatten', 'basin', 'river',
+    ]);
+    if (!allowedTools.has(repair.tool)) return false;
+    const toolButton = document.querySelector(
+      `.editor-tool-btn[data-tool="${repair.tool}"]`);
+    if (!toolButton) return false;
+
+    const setSlider = (id, value) => {
+      const slider = document.getElementById(id);
+      if (!slider || value == null || !Number.isFinite(Number(value))) return;
+      const minimum = Number(slider.min || value);
+      const maximum = Number(slider.max || value);
+      const step = Math.max(Number(slider.step || 1), 1);
+      const bounded = Math.max(minimum, Math.min(maximum, Number(value)));
+      slider.value = String(Math.round(bounded / step) * step);
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    const toolbar = document.getElementById('editor-toolbar');
+    if (toolbar) toolbar.open = true;
+    toolButton.click();
+    setSlider('editor-radius-slider', repair.radius_km);
+    setSlider('editor-intensity-slider', repair.intensity_m);
+    setSlider('editor-bearing-slider', repair.bearing_deg);
+    this.guidedRepair = {
+      checkId: finding.id || null,
+      title: repair.title || 'Guided repair',
+    };
+
+    const preview = document.getElementById('editor-impact-preview');
+    if (preview) {
+      preview.textContent = `${repair.title || 'Guided repair'} prepared. ` +
+        `${repair.guidance || 'Click once on the inspected area, then review the pending edit.'} ` +
+        'Nothing has been changed yet.';
+      preview.classList.add('guided-repair');
+    }
+    this.flashFeedback(
+      `${repair.title || 'Repair brush'} ready — click once to place it`);
+    return true;
   }
 
   persistPending() {
@@ -297,11 +343,14 @@ class MapEditor {
     }
     const undo = document.getElementById('btn-undo-edit');
     const redo = document.getElementById('btn-redo-edit');
+    const apply = document.getElementById('btn-apply-resimulate');
     if (undo) undo.disabled = this.history.length === 0;
     if (redo) redo.disabled = this.redoStack.length === 0;
+    if (apply) apply.disabled = count === 0;
     this.persistPending();
     const preview = document.getElementById('editor-impact-preview');
     if (preview) {
+      preview.classList.remove('guided-repair');
       if (!count) {
         preview.textContent = 'No pending edits. Terrain edits rebuild climate, rivers, biomes, settlements, routes, names, lore, and maps.';
         preview.classList.remove('has-edits');
