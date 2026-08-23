@@ -1,4 +1,6 @@
-from desktop.build.build import write_windows_version_info
+import pytest
+
+from desktop.build.build import validate_release_tag, write_windows_version_info
 from desktop.build.make_icons import generate_icons, render_icon
 from desktop.version import APP_BUNDLE_ID, APP_DISPLAY_NAME, APP_VERSION
 
@@ -30,3 +32,9 @@ def test_windows_resource_uses_central_version(tmp_path, monkeypatch):
     resource = write_windows_version_info().read_text(encoding="utf-8")
     assert f"StringStruct('ProductVersion', '{APP_VERSION}')" in resource
     assert "filevers=(0, 1, 0, 0)" in resource
+
+
+def test_release_tag_must_match_central_version():
+    validate_release_tag(f"v{APP_VERSION}")
+    with pytest.raises(RuntimeError, match="does not match"):
+        validate_release_tag("v99.0.0")

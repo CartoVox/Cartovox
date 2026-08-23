@@ -139,6 +139,19 @@
       </div>
     </header>
 
+    <aside id="desktop-update-notice" class="update-notice hidden"
+           aria-live="polite" aria-labelledby="desktop-update-notice-title">
+      <button type="button" class="update-notice-close" data-update-dismiss
+              aria-label="Dismiss update notification">&times;</button>
+      <span class="eyebrow">Verified update available</span>
+      <strong id="desktop-update-notice-title">A newer Atlas Studio is ready</strong>
+      <p id="desktop-update-notice-text"></p>
+      <div class="update-notice-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-update-action>Download &amp; verify</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-update-release>View release</button>
+      </div>
+    </aside>
+
     <!-- ====================================================== Main ==== -->
     <main class="main-content">
 
@@ -917,6 +930,17 @@
             <div class="desktop-path-row">
               <span>Your worlds</span>
               <code id="desktop-worlds-path"></code>
+            </div>
+            <div class="desktop-update-row">
+              <div>
+                <span class="eyebrow">Application updates</span>
+                <p id="desktop-update-summary">Atlas checks published GitHub Releases at most once per day.</p>
+              </div>
+              <div class="desktop-update-actions">
+                <button type="button" id="btn-desktop-check-update" class="btn btn-ghost btn-sm">Check now</button>
+                <button type="button" class="btn btn-primary btn-sm hidden" data-update-action>Download &amp; verify</button>
+                <button type="button" class="btn btn-ghost btn-sm hidden" data-update-release>View release</button>
+              </div>
             </div>
             <div class="desktop-support-actions">
               <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="worlds">Open worlds folder</button>

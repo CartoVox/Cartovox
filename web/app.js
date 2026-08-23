@@ -30,6 +30,9 @@ const state = {
   terrainImportUpload: null,
   desktopInfo: null,
   desktopWelcomePending: false,
+  desktopUpdate: null,
+  desktopUpdateDownloaded: false,
+  desktopUpdateBusy: false,
   
   // Codex State
   activeCodexView: 'overview',
@@ -89,6 +92,11 @@ const elements = {
   desktopWorldsPath: document.getElementById('desktop-worlds-path'),
   desktopSupportStatus: document.getElementById('desktop-support-status'),
   btnDesktopDiagnostics: document.getElementById('btn-desktop-diagnostics'),
+  desktopUpdateNotice: document.getElementById('desktop-update-notice'),
+  desktopUpdateNoticeTitle: document.getElementById('desktop-update-notice-title'),
+  desktopUpdateNoticeText: document.getElementById('desktop-update-notice-text'),
+  desktopUpdateSummary: document.getElementById('desktop-update-summary'),
+  btnDesktopCheckUpdate: document.getElementById('btn-desktop-check-update'),
   btnCloseModal: document.getElementById('btn-close-modal'),
   generationProgressBar: document.getElementById('generation-progress-bar'),
   generationStepText: document.getElementById('generation-step-text'),
@@ -214,6 +222,7 @@ function switchTab(tabId) {
 
 let manualReturnFocus = null;
 const DESKTOP_WELCOME_KEY = 'atlasStudio.desktopWelcomeVersion';
+const DESKTOP_UPDATE_DISMISS_KEY = 'atlasStudio.dismissedUpdateVersion';
 
 function setManualOpen(open) {
   const modal = elements.manualModal;
@@ -303,6 +312,126 @@ function renderDesktopInfo(info) {
   }
 }
 
+function setDesktopUpdateSummary(message, isError = false) {
+  if (!elements.desktopUpdateSummary) return;
+  elements.desktopUpdateSummary.textContent = message || '';
+  elements.desktopUpdateSummary.classList.toggle('is-error', !!isError);
+}
+
+function setDesktopUpdateBusy(busy) {
+  state.desktopUpdateBusy = !!busy;
+  if (elements.btnDesktopCheckUpdate) elements.btnDesktopCheckUpdate.disabled = !!busy;
+  document.querySelectorAll('[data-update-action], [data-update-release]').forEach(control => {
+    control.disabled = !!busy;
+  });
+}
+
+function syncDesktopUpdateActions() {
+  const update = state.desktopUpdate;
+  const canDownload = !!update?.download_ready;
+  document.querySelectorAll('[data-update-action]').forEach(control => {
+    control.classList.toggle('hidden', !canDownload);
+    control.textContent = state.desktopUpdateDownloaded ? 'Open installer' : 'Download & verify';
+    control.disabled = state.desktopUpdateBusy;
+  });
+  document.querySelectorAll('[data-update-release]').forEach(control => {
+    control.classList.toggle('hidden', !update?.update_available);
+    control.disabled = state.desktopUpdateBusy;
+  });
+}
+
+function renderDesktopUpdate(result, { automatic = false } = {}) {
+  if (!result?.ok) {
+    setDesktopUpdateSummary(
+      automatic ? 'Update check unavailable. Use Check now to try again.'
+        : (result?.error || 'Could not check for updates.'),
+      !automatic,
+    );
+    return;
+  }
+  state.desktopUpdate = result;
+  state.desktopUpdateDownloaded = false;
+  if (!result.supported) {
+    setDesktopUpdateSummary(result.message || 'Installer updates are unavailable on this platform.');
+    elements.desktopUpdateNotice?.classList.add('hidden');
+    syncDesktopUpdateActions();
+    return;
+  }
+  if (!result.update_available) {
+    setDesktopUpdateSummary(`You are up to date — Atlas Studio ${result.current_version}.`);
+    elements.desktopUpdateNotice?.classList.add('hidden');
+    syncDesktopUpdateActions();
+    return;
+  }
+
+  const version = result.latest_version || 'new version';
+  const staleNote = result.stale ? ' The result is cached because GitHub could not be refreshed.' : '';
+  const readyText = result.download_ready
+    ? `Atlas Studio ${version} is available. Its installer will be SHA-256 verified before Atlas allows it to open.`
+    : `Atlas Studio ${version} is available, but this release has no verified installer for your platform.`;
+  setDesktopUpdateSummary(readyText + staleNote);
+  if (elements.desktopUpdateNoticeTitle) {
+    elements.desktopUpdateNoticeTitle.textContent = `Atlas Studio ${version} is available`;
+  }
+  if (elements.desktopUpdateNoticeText) {
+    elements.desktopUpdateNoticeText.textContent = result.download_ready
+      ? 'Download it here without exposing your worlds or leaving the app.'
+      : 'The release page has more information.';
+  }
+  const dismissed = localStorage.getItem(DESKTOP_UPDATE_DISMISS_KEY) === version;
+  elements.desktopUpdateNotice?.classList.toggle('hidden', dismissed);
+  syncDesktopUpdateActions();
+}
+
+async function checkDesktopUpdate(force = false, automatic = false) {
+  setDesktopUpdateBusy(true);
+  if (force) setDesktopUpdateSummary('Checking published GitHub Releases…');
+  const result = await callDesktop('check_for_updates', !!force);
+  renderDesktopUpdate(result, { automatic });
+  setDesktopUpdateBusy(false);
+  syncDesktopUpdateActions();
+  return result;
+}
+
+async function runDesktopUpdateAction() {
+  setDesktopUpdateBusy(true);
+  if (state.desktopUpdateDownloaded) {
+    setDesktopUpdateSummary('Re-verifying the installer before opening it…');
+    const result = await callDesktop('open_downloaded_update');
+    setDesktopUpdateSummary(
+      result?.ok ? result.message : (result?.error || 'Could not open the installer.'),
+      !result?.ok,
+    );
+    if (result?.ok && elements.desktopUpdateNoticeText) {
+      elements.desktopUpdateNoticeText.textContent = result.message;
+    }
+  } else {
+    setDesktopUpdateSummary('Downloading the installer from GitHub…');
+    if (elements.desktopUpdateNoticeText) {
+      elements.desktopUpdateNoticeText.textContent = 'Downloading and calculating SHA-256…';
+    }
+    const result = await callDesktop('download_update');
+    state.desktopUpdateDownloaded = !!(result?.ok && result?.verified);
+    setDesktopUpdateSummary(
+      result?.ok
+        ? `${result.message} Choose Open installer when you are ready to update.`
+        : (result?.error || 'The installer could not be downloaded or verified.'),
+      !result?.ok,
+    );
+    if (elements.desktopUpdateNoticeTitle && result?.ok) {
+      elements.desktopUpdateNoticeTitle.textContent =
+        `Atlas Studio ${result.version} is verified and ready`;
+    }
+    if (elements.desktopUpdateNoticeText) {
+      elements.desktopUpdateNoticeText.textContent = result?.ok
+        ? 'Save any active work before opening the installer.'
+        : 'Nothing was installed. Try again, or view the release on GitHub.';
+    }
+  }
+  setDesktopUpdateBusy(false);
+  syncDesktopUpdateActions();
+}
+
 async function initializeDesktopIntegration() {
   if (desktopInitPromise) return desktopInitPromise;
   desktopInitPromise = (async () => {
@@ -316,6 +445,9 @@ async function initializeDesktopIntegration() {
       state.desktopWelcomePending = true;
       setManualOpen(true);
     }
+    // This uses a 24-hour native cache, so normal launches do not repeatedly
+    // contact GitHub. Failure stays quiet until the tester opens support.
+    checkDesktopUpdate(false, true);
   })();
   return desktopInitPromise;
 }
@@ -345,6 +477,28 @@ function setupDesktopIntegration() {
       !result?.ok,
     );
     button.disabled = false;
+  });
+
+  elements.btnDesktopCheckUpdate?.addEventListener('click', () => {
+    checkDesktopUpdate(true, false);
+  });
+  document.querySelectorAll('[data-update-action]').forEach(control => {
+    control.addEventListener('click', runDesktopUpdateAction);
+  });
+  document.querySelectorAll('[data-update-release]').forEach(control => {
+    control.addEventListener('click', async () => {
+      const result = await callDesktop('open_update_release_page');
+      if (!result?.ok) {
+        setDesktopUpdateSummary(result?.error || 'Could not open the release page.', true);
+      }
+    });
+  });
+  document.querySelectorAll('[data-update-dismiss]').forEach(control => {
+    control.addEventListener('click', () => {
+      const version = state.desktopUpdate?.latest_version;
+      if (version) localStorage.setItem(DESKTOP_UPDATE_DISMISS_KEY, version);
+      elements.desktopUpdateNotice?.classList.add('hidden');
+    });
   });
 }
 

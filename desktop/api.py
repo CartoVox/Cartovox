@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from desktop.lifecycle import DesktopSession, LOGGER_NAME
+from desktop.updater import UpdateManager
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION
 from world.paths import data_root, worlds_root
 
@@ -46,9 +47,11 @@ class DesktopApi:
         session: DesktopSession,
         *,
         path_opener: Optional[PathOpener] = None,
+        update_manager: Optional[UpdateManager] = None,
     ):
         self.session = session
         self._path_opener = path_opener or _open_folder
+        self._updates = update_manager or UpdateManager(session.app_data_dir)
 
     @property
     def _folders(self) -> dict[str, Path]:
@@ -83,7 +86,24 @@ class DesktopApi:
             "worlds_path": str(folders["worlds"]),
             "logs_path": str(folders["logs"]),
             "world_count": self._world_count(folders["worlds"]),
+            "updates_supported": self._updates.supported,
         }
+
+    def check_for_updates(self, force: bool = False) -> dict:
+        """Check the allowlisted GitHub Releases feed, cached for daily startup."""
+        return self._updates.check(force=bool(force))
+
+    def download_update(self) -> dict:
+        """Download only the current platform installer and verify its SHA-256."""
+        return self._updates.download()
+
+    def open_downloaded_update(self) -> dict:
+        """Re-verify and open the downloaded installer after explicit user action."""
+        return self._updates.open_installer()
+
+    def open_update_release_page(self) -> dict:
+        """Open the project's validated GitHub release page in the default browser."""
+        return self._updates.open_release_page()
 
     def open_folder(self, kind: str) -> dict:
         """Open a known Atlas directory; arbitrary paths never cross the bridge."""

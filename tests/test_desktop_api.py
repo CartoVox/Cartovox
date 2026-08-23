@@ -105,3 +105,50 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     assert "pywebviewready" in js
     assert "atlasStudio.desktopWelcomeVersion" in js
     assert "create_diagnostics_bundle" in js
+    assert 'id="desktop-update-notice"' in html
+    assert 'id="btn-desktop-check-update"' in html
+    assert "check_for_updates" in js
+    assert "download_update" in js
+    assert "open_downloaded_update" in js
+
+
+def test_update_bridge_delegates_only_fixed_native_actions(tmp_path):
+    class FakeUpdates:
+        supported = True
+
+        def __init__(self):
+            self.calls = []
+
+        def check(self, *, force=False):
+            self.calls.append(("check", force))
+            return {"ok": True, "update_available": False}
+
+        def download(self):
+            self.calls.append(("download",))
+            return {"ok": True, "verified": True}
+
+        def open_installer(self):
+            self.calls.append(("open",))
+            return {"ok": True}
+
+        def open_release_page(self):
+            self.calls.append(("release",))
+            return {"ok": True}
+
+    updates = FakeUpdates()
+    api = DesktopApi(
+        make_session(tmp_path),
+        path_opener=lambda _path: None,
+        update_manager=updates,
+    )
+
+    assert api.check_for_updates(True)["ok"] is True
+    assert api.download_update()["verified"] is True
+    assert api.open_downloaded_update()["ok"] is True
+    assert api.open_update_release_page()["ok"] is True
+    assert updates.calls == [
+        ("check", True),
+        ("download",),
+        ("open",),
+        ("release",),
+    ]

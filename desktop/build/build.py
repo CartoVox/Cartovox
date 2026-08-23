@@ -22,7 +22,6 @@ NSIS_SCRIPT = DESKTOP / "installer" / "windows" / "atlas-studio.nsi"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from desktop.build.make_icons import generate_icons
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION
 
 
@@ -37,6 +36,15 @@ def run(command: list[str]) -> None:
     )
     environment.setdefault("MPLCONFIGDIR", str(BUILD_ROOT / "matplotlib"))
     subprocess.run(command, cwd=ROOT, check=True, env=environment)
+
+
+def validate_release_tag(tag: str) -> None:
+    """Prevent a GitHub tag from publishing installers with another version."""
+    expected = f"v{APP_VERSION}"
+    if tag != expected:
+        raise RuntimeError(
+            f"Release tag {tag!r} does not match desktop APP_VERSION {expected!r}"
+        )
 
 
 def write_windows_version_info() -> Path:
@@ -74,6 +82,9 @@ VSVersionInfo(
 
 def freeze() -> Path:
     """Create the platform-native one-folder application bundle."""
+    # Keep release-tag validation dependency-free in the publishing job.
+    from desktop.build.make_icons import generate_icons
+
     generate_icons(BUILD_ROOT / "icons")
     write_windows_version_info()
     run([
@@ -167,7 +178,17 @@ def main() -> int:
         "--skip-freeze", action="store_true",
         help="reuse an existing frozen app when creating an installer",
     )
+    parser.add_argument(
+        "--check-release-tag",
+        metavar="TAG",
+        help="validate TAG against APP_VERSION, then exit without building",
+    )
     args = parser.parse_args()
+
+    if args.check_release_tag:
+        validate_release_tag(args.check_release_tag)
+        print(f"Release tag matches Atlas Studio {APP_VERSION}")
+        return 0
 
     if not args.skip_freeze:
         frozen = freeze()

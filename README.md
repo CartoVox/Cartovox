@@ -90,6 +90,14 @@ contains generated worlds, maps, lore, briefs, shortlist notes or environment
 variables. Absolute local paths are redacted from the included app logs, which
 the tester can still inspect before sharing.
 
+The desktop app checks the project's latest published GitHub Release at most
+once every 24 hours and shows a dismissible notification when a newer version
+exists. Checks send no world or author data. Atlas selects only the exact macOS
+or Windows installer produced by this project, downloads it into private app
+storage, and requires the SHA-256 digest reported by GitHub's release metadata
+to match. It verifies the file again before opening it. Installation remains an
+explicit user action; Atlas never silently replaces its running executable.
+
 Installer builds are reproducible from the platform they target. PyInstaller
 is not a cross-compiler, so build the macOS DMG on macOS and the Windows Setup
 executable on Windows:
@@ -104,6 +112,13 @@ and build caches stay under ignored desktop-only directories. The GitHub Actions
 workflow can build both operating-system artifacts manually or from a `v…` tag.
 These early installers are unsigned: signing, Apple notarization, and clean-PC
 release testing remain required before presenting them as trusted public builds.
+
+To publish an update, change `APP_VERSION` in `desktop/version.py`, commit and
+test that version, then push a matching tag such as `v0.2.0`. The tagged desktop
+workflow rejects mismatched version metadata, builds both installers, creates a
+`SHA256SUMS.txt` manifest, and attaches everything to a published GitHub Release.
+The in-app updater deliberately reads Releases rather than branch files or
+short-lived Actions artifacts.
 
 First-time testers can open the **5-minute manual** from the Create dashboard;
 the installed app opens it automatically once per version.
