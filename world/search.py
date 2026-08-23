@@ -13,6 +13,7 @@ import numpy as np
 from .brief import brief_overrides, normalize_brief, validate_brief
 from .metrics import evaluate_brief_contract, shape_distance
 from .preview import generate_preview
+from .taste import assess_candidate_taste, normalize_taste_profile
 
 
 _PREVIEW_CACHE: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
@@ -49,6 +50,7 @@ def _quality(candidate: Dict[str, Any]) -> float:
     # Tiny preference for worlds with enough coast to create regional variety;
     # it is deliberately capped so it cannot overpower the author's contract.
     score += min(float(metrics.get("coast_complexity", 0.0)) / 20.0, 4.0)
+    score += float((candidate.get("taste") or {}).get("bonus", 0.0))
     return score
 
 
@@ -72,7 +74,8 @@ def _diverse_shortlist(pool: List[Dict[str, Any]], count: int) -> List[Dict[str,
 def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 6,
                       budget: int = 30, search_seed: int = 60613,
                       width: int = 240, height: int = 120,
-                      expert_overrides: Optional[Dict[str, Any]] = None
+                      expert_overrides: Optional[Dict[str, Any]] = None,
+                      taste_profile: Optional[Dict[str, Any]] = None,
                       ) -> Dict[str, Any]:
     """Search a reproducible seed stream and return a diverse shortlist."""
     brief = normalize_brief(raw_brief)
@@ -82,12 +85,14 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 6,
     budget = max(count, min(int(budget), 120))
     rng = np.random.default_rng(int(search_seed))
     seeds = [int(value) for value in rng.integers(1, 2_147_483_647, size=budget)]
+    taste = normalize_taste_profile(taste_profile)
 
     pool: List[Dict[str, Any]] = []
     for seed in seeds:
         candidate = _cached_preview(seed, archetype, width, height, compiled,
                                     include_image=False)
         candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"])
+        candidate["taste"] = assess_candidate_taste(candidate, taste)
         candidate["quality_score"] = round(_quality(candidate), 2)
         pool.append(candidate)
 
@@ -107,19 +112,27 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 6,
         "pass_count": len(passing),
         "messages": validate_brief(brief),
         "compiled_overrides": compiled,
+        "taste_summary": {
+            **taste["summary"],
+            "enabled": taste["enabled"],
+            "influence": taste["influence"],
+            "weight": taste["weight"],
+        },
         "results": selected,
     }
 
 
 def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
                           *, count: int = 6, width: int = 240, height: int = 120,
-                          expert_overrides: Optional[Dict[str, Any]] = None
+                          expert_overrides: Optional[Dict[str, Any]] = None,
+                          taste_profile: Optional[Dict[str, Any]] = None,
                           ) -> Dict[str, Any]:
     """Search a deterministic local seed family and record its lineage."""
     result = search_candidates(raw_brief, count=count, budget=max(count * 4, 24),
                                search_seed=int(parent_seed) ^ 0x5F3759DF,
                                width=width, height=height,
-                               expert_overrides=expert_overrides)
+                               expert_overrides=expert_overrides,
+                               taste_profile=taste_profile)
     result["parent_seed"] = int(parent_seed)
     for candidate in result["results"]:
         candidate["parent_seed"] = int(parent_seed)

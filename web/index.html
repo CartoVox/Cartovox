@@ -260,8 +260,17 @@
                   <option value="seed">Seed number</option>
                 </select>
               </label>
+              <label><span>Taste influence</span>
+                <select id="candidate-taste-influence">
+                  <option value="off">Off</option>
+                  <option value="gentle">Gentle</option>
+                  <option value="balanced" selected>Balanced</option>
+                  <option value="strong">Strong</option>
+                </select>
+              </label>
               <button id="btn-clear-curation" class="btn btn-ghost btn-sm" type="button">Clear decisions</button>
             </div>
+            <div id="candidate-taste-summary" class="candidate-taste-summary" aria-live="polite"></div>
             <div id="seed-scan-status" class="scan-status hidden"><span class="spinner"></span><span id="scan-status-text">Searching candidate worlds…</span></div>
             <div id="seed-grid" class="card-grid candidate-grid"></div>
           </div>

@@ -627,6 +627,17 @@ a { color: inherit; text-decoration: none; }
   letter-spacing: 0;
   text-transform: none;
 }
+.candidate-taste-summary {
+  margin: -10px 0 18px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  color: var(--ink-3);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.candidate-taste-summary strong { color: var(--ink-2); text-transform: capitalize; }
 .candidate-card.candidate-rejected { opacity: .68; }
 .candidate-card.candidate-rejected .card-media img { filter: grayscale(.8); }
 .candidate-note, .candidate-reason {
@@ -638,6 +649,25 @@ a { color: inherit; text-decoration: none; }
   font-size: .78rem;
 }
 .candidate-reason { border-left-color: #a76262; background: rgba(167, 98, 98, .08); }
+.candidate-taste {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  margin: .55rem 0;
+  padding: .5rem .6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  color: var(--ink-3);
+  font-size: .72rem;
+  line-height: 1.4;
+}
+.candidate-taste strong { color: var(--ink-2); }
+.candidate-taste span { align-self: center; color: var(--ink-3); font-family: var(--mono); font-size: .65rem; white-space: nowrap; }
+.candidate-taste.is-positive { border-color: rgba(116, 185, 138, .3); }
+.candidate-taste.is-positive span { color: var(--ok); }
+.candidate-taste.is-negative { border-color: rgba(217, 112, 102, .3); }
+.candidate-taste.is-negative span { color: var(--danger); }
 .danger-soft { color: #d79a9a !important; }
 .candidate-image-missing {
   display: grid;

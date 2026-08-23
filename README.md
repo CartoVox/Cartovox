@@ -12,6 +12,9 @@ editable atlas, naming system, history, and writing workspace.
   of asking you to accept the first random landmass.
 - Scores hard constraints, keeps structurally distinct candidates, and supports
   favourites, rejections, notes, comparisons, and controlled variations.
+- Can use favourite and rejected map structures as an explicit, adjustable
+  taste signal for later searches. Hard brief constraints remain authoritative,
+  and written notes or rejection reasons never leave the browser.
 - Simulates a spherical planet from tectonics through climate, currents,
   hydrology, biomes, settlement, realms, roads, and rule-based fantasy regions.
 - Models axial tilt, orbital eccentricity and precession, star luminosity and

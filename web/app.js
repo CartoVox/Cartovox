@@ -19,6 +19,7 @@ const state = {
   candidateCuration: {},
   candidateFilter: 'all',
   candidateSort: 'score',
+  candidateTasteInfluence: 'balanced',
   savedWorlds: [],
   isScanning: false,
   isGenerating: false,
@@ -374,6 +375,11 @@ function setupBriefComposer() {
     saveCandidateWorkspace();
     renderSeedGrid(state.candidateWorlds);
   });
+  document.getElementById('candidate-taste-influence')?.addEventListener('change', event => {
+    state.candidateTasteInfluence = event.target.value;
+    saveCandidateWorkspace();
+    updateTasteSummary();
+  });
   document.getElementById('btn-clear-curation')?.addEventListener('click', () => {
     if (!confirm('Clear favourites, rejection reasons, notes, and Compare selections for these candidates?')) return;
     state.candidateCuration = {};
@@ -381,6 +387,7 @@ function setupBriefComposer() {
     saveCandidateWorkspace();
     renderSeedGrid(state.candidateWorlds);
     renderCompareGrid();
+    updateTasteSummary();
   });
 }
 
@@ -400,6 +407,7 @@ function saveCandidateWorkspace() {
     compareSeeds: Array.from(state.compareSeeds),
     filter: state.candidateFilter,
     sort: state.candidateSort,
+    tasteInfluence: state.candidateTasteInfluence,
   };
   try {
     localStorage.setItem('fantasymap.candidateWorkspace', JSON.stringify(payload));
@@ -420,18 +428,68 @@ function restoreCandidateWorkspace() {
     state.compareSeeds = new Set((saved.compareSeeds || []).map(Number));
     state.candidateFilter = saved.filter || 'all';
     state.candidateSort = saved.sort || 'score';
+    state.candidateTasteInfluence = saved.tasteInfluence || 'balanced';
+    // Older saved workspaces predate structural snapshots. Recover them from
+    // the still-saved candidate batch without touching notes or reasons.
+    state.candidateWorlds.forEach(candidate => {
+      const decision = state.candidateCuration[String(Number(candidate.seed))];
+      if (decision && !decision.example && candidate.metrics) {
+        decision.example = candidateTasteExample(candidate);
+      }
+    });
     const filter = document.getElementById('candidate-filter');
     const sort = document.getElementById('candidate-sort');
     if (filter) filter.value = state.candidateFilter;
     if (sort) sort.value = state.candidateSort;
+    const taste = document.getElementById('candidate-taste-influence');
+    if (taste) taste.value = state.candidateTasteInfluence;
     if (elements.compareCount) elements.compareCount.textContent = state.compareSeeds.size;
     const summary = document.getElementById('candidate-search-summary');
     if (summary && state.searchResult) {
       summary.textContent = `${state.searchResult.pass_count ?? 0} of ${state.searchResult.budget ?? 0} passed hard constraints`;
     }
+    updateTasteSummary();
   } catch (_) {
     localStorage.removeItem('fantasymap.candidateWorkspace');
   }
+}
+
+function candidateTasteExample(candidate) {
+  if (!candidate?.metrics) return null;
+  return {
+    seed: Number(candidate.seed),
+    metrics: candidate.metrics,
+  };
+}
+
+function buildTasteProfile() {
+  const liked = [];
+  const rejected = [];
+  Object.values(state.candidateCuration || {}).forEach(decision => {
+    if (!decision?.example?.metrics) return;
+    if (decision.favorite) liked.push(decision.example);
+    else if (decision.rejected) rejected.push(decision.example);
+  });
+  return {
+    influence: state.candidateTasteInfluence,
+    liked,
+    rejected,
+  };
+}
+
+function updateTasteSummary() {
+  const target = document.getElementById('candidate-taste-summary');
+  if (!target) return;
+  const profile = buildTasteProfile();
+  if (profile.influence === 'off') {
+    target.innerHTML = '<strong>Taste guidance off.</strong> The World Brief and diversity rules alone will rank the next search.';
+    return;
+  }
+  if (!profile.liked.length && !profile.rejected.length) {
+    target.innerHTML = '<strong>Taste guidance is ready.</strong> Favourite or reject candidates to guide the next search. Written notes and rejection reasons stay private in this browser.';
+    return;
+  }
+  target.innerHTML = `<strong>${escapeHtml(profile.influence)} guidance:</strong> ${profile.liked.length} favourite${profile.liked.length === 1 ? '' : 's'} and ${profile.rejected.length} rejection${profile.rejected.length === 1 ? '' : 's'} will influence the next search. Hard brief constraints still decide eligibility; written text stays local.`;
 }
 
 // ==========================================================================
@@ -452,9 +510,9 @@ async function rollBatch(count = 6, baseSeed = null) {
     const endpoint = baseSeed === null ? '/api/search' : '/api/variations';
     const payload = baseSeed === null
       ? { brief, count, budget, search_seed: searchSeed, width: 240, height: 120,
-          overrides: collectSettingsOverrides() }
+          overrides: collectSettingsOverrides(), taste_profile: buildTasteProfile() }
       : { brief, count, parent_seed: baseSeed, width: 240, height: 120,
-          overrides: collectSettingsOverrides() };
+          overrides: collectSettingsOverrides(), taste_profile: buildTasteProfile() };
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -470,6 +528,7 @@ async function rollBatch(count = 6, baseSeed = null) {
     renderSeedGrid(state.candidateWorlds);
     const summary = document.getElementById('candidate-search-summary');
     if (summary) summary.textContent = `${data.pass_count ?? 0} of ${data.budget ?? budget} passed hard constraints`;
+    updateTasteSummary();
     const messages = document.getElementById('brief-messages');
     if (messages) messages.innerHTML = (data.messages || []).map(item =>
       `<p class="brief-message ${escapeHtml(item.level)}">${escapeHtml(item.message)}</p>`).join('');
@@ -530,6 +589,7 @@ function renderSeedGrid(worlds) {
     const contract = w.contract || {};
     const checked = state.compareSeeds.has(Number(w.seed));
     const decision = state.candidateCuration[String(w.seed)] || {};
+    const taste = w.taste || {};
     const checks = (contract.checks || []).map(c =>
       `<li class="${c.scored === false ? 'unscored' : (c.passed ? 'pass' : 'miss')}"><span>${c.scored === false ? '?' : (c.passed ? '✓' : '!')}</span>${escapeHtml(c.label)} <em>${escapeHtml(c.target)}</em></li>`
     ).join('');
@@ -550,6 +610,7 @@ function renderSeedGrid(worlds) {
           <ul class="story-affordances">${stories}</ul>
           ${decision.note ? `<p class="candidate-note"><strong>Author note:</strong> ${escapeHtml(decision.note)}</p>` : ''}
           ${decision.rejected ? `<p class="candidate-reason"><strong>Rejected:</strong> ${escapeHtml(decision.reason || 'No reason recorded')}</p>` : ''}
+          ${taste.applied ? `<p class="candidate-taste ${Number(taste.affinity) > .12 ? 'is-positive' : Number(taste.affinity) < -.12 ? 'is-negative' : ''}"><strong>Taste signal:</strong> ${escapeHtml(taste.explanation || '')}<span>${Number(taste.bonus) > 0 ? '+' : ''}${num(taste.bonus)} ranking</span></p>` : ''}
           <div class="figures compact-figures">
             ${figure('Land', num(s.land_fraction_pct, '%'))}
             ${figure('Islands', num(m.island_count ?? s.island_count))}
@@ -581,7 +642,15 @@ window.toggleCompare = seed => {
 window.curateCandidate = (seed, action) => {
   const key = String(Number(seed));
   const decision = Object.assign({}, state.candidateCuration[key] || {});
-  if (action === 'favorite') decision.favorite = !decision.favorite;
+  const candidate = state.candidateWorlds.find(item => Number(item.seed) === Number(seed));
+  if (candidate?.metrics) decision.example = candidateTasteExample(candidate);
+  if (action === 'favorite') {
+    decision.favorite = !decision.favorite;
+    if (decision.favorite) {
+      decision.rejected = false;
+      decision.reason = '';
+    }
+  }
   if (action === 'note') {
     const value = prompt('What do you want to remember about this world?', decision.note || '');
     if (value === null) return;
@@ -595,6 +664,7 @@ window.curateCandidate = (seed, action) => {
       const reason = prompt('Why is this world not right? This helps you avoid circling back to it.', decision.reason || '');
       if (reason === null) return;
       decision.rejected = true;
+      decision.favorite = false;
       decision.reason = reason.trim();
       state.compareSeeds.delete(Number(seed));
     }
@@ -604,6 +674,7 @@ window.curateCandidate = (seed, action) => {
   if (elements.compareCount) elements.compareCount.textContent = state.compareSeeds.size;
   renderSeedGrid(state.candidateWorlds);
   renderCompareGrid();
+  updateTasteSummary();
 };
 
 function renderCompareGrid() {

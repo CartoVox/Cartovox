@@ -33,6 +33,7 @@ from world.preview import image_to_base64
 from world.projection import (WEB_MERCATOR_MAX_LAT, mercator_y,
                               reproject_equirectangular_image,
                               render_saved_projection_source)
+from world.search import search_candidates
 from world.sphere import Grid
 from world.styles import (render_ink_style, render_political_base_style,
                           render_saved_ink_style,
@@ -41,6 +42,7 @@ from world.tectonic_provenance import build_tectonic_provenance
 from world.tectonics import (Tectonics, count_four_way_junctions,
                              repair_four_way_junctions)
 from world.tides import Tides
+from world.taste import assess_candidate_taste, normalize_taste_profile
 from world import manager
 import studio
 
@@ -258,6 +260,108 @@ class BriefTests(unittest.TestCase):
         self.assertFalse(contract["passed"])
         self.assertTrue(any(item.get("scored") is False
                             for item in contract["checks"]))
+
+
+class TasteGuidanceTests(unittest.TestCase):
+    @staticmethod
+    def _metrics(signature_value):
+        return {
+            "shape_signature": [signature_value] * 288,
+            "major_continent_count": 4,
+            "largest_land_share": 0.5,
+            "island_count": 8,
+        }
+
+    def test_profile_is_allowlisted_bounded_and_keeps_author_text_private(self):
+        raw = {
+            "influence": "strong",
+            "liked": [{"seed": index, "metrics": self._metrics(10),
+                       "note": "private novel idea"}
+                      for index in range(30)],
+            "rejected": [{"seed": 0, "metrics": self._metrics(0),
+                           "reason": "private rejection"},
+                         {"seed": 99, "metrics": self._metrics(0)}],
+        }
+        profile = normalize_taste_profile(raw)
+        self.assertEqual(len(profile["liked"]), 24)
+        self.assertEqual([row["seed"] for row in profile["rejected"]], [99])
+        self.assertNotIn("note", profile["liked"][0])
+        self.assertNotIn("reason", profile["rejected"][0])
+        self.assertTrue(profile["summary"]["text_is_private"])
+
+    def test_favourite_like_shape_outranks_rejected_like_shape(self):
+        profile = normalize_taste_profile({
+            "influence": "balanced",
+            "liked": [{"seed": 10, "metrics": self._metrics(12)}],
+            "rejected": [{"seed": 20, "metrics": self._metrics(2)}],
+        })
+        liked = assess_candidate_taste(
+            {"metrics": self._metrics(11)}, profile)
+        rejected = assess_candidate_taste(
+            {"metrics": self._metrics(3)}, profile)
+        self.assertGreater(liked["affinity"], 0)
+        self.assertLess(rejected["affinity"], 0)
+        self.assertGreater(liked["bonus"], rejected["bonus"])
+
+    def test_off_profile_has_no_ranking_effect(self):
+        profile = normalize_taste_profile({
+            "influence": "off",
+            "liked": [{"seed": 10, "metrics": self._metrics(12)}],
+        })
+        result = assess_candidate_taste(
+            {"metrics": self._metrics(12)}, profile)
+        self.assertFalse(result["applied"])
+        self.assertEqual(result["bonus"], 0.0)
+
+    def test_strong_taste_cannot_bypass_hard_brief_constraints(self):
+        brief = starter_brief("balanced")
+        brief["must_have"] = [
+            {"rule": "many islands", "priority": "must"}]
+
+        def fake_preview(seed, archetype, width, height, overrides,
+                         include_image):
+            passes = int(seed) % 2 == 1
+            metrics = {
+                "shape_signature": ([12] if not passes else [2]) * 288,
+                "major_continent_count": 4,
+                "land_component_count": 22 if passes else 4,
+                "island_count": 18 if passes else 0,
+                "land_fraction": .3,
+                "land_area_mkm2": 140,
+                "largest_land_share": .5,
+                "second_land_share": .2,
+                "twin_mass_ratio": .4,
+                "primary_separation_deg": 60,
+                "inland_sea_area_mkm2": .2,
+                "inland_sea_share": .01,
+                "coastline_thousand_km": 180,
+                "coast_complexity": 25,
+                "polar_land_share": .1,
+                "high_latitude_land_share": .2,
+                "tropical_land_share": .3,
+            }
+            return {
+                "seed": int(seed), "preset": archetype,
+                "metrics": metrics, "stats": {},
+                "story_affordances": [],
+                "thumbnail": "data:image/jpeg;base64,test"
+                if include_image else None,
+            }
+
+        taste = {
+            "influence": "strong",
+            # The favourite resembles the candidates that fail many-islands.
+            "liked": [{"seed": 10, "metrics": self._metrics(12)}],
+        }
+        with patch("world.search._cached_preview", side_effect=fake_preview):
+            result = search_candidates(
+                brief, count=2, budget=12, search_seed=99,
+                width=48, height=24, taste_profile=taste)
+        self.assertGreaterEqual(result["pass_count"], 2)
+        self.assertTrue(all(
+            candidate["contract"]["passed"]
+            for candidate in result["results"]))
+        self.assertTrue(result["taste_summary"]["enabled"])
 
 
 class NamingTests(unittest.TestCase):

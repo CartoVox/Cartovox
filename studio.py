@@ -714,6 +714,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 width=body.get("width", 240),
                 height=body.get("height", 120),
                 expert_overrides=body.get("overrides") or {},
+                taste_profile=body.get("taste_profile") or {},
             ))
 
         elif path == "/api/variations":
@@ -723,6 +724,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 width=body.get("width", 240),
                 height=body.get("height", 120),
                 expert_overrides=body.get("overrides") or {},
+                taste_profile=body.get("taste_profile") or {},
             ))
 
         # -------------------------------------------------------------
