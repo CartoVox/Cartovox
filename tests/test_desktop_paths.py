@@ -1,0 +1,69 @@
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from world import paths
+
+
+class DesktopPathTests(unittest.TestCase):
+    def test_source_checkout_keeps_the_existing_local_worlds_folder(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(paths.DATA_DIR_ENV, None)
+            with mock.patch.object(sys, "frozen", False, create=True):
+                self.assertEqual(paths.data_root(), paths.project_root())
+                self.assertEqual(paths.worlds_root(), paths.project_root() / "worlds")
+
+    def test_explicit_data_directory_wins_in_source_and_frozen_modes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch.dict(os.environ, {paths.DATA_DIR_ENV: folder}):
+                with mock.patch.object(sys, "frozen", True, create=True):
+                    self.assertEqual(paths.data_root(), Path(folder).resolve())
+
+    def test_platform_user_data_locations_are_conventional(self):
+        home = Path("/Users/example")
+        self.assertEqual(
+            paths.user_data_root(platform="darwin", environ={}, home=home),
+            home / "Library" / "Application Support" / "Atlas Studio",
+        )
+        self.assertEqual(
+            paths.user_data_root(
+                platform="win32",
+                environ={"LOCALAPPDATA": r"C:\Users\Example\AppData\Local"},
+                home=Path(r"C:\Users\Example"),
+            ),
+            Path(r"C:\Users\Example\AppData\Local") / "Atlas Studio",
+        )
+        self.assertEqual(
+            paths.user_data_root(
+                platform="linux",
+                environ={"XDG_DATA_HOME": "/home/example/.data"},
+                home=Path("/home/example"),
+            ),
+            Path("/home/example/.data/atlas-studio"),
+        )
+
+    def test_frozen_resources_resolve_inside_the_bundle(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch.object(sys, "_MEIPASS", folder, create=True):
+                self.assertEqual(paths.resource_path("web"), Path(folder).resolve() / "web")
+
+    def test_desktop_server_requests_loopback_and_accepts_an_ephemeral_port(self):
+        import studio
+
+        fake_server = mock.Mock()
+        fake_server.server_address = ("127.0.0.1", 43125)
+        with mock.patch.object(
+            studio, "ThreadingHTTPServer", return_value=fake_server
+        ) as constructor:
+            server, port = studio.create_server(0)
+
+        constructor.assert_called_once_with(("127.0.0.1", 0), studio.StudioHandler)
+        self.assertIs(server, fake_server)
+        self.assertEqual(port, 43125)
+
+
+if __name__ == "__main__":
+    unittest.main()

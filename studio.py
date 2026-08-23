@@ -43,11 +43,12 @@ from world.geologic_history import (
     CycleConfig, GeologicCycle, load_initial_mask, save_history,
     select_saved_foundation)
 from world.cell_inspector import inspect_world_cell
+from world.paths import resource_root, resource_path
 from generate import build_world
 
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-WEB_DIR = os.path.join(BASE_DIR, "web")
+BASE_DIR = str(resource_root())
+WEB_DIR = str(resource_path("web"))
 HISTORIES_DIR = os.path.join(WORLDS_DIR, ".geologic-history")
 
 # In-memory generation jobs tracker
@@ -223,7 +224,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         # -------------------------------------------------------------
         # API Routes
         # -------------------------------------------------------------
-        if path == "/api/presets":
+        if path == "/api/health":
+            return self._send_json({"status": "ok", "app": "Atlas Studio"})
+
+        elif path == "/api/presets":
             return self._send_json({"presets": list_presets()})
 
         elif path == "/api/briefs":
@@ -1194,19 +1198,27 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
     daemon_threads = True
 
 
-def run_server(port=8080):
-    server_address = ("", port)
+def create_server(port=8080, host="127.0.0.1"):
+    """Create a loopback-only server and return it with its actual port."""
+    server_address = (host, port)
     try:
         httpd = ThreadingHTTPServer(server_address, StudioHandler)
     except OSError:
-        # Try next port
+        if port == 0:
+            raise
+        # Preserve the friendly source workflow if 8080 is already in use.
         port += 1
-        server_address = ("", port)
+        server_address = (host, port)
         httpd = ThreadingHTTPServer(server_address, StudioHandler)
+    return httpd, int(httpd.server_address[1])
+
+
+def run_server(port=8080, host="127.0.0.1"):
+    httpd, actual_port = create_server(port, host)
 
     print("-" * 72)
     print(" 🧭 CHRONICLES OF THE REALM — Fantasy Worldbuilding Studio")
-    print(f" 🌍 Open your browser at: http://localhost:{port}")
+    print(f" 🌍 Open your browser at: http://localhost:{actual_port}")
     print("    Press Ctrl+C to stop the server.")
     print("-" * 72)
 
@@ -1214,11 +1226,14 @@ def run_server(port=8080):
         httpd.serve_forever()
     except KeyboardInterrupt:
         print("\nShutting down Studio server.")
+    finally:
         httpd.server_close()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Launch Fantasy Worldbuilding Studio")
     parser.add_argument("--port", type=int, default=8080, help="Port to listen on (default 8080)")
+    parser.add_argument("--host", default="127.0.0.1",
+                        help="Interface to bind (default: local computer only)")
     args = parser.parse_args()
-    run_server(args.port)
+    run_server(args.port, args.host)

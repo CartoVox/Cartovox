@@ -10,10 +10,11 @@ from typing import Any, Dict, List, Optional
 from .manifest import (AUTHORITATIVE_FILES, atomic_write_json, ensure_manifest,
                        load_manifest, new_world_id, read_json,
                        record_revision, update_manifest)
+from .paths import data_root, worlds_root
 
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WORLDS_DIR = os.path.join(BASE_DIR, "worlds")
+BASE_DIR = str(data_root())
+WORLDS_DIR = str(worlds_root())
 INDEX_PATH = os.path.join(WORLDS_DIR, "index.json")
 TRASH_DIR = os.path.join(WORLDS_DIR, ".trash")
 
