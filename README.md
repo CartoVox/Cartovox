@@ -127,6 +127,38 @@ It prints continent count and sizes, island count, how much land is polar, how
 much is in the usable belt, and hemisphere balance. Pick one, then
 `python3 generate.py --seed N`.
 
+### Experimental geological history
+
+The normal Studio and `generate.py` still use the stable snapshot tectonics
+model. A separate opt-in experiment now evolves persistent plates and
+continental terranes through deep time:
+
+```bash
+python3 evolve.py --seed 60613 --out out/my-cycle
+python3 evolve.py --duration-myr 500 --step-myr 5 --snapshot-myr 25
+python3 evolve.py --initial-mask my-supercontinent.png --select-age 240
+```
+
+An initial mask may be any black-and-white image: white is continental crust
+and black is ocean. Without one, the simulator constructs a single connected,
+multi-lobed supercontinent. Each time step transports crust with its plate,
+creates ocean floor only at spreading centres, accumulates continental-rift
+progress, ages and subducts oceanic crust, thickens colliding continents, welds
+sutured plate groups, erodes unsupported relief, and recomputes a lightweight
+geological climate proxy.
+
+The output contains:
+
+- `history.json` — configuration, event ledger, metrics, and every available era;
+- `history_data.npz` — plate, terrane, crust, relief, event, and climate fields;
+- `frames/` — inspectable maps of the recorded eras;
+- `selected_foundation.json` and `.npz` — the era nearest `--select-age`.
+
+This is the first foundation of the supercontinent-cycle work, not a claim of
+full mantle dynamics. The selected-era artifact is durable and testable, but
+the Studio does not yet promote it into a finished high-resolution world; the
+current generator remains unchanged while that integration is developed.
+
 To audit the generator instead of selecting a lucky result, scan an untouched
 batch into a contact sheet, structured report, and recurring-tendency summary:
 
@@ -495,6 +527,7 @@ Common levers:
 |---|---|
 | `world/sphere.py` | spherical grid, 3D noise, jump-flood distance, smoothing |
 | `world/tectonics.py` | plates, cratons, boundary classification, relief, sea level |
+| `world/geologic_history.py` | opt-in persistent crust, plate evolution, geological events and era snapshots |
 | `world/climate.py` | insolation, temperature, pressure, winds, currents, rainfall |
 | `world/hydrology.py` | depression filling, flow routing, rivers, lakes, erosion |
 | `world/biomes.py` | Köppen classification and canopy density |
@@ -525,6 +558,7 @@ Common levers:
 | `verify.py` | legibility, golden-image, determinism, history-independence and runtime checks |
 | `devplate.py` | caches one simulation and re-renders plates from it |
 | `worldaudit.py` | CLI for honest multi-seed tendency reports |
+| `evolve.py` | CLI for generated or author-drawn supercontinent-cycle experiments |
 
 ## Known limits
 

@@ -1,0 +1,1095 @@
+"""Experimental deep-time plate and continental-crust evolution.
+
+The main :mod:`world.tectonics` model deliberately remains a fast, polished
+snapshot generator.  This module is the separate, opt-in history model: it
+starts with one assembled supercontinent (procedural or author supplied),
+transports persistent crust on named plates, and records geological events and
+climate proxies through time.
+
+This is a finite-area raster model rather than a mantle-convection solver.  Its
+important invariant is continuity: every later cell either descends from a
+specific earlier crust cell or is explicitly created at a spreading centre.
+Overlaps are resolved as collision/subduction instead of silently painting a
+new random plate mosaic on every frame.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+from .analysis import label_components
+from .manifest import atomic_write_json
+from .sphere import Grid, Noise3D, jump_flood_distance, normalize
+
+
+OCEANIC, CONTINENTAL = 0, 1
+
+EVENT_STABLE = 0
+EVENT_SPREADING = 1
+EVENT_RIFTING = 2
+EVENT_SUBDUCTION = 3
+EVENT_COLLISION = 4
+EVENT_SUTURE = 5
+
+EVENT_NAMES = {
+    EVENT_STABLE: "stable crust",
+    EVENT_SPREADING: "seafloor spreading",
+    EVENT_RIFTING: "continental rifting",
+    EVENT_SUBDUCTION: "subduction",
+    EVENT_COLLISION: "continental collision",
+    EVENT_SUTURE: "terrane suture",
+}
+
+
+def cycle_phase(config: "CycleConfig", age_myr: float) -> str:
+    if age_myr <= 1e-9:
+        return "assembled supercontinent"
+    if age_myr <= config.breakup_end_myr:
+        return "breakup"
+    if age_myr < config.convergence_start_myr:
+        return "dispersal"
+    return "reassembly"
+
+
+@dataclass(frozen=True)
+class CycleConfig:
+    """Controls for one deep-time experiment.
+
+    The history grid is intentionally smaller than a final rendered world.  A
+    selected era is a tectonic foundation that can later be refined by the
+    existing high-resolution world pipeline.
+    """
+
+    seed: int = 60613
+    width: int = 240
+    height: int = 120
+    radius_km: float = 6100.0
+    n_plates: int = 12
+    n_terranes: int = 11
+    continental_fraction: float = 0.36
+    duration_myr: float = 420.0
+    step_myr: float = 5.0
+    snapshot_interval_myr: float = 20.0
+    plate_speed_min_deg_myr: float = 0.25
+    plate_speed_max_deg_myr: float = 0.85
+    breakup_end_myr: float = 150.0
+    convergence_start_myr: float = 190.0
+    motion_reorientation: float = 0.18
+    erosion_fraction_per_10myr: float = 0.075
+    crust_diffusion: float = 0.08
+    co2_start_ppm: float = 1100.0
+    co2_end_ppm: float = 420.0
+
+    def validate(self) -> "CycleConfig":
+        if self.width < 24 or self.height < 12:
+            raise ValueError("history grid must be at least 24 by 12")
+        if self.width != self.height * 2:
+            raise ValueError("history width must equal twice its height")
+        if not 3 <= self.n_plates <= 80:
+            raise ValueError("n_plates must be between 3 and 80")
+        if not 1 <= self.n_terranes <= 200:
+            raise ValueError("n_terranes must be between 1 and 200")
+        if not 0.08 <= self.continental_fraction <= 0.65:
+            raise ValueError("continental_fraction must be between 0.08 and 0.65")
+        if self.step_myr <= 0 or self.duration_myr <= 0:
+            raise ValueError("duration and step must be positive")
+        if self.snapshot_interval_myr < self.step_myr:
+            raise ValueError("snapshot interval cannot be shorter than one step")
+        if self.convergence_start_myr <= self.breakup_end_myr:
+            raise ValueError("convergence must begin after the breakup phase")
+        return self
+
+
+@dataclass
+class GeologicState:
+    """All persistent state at one geological instant."""
+
+    time_myr: float
+    plate_id: np.ndarray
+    crust_kind: np.ndarray
+    terrane_id: np.ndarray
+    crust_age_myr: np.ndarray
+    crust_thickness_km: np.ndarray
+    rift_progress: np.ndarray
+    elevation_m: np.ndarray
+    last_event: np.ndarray
+    last_event_myr: np.ndarray
+    temperature_c: np.ndarray
+    precipitation_mm: np.ndarray
+
+    def copy(self) -> "GeologicState":
+        return GeologicState(
+            time_myr=float(self.time_myr),
+            plate_id=self.plate_id.copy(),
+            crust_kind=self.crust_kind.copy(),
+            terrane_id=self.terrane_id.copy(),
+            crust_age_myr=self.crust_age_myr.copy(),
+            crust_thickness_km=self.crust_thickness_km.copy(),
+            rift_progress=self.rift_progress.copy(),
+            elevation_m=self.elevation_m.copy(),
+            last_event=self.last_event.copy(),
+            last_event_myr=self.last_event_myr.copy(),
+            temperature_c=self.temperature_c.copy(),
+            precipitation_mm=self.precipitation_mm.copy(),
+        )
+
+
+@dataclass
+class GeologicSnapshot:
+    age_myr: float
+    state: GeologicState
+    metrics: Dict[str, float]
+    events: Dict[str, int]
+    plate_seed_xyz: np.ndarray
+    plate_euler_xyz: np.ndarray
+    plate_speed_deg_myr: np.ndarray
+    plate_group_id: np.ndarray
+
+
+@dataclass
+class GeologicHistory:
+    config: CycleConfig
+    snapshots: List[GeologicSnapshot] = field(default_factory=list)
+    event_ledger: List[Dict[str, object]] = field(default_factory=list)
+
+    def nearest_snapshot(self, age_myr: float) -> GeologicSnapshot:
+        if not self.snapshots:
+            raise ValueError("history contains no snapshots")
+        return min(self.snapshots, key=lambda snap: abs(snap.age_myr - age_myr))
+
+
+def _weighted_threshold(values: np.ndarray, weights: np.ndarray,
+                        fraction: float) -> float:
+    flat = values.reshape(-1)
+    area = weights.reshape(-1)
+    order = np.argsort(flat)[::-1]
+    cumulative = np.cumsum(area[order])
+    target = float(np.clip(fraction, 0.0, 1.0)) * float(area.sum())
+    index = min(int(np.searchsorted(cumulative, target)), len(order) - 1)
+    return float(flat[order[index]])
+
+
+def _unit(vector: np.ndarray) -> np.ndarray:
+    return vector / max(float(np.linalg.norm(vector)), 1e-12)
+
+
+def _rodrigues(points: np.ndarray, axes: np.ndarray,
+               angles_rad: np.ndarray) -> np.ndarray:
+    """Rotate one or many unit vectors around corresponding unit axes."""
+    cosine = np.cos(angles_rad)[..., None]
+    sine = np.sin(angles_rad)[..., None]
+    dot = np.sum(points * axes, axis=-1, keepdims=True)
+    return points * cosine + np.cross(axes, points) * sine + axes * dot * (1.0 - cosine)
+
+
+class GeologicCycle:
+    """Evolve an assembled continent through a breakup/reassembly cycle."""
+
+    def __init__(self, config: CycleConfig = CycleConfig(),
+                 initial_continent_mask: Optional[np.ndarray] = None):
+        self.cfg = config.validate()
+        self.grid = Grid(config.width, config.height, config.radius_km)
+        self.rng = np.random.default_rng(config.seed)
+        self.noise = Noise3D(config.seed + 7001)
+        self.initial_mask = self._normalise_initial_mask(initial_continent_mask)
+        self.supercontinent_centre = self._mask_centroid(self.initial_mask)
+        self.assembly_target = -self.supercontinent_centre
+        self.plate_seed_xyz = self._plate_seeds()
+        self.plate_euler_xyz, self.plate_speed_deg_myr = self._plate_motions()
+        self.plate_group_id = np.arange(config.n_plates, dtype=np.int16)
+        self._suture_pairs = set()
+        self.state = self._initial_state()
+
+    # -- initial state -------------------------------------------------
+
+    def _normalise_initial_mask(self, mask: Optional[np.ndarray]) -> np.ndarray:
+        if mask is None:
+            return self._procedural_supercontinent()
+        out = np.asarray(mask, dtype=bool)
+        if out.shape != (self.grid.h, self.grid.w):
+            raise ValueError(
+                f"initial continent mask must be {self.grid.h}x{self.grid.w}")
+        area_fraction = float(
+            self.grid.cell_area_km2[out].sum() / self.grid.total_area_km2)
+        if area_fraction < 0.03:
+            raise ValueError("initial continent mask contains too little crust")
+        return out.copy()
+
+    def _procedural_supercontinent(self) -> np.ndarray:
+        g, rng, cfg = self.grid, self.rng, self.cfg
+        centre = _unit(rng.normal(size=3))
+        # Prefer temperate centres while allowing the assembled mass to span
+        # the equator.  This avoids beginning every history on a polar cap.
+        centre[2] *= 0.32
+        centre = _unit(centre)
+        distance = np.arccos(np.clip(np.einsum("ijk,k->ij", g.xyz, centre), -1, 1))
+        score = -distance
+
+        cursor = centre
+        for index in range(9):
+            tangent = rng.normal(size=3)
+            tangent -= tangent.dot(cursor) * cursor
+            tangent = _unit(tangent)
+            angle = rng.uniform(0.10, 0.25)
+            cursor = _unit(cursor * np.cos(angle) + tangent * np.sin(angle))
+            reach = rng.uniform(0.28, 0.55) * (1.0 - index * 0.025)
+            d = np.arccos(np.clip(np.einsum("ijk,k->ij", g.xyz, cursor), -1, 1))
+            score = np.maximum(score, -d + reach * rng.uniform(0.30, 0.72))
+
+        broad = self.noise.fbm(g.xyz, 4, 2.4, 2.0, 0.5, offset=11.0)
+        detail = self.noise.fbm(g.xyz, 4, 7.5, 2.0, 0.5, offset=29.0)
+        score += broad * 0.20 + detail * 0.055
+        # A small equal-area polar cap occupies a visually enormous strip in
+        # equirectangular output. Keep the assembled nucleus out of the last
+        # few polar rows; fragments may still drift there later.
+        score -= (np.abs(g.lat2d_deg) / 90.0) ** 8 * 0.72
+        threshold = _weighted_threshold(
+            score, g.cell_area_km2, cfg.continental_fraction)
+        mask = score >= threshold
+
+        # Keep the assembly honest: discard detached noise specks and then
+        # grow the main body back to the requested continental inventory.
+        labels, components = label_components(g, mask)
+        if components:
+            mask = labels == int(components[0]["id"])
+        target = cfg.continental_fraction * g.total_area_km2
+        for _ in range(20):
+            if float(g.cell_area_km2[mask].sum()) >= target * 0.985:
+                break
+            frontier = g.neighbors8(mask).any(axis=0)
+            candidates = frontier & ~mask
+            if not candidates.any():
+                break
+            cutoff = _weighted_threshold(
+                score[candidates], g.cell_area_km2[candidates], 0.20)
+            mask |= candidates & (score >= cutoff)
+        return mask
+
+    def _mask_centroid(self, mask: np.ndarray) -> np.ndarray:
+        weights = self.grid.cell_area_km2[mask]
+        centre = np.sum(self.grid.xyz[mask] * weights[:, None], axis=0)
+        return _unit(centre)
+
+    def _plate_seeds(self) -> np.ndarray:
+        count = self.cfg.n_plates
+        index = np.arange(count) + 0.5
+        phi = np.arccos(1.0 - 2.0 * index / count)
+        theta = np.pi * (1.0 + 5.0 ** 0.5) * index
+        seeds = np.stack(
+            [np.sin(phi) * np.cos(theta), np.sin(phi) * np.sin(theta), np.cos(phi)],
+            axis=-1)
+        seeds += self.rng.normal(0.0, 0.18, seeds.shape)
+        seeds /= np.linalg.norm(seeds, axis=1, keepdims=True)
+        return seeds
+
+    def _away_from(self, point: np.ndarray, source: np.ndarray) -> np.ndarray:
+        tangent = point * float(point.dot(source)) - source
+        if np.linalg.norm(tangent) < 1e-8:
+            tangent = self.rng.normal(size=3)
+            tangent -= tangent.dot(point) * point
+        return _unit(tangent)
+
+    def _toward(self, point: np.ndarray, target: np.ndarray) -> np.ndarray:
+        tangent = target - point * float(point.dot(target))
+        if np.linalg.norm(tangent) < 1e-8:
+            tangent = self.rng.normal(size=3)
+            tangent -= tangent.dot(point) * point
+        return _unit(tangent)
+
+    def _plate_motions(self):
+        poles = []
+        speeds = self.rng.uniform(
+            self.cfg.plate_speed_min_deg_myr,
+            self.cfg.plate_speed_max_deg_myr,
+            self.cfg.n_plates)
+        for seed in self.plate_seed_xyz:
+            # The early mantle plan is a breakup plan: plates beneath the
+            # assembled continent initially move away from its centre.
+            desired = self._away_from(seed, self.supercontinent_centre)
+            pole = _unit(np.cross(seed, desired))
+            random_pole = _unit(self.rng.normal(size=3))
+            if seed.dot(self.supercontinent_centre) < -0.15:
+                pole = _unit(0.35 * pole + 0.65 * random_pole)
+            poles.append(pole)
+        return np.asarray(poles), speeds.astype(np.float64)
+
+    def _nearest_plate(self, xyz: np.ndarray) -> np.ndarray:
+        dots = np.einsum("...k,pk->...p", xyz, self.plate_seed_xyz)
+        return np.argmax(dots, axis=-1).astype(np.int16)
+
+    def _terrane_labels(self, continental: np.ndarray) -> np.ndarray:
+        candidates = self.grid.xyz[continental]
+        if not len(candidates):
+            return np.full(continental.shape, -1, dtype=np.int16)
+        take = min(self.cfg.n_terranes, len(candidates))
+        chosen = [int(self.rng.integers(len(candidates)))]
+        while len(chosen) < take:
+            dots = candidates @ candidates[chosen].T
+            distance_score = 1.0 - dots.max(axis=1)
+            chosen.append(int(np.argmax(distance_score)))
+        seeds = candidates[chosen]
+        labels = np.full(continental.shape, -1, dtype=np.int16)
+        labels[continental] = np.argmax(
+            candidates @ seeds.T, axis=1).astype(np.int16)
+        return labels
+
+    def _initial_state(self) -> GeologicState:
+        g = self.grid
+        plate_id = self._nearest_plate(g.xyz)
+        crust_kind = np.where(self.initial_mask, CONTINENTAL, OCEANIC).astype(np.uint8)
+        terrane_id = self._terrane_labels(self.initial_mask)
+        ocean_age = 25.0 + 135.0 * normalize(
+            self.noise.fbm(g.xyz, 4, 3.0, 2.0, 0.5, offset=83.0))
+        crust_age = np.where(self.initial_mask,
+                             self.rng.uniform(700.0, 2600.0), ocean_age)
+        thickness = np.where(self.initial_mask, 36.0, 7.0)
+        rift_progress = np.zeros((g.h, g.w), dtype=np.float32)
+        elevation = np.where(
+            self.initial_mask,
+            340.0 + self.noise.fbm(g.xyz, 5, 4.0, 2.0, 0.52, offset=107.0) * 650.0,
+            -2700.0 - np.sqrt(ocean_age) * 145.0)
+        event = np.full((g.h, g.w), EVENT_STABLE, dtype=np.uint8)
+        event_age = np.full((g.h, g.w), -1.0, dtype=np.float32)
+        temperature, precipitation = self._climate(0.0, elevation)
+        return GeologicState(
+            0.0, plate_id, crust_kind, terrane_id,
+            crust_age.astype(np.float32), thickness.astype(np.float32),
+            rift_progress,
+            elevation.astype(np.float32), event, event_age,
+            temperature.astype(np.float32), precipitation.astype(np.float32))
+
+    # -- evolution -----------------------------------------------------
+
+    def _steer_motions(self, time_myr: float) -> None:
+        if time_myr < self.cfg.convergence_start_myr:
+            return
+        blend = float(np.clip(self.cfg.motion_reorientation, 0.0, 1.0))
+        area = self.grid.cell_area_km2
+        continental = self.state.crust_kind == CONTINENTAL
+        for group_id in np.unique(self.plate_group_id):
+            members = np.flatnonzero(self.plate_group_id == group_id)
+            carried = continental & np.isin(self.state.plate_id, members)
+            if not carried.any():
+                continue
+            centre = np.sum(
+                self.grid.xyz[carried] * area[carried][:, None], axis=0)
+            centre = _unit(centre)
+            desired = self._toward(centre, self.assembly_target)
+            target_pole = _unit(np.cross(centre, desired))
+            distance_deg = float(np.rad2deg(np.arccos(np.clip(
+                centre.dot(self.assembly_target), -1.0, 1.0))))
+            current = np.mean(
+                self.plate_euler_xyz[members]
+                * self.plate_speed_deg_myr[members, None], axis=0)
+            cruise_speed = max(
+                float(np.mean(self.plate_speed_deg_myr[members])), 0.72)
+            # Brake into the assembly zone instead of overshooting it and
+            # tearing the newly gathered continent apart again.
+            target_speed = cruise_speed * np.clip(distance_deg / 32.0, 0.0, 1.0)
+            target = target_pole * target_speed
+            local_blend = max(blend, 0.52 if distance_deg < 45.0 else blend)
+            mixed = (1.0 - local_blend) * current + local_blend * target
+            speed = float(np.linalg.norm(mixed))
+            if speed < 1e-5:
+                self.plate_speed_deg_myr[members] = 0.0
+            else:
+                self.plate_euler_xyz[members] = mixed / speed
+                self.plate_speed_deg_myr[members] = speed
+
+    def _synchronise_plate_groups(self) -> None:
+        """Give sutured plates one shared angular velocity."""
+        for group_id in np.unique(self.plate_group_id):
+            members = np.flatnonzero(self.plate_group_id == group_id)
+            if len(members) <= 1:
+                continue
+            angular = (self.plate_euler_xyz[members]
+                       * self.plate_speed_deg_myr[members, None])
+            shared = angular.mean(axis=0)
+            speed = float(np.linalg.norm(shared))
+            if speed < 1e-9:
+                continue
+            pole = shared / speed
+            self.plate_euler_xyz[members] = pole
+            self.plate_speed_deg_myr[members] = speed
+
+    def _apply_sutures(self) -> None:
+        """Weld plates after a recorded continental suture."""
+        for first, second in sorted(self._suture_pairs):
+            group_a = int(self.plate_group_id[first])
+            group_b = int(self.plate_group_id[second])
+            if group_a == group_b:
+                continue
+            keep, replace = sorted((group_a, group_b))
+            self.plate_group_id[self.plate_group_id == replace] = keep
+        self._synchronise_plate_groups()
+
+    def _advance_plate_seeds(self, dt_myr: float) -> None:
+        angles = np.deg2rad(self.plate_speed_deg_myr * dt_myr)
+        self.plate_seed_xyz = _rodrigues(
+            self.plate_seed_xyz, self.plate_euler_xyz, angles)
+        self.plate_seed_xyz /= np.linalg.norm(
+            self.plate_seed_xyz, axis=1, keepdims=True)
+
+    def _backward_source_indices(self, plate_id: np.ndarray,
+                                 dt_myr: float) -> np.ndarray:
+        """Trace every destination cell back along its plate rotation.
+
+        Backward sampling is conservative in area: unlike forward-scattering
+        cell centres, it cannot manufacture thousands of one-cell holes inside
+        a rigid plate. New crust appears only where boundary kinematics
+        explicitly identify a spreading centre.
+        """
+        flat_plate = plate_id.reshape(-1)
+        axes = self.plate_euler_xyz[flat_plate]
+        angles = -np.deg2rad(self.plate_speed_deg_myr[flat_plate] * dt_myr)
+        previous = _rodrigues(self.grid.xyz.reshape(-1, 3), axes, angles)
+        lat = np.arcsin(np.clip(previous[:, 2], -1.0, 1.0))
+        lon = np.arctan2(previous[:, 1], previous[:, 0])
+        row = np.floor((np.pi / 2.0 - lat) / np.pi * self.grid.h).astype(np.int64)
+        col = np.floor((lon + np.pi) / (2.0 * np.pi) * self.grid.w).astype(np.int64)
+        row = np.clip(row, 0, self.grid.h - 1)
+        col %= self.grid.w
+        return row * self.grid.w + col
+
+    def _backward_plate_mask(self, plate_index: int, dt_myr: float):
+        """Bilinearly advect one plate's continental mask.
+
+        Returns a fractional coverage score plus the strongest contributing
+        source cell for transporting discrete terrane metadata.
+        """
+        g = self.grid
+        axis = np.broadcast_to(
+            self.plate_euler_xyz[plate_index], (g.h * g.w, 3))
+        angle = np.full(
+            g.h * g.w,
+            -np.deg2rad(self.plate_speed_deg_myr[plate_index] * dt_myr))
+        previous = _rodrigues(g.xyz.reshape(-1, 3), axis, angle)
+        lat = np.arcsin(np.clip(previous[:, 2], -1.0, 1.0))
+        lon = np.arctan2(previous[:, 1], previous[:, 0])
+        yf = (np.pi / 2.0 - lat) / np.pi * g.h - 0.5
+        xf = (lon + np.pi) / (2.0 * np.pi) * g.w - 0.5
+        y0 = np.floor(yf).astype(np.int64)
+        x0 = np.floor(xf).astype(np.int64)
+        wy = yf - y0
+        wx = xf - x0
+        y0 = np.clip(y0, 0, g.h - 1)
+        y1 = np.clip(y0 + 1, 0, g.h - 1)
+        x0 %= g.w
+        x1 = (x0 + 1) % g.w
+        indices = np.stack([
+            y0 * g.w + x0, y0 * g.w + x1,
+            y1 * g.w + x0, y1 * g.w + x1])
+        weights = np.stack([
+            (1.0 - wy) * (1.0 - wx), (1.0 - wy) * wx,
+            wy * (1.0 - wx), wy * wx])
+        old_mask = ((self.state.plate_id == plate_index)
+                    & (self.state.crust_kind == CONTINENTAL)).reshape(-1)
+        contributions = weights * old_mask[indices]
+        score = contributions.sum(axis=0).reshape(g.h, g.w)
+        strongest = np.argmax(contributions, axis=0)
+        source = indices[strongest, np.arange(g.h * g.w)]
+        return score, source
+
+    def _match_area(self, score: np.ndarray, target_area_km2: float) -> np.ndarray:
+        """Select the strongest transported cells up to a physical area."""
+        flat_score = score.reshape(-1)
+        order = np.argsort(flat_score, kind="stable")[::-1]
+        positive = order[flat_score[order] > 1e-8]
+        out = np.zeros(flat_score.shape, dtype=bool)
+        if not len(positive) or target_area_km2 <= 0:
+            return out.reshape(score.shape)
+        area = self.grid.cell_area_km2.reshape(-1)
+        cumulative = np.cumsum(area[positive])
+        index = min(int(np.searchsorted(cumulative, target_area_km2)),
+                    len(positive) - 1)
+        count = index + 1
+        if index > 0:
+            over = abs(float(cumulative[index]) - target_area_km2)
+            under = abs(float(cumulative[index - 1]) - target_area_km2)
+            if under <= over:
+                count = index
+        count = max(1, count)
+        out[positive[:count]] = True
+        return out.reshape(score.shape)
+
+    def _boundary_kinematics(self, plate_id: np.ndarray,
+                             crust_kind: np.ndarray,
+                             terrane_id: np.ndarray):
+        g = self.grid
+        neighbours = g.neighbors8(plate_id)
+        kind_neighbours = g.neighbors8(crust_kind)
+        terrane_neighbours = g.neighbors8(terrane_id)
+        differs = neighbours != plate_id[None, :, :]
+        boundary = differs.any(axis=0)
+        off_e = np.array([0, 1, 1, 1, 0, -1, -1, -1], dtype=np.float64)
+        off_n = np.array([1, 1, 0, -1, -1, -1, 0, 1], dtype=np.float64)
+        weights = differs.sum(axis=0).astype(np.float64)
+        normal_e = (differs * off_e[:, None, None]).sum(axis=0) \
+            / np.maximum(weights, 1.0)
+        normal_n = (differs * off_n[:, None, None]).sum(axis=0) \
+            / np.maximum(weights, 1.0)
+        magnitude = np.hypot(normal_e, normal_n)
+        normal_e = np.divide(
+            normal_e, magnitude, out=np.zeros_like(normal_e),
+            where=magnitude > 1e-9)
+        normal_n = np.divide(
+            normal_n, magnitude, out=np.zeros_like(normal_n),
+            where=magnitude > 1e-9)
+
+        other = np.where(boundary, neighbours[0], plate_id)
+        other_kind = np.where(boundary, kind_neighbours[0], crust_kind)
+        other_terrane = np.where(boundary, terrane_neighbours[0], terrane_id)
+        for index in range(8):
+            choose = boundary & (neighbours[index] != plate_id)
+            other = np.where(choose, neighbours[index], other)
+            other_kind = np.where(choose, kind_neighbours[index], other_kind)
+            other_terrane = np.where(
+                choose, terrane_neighbours[index], other_terrane)
+
+        east = np.stack(
+            [-np.sin(g.lon2d), np.cos(g.lon2d), np.zeros_like(g.lon2d)], axis=-1)
+        north = np.stack([
+            -np.sin(g.lat2d) * np.cos(g.lon2d),
+            -np.sin(g.lat2d) * np.sin(g.lon2d),
+            np.cos(g.lat2d)], axis=-1)
+        angular = np.deg2rad(self.plate_speed_deg_myr)[:, None] \
+            * self.plate_euler_xyz
+        velocity = np.cross(angular[plate_id], g.xyz)
+        other_velocity = np.cross(angular[np.clip(other, 0, None)], g.xyz)
+        relative = other_velocity - velocity
+        relative_e = np.einsum("ijk,ijk->ij", relative, east)
+        relative_n = np.einsum("ijk,ijk->ij", relative, north)
+        relative_magnitude = np.hypot(relative_e, relative_n)
+        closing = -(relative_e * normal_e + relative_n * normal_n)
+        fraction = closing / np.maximum(relative_magnitude, 1e-9)
+
+        convergent = boundary & (fraction > 0.22)
+        divergent = boundary & (fraction < -0.22)
+        own_cont = crust_kind == CONTINENTAL
+        other_cont = other_kind == CONTINENTAL
+        collision = convergent & own_cont & other_cont
+        suture = collision & (terrane_id >= 0) & (other_terrane >= 0) \
+            & (terrane_id != other_terrane)
+        return {
+            # The oceanic side accretes new seafloor; the continental side
+            # stretches as a rifted margin and opens only after sustained
+            # thinning. Treating both sides as immediate seafloor spreading
+            # numerically ate a ring of buoyant crust every time step.
+            "spreading": divergent & ~own_cont,
+            "rifting": divergent & own_cont & other_cont,
+            "subduction": convergent & ~(own_cont & other_cont),
+            "collision": collision,
+            "suture": suture,
+            "other_plate": other,
+        }
+
+    def _transport(self, dt_myr: float):
+        state, g = self.state, self.grid
+        shape = (g.h, g.w)
+        plate = self._nearest_plate(g.xyz).astype(np.int16)
+        source = self._backward_source_indices(plate, dt_myr)
+
+        def sample(array):
+            return array.reshape(-1)[source].reshape(shape).copy()
+
+        kind = sample(state.crust_kind).astype(np.uint8)
+        terrane = sample(state.terrane_id).astype(np.int16)
+        age = (sample(state.crust_age_myr) + dt_myr).astype(np.float32)
+        thick = sample(state.crust_thickness_km).astype(np.float32)
+        rift_progress = sample(state.rift_progress).astype(np.float32)
+        elevation = sample(state.elevation_m).astype(np.float32)
+        event = sample(state.last_event).astype(np.uint8)
+        event_age = sample(state.last_event_myr).astype(np.float32)
+
+        # A destination plate may backtrace across an old plate boundary. That
+        # uncovered area is nascent ocean floor, not permission to duplicate
+        # the neighbouring plate's continent into the new domain.
+        carried_by_plate = sample(state.plate_id) == plate
+        kind[~carried_by_plate] = OCEANIC
+        terrane[~carried_by_plate] = -1
+        age[~carried_by_plate] = 0.0
+        thick[~carried_by_plate] = 7.0
+        rift_progress[~carried_by_plate] = 0.0
+        elevation[~carried_by_plate] = -1750.0
+
+        # Transport continental crust with the plate that actually carried it,
+        # not with whichever Voronoi cell happens to claim the destination
+        # after the seeds move.  Each plate is inverse-sampled independently;
+        # overlaps are therefore observable continental collisions instead of
+        # one plate silently erasing the other's continent.
+        continental_arrivals = np.zeros(shape, dtype=np.int16)
+        continental_thickness = np.zeros(shape, dtype=np.float32)
+        continental_confidence = np.zeros(shape, dtype=np.float32)
+        arrival_plate_min = np.full(shape, self.cfg.n_plates, dtype=np.int16)
+        arrival_plate_max = np.full(shape, -1, dtype=np.int16)
+        best_thickness = np.full(shape, -1.0, dtype=np.float32)
+        terrane_min = np.full(shape, self.cfg.n_terranes + 1, dtype=np.int16)
+        terrane_max = np.full(shape, -1, dtype=np.int16)
+        for plate_index in range(self.cfg.n_plates):
+            old_carrier = ((state.plate_id == plate_index)
+                           & (state.crust_kind == CONTINENTAL))
+            target_area = float(g.cell_area_km2[old_carrier].sum())
+            carrier_score, carrier_source = self._backward_plate_mask(
+                plate_index, dt_myr)
+            continental_confidence = np.maximum(
+                continental_confidence, carrier_score.astype(np.float32))
+            valid = self._match_area(carrier_score, target_area)
+            if not valid.any():
+                continue
+            candidate_thickness = state.crust_thickness_km.reshape(-1)[
+                carrier_source].reshape(shape)
+            candidate_terrane = state.terrane_id.reshape(-1)[
+                carrier_source].reshape(shape)
+            continental_arrivals += valid.astype(np.int16)
+            continental_thickness += np.where(
+                valid, candidate_thickness, 0.0).astype(np.float32)
+            arrival_plate_min = np.where(
+                valid, np.minimum(arrival_plate_min, plate_index),
+                arrival_plate_min)
+            arrival_plate_max = np.where(
+                valid, np.maximum(arrival_plate_max, plate_index),
+                arrival_plate_max)
+            terrane_min = np.where(
+                valid, np.minimum(terrane_min, candidate_terrane), terrane_min)
+            terrane_max = np.where(
+                valid, np.maximum(terrane_max, candidate_terrane), terrane_max)
+            wins = valid & (candidate_thickness > best_thickness)
+            if not wins.any():
+                continue
+            kind[wins] = CONTINENTAL
+            plate[wins] = plate_index
+            terrane[wins] = candidate_terrane[wins]
+            age[wins] = (state.crust_age_myr.reshape(-1)[carrier_source]
+                         .reshape(shape)[wins] + dt_myr)
+            thick[wins] = candidate_thickness[wins]
+            rift_progress[wins] = state.rift_progress.reshape(-1)[
+                carrier_source].reshape(shape)[wins]
+            elevation[wins] = state.elevation_m.reshape(-1)[
+                carrier_source].reshape(shape)[wins]
+            event[wins] = state.last_event.reshape(-1)[
+                carrier_source].reshape(shape)[wins]
+            event_age[wins] = state.last_event_myr.reshape(-1)[
+                carrier_source].reshape(shape)[wins]
+            best_thickness[wins] = candidate_thickness[wins]
+
+        motion = self._boundary_kinematics(plate, kind, terrane)
+        spreading = motion["spreading"]
+        rifting = motion["rifting"]
+        subduction = motion["subduction"]
+        collision = motion["collision"] | (continental_arrivals >= 2)
+        suture = motion["suture"] | (
+            (continental_arrivals >= 2) & (terrane_min != terrane_max))
+        multiple_arrivals = continental_arrivals >= 2
+        thick[multiple_arrivals] = np.clip(
+            continental_thickness[multiple_arrivals], 30.0, 96.0)
+        pairs = set()
+        for own, other in zip(
+                plate[motion["suture"]],
+                motion["other_plate"][motion["suture"]]):
+            if int(own) != int(other):
+                pairs.add(tuple(sorted((int(own), int(other)))))
+        for own, other in zip(
+                arrival_plate_min[multiple_arrivals],
+                arrival_plate_max[multiple_arrivals]):
+            if int(own) != int(other):
+                pairs.add(tuple(sorted((int(own), int(other)))))
+        self._suture_pairs = pairs
+
+        rift_progress = np.where(
+            rifting,
+            np.clip(rift_progress + dt_myr / 32.0, 0.0, 1.5),
+            np.maximum(0.0, rift_progress - dt_myr / 180.0))
+        opened_rift = rifting & (rift_progress >= 1.0)
+        new_ocean = spreading | opened_rift
+        kind[new_ocean] = OCEANIC
+        terrane[new_ocean] = -1
+        age[new_ocean] = 0.0
+        thick[new_ocean] = 7.0
+        rift_progress[new_ocean] = 0.0
+
+        # Remove only the low-confidence fringe introduced by raster
+        # resampling. The physical continental inventory may shrink where a
+        # rift actually opens or two continents overlap, but it must not grow
+        # by a fraction of a grid cell on every plate at every time step.
+        previous_area = float(
+            g.cell_area_km2[state.crust_kind == CONTINENTAL].sum())
+        target_area = max(
+            0.0, previous_area - float(g.cell_area_km2[opened_rift].sum()))
+        continental_now = kind == CONTINENTAL
+        current_area = float(g.cell_area_km2[continental_now].sum())
+        if current_area > target_area:
+            removable = continental_now & ~collision & ~suture
+            indices = np.flatnonzero(removable.reshape(-1))
+            confidence = continental_confidence.reshape(-1)[indices]
+            order = indices[np.argsort(confidence, kind="stable")]
+            area = g.cell_area_km2.reshape(-1)
+            excess = current_area - target_area
+            cumulative = np.cumsum(area[order])
+            count = int(np.searchsorted(cumulative, excess))
+            count = min(count, len(order))
+            if count > 0:
+                remove = order[:count]
+                kind.reshape(-1)[remove] = OCEANIC
+                terrane.reshape(-1)[remove] = -1
+                age.reshape(-1)[remove] = 0.0
+                thick.reshape(-1)[remove] = 7.0
+                rift_progress.reshape(-1)[remove] = 0.0
+                elevation.reshape(-1)[remove] = -1750.0
+
+        event[spreading] = EVENT_SPREADING
+        event[rifting] = EVENT_RIFTING
+        event[subduction] = EVENT_SUBDUCTION
+        event[collision] = EVENT_COLLISION
+        event[suture] = EVENT_SUTURE
+        active = spreading | rifting | subduction | collision
+        event_age[active] = float(state.time_myr + dt_myr)
+
+        # Continental shortening thickens but does not delete buoyant crust.
+        thick[collision] = np.minimum(78.0, thick[collision] + dt_myr * 0.42)
+        ocean_base = -2500.0 - 155.0 * np.sqrt(np.clip(age, 0.0, 220.0))
+        continent_base = 240.0 + (thick - 34.0) * 62.0
+        base = np.where(kind == CONTINENTAL, continent_base, ocean_base)
+        elevation[spreading] = -1750.0
+        elevation[rifting] -= dt_myr * (20.0 + 120.0 * rift_progress[rifting])
+        elevation[opened_rift] = -1100.0
+        ocean_subduction = subduction & (kind == OCEANIC)
+        continent_subduction = subduction & (kind == CONTINENTAL)
+        elevation[ocean_subduction] -= 700.0
+        elevation[continent_subduction] += 460.0
+        elevation[collision] += 580.0 + dt_myr * 35.0
+        elevation[suture] += 320.0
+
+        erosion = np.clip(
+            self.cfg.erosion_fraction_per_10myr * dt_myr / 10.0, 0.0, 0.45)
+        elevation += (base - elevation) * erosion
+        smoothed = g.smooth(elevation, passes=1, weight=0.5)
+        stable = ~active
+        elevation = np.where(
+            stable,
+            elevation * (1.0 - self.cfg.crust_diffusion)
+            + smoothed * self.cfg.crust_diffusion,
+            elevation)
+
+        return {
+            "plate_id": plate,
+            "crust_kind": kind,
+            "terrane_id": terrane,
+            "crust_age_myr": age,
+            "crust_thickness_km": thick,
+            "rift_progress": rift_progress.astype(np.float32),
+            "elevation_m": elevation.astype(np.float32),
+            "last_event": event,
+            "last_event_myr": event_age,
+        }, {
+            "seafloor_spreading": int(spreading.sum()),
+            "continental_rifting": int(rifting.sum()),
+            "opened_rift": int(opened_rift.sum()),
+            "subduction": int(subduction.sum()),
+            "continental_collision": int(collision.sum()),
+            "terrane_suture": int(suture.sum()),
+        }
+
+    def _climate(self, time_myr: float, elevation_m: np.ndarray):
+        cfg, g = self.cfg, self.grid
+        progress = np.clip(time_myr / max(cfg.duration_myr, 1e-9), 0.0, 1.0)
+        co2 = cfg.co2_start_ppm * (cfg.co2_end_ppm / cfg.co2_start_ppm) ** progress
+        greenhouse = 3.0 * np.log2(max(co2, 1.0) / 280.0)
+        latitude = np.abs(g.lat2d_deg)
+        temperature = 30.0 - 42.0 * np.sin(np.deg2rad(latitude)) ** 1.35
+        temperature += greenhouse - np.maximum(elevation_m, 0.0) * 0.0060
+
+        land = elevation_m > 0.0
+        coast_distance, _ = jump_flood_distance(g, ~land)
+        moisture_reach = np.exp(-coast_distance / 1800.0)
+        tropical = np.exp(-((latitude / 15.0) ** 2))
+        storm_tracks = np.exp(-(((latitude - 52.0) / 13.0) ** 2))
+        subtropical_dry = np.exp(-(((latitude - 27.0) / 9.0) ** 2))
+        precipitation = 260.0 + 1900.0 * tropical + 850.0 * storm_tracks
+        precipitation -= 720.0 * subtropical_dry
+        precipitation *= np.where(land, 0.38 + 0.62 * moisture_reach, 1.0)
+        precipitation += np.maximum(elevation_m, 0.0) / 3000.0 * 180.0
+        return temperature, np.clip(precipitation, 40.0, 3600.0)
+
+    def step(self, dt_myr: Optional[float] = None) -> Dict[str, int]:
+        dt = float(self.cfg.step_myr if dt_myr is None else dt_myr)
+        if dt <= 0:
+            raise ValueError("time step must be positive")
+        self._steer_motions(self.state.time_myr)
+        self._advance_plate_seeds(dt)
+        fields, events = self._transport(dt)
+        self._apply_sutures()
+        new_time = self.state.time_myr + dt
+        temperature, precipitation = self._climate(new_time, fields["elevation_m"])
+        self.state = GeologicState(
+            time_myr=new_time,
+            temperature_c=temperature.astype(np.float32),
+            precipitation_mm=precipitation.astype(np.float32),
+            **fields)
+        return events
+
+    # -- snapshots and metrics ---------------------------------------
+
+    def _metrics(self, state: GeologicState) -> Dict[str, float]:
+        g = self.grid
+        continental = state.crust_kind == CONTINENTAL
+        land = state.elevation_m > 0.0
+        continental_area = float(g.cell_area_km2[continental].sum())
+        # Raster crumbs remain in the numerical state but are not promoted to
+        # named continents in timeline metrics.
+        min_component = max(g.total_area_km2 * 0.001,
+                            continental_area * 0.004)
+        _, components = label_components(
+            g, continental, min_area_km2=min_component)
+        largest = float(components[0]["area_km2"]) if components else 0.0
+        active = state.last_event_myr == state.time_myr
+        return {
+            "continental_crust_fraction": continental_area / g.total_area_km2,
+            "dry_land_fraction": float(g.cell_area_km2[land].sum() / g.total_area_km2),
+            "continental_components": float(len(components)),
+            "largest_continental_component_share": largest / max(continental_area, 1e-9),
+            "mean_continental_thickness_km": float(
+                np.mean(state.crust_thickness_km[continental])) if continental.any() else 0.0,
+            "mean_oceanic_age_myr": float(
+                np.mean(state.crust_age_myr[~continental])) if (~continental).any() else 0.0,
+            "sutured_plate_groups": float(len(np.unique(self.plate_group_id))),
+            "active_event_cells": float(active.sum()),
+            "mean_land_temperature_c": float(
+                np.mean(state.temperature_c[land])) if land.any() else 0.0,
+            "mean_land_precipitation_mm": float(
+                np.mean(state.precipitation_mm[land])) if land.any() else 0.0,
+        }
+
+    def _snapshot(self, events: Optional[Dict[str, int]] = None) -> GeologicSnapshot:
+        return GeologicSnapshot(
+            age_myr=float(self.state.time_myr),
+            state=self.state.copy(),
+            metrics=self._metrics(self.state),
+            events=dict(events or {}),
+            plate_seed_xyz=self.plate_seed_xyz.copy(),
+            plate_euler_xyz=self.plate_euler_xyz.copy(),
+            plate_speed_deg_myr=self.plate_speed_deg_myr.copy(),
+            plate_group_id=self.plate_group_id.copy())
+
+    def run(self) -> GeologicHistory:
+        history = GeologicHistory(self.cfg)
+        history.snapshots.append(self._snapshot())
+        next_snapshot = float(self.cfg.snapshot_interval_myr)
+        cumulative = {name: 0 for name in (
+            "seafloor_spreading", "continental_rifting", "opened_rift", "subduction",
+            "continental_collision", "terrane_suture")}
+
+        while self.state.time_myr < self.cfg.duration_myr - 1e-9:
+            dt = min(self.cfg.step_myr,
+                     self.cfg.duration_myr - self.state.time_myr)
+            events = self.step(dt)
+            for name, value in events.items():
+                cumulative[name] += int(value)
+            history.event_ledger.append({
+                "age_myr": round(float(self.state.time_myr), 6),
+                **{name: int(value) for name, value in events.items()},
+            })
+            if (self.state.time_myr + 1e-9 >= next_snapshot
+                    or self.state.time_myr >= self.cfg.duration_myr - 1e-9):
+                history.snapshots.append(self._snapshot(cumulative))
+                cumulative = {name: 0 for name in cumulative}
+                while next_snapshot <= self.state.time_myr + 1e-9:
+                    next_snapshot += self.cfg.snapshot_interval_myr
+        return history
+
+
+def load_initial_mask(path: str, width: int, height: int) -> np.ndarray:
+    """Load an author-drawn black/white supercontinent mask.
+
+    White or transparent-painted pixels are continental crust; dark pixels are
+    ocean.  The source can be any size and is sampled onto the history grid.
+    """
+    with Image.open(path) as image:
+        rgba = image.convert("RGBA").resize(
+            (width, height), Image.Resampling.LANCZOS)
+        pixels = np.asarray(rgba, dtype=np.float32)
+    luminance = (0.2126 * pixels[..., 0] + 0.7152 * pixels[..., 1]
+                 + 0.0722 * pixels[..., 2])
+    painted = pixels[..., 3] > 24.0
+    return painted & (luminance >= 127.5)
+
+
+def _snapshot_colours(snapshot: GeologicSnapshot) -> np.ndarray:
+    state = snapshot.state
+    ocean = state.crust_kind == OCEANIC
+    elevation = state.elevation_m
+    temperature = state.temperature_c
+    precipitation = state.precipitation_mm
+    image = np.zeros((*elevation.shape, 3), dtype=np.float32)
+
+    ocean_age = normalize(np.where(ocean, state.crust_age_myr, 0.0))
+    image[..., 0] = np.where(ocean, 14 + 15 * ocean_age, 0)
+    image[..., 1] = np.where(ocean, 69 + 36 * (1.0 - ocean_age), 0)
+    image[..., 2] = np.where(ocean, 122 + 70 * (1.0 - ocean_age), 0)
+
+    cold = np.clip((8.0 - temperature) / 28.0, 0.0, 1.0)
+    wet = np.clip((precipitation - 250.0) / 1700.0, 0.0, 1.0)
+    high = np.clip(np.maximum(elevation, 0.0) / 5000.0, 0.0, 1.0)
+    land_r = 174.0 - wet * 78.0 + high * 55.0 + cold * 42.0
+    land_g = 145.0 + wet * 68.0 - high * 54.0 + cold * 30.0
+    land_b = 83.0 + wet * 22.0 + high * 32.0 + cold * 105.0
+    land = ~ocean
+    image[..., 0] = np.where(land, land_r, image[..., 0])
+    image[..., 1] = np.where(land, land_g, image[..., 1])
+    image[..., 2] = np.where(land, land_b, image[..., 2])
+
+    pid = state.plate_id
+    boundary = np.any(np.stack([
+        np.roll(pid, 1, axis=0) != pid,
+        np.roll(pid, -1, axis=0) != pid,
+        np.roll(pid, 1, axis=1) != pid,
+        np.roll(pid, -1, axis=1) != pid,
+    ]), axis=0)
+    image[boundary] = image[boundary] * 0.35
+
+    active = state.last_event_myr == state.time_myr
+    palette = {
+        EVENT_SPREADING: (75, 230, 255),
+        EVENT_RIFTING: (255, 195, 74),
+        EVENT_SUBDUCTION: (112, 71, 170),
+        EVENT_COLLISION: (238, 75, 62),
+        EVENT_SUTURE: (255, 236, 168),
+    }
+    for code, colour in palette.items():
+        mask = active & (state.last_event == code)
+        image[mask] = colour
+    return np.clip(image, 0, 255).astype(np.uint8)
+
+
+def render_snapshot(snapshot: GeologicSnapshot, output_path: str,
+                    scale: int = 3) -> str:
+    """Render one inspectable history frame without Matplotlib."""
+    raster = Image.fromarray(_snapshot_colours(snapshot), mode="RGB")
+    raster = raster.resize(
+        (raster.width * scale, raster.height * scale), Image.Resampling.NEAREST)
+    banner = 44
+    canvas = Image.new("RGB", (raster.width, raster.height + banner), "#11151b")
+    canvas.paste(raster, (0, banner))
+    draw = ImageDraw.Draw(canvas)
+    metrics = snapshot.metrics
+    draw.text((14, 9),
+              f"{snapshot.age_myr:.0f} Myr  |  "
+              f"{int(metrics['continental_components'])} continental fragments  |  "
+              f"largest {metrics['largest_continental_component_share']:.0%}",
+              fill="#e8edf3")
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    canvas.save(output_path)
+    return output_path
+
+
+def _config_dict(config: CycleConfig) -> Dict[str, object]:
+    return {field.name: getattr(config, field.name)
+            for field in dataclasses.fields(config)}
+
+
+def save_foundation(snapshot: GeologicSnapshot, config: CycleConfig,
+                    output_dir: str) -> Dict[str, object]:
+    """Save one era as a durable foundation for later world generation."""
+    os.makedirs(output_dir, exist_ok=True)
+    data_path = os.path.join(output_dir, "selected_foundation.npz")
+    state = snapshot.state
+    np.savez_compressed(
+        data_path,
+        plate_id=state.plate_id,
+        crust_kind=state.crust_kind,
+        terrane_id=state.terrane_id,
+        crust_age_myr=state.crust_age_myr,
+        crust_thickness_km=state.crust_thickness_km,
+        rift_progress=state.rift_progress,
+        elevation_m=state.elevation_m,
+        temperature_c=state.temperature_c,
+        precipitation_mm=state.precipitation_mm,
+        plate_seed_xyz=snapshot.plate_seed_xyz,
+        plate_euler_xyz=snapshot.plate_euler_xyz,
+        plate_speed_deg_myr=snapshot.plate_speed_deg_myr,
+        plate_group_id=snapshot.plate_group_id)
+    manifest = {
+        "schema_version": 1,
+        "kind": "geologic-cycle-foundation",
+        "selected_age_myr": snapshot.age_myr,
+        "grid": {"width": config.width, "height": config.height,
+                 "radius_km": config.radius_km},
+        "seed": config.seed,
+        "phase": cycle_phase(config, snapshot.age_myr),
+        "metrics": snapshot.metrics,
+        "events_since_previous_snapshot": snapshot.events,
+        "data_file": os.path.basename(data_path),
+    }
+    atomic_write_json(os.path.join(output_dir, "selected_foundation.json"), manifest)
+    return manifest
+
+
+def save_history(history: GeologicHistory, output_dir: str,
+                 selected_age_myr: Optional[float] = None,
+                 render_frames: bool = True) -> Dict[str, object]:
+    """Persist timeline metadata, numerical snapshots, and optional frames."""
+    os.makedirs(output_dir, exist_ok=True)
+    arrays: Dict[str, np.ndarray] = {}
+    rows = []
+    for index, snapshot in enumerate(history.snapshots):
+        prefix = f"s{index:03d}"
+        for name in (
+                "plate_id", "crust_kind", "terrane_id", "crust_age_myr",
+                "crust_thickness_km", "rift_progress", "elevation_m", "last_event",
+                "last_event_myr", "temperature_c", "precipitation_mm"):
+            arrays[f"{prefix}_{name}"] = getattr(snapshot.state, name)
+        arrays[f"{prefix}_plate_seed_xyz"] = snapshot.plate_seed_xyz
+        arrays[f"{prefix}_plate_euler_xyz"] = snapshot.plate_euler_xyz
+        arrays[f"{prefix}_plate_speed_deg_myr"] = snapshot.plate_speed_deg_myr
+        arrays[f"{prefix}_plate_group_id"] = snapshot.plate_group_id
+        frame = None
+        if render_frames:
+            frame = os.path.join("frames", f"era_{snapshot.age_myr:07.1f}_myr.png")
+            render_snapshot(snapshot, os.path.join(output_dir, frame))
+        rows.append({
+            "index": index,
+            "age_myr": snapshot.age_myr,
+            "phase": cycle_phase(history.config, snapshot.age_myr),
+            "metrics": snapshot.metrics,
+            "events_since_previous_snapshot": snapshot.events,
+            "frame": frame,
+            "array_prefix": prefix,
+        })
+    np.savez_compressed(os.path.join(output_dir, "history_data.npz"), **arrays)
+
+    selected = history.nearest_snapshot(
+        history.snapshots[-1].age_myr if selected_age_myr is None
+        else selected_age_myr)
+    foundation = save_foundation(selected, history.config, output_dir)
+    manifest = {
+        "schema_version": 1,
+        "kind": "geologic-cycle-history",
+        "config": _config_dict(history.config),
+        "snapshots": rows,
+        "event_ledger": history.event_ledger,
+        "history_data_file": "history_data.npz",
+        "selected_foundation": foundation,
+        "model_scope": {
+            "persistent_crust_transport": True,
+            "persistent_plate_identity": True,
+            "dynamic_mantle_convection": False,
+            "climate": "geological proxy; selected eras receive the full climate model later",
+        },
+    }
+    atomic_write_json(os.path.join(output_dir, "history.json"), manifest)
+    return manifest
+
+
+def history_from_json(path: str) -> Dict[str, object]:
+    """Read a history manifest for lightweight external tooling."""
+    with open(path, "r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    if data.get("kind") != "geologic-cycle-history":
+        raise ValueError("not a geologic-cycle history manifest")
+    return data

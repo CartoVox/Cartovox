@@ -15,6 +15,8 @@ from world.audit import analyze_previews, render_contact_sheet
 from world.brief import compile_brief, starter_brief, validate_brief
 from world.codex import build_codex_vault
 from world.config import CONFIG
+from world.geologic_history import (
+    CONTINENTAL, CycleConfig, GeologicCycle, load_initial_mask, save_history)
 from world.lore_override import (apply_lore_overrides, reapply_to_world,
                                  save_generated_lore, save_lore_overrides)
 from world.manifest import (ensure_manifest, load_manifest, record_revision,
@@ -233,6 +235,68 @@ class NamingTests(unittest.TestCase):
         registry = build_name_registry(named, 7)
         self.assertGreater(registry["audit"]["high_conflicts"], 0)
         self.assertEqual(phonetic_key("Phaelyn"), phonetic_key("Faelin"))
+
+
+class GeologicHistoryTests(unittest.TestCase):
+    def test_cycle_is_deterministic_and_records_real_boundary_events(self):
+        cfg = CycleConfig(
+            seed=60613, width=96, height=48, n_plates=10,
+            duration_myr=80.0, step_myr=5.0,
+            snapshot_interval_myr=20.0)
+        first = GeologicCycle(cfg).run()
+        second = GeologicCycle(cfg).run()
+        self.assertEqual(
+            [snapshot.age_myr for snapshot in first.snapshots],
+            [0.0, 20.0, 40.0, 60.0, 80.0])
+        self.assertTrue(np.array_equal(
+            first.snapshots[-1].state.crust_kind,
+            second.snapshots[-1].state.crust_kind))
+        self.assertTrue(np.array_equal(
+            first.snapshots[-1].state.terrane_id,
+            second.snapshots[-1].state.terrane_id))
+        totals = {
+            name: sum(int(row[name]) for row in first.event_ledger)
+            for name in first.event_ledger[0] if name != "age_myr"}
+        self.assertGreater(totals["seafloor_spreading"], 0)
+        self.assertGreater(totals["continental_rifting"], 0)
+        self.assertGreater(totals["opened_rift"], 0)
+        self.assertGreater(totals["subduction"], 0)
+        self.assertGreater(totals["continental_collision"], 0)
+        self.assertGreater(
+            first.snapshots[-1].metrics["continental_components"], 1)
+        initial_fraction = first.snapshots[0].metrics["continental_crust_fraction"]
+        final_fraction = first.snapshots[-1].metrics["continental_crust_fraction"]
+        self.assertLess(abs(final_fraction - initial_fraction), 0.03)
+
+    def test_author_mask_and_selected_era_become_a_durable_foundation(self):
+        cfg = CycleConfig(
+            seed=91, width=64, height=32, n_plates=8,
+            duration_myr=40.0, step_myr=5.0,
+            snapshot_interval_myr=20.0)
+        source = Image.new("RGBA", (128, 64), (0, 0, 0, 255))
+        pixels = np.asarray(source).copy()
+        pixels[17:47, 28:100, :3] = 255
+        source = Image.fromarray(pixels, mode="RGBA")
+        with tempfile.TemporaryDirectory() as root:
+            mask_path = os.path.join(root, "author-supercontinent.png")
+            source.save(mask_path)
+            mask = load_initial_mask(mask_path, cfg.width, cfg.height)
+            cycle = GeologicCycle(cfg, mask)
+            self.assertTrue(np.array_equal(
+                cycle.state.crust_kind == CONTINENTAL, mask))
+            history = cycle.run()
+            manifest = save_history(
+                history, root, selected_age_myr=20.0,
+                render_frames=False)
+            self.assertEqual(
+                manifest["selected_foundation"]["selected_age_myr"], 20.0)
+            self.assertTrue(os.path.isfile(os.path.join(root, "history.json")))
+            self.assertTrue(os.path.isfile(os.path.join(
+                root, "selected_foundation.json")))
+            with np.load(os.path.join(root, "selected_foundation.npz")) as data:
+                self.assertIn("plate_group_id", data.files)
+                self.assertIn("rift_progress", data.files)
+                self.assertEqual(data["crust_kind"].shape, (cfg.height, cfg.width))
 
 
 class CommunityFeedbackTests(unittest.TestCase):
