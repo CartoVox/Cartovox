@@ -27,6 +27,7 @@ METRICS = {
     "inland_sea_area_mkm2": "enclosed sea area (M km²)",
     "ridge_boundary_share": "spreading-ridge boundary share",
     "convergent_boundary_share": "convergent boundary share",
+    "four_way_plate_junctions": "unresolved four-plate junctions",
 }
 
 # Ignore mathematically large z-scores produced by differences too small to be
@@ -41,6 +42,7 @@ OUTLIER_MIN_SPAN = {
     "inland_sea_area_mkm2": 0.2,
     "ridge_boundary_share": 0.02,
     "convergent_boundary_share": 0.02,
+    "four_way_plate_junctions": 1.0,
 }
 
 
@@ -71,6 +73,8 @@ def warnings_for_preview(preview: Dict[str, Any]) -> List[str]:
         warnings.append("no spreading ridges")
     if metrics.get("convergent_boundary_share", 1.0) <= 0.0:
         warnings.append("no convergent margins")
+    if metrics.get("four_way_plate_junctions", 0) > 0:
+        warnings.append("four-way plate junction")
     contract = preview.get("contract") or {}
     if not _matches_preset(contract):
         warnings.append("misses preset target")

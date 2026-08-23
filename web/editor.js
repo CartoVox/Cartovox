@@ -4,9 +4,10 @@
 
 class MapEditor {
   constructor() {
-    this.activeTool = 'view'; // 'view' | 'mountain' | 'valley' | 'land' | 'ocean' | 'pin'
+    this.activeTool = 'view';
     this.brushRadiusKm = 250;
     this.brushIntensityM = 1800;
+    this.brushBearingDeg = 45;
     this.pendingEdits = {
       elevation_nudges: [],
       custom_pois: []
@@ -57,6 +58,15 @@ class MapEditor {
       });
     }
 
+    const bearingSlider = document.getElementById('editor-bearing-slider');
+    const bearingVal = document.getElementById('editor-bearing-val');
+    if (bearingSlider) {
+      bearingSlider.addEventListener('input', (e) => {
+        this.brushBearingDeg = parseInt(e.target.value);
+        if (bearingVal) bearingVal.textContent = `${this.brushBearingDeg}°`;
+      });
+    }
+
     // Map Click Handler for Sculpting and Pin Dropping
     const img = document.getElementById('active-map-img');
     if (img) {
@@ -79,9 +89,19 @@ class MapEditor {
             radius_km: this.brushRadiusKm,
             delta_m: this.brushIntensityM,
             aspect: 3.5,
-            bearing_deg: 45,
+            bearing_deg: this.brushBearingDeg,
             mode: 'delta',
             label: 'ridge'
+          });
+        } else if (this.activeTool === 'plateau') {
+          this.addTerrainOperation(lat, lon, {
+            radius_km: this.brushRadiusKm,
+            delta_m: this.brushIntensityM,
+            aspect: 1.8,
+            bearing_deg: this.brushBearingDeg,
+            mode: 'plateau',
+            strength: 0.82,
+            label: 'plateau'
           });
         } else if (this.activeTool === 'valley') {
           this.addElevationNudge(lat, lon, this.brushRadiusKm, -this.brushIntensityM);
@@ -90,9 +110,19 @@ class MapEditor {
             radius_km: Math.max(50, Math.round(this.brushRadiusKm * 0.55)),
             delta_m: -Math.max(300, Math.round(this.brushIntensityM * 0.45)),
             aspect: 5,
-            bearing_deg: 0,
+            bearing_deg: this.brushBearingDeg,
             mode: 'delta',
             label: 'river valley'
+          });
+        } else if (this.activeTool === 'basin') {
+          this.addTerrainOperation(lat, lon, {
+            radius_km: this.brushRadiusKm,
+            delta_m: -this.brushIntensityM,
+            aspect: 2.4,
+            bearing_deg: this.brushBearingDeg,
+            mode: 'basin',
+            strength: 0.84,
+            label: 'structural basin'
           });
         } else if (this.activeTool === 'land') {
           this.addElevationNudge(lat, lon, this.brushRadiusKm, 1200);
@@ -112,6 +142,13 @@ class MapEditor {
           this.addTerrainOperation(lat, lon, {
             radius_km: this.brushRadiusKm, mode: 'smooth',
             strength: 0.7, label: 'smoothing'
+          });
+        } else if (this.activeTool === 'roughen') {
+          this.addTerrainOperation(lat, lon, {
+            radius_km: this.brushRadiusKm,
+            delta_m: Math.max(120, Math.round(this.brushIntensityM * 0.32)),
+            mode: 'roughen', strength: 0.72,
+            label: 'terrain detail'
           });
         } else if (this.activeTool === 'pin') {
           this.promptStoryPin(lat, lon);

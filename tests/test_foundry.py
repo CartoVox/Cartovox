@@ -31,7 +31,8 @@ from world.styles import (render_ink_style, render_political_base_style,
                           render_saved_ink_style,
                           render_saved_political_style)
 from world.tectonic_provenance import build_tectonic_provenance
-from world.tectonics import Tectonics
+from world.tectonics import (Tectonics, count_four_way_junctions,
+                             repair_four_way_junctions)
 from world import manager
 import studio
 
@@ -170,9 +171,17 @@ class SculptTests(unittest.TestCase):
             {"lat": 0, "lon": 0, "radius_km": 300, "mode": "coast"},
             {"lat": 0, "lon": 0, "radius_km": 200, "mode": "delta",
              "delta_m": 900, "aspect": 4, "bearing_deg": 30},
+            {"lat": 0, "lon": 0, "radius_km": 350, "mode": "basin",
+             "delta_m": -700, "aspect": 2.4, "bearing_deg": 75},
+            {"lat": 0, "lon": 0, "radius_km": 320, "mode": "plateau",
+             "delta_m": 600, "aspect": 1.8, "bearing_deg": 15},
+            {"lat": 0, "lon": 0, "radius_km": 280, "mode": "roughen",
+             "delta_m": 240, "detail_seed": 1234},
         ]
         out = apply_elevation_nudges(grid, base, operations)
+        repeated = apply_elevation_nudges(grid, base, operations)
         self.assertTrue(np.isfinite(out).all())
+        self.assertTrue(np.array_equal(out, repeated))
         self.assertFalse(np.array_equal(out, base))
         # A local brush should not alter the opposite side of the planet.
         self.assertEqual(float(out[0, 0]), float(base[0, 0]))
@@ -227,6 +236,35 @@ class NamingTests(unittest.TestCase):
 
 
 class CommunityFeedbackTests(unittest.TestCase):
+    def test_four_way_plate_cross_is_repaired_to_a_triple_junction(self):
+        plate_id = np.array([[0, 1], [2, 3]], dtype=np.int32)
+        scores = np.zeros((4, 2, 2), dtype=float)
+        for y in range(2):
+            for x in range(2):
+                scores[plate_id[y, x], y, x] = 1.0
+        scores[1, 0, 0] = 0.99
+        self.assertGreater(count_four_way_junctions(plate_id), 0)
+        repaired, changed = repair_four_way_junctions(plate_id, scores)
+        self.assertEqual(changed, 1)
+        self.assertEqual(count_four_way_junctions(repaired), 0)
+
+    def test_interior_basins_are_elongated_multi_lobed_systems(self):
+        cfg = replace(
+            CONFIG, seed=991, width=96, height=48,
+            n_interior_basins=1, interior_basin_aspect_min=2.0,
+            interior_basin_aspect_max=2.0, interior_basin_lobes=3)
+        grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+        tectonics = Tectonics(grid, cfg, np.random.default_rng(cfg.seed))
+        tectonics.craton_field = np.full((grid.h, grid.w), 600.0)
+        depression = tectonics._interior_basins(
+            np.ones((grid.h, grid.w), dtype=float))
+        basin = tectonics.interior_basins[0]
+        self.assertTrue(np.isfinite(depression).all())
+        self.assertGreater(float(depression.max()), 0.0)
+        self.assertEqual(basin["lobe_count"], 3)
+        self.assertAlmostEqual(basin["aspect_ratio"], 2.0)
+        self.assertGreater(basin["major_axis_km"], basin["minor_axis_km"])
+
     def test_web_mercator_is_square_and_preserves_the_equator(self):
         rows = np.repeat(np.arange(180, dtype=np.uint8)[:, None], 360, axis=1)
         source = Image.fromarray(rows, mode="L")
@@ -334,6 +372,8 @@ class CommunityFeedbackTests(unittest.TestCase):
         self.assertFalse(report["model_scope"]["simulates_supercontinent_cycle"])
         self.assertEqual(len(report["boundaries"]), 6)
         self.assertTrue(report["checks"]["finite_motion_fields"])
+        self.assertTrue(report["checks"]["triple_junction_topology_only"])
+        self.assertEqual(report["plate_topology"]["four_way_junction_blocks"], 0)
         self.assertTrue(all("euler_pole" in plate for plate in report["plates"]))
 
     def test_multi_seed_audit_finds_near_duplicates_and_writes_gallery(self):

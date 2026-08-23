@@ -16,7 +16,8 @@ from PIL import Image
 
 from .config import CONFIG, PlanetConfig
 from .sphere import Grid, best_seam_shift, recenter_fields
-from .tectonics import (ARC, COLLIDE, NONE, RIDGE, SUBDUCT, Tectonics)
+from .tectonics import (ARC, COLLIDE, NONE, RIDGE, SUBDUCT, Tectonics,
+                        count_four_way_junctions)
 from .analysis import label_components
 from .presets import get_preset_config
 from .metrics import structural_metrics, evaluate_topology, story_affordances
@@ -189,6 +190,9 @@ def generate_preview(
         / active_boundary_cells,
         "convergent_boundary_share": float(np.isin(
             tec.btype, (COLLIDE, SUBDUCT, ARC)).sum()) / active_boundary_cells,
+        "four_way_plate_junctions": count_four_way_junctions(tec.plate_id),
+        "plate_junction_cells_reassigned": int(
+            getattr(tec, "plate_junction_cells_reassigned", 0)),
     })
     result = {
         "seed": seed,

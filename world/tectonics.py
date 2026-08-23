@@ -66,6 +66,80 @@ def _local_frame(grid: Grid):
     return east, north
 
 
+def four_way_junction_mask(plate_id: np.ndarray) -> np.ndarray:
+    """Return 2x2 raster blocks in which four distinct plates meet.
+
+    Longitude wraps, latitude does not. A continuous spherical Voronoi mosaic
+    almost surely has triple junctions; four-way crosses are a discretisation
+    artefact introduced when four different cells sample the same tiny region.
+    """
+    pid = np.asarray(plate_id)
+    if pid.ndim != 2:
+        raise ValueError("plate_id must be a two-dimensional raster")
+    if pid.shape[0] < 2 or pid.shape[1] < 2:
+        return np.zeros((max(0, pid.shape[0] - 1), pid.shape[1]), dtype=bool)
+    east = np.roll(pid, -1, axis=1)
+    a, b = pid[:-1], east[:-1]
+    c, d = pid[1:], east[1:]
+    return ((a != b) & (a != c) & (a != d)
+            & (b != c) & (b != d) & (c != d))
+
+
+def count_four_way_junctions(plate_id: np.ndarray) -> int:
+    """Count unresolved four-plate raster crosses."""
+    return int(four_way_junction_mask(plate_id).sum())
+
+
+def repair_four_way_junctions(plate_id: np.ndarray, scores: np.ndarray,
+                              max_passes: int = 12):
+    """Resolve raster four-way crosses into nearby triple junctions.
+
+    At each cross, the corner with the smallest Voronoi-score cost is handed
+    to one of the other plates already touching that block. This moves a
+    boundary by one cell instead of inventing a new plate or blurring the
+    entire mosaic.
+    """
+    pid = np.asarray(plate_id, dtype=np.int32).copy()
+    affinity = np.asarray(scores, dtype=float)
+    if affinity.ndim != 3 or affinity.shape[1:] != pid.shape:
+        raise ValueError("plate scores must have shape (n_plates, height, width)")
+
+    reassigned = 0
+    passes = max(1, int(max_passes))
+    for _ in range(passes):
+        ys, xs = np.nonzero(four_way_junction_mask(pid))
+        if not len(ys):
+            break
+        changed = 0
+        for y, x in zip(ys, xs):
+            x1 = (int(x) + 1) % pid.shape[1]
+            cells = [(int(y), int(x)), (int(y), x1),
+                     (int(y) + 1, int(x)), (int(y) + 1, x1)]
+            labels = [int(pid[cy, cx]) for cy, cx in cells]
+            if len(set(labels)) < 4:
+                continue
+
+            best = None
+            for cy, cx in cells:
+                own = int(pid[cy, cx])
+                for candidate in labels:
+                    if candidate == own:
+                        continue
+                    penalty = float(
+                        affinity[own, cy, cx] - affinity[candidate, cy, cx])
+                    option = (penalty, cy, cx, candidate)
+                    if best is None or option < best:
+                        best = option
+            if best is not None:
+                _, cy, cx, candidate = best
+                pid[cy, cx] = candidate
+                changed += 1
+        reassigned += changed
+        if not changed:
+            break
+    return pid, reassigned
+
+
 class Tectonics:
     def __init__(self, grid: Grid, cfg, rng: np.random.Generator):
         self.grid = grid
@@ -114,6 +188,12 @@ class Tectonics:
 
         dots = np.stack([np.einsum("ijk,k->ij", q, p.seed_xyz) for p in self.plates])
         self.plate_id = np.argmax(dots, axis=0).astype(np.int32)
+        self.plate_junctions_before = count_four_way_junctions(self.plate_id)
+        self.plate_id, self.plate_junction_cells_reassigned = \
+            repair_four_way_junctions(
+                self.plate_id, dots,
+                max_passes=cfg.plate_junction_repair_passes)
+        self.plate_junctions_after = count_four_way_junctions(self.plate_id)
 
         self.build_cratons()
 
@@ -713,16 +793,48 @@ class Tectonics:
             if rng.random() < cfg.interior_basin_flood_chance:
                 depth *= float(rng.uniform(1.6, 2.6))
                 radius *= float(rng.uniform(1.0, 1.5))
-            d = np.arccos(np.clip(np.einsum("ijk,k->ij", g.xyz, c), -1, 1)) \
-                * g.radius_km
-            # A basin is a dish, not a hole: flat-bottomed, with the sag dying
-            # smoothly at its rim.
-            # Warped, because a radially symmetric dish floods into a perfect
-            # circle and a perfect circle on a map reads as a drilled hole.
+
+            # Intracratonic basins follow old sutures and failed rift axes. A
+            # round radial depression floods into the artificial "blob sea"
+            # readers notice immediately, so construct an elongated chain of
+            # overlapping sub-basins in the local tangent plane instead.
+            aspect_lo = max(1.0, float(cfg.interior_basin_aspect_min))
+            aspect_hi = max(aspect_lo, float(cfg.interior_basin_aspect_max))
+            aspect = float(rng.uniform(aspect_lo, aspect_hi))
+            bearing = float(rng.uniform(0.0, 2.0 * np.pi))
+            major = radius * np.sqrt(aspect)
+            minor = radius / np.sqrt(aspect)
+
+            target_lat = g.lat2d[ys[k], xs[k]]
+            target_lon = g.lon2d[ys[k], xs[k]]
+            dlon = (g.lon2d - target_lon + np.pi) % (2.0 * np.pi) - np.pi
+            east = dlon * g.radius_km * np.cos(
+                (g.lat2d + target_lat) * 0.5)
+            north = (g.lat2d - target_lat) * g.radius_km
+            along = north * np.cos(bearing) + east * np.sin(bearing)
+            across = -north * np.sin(bearing) + east * np.cos(bearing)
+
+            lobe_count = max(1, int(cfg.interior_basin_lobes))
+            offsets = (np.linspace(-0.42, 0.42, lobe_count)
+                       if lobe_count > 1 else np.array([0.0]))
+            profile = np.zeros(out.shape, dtype=np.float64)
+            for j, offset in enumerate(offsets):
+                centrality = 1.0 - abs(float(offset)) / 0.43
+                lobe_major = major * (0.62 + 0.10 * centrality) \
+                    * rng.uniform(0.88, 1.12)
+                lobe_minor = minor * rng.uniform(0.82, 1.18)
+                bend = np.sin((j + 1) * 1.73 + bearing) * minor * 0.20
+                elliptical = ((along - offset * major) / max(lobe_major, 1.0)) ** 2 \
+                    + ((across - bend) / max(lobe_minor, 1.0)) ** 2
+                profile = np.maximum(profile, np.clip(1.0 - elliptical, 0.0, 1.0))
+
+            # Coherent edge wobble breaks the remaining elliptical regularity
+            # without turning the depression back into high-frequency noise.
             wob = self.noise.fbm(g.xyz, 3, 6.5, 2.0, 0.5,
                                  offset=931.0 + 17.0 * float(k))
-            prof = np.clip(1.0 - (d / max(radius, 1.0)) ** 2
-                           + wob * cfg.interior_basin_wobble, 0.0, 1.0) ** 1.3
+            prof = np.clip(
+                profile + wob * cfg.interior_basin_wobble * 0.22,
+                0.0, 1.0) ** 1.3
             # Gated only enough to keep the sag off the open sea floor. Gating
             # it by `interior` -- which is zero at the coast by construction --
             # is what stopped these from ever cutting a bay.
@@ -730,7 +842,12 @@ class Tectonics:
             self.interior_basins.append(
                 {"lat": float(g.lat2d_deg[ys[k], xs[k]]),
                  "lon": float(g.lon2d_deg[ys[k], xs[k]]),
-                 "radius_km": radius, "depth_m": depth})
+                 "radius_km": radius, "depth_m": depth,
+                 "aspect_ratio": aspect,
+                 "bearing_deg": float(np.rad2deg(bearing)),
+                 "major_axis_km": major * 2.0,
+                 "minor_axis_km": minor * 2.0,
+                 "lobe_count": lobe_count})
         return out
 
     def _basin_rng(self):

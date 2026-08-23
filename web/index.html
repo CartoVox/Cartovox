@@ -371,13 +371,16 @@
                   <button class="editor-tool-btn active" data-tool="view">View</button>
                   <button class="editor-tool-btn" data-tool="mountain">Raise peak</button>
                   <button class="editor-tool-btn" data-tool="ridge">Raise ridge</button>
+                  <button class="editor-tool-btn" data-tool="plateau">Raise plateau</button>
                   <button class="editor-tool-btn" data-tool="valley">Carve strait</button>
                   <button class="editor-tool-btn" data-tool="river">Carve river</button>
+                  <button class="editor-tool-btn" data-tool="basin">Carve basin</button>
                   <button class="editor-tool-btn" data-tool="land">Add island</button>
                   <button class="editor-tool-btn" data-tool="ocean">Deepen water</button>
                   <button class="editor-tool-btn" data-tool="coast">Shape coast</button>
                   <button class="editor-tool-btn" data-tool="flatten">Flatten</button>
                   <button class="editor-tool-btn" data-tool="smooth">Smooth</button>
+                  <button class="editor-tool-btn" data-tool="roughen">Add terrain detail</button>
                   <button class="editor-tool-btn" data-tool="pin">Story pin</button>
                 </div>
                 <label class="slider">
@@ -389,6 +392,11 @@
                   <span>Height</span>
                   <input type="range" id="editor-intensity-slider" min="300" max="4000" step="100" value="1800">
                   <output id="editor-intensity-val">1800 m</output>
+                </label>
+                <label class="slider">
+                  <span title="0° runs north–south; 90° runs east–west">Brush axis</span>
+                  <input type="range" id="editor-bearing-slider" min="0" max="165" step="15" value="45">
+                  <output id="editor-bearing-val">45°</output>
                 </label>
                 <div id="editor-impact-preview" class="editor-impact-preview" aria-live="polite">
                   No pending edits. Terrain edits rebuild climate, rivers, biomes, settlements, routes, names, lore, and maps.

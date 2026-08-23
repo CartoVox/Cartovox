@@ -46,7 +46,8 @@ The usual workflow is:
 2. Find six strong, measurably different candidates.
 3. Inspect, compare, favourite, reject, or vary promising structures.
 4. Choose **Generate this world** to commit a candidate as a durable project.
-5. Explore its globe and layers, sculpt terrain, lock names, edit canon, create
+5. Explore its globe and layers, sculpt terrain with directional ranges,
+   basins, plateaus, and detail brushes, lock names, edit canon, create
    checkpoints, and export maps or lore material.
 
 ![Brief-driven candidate search](docs/screenshots/dashboard-search.jpg)
@@ -478,6 +479,7 @@ Common levers:
 | tighter wind belts | lower `day_length_hours` (stronger Coriolis) |
 | bigger deserts | raise `hadley_edge_deg`, raise `subsidence_suppression` |
 | higher mountains | raise `max_orogeny_m`, `summit_soft_ceiling_m` |
+| longer / rounder inland basins | `interior_basin_aspect_min`, `interior_basin_aspect_max`, `interior_basin_lobes` |
 | an ice age | drop `equator_sst_c` and `polar_sst_c` by 6–8 °C |
 | more rivers drawn | lower `river_threshold_km2` |
 | more / fewer lakes | `lake_min_depth_m`, `lake_min_drainage_km2` |
@@ -533,7 +535,8 @@ Things that are approximated, in case you build lore that leans on them:
   ridges, trenches, arcs, rifts and orogeny, but the plates are not integrated
   through hundreds of millions of years. Each full world writes
   `tectonic_provenance.json` so that distinction and the measured signals are
-  inspectable.
+  inspectable. The plate raster also resolves sampled four-way crosses into
+  nearby triple junctions and records the before/after topology in that report.
 - **Four seasons, not twelve months.** Köppen thresholds that are defined
   per-month are applied per-season here, so climate boundaries are slightly
   coarser than a real classification would give.
@@ -582,11 +585,13 @@ Things that are approximated, in case you build lore that leans on them:
   essentially unchanged. The canals die; the seas live.
 - **Continents are shaped, not just crinkled.** Craton arms reach out from
   their nucleus, a long-wavelength warp pulls gulfs into the coast, and a few
-  discrete intracratonic basins sag deep enough that some of them drown — the
-  Hudson Bay mechanism. Each world also draws its own shaping strength from a
-  lognormal, so most sit near the configured values and a rare one comes out
-  far more lobed than the rest. Extremes are made *rare*, not impossible: the
-  vast inland sea is the thing a world gets remembered for.
+  discrete intracratonic basin systems sag deep enough that some of them drown
+  — the Hudson Bay mechanism. Each system follows a random structural axis and
+  joins several offset lobes, avoiding the large circular "drilled hole" seas
+  produced by radial depressions. Each world also draws its own shaping
+  strength from a lognormal, so most sit near the configured values and a rare
+  one comes out far more lobed than the rest. Extremes are made *rare*, not
+  impossible: the vast inland sea is the thing a world gets remembered for.
 - **Lakes** are filled depressions, traced at their shoreline and judged as
   whole basins. Lake *level* is not solved against evaporation. Depth is asked
   of the basin's deepest point, not of every cell: requiring the whole floor to

@@ -308,7 +308,10 @@ def render_plates(grid, tec, land, out_path):
 
     _coast(ax, grid, land, color="#111", lw=0.8)
     ax.legend(loc="lower left", fontsize=7.5, framealpha=0.9, markerscale=4, ncol=3)
-    _finish(fig, ax, "Plate mosaic, boundary types and plate motion", out_path)
+    _finish(
+        fig, ax,
+        "Lithospheric plates carry continental crust — boundary types and motion",
+        out_path)
 
 
 def render_scalar(grid, land, field, out_path, title, cmap, label,

@@ -16,7 +16,7 @@ import numpy as np
 
 from .sphere import jump_flood_distance
 from .tectonics import (ARC, COLLIDE, RIFT, RIDGE, SUBDUCT, TRANSFORM,
-                        BOUNDARY_NAMES)
+                        BOUNDARY_NAMES, count_four_way_junctions)
 
 
 BOUNDARY_ORDER = (COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM)
@@ -166,6 +166,8 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
         "trench_low_tail_deepens": None if trench_delta is None else trench_delta < 0,
         "collision_uplift_signal_positive": (
             None if collision_delta is None else collision_delta > 0),
+        "triple_junction_topology_only": (
+            count_four_way_junctions(tectonics.plate_id) == 0),
     }
 
     return {
@@ -181,6 +183,21 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
                 "rifts, ridges, transforms, and hotspot tracks"),
         },
         "plate_count": len(plates),
+        "plate_topology": {
+            "four_way_junction_blocks": count_four_way_junctions(
+                tectonics.plate_id),
+            "four_way_junction_blocks_before_repair": int(
+                getattr(tectonics, "plate_junctions_before", 0)),
+            "cells_reassigned_to_resolve_junctions": int(
+                getattr(tectonics, "plate_junction_cells_reassigned", 0)),
+            "continental_boundary_share": round(
+                float((tectonics.is_boundary & continental).sum())
+                / max(int(tectonics.is_boundary.sum()), 1), 5),
+            "note": (
+                "Continents are buoyant crust carried across plates; they are "
+                "not themselves plate IDs. Continental plate boundaries become "
+                "rifts, collisions, or transforms according to relative motion."),
+        },
         "plates": plates,
         "boundaries": boundary_rows,
         "relief_signals": signals,

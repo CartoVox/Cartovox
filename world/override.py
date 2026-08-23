@@ -14,7 +14,7 @@ from typing import Dict, Any, List, Optional
 import numpy as np
 
 from .config import CONFIG, PlanetConfig, apply_dict_overrides
-from .sphere import Grid, best_seam_shift, recenter_fields
+from .sphere import Grid, Noise3D, best_seam_shift, recenter_fields
 from .tectonics import Tectonics
 from .climate import Climate
 from .hydrology import Hydrology
@@ -95,8 +95,9 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
     """Apply non-destructive spherical terrain operations.
 
     Older override files contain only ``delta_m`` and remain radial raise/lower
-    brushes. New records may select ``smooth``, ``flatten``, or ``coast`` and
-    can stretch the falloff along a bearing for ridges and river valleys.
+    brushes. New records may select smoothing, coast, basin, plateau, or
+    roughness operations and can stretch the falloff along a bearing for
+    ranges, drainage corridors, and elongated depressions.
     """
     if not nudges:
         return elev
@@ -156,6 +157,34 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                 target_m = float(nudge.get("target_m", 0.0))
                 alpha = np.clip(falloff * strength, 0.0, 1.0)
                 out[mask] = out[mask] * (1.0 - alpha) + target_m * alpha
+            elif mode == "basin":
+                amount = abs(delta_m)
+                out[mask] -= falloff * amount * strength
+                # A subdued flexural shoulder keeps the result from reading as
+                # a Gaussian crater while still allowing a deep basin to flood.
+                rim = np.exp(-0.5 * ((dist_km[mask] / radius_km - 1.0) / 0.20) ** 2)
+                out[mask] += rim * amount * strength * 0.22
+            elif mode == "plateau":
+                target_m = float(nudge.get(
+                    "target_m",
+                    np.percentile(out[mask], 62) + abs(delta_m) * 0.55))
+                raised = np.maximum(out[mask], target_m)
+                alpha = np.clip(falloff * strength, 0.0, 1.0)
+                out[mask] = out[mask] * (1.0 - alpha) + raised * alpha
+            elif mode == "roughen":
+                derived_seed = int(
+                    round((lat + 90.0) * 1000) * 1_000_003
+                    + round((lon + 180.0) * 1000) * 97)
+                detail_seed = int(nudge.get("detail_seed", derived_seed)) \
+                    & 0x7fffffff
+                wavelength_km = max(radius_km * 0.22, grid.dlat_km * 2.5)
+                frequency = np.clip(
+                    2.0 * np.pi * r_km / wavelength_km, 8.0, 180.0)
+                texture = Noise3D(detail_seed).fbm(
+                    grid.xyz, octaves=4, freq=float(frequency),
+                    lacunarity=2.05, gain=0.52, offset=detail_seed % 997)
+                out[mask] += (texture[mask] * abs(delta_m)
+                              * falloff * strength)
             else:
                 out[mask] += falloff * delta_m
 

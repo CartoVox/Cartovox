@@ -47,6 +47,7 @@ class PlanetConfig:
     plate_speed_min: float = 0.6               # deg / Myr
     plate_speed_max: float = 3.2
     plate_boundary_warp: float = 0.30          # raggedness of plate sutures
+    plate_junction_repair_passes: int = 12     # raster four-way crosses -> triple points
 
     # ================================================================
     # TECTONICS — continents
@@ -144,6 +145,9 @@ class PlanetConfig:
     interior_basin_depth_spread: float = 0.62  # lognormal sigma; the long tail
     interior_basin_flood_chance: float = 0.22  # share drawn deep enough to drown
     interior_basin_wobble: float = 0.85        # irregularity; 0 = a perfect dish
+    interior_basin_aspect_min: float = 1.45    # least elongation of a basin system
+    interior_basin_aspect_max: float = 2.80    # longest preferred structural axis
+    interior_basin_lobes: int = 3              # overlapping sub-basins per system
 
     n_hotspots: int = 9
     hotspot_chain_length: int = 7              # islands per mature chain
@@ -453,6 +457,7 @@ LIMITS = {
 
     # tectonics -- counts, and fractions of a sphere
     "n_plates": (2, 200),
+    "plate_junction_repair_passes": (1, 50),
     "n_cratons": (1, 200),
     "n_assemblies": (1, 60),
     "n_microcontinents": (0, 200),
@@ -477,6 +482,9 @@ LIMITS = {
     "rift_reach_km": (40.0, 1500.0),
     "interior_basin_flood_chance": (0.0, 1.0),
     "n_interior_basins": (0, 40),
+    "interior_basin_aspect_min": (1.0, 6.0),
+    "interior_basin_aspect_max": (1.0, 8.0),
+    "interior_basin_lobes": (1, 7),
 
     # climate -- iteration counts, and shares
     "moisture_iterations": (1, 4000),
