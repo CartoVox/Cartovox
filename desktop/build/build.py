@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -80,6 +81,16 @@ VSVersionInfo(
     return destination
 
 
+def macos_architecture_tag(machine: str | None = None) -> str:
+    """Return the release filename architecture for this macOS build."""
+    machine = (machine or platform.machine()).strip().lower()
+    if machine in {"arm64", "aarch64"}:
+        return "arm64"
+    if machine in {"x86_64", "amd64"}:
+        return "x64"
+    raise RuntimeError(f"Unsupported macOS build architecture: {machine or 'unknown'}")
+
+
 def freeze() -> Path:
     """Create the platform-native one-folder application bundle."""
     # Keep release-tag validation dependency-free in the publishing job.
@@ -115,7 +126,10 @@ def _macos_installer() -> Path:
     if not app.is_dir():
         raise FileNotFoundError(f"Build the application first: {app}")
     INSTALLER_DIST.mkdir(parents=True, exist_ok=True)
-    destination = INSTALLER_DIST / f"Atlas-Studio-{APP_VERSION}-macOS.dmg"
+    architecture = macos_architecture_tag()
+    destination = INSTALLER_DIST / (
+        f"Atlas-Studio-{APP_VERSION}-macOS-{architecture}.dmg"
+    )
     staging = BUILD_ROOT / "dmg-staging"
     if staging.exists():
         shutil.rmtree(staging)

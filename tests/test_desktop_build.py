@@ -1,6 +1,10 @@
 import pytest
 
-from desktop.build.build import validate_release_tag, write_windows_version_info
+from desktop.build.build import (
+    macos_architecture_tag,
+    validate_release_tag,
+    write_windows_version_info,
+)
 from desktop.build.make_icons import generate_icons, render_icon
 from desktop.version import APP_BUNDLE_ID, APP_DISPLAY_NAME, APP_VERSION
 
@@ -38,3 +42,11 @@ def test_release_tag_must_match_central_version():
     validate_release_tag(f"v{APP_VERSION}")
     with pytest.raises(RuntimeError, match="does not match"):
         validate_release_tag("v99.0.0")
+
+
+def test_macos_installer_architecture_names_are_explicit():
+    assert macos_architecture_tag("arm64") == "arm64"
+    assert macos_architecture_tag("aarch64") == "arm64"
+    assert macos_architecture_tag("x86_64") == "x64"
+    with pytest.raises(RuntimeError, match="Unsupported"):
+        macos_architecture_tag("powerpc")

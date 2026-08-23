@@ -51,7 +51,7 @@ account, API key, database, or external service.
 
 ### Tester builds
 
-Published macOS and Windows installers appear on the project's
+Published Apple Silicon macOS, Intel macOS, and Windows installers appear on the project's
 [Releases page](https://github.com/harsit14/FantasyMapGenerator/releases).
 Each release states its supported operating systems and processor architecture.
 Early technical-alpha builds may be unsigned and trigger an unknown-developer
