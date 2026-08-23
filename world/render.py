@@ -100,6 +100,74 @@ def river_field(grid, hydro, cfg):
     return np.clip(acc, 0.0, 1.0)
 
 
+def _chaikin(points, rounds=2):
+    """Corner-cut a pixel polyline while keeping its endpoints fixed."""
+    pts = np.asarray(points, dtype=float)
+    if len(pts) < 3:
+        return pts
+    for _ in range(rounds):
+        q = 0.75 * pts[:-1] + 0.25 * pts[1:]
+        r = 0.25 * pts[:-1] + 0.75 * pts[1:]
+        interleaved = np.empty((len(q) * 2, 2), dtype=float)
+        interleaved[0::2] = q
+        interleaved[1::2] = r
+        pts = np.vstack([pts[0], interleaved, pts[-1]])
+    return pts
+
+
+def _split_wrapped_path(path, width):
+    """Split a flat-index river where it crosses the equirectangular seam."""
+    sequences = []
+    current = []
+    previous_x = None
+    for cell in np.asarray(path, dtype=np.int64):
+        y, x = divmod(int(cell), width)
+        if previous_x is not None and abs(x - previous_x) > width // 2:
+            if len(current) >= 2:
+                sequences.append(current)
+            current = []
+        current.append((x + 0.5, y + 0.5))
+        previous_x = x
+    if len(current) >= 2:
+        sequences.append(current)
+    return sequences
+
+
+def _river_overlay(grid, hydro, cfg, supersample=3,
+                   color=(42, 94, 160, 238)):
+    """A seam-safe anti-aliased river network with preserved tributaries."""
+    scale = max(1, int(supersample))
+    overlay = Image.new("RGBA", (grid.w * scale, grid.h * scale), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay, "RGBA")
+
+    def draw_paths(records, width_px):
+        for record in records:
+            for sequence in _split_wrapped_path(record.get("path", []), grid.w):
+                points = _chaikin(np.asarray(sequence) * scale, rounds=2)
+                if len(points) < 2:
+                    continue
+                draw.line([tuple(p) for p in points], fill=color,
+                          width=max(1, int(round(width_px * scale))), joint="curve")
+
+    branches = getattr(hydro, "river_branches", None) or getattr(hydro, "rivers", [])
+    draw_paths(branches, 0.72)
+    # Basin trunks are redrawn by size, so the hierarchy reads without turning
+    # every tributary into a giant ribbon at its shared mouth.
+    for system in reversed(getattr(hydro, "rivers", [])):
+        ratio = max(float(system.get("drainage_km2", 1.0))
+                    / max(float(cfg.river_threshold_km2), 1.0), 1.0)
+        width_px = float(np.clip(0.85 + 0.42 * np.log10(ratio), 0.9, 2.6))
+        draw_paths([system], width_px)
+    if scale > 1:
+        overlay = overlay.resize((grid.w, grid.h), Image.Resampling.LANCZOS)
+    return overlay
+
+
+def _composite_rivers(img, grid, hydro, cfg):
+    base = img.convert("RGBA")
+    return Image.alpha_composite(base, _river_overlay(grid, hydro, cfg)).convert("RGB")
+
+
 # ---------------------------------------------------------------------------
 # Hero sheets
 # ---------------------------------------------------------------------------
@@ -118,9 +186,6 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None):
     rgb = np.where(shelf[..., None], rgb * 0.85 + np.array([110, 168, 190]) * 0.15, rgb)
 
     # Water
-    riv = river_field(grid, hydro, cfg)
-    river_col = np.array([46, 96, 158], dtype=np.float64)
-    rgb = rgb * (1 - riv[..., None] * 0.92) + river_col * (riv[..., None] * 0.92)
     rgb = np.where(hydro.lake[..., None], np.array([64, 118, 176]) * (0.7 + 0.5 * sh[..., None]), rgb)
     rgb = np.where(hydro.salt_pan[..., None], np.array([226, 222, 208]) * (0.7 + 0.5 * sh[..., None]), rgb)
 
@@ -130,6 +195,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None):
     rgb = np.where(coast[..., None], rgb * 0.42, rgb)
 
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    img = _composite_rivers(img, grid, hydro, cfg)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     # Caption a copy, and hand back the clean sheet. The globe renderer
@@ -154,14 +220,13 @@ def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path, titl
     shade = np.where(land, 0.55 + 0.62 * sh, 0.9 + 0.2 * sh)[..., None]
     rgb = rgb * shade
 
-    riv = river_field(grid, hydro, cfg)
-    rgb = rgb * (1 - riv[..., None] * 0.85) + np.array([48, 104, 168]) * (riv[..., None] * 0.85)
-
     nb = grid.neighbors8(land.astype(np.int8))
     coast = land & (nb.min(axis=0) == 0)
     rgb = np.where(coast[..., None], rgb * 0.45, rgb)
 
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    img = _composite_rivers(
+        img, grid, hydro, cfg,)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     captioned = img.copy()

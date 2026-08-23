@@ -1,0 +1,188 @@
+"""Read one map cell from a saved world without re-running the simulation.
+
+The Studio uses this module as a deliberately small query boundary: browser
+clicks are converted to a grid cell here, and only JSON-safe scalar values are
+returned.  Keeping it separate from the HTTP server also makes the query API
+useful to scripts and straightforward to test.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+from typing import Any
+
+import numpy as np
+
+from .biomes import BIOME_NAMES
+from .tectonics import BOUNDARY_NAMES
+
+
+def _read_json(path: str) -> dict[str, Any]:
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            value = json.load(handle)
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _json_scalar(value: Any) -> Any:
+    """Convert numpy values to JSON scalars and reject NaN/Infinity."""
+    if isinstance(value, np.generic):
+        value = value.item()
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if isinstance(value, (int, np.integer)):
+        return int(value)
+    if isinstance(value, (float, np.floating)):
+        value = float(value)
+        return value if math.isfinite(value) else None
+    return value
+
+
+def _cell(data: np.lib.npyio.NpzFile, name: str, row: int, col: int,
+          shape: tuple[int, int], default: Any = None) -> Any:
+    if name not in data.files:
+        return default
+    array = data[name]
+    if array.shape != shape:
+        return default
+    return _json_scalar(array[row, col])
+
+
+def _round(value: Any, digits: int = 2) -> Any:
+    return round(float(value), digits) if value is not None else None
+
+
+def inspect_world_cell(world_dir: str, latitude: float,
+                       longitude: float) -> dict[str, Any]:
+    """Return the saved classification and measurements at ``lat/lon``.
+
+    Latitude must be in [-90, 90]. Longitude accepts any finite value and is
+    wrapped into [-180, 180), matching the equirectangular map seam.
+    """
+    latitude = float(latitude)
+    longitude = float(longitude)
+    if not math.isfinite(latitude) or not -90.0 <= latitude <= 90.0:
+        raise ValueError("latitude must be between -90 and 90 degrees")
+    if not math.isfinite(longitude):
+        raise ValueError("longitude must be finite")
+    longitude = (longitude + 180.0) % 360.0 - 180.0
+
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError("This world has no saved cell data")
+
+    summary = _read_json(os.path.join(world_dir, "world_summary.json"))
+    names = summary.get("names") or {}
+    realm_names = names.get("realms") or {}
+
+    with np.load(data_path, allow_pickle=False) as data:
+        if "elevation" not in data.files or data["elevation"].ndim != 2:
+            raise ValueError("world_data.npz has no two-dimensional elevation grid")
+        height, width = data["elevation"].shape
+        shape = (height, width)
+        row = min(height - 1, max(0, int((90.0 - latitude) / 180.0 * height)))
+        col = min(width - 1, max(0, int((longitude + 180.0) / 360.0 * width)))
+        center_lat = 90.0 - (row + 0.5) * 180.0 / height
+        center_lon = -180.0 + (col + 0.5) * 360.0 / width
+
+        land = bool(_cell(data, "land", row, col, shape, False))
+        boundary_code = int(_cell(data, "boundary_type", row, col, shape, 0))
+        biome_id = int(_cell(data, "biome_id", row, col, shape, -1))
+        realm_id = int(_cell(data, "realm", row, col, shape, -1))
+        plate_id = int(_cell(data, "plate_id", row, col, shape, -1))
+        wind_u = _cell(data, "wind_u", row, col, shape)
+        wind_v = _cell(data, "wind_v", row, col, shape)
+        current_u = _cell(data, "current_u", row, col, shape)
+        current_v = _cell(data, "current_v", row, col, shape)
+
+        realm_key = f"C{realm_id + 1}" if realm_id >= 0 else None
+        biome_name = (BIOME_NAMES[biome_id]
+                      if 0 <= biome_id < len(BIOME_NAMES) else "Unclassified")
+        boundary_name = (BOUNDARY_NAMES.get(boundary_code, "plate interior")
+                         if boundary_code else "plate interior")
+
+        return {
+            "coordinates": {
+                "latitude": _round(latitude, 4),
+                "longitude": _round(longitude, 4),
+                "row": row,
+                "column": col,
+                "cell_center_latitude": _round(center_lat, 4),
+                "cell_center_longitude": _round(center_lon, 4),
+                "grid_width": width,
+                "grid_height": height,
+            },
+            "surface": {
+                "kind": "land" if land else "water",
+                "elevation_m": _round(_cell(data, "elevation", row, col, shape), 1),
+                "continental_crust": bool(_cell(
+                    data, "continental_crust", row, col, shape, False)),
+                "plate_id": plate_id if plate_id >= 0 else None,
+                "boundary": {
+                    "code": boundary_code,
+                    "name": boundary_name,
+                    "intensity": _round(_cell(
+                        data, "boundary_intensity", row, col, shape), 3),
+                },
+                "crust_age_myr": _round(_cell(
+                    data, "geologic_crust_age_myr", row, col, shape), 1),
+                "crust_thickness_km": _round(_cell(
+                    data, "geologic_crust_thickness_km", row, col, shape), 1),
+            },
+            "climate": {
+                "temperature_annual_c": _round(_cell(
+                    data, "temp_annual", row, col, shape), 1),
+                "temperature_warmest_c": _round(_cell(
+                    data, "temp_warmest", row, col, shape), 1),
+                "temperature_coldest_c": _round(_cell(
+                    data, "temp_coldest", row, col, shape), 1),
+                "precipitation_annual_mm": _round(_cell(
+                    data, "precip_annual", row, col, shape), 0),
+                "ice_fraction": _round(_cell(
+                    data, "ice_fraction", row, col, shape), 3),
+                "wind_east": _round(wind_u, 2),
+                "wind_north": _round(wind_v, 2),
+                "wind_speed": _round(math.hypot(wind_u, wind_v), 2)
+                    if wind_u is not None and wind_v is not None else None,
+                "current_east": _round(current_u, 2),
+                "current_north": _round(current_v, 2),
+                "current_speed": _round(math.hypot(current_u, current_v), 2)
+                    if current_u is not None and current_v is not None else None,
+                "sst_anomaly_c": _round(_cell(
+                    data, "sst_anomaly", row, col, shape), 2),
+            },
+            "hydrology": {
+                "drainage_km2": _round(_cell(
+                    data, "drainage_km2", row, col, shape), 1),
+                "river": bool(_cell(data, "is_river", row, col, shape, False)),
+                "lake": bool(_cell(data, "lake", row, col, shape, False)),
+                "salt_pan": bool(_cell(data, "salt_pan", row, col, shape, False)),
+                "tidal_range_m": _round(_cell(
+                    data, "tidal_range_m", row, col, shape), 2),
+                "coastal_tidal_range_m": _round(_cell(
+                    data, "coastal_tidal_range_m", row, col, shape), 2),
+                "intertidal_fraction": _round(_cell(
+                    data, "intertidal_fraction", row, col, shape), 3),
+            },
+            "ecology": {
+                "biome_id": biome_id if biome_id >= 0 else None,
+                "biome": biome_name,
+                "canopy_fraction": _round(_cell(data, "canopy", row, col, shape), 3),
+                "aridity_index": _round(_cell(data, "aridity", row, col, shape), 3),
+            },
+            "civilization": {
+                "settlement_suitability": _round(_cell(
+                    data, "suitability", row, col, shape), 3),
+                "realm_id": realm_id if realm_id >= 0 else None,
+                "realm": realm_names.get(realm_key) if realm_key else None,
+            },
+            "fantasy": {
+                "classification_id": _cell(data, "fantasy_id", row, col, shape),
+                "intensity": _round(_cell(
+                    data, "fantasy_intensity", row, col, shape), 3),
+            },
+        }

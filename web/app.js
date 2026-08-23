@@ -26,6 +26,7 @@ const state = {
   activeGeologicHistory: null,
   activeGeologicSnapshot: 0,
   historyMaskDirty: false,
+  terrainImportUpload: null,
   
   // Codex State
   activeCodexView: 'overview',
@@ -36,6 +37,8 @@ const state = {
   mapPan: { x: 0, y: 0 },
   isPanning: false,
   panStart: { x: 0, y: 0 },
+  panPointerStart: { x: 0, y: 0 },
+  mapWasDragged: false,
 };
 
 // The sculptor is intentionally a separate controller.  Share the live state
@@ -59,6 +62,10 @@ const elements = {
   activeMapImg: document.getElementById('active-map-img'),
   mapContainer: document.getElementById('map-container'),
   mapMouseCoords: document.getElementById('map-mouse-coords'),
+  cellInspector: document.getElementById('cell-inspector'),
+  cellInspectorTitle: document.getElementById('cell-inspector-title'),
+  cellInspectorBody: document.getElementById('cell-inspector-body'),
+  btnCloseCellInspector: document.getElementById('btn-close-cell-inspector'),
   activeWorldTitle: document.getElementById('active-world-title'),
   activeWorldBadge: document.getElementById('active-world-badge'),
   worldStatsStrip: document.getElementById('world-stats-strip'),
@@ -807,8 +814,11 @@ function setupPanZoom() {
 
   viewport.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
+    if (e.target.closest?.('.cell-inspector')) return;
     e.preventDefault();                 // and no text/image selection either
     state.isPanning = true;
+    state.mapWasDragged = false;
+    state.panPointerStart = { x: e.clientX, y: e.clientY };
     state.panStart = { x: e.clientX - state.mapPan.x, y: e.clientY - state.mapPan.y };
     viewport.classList.add('is-panning');
   });
@@ -820,6 +830,10 @@ function setupPanZoom() {
 
   window.addEventListener('mousemove', (e) => {
     if (!state.isPanning) return;
+    if (Math.hypot(e.clientX - state.panPointerStart.x,
+                   e.clientY - state.panPointerStart.y) > 5) {
+      state.mapWasDragged = true;
+    }
     state.mapPan.x = e.clientX - state.panStart.x;
     state.mapPan.y = e.clientY - state.panStart.y;
     clampPan();
@@ -860,21 +874,109 @@ function setupPanZoom() {
     updateMapTransform();
   });
 
-  // Coordinate HUD hover tracker
-  img.addEventListener('mousemove', (e) => {
+  // Coordinate HUD and saved-cell query. Account for object-fit letterboxing:
+  // the image element fills the stage, but the pixels may not.
+  const mapPoint = (event) => {
+    if (!img.naturalWidth || !img.naturalHeight) return null;
     const rect = img.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const nx = Math.max(0, Math.min(1, x / rect.width));
-    const ny = Math.max(0, Math.min(1, y / rect.height));
-    
-    const lon = (nx * 360.0 - 180.0).toFixed(1);
-    const lat = ((1.0 - ny) * 180.0 - 90.0).toFixed(1);
+    const aspect = img.naturalWidth / img.naturalHeight;
+    let contentWidth = rect.width;
+    let contentHeight = contentWidth / aspect;
+    if (contentHeight > rect.height) {
+      contentHeight = rect.height;
+      contentWidth = contentHeight * aspect;
+    }
+    const left = rect.left + (rect.width - contentWidth) / 2;
+    const top = rect.top + (rect.height - contentHeight) / 2;
+    const nx = (event.clientX - left) / contentWidth;
+    const ny = (event.clientY - top) / contentHeight;
+    if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return null;
+    return { lon: nx * 360.0 - 180.0, lat: 90.0 - ny * 180.0 };
+  };
+
+  img.addEventListener('mousemove', (e) => {
+    const point = mapPoint(e);
+    if (!point) {
+      elements.mapMouseCoords.textContent = 'Move onto the map · click to inspect';
+      return;
+    }
+    const lon = point.lon.toFixed(1);
+    const lat = point.lat.toFixed(1);
     const ns = lat >= 0 ? 'N' : 'S';
     const ew = lon >= 0 ? 'E' : 'W';
-    
-    elements.mapMouseCoords.textContent = `${Math.abs(lat)}°${ns} ${Math.abs(lon)}°${ew}`;
+    elements.mapMouseCoords.textContent = `${Math.abs(lat)}°${ns} ${Math.abs(lon)}°${ew} · click to inspect`;
   });
+
+  img.addEventListener('click', (e) => {
+    if (state.mapWasDragged || !state.activeWorldId) return;
+    if (window.mapEditor && window.mapEditor.activeTool !== 'view') return;
+    const point = mapPoint(e);
+    if (point) inspectMapCell(point.lat, point.lon);
+  });
+
+  elements.btnCloseCellInspector?.addEventListener('click', () => {
+    elements.cellInspector?.classList.add('hidden');
+  });
+}
+
+function cellValue(value, suffix = '', digits = null) {
+  if (value == null || value === '') return '<span class="cell-empty">not recorded</span>';
+  const shown = typeof value === 'number' && digits != null ? value.toFixed(digits) : value;
+  return `${escapeHtml(shown)}${escapeHtml(suffix)}`;
+}
+
+function cellRows(rows) {
+  return rows.map(([label, value]) =>
+    `<div class="cell-reading"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`
+  ).join('');
+}
+
+async function inspectMapCell(lat, lon) {
+  if (!state.activeWorldId || !elements.cellInspector) return;
+  elements.cellInspector.classList.remove('hidden');
+  elements.cellInspectorTitle.textContent = `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'} · ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
+  elements.cellInspectorBody.innerHTML = '<p class="cell-loading">Reading saved simulation fields…</p>';
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/cell?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'cell query failed');
+    const s = data.surface || {};
+    const c = data.climate || {};
+    const h = data.hydrology || {};
+    const e = data.ecology || {};
+    const civ = data.civilization || {};
+    const f = data.fantasy || {};
+    elements.cellInspectorTitle.textContent = `${e.biome || 'Unclassified'} · ${s.kind || 'unknown'}`;
+    elements.cellInspectorBody.innerHTML = `
+      <section><h4>Ground &amp; plate</h4>${cellRows([
+        ['Elevation', cellValue(s.elevation_m, ' m', 0)],
+        ['Plate', cellValue(s.plate_id == null ? null : `#${s.plate_id + 1}`)],
+        ['Boundary', cellValue(s.boundary?.name)],
+        ['Crust', s.continental_crust ? 'Continental' : 'Oceanic'],
+      ])}</section>
+      <section><h4>Climate &amp; ecology</h4>${cellRows([
+        ['Biome', cellValue(e.biome)],
+        ['Annual temperature', cellValue(c.temperature_annual_c, ' °C', 1)],
+        ['Warmest / coldest', c.temperature_warmest_c == null ? cellValue(null) : `${cellValue(c.temperature_warmest_c, ' °C', 1)} / ${cellValue(c.temperature_coldest_c, ' °C', 1)}`],
+        ['Annual rain', cellValue(c.precipitation_annual_mm, ' mm', 0)],
+        ['Ice cover', cellValue(c.ice_fraction == null ? null : c.ice_fraction * 100, '%', 1)],
+        ['Canopy', cellValue(e.canopy_fraction == null ? null : e.canopy_fraction * 100, '%', 0)],
+      ])}</section>
+      <section><h4>Water</h4>${cellRows([
+        ['Drainage area', cellValue(h.drainage_km2, ' km²', 0)],
+        ['Feature', cellValue([h.river && 'River', h.lake && 'Lake', h.salt_pan && 'Salt pan'].filter(Boolean).join(', ') || 'None')],
+        ['Tidal range', cellValue(h.coastal_tidal_range_m ?? h.tidal_range_m, ' m', 2)],
+      ])}</section>
+      <section><h4>Story layer</h4>${cellRows([
+        ['Realm', cellValue(civ.realm)],
+        ['Settlement fit', cellValue(civ.settlement_suitability == null ? null : civ.settlement_suitability * 100, '%', 0)],
+        ['Fantasy intensity', cellValue(f.intensity == null ? null : f.intensity * 100, '%', 0)],
+      ])}</section>
+      <p class="cell-grid-note">Grid cell ${data.coordinates.row + 1}, ${data.coordinates.column + 1} · centre ${Math.abs(data.coordinates.cell_center_latitude).toFixed(2)}°${data.coordinates.cell_center_latitude >= 0 ? 'N' : 'S'}, ${Math.abs(data.coordinates.cell_center_longitude).toFixed(2)}°${data.coordinates.cell_center_longitude >= 0 ? 'E' : 'W'}</p>`;
+  } catch (error) {
+    elements.cellInspectorBody.innerHTML = `<p class="cell-error">Could not inspect this cell: ${escapeHtml(error.message)}</p>`;
+  }
 }
 
 // Keep at least this much of the map inside the viewport, so it can never be
@@ -1856,6 +1958,7 @@ window.triggerFullGeneration = async (seed, preset, options) => {
       body: JSON.stringify({
         seed, preset, atlas, quick, overrides, brief,
         foundation_history_id: options.foundationHistoryId || null,
+        terrain_import: state.terrainImportUpload,
       })
     });
 
@@ -2592,7 +2695,9 @@ function updateOverrideCount() {
   const n = Object.keys(collectSettingsOverrides()).length;
   const el = document.getElementById('settings-override-count');
   if (el) {
-    el.textContent = n
+    el.textContent = state.terrainImportUpload
+      ? `Imported terrain${n ? ` plus ${n} setting override${n === 1 ? '' : 's'}` : ''} will apply to the next generate.`
+      : n
       ? `${n} override${n === 1 ? '' : 's'} will apply to the next generate.`
       : 'No overrides — using preset defaults.';
   }
@@ -2602,15 +2707,19 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnReset = document.getElementById('btn-settings-reset');
   const btnPreset = document.getElementById('btn-settings-preset');
   const btnGen = document.getElementById('btn-settings-generate');
+  const terrainFile = document.getElementById('terrain-heightfield-file');
+  const clearTerrain = document.getElementById('btn-clear-heightfield');
   if (btnReset) {
     btnReset.addEventListener('click', () => {
       state.settingsValues = Object.assign({}, state.settingsBaseline);
+      clearTerrainImport();
       renderSettings();
     });
   }
   if (btnPreset) {
     btnPreset.addEventListener('click', () => {
       state.settingsValues = {};
+      clearTerrainImport();
       loadSettingsSchema({ reset: true });
     });
   }
@@ -2621,4 +2730,41 @@ document.addEventListener('DOMContentLoaded', () => {
       triggerFullGeneration(seed, preset);
     });
   }
+  terrainFile?.addEventListener('change', () => {
+    const file = terrainFile.files?.[0];
+    if (!file) return;
+    const status = document.getElementById('terrain-heightfield-status');
+    if (file.size > 24 * 1024 * 1024) {
+      if (status) status.textContent = 'That file is larger than the 24 MB limit.';
+      terrainFile.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      state.terrainImportUpload = {
+        name: file.name,
+        size: file.size,
+        data_url: reader.result,
+      };
+      if (status) status.textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB · ready`;
+      clearTerrain?.classList.remove('hidden');
+      updateOverrideCount();
+    };
+    reader.onerror = () => {
+      if (status) status.textContent = 'The browser could not read that image.';
+    };
+    reader.readAsDataURL(file);
+  });
+  clearTerrain?.addEventListener('click', clearTerrainImport);
 });
+
+function clearTerrainImport() {
+  state.terrainImportUpload = null;
+  const input = document.getElementById('terrain-heightfield-file');
+  const status = document.getElementById('terrain-heightfield-status');
+  const button = document.getElementById('btn-clear-heightfield');
+  if (input) input.value = '';
+  if (status) status.textContent = 'Generated terrain will be used.';
+  button?.classList.add('hidden');
+  updateOverrideCount();
+}

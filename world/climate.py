@@ -54,6 +54,7 @@ class Climate:
         self.elev_km = np.maximum(elevation, 0.0) / 1000.0
         self.orbit = fixed_orbital_state(cfg, orbital_state)
         self.orbital_state = self.orbit.to_dict()
+        self.air_density = RHO_AIR * float(cfg.surface_pressure_bar)
 
         omega = 2.0 * np.pi / (cfg.day_length_hours * 3600.0)
         self.f = 2.0 * omega * np.sin(grid.lat2d)
@@ -129,9 +130,6 @@ class Climate:
         self._shape_hi = float(shape.max())
         base = self._to_temp(shape)
 
-        # Bounded ice cooling: it can deepen a cold pole but never run away.
-        self.ice_fraction = smoothstep(0.0, -14.0, base)
-        self._annual_base = base
         # The profile above intentionally calibrates its *shape* to the
         # configured equator/pole temperatures. Restore the energy level here:
         # luminosity and distance must not disappear merely because the shape
@@ -140,9 +138,48 @@ class Climate:
                       / REFERENCE_SOLAR_CONSTANT_WM2)
         self.radiative_temperature_offset_c = float(
             288.0 * (flux_ratio ** 0.25 - 1.0))
+        self.pressure_temperature_offset_c = float(
+            5.5 * np.log2(max(float(cfg.surface_pressure_bar), 0.01)))
+        self.greenhouse_temperature_offset_c = float(
+            cfg.atmospheric_greenhouse_c)
+
+        # Salt water freezes below fresh water. The linear term is a compact
+        # approximation around Earthlike salinity, preserving the legacy
+        # 0..-14 C transition at 35 ppt while shifting ocean ice appropriately.
+        ocean_onset = -0.054 * float(cfg.ocean_salinity_ppt) + 1.89
+        fixed_offset = (self.radiative_temperature_offset_c
+                        + self.pressure_temperature_offset_c
+                        + self.greenhouse_temperature_offset_c)
+        pre_ice = (base + fixed_offset
+                   - self.elev_km * cfg.lapse_rate_c_per_km)
+
+        def ice_field(delta):
+            land_ice = smoothstep(0.0, -14.0, pre_ice + delta)
+            ocean_ice = smoothstep(ocean_onset, ocean_onset - 14.0,
+                                   pre_ice + delta)
+            return np.where(self.ocean, ocean_ice, land_ice)
+
+        target = float(cfg.target_ice_fraction)
+        self.ice_target_temperature_offset_c = 0.0
+        if target >= 0.0:
+            lo, hi = -200.0, 200.0
+            area = g.cell_area_km2
+            for _ in range(48):
+                mid = (lo + hi) * 0.5
+                cover = float(np.average(ice_field(mid), weights=area))
+                if cover > target:
+                    lo = mid  # too much ice: warm the target field
+                else:
+                    hi = mid
+            self.ice_target_temperature_offset_c = (lo + hi) * 0.5
+
+        self.ice_fraction = ice_field(self.ice_target_temperature_offset_c)
+        self.realized_ice_fraction = float(np.average(
+            self.ice_fraction, weights=g.cell_area_km2))
+        self._annual_base = base
         self._annual_mean_raw = g.smooth(
             base - cfg.ice_albedo_cooling_c * self.ice_fraction
-            + self.radiative_temperature_offset_c,
+            + fixed_offset + self.ice_target_temperature_offset_c,
             passes=4, weight=0.4)
 
         # The seasonal *anomaly* is measured against the mean of the seasonal
@@ -246,12 +283,12 @@ class Climate:
         f_eff = np.where(np.abs(self.f) < f_floor, np.sign(lat + 1e-9) * f_floor, self.f)
 
         # Geostrophic: v = (z_hat x grad p) / (rho f)
-        ug = -dpn / (RHO_AIR * f_eff)
-        vg = dpe / (RHO_AIR * f_eff)
+        ug = -dpn / (self.air_density * f_eff)
+        vg = dpe / (self.air_density * f_eff)
 
         # Ageostrophic (frictional) component points straight down-gradient.
-        ua = -dpe / (RHO_AIR * 6.0e-5)
-        va = -dpn / (RHO_AIR * 6.0e-5)
+        ua = -dpe / (self.air_density * 6.0e-5)
+        va = -dpn / (self.air_density * 6.0e-5)
 
         # Friction is stronger over rough land, and the tropics are nearly
         # frictional/down-gradient because f vanishes there.
@@ -297,8 +334,8 @@ class Climate:
         """
         g, cfg = self.g, self.cfg
         spd = np.hypot(u_annual, v_annual)
-        tau_e = RHO_AIR * CD * spd * u_annual
-        tau_n = RHO_AIR * CD * spd * v_annual
+        tau_e = self.air_density * CD * spd * u_annual
+        tau_n = self.air_density * CD * spd * v_annual
 
         # curl_z(tau) = d(tau_n)/de - d(tau_e)/dn      [per metre]
         dte, _ = g.gradient(tau_n)

@@ -239,7 +239,21 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     elev = tec.run()
     land = tec.land
 
-    if cfg.center_continents:
+    terrain_import = None
+    if cfg.terrain_heightmap_path:
+        if tec.foundation is not None:
+            raise ValueError(
+                "A world cannot use an imported heightfield and a deep-time foundation together")
+        from .terrain_import import import_heightfield
+        terrain_import = import_heightfield(
+            cfg, grid, reference_elevation=elev)
+        elev, land = terrain_import.elevation, terrain_import.land
+        tec.elevation, tec.land = elev, land
+        tec.continental_mask = grid.smooth(
+            land.astype(float), passes=5, weight=0.45) > 0.12
+        tec.terrain_import = terrain_import.report
+
+    if cfg.center_continents and terrain_import is None:
         shift = best_seam_shift(grid, land, cfg.seam_window_km)
         if shift:
             recenter_fields(tec, shift, grid.h, grid.w)
@@ -331,6 +345,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     from .tectonic_provenance import write_tectonic_provenance
     stats["tectonic_provenance"] = write_tectonic_provenance(
         out_dir, grid, tec, elev, land)
+    if terrain_import is not None:
+        stats["terrain_import"] = terrain_import.report
     from .orbit import write_orbital_provenance
     stats["orbital_forcing"] = write_orbital_provenance(
         out_dir, clim, hyd.tides)
@@ -509,6 +525,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             annual_mean_stellar_flux_wm2=np.array([
                 clim.orbital_state["annual_mean_stellar_flux_wm2"]],
                 dtype=np.float32),
+            ice_fraction=clim.ice_fraction.astype(np.float32),
             biome_id=biome_id,
             canopy=canopy.astype(np.float32),
             aridity=aridity.astype(np.float32),

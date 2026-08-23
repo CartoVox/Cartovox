@@ -39,6 +39,7 @@ AUTHORITATIVE_FILES = (
     "world_brief.json",
     "name_choices.json",
     "name_registry.json",
+    "terrain_import.json",
 )
 
 

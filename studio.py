@@ -12,6 +12,7 @@ Usage:
 
 import argparse
 import base64
+import binascii
 import dataclasses
 import io
 import json
@@ -41,6 +42,7 @@ from world.manifest import (ensure_manifest, load_manifest, read_json,
 from world.geologic_history import (
     CycleConfig, GeologicCycle, load_initial_mask, save_history,
     select_saved_foundation)
+from world.cell_inspector import inspect_world_cell
 from generate import build_world
 
 
@@ -264,6 +266,24 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path == "/api/library/rebuild":
             return self._send_json(rebuild_index())
+
+        elif path.startswith("/api/worlds/") and path.endswith("/cell"):
+            world_id = path.split("/")[3]
+            worlds_root = os.path.realpath(WORLDS_DIR)
+            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
+            if not world_dir.startswith(worlds_root + os.sep):
+                return self._send_json({"error": "Invalid world"}, 400)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            try:
+                latitude = float(query.get("lat", [""])[0])
+                longitude = float(query.get("lon", [""])[0])
+                return self._send_json(
+                    inspect_world_cell(world_dir, latitude, longitude))
+            except (TypeError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
 
         elif path.startswith("/api/worlds/") and "/file/" in path:
             parts = path.split("/")
@@ -531,6 +551,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         path = parsed.path
 
         content_len = int(self.headers.get("Content-Length", 0))
+        if content_len > 36 * 1024 * 1024:
+            return self._send_json({"error": "Request body is larger than 36 MB"}, 413)
         body_bytes = self.rfile.read(content_len) if content_len > 0 else b"{}"
         try:
             body = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
@@ -707,6 +729,40 @@ class StudioHandler(BaseHTTPRequestHandler):
             user_overrides = body.get("overrides") or {}
             world_brief = body.get("brief") if isinstance(body.get("brief"), dict) else None
             foundation_history_id = str(body.get("foundation_history_id") or "")
+            terrain_upload = body.get("terrain_import")
+            terrain_bytes = None
+            terrain_filename = ""
+            if terrain_upload:
+                if foundation_history_id:
+                    return self._send_json({
+                        "error": "Choose either a heightfield import or a selected deep-time era, not both"
+                    }, 400)
+                try:
+                    if not isinstance(terrain_upload, dict):
+                        raise ValueError("heightfield upload is invalid")
+                    data_url = str(terrain_upload.get("data_url") or "")
+                    header, encoded = data_url.split(",", 1)
+                    mime_extensions = {
+                        "data:image/png;base64": ".png",
+                        "data:image/jpeg;base64": ".jpg",
+                        "data:image/tiff;base64": ".tiff",
+                    }
+                    extension = mime_extensions.get(header)
+                    if not extension:
+                        raise ValueError("heightfield must be a PNG, JPEG, or TIFF image")
+                    terrain_bytes = base64.b64decode(encoded, validate=True)
+                    if len(terrain_bytes) > 24 * 1024 * 1024:
+                        raise ValueError("heightfield upload is larger than 24 MB")
+                    with Image.open(io.BytesIO(terrain_bytes)) as image:
+                        image.verify()
+                        if image.width < 16 or image.height < 8:
+                            raise ValueError("heightfield image is too small")
+                        if image.width * image.height > 80_000_000:
+                            raise ValueError("heightfield image has too many pixels")
+                    terrain_filename = f"source_heightfield{extension}"
+                except (ValueError, TypeError, binascii.Error, OSError,
+                        Image.DecompressionBombError) as exc:
+                    return self._send_json({"error": str(exc)}, 400)
             foundation_path = ""
             if foundation_history_id:
                 try:
@@ -729,6 +785,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                        + (f", {n_over} custom setting{'' if n_over == 1 else 's'}"
                           if n_over else "")
                        + (", from selected deep-time era" if foundation_path else "")
+                       + (", from imported heightfield" if terrain_bytes else "")
                        + (", quick" if quick else "")
                        + (", with atlas" if atlas else ""))
             with JOBS_LOCK:
@@ -754,9 +811,18 @@ class StudioHandler(BaseHTTPRequestHandler):
                     cfg = dataclasses.replace(
                         cfg, geologic_foundation_path=foundation_path)
                 cfg = dataclasses.replace(cfg, out_dir=out_dir)
+                if terrain_bytes is not None:
+                    cfg = dataclasses.replace(
+                        cfg, terrain_heightmap_path=terrain_filename)
                 if quick:
                     cfg = dataclasses.replace(cfg, width=cfg.width // 2, height=cfg.height // 2,
                                               moisture_iterations=140, current_iterations=500)
+                if terrain_bytes is not None:
+                    os.makedirs(out_dir, exist_ok=True)
+                    terrain_path = os.path.join(out_dir, terrain_filename)
+                    with open(terrain_path + ".tmp", "wb") as handle:
+                        handle.write(terrain_bytes)
+                    os.replace(terrain_path + ".tmp", terrain_path)
                 ensure_manifest(out_dir, world_id=world_id, seed=seed,
                                 preset=preset_name,
                                 name=world_name or f"World {seed}",
@@ -807,7 +873,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                         resolved_config=archive_cfg, brief=resolved_brief,
                         extra={"atlas": atlas, "quick": quick,
                                "overrides": dict(user_overrides),
-                               "geologic_history_id": foundation_history_id or None},
+                               "geologic_history_id": foundation_history_id or None,
+                               "terrain_import": terrain_filename or None},
                     )
                     
                     with JOBS_LOCK:

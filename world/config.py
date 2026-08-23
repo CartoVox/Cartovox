@@ -42,6 +42,17 @@ class PlanetConfig:
     orbital_eccentricity: float = 0.0  # 0 circular; Earth currently ~0.0167
     periapsis_phase_deg: float = 0.0   # 0 = periapsis at northern midwinter
 
+    # A compact atmosphere/hydrosphere response, not a radiative-transfer or
+    # ocean-chemistry model. Pressure affects the wind-density scale and a
+    # bounded temperature response; greenhouse is an explicit temperature
+    # forcing so its assumption is visible rather than hidden.
+    surface_pressure_bar: float = 1.0          # compact temperature and wind-density response
+    atmospheric_greenhouse_c: float = 0.0     # explicit global temperature forcing
+    ocean_salinity_ppt: float = 35.0       # shifts the seawater freezing point
+    # -1 keeps ice emergent. A value 0..0.98 asks the climate solver for that
+    # global cover and records the temperature offset needed to reach it.
+    target_ice_fraction: float = -1.0          # -1 emergent; 0..0.98 tuned target
+
     # One dominant moon and an equilibrium-plus-coastal-amplification tide
     # model. The tide is a climatological range, not an hourly fluid solve.
     tides_enabled: bool = True
@@ -54,6 +65,18 @@ class PlanetConfig:
 
     target_land_fraction: float = 0.30  # sea level is solved to hit this
     sea_level_m: float = 0.0
+
+    # ================================================================
+    # TERRAIN IMPORT
+    # ================================================================
+    # Empty means generate terrain. With a path, this image or .npy elevation
+    # grid becomes the terrain foundation; later systems are still simulated.
+    terrain_heightmap_path: str = ""
+    terrain_image_mode: str = "auto"          # auto, heightfield, or land-water
+    terrain_sea_level_fraction: float = 0.50  # image luminance below this is water
+    terrain_land_max_m: float = 6500.0        # brightest image pixel
+    terrain_ocean_depth_m: float = 8000.0     # darkest image pixel
+    terrain_height_gamma: float = 1.0         # >1 concentrates relief near extremes
 
     # ================================================================
     # TECTONICS — plates
@@ -475,6 +498,10 @@ LIMITS = {
     "orbital_distance_au": (0.01, 1000.0),
     "orbital_eccentricity": (0.0, 0.92),
     "periapsis_phase_deg": (0.0, 360.0),
+    "surface_pressure_bar": (0.05, 20.0),
+    "atmospheric_greenhouse_c": (-80.0, 120.0),
+    "ocean_salinity_ppt": (0.0, 120.0),
+    "target_ice_fraction": (-1.0, 0.98),
     "moon_mass_lunar": (0.0, 1000.0),
     "moon_distance_km": (1000.0, 100000000.0),
     "moon_orbital_period_days": (0.1, 100000.0),
@@ -483,6 +510,10 @@ LIMITS = {
     "max_tidal_range_m": (0.0, 200.0),
     # 0 leaves nothing to solve a sea level against; 1 leaves no sea.
     "target_land_fraction": (0.02, 0.90),
+    "terrain_sea_level_fraction": (0.01, 0.99),
+    "terrain_land_max_m": (100.0, 30000.0),
+    "terrain_ocean_depth_m": (100.0, 30000.0),
+    "terrain_height_gamma": (0.15, 5.0),
 
     # tectonics -- counts, and fractions of a sphere
     "n_plates": (2, 200),
@@ -568,6 +599,7 @@ def clamp_field(name, value):
 # dataclass preserves old config files without pretending they affect a run.
 _HIDDEN_IN_STUDIO = {
     "out_dir", "save_npz", "save_json", "geologic_foundation_path",
+    "terrain_heightmap_path",
     "sea_level_m", "rift_reach_km", "subduction_reach_km",
     "globe_size", "atlas_crop_to_land",
     "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",

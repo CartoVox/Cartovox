@@ -19,6 +19,12 @@ editable atlas, naming system, history, and writing workspace.
   astronomical/coastal tidal-range layer with intertidal habitats.
 - Presents the result as an interactive globe, deep-zoom map, measured dossier,
   illustrated atlas, language-aware names, and an Obsidian-ready lore vault.
+- Lets you click any map cell to query its elevation, plate and boundary,
+  climate, water, biome, realm, settlement suitability, and fantasy intensity.
+- Accepts an existing grayscale heightfield or a simple white-land/blue-water
+  map as the foundation, then derives the downstream world systems from it.
+- Preserves full tributary networks and draws anti-aliased river hierarchy,
+  with routing diagnostics kept in the dossier for scrutiny.
 - Exports global maps in equirectangular or Web Mercator projection, including
   a high-contrast black-and-white style and a blank political base with white
   land, blue water, coastlines, and realm borders only.
@@ -52,6 +58,10 @@ The usual workflow is:
 5. Explore its globe and layers, sculpt terrain with directional ranges,
    basins, plateaus, and detail brushes, lock names, edit canon, create
    checkpoints, and export maps or lore material.
+
+In the World workspace, leave the editor on **View** and click the 2D map to
+open the cell inspector. It reads the saved numerical grid, not the colour
+under the cursor, so changing cartographic style does not change the answer.
 
 Or open **Deep Time** first to generate or draw an initial supercontinent,
 simulate its breakup and reassembly, scrub through the recorded eras, and
@@ -114,6 +124,7 @@ python3 generate.py --quick               # half resolution, for iteration
 python3 generate.py --seed 12345          # a completely different world
 python3 generate.py --seed 12345 --out worlds/12345    # keep it separately
 python3 generate.py --set n_cratons=16    # override any setting, repeatable
+python3 generate.py --heightmap my-map.png --out out/imported-world
 python3 generate.py --list-config         # all current settings, values and notes
 python3 generate.py --mercator            # also export square Web Mercator maps
 ```
@@ -133,6 +144,44 @@ python3 seedscan.py --max-lat 55 1 2 3    # try a craton latitude limit too
 It prints continent count and sizes, island count, how much land is polar, how
 much is in the usable belt, and hemisphere balance. Pick one, then
 `python3 generate.py --seed N`.
+
+### Import an existing map or heightfield
+
+Open **Advanced settings → Existing map** to upload a PNG, JPEG, or TIFF. Auto
+mode understands two useful source types:
+
+- a normal grayscale heightfield, where brightness maps continuously to
+  elevation; or
+- a basic white-land/blue-water map, where dark neutral border marks remain
+  land instead of turning into accidental trenches. Because this source only
+  defines a coastline, generated tectonic relief is rescaled inside its land
+  and water masks so drainage still has meaningful slopes.
+
+Use the Terrain Import settings to change the sea-level threshold, maximum land
+height, ocean depth, curve, or force `terrain_image_mode` to `heightfield` or
+`land-water`. The generated project keeps a local copy of the source and writes
+`terrain_import.json` with its checksum, mapping, dimensions, realized land
+fraction, and scientific scope. The plate layer remains available as a
+diagnostic overlay for a true heightfield, while a land/water mask records that
+tectonics supplied relief but did not supply the authored coastline. An import and a selected Deep Time era cannot
+be used together because they are competing terrain foundations.
+
+The CLI also accepts a two-dimensional `.npy` array whose values are elevations
+in metres. Imported files and completed worlds stay under ignored output
+folders and are not added to Git.
+
+### Planet and climate control
+
+Advanced settings expose radius, gravity, rotation, day/year length, axial
+tilt, orbital eccentricity and phase, star luminosity and distance, land share,
+tides, atmospheric pressure, an explicit greenhouse temperature forcing, and
+ocean salinity. Water share is the remainder after the land target.
+
+Ice is emergent by default (`target_ice_fraction = -1`). Setting a value from
+0 to 0.98 asks the climate solver to tune global cover; the resulting dossier
+records the temperature adjustment that was required. Pressure and greenhouse
+controls are compact response parameters, not radiative-transfer chemistry,
+and the generated provenance says so directly.
 
 ### Experimental geological history
 
@@ -261,8 +310,9 @@ BIOMES (Köppen)  →  SETTLEMENT SUITABILITY  →  civilisation hearths
 | `17_atlas_region.png` | illustrated regional map (`--atlas-region`) |
 | `world_data.npz` | every field as a numpy array, for your own tooling |
 | `world_summary.json` | all measurements as structured data |
+| `terrain_import.json` | source checksum, height mapping and causal scope for imported terrain |
 | `tectonic_provenance.json` | plate Euler poles, boundary motion and measured relief signals; identifies either the default snapshot model or the selected deep-time era |
-| `orbital_forcing.json` | exact orbit, seasonal distance/flux samples, climate offset, tidal statistics, and model limitations |
+| `orbital_forcing.json` | exact orbit, seasonal distance/flux samples, atmosphere/ice response, tidal statistics, and model limitations |
 | `projections/mercator/` | square Web Mercator relief and biome exports (`--mercator`) |
 
 Load the raw data with:

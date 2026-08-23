@@ -252,6 +252,14 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         "orbital_state": dict(clim.orbital_state),
         "radiative_temperature_offset_c": float(
             clim.radiative_temperature_offset_c),
+        "surface_pressure_bar": float(cfg.surface_pressure_bar),
+        "atmospheric_greenhouse_c": float(cfg.atmospheric_greenhouse_c),
+        "ocean_salinity_ppt": float(cfg.ocean_salinity_ppt),
+        "target_ice_fraction": (
+            None if cfg.target_ice_fraction < 0 else float(cfg.target_ice_fraction)),
+        "realized_ice_fraction": float(clim.realized_ice_fraction),
+        "ice_target_temperature_offset_c": float(
+            clim.ice_target_temperature_offset_c),
         "land_fraction": float(area[L].sum() / total),
         "land_area_km2": float(area[L].sum()),
         "ocean_area_km2": float(area[~L].sum()),
@@ -296,6 +304,13 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
             ["periapsis / apoapsis", f"{orbit['periapsis_distance_au']:.3f} / "
              f"{orbit['apoapsis_distance_au']:.3f} AU"],
             ["mean stellar flux", f"{orbit['annual_mean_stellar_flux_wm2']:,.0f} W/m²"],
+            ["atmosphere", f"{cfg.surface_pressure_bar:g} bar; explicit greenhouse "
+             f"forcing {cfg.atmospheric_greenhouse_c:+g} °C"],
+            ["ocean salinity", f"{cfg.ocean_salinity_ppt:g} ppt"],
+            ["global ice cover", f"{clim.realized_ice_fraction:.1%}" + (
+                f" (target {cfg.target_ice_fraction:.1%}; required "
+                f"{clim.ice_target_temperature_offset_c:+.1f} °C adjustment)"
+                if cfg.target_ice_fraction >= 0 else " (emergent)")],
             ["coastal tides", (
                 f"median {tide_stats.get('median_coastal_range_m', 0):.1f} m, "
                 f"maximum {tide_stats.get('maximum_coastal_range_m', 0):.1f} m"
@@ -315,9 +330,28 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         "forcing from the star and moon, then applies shelf and coastal-funnel "
         "amplification. It reports a typical range and intertidal footprint, not "
         "an hourly hydrodynamic tide table.\n")
+    s.append(
+        f"> **Atmosphere and ice.** Surface pressure is {cfg.surface_pressure_bar:g} bar "
+        f"and ocean salinity is {cfg.ocean_salinity_ppt:g} ppt. Pressure changes "
+        "the wind-density scale and applies a compact temperature response; the "
+        "greenhouse control is an explicit offset, not a chemical atmosphere "
+        "solver. " + (
+            f"Ice was targeted at {cfg.target_ice_fraction:.1%}, requiring a "
+            f"reported {clim.ice_target_temperature_offset_c:+.1f} °C climate adjustment.\n"
+            if cfg.target_ice_fraction >= 0 else
+            f"Ice cover emerged from the temperature and salinity fields at "
+            f"{clim.realized_ice_fraction:.1%} of the planet.\n"))
 
     # ---- tectonics ----------------------------------------------------
     s.append("## 2. Tectonics — the layer everything else obeys\n")
+    imported_terrain = getattr(tec, "terrain_import", None)
+    if imported_terrain:
+        s.append(
+            f"> **Terrain foundation.** This world uses an author-supplied "
+            f"{(imported_terrain.get('mapping') or {}).get('applied_image_mode', 'heightfield')} "
+            "source. " + str(imported_terrain.get("tectonic_scope", ""))
+            + " The source checksum and elevation mapping are recorded in "
+            "`terrain_import.json`.\n")
     seg = np.hypot(grid.dlat_km, grid.dlon_km)
     bstats = []
     for bt in (COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM):
@@ -445,6 +479,8 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     rivers = sorted(hyd.rivers, key=lambda r: -r["drainage_km2"])[:20]
     rrows = []
     stats["rivers"] = []
+    stats["river_diagnostics"] = dict(
+        getattr(hyd, "river_diagnostics", {}))
     for i, r in enumerate(rivers, 1):
         j, k = divmod(r["mouth"], grid.w)
         lat = float(grid.lat2d_deg[j, k]); lon = float(grid.lon2d_deg[j, k])
@@ -462,6 +498,14 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     s.append("Twenty largest river systems by basin area. Discharge is modelled "
              "runoff (rainfall minus evapotranspiration) routed downhill, so it "
              "responds to the rain shadow of the ranges above.\n")
+    diag = stats["river_diagnostics"]
+    if diag:
+        s.append(
+            f"The routed network contains {diag['headwater_branches']:,} "
+            f"headwater branches feeding {diag['river_systems']:,} named-scale "
+            f"systems; {diag['ocean_outlet_share']:.1%} of traced branches reach "
+            "the ocean. The main maps draw these as supersampled smoothed "
+            "vectors, while the saved cell grid retains the exact D8 route.\n")
     s.append(_table(["#", "length", "basin", "mean discharge", "mouth"], rrows))
 
     lake_area = float(area[hyd.lake].sum())

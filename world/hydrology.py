@@ -311,6 +311,11 @@ class Hydrology:
                 }
             )
 
+        # Preserve every headwater path for cartography. The public ``rivers``
+        # list below remains one record per drainage basin, which is the useful
+        # unit for naming and worldbook measurements.
+        self.river_branches = list(rivers)
+
         # Every headwater traces to the sea, so a single large basin yields one
         # entry per tributary -- all sharing a mouth, a basin area and a
         # discharge. Collapse them to one record per outlet and quote the
@@ -336,6 +341,32 @@ class Hydrology:
         self.is_river = is_river
         self.is_major_river = self.land & (drain >= cfg.major_river_threshold_km2)
         self.deltas = self.find_deltas(rivers)
+        branch_lengths = [float(r["length_km"]) for r in self.river_branches]
+        outlet_count = sum(
+            not bool(land_flat[int(r["path"][-1])]) for r in self.river_branches)
+        routed_steps = []
+        for branch in self.river_branches:
+            path = np.asarray(branch["path"], dtype=np.int64)
+            if path.size > 1:
+                routed_steps.extend(self.flow_dir.reshape(-1)[path[:-1]].tolist())
+        diagonal_steps = sum(int(direction) in (1, 3, 5, 7)
+                             for direction in routed_steps)
+        self.river_diagnostics = {
+            "routed_river_cells": int(is_river.sum()),
+            "headwater_branches": len(self.river_branches),
+            "river_systems": len(rivers),
+            "major_river_cells": int(self.is_major_river.sum()),
+            "longest_channel_km": round(max(branch_lengths, default=0.0), 1),
+            "median_channel_km": round(float(np.median(branch_lengths)), 1)
+                if branch_lengths else 0.0,
+            "ocean_outlet_share": round(
+                outlet_count / max(len(self.river_branches), 1), 4),
+            "endorheic_outlet_share": round(
+                1.0 - outlet_count / max(len(self.river_branches), 1), 4),
+            "diagonal_step_share": round(
+                diagonal_steps / max(len(routed_steps), 1), 4),
+            "renderer": "supersampled smoothed vector branches",
+        }
         return rivers
 
     # ------------------------------------------------------------------

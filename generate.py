@@ -133,9 +133,26 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         step(f"  promoted geological era "
              f"{tec.foundation_selected_age_myr:g} Myr as tectonic foundation")
 
+    terrain_import = None
+    if cfg.terrain_heightmap_path:
+        if tec.foundation is not None:
+            raise ValueError(
+                "Choose either an imported heightfield or a selected deep-time era, not both")
+        from world.terrain_import import import_heightfield
+        terrain_import = import_heightfield(
+            cfg, grid, reference_elevation=elev)
+        elev, land = terrain_import.elevation, terrain_import.land
+        tec.elevation, tec.land = elev, land
+        # The imported outline establishes continental surface crust. A soft
+        # band beneath its coast supplies shelves for downstream diagnostics.
+        tec.continental_mask = grid.smooth(
+            land.astype(float), passes=5, weight=0.45) > 0.12
+        tec.terrain_import = terrain_import.report
+        step(f"  imported author heightfield: {terrain_import.report['realized_land_fraction']:.1%} land")
+
     # Put the map seam in open water so continents are drawn whole rather than
     # sliced in half across the left and right edges.
-    if cfg.center_continents:
+    if cfg.center_continents and terrain_import is None:
         shift = best_seam_shift(grid, land, cfg.seam_window_km)
         if shift:
             recenter_fields(tec, shift, grid.h, grid.w)
@@ -319,6 +336,8 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     from world.tectonic_provenance import write_tectonic_provenance
     stats["tectonic_provenance"] = write_tectonic_provenance(
         o, grid, tec, elev, land)
+    if terrain_import is not None:
+        stats["terrain_import"] = terrain_import.report
     from world.orbit import write_orbital_provenance
     stats["orbital_forcing"] = write_orbital_provenance(
         o, clim, hyd.tides)
@@ -422,6 +441,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             annual_mean_stellar_flux_wm2=np.array([
                 clim.orbital_state["annual_mean_stellar_flux_wm2"]],
                 dtype=np.float32),
+            ice_fraction=clim.ice_fraction.astype(np.float32),
             biome_id=biome_id,
             canopy=canopy.astype(np.float32),
             aridity=aridity.astype(np.float32),
@@ -444,6 +464,8 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     saved_config = {f.name: getattr(cfg, f.name) for f in dataclasses.fields(cfg)}
     if foundation_manifest is not None:
         saved_config["geologic_foundation_path"] = "geologic_foundation.json"
+    if terrain_import is not None:
+        saved_config["terrain_heightmap_path"] = terrain_import.local_source
     atomic_write_json(f"{o}/world_config.json", saved_config)
 
     if cfg.save_json:
@@ -467,6 +489,8 @@ def main():
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--quick", action="store_true", help="half resolution")
     ap.add_argument("--out", default=None, help="output directory")
+    ap.add_argument("--heightmap", default=None,
+                    help="PNG/JPEG/TIFF luminance heightfield or .npy elevations in metres")
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                     dest="overrides",
                     help="override any config field; repeatable")
@@ -490,6 +514,9 @@ def main():
                                   moisture_iterations=140, current_iterations=500)
     if args.out:
         cfg = dataclasses.replace(cfg, out_dir=args.out)
+    if args.heightmap:
+        cfg = dataclasses.replace(
+            cfg, terrain_heightmap_path=os.path.abspath(args.heightmap))
     cfg = apply_overrides(cfg, args.overrides)
 
     if args.list_config:

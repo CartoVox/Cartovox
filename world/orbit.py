@@ -222,6 +222,18 @@ def write_orbital_provenance(out_dir: str, climate, tides) -> Dict[str, object]:
         "climate_response": {
             "radiative_temperature_offset_c": float(
                 climate.radiative_temperature_offset_c),
+            "surface_pressure_bar": float(climate.cfg.surface_pressure_bar),
+            "pressure_temperature_offset_c": float(
+                climate.pressure_temperature_offset_c),
+            "greenhouse_temperature_offset_c": float(
+                climate.greenhouse_temperature_offset_c),
+            "ocean_salinity_ppt": float(climate.cfg.ocean_salinity_ppt),
+            "target_ice_fraction": (
+                None if climate.cfg.target_ice_fraction < 0
+                else float(climate.cfg.target_ice_fraction)),
+            "ice_target_temperature_offset_c": float(
+                climate.ice_target_temperature_offset_c),
+            "realized_ice_fraction": float(climate.realized_ice_fraction),
         },
         "tides": dict(tides.stats),
         "model_scope": {
@@ -234,6 +246,8 @@ def write_orbital_provenance(out_dir: str, climate, tides) -> Dict[str, object]:
                 "Milankovitch-style cycles alter forcing but do not integrate planetary perturbations.",
                 "Tidal range combines equilibrium forcing with shelf and coastal-shape amplification.",
                 "Tidal output is climatological and must not be read as a tide table.",
+                "Atmospheric pressure and greenhouse warming use explicit compact response parameters, not radiative transfer.",
+                "When an ice target is set, the reported global temperature offset is tuned to that target; ice is otherwise emergent.",
             ],
         },
     }
