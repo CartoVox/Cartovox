@@ -21,6 +21,7 @@ from matplotlib.colors import LinearSegmentedColormap, ListedColormap, BoundaryN
 
 from .biomes import BIOME_COLORS, BIOME_NAMES
 from .surface import SOIL_COLORS
+from .resources import RESOURCE_COLORS
 from .tectonics import (COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM,
                         BOUNDARY_NAMES)
 from .sphere import smoothstep, normalize
@@ -312,6 +313,44 @@ def render_soils(grid, cfg, elev, land, hydro, surface, out_path, title=None):
     neighbours = grid.neighbors8(land.astype(np.int8))
     coast = land & (neighbours.min(axis=0) == 0)
     rgb = np.where(coast[..., None], rgb * 0.46, rgb)
+
+    img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    img = _composite_rivers(img, grid, hydro, cfg)
+    if cfg.draw_graticule:
+        _graticule(img, grid, cfg.graticule_step_deg)
+    captioned = img.copy()
+    if title and cfg.draw_titles:
+        _caption(captioned, title)
+    captioned.save(out_path)
+    return img
+
+
+def render_resources(grid, cfg, elev, land, hydro, resources, out_path,
+                     title=None):
+    """Render dominant geological provinces with confidence as saturation."""
+    sh = hillshade(
+        grid, elev, cfg.hillshade_exaggeration * 0.48,
+        cfg.hillshade_azimuth_deg)
+    primary = np.asarray(resources.primary_id, dtype=np.int16)
+    colour = RESOURCE_COLORS[primary].astype(np.float64)
+    confidence = np.asarray(resources.prospectivity, dtype=float)
+    neutral = np.array([173, 165, 145], dtype=float)
+    strength = np.clip((confidence - 0.18) / 0.72, 0.0, 1.0)[..., None]
+    rgb = neutral * (1.0 - strength) + colour * strength
+    rgb *= np.where(land, 0.68 + 0.48 * sh, 1.0)[..., None]
+
+    ocean = ~land
+    rgb = np.where(
+        ocean[..., None],
+        SEA_RAMP(np.minimum(elev, 0.0)) * (0.88 + 0.18 * sh[..., None]),
+        rgb)
+    rgb = np.where(
+        hydro.lake[..., None],
+        np.array([65, 120, 176], dtype=float) * (0.72 + 0.42 * sh[..., None]),
+        rgb)
+    neighbours = grid.neighbors8(land.astype(np.int8))
+    coast = land & (neighbours.min(axis=0) == 0)
+    rgb = np.where(coast[..., None], rgb * 0.48, rgb)
 
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     img = _composite_rivers(img, grid, hydro, cfg)

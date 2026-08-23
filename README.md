@@ -20,6 +20,10 @@ editable atlas, naming system, history, and writing workspace.
 - Derives bedrock and explicit soil profiles from tectonic setting, crustal
   age, climate, slope, vegetation, drainage, river deposition, and volcanism;
   fertility, depth, rockiness, and drainage then affect farms and roads.
+- Maps overlapping geological prospectivity for hydrocarbons, coal, iron,
+  copper/base metals, precious metals, evaporites, strategic minerals, and
+  geothermal energy. These provinces follow simulated basins, shields, arcs,
+  rifts, climate, erosion, and burial history—not random resource sprinkles.
 - Models axial tilt, orbital eccentricity and precession, star luminosity and
   distance, deterministic Milankovitch-style deep-time forcing, and an
   astronomical/coastal tidal-range layer with intertidal habitats.
@@ -434,7 +438,9 @@ depression filling → flow routing → RIVERS, LAKES → stream-power erosion
         ↓  moon + star tide potential, shelves and coastal funnels
 TIDAL RANGE → INTERTIDAL HABITAT + PORT SUITABILITY
         ↓
-BIOMES (Köppen) → BEDROCK + SOIL PROFILES → SETTLEMENT SUITABILITY
+BIOMES (Köppen) → BEDROCK + SOIL PROFILES → RESOURCE PROSPECTIVITY
+                                                     ↓
+                                          SETTLEMENT SUITABILITY
                                                 ↓
                                      civilisation hearths + roads
 ```
@@ -456,6 +462,7 @@ BIOMES (Köppen) → BEDROCK + SOIL PROFILES → SETTLEMENT SUITABILITY
 | `16_tidal_range.png` | typical coastal tidal range from astronomical forcing and shelf/funnel amplification |
 | `17_soils.png` | categorical terrestrial soils over relief, rivers, and lakes |
 | `18_glacial_legacy.png` | maximum reconstructed cold-phase ice influence |
+| `19_resources.png` | strongest geological resource province, shaded by prospectivity |
 | `16_atlas_world.png` | illustrated hand-drawn style, whole world (`--atlas`) |
 | `17_atlas_region.png` | illustrated regional map (`--atlas-region`) |
 | `world_data.npz` | every field as a numpy array, for your own tooling |
@@ -780,6 +787,7 @@ Common levers:
 | `world/biomes.py` | Köppen classification and canopy density |
 | `world/glaciation.py` | cold-phase ice extent, flow, erosion, till and sub-grid lake density |
 | `world/surface.py` | tectonic bedrock, soil classes, depth, fertility, drainage and rockiness |
+| `world/resources.py` | basin-, shield-, arc- and climate-driven resource prospectivity |
 | `world/civilization.py` | settlement scoring and hearth selection |
 | `world/settlement.py` | least-cost roads and travel-cost realms |
 | `world/fantasy.py` | magical regions and leylines, placed by rule |
@@ -849,6 +857,11 @@ Things that are approximated, in case you build lore that leans on them:
   decisions; it does not solve mineral chemistry, texture fractions, pH, or
   horizon-by-horizon transport. On snapshot worlds, crustal age is an explicit
   tectonic proxy. A selected Deep Time foundation supplies its simulated age.
+- **Resources are prospects, not proven reserves.** A high value means the
+  simulated setting can form and preserve that deposit family. The model does
+  not drill wells, solve basin temperature through time, measure grade or
+  tonnage, model economics, or guarantee discovery. Multiple resource fields
+  can overlap; the categorical map shows only the strongest local family.
 - **Glacial history is reconstructed, not integrated through every ice age.**
   A bounded cold-phase climate expands ice from polar and alpine accumulation,
   routes it over an ice surface, and applies flux-dependent erosion and retreat

@@ -28,6 +28,7 @@ from world.hydrology import Hydrology
 from world.tides import Tides
 from world.biomes import classify, BIOME_NAMES, BIOME_INDEX
 from world.surface import SurfaceGeology
+from world.resources import GeologicalResources
 from world.civilization import Civilization
 from world import render, analysis, atlas
 from world.plates import choose_plates, reset_plate_dir
@@ -210,11 +211,17 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         grid, cfg, elev, land, tec, clim, hyd, biome_id, aridity,
         glaciation=glacial).run()
 
+    step("geological resources: basin, shield and hydrothermal prospectivity",
+         phase="resources")
+    resources = GeologicalResources(
+        grid, cfg, elev, land, tec, clim, hyd, surface,
+        glaciation=glacial).run()
+
     # ---- 5. civilisation ----------------------------------------------
     step("civilisation: suitability and hearth selection", phase="civilisation")
     civ = Civilization(
         grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
-        surface=surface).run()
+        surface=surface, resources=resources).run()
     step(f"  {len(civ.cradles)} cradles, {len(civ.secondary)} secondary centres")
 
     # ---- 5b. the impossible layer, then roads and realms ---------------
@@ -308,6 +315,9 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         "Cold-phase glacial legacy", "Blues",
         "maximum reconstructed ice influence (0 to 1)",
         vmin=0, vmax=1, mask_ocean=True)
+    render.render_resources(
+        grid, cfg, elev, land, hyd, resources, f"{o}/19_resources.png",
+        title="Geological resource prospectivity")
 
     plates_meta = []
     if atlas_enabled or atlas_region:
@@ -360,6 +370,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     }
     stats["surface_geology"] = surface.summary
     stats["glacial_history"] = glacial.summary
+    stats["geological_resources"] = resources.summary
     from world.tectonic_provenance import write_tectonic_provenance
     stats["tectonic_provenance"] = write_tectonic_provenance(
         o, grid, tec, elev, land)
@@ -500,6 +511,19 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             glacial_lake_potential=glacial.lake_potential.astype(np.float32),
             glacial_lake_density_per_10000_km2=(
                 glacial.lake_density_per_10000_km2.astype(np.float32)),
+            resource_primary_id=resources.primary_id.astype(np.int16),
+            resource_prospectivity=resources.prospectivity.astype(np.float32),
+            resource_diversity=resources.diversity.astype(np.int16),
+            resource_development_potential=(
+                resources.development_potential.astype(np.float32)),
+            resource_hydrocarbons=resources.hydrocarbons_potential.astype(np.float32),
+            resource_coal=resources.coal_potential.astype(np.float32),
+            resource_iron=resources.iron_potential.astype(np.float32),
+            resource_copper=resources.copper_potential.astype(np.float32),
+            resource_precious=resources.precious_potential.astype(np.float32),
+            resource_evaporites=resources.evaporites_potential.astype(np.float32),
+            resource_strategic=resources.strategic_potential.astype(np.float32),
+            resource_geothermal=resources.geothermal_potential.astype(np.float32),
             suitability=civ.suitability.astype(np.float32),
             realm=settle.realm,
             fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),

@@ -106,6 +106,7 @@ const elements = {
   activeWorldBadge: document.getElementById('active-world-badge'),
   worldStatsStrip: document.getElementById('world-stats-strip'),
   layerBtns: document.querySelectorAll('.layer-btn'),
+  mapLayerLegend: document.getElementById('map-layer-legend'),
   dossierContent: document.getElementById('dossier-content'),
   codexNavLinks: document.querySelectorAll('.codex-nav-link'),
   codexSearchInput: document.getElementById('codex-search'),
@@ -1478,6 +1479,7 @@ async function inspectMapCell(lat, lon) {
     const h = data.hydrology || {};
     const sg = data.surface_geology || {};
     const gh = data.glacial_history || {};
+    const gr = data.geological_resources || {};
     const e = data.ecology || {};
     const civ = data.civilization || {};
     const f = data.fantasy || {};
@@ -1513,6 +1515,15 @@ async function inspectMapCell(lat, lon) {
         ['Till deposited', cellValue(gh.deposition_m, ' m', 1)],
         ['Small-lake density', cellValue(gh.subgrid_lakes_per_10000_km2, ' / 10,000 km²', 1)],
       ])}</section>
+      <section><h4>Geological resources</h4>${cellRows([
+        ['Primary province', cellValue(gr.primary)],
+        ['Prospectivity', cellValue(gr.prospectivity == null ? null : gr.prospectivity * 100, '%', 0)],
+        ['Hydrocarbons', cellValue(gr.potentials?.hydrocarbons == null ? null : gr.potentials.hydrocarbons * 100, '%', 0)],
+        ['Iron', cellValue(gr.potentials?.iron == null ? null : gr.potentials.iron * 100, '%', 0)],
+        ['Copper / base metals', cellValue(gr.potentials?.copper == null ? null : gr.potentials.copper * 100, '%', 0)],
+        ['Precious metals', cellValue(gr.potentials?.precious_metals == null ? null : gr.potentials.precious_metals * 100, '%', 0)],
+        ['Salt / evaporites', cellValue(gr.potentials?.evaporites == null ? null : gr.potentials.evaporites * 100, '%', 0)],
+      ])}<p class="cell-grid-note">Prospectivity estimates favourable geology; it is not a proven reserve.</p></section>
       <section><h4>Water</h4>${cellRows([
         ['Drainage area', cellValue(h.drainage_km2, ' km²', 0)],
         ['Feature', cellValue([h.river && 'River', h.lake && 'Lake', h.salt_pan && 'Salt pan'].filter(Boolean).join(', ') || 'None')],
@@ -1770,6 +1781,7 @@ function setupLayerSwitcher() {
 
 function applyStyle(styleKey) {
   if (!state.activeWorldId) return;
+  renderMapLayerLegend(null);
   const imgUrl = `/api/worlds/${state.activeWorldId}/styles/${styleKey}`;
   const img = elements.activeMapImg;
   img.onerror = () => {
@@ -1792,6 +1804,7 @@ function applyLayer(layerName) {
     biomes: '02_biomes.png',
     soils: '17_soils.png',
     glacial: '18_glacial_legacy.png',
+    resources: '19_resources.png',
     tectonics: '04_tectonics.png',
     temperature: '06_temperature_annual.png',
     precipitation: '07_precipitation_annual.png',
@@ -1802,6 +1815,7 @@ function applyLayer(layerName) {
   };
 
   const file = layerFileMap[layerName] || '01_relief.png';
+  renderMapLayerLegend(layerName);
   const imgUrl = `/api/worlds/${state.activeWorldId}/file/${file}`;
   const img = elements.activeMapImg;
   img.onerror = () => {
@@ -1824,6 +1838,36 @@ function applyLayer(layerName) {
   if (window.planetGlobe) {
     window.planetGlobe.updateTexture(globeUrl);
   }
+}
+
+const MAP_LAYER_LEGENDS = {
+  soils: [
+    ['#898480', 'Rocky'], ['#855c39', 'Brown forest'],
+    ['#a79582', 'Podzol'], ['#433930', 'Black earth'],
+    ['#ae4c30', 'Tropical leached'], ['#d3ad69', 'Arid mineral'],
+    ['#675231', 'Alluvial'], ['#494340', 'Volcanic ash'],
+    ['#444a34', 'Peat'], ['#b9c4c6', 'Permafrost'],
+  ],
+  resources: [
+    ['#4c453a', 'Hydrocarbons'], ['#6a5b48', 'Coal'],
+    ['#a54837', 'Iron'], ['#438f7d', 'Copper / base metals'],
+    ['#cda741', 'Precious metals'], ['#dfcdaa', 'Salt / evaporites'],
+    ['#755997', 'Strategic minerals'], ['#be592f', 'Geothermal'],
+  ],
+};
+
+function renderMapLayerLegend(layerName) {
+  const target = elements.mapLayerLegend;
+  if (!target) return;
+  const entries = MAP_LAYER_LEGENDS[layerName];
+  if (!entries) {
+    target.classList.add('hidden');
+    target.innerHTML = '';
+    return;
+  }
+  target.innerHTML = entries.map(([colour, label]) =>
+    `<span><i style="--swatch:${colour}"></i>${escapeHtml(label)}</span>`).join('');
+  target.classList.remove('hidden');
 }
 
 // ==========================================================================

@@ -997,6 +997,25 @@ a { color: inherit; text-decoration: none; }
 }
 .layer-btn:hover { background: var(--bg-hover); color: var(--ink-2); }
 .layer-btn.active { background: var(--bg-active); color: var(--ink); }
+.map-layer-legend {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-panel);
+  color: var(--ink-3);
+  font-size: 10.5px;
+}
+.map-layer-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.map-layer-legend i {
+  width: 9px;
+  height: 9px;
+  border: 1px solid rgba(255, 255, 255, .22);
+  border-radius: 2px;
+  background: var(--swatch);
+}
 
 /* --- sculptor: a mode, collapsed until you want it -------------------- */
 .sculptor { flex: none; border-bottom: 1px solid var(--line); }

@@ -20,7 +20,7 @@ from PIL import Image
 from .manifest import read_json
 
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # Public, documented cell fields only.  Keeping this allowlist here makes the
 # download's privacy boundary auditable and prevents later project files from
@@ -64,6 +64,18 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "glacial_deposition_m": {"title": "Glacial till deposition depth", "units": "metres"},
     "glacial_lake_potential": {"title": "Post-glacial lake potential", "units": "0 to 1"},
     "glacial_lake_density_per_10000_km2": {"title": "Estimated sub-grid glacial lake density", "units": "lakes per 10000 square kilometres"},
+    "resource_primary_id": {"title": "Dominant geological resource province", "units": "category"},
+    "resource_prospectivity": {"title": "Strongest geological prospectivity", "units": "0 to 1"},
+    "resource_diversity": {"title": "Deposit families above prospectivity threshold", "units": "count"},
+    "resource_development_potential": {"title": "Accessible resource-development potential", "units": "0 to 1"},
+    "resource_hydrocarbons": {"title": "Hydrocarbon prospectivity", "units": "0 to 1"},
+    "resource_coal": {"title": "Coal prospectivity", "units": "0 to 1"},
+    "resource_iron": {"title": "Iron prospectivity", "units": "0 to 1"},
+    "resource_copper": {"title": "Copper and base-metal prospectivity", "units": "0 to 1"},
+    "resource_precious": {"title": "Precious-metal prospectivity", "units": "0 to 1"},
+    "resource_evaporites": {"title": "Salt and evaporite prospectivity", "units": "0 to 1"},
+    "resource_strategic": {"title": "Strategic-mineral prospectivity", "units": "0 to 1"},
+    "resource_geothermal": {"title": "Geothermal prospectivity", "units": "0 to 1"},
     "suitability": {"title": "Settlement suitability", "units": "0 to 1"},
     "realm": {"title": "Realm assignment", "units": "category, negative is wilderness"},
     "fantasy_id": {"title": "Fantasy-region identifier", "units": "category"},
@@ -76,6 +88,7 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
 _CATEGORICAL = {
     "plate_id", "boundary_type", "biome_id", "realm", "fantasy_id",
     "geologic_terrane_id", "bedrock_id", "soil_id",
+    "resource_primary_id", "resource_diversity",
 }
 _BOOLEAN = {"land", "continental_crust", "is_river", "lake", "salt_pan"}
 _METADATA_FILES = (

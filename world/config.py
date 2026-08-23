@@ -348,6 +348,15 @@ class PlanetConfig:
     glacial_lake_density: float = 1.0          # sub-grid lake-district abundance
 
     # ================================================================
+    # GEOLOGICAL RESOURCES
+    # ================================================================
+    # These are overlapping prospectivity provinces, not proven reserve
+    # tonnages. Tectonics and basin history decide what can plausibly occur.
+    resource_model_enabled: bool = True
+    resource_abundance: float = 1.0            # scales all deposit-family potentials
+    resource_min_prospectivity: float = 0.30   # threshold for a mapped primary province
+
+    # ================================================================
     # BIOMES
     # ================================================================
     treeline_base_m: float = 4300.0            # tree line at the equator
@@ -427,6 +436,7 @@ class PlanetConfig:
     w_terrain: float = 0.13
     w_highland: float = 0.09
     w_season: float = 0.09
+    w_resources: float = 0.055                # mining/trade bonus; subordinate to food and water
     # Roads and realms
     build_roads: bool = True
     road_coarsen: int = 4                      # solve routes on a coarser grid
@@ -609,6 +619,8 @@ LIMITS = {
     "glacial_max_erosion_m": (0.0, 800.0),
     "glacial_max_deposition_m": (0.0, 400.0),
     "glacial_lake_density": (0.0, 3.0),
+    "resource_abundance": (0.1, 3.0),
+    "resource_min_prospectivity": (0.0, 1.0),
     "atlas_lake_shore_detail": (0.0, 0.6),
 
     # civilisation -- counts
@@ -619,6 +631,7 @@ LIMITS = {
     "n_minor_realms": (0, 200),
     "road_coarsen": (1, 32),
     "wilderness_share": (0.0, 0.9),
+    "w_resources": (0.0, 0.5),
     "port_share": (0.0, 1.0),
     "name_max_syllables": (2, 8),
 

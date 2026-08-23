@@ -22,6 +22,7 @@ from .hydrology import Hydrology
 from .tides import Tides
 from .biomes import classify
 from .surface import SurfaceGeology
+from .resources import GeologicalResources
 from .civilization import Civilization
 from .settlement import Settlements
 from .fantasy import Fantasy
@@ -315,12 +316,18 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         grid, cfg, elev, land, tec, clim, hyd, biome_id, aridity,
         glaciation=glacial).run()
 
+    step("geological resources: rebuilding prospectivity provinces...",
+         phase="resources")
+    resources = GeologicalResources(
+        grid, cfg, elev, land, tec, clim, hyd, surface,
+        glaciation=glacial).run()
+
     # 6. Civilization, then fantasy (so blight can tax travel), then roads
     step("civilization: recalculating cradles & road networks...",
          phase="civilisation")
     civ = Civilization(
         grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
-        surface=surface).run()
+        surface=surface, resources=resources).run()
 
     fant = None
     if cfg.fantasy_enabled:
@@ -370,6 +377,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     }
     stats["surface_geology"] = surface.summary
     stats["glacial_history"] = glacial.summary
+    stats["geological_resources"] = resources.summary
     from .tectonic_provenance import write_tectonic_provenance
     stats["tectonic_provenance"] = write_tectonic_provenance(
         out_dir, grid, tec, elev, land)
@@ -480,6 +488,9 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         "Cold-phase glacial legacy", "Blues",
         "maximum reconstructed ice influence (0 to 1)",
         vmin=0, vmax=1, mask_ocean=True)
+    render.render_resources(
+        grid, cfg, elev, land, hyd, resources, f"{o}/19_resources.png",
+        title="Geological resource prospectivity")
 
     plates_meta = []
     # Atlas plates are the slowest render; only refresh them for worlds that
@@ -592,6 +603,19 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             glacial_lake_potential=glacial.lake_potential.astype(np.float32),
             glacial_lake_density_per_10000_km2=(
                 glacial.lake_density_per_10000_km2.astype(np.float32)),
+            resource_primary_id=resources.primary_id.astype(np.int16),
+            resource_prospectivity=resources.prospectivity.astype(np.float32),
+            resource_diversity=resources.diversity.astype(np.int16),
+            resource_development_potential=(
+                resources.development_potential.astype(np.float32)),
+            resource_hydrocarbons=resources.hydrocarbons_potential.astype(np.float32),
+            resource_coal=resources.coal_potential.astype(np.float32),
+            resource_iron=resources.iron_potential.astype(np.float32),
+            resource_copper=resources.copper_potential.astype(np.float32),
+            resource_precious=resources.precious_potential.astype(np.float32),
+            resource_evaporites=resources.evaporites_potential.astype(np.float32),
+            resource_strategic=resources.strategic_potential.astype(np.float32),
+            resource_geothermal=resources.geothermal_potential.astype(np.float32),
             suitability=civ.suitability.astype(np.float32),
             realm=settle.realm,
             fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),

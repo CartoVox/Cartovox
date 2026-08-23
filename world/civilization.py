@@ -31,7 +31,7 @@ CRADLE_TYPES = [
 
 class Civilization:
     def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy,
-                 aridity, surface=None):
+                 aridity, surface=None, resources=None):
         self.g = grid
         self.cfg = cfg
         self.elev = elev
@@ -42,6 +42,7 @@ class Civilization:
         self.canopy = canopy
         self.aridity = aridity
         self.surface = surface
+        self.resources = resources
 
     # ------------------------------------------------------------------
 
@@ -127,6 +128,10 @@ class Civilization:
         # Best is *near* mountains, not in them: ore and timber within reach,
         # farmland underfoot.
         highland_access = np.exp(-(((d_relief - 190.0) / 230.0) ** 2))
+        resource_development = (
+            np.asarray(self.resources.development_potential, dtype=float)
+            if self.resources is not None else np.zeros_like(elev, dtype=float)
+        )
 
         # -- penalties -----------------------------------------------------
         jungle_cost = 1.0 - 0.30 * smoothstep(0.75, 0.98, self.canopy) * smoothstep(
@@ -149,6 +154,7 @@ class Civilization:
             + cfg.w_terrain * workable
             + cfg.w_highland * highland_access
             + cfg.w_season * season
+            + cfg.w_resources * resource_development
         ) * jungle_cost * disease * intertidal_cost
 
         raw = np.where(L, raw, 0.0)
@@ -165,6 +171,7 @@ class Civilization:
             "growing_season": season * L,
             "soil_fertility": soil * L,
             "soil_workability": soil_workability * L,
+            "resource_development": resource_development * L,
         }
         self.suitability = np.clip(normalize(raw) * L, 0.0, 1.0)
         return self.suitability
@@ -396,6 +403,12 @@ class Civilization:
                                 if self.surface is not None else None),
             "soil_rockiness": (float(self.surface.rockiness[j, i])
                                 if self.surface is not None else None),
+            "resource_prospectivity": (
+                float(self.resources.prospectivity[j, i])
+                if self.resources is not None else None),
+            "primary_resource_id": (
+                int(self.resources.primary_id[j, i])
+                if self.resources is not None else None),
         }
 
     def run(self):

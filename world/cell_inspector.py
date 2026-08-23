@@ -17,6 +17,7 @@ import numpy as np
 
 from .biomes import BIOME_NAMES
 from .surface import BEDROCK_NAMES, SOIL_NAMES
+from .resources import RESOURCE_NAMES
 from .tectonics import BOUNDARY_NAMES
 
 
@@ -107,6 +108,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
                          if boundary_code else "plate interior")
         bedrock_id = int(_cell(data, "bedrock_id", row, col, shape, -1))
         soil_id = int(_cell(data, "soil_id", row, col, shape, -1))
+        resource_id = int(_cell(
+            data, "resource_primary_id", row, col, shape, -1))
 
         return {
             "coordinates": {
@@ -206,6 +209,36 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "glacial_lake_potential", row, col, shape), 3),
                 "subgrid_lakes_per_10000_km2": _round(_cell(
                     data, "glacial_lake_density_per_10000_km2", row, col, shape), 1),
+            },
+            "geological_resources": {
+                "primary_id": resource_id if resource_id >= 0 else None,
+                "primary": (RESOURCE_NAMES[resource_id]
+                            if 0 <= resource_id < len(RESOURCE_NAMES) else None),
+                "prospectivity": _round(_cell(
+                    data, "resource_prospectivity", row, col, shape), 3),
+                "deposit_family_count": _cell(
+                    data, "resource_diversity", row, col, shape),
+                "development_potential": _round(_cell(
+                    data, "resource_development_potential", row, col, shape), 3),
+                "potentials": {
+                    "hydrocarbons": _round(_cell(
+                        data, "resource_hydrocarbons", row, col, shape), 3),
+                    "coal": _round(_cell(
+                        data, "resource_coal", row, col, shape), 3),
+                    "iron": _round(_cell(
+                        data, "resource_iron", row, col, shape), 3),
+                    "copper": _round(_cell(
+                        data, "resource_copper", row, col, shape), 3),
+                    "precious_metals": _round(_cell(
+                        data, "resource_precious", row, col, shape), 3),
+                    "evaporites": _round(_cell(
+                        data, "resource_evaporites", row, col, shape), 3),
+                    "strategic_minerals": _round(_cell(
+                        data, "resource_strategic", row, col, shape), 3),
+                    "geothermal": _round(_cell(
+                        data, "resource_geothermal", row, col, shape), 3),
+                },
+                "interpretation": "prospectivity, not proven reserves",
             },
             "ecology": {
                 "biome_id": biome_id if biome_id >= 0 else None,
