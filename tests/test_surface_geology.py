@@ -47,11 +47,11 @@ def synthetic_surface_world(width=96, height=48):
         ice_fraction=np.clip((np.abs(grid.lat2d_deg) - 67.0) / 15.0, 0.0, 1.0),
     )
 
-    # Hydrology exposes slope in metres per kilometre.
-    slope = np.full((height, width), 12.0)
+    # Hydrology exposes a dimensionless rise/run gradient (metres per metre).
+    slope = np.full((height, width), 0.012)
     drainage = np.full((height, width), 800.0)
     floodplain = land & (grid.lon2d_deg < -85.0) & (np.abs(grid.lat2d_deg) < 24.0)
-    slope[floodplain] = 0.8
+    slope[floodplain] = 0.0008
     drainage[floodplain] = 3000000.0
     lake = np.zeros((height, width), bool)
     water = ~land | lake

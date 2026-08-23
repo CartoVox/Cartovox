@@ -40,7 +40,9 @@ editable atlas, naming system, history, and writing workspace.
 - Accepts an existing grayscale heightfield or a simple white-land/blue-water
   map as the foundation, then derives the downstream world systems from it.
 - Preserves full tributary networks and draws anti-aliased river hierarchy,
-  with routing diagnostics kept in the dossier for scrutiny.
+  with crisp cased channels and routing diagnostics kept in the dossier for
+  scrutiny. Preview and Quick maps require a minimum upstream cell count so a
+  single coarse cell cannot turn an entire continent into blue river smudge.
 - Exports global maps in equirectangular or Web Mercator projection, including
   a high-contrast black-and-white style and a blank political base with white
   land, blue water, coastlines, and realm borders only.
@@ -755,6 +757,8 @@ Common levers:
 | an ice age | drop `equator_sst_c` and `polar_sst_c` by 6–8 °C |
 | more rivers drawn | lower `river_threshold_km2` |
 | more / fewer lakes | `lake_min_depth_m`, `lake_min_drainage_km2` |
+| rougher / cleaner illustrated lake shores | `atlas_lake_shore_detail` |
+| stronger / weaker ice-age terrain legacy | `glacial_history_strength`, `glacial_max_cooling_c`, `glacial_lake_density` |
 | smoother or rawer terrain | `erosion_passes`, `erosion_strength` |
 | wider continental shelves | raise `shelf_outer_km` |
 | broader or steeper coastal transitions | `coastal_transition_km`, `coastal_rise_m_per_km`, `active_margin_rise_m_per_km` |

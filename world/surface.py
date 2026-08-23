@@ -116,9 +116,7 @@ class SurfaceGeology:
         )
         rift_distance = self._distance(L & np.isin(boundary, (RIFT, RIDGE)))
 
-        # Hydrology stores vertical metres per horizontal kilometre. Convert
-        # to the dimensionless rise/run gradients used by the pedology rules.
-        slope = np.asarray(self.hydrology.max_slope, dtype=float) / 1000.0
+        slope = np.asarray(self.hydrology.max_slope, dtype=float)
         continental = np.asarray(
             getattr(tec, "continental_mask", L), dtype=bool)
         broad_lowland = (
@@ -191,9 +189,7 @@ class SurfaceGeology:
 
     def _profiles(self):
         cfg, L = self.cfg, self.land
-        # See Hydrology.flow_directions(): step length is measured in km, so
-        # its maximum slope is m/km rather than a dimensionless gradient.
-        slope = np.asarray(self.hydrology.max_slope, dtype=float) / 1000.0
+        slope = np.asarray(self.hydrology.max_slope, dtype=float)
         drainage_area = np.asarray(self.hydrology.drainage_km2, dtype=float)
         temperature = np.asarray(self.climate.temp_annual, dtype=float)
         precipitation = np.asarray(self.climate.precip_annual, dtype=float)

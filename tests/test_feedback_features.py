@@ -13,6 +13,7 @@ from PIL import Image
 from world.cell_inspector import inspect_world_cell
 from world.climate import Climate
 from world.config import CONFIG
+from world.hydrology import Hydrology
 from world.render import (
     PRECIPITATION_BOUNDS_MM,
     PRECIPITATION_COLORS,
@@ -95,6 +96,27 @@ class FeedbackFeatureTests(unittest.TestCase):
         self.assertGreater(int((alpha > 0).sum()), len(path))
         self.assertTrue((alpha[:, :4] > 0).any())
         self.assertTrue((alpha[:, -4:] > 0).any())
+
+    def test_hydrology_slope_uses_metres_per_metre(self):
+        grid = Grid(80, 40, CONFIG.radius_km)
+        shape = (grid.h, grid.w)
+        elevation = np.zeros(shape, dtype=float)
+        row, col = grid.h // 2, grid.w // 2
+        elevation[row, col] = 100.0
+        hydro = Hydrology(
+            grid, replace(CONFIG, width=grid.w, height=grid.h), elevation,
+            np.ones(shape, bool), np.ones(shape), np.ones(shape))
+        hydro.filled = elevation
+        hydro.flow_directions()
+
+        expected = 100.0 / (float(grid.dlon_km[row, col]) * 1000.0)
+        self.assertAlmostEqual(float(hydro.max_slope[row, col]), expected, places=8)
+        self.assertLess(float(hydro.max_slope[row, col]), 0.01)
+
+        hydro.drainage_km2 = np.asarray(grid.cell_area_km2, dtype=float).copy()
+        hydro.discharge_m3yr = np.ones(shape)
+        hydro.trace_rivers()
+        self.assertFalse(hydro.is_river.any())
 
     def test_precipitation_scale_uses_fixed_physical_bands(self):
         cmap, norm = precipitation_color_scale()

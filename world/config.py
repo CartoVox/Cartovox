@@ -489,6 +489,7 @@ class PlanetConfig:
     atlas_depth_contours: bool = True          # engraved isobaths in open water
     atlas_sea_rhumbs: bool = True              # faint portolan web over the sea
     atlas_coast_detail: float = 0.30           # sub-cell crinkle on the shoreline
+    atlas_lake_shore_detail: float = 0.22      # sub-cell irregularity on inland water
     atlas_ground_softness: float = 0.55        # biome-edge blur, in grid cells
     atlas_river_meander: float = 0.38          # channel wander, in grid cells
     plate_region_km: float = 1500.0            # height of an auto-framed regional plate
@@ -608,6 +609,7 @@ LIMITS = {
     "glacial_max_erosion_m": (0.0, 800.0),
     "glacial_max_deposition_m": (0.0, 400.0),
     "glacial_lake_density": (0.0, 3.0),
+    "atlas_lake_shore_detail": (0.0, 0.6),
 
     # civilisation -- counts
     "settled_landmass_min_km2": (1.0e4, 5.0e7),

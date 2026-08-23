@@ -1344,7 +1344,16 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         # Off the same signed-distance field the coast uses. Thresholding the
         # upsampled cell mask instead gave every lake a staircase shore with
         # 45-degree chamfers -- the shape of the grid, not the shape of a lake.
-        sdl = signed_px(m)
+        lake_ramp = _soft(
+            up(m.astype(np.float32), Image.BICUBIC),
+            max(1.0, px_per_cell * 0.24), exact=True)
+        lake_detail = float(getattr(cfg, "atlas_lake_shore_detail", 0.0))
+        if lake_detail > 0.0:
+            shore_noise = _value_noise(
+                rng, (Hp, Wp), max(3.0, px_per_cell * 0.68), octaves=3)
+            uncertainty = np.clip(4.0 * lake_ramp * (1.0 - lake_ramp), 0, 1)
+            lake_ramp = lake_ramp + shore_noise * lake_detail * uncertainty
+        sdl = signed_px(m, ramp=lake_ramp)
         if sdl is None or not (sdl > 0).any():
             continue
         # Depth from how far inside the shore a pixel is. A flat fill with a

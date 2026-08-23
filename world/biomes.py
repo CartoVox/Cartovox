@@ -146,7 +146,9 @@ def classify(grid, cfg, elev, land, climate, hydro):
 
     # Wetlands: flat, wet, poorly drained ground near big rivers and deltas.
     slope = hydro.max_slope
-    boggy = L & (slope < 0.0025) & (p_ann > 700.0) & (hydro.drainage_km2 > 4000.0)
+    wetland_catchment = np.maximum(4000.0, grid.cell_area_km2 * 4.0)
+    boggy = L & (slope < 0.0025) & (p_ann > 700.0) \
+        & (hydro.drainage_km2 > wetland_catchment)
     out = np.where(boggy, BIOME_INDEX["wetland"], out)
 
     # Mangrove: tropical, genuinely intertidal, and essentially at sea level.

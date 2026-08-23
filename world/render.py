@@ -113,9 +113,10 @@ def river_field(grid, hydro, cfg):
     """Tapered river ribbon: width grows downstream with drainage area."""
     drain = hydro.drainage_km2
     strength = np.zeros(drain.shape)
-    thr = cfg.river_threshold_km2
+    thr = getattr(hydro, "effective_river_threshold_km2",
+                  cfg.river_threshold_km2)
     m = hydro.is_river & hydro.land if hasattr(hydro, "land") else hydro.is_river
-    r = np.log10(np.maximum(drain, 1.0)) - np.log10(thr)
+    r = np.log10(np.maximum(drain, 1.0)) - np.log10(np.maximum(thr, 1.0))
     strength = np.where(hydro.is_river, np.clip(r / 2.2, 0.06, 1.0), 0.0)
 
     # Grow the wide reaches outward so trunk rivers read at map scale.
@@ -162,32 +163,51 @@ def _split_wrapped_path(path, width):
 
 
 def _river_overlay(grid, hydro, cfg, supersample=3,
-                   color=(42, 94, 160, 238)):
-    """A seam-safe anti-aliased river network with preserved tributaries."""
+                   color=(70, 143, 204, 255)):
+    """A seam-safe, cased river network with preserved tributaries.
+
+    The narrow blue-on-blue semi-transparent stroke used to dissolve into the
+    shaded terrain after the supersampled layer was reduced. A restrained dark
+    casing supplies a definite bank edge and the opaque core survives resize;
+    drainage still controls the hierarchy and no channel is moved.
+    """
     scale = max(1, int(supersample))
     overlay = Image.new("RGBA", (grid.w * scale, grid.h * scale), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay, "RGBA")
 
-    def draw_paths(records, width_px):
+    def draw_paths(records, width_px, fill):
         for record in records:
             for sequence in _split_wrapped_path(record.get("path", []), grid.w):
-                points = _chaikin(np.asarray(sequence) * scale, rounds=2)
+                points = _chaikin(np.asarray(sequence) * scale, rounds=1)
                 if len(points) < 2:
                     continue
-                draw.line([tuple(p) for p in points], fill=color,
+                draw.line([tuple(p) for p in points], fill=fill,
                           width=max(1, int(round(width_px * scale))), joint="curve")
 
     branches = getattr(hydro, "river_branches", None) or getattr(hydro, "rivers", [])
-    draw_paths(branches, 0.72)
+    # Bank casing first, then the water core. The casing is intentionally
+    # weaker on tributaries so the network does not become a black comb.
+    draw_paths(branches, 1.28, (21, 52, 82, 170))
+    draw_paths(branches, 0.76, color)
     # Basin trunks are redrawn by size, so the hierarchy reads without turning
     # every tributary into a giant ribbon at its shared mouth.
     for system in reversed(getattr(hydro, "rivers", [])):
         ratio = max(float(system.get("drainage_km2", 1.0))
                     / max(float(cfg.river_threshold_km2), 1.0), 1.0)
         width_px = float(np.clip(0.85 + 0.42 * np.log10(ratio), 0.9, 2.6))
-        draw_paths([system], width_px)
+        draw_paths([system], width_px + 0.72, (20, 49, 78, 205))
+        draw_paths([system], width_px, color)
     if scale > 1:
         overlay = overlay.resize((grid.w, grid.h), Image.Resampling.LANCZOS)
+        # Lanczos creates a good one-pixel antialias, but its faint outer lobes
+        # made dense river networks look foggy. Retain the edge while removing
+        # only the nearly transparent resampling dust.
+        pixels = np.asarray(overlay).copy()
+        alpha = pixels[..., 3].astype(np.float32)
+        pixels[..., 3] = np.where(
+            alpha < 14.0, 0.0, np.clip((alpha - 10.0) * 1.12, 0.0, 255.0)
+        ).astype(np.uint8)
+        overlay = Image.fromarray(pixels, mode="RGBA")
     return overlay
 
 

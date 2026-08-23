@@ -76,7 +76,11 @@ class Hydrology:
             step[k] = np.hypot(de, dn)
 
         self.step_len = step
-        slope = (z[None, :, :] - nb) / np.maximum(step, 1e-9)
+        # Elevation is metres and horizontal step is kilometres. All consumers
+        # (wetlands, roads, deltas, erosion and surface geology) specify m/m,
+        # so convert the denominator here once instead of leaking a 1000x unit
+        # error into every downstream system.
+        slope = (z[None, :, :] - nb) / np.maximum(step * 1000.0, 1e-9)
         self.flow_dir = np.argmax(slope, axis=0).astype(np.int8)
         self.max_slope = slope.max(axis=0)
         # Flat or rising everywhere -> a sink (ocean, or a lake surface)
@@ -261,7 +265,18 @@ class Hydrology:
         g, cfg = self.g, self.cfg
         h, w = g.h, g.w
         drain = self.drainage_km2
-        is_river = self.land & (drain >= cfg.river_threshold_km2)
+        # At Preview/Quick resolution a single cell can cover more area than
+        # the configured river threshold. Without a cell-count floor every
+        # rainy land cell becomes a "river", producing the blue smudge users
+        # see on coarse maps. Require a channel to gather at least five local
+        # cells while retaining the physical km2 threshold at full resolution.
+        effective_threshold = np.maximum(
+            float(cfg.river_threshold_km2),
+            np.asarray(g.cell_area_km2, dtype=float) * 5.0)
+        effective_major_threshold = np.maximum(
+            float(cfg.major_river_threshold_km2),
+            np.asarray(g.cell_area_km2, dtype=float) * 24.0)
+        is_river = self.land & (drain >= effective_threshold)
 
         down = self._downstream_index().reshape(-1)
         river_flat = is_river.reshape(-1)
@@ -339,7 +354,9 @@ class Hydrology:
         rivers.sort(key=lambda r: -r["drainage_km2"])
         self.rivers = rivers
         self.is_river = is_river
-        self.is_major_river = self.land & (drain >= cfg.major_river_threshold_km2)
+        self.is_major_river = self.land & (drain >= effective_major_threshold)
+        self.effective_river_threshold_km2 = effective_threshold
+        self.effective_major_river_threshold_km2 = effective_major_threshold
         self.deltas = self.find_deltas(rivers)
         branch_lengths = [float(r["length_km"]) for r in self.river_branches]
         outlet_count = sum(
@@ -440,7 +457,11 @@ class Hydrology:
         A = np.maximum(self.drainage_km2, 1.0)
         S = np.maximum(self.max_slope, 0.0)
 
-        K = 2.6e-5 * strength * self.cfg.erosion_strength
+        # The coefficient historically absorbed max_slope's accidental m/km
+        # units. Raise it by the inverse conversion so stream incision retains
+        # its calibrated magnitude while hillslope and threshold logic now see
+        # the correct dimensionless grade.
+        K = 2.6e-2 * strength * self.cfg.erosion_strength
         incision = K * (A ** 0.45) * (S ** 1.0)
         incision = np.where(self.land, incision, 0.0)
         # Cap so a single pass cannot punch through a mountain
