@@ -315,6 +315,13 @@ def recenter_fields(obj, shift, h, w):
     for name, val in list(vars(obj).items()):
         if isinstance(val, np.ndarray) and val.ndim >= 2 and val.shape[:2] == (h, w):
             setattr(obj, name, np.roll(val, shift, axis=1))
+    # Raster fields are only half of a model's coordinate state. Tectonic
+    # provenance also retains Euler poles, ridge anchors, hotspot tracks, and
+    # basin longitudes; let the owning object rotate that metadata into the
+    # same newly chosen prime meridian.
+    recenter_metadata = getattr(obj, "recenter_longitude_metadata", None)
+    if callable(recenter_metadata):
+        recenter_metadata(shift, w)
 
 
 def normalize(a, lo=0.0, hi=1.0):

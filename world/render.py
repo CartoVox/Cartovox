@@ -398,6 +398,22 @@ def render_plates(grid, tec, land, out_path):
               ue * scale_f, un * scale_f,
               color="#111", scale=30, width=0.0022, alpha=0.75)
 
+    # The correlated snapshot model is organized around a few primary ridge
+    # contacts. Mark them explicitly so the arrows can be read as a system,
+    # rather than as another unexplained field of directions.
+    for index, anchor in enumerate(
+            getattr(tec, "primary_ridge_anchors", [])):
+        point = np.asarray(anchor["xyz"], dtype=float)
+        lat = np.rad2deg(np.arcsin(np.clip(point[2], -1.0, 1.0)))
+        lon = np.rad2deg(np.arctan2(point[1], point[0]))
+        ax.scatter(
+            lon, lat, marker="D", s=42, color="#f7f2c8",
+            edgecolor="#075f82", linewidth=1.2, zorder=8)
+        ax.annotate(
+            f"R{index + 1}", (lon, lat), xytext=(5, 5),
+            textcoords="offset points", fontsize=7.5, fontweight="bold",
+            color="#063f58", zorder=9)
+
     _coast(ax, grid, land, color="#111", lw=0.8)
     ax.legend(loc="lower left", fontsize=7.5, framealpha=0.9, markerscale=4, ncol=3)
     _finish(

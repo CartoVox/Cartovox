@@ -86,6 +86,10 @@ class PlanetConfig:
     plate_speed_max: float = 3.2
     plate_boundary_warp: float = 0.30          # raggedness of plate sutures
     plate_junction_repair_passes: int = 12     # raster four-way crosses -> triple points
+    primary_ridge_count: int = 3               # mantle upwellings organizing snapshot motion
+    plate_motion_coherence: float = 0.82        # shared spreading signal vs local rotation
+    plate_motion_twist: float = 0.20            # rotation around each spreading system
+    ridge_anchor_separation_deg: float = 42.0   # keep primary ridge systems planetary in scale
     # Empty keeps the stable snapshot generator. Point this at a selected
     # geologic-cycle foundation JSON/NPZ to promote that era into a full world.
     geologic_foundation_path: str = ""
@@ -203,6 +207,12 @@ class PlanetConfig:
     shelf_depth_outer_m: float = -140.0
     shelf_depth_inner_m: float = -55.0
     coastal_plain_m: float = 90.0
+    coastal_transition_km: float = 180.0        # passive-margin rise from shore to interior
+    active_margin_transition_km: float = 95.0   # steeper, but still resolved, Andean margin
+    coastal_rise_m_per_km: float = 14.0         # passive-margin elevation envelope
+    active_margin_rise_m_per_km: float = 36.0   # active-margin elevation envelope
+    nearshore_depth_m_per_km: float = 7.0       # shelf/slope descent immediately offshore
+    active_nearshore_depth_m_per_km: float = 24.0
 
     # --- Freedom from Earth ------------------------------------------
     # This is a fantasy world; Earth's values are a starting point, not a
@@ -518,6 +528,10 @@ LIMITS = {
     # tectonics -- counts, and fractions of a sphere
     "n_plates": (2, 200),
     "plate_junction_repair_passes": (1, 50),
+    "primary_ridge_count": (1, 20),
+    "plate_motion_coherence": (0.0, 1.0),
+    "plate_motion_twist": (0.0, 1.0),
+    "ridge_anchor_separation_deg": (5.0, 120.0),
     "n_cratons": (1, 200),
     "n_assemblies": (1, 60),
     "n_microcontinents": (0, 200),
@@ -536,6 +550,12 @@ LIMITS = {
     "land_break_reach_km": (0.0, 3000.0),
     "land_break_relief_m": (10.0, 6000.0),
     "land_break_polar_cap": (1.0, 12.0),
+    "coastal_transition_km": (20.0, 1000.0),
+    "active_margin_transition_km": (10.0, 500.0),
+    "coastal_rise_m_per_km": (1.0, 100.0),
+    "active_margin_rise_m_per_km": (1.0, 150.0),
+    "nearshore_depth_m_per_km": (1.0, 100.0),
+    "active_nearshore_depth_m_per_km": (1.0, 200.0),
     "rift_floor_m": (-9000.0, 0.0),
     "rift_shoulder_m": (0.0, 6000.0),
     "rift_flood_gain": (0.0, 6.0),

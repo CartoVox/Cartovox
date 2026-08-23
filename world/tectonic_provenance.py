@@ -82,7 +82,54 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
             "oceanic_crust_reference_age_myr": round(float(plate.age_myr), 2),
             "angular_speed_deg_per_myr": round(float(plate.omega), 4),
             "euler_pole": _euler_pole(plate.euler),
+            "primary_ridge_id": getattr(plate, "motion_anchor_id", None),
+            "motion_alignment": _number(
+                getattr(plate, "motion_alignment", float("nan")), 4),
         })
+
+    ridge_anchors = []
+    for anchor in getattr(tectonics, "primary_ridge_anchors", []):
+        plate_a, plate_b = anchor["pair"]
+        contact = tectonics.is_boundary & (
+            ((tectonics.plate_id == plate_a)
+             & (tectonics.other_plate == plate_b))
+            | ((tectonics.plate_id == plate_b)
+               & (tectonics.other_plate == plate_a)))
+        divergent = contact & np.isin(tectonics.btype, (RIFT, RIDGE))
+        ridge = contact & (tectonics.btype == RIDGE)
+        ridge_anchors.append({
+            "id": int(anchor["id"]),
+            "plate_pair": [int(plate_a), int(plate_b)],
+            "location": _euler_pole(anchor["xyz"]),
+            "sampled_boundary_cells": int(anchor["boundary_cells"]),
+            "approx_contact_length_km": round(
+                float(anchor["boundary_length_km"])),
+            "oceanic_contact_share": round(float(anchor["oceanic_share"]), 4),
+            "active_contact_cells": int(contact.sum()),
+            "divergent_contact_share": round(
+                float(divergent.sum()) / max(int(contact.sum()), 1), 4),
+            "spreading_ridge_contact_share": round(
+                float(ridge.sum()) / max(int(contact.sum()), 1), 4),
+        })
+
+    alignments = [
+        plate["motion_alignment"] for plate in plates
+        if plate["motion_alignment"] is not None
+    ]
+    divergent_shares = [
+        anchor["divergent_contact_share"] for anchor in ridge_anchors
+        if anchor["active_contact_cells"]
+    ]
+    motion_summary = {
+        "kind": getattr(tectonics, "motion_model", "deep_time_euler_motions"),
+        "primary_ridge_count": len(ridge_anchors),
+        "mean_plate_alignment_away_from_ridges": (
+            round(float(np.mean(alignments)), 4) if alignments else None),
+        "mean_primary_contact_divergent_share": (
+            round(float(np.mean(divergent_shares)), 4)
+            if divergent_shares else None),
+        "primary_ridges": ridge_anchors,
+    }
 
     boundary_rows = []
     for boundary_type in BOUNDARY_ORDER:
@@ -125,6 +172,7 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
 
     ridge_near = near_boundary(RIDGE, 260.0) & ~land
     collision_near = near_boundary(COLLIDE, 320.0) & land
+    leading_edge_near = near_boundary(SUBDUCT, 520.0) & land
     rift_near = near_boundary(RIFT, 220.0) & land
     trench_near = (near_boundary(SUBDUCT, 180.0)
                    | near_boundary(ARC, 160.0)) & ~land
@@ -139,6 +187,9 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
         "continental_collision_uplift": _response(
             elev, collision_near, stable_land,
             "continental collision zones should rise above stable continental crust"),
+        "leading_edge_orogeny": _response(
+            elev, leading_edge_near, stable_land,
+            "continental leading edges near subduction should rise above stable crust"),
         "continental_rift_relief": _response(
             elev, rift_near, stable_land,
             "rift floors and shoulders should widen the local elevation range"),
@@ -155,6 +206,7 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
 
     ridge_delta = signals["spreading_ridge_swell"]["difference_m"]
     collision_delta = signals["continental_collision_uplift"]["difference_m"]
+    leading_edge_delta = signals["leading_edge_orogeny"]["difference_m"]
     trench_delta = trench["p10_difference_m"]
     checks = {
         "finite_motion_fields": bool(
@@ -166,8 +218,24 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
         "trench_low_tail_deepens": None if trench_delta is None else trench_delta < 0,
         "collision_uplift_signal_positive": (
             None if collision_delta is None else collision_delta > 0),
+        "leading_edge_uplift_signal_positive": (
+            None if leading_edge_delta is None else leading_edge_delta > 0),
         "triple_junction_topology_only": (
             count_four_way_junctions(tectonics.plate_id) == 0),
+        "plate_motion_correlated_with_primary_ridges": (
+            None if not alignments else float(np.mean(alignments)) >= 0.55),
+        "primary_ridges_realized_as_divergent_boundaries": (
+            None if not divergent_shares
+            else float(np.mean(divergent_shares)) >= 0.50),
+        "coastal_elevation_transition_present": (
+            None if not getattr(tectonics, "coastal_transition", None)
+            else bool(tectonics.coastal_transition.get("applied"))
+            and tectonics.coastal_transition.get(
+                "intermediate_elevation_share", 0.0) >= 0.50
+            and tectonics.coastal_transition.get(
+                "shoreline_jump_p90_after_m", float("inf"))
+            <= tectonics.coastal_transition.get(
+                "shoreline_jump_p90_before_m", -float("inf"))),
     }
     foundation = getattr(tectonics, "foundation", None)
     terrain_import = getattr(tectonics, "terrain_import", None)
@@ -179,6 +247,8 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
         checks["ridge_swell_signal_positive"] = None
         checks["trench_low_tail_deepens"] = None
         checks["collision_uplift_signal_positive"] = None
+        checks["leading_edge_uplift_signal_positive"] = None
+        checks["coastal_elevation_transition_present"] = None
         checks["terrain_relief_derived_from_plate_model"] = False
         model_scope = {
             "kind": "author-supplied heightfield with diagnostic plate overlay",
@@ -234,10 +304,12 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
             "simulates_geological_time": False,
             "simulates_supercontinent_cycle": False,
             "boundary_basis": (
-                "relative Euler-rotation velocity projected onto each plate boundary"),
+                "Euler-rotation velocities organized around a few primary "
+                "spreading systems, then projected onto each plate boundary"),
             "relief_basis": (
                 "distance-decayed profiles for collisions, subduction, arcs, "
-                "rifts, ridges, transforms, and hotspot tracks"),
+                "rifts, ridges, transforms, hotspot tracks, and resolved "
+                "coastal elevation envelopes"),
         }
 
     return {
@@ -263,8 +335,12 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
                 "rifts, collisions, or transforms according to relative motion."),
         },
         "plates": plates,
+        "plate_motion": motion_summary,
         "boundaries": boundary_rows,
         "relief_signals": signals,
+        "coastal_transition": (
+            None if terrain_import is not None
+            else getattr(tectonics, "coastal_transition", None)),
         "checks": checks,
     }
 

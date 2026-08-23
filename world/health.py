@@ -303,7 +303,11 @@ def _tectonic_checks(report: _Report, grid: Grid,
         "ridge_swell_signal_positive": "Ridges produce a positive seafloor swell",
         "trench_low_tail_deepens": "Subduction produces a deep trench signal",
         "collision_uplift_signal_positive": "Continental collisions produce uplift",
+        "leading_edge_uplift_signal_positive": "Continental leading edges produce mountain uplift",
         "triple_junction_topology_only": "Plate junctions are topologically plausible",
+        "plate_motion_correlated_with_primary_ridges": "Plate motions are correlated around primary spreading systems",
+        "primary_ridges_realized_as_divergent_boundaries": "Primary spreading systems resolve as divergent boundaries",
+        "coastal_elevation_transition_present": "Coasts retain intermediate elevation between mountains and deep water",
         "finite_foundation_fields": "Deep-time foundation fields are finite",
         "terrain_relief_derived_from_plate_model": "Relief is causally derived from plates",
         "coastline_derived_from_plate_model": "Coastline is causally derived from plates",
@@ -335,6 +339,8 @@ def _tectonic_checks(report: _Report, grid: Grid,
                 kinds = (SUBDUCT, ARC)
             elif key == "collision_uplift_signal_positive":
                 kinds = (COLLIDE,)
+            elif key == "leading_edge_uplift_signal_positive":
+                kinds = (SUBDUCT,)
             mask = np.isin(btype, list(kinds)) if kinds else np.zeros_like(btype, dtype=bool)
             location = _peak_location(
                 grid, intensity if intensity is not None else mask.astype(float),

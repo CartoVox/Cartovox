@@ -154,6 +154,41 @@ class Tectonics:
             self.foundation = load_foundation(
                 foundation_path, base_dir=getattr(cfg, "out_dir", None))
 
+    def recenter_longitude_metadata(self, shift, width):
+        """Rotate non-raster coordinates with a longitude seam shift."""
+        angle = 2.0 * np.pi * (int(shift) % int(width)) / float(width)
+        cosine, sine = np.cos(angle), np.sin(angle)
+
+        def rotate(vector):
+            value = np.asarray(vector, dtype=float)
+            return np.array([
+                cosine * value[0] - sine * value[1],
+                sine * value[0] + cosine * value[1],
+                value[2],
+            ])
+
+        for plate in getattr(self, "plates", []):
+            plate.seed_xyz = rotate(plate.seed_xyz)
+            plate.euler = rotate(plate.euler)
+        for anchor in getattr(self, "primary_ridge_anchors", []):
+            anchor["xyz"] = rotate(anchor["xyz"])
+        for craton in getattr(self, "cratons", []):
+            craton["centre"] = rotate(craton["centre"])
+            craton["lobes"] = [
+                (rotate(centre), radius)
+                for centre, radius in craton.get("lobes", [])
+            ]
+        for hotspot in getattr(self, "hotspots", []):
+            hotspot["root"] = rotate(hotspot["root"])
+            hotspot["chain"] = [
+                (rotate(position), age_fraction)
+                for position, age_fraction in hotspot.get("chain", [])
+            ]
+        delta_deg = np.rad2deg(angle)
+        for basin in getattr(self, "interior_basins", []):
+            basin["lon"] = float(
+                (basin["lon"] + delta_deg + 180.0) % 360.0 - 180.0)
+
     # -- 1. plates --------------------------------------------------------
 
     def build_plates(self):
@@ -205,6 +240,7 @@ class Tectonics:
         self.plate_junctions_after = count_four_way_junctions(self.plate_id)
 
         self.build_cratons()
+        self._assign_correlated_plate_motions()
 
         # Velocity field of whichever plate owns each cell
         vel = np.zeros(g.xyz.shape)
@@ -216,6 +252,176 @@ class Tectonics:
         self.vel_e = np.einsum("ijk,ijk->ij", vel, self.east)
         self.vel_n = np.einsum("ijk,ijk->ij", vel, self.north)
         self.vel_mag = np.hypot(self.vel_e, self.vel_n)
+
+    def _plate_boundary_candidates(self):
+        """Return plate-pair contacts suitable for primary ridge anchors."""
+        pid = self.plate_id
+        xyz = self.grid.xyz
+        continental = self.continental_mask
+        pairs = []
+        points = []
+        oceanic = []
+        weights = []
+        span = np.sqrt(self.grid.cell_area_km2)
+
+        # East contacts wrap around the map seam; south contacts stop at the
+        # poleward row. Together they visit every contact without duplicating
+        # all eight raster-neighbour directions.
+        east_pid = np.roll(pid, -1, axis=1)
+        east_xyz = np.roll(xyz, -1, axis=1)
+        east_cont = np.roll(continental, -1, axis=1)
+        east_mask = pid != east_pid
+        if east_mask.any():
+            a = pid[east_mask]
+            b = east_pid[east_mask]
+            pairs.append(np.sort(np.stack([a, b], axis=1), axis=1))
+            mid = xyz[east_mask] + east_xyz[east_mask]
+            mid /= np.maximum(np.linalg.norm(mid, axis=1, keepdims=True), 1e-12)
+            points.append(mid)
+            oceanic.append(~(continental[east_mask] | east_cont[east_mask]))
+            weights.append(span[east_mask])
+
+        south_mask = pid[:-1] != pid[1:]
+        if south_mask.any():
+            a = pid[:-1][south_mask]
+            b = pid[1:][south_mask]
+            pairs.append(np.sort(np.stack([a, b], axis=1), axis=1))
+            mid = xyz[:-1][south_mask] + xyz[1:][south_mask]
+            mid /= np.maximum(np.linalg.norm(mid, axis=1, keepdims=True), 1e-12)
+            points.append(mid)
+            oceanic.append(~(
+                continental[:-1][south_mask] | continental[1:][south_mask]))
+            weights.append(span[:-1][south_mask])
+
+        if not pairs:
+            return []
+        pair_rows = np.concatenate(pairs, axis=0)
+        point_rows = np.concatenate(points, axis=0)
+        ocean_rows = np.concatenate(oceanic, axis=0)
+        weight_rows = np.concatenate(weights, axis=0)
+        unique, inverse = np.unique(pair_rows, axis=0, return_inverse=True)
+        candidates = []
+        for index, pair in enumerate(unique):
+            contact = inverse == index
+            samples = point_rows[contact]
+            sample_weights = weight_rows[contact]
+            centre = np.average(samples, axis=0, weights=sample_weights)
+            norm = np.linalg.norm(centre)
+            if norm < 1e-9:
+                centre = samples[0]
+            else:
+                centre /= norm
+                # A long curved boundary's spherical mean can fall inside one
+                # of its plates. Snap the reported anchor back to the sampled
+                # contact closest to that mean so R1/R2/R3 always mark the
+                # actual ridge they organize.
+                centre = samples[int(np.argmax(samples @ centre))]
+            ocean_share = float(np.average(
+                ocean_rows[contact].astype(float), weights=sample_weights))
+            candidates.append({
+                "pair": (int(pair[0]), int(pair[1])),
+                "xyz": centre,
+                "boundary_cells": int(contact.sum()),
+                "boundary_length_km": float(sample_weights.sum()),
+                "oceanic_share": ocean_share,
+            })
+        return candidates
+
+    def _assign_correlated_plate_motions(self):
+        """Organize snapshot Euler rotations around a few spreading systems.
+
+        This is still a present-day kinematic solution, not a history replay.
+        Primary anchors are placed on long, mostly oceanic plate contacts; each
+        plate then receives an Euler pole whose local motion carries it broadly
+        away from the closest anchor, with a smaller rotational component.
+        Basinward contacts naturally become convergent leading edges.
+        """
+        cfg = self.cfg
+        # Own deterministic stream: adding or tuning mantle organization must
+        # not renumber later draws for islands, basins, or hotspot chains.
+        rng = np.random.default_rng(cfg.seed * 104729 + 130363)
+        candidates = self._plate_boundary_candidates()
+        count = min(max(1, int(cfg.primary_ridge_count)), len(candidates))
+        min_sep = np.deg2rad(float(cfg.ridge_anchor_separation_deg))
+
+        # Prefer long oceanic contacts, but jitter equally plausible choices so
+        # changing the seed still changes the planet's convective organization.
+        for candidate in candidates:
+            latitude_factor = 0.45 + 0.55 * np.sqrt(
+                max(0.0, 1.0 - candidate["xyz"][2] ** 2))
+            candidate["score"] = (
+                candidate["boundary_length_km"]
+                * (0.18 + 0.82 * candidate["oceanic_share"])
+                * latitude_factor
+                * float(rng.uniform(0.86, 1.14)))
+        ordered = sorted(candidates, key=lambda row: row["score"], reverse=True)
+        anchors = []
+        for candidate in ordered:
+            if all(np.arccos(np.clip(np.dot(candidate["xyz"], prior["xyz"]),
+                                     -1.0, 1.0)) >= min_sep
+                   for prior in anchors):
+                anchors.append(candidate)
+                if len(anchors) == count:
+                    break
+        if len(anchors) < count:
+            selected_pairs = {candidate["pair"] for candidate in anchors}
+            for candidate in ordered:
+                if candidate["pair"] not in selected_pairs:
+                    anchors.append(candidate)
+                    selected_pairs.add(candidate["pair"])
+                    if len(anchors) == count:
+                        break
+
+        coherence = float(np.clip(cfg.plate_motion_coherence, 0.0, 1.0))
+        twist = float(np.clip(cfg.plate_motion_twist, 0.0, 1.0))
+        twist_signs = rng.choice((-1.0, 1.0), size=len(anchors))
+        for plate in self.plates:
+            seed = plate.seed_xyz
+            incident = [
+                index for index, anchor in enumerate(anchors)
+                if plate.id in anchor["pair"]
+            ]
+            if incident:
+                anchor_id = min(
+                    incident,
+                    key=lambda index: np.arccos(np.clip(
+                        np.dot(seed, anchors[index]["xyz"]), -1.0, 1.0)))
+            else:
+                anchor_id = int(np.argmin([
+                    np.arccos(np.clip(np.dot(seed, anchor["xyz"]), -1.0, 1.0))
+                    for anchor in anchors
+                ]))
+            anchor = anchors[anchor_id]["xyz"]
+            away = seed * np.dot(seed, anchor) - anchor
+            away_norm = np.linalg.norm(away)
+            if away_norm < 1e-9:
+                away = np.cross(seed, np.array([0.0, 0.0, 1.0]))
+                away_norm = np.linalg.norm(away)
+            away /= max(away_norm, 1e-12)
+
+            random_direction = plate.velocity(seed)
+            random_direction /= max(np.linalg.norm(random_direction), 1e-12)
+            around = np.cross(anchor, seed)
+            around /= max(np.linalg.norm(around), 1e-12)
+            desired = (coherence * away
+                       + (1.0 - coherence) * random_direction
+                       + twist * twist_signs[anchor_id] * around)
+            desired /= max(np.linalg.norm(desired), 1e-12)
+
+            # For a tangent desired velocity at r, (r x v) x r == v. The
+            # resulting Euler pole therefore reproduces this direction at the
+            # plate seed while remaining a genuine spherical rotation.
+            euler = np.cross(seed, desired)
+            euler /= max(np.linalg.norm(euler), 1e-12)
+            plate.euler = euler
+            plate.motion_anchor_id = anchor_id
+            plate.motion_alignment = float(np.dot(desired, away))
+
+        for index, anchor in enumerate(anchors):
+            anchor["id"] = index
+            anchor.pop("score", None)
+        self.primary_ridge_anchors = anchors
+        self.motion_model = "ridge_correlated_snapshot"
 
     def _build_foundation_plates(self):
         """Promote one selected deep-time era onto the finished-world grid."""
@@ -1031,6 +1237,84 @@ class Tectonics:
                 hi = mid
         return 0.5 * (lo + hi)
 
+    def grade_coastal_margins(self, elev, level):
+        """Resolve a continuous shelf, coastal plain, and mountain approach.
+
+        Tectonic uplift is applied after the continental shelf profile, so an
+        active cordillera could previously overwrite the profile and place a
+        4,000-metre cell directly beside deep water. This pass preserves the
+        land/water outline while limiting the first few inland and offshore
+        cells to physically legible elevation envelopes. Active margins retain
+        a much steeper rise and a narrower shelf than passive margins.
+        """
+        cfg, g = self.cfg, self.grid
+        land = elev > level
+        if not land.any() or land.all():
+            self.coastal_transition = {"applied": False, "reason": "no coastline"}
+            return elev
+
+        inland, _ = jump_flood_distance(g, ~land)
+        offshore, _ = jump_flood_distance(g, land)
+        active_source = np.isin(self.btype, (SUBDUCT, ARC))
+        if active_source.any():
+            active_distance, _ = jump_flood_distance(g, active_source)
+            active = active_distance <= max(
+                cfg.arc_continent_reach_km, cfg.shelf_outer_km)
+        else:
+            active = np.zeros(land.shape, dtype=bool)
+
+        # At diagnostic resolutions one cell can be wider than the configured
+        # physical band. Always include at least the first coastal raster row;
+        # production grids still use the kilometre controls unchanged.
+        raster_floor = float(g.dlat_km) * 1.45
+        passive_reach = max(float(cfg.coastal_transition_km), raster_floor)
+        active_reach = max(float(cfg.active_margin_transition_km), raster_floor)
+        land_reach = np.where(active, active_reach, passive_reach)
+        rise = np.where(active, cfg.active_margin_rise_m_per_km,
+                        cfg.coastal_rise_m_per_km)
+        land_band = land & (inland <= land_reach)
+        coastal_base = max(5.0, float(cfg.coastal_plain_m))
+        land_ceiling = level + coastal_base + rise * inland
+
+        shelf_reach = np.where(
+            active, active_reach, max(passive_reach, cfg.shelf_outer_km))
+        descent = np.where(active, cfg.active_nearshore_depth_m_per_km,
+                           cfg.nearshore_depth_m_per_km)
+        water_band = (~land) & (offshore <= shelf_reach)
+        nearshore = np.minimum(
+            -1.0, float(cfg.shelf_depth_inner_m) - descent * offshore)
+
+        def shoreline_jumps(field):
+            neighbours = g.neighbors8(field)
+            neighbour_land = g.neighbors8(land)
+            contacts = land[None, :, :] & ~neighbour_land
+            values = (field[None, :, :] - neighbours)[contacts]
+            return values[np.isfinite(values)]
+
+        before = shoreline_jumps(elev)
+        graded = np.where(land_band, np.minimum(elev, land_ceiling), elev)
+        graded = np.where(water_band, np.maximum(graded, level + nearshore), graded)
+        after = shoreline_jumps(graded)
+        relative = graded - level
+        intermediate = land_band & (relative > 0.0) & (relative <= 1500.0)
+
+        def percentile(values, q):
+            return round(float(np.percentile(values, q)), 1) if values.size else None
+
+        self.coastal_transition = {
+            "applied": True,
+            "coastal_land_cells": int(land_band.sum()),
+            "nearshore_water_cells": int(water_band.sum()),
+            "active_margin_land_cells": int((land_band & active).sum()),
+            "intermediate_elevation_share": round(
+                float(intermediate.sum()) / max(int(land_band.sum()), 1), 5),
+            "shoreline_jump_median_before_m": percentile(before, 50),
+            "shoreline_jump_p90_before_m": percentile(before, 90),
+            "shoreline_jump_median_after_m": percentile(after, 50),
+            "shoreline_jump_p90_after_m": percentile(after, 90),
+        }
+        return graded
+
     def break_narrow_land(self, elev, level):
         """
         A strip of land a couple of cells wide is an island chain, not a blade.
@@ -1093,6 +1377,8 @@ class Tectonics:
         # has been broken, so the configured land fraction still holds.
         level = self.solve_sea_level(elev)
         elev = self.break_narrow_land(elev, level)
+        level = self.solve_sea_level(elev)
+        elev = self.grade_coastal_margins(elev, level)
         level = self.solve_sea_level(elev)
         self.elevation = elev - level          # re-datum so sea level == 0
         self.land = self.elevation > 0.0

@@ -263,7 +263,11 @@ and the generated provenance says so directly.
 ### Experimental geological history
 
 The normal Studio and `generate.py` use the stable snapshot tectonics model by
-default. The opt-in **Deep Time** workspace evolves persistent plates and
+default. Its Euler rotations are organized around a few long, mostly oceanic
+primary spreading contacts: plates move broadly away from those ridges, can
+rotate around them, and meet again at convergent leading edges. This produces
+a correlated present-day solution without pretending to reconstruct its past.
+The opt-in **Deep Time** workspace evolves persistent plates and
 continental terranes before the familiar world pipeline begins. In Studio you
 can paint the initial supercontinent, run the cycle, scrub across every saved
 era, keep an era as the foundation, and choose **Generate a finished world
@@ -334,8 +338,9 @@ Requires numpy, pillow and matplotlib. No other dependencies.
 
 The world is simulated **on a sphere** and drawn equirectangular: it wraps
 east–west, and the poles are real poles. That is not a stylistic choice.
-Tectonic plates rotate about Euler poles, winds deflect by Coriolis about a
-rotation axis, and ocean gyres need enclosed basins with a western boundary.
+Tectonic plates rotate about Euler poles correlated around primary spreading
+systems, winds deflect by Coriolis about a rotation axis, and ocean gyres need
+enclosed basins with a western boundary.
 A flat disc has none of those, so on a disc none of the geography below could
 be derived — it would have to be drawn by hand and asserted.
 
@@ -390,7 +395,7 @@ BIOMES (Köppen)  →  SETTLEMENT SUITABILITY  →  civilisation hearths
 | `simulation_health.json` | scored, evidence-backed checks with locations, revision-to-revision changes, and honest model limits |
 | `scientific_data_bundle.zip` | numeric GeoTIFFs with TFW/PRJ georeferencing, data dictionary, provenance, GeoJSON, and native NPZ; created from Studio's Export menu |
 | `terrain_import.json` | source checksum, height mapping and causal scope for imported terrain |
-| `tectonic_provenance.json` | plate Euler poles, boundary motion and measured relief signals; identifies either the default snapshot model or the selected deep-time era |
+| `tectonic_provenance.json` | plate Euler poles, primary ridge anchors, motion alignment, boundary response, and measured coastal-relief signals; identifies either the default snapshot model or the selected deep-time era |
 | `orbital_forcing.json` | exact orbit, seasonal distance/flux samples, atmosphere/ice response, tidal statistics, and model limitations |
 | `projections/mercator/` | square Web Mercator relief and biome exports (`--mercator`) |
 
@@ -678,12 +683,15 @@ Common levers:
 | tighter wind belts | lower `day_length_hours` (stronger Coriolis) |
 | bigger deserts | raise `hadley_edge_deg`, raise `subsidence_suppression` |
 | higher mountains | raise `max_orogeny_m`, `summit_soft_ceiling_m` |
+| more or fewer primary spreading systems | `primary_ridge_count` |
+| looser or stronger shared plate motion | `plate_motion_coherence`, `plate_motion_twist` |
 | longer / rounder inland basins | `interior_basin_aspect_min`, `interior_basin_aspect_max`, `interior_basin_lobes` |
 | an ice age | drop `equator_sst_c` and `polar_sst_c` by 6–8 °C |
 | more rivers drawn | lower `river_threshold_km2` |
 | more / fewer lakes | `lake_min_depth_m`, `lake_min_drainage_km2` |
 | smoother or rawer terrain | `erosion_passes`, `erosion_strength` |
 | wider continental shelves | raise `shelf_outer_km` |
+| broader or steeper coastal transitions | `coastal_transition_km`, `coastal_rise_m_per_km`, `active_margin_rise_m_per_km` |
 | continents split at map edge | `center_continents` (on by default) |
 | no graticule or titles | `draw_graticule=false`, `draw_titles=false` |
 | different hearths | `n_cradles`, `n_secondary`, `cradle_min_separation_km` |
@@ -734,7 +742,10 @@ Common levers:
 Things that are approximated, in case you build lore that leans on them:
 
 - **Deep Time is opt-in and finite-area.** The default generator remains one
-  kinematic snapshot. Deep Time transports persistent raster crust across
+  kinematic snapshot. Its motion field is correlated around generated primary
+  ridge systems and produces convergent leading edges, but it does not claim
+  that today's continents were transported from an actual prior configuration.
+  Deep Time transports persistent raster crust across
   persistent plates for hundreds of millions of years, but it does not solve
   mantle convection or reconstruct Earth's full thermochemical physics. Each
   full world writes `tectonic_provenance.json`, which identifies the model used
@@ -861,6 +872,11 @@ Things that are approximated, in case you build lore that leans on them:
   within that tolerance so the line behaves the way a coast does instead of
   like the bilinear interpolation of a square grid. Set it to 0 for a shoreline
   that claims nothing the physics did not compute.
+- **Coastal gradation is resolved, not assumed.** After tectonic uplift, the
+  first inland and offshore cells are constrained to continuous elevation
+  envelopes. Passive margins retain a broad shelf and plain; subduction margins
+  keep a narrow shelf and a steeper Andean rise, while still showing at least a
+  sliver of intermediate ground between deep water and high mountains.
 - **Narrow land near the waterline is broken into chains.** Where the sea
   stands close to the crest of a ridge the shoreline is a level set near a
   maximum, and that is a sliver — which the smooth relief field renders as a

@@ -35,7 +35,7 @@ from world.projection import (WEB_MERCATOR_MAX_LAT, mercator_y,
                               reproject_equirectangular_image,
                               render_saved_projection_source)
 from world.search import search_candidates
-from world.sphere import Grid
+from world.sphere import Grid, recenter_fields
 from world.styles import (render_ink_style, render_political_base_style,
                           render_saved_ink_style,
                           render_saved_political_style)
@@ -799,8 +799,68 @@ class CommunityFeedbackTests(unittest.TestCase):
         self.assertEqual(len(report["boundaries"]), 6)
         self.assertTrue(report["checks"]["finite_motion_fields"])
         self.assertTrue(report["checks"]["triple_junction_topology_only"])
+        self.assertTrue(
+            report["checks"]["plate_motion_correlated_with_primary_ridges"])
+        self.assertTrue(
+            report["checks"]["primary_ridges_realized_as_divergent_boundaries"])
+        self.assertTrue(report["checks"]["leading_edge_uplift_signal_positive"])
+        self.assertTrue(report["checks"]["coastal_elevation_transition_present"])
         self.assertEqual(report["plate_topology"]["four_way_junction_blocks"], 0)
         self.assertTrue(all("euler_pole" in plate for plate in report["plates"]))
+        self.assertEqual(
+            report["plate_motion"]["primary_ridge_count"],
+            cfg.primary_ridge_count)
+        self.assertGreater(
+            report["plate_motion"]["mean_plate_alignment_away_from_ridges"],
+            0.55)
+        coast = report["coastal_transition"]
+        self.assertTrue(coast["applied"])
+        self.assertLessEqual(
+            coast["shoreline_jump_p90_after_m"],
+            coast["shoreline_jump_p90_before_m"])
+
+    def test_coastal_grading_preserves_outline_and_inserts_intermediate_relief(self):
+        cfg = replace(CONFIG, seed=818, width=72, height=36)
+        grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+        tectonics = Tectonics(grid, cfg, np.random.default_rng(cfg.seed))
+        tectonics.btype = np.zeros((cfg.height, cfg.width), dtype=np.int8)
+        land = np.zeros((cfg.height, cfg.width), dtype=bool)
+        land[:, 18:54] = True
+        elevation = np.where(land, 4600.0, -4200.0)
+
+        graded = tectonics.grade_coastal_margins(elevation, 0.0)
+
+        np.testing.assert_array_equal(graded > 0.0, land)
+        transition = tectonics.coastal_transition
+        self.assertTrue(transition["applied"])
+        self.assertGreater(transition["intermediate_elevation_share"], 0.0)
+        self.assertLess(
+            transition["shoreline_jump_p90_after_m"],
+            transition["shoreline_jump_p90_before_m"])
+
+    def test_recenter_rotates_ridge_and_euler_metadata_with_rasters(self):
+        cfg = replace(CONFIG, seed=919, width=96, height=48,
+                      n_interior_basins=0, n_hotspots=0)
+        grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+        tectonics = Tectonics(grid, cfg, np.random.default_rng(cfg.seed))
+        tectonics.run()
+        anchor_before = tectonics.primary_ridge_anchors[0]["xyz"].copy()
+        euler_before = tectonics.plates[0].euler.copy()
+        shift = 17
+        angle = 2.0 * np.pi * shift / cfg.width
+        rotation = np.array([
+            [np.cos(angle), -np.sin(angle), 0.0],
+            [np.sin(angle), np.cos(angle), 0.0],
+            [0.0, 0.0, 1.0],
+        ])
+
+        recenter_fields(tectonics, shift, cfg.height, cfg.width)
+
+        np.testing.assert_allclose(
+            tectonics.primary_ridge_anchors[0]["xyz"],
+            rotation @ anchor_before)
+        np.testing.assert_allclose(
+            tectonics.plates[0].euler, rotation @ euler_before)
 
     def test_multi_seed_audit_finds_near_duplicates_and_writes_gallery(self):
         signatures = [
