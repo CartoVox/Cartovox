@@ -681,8 +681,10 @@ def build_simulation_health(
     return report.finish(model_scope)
 
 
-def compare_health_reports(current: Mapping[str, Any],
-                           previous: Mapping[str, Any]) -> Dict[str, Any]:
+def compare_health_reports(
+        current: Mapping[str, Any], previous: Mapping[str, Any],
+        repair_attempts: Optional[Sequence[Mapping[str, Any]]] = None,
+        ) -> Dict[str, Any]:
     """Describe diagnostic changes between two consecutive world revisions.
 
     Check identifiers are intentionally stable, so the comparison does not
@@ -745,6 +747,32 @@ def compare_health_reports(current: Mapping[str, Any],
     ]
     previous_score = int(previous.get("score", 0) or 0)
     current_score = int(current.get("score", 0) or 0)
+    outcome_by_id = {
+        **{item["id"]: "resolved" for item in resolved},
+        **{item["id"]: "persistent" for item in persistent},
+        **{item["id"]: "new" for item in introduced},
+    }
+    outcome_by_id.update({item["id"]: "improved" for item in improved})
+    outcome_by_id.update({item["id"]: "worsened" for item in worsened})
+    attempted_repairs = []
+    seen_attempts = set()
+    for attempt in repair_attempts or []:
+        if not isinstance(attempt, Mapping):
+            continue
+        check_id = str(attempt.get("check_id") or attempt.get("checkId") or "")
+        if not check_id or check_id in seen_attempts:
+            continue
+        seen_attempts.add(check_id)
+        check = new_checks.get(check_id) or old_checks.get(check_id) or {}
+        attempted_repairs.append({
+            "check_id": check_id,
+            "title": attempt.get("title") or check.get("title") or check_id,
+            "tool": attempt.get("tool"),
+            "outcome": outcome_by_id.get(check_id, "unchanged"),
+            "current_status": new_checks.get(check_id, {}).get(
+                "status", "absent"),
+        })
+
     return {
         "previous_score": previous_score,
         "current_score": current_score,
@@ -754,6 +782,7 @@ def compare_health_reports(current: Mapping[str, Any],
         "persistent": persistent,
         "improved": improved,
         "worsened": worsened,
+        "attempted_repairs": attempted_repairs,
         "summary": (
             f"{len(resolved)} resolved, {len(persistent)} persistent, "
             f"and {len(introduced)} newly introduced since the previous revision."
@@ -763,12 +792,15 @@ def compare_health_reports(current: Mapping[str, Any],
 
 def write_simulation_health(out_dir: str, grid: Grid, cfg: Any, *,
                             previous_report: Optional[Mapping[str, Any]] = None,
+                            repair_attempts: Optional[
+                                Sequence[Mapping[str, Any]]] = None,
                             **kwargs: Any) -> Dict[str, Any]:
     report = build_simulation_health(grid, cfg, **kwargs)
     if (isinstance(previous_report, Mapping)
             and previous_report.get("schema_version") == SCHEMA_VERSION
             and isinstance(previous_report.get("checks"), list)):
-        report["comparison"] = compare_health_reports(report, previous_report)
+        report["comparison"] = compare_health_reports(
+            report, previous_report, repair_attempts=repair_attempts)
     atomic_write_json(os.path.join(out_dir, "simulation_health.json"), report)
     return report
 

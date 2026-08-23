@@ -25,7 +25,9 @@ editable atlas, naming system, history, and writing workspace.
   climate, terrain, biome, river, and data-integrity signals, and jumps from a
   warning to the relevant map layer and cell. Suitable local warnings can
   prepare a conservative sculpt brush, but never alter the world until the
-  author deliberately paints and confirms a full re-simulation.
+  author deliberately paints and confirms a full re-simulation. The resulting
+  revision records whether that specific repair resolved, improved, persisted,
+  or worsened its source finding.
 - Accepts an existing grayscale heightfield or a simple white-land/blue-water
   map as the foundation, then derives the downstream world systems from it.
 - Preserves full tributary networks and draws anti-aliased river hierarchy,

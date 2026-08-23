@@ -191,8 +191,25 @@ def record_revision(world_dir: str, *, kind: str, label: str = "",
         "created_at": now,
         "files": captured,
     }
-    if extra:
-        record["metadata"] = dict(extra)
+    metadata = dict(extra or {})
+    health = read_json(os.path.join(world_dir, "simulation_health.json"), {}) or {}
+    if isinstance(health, dict) and isinstance(health.get("score"), (int, float)):
+        # A health report can remain current while the author edits lore or
+        # creates a checkpoint. Only simulation-producing revisions own its
+        # before/after delta and repair outcomes.
+        comparison = (health.get("comparison") or {}
+                      if kind in {"sculpt", "restore"} else {})
+        metadata["simulation_health"] = {
+            "score": int(health["score"]),
+            "status": health.get("status", "unknown"),
+            "counts": dict(health.get("counts") or {}),
+            "score_delta": comparison.get("score_delta"),
+            "resolved": len(comparison.get("resolved") or []),
+            "introduced": len(comparison.get("introduced") or []),
+            "attempted_repairs": list(comparison.get("attempted_repairs") or []),
+        }
+    if metadata:
+        record["metadata"] = metadata
     atomic_write_json(os.path.join(revision_dir, "revision.json"), record)
 
     manifest.setdefault("revisions", []).append(record)

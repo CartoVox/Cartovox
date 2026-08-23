@@ -743,9 +743,16 @@ function renderWorldDashboard(world) {
     ${state.activeWorldId && !world.legacy ? `<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" onclick="createCheckpoint()">Create named checkpoint</button>` : ''}
     ${revisions.length ? `<details class="revision-picker">
       <summary>Revision history</summary>
-      <div>${revisions.map(revision => `<button type="button" onclick="restoreRevision('${escapeHtml(revision.id)}')" ${revision.id === world.active_revision ? 'disabled' : ''}>
-        <strong>${escapeHtml(revision.id)}</strong><span>${escapeHtml(revision.label || revision.kind)}</span>
-      </button>`).join('')}</div>
+      <div>${revisions.map(revision => {
+        const health = revision.metadata?.simulation_health;
+        const delta = Number(health?.score_delta);
+        const deltaLabel = Number.isFinite(delta) && delta !== 0
+          ? `${delta > 0 ? '+' : ''}${delta}` : '';
+        return `<button type="button" onclick="restoreRevision('${escapeHtml(revision.id)}')" ${revision.id === world.active_revision ? 'disabled' : ''}>
+          <strong>${escapeHtml(revision.id)}</strong><span>${escapeHtml(revision.label || revision.kind)}</span>
+          ${health ? `<span class="revision-health health-${escapeHtml(health.status || 'unknown')}">${num(health.score)}/100${deltaLabel ? ` · ${deltaLabel}` : ''}</span>` : ''}
+        </button>`;
+      }).join('')}</div>
     </details>` : ''}`;
 }
 
@@ -806,6 +813,7 @@ function renderSimulationHealth(report, canLoad) {
       </div>
       ${comparison.resolved?.length ? `<small class="health-comparison-detail is-positive">Resolved: ${comparison.resolved.map(item => escapeHtml(item.title || item.id)).join(', ')}</small>` : ''}
       ${comparison.introduced?.length ? `<small class="health-comparison-detail is-negative">New: ${comparison.introduced.map(item => escapeHtml(item.title || item.id)).join(', ')}</small>` : ''}
+      ${comparison.attempted_repairs?.length ? `<div class="health-repair-outcomes">${comparison.attempted_repairs.map(item => `<span class="is-${escapeHtml(item.outcome || 'unchanged')}"><strong>${escapeHtml(item.title || item.check_id)}</strong> ${escapeHtml(item.outcome || 'unchanged')}</span>`).join('')}</div>` : ''}
     </div>` : ''}
     ${findings.length ? `<div class="health-checks">${findings.map(checkButton).join('')}</div>`
       : '<p class="health-clear">No blocking or review-level anomalies detected.</p>'}
@@ -1248,6 +1256,25 @@ function setupLayerSwitcher() {
       const link = document.createElement('a');
       link.href = href;
       link.download = `${state.activeWorldId}_orbital_forcing.json`;
+      link.click();
+      URL.revokeObjectURL(href);
+    });
+  }
+
+  const btnDlHealth = document.getElementById('btn-dl-health');
+  if (btnDlHealth) {
+    btnDlHealth.addEventListener('click', async (e) => {
+      e.preventDefault();
+      if (!state.activeWorldId) return alert('Open or generate a world first!');
+      const response = await fetch(
+        `/api/worlds/${state.activeWorldId}/health`);
+      if (!response.ok) {
+        return alert('A simulation health report is not available for this world.');
+      }
+      const href = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = `${state.activeWorldId}_simulation_health.json`;
       link.click();
       URL.revokeObjectURL(href);
     });

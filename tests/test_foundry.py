@@ -52,6 +52,9 @@ class ManifestTests(unittest.TestCase):
                             preset="balanced", name="First")
             with open(os.path.join(root, "world_config.json"), "w") as handle:
                 json.dump({"seed": 42, "target_land_fraction": 0.31}, handle)
+            with open(os.path.join(root, "simulation_health.json"), "w") as handle:
+                json.dump({"score": 94, "status": "review",
+                           "counts": {"warnings": 1}}, handle)
             first = record_revision(root, kind="generation")
             second = record_revision(root, kind="canon_edit")
             self.assertEqual(first["id"], "r0001")
@@ -60,6 +63,32 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(manifest["active_revision"], "r0002")
             self.assertTrue(os.path.exists(os.path.join(
                 root, "revisions", "r0001", "world_config.json")))
+            self.assertEqual(
+                first["metadata"]["simulation_health"]["score"], 94)
+            self.assertIsNone(
+                first["metadata"]["simulation_health"]["score_delta"])
+
+    def test_sculpt_revision_owns_health_delta_and_repair_outcomes(self):
+        with tempfile.TemporaryDirectory() as root:
+            ensure_manifest(root, world_id="world_test", seed=42)
+            with open(os.path.join(root, "simulation_health.json"), "w") as handle:
+                json.dump({
+                    "score": 100, "status": "healthy", "counts": {},
+                    "comparison": {
+                        "score_delta": 5,
+                        "resolved": [{"id": "terrain.round_sea"}],
+                        "introduced": [],
+                        "attempted_repairs": [{
+                            "check_id": "terrain.round_sea",
+                            "outcome": "resolved"}],
+                    },
+                }, handle)
+            revision = record_revision(root, kind="sculpt")
+            health = revision["metadata"]["simulation_health"]
+            self.assertEqual(health["score_delta"], 5)
+            self.assertEqual(health["resolved"], 1)
+            self.assertEqual(
+                health["attempted_repairs"][0]["outcome"], "resolved")
 
     def test_restore_treats_missing_file_as_part_of_snapshot(self):
         with tempfile.TemporaryDirectory() as root:

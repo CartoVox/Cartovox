@@ -151,6 +151,16 @@ class SimulationHealthTests(unittest.TestCase):
         self.assertEqual([item["id"] for item in comparison["introduced"]], ["d"])
         self.assertEqual([item["id"] for item in comparison["improved"]], ["b"])
 
+        comparison = compare_health_reports(
+            current, previous,
+            repair_attempts=[{"check_id": "a", "title": "Basin repair",
+                              "tool": "roughen"},
+                             {"check_id": "b", "title": "River repair",
+                              "tool": "smooth"}])
+        outcomes = {item["check_id"]: item["outcome"]
+                    for item in comparison["attempted_repairs"]}
+        self.assertEqual(outcomes, {"a": "resolved", "b": "improved"})
+
     def test_written_report_compares_itself_with_previous_revision(self):
         with tempfile.TemporaryDirectory() as root:
             previous = self._report()

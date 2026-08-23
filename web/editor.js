@@ -29,6 +29,12 @@ class MapEditor {
     // Tool buttons
     document.querySelectorAll('.editor-tool-btn').forEach(btn => {
       btn.addEventListener('click', () => {
+        // A prepared diagnostic recipe belongs to exactly one deliberate
+        // stroke. Choosing a tool manually cancels that association; the
+        // recipe itself selects its tool before guidedRepair is populated.
+        this.guidedRepair = null;
+        document.getElementById('editor-impact-preview')?.classList.remove(
+          'guided-repair');
         document.querySelectorAll('.editor-tool-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         this.activeTool = btn.dataset.tool;
@@ -243,6 +249,7 @@ class MapEditor {
     this.guidedRepair = {
       checkId: finding.id || null,
       title: repair.title || 'Guided repair',
+      tool: repair.tool,
     };
 
     const preview = document.getElementById('editor-impact-preview');
@@ -310,6 +317,10 @@ class MapEditor {
       lat: lat,
       lon: lon,
     }, options);
+    if (this.guidedRepair) {
+      operation.guided_repair = structuredClone(this.guidedRepair);
+      this.guidedRepair = null;
+    }
     const label = operation.label || operation.mode || 'terrain edit';
     delete operation.label;
     this.recordOperation('elevation_nudges', operation);

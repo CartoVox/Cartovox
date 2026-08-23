@@ -1995,6 +1995,20 @@ input[type=range]::-moz-range-thumb {
 .health-comparison-detail { display: block; color: var(--ink-3); font-size: 8.5px; line-height: 1.35; }
 .health-comparison .is-positive { color: var(--success, #76b990); }
 .health-comparison .is-negative { color: #e08b86; }
+.health-repair-outcomes { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; }
+.health-repair-outcomes span {
+  padding: 4px 5px;
+  border-radius: 3px;
+  background: var(--bg-active);
+  color: var(--ink-3);
+  font-size: 8.5px;
+  line-height: 1.3;
+}
+.health-repair-outcomes strong { color: var(--ink-2); }
+.health-repair-outcomes .is-resolved,
+.health-repair-outcomes .is-improved { color: var(--success, #76b990); }
+.health-repair-outcomes .is-worsened,
+.health-repair-outcomes .is-new { color: #e08b86; }
 .health-checks, .health-more > div { display: flex; flex-direction: column; gap: 5px; margin-top: 9px; }
 .health-check {
   display: grid;
@@ -2075,7 +2089,7 @@ input[type=range]::-moz-range-thumb {
 .revision-picker > div { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
 .revision-picker button {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-columns: 48px minmax(0, 1fr) auto;
   gap: 7px;
   padding: 5px 7px;
   border: 0;
@@ -2091,6 +2105,18 @@ input[type=range]::-moz-range-thumb {
 .revision-picker button:disabled { opacity: .45; cursor: default; }
 .revision-picker button strong { color: var(--accent); font-family: var(--mono); font-size: 9.5px; }
 .revision-picker button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.revision-picker .revision-health {
+  align-self: center;
+  padding: 2px 5px;
+  border-radius: var(--r-pill);
+  background: var(--bg-active);
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 8px;
+}
+.revision-picker .revision-health.health-healthy { color: var(--success, #76b990); }
+.revision-picker .revision-health.health-review { color: var(--accent); }
+.revision-picker .revision-health.health-attention { color: #e08b86; }
 
 /* ========================================================== naming studio == */
 

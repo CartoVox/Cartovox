@@ -10,7 +10,7 @@ import json
 import math
 import os
 import time
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Mapping, Optional
 import numpy as np
 
 from .config import CONFIG, PlanetConfig, apply_dict_overrides
@@ -204,6 +204,15 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     os.makedirs(out_dir, exist_ok=True)
     previous_health = read_json(
         os.path.join(out_dir, "simulation_health.json"), {}) or {}
+    submitted_edits = (
+        overrides_data.get("elevation_nudges", [])
+        if isinstance(overrides_data, Mapping) else [])
+    repair_attempts = [
+        edit["guided_repair"]
+        for edit in submitted_edits
+        if isinstance(edit, Mapping)
+        and isinstance(edit.get("guided_repair"), Mapping)
+    ]
 
     # Sculpt edits accumulate.
     #
@@ -371,6 +380,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         biome_id=biome_id, tectonics=tec,
         tectonic_provenance=stats["tectonic_provenance"],
         previous_report=previous_health,
+        repair_attempts=repair_attempts,
     )
 
     lore_forge = LoreForge(seed, named, civ, hyd, fant, settle, stats)
