@@ -1,0 +1,682 @@
+# Atlas Studio — Fantasy World Generator
+
+A local, seed-based worldbuilding studio that searches for worlds matching an
+author brief, simulates their physical geography, and turns the result into an
+editable atlas, naming system, history, and writing workspace.
+
+![Atlas Studio world workspace](docs/screenshots/dashboard-world.jpg)
+
+## What it does
+
+- Searches reproducible seeds against an author-facing **World Brief** instead
+  of asking you to accept the first random landmass.
+- Scores hard constraints, keeps structurally distinct candidates, and supports
+  favourites, rejections, notes, comparisons, and controlled variations.
+- Simulates a spherical planet from tectonics through climate, currents,
+  hydrology, biomes, settlement, realms, roads, and rule-based fantasy regions.
+- Presents the result as an interactive globe, deep-zoom map, measured dossier,
+  illustrated atlas, language-aware names, and an Obsidian-ready lore vault.
+- Preserves author decisions with stable world IDs, locked names, lore
+  overrides, checkpoints, revisions, and recoverable deletion.
+
+## Quick start
+
+Requires **Python 3.10+**. The application runs locally and does not require an
+account, API key, database, or external service.
+
+```bash
+git clone https://github.com/harsit14/FantasyMapGenerator.git
+cd FantasyMapGenerator
+
+python3 -m venv .venv
+source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
+python3 -m pip install -r requirements.txt
+
+python3 studio.py
+```
+
+Open **<http://localhost:8080>**.
+
+The usual workflow is:
+
+1. Describe the kind of world your story needs.
+2. Find six strong, measurably different candidates.
+3. Inspect, compare, favourite, reject, or vary promising structures.
+4. Choose **Generate this world** to commit a candidate as a durable project.
+5. Explore its globe and layers, sculpt terrain, lock names, edit canon, create
+   checkpoints, and export maps or lore material.
+
+![Brief-driven candidate search](docs/screenshots/dashboard-search.jpg)
+
+## Example output
+
+Every view below comes from the same generated world. The renderer changes; the
+underlying geography does not.
+
+| Physical relief | Illustrated atlas |
+| --- | --- |
+| ![Physical relief, rivers and lakes](docs/screenshots/world-relief.png) | ![Tolkien-inspired sepia atlas](docs/screenshots/world-tolkien.png) |
+
+![The generated world projected onto four globes](docs/screenshots/world-globes.png)
+
+## What to expect
+
+- **Fast previews, deliberate full builds.** Candidate previews are lightweight;
+  a complete world with all atlas plates can take roughly 10–20 minutes,
+  depending on hardware, settings, and output resolution. The progress panel
+  reports the current phase, plate, and ETA.
+- **Large local outputs.** Finished projects live in `worlds/`, one-off CLI
+  output defaults to `out/`, and both are ignored by Git. A fully rendered world
+  can occupy hundreds of megabytes.
+- **Reproducible foundations.** A seed plus saved configuration reproduces the
+  physical simulation. A committed project receives its own opaque `world_…`
+  ID, so generating the same seed twice never overwrites the first project.
+- **Generated lore is a proposal.** Geography and measurements are derived;
+  social history, politics, and story hooks are explicitly non-canon until the
+  author accepts or edits them.
+- **Planet first, map second.** Simulation happens on a sphere and is displayed
+  equirectangularly in 2D. East and west wrap, and the poles are real poles.
+- **This is a worldbuilding model, not scientific forecasting.** The causal
+  chain is physically motivated, but climate, erosion, oceans, and societies
+  are intentionally simplified for creative use.
+
+The Studio records small authoritative project files in `revisions/r####/`.
+Raster maps are derived and rebuilt when needed. Deleting a world from the
+Library moves it to `worlds/.trash/` instead of immediately destroying it.
+Author lore overrides and locked name choices survive re-simulation.
+
+---
+
+### Command Line Generation
+
+```bash
+python3 generate.py
+```
+
+Everything — maps, the measured dossier `WORLDBOOK.md`, and the raw data — lands
+in `out/` or the directory passed with `--out`. Studio-created projects live
+under opaque IDs in `worlds/`. Runtime varies substantially by resolution,
+enabled products, and hardware; use `--quick` while tuning a world.
+
+```bash
+python3 generate.py --quick               # half resolution, for iteration
+python3 generate.py --seed 12345          # a completely different world
+python3 generate.py --seed 12345 --out worlds/12345    # keep it separately
+python3 generate.py --set n_cratons=16    # override any setting, repeatable
+python3 generate.py --list-config         # all current settings, values and notes
+```
+
+A plain run **overwrites** `out/`. Use `--out` to keep worlds side by side; the
+dossier and data go in that folder too, so nothing leaks into the project root.
+
+To shop for a seed before committing to a full run, `seedscan.py` runs tectonics
+only (~6s per seed) and reports the geography:
+
+```bash
+python3 seedscan.py                       # scan the default seed list
+python3 seedscan.py 1 2 3 4 5             # scan specific seeds
+python3 seedscan.py --max-lat 55 1 2 3    # try a craton latitude limit too
+```
+
+It prints continent count and sizes, island count, how much land is polar, how
+much is in the usable belt, and hemisphere balance. Pick one, then
+`python3 generate.py --seed N`.
+
+Requires numpy, pillow and matplotlib. No other dependencies.
+
+---
+
+## Why the map is rectangular
+
+The world is simulated **on a sphere** and drawn equirectangular: it wraps
+east–west, and the poles are real poles. That is not a stylistic choice.
+Tectonic plates rotate about Euler poles, winds deflect by Coriolis about a
+rotation axis, and ocean gyres need enclosed basins with a western boundary.
+A flat disc has none of those, so on a disc none of the geography below could
+be derived — it would have to be drawn by hand and asserted.
+
+`out/03_globes.png` renders the same world as four orthographic globes, so you
+can check that it reads as a planet and not just as a rectangle.
+
+## The causal chain
+
+Each stage is derived from the one above it. Change something early and
+everything downstream moves with it.
+
+```
+plate mosaic + cratons
+        ↓  relative motion across each boundary
+mountains, trenches, rifts, arcs, island chains, seafloor age
+        ↓  sea level solved for the target land fraction
+                    ↓
+axial tilt + orbit → insolation → temperature (with ice-albedo)
+        ↓  pressure belts + thermal lows over land
+      WINDS → wind-stress curl → OCEAN GYRES → SST anomalies
+        ↓  moisture picked up over warm sea, carried, dropped where air rises
+   PRECIPITATION (orographic, convergent, convective; suppressed where air sinks)
+        ↓
+depression filling → flow routing → RIVERS, LAKES → stream-power erosion
+        ↓
+BIOMES (Köppen)  →  SETTLEMENT SUITABILITY  →  civilisation hearths
+```
+
+## What comes out
+
+| file | what it is |
+|---|---|
+| `01_relief.png` | the main sheet: hypsometric relief, hillshade, rivers, lakes |
+| `02_biomes.png` | biomes with canopy density and rivers |
+| `03_globes.png` | four orthographic globes |
+| `04_tectonics.png` | plate mosaic, boundary types, plate motion |
+| `05_biome_key.png` | biome map with a full legend |
+| `06`–`10` | temperature, precipitation, seasonal range, aridity, drainage |
+| `11_ocean_currents.png` | gyres and the SST anomaly they carry |
+| `12_civilisation.png` | settlement suitability, cradles (★), secondary centres (○) |
+| `13`–`14` | four-season temperature and precipitation panels |
+| `15_winds_*.png` | pressure and prevailing winds, one per season |
+| `16_atlas_world.png` | illustrated hand-drawn style, whole world (`--atlas`) |
+| `17_atlas_region.png` | illustrated regional map (`--atlas-region`) |
+| `world_data.npz` | every field as a numpy array, for your own tooling |
+| `world_summary.json` | all measurements as structured data |
+
+Load the raw data with:
+
+```python
+import numpy as np
+d = np.load("out/world_data.npz")
+elev, biome, precip = d["elevation"], d["biome_id"], d["precip_annual"]
+```
+
+## Names
+
+`world/names.py` generates toponyms per **language family**, not from one global
+pool. Six families; each hearth speaks one, and hearths within ~4,200 km of each
+other tend to share a stock — a daughter speech keeps its parent's dictionary
+and picks up loanwords from a third family, so neighbours sound related without
+sounding identical, and a continent away sounds foreign. Names are deterministic
+from the world seed plus the feature's own identity, so they never move between
+runs and the map and the dossier always agree.
+
+**Names mean things.** A family is a dictionary, not a bag of phonemes: a few
+dozen morphemes, each with a gloss and a set of semantic domains (`khaz` —
+stone-born — `stone, land`). Every kind of feature declares the domains it is
+about, one morpheme in each name is drawn from that pool, and a candidate whose
+roots say nothing about the thing being named is thrown away and drawn again.
+So a glacier is built from words for ice and a desert from words for sand, sun
+and thirst — and because a compound's head is where the classifying word goes,
+the anchor usually sits there: `Jokulfell` is a bare mountain of the glacier.
+
+A stem that already says what the thing is does not also take the generic term:
+`duin` means running water, so the river is **The Duin**, not the Duin River.
+
+Because the derivation is real, it is printed. Section 10 of the worldbook and
+`Tongues.md` in the codex vault list every name with its roots, what it
+therefore means, how to say it, and what a neighbouring people's mouth does to
+it. A name is also refused if it collides with somewhere a reader has heard of —
+`stan` + `ford` is Stanford, `kawa` + `saki` is Kawasaki — or if one root has
+already headed three places, which is the difference between a language and a
+generator.
+
+Continents, oceans, enclosed waters, ranges, rivers, lakes, deserts, cities,
+realms and places of power all get named; border rivers are named twice, once
+in each bank's tongue. Places of power take an older, harsher tongue than
+whoever lives near them now.
+
+`name_registry.json` gives every label a stable feature ID, generated form,
+pronunciation, gloss, alternatives, lock status, and reader-confusion audit.
+`name_choices.json` stores accepted names independently of terrain, so a
+re-simulation cannot silently rename an accepted realm. World Brief controls
+also enforce the requested syllable ceiling and apostrophe policy during the
+draw rather than merely filtering the finished list.
+
+## Editing lore without re-simulating
+
+Generated lore is deterministic, which is what keeps the map, dossier and vault
+consistent — but your edits must survive regeneration. Every world folder can
+carry a `lore_overrides.json` (next to the terrain `overrides.json`). The forge
+generates fresh each run, then the override layer is applied on top: renames,
+ruler replacements, timeline events, story hooks and your private notes. Renames
+rewrite every cross-reference — allies, rivals, trade routes, codex links — so
+a renamed kingdom is renamed everywhere.
+
+```bash
+python3 lore_edit.py rename world_60613_balanced world "Vaelmoor"
+python3 lore_edit.py rename world_60613_balanced realm "Empire of Kigo" "Empire of Ash"
+python3 lore_edit.py rename world_60613_balanced city C3 "The Spire"
+python3 lore_edit.py set world_60613_balanced realm C2 '{"ruler": {"name": "Queen Elara"}}'
+python3 lore_edit.py event world_60613_balanced "Mythic Dawn" "Year 5" "The first event."
+python3 lore_edit.py hook world_60613_balanced "The Glass Fleet" "Adventure" "Glass sails off the coast."
+python3 lore_edit.py note world_60613_balanced first_note my_note.md
+python3 lore_edit.py show world_60613_balanced
+```
+
+Each command re-applies immediately to `world_lore.json` and the Obsidian vault
+— no simulation needed. Re-generate or re-simulate the world later and the same
+edits come back, because they live beside the terrain edits. The studio exposes
+the same layer at `GET/PATCH /api/worlds/<id>/lore_overrides`.
+
+### The Obsidian vault
+
+`codex/` inside every world folder is a ready-to-open Obsidian vault. Generated
+pages live under `codex/_generated/`; rebuilding deletes only that folder, so
+notes placed elsewhere in the vault survive:
+overview, timeline, religions, trade, story hooks, one page per realm, culture,
+place of power — and one **city page per settlement**, so every
+`[[Capital]]` link resolves to a page you can write. `Novel_Series_Bible.md` states the canon
+rules and premise; `novels/_template/` is a per-book plan/characters/beats
+scaffold. Structured canon should live in `lore_overrides.json`; free-form
+author pages can live anywhere outside `codex/_generated/`.
+
+### Version control
+
+The repository tracks code while generated worlds (`worlds/`, `out/`) are
+normally ignored. The Studio manifests and revision folders are the project
+history for local worlds; `worlds/index.json` is only a cache and can be rebuilt
+from manifests and summaries.
+
+### Realm handbooks
+
+Every generation also compiles a **realm handbook per nation** into
+`handbooks/` (packaged as `realm_handbooks.zip`): government and ruler, the
+capital's measured geography, the realm's biome mix and its named rivers,
+ranges, deserts and places of power (each assigned by which realm's
+territory actually holds it), allies and disputes, trade touching the
+capital, and every timeline event and story hook that names the realm — plus
+a writing checklist. The studio downloads them from the Dossier tab.
+
+### Continuity diffing
+
+Every generation and re-simulation stores measurement snapshots for continuity
+diffing. The revision system separately captures config, override, canon,
+brief, and naming files. After a sculpt you can see exactly what moved:
+
+```bash
+python3 world_diff.py world_60613_balanced             # diff vs the last differing snapshot
+python3 world_diff.py world_60613_balanced --snapshots # list stored snapshots
+python3 world_diff.py world_60613_balanced --baseline 2
+```
+
+The report is measured, not invented: planet stats, landmass areas, hearth
+movement in km, realm territory shares, and any name that changed. The
+studio appends the same diff to the re-simulation log, so the consequence
+of an edit is visible the moment it finishes.
+
+### The Lore Editor in the studio
+
+The Dossier tab carries a **Lore Editor** panel: rename the world or any
+realm, city, place of power, culture, religion, continent or ocean; edit a
+realm's motto and ruler; append timeline events, story hooks and private
+notes; or paste raw JSON. Every save goes through the override layer, so it
+survives regeneration — the same edits the `lore_edit.py` CLI writes.
+
+## The illustrated atlas
+
+`world/render.py` draws the world the way a satellite sees it. `world/atlas.py`
+draws it the way a cartographer would — painted base, inked coastlines, and
+terrain built from stamped symbols.
+
+```bash
+python3 generate.py --atlas                          # whole world, illustrated
+python3 generate.py --atlas-region 18,62,-88,-22     # LAT0,LAT1,LON0,LON1
+```
+
+**It draws at three scales, not one.** `km_per_px` decides the language:
+
+| scale | about | draws |
+|---|---|---|
+| world | > 12 km/px | painted biomes, inked coast, great rivers, city **dots**, continent and ocean names. No trees, no individual peaks. |
+| continent | 4–12 km/px | ridge-aligned peaks, forest as a mass with a decorated edge, realm tints, named rivers |
+| region | < 4 km/px | the full stamp language, interior forest included, third-tier towns, ports and the keeps that hold the passes |
+
+One language at every scale is the mistake that makes a naive atlas look wrong:
+at 38,000 km across, a mountain glyph stands for a thousand kilometres of rock
+and a city symbol covers a province.
+
+Mountains are placed along the **ridgeline** — elevation above its own local
+mean — with big peaks on the crest, smaller on the shoulders, hills in a
+foothill belt, and the valleys left empty. Forests are drawn as a filled mass
+with a stippled wash and one irregular row of trees along the edge. Sampling is
+blue-noise, not a jittered lattice. Volcanoes sit on the real arc and subduction
+seams from `tectonics.py`.
+
+Nothing in this renderer invents geography. Peaks are placed along the orogenic
+belts and capped with snow above the local snowline, trees follow canopy density
+and switch between conifer, broadleaf and palm by biome, dunes follow the ergs,
+volcanoes sit on the young volcanic highlands, and rivers are drawn from the
+traced channel paths with width from real discharge. Deltas are drawn only where
+`hydrology.py` reports one — a large river arriving with almost no gradient onto
+a shelf shallow enough to build on — and the fan is distributaries over water
+that already exists, never new ground. The illustration is a costume over
+physics that was already solved.
+
+### Coast and sea
+
+Everything drawn near the shore is measured from one field: an approximate
+signed distance to the shoreline, **in output pixels**. That is what lets a line
+be specified as "1.7 px" and hold its weight from a whole-planet sheet to a
+single river valley. Thresholding the upsampled land mask instead — which is
+what this used to do — made the coastline as wide as one grid cell happened to
+be, so a world sheet got a hairline and a regional sheet got a twenty-pixel
+smear of ink.
+
+On top of it: a crisp inked shore, a narrow pale halo inside it, concentric
+offshore hachures, a stroke at the shelf break, engraved isobaths, and a faint
+portolan rhumb web anchored on the deepest water in frame. The enclosed waters
+carry their own names — inland seas, gulfs, bays and straits, found by closing
+the coastline at 760 km and classified from each body's area and its length
+against its mean width, so a strait is called a strait because it measures like
+one. All of it is switchable:
+
+```bash
+python3 generate.py --atlas --set atlas_coast_hachures=0 --set atlas_sea_rhumbs=false
+python3 generate.py --atlas --set palette=parchment      # the older muted ramp
+```
+
+### Type
+
+Four sizes and three treatments, applied consistently, because on a published
+map the type *is* the hierarchy: water always italic, political always tracked
+caps, physical always small caps (synthesised — initials full size, the rest
+uppercase at three-quarters). Names for linear features are set glyph by glyph
+along the arc length of the feature's own centreline, so a river name follows
+the channel round a bend instead of being a straight box pretending to.
+
+Every name is placed against a hard neat line, its own feature mask, and a
+measurement of how busy the ground under it is. Anything that cannot satisfy all
+three is dropped and reported to stdout:
+
+```
+labels 03-fyrnfau.png: 24 set, 6 dropped, 0 clipped, 0 overlapping, 0 off their feature
+  dropped: rangex1, riverx2, townx3
+```
+
+### Four styles, four cartographers
+
+`world/styles.py` renders the same world as four traditions, not four filters:
+ink-on-parchment with drawn profile ranges; a working nautical chart with rhumb
+webs, wind roses and soundings and a deliberately blank interior; a modern
+hypsometric atlas with graticule and elevation key; and a grimdark sheet where
+red is spent only on the frontier and the burning ground.
+
+## The impossible layer
+
+`world/fantasy.py` adds what physics never will — but places it by rule, so the
+magic still has a *reason*:
+
+| kind | wants |
+|---|---|
+| Blighted waste | good, settled country — spreads downwind from its origin |
+| Ashlands | downwind of an active volcanic highland |
+| Firelands | directly on young volcanic rock |
+| Fungal forest | hot, wet, flat, badly drained, closed canopy |
+| Silverwood | deep old forest, far from any hearth |
+| Frostbound reach | ground already below freezing |
+| Glass waste | the floor of an existing desert |
+| Floating isles | above broken, uplifted crust |
+| Drowned ruins | the shallow shelf, on land the sea took |
+| The Maelstrom | deep water, far from any shore |
+
+Blight and ash are stretched along the prevailing wind and their centres pushed
+downwind, so they lie the way something airborne actually falls. Leylines link
+the sites as a minimum spanning tree — every site connected, no redundant
+crossings. Every region is listed in the dossier with its cause.
+
+Turn it all off with `--set fantasy_enabled=false`, or drop one kind with
+`--set theme_ocean=false`.
+
+Roads and realms come from `world/settlement.py`. Routes take the cheapest
+ground rather than the straight line — paying for slope, altitude, marsh and
+river crossings — so they hug valleys and find passes. Realms grow outward from
+each hearth by that same travel cost, which puts the frontiers on the ranges and
+the straits.
+
+## Tuning it
+
+Every low-level simulation value is in `world/config.py`, grouped
+in the order the simulation uses them, each with a note. Nothing is hidden
+inside a module. Change them in the file, or from the command line without
+editing anything:
+
+```bash
+python3 generate.py --list-config
+python3 generate.py --set axial_tilt_deg=35 --set n_cratons=18 --set relief_scale=1.6
+```
+
+`--set` reads each field's declared type, and an unknown name suggests near
+matches rather than failing silently.
+
+Common levers:
+
+| you want | change |
+|---|---|
+| no continents on the poles | lower `craton_max_latitude_deg` (58 now; 90 = off) |
+| more, smaller continents | raise `n_cratons`, lower `craton_radius_km` |
+| one supercontinent | `n_assemblies = 2`, `lone_craton_chance = 0.1` |
+| more coastline and islands | raise `craton_warp`, `n_microcontinents` |
+| a wetter world | raise `global_mean_precip_mm` or `evaporation_rate` |
+| harsher seasons | raise `axial_tilt_deg` |
+| tighter wind belts | lower `day_length_hours` (stronger Coriolis) |
+| bigger deserts | raise `hadley_edge_deg`, raise `subsidence_suppression` |
+| higher mountains | raise `max_orogeny_m`, `summit_soft_ceiling_m` |
+| an ice age | drop `equator_sst_c` and `polar_sst_c` by 6–8 °C |
+| more rivers drawn | lower `river_threshold_km2` |
+| more / fewer lakes | `lake_min_depth_m`, `lake_min_drainage_km2` |
+| smoother or rawer terrain | `erosion_passes`, `erosion_strength` |
+| wider continental shelves | raise `shelf_outer_km` |
+| continents split at map edge | `center_continents` (on by default) |
+| no graticule or titles | `draw_graticule=false`, `draw_titles=false` |
+| different hearths | `n_cradles`, `n_secondary`, `cradle_min_separation_km` |
+
+## Modules
+
+| file | responsibility |
+|---|---|
+| `world/sphere.py` | spherical grid, 3D noise, jump-flood distance, smoothing |
+| `world/tectonics.py` | plates, cratons, boundary classification, relief, sea level |
+| `world/climate.py` | insolation, temperature, pressure, winds, currents, rainfall |
+| `world/hydrology.py` | depression filling, flow routing, rivers, lakes, erosion |
+| `world/biomes.py` | Köppen classification and canopy density |
+| `world/civilization.py` | settlement scoring and hearth selection |
+| `world/settlement.py` | least-cost roads and travel-cost realms |
+| `world/fantasy.py` | magical regions and leylines, placed by rule |
+| `world/names.py` | language families and toponymy |
+| `world/naming.py` | stable name choices, alternatives and confusion audit |
+| `world/brief.py` | author-facing intent schema and compiler |
+| `world/search.py` | constraint-scored, diversity-aware candidate search |
+| `world/metrics.py` | topology contracts, shape distance and story affordances |
+| `world/manifest.py` | atomic project identity and restorable revisions |
+| `world/labels.py` | type placement: neat line, feature masks, curved setting |
+| `world/styles.py` | four cartographic traditions rendered from the same world |
+| `world/render.py` | satellite-style map rendering |
+| `world/atlas.py` | illustrated hand-drawn atlas rendering |
+| `world/brushes.py` | procedural painted sprite stamps |
+| `world/analysis.py` | connected components and measurement |
+| `world/lore.py` | the Lore Forge: cultures, realms, religion, trade, timeline, hooks |
+| `world/codex.py` | Obsidian vault builder: realms, cities, novels, author notes |
+| `world/lore_override.py` | author's lore-edit layer that survives regeneration |
+| `world/progress.py` | weighted phase model behind the studio's progress bar and ETA |
+| `worldbook.py` | writes WORLDBOOK.md |
+| `lore_edit.py` | edit a world's lore from the command line, no re-simulation |
+| `verify.py` | legibility, golden-image, determinism, history-independence and runtime checks |
+| `devplate.py` | caches one simulation and re-renders plates from it |
+
+## Known limits
+
+Things that are approximated, in case you build lore that leans on them:
+
+- **Four seasons, not twelve months.** Köppen thresholds that are defined
+  per-month are applied per-season here, so climate boundaries are slightly
+  coarser than a real classification would give.
+- **No thermohaline circulation.** Ocean currents are wind-driven only. There is
+  no deep overturning, so no conveyor-belt heat transport.
+- **Erosion runs two passes**, not to equilibrium. River valleys are real but
+  young-looking; there is no long-term peneplanation. `--set erosion_passes=3`
+  buys sharper divides for a few seconds.
+- **Rivers are D8** (flow leaves a cell in one of eight directions), so channels
+  can look slightly angular at full zoom, and braided reaches never appear.
+- **Ice sheets are diagnosed, not simulated.** Ice appears where the climate is
+  cold enough; it does not flow, depress the crust, or lock up sea level.
+- **Land needs crust to stand on.** Sea level is solved by bisection to hit
+  `target_land_fraction` whatever the cost, so asking for more land than there
+  is continental crust does not fail — it drains the sea into the ocean basins
+  until enough *seafloor* is exposed to make up the difference, and the result
+  is a world whose median ground is above 2,000 m and whose biomes are
+  two-fifths bare alpine rock. Continental crust is now raised to at least 1.35
+  times the requested land (Earth's ratio, the surplus being shelf), and the
+  run says so when it does.
+- **Settings are bounded where a value would break the world**, not where it
+  would merely make a strange one. A 54° tilt, an ocean planet, twice Earth's
+  relief — all still reachable. What is bounded is the handful of values that
+  make the simulation meaningless, cost memory quadratically, or are counts
+  that cannot go negative; `world/config.py` lists them in `LIMITS`, the studio
+  shows each range beside the field, and the API clamps anything that arrives
+  outside it.
+- **Every world records the config it was built from**, in `world_config.json`
+  beside its plates, with the studio's overrides also kept in the library
+  index. Without that a saved world cannot be reproduced or diagnosed: one
+  world generated from the settings tab turned out to have inland canals
+  through its continents, and because the settings were never written down,
+  neither the shipped preset nor the commit before it rebuilt that coastline —
+  there was no way to tell whether the code or the settings had produced it.
+- **Rifts come in segments, not ditches.** A continental rift used to be cut at
+  full depth along a boundary's entire length, so a 5,000 km rift became a
+  5,000 km trench — and at a generous land fraction that trench floods end to
+  end and saws the continent in half. East Africa is the shape copied instead:
+  Albertine, Tanganyika, Malawi, each a few hundred kilometres, separated by
+  structural highs the rift never broke through — and those highs are given
+  real relief, not just a shallower trough, because a sill sitting at ambient
+  elevation floods along with the rest and the chain is only broken on paper.
+  Measured at full resolution over ten worlds, including settings pushed to
+  their allowed extremes: zero continent-splitting channels, worst aspect ratio
+  around 7 (the Red Sea is 6.3), and the count of large enclosed inland seas
+  essentially unchanged. The canals die; the seas live.
+- **Continents are shaped, not just crinkled.** Craton arms reach out from
+  their nucleus, a long-wavelength warp pulls gulfs into the coast, and a few
+  discrete intracratonic basins sag deep enough that some of them drown — the
+  Hudson Bay mechanism. Each world also draws its own shaping strength from a
+  lognormal, so most sit near the configured values and a rare one comes out
+  far more lobed than the rest. Extremes are made *rare*, not impossible: the
+  vast inland sea is the thing a world gets remembered for.
+- **Lakes** are filled depressions, traced at their shoreline and judged as
+  whole basins. Lake *level* is not solved against evaporation. Depth is asked
+  of the basin's deepest point, not of every cell: requiring the whole floor to
+  be hundreds of metres down sounds conservative and is really a way of having
+  no lakes at all — applied to Earth it rejects Victoria, Erie and Titicaca,
+  and it left this generator with 21 lake cells on a planet. Ribbons are kept
+  out by a width test instead, which is the question that was actually being
+  asked: a lake has to survive a one-cell erosion, so it has an interior rather
+  than being a flooded thalweg. Lake cover now runs near 1–3% of land against
+  Earth's 1.8%.
+- **Every substantial landmass gets a city.** Hearths are drawn by a global
+  greedy over habitability, which is realistic — Afro-Eurasia really does hold
+  most of Earth's ancient cradles — but a global greedy can also shut a
+  continent out completely. One world put 76% of its cities on one landmass and
+  left an 18-million-square-kilometre continent with no city, no realm and 100%
+  wilderness, despite having better 95th-percentile farmland than the winner.
+  Landmasses above `settled_landmass_min_km2` that came away with nothing are
+  given one seat, and that seat sorts first for realm seeding, so the continent
+  is ruled rather than merely dotted. Islands below the threshold stay wild.
+- **Reproducibility is checked two ways, because one is not enough.** The same
+  seed in two separate processes must give byte-identical plates
+  (`verify.py --determinism`), *and* a seed must render identically whether or
+  not the process drew a different world first (`verify.py --isolation`). The
+  second exists because the first cannot catch a cache that leaks state between
+  worlds — both of its runs have the same history. That is not hypothetical: the
+  glyph cache keyed a letter's rotation to 1.5° while drawing it at the exact
+  angle, so eight of twelve plates changed depending on what had been rendered
+  before them.
+- **Atlas labels are placed, not typeset.** Placement is greedy in priority
+  order — ocean, continent, realm, range, river, city, place of power — against
+  a hard neat line, a per-feature subject mask and a contrast measurement of the
+  ground under the type. It is checked rather than assumed: `verify.py --labels`
+  asserts zero clipped names, zero label-on-label overlaps and zero names off
+  their own feature on every plate of every seed it renders. What it does *not*
+  do is line-break a long name, stack a name over two lines, or reflow a page:
+  when a name will not fit at any rung of its shrink ladder it is dropped and
+  reported, which is honest but is not what a typesetter would have done.
+  Because dropping is safe, continent sheets offer the third settlement tier
+  too and let the placer take what fits — a continent plate went from about
+  twenty labels to a hundred and fifty without a single overlap. The key names
+  the *places* it keys, not their terrain classes: the world already generates
+  "The Ash Waste of Zaumsa", and printing "Ashlands" instead threw away the
+  most evocative words on the sheet.
+- **Stamps are procedural, not hand-painted.** They are shaded, textured and
+  varied, but an artist drawing each symbol by hand still beats them on
+  silhouette character.
+- **Mountains read as massifs, not as chains.** Peaks follow the ridgeline of
+  the elevation field, and at two erosion passes that field is still blobbier
+  than a real cordillera. A range comes out as a dense clump of overlapping
+  peaks rather than the single linear spine a published map draws.
+- **Coastline detail below one cell is invented.** The simulation resolves the
+  shore to about one grid cell; `atlas_coast_detail` adds a sub-cell crinkle
+  within that tolerance so the line behaves the way a coast does instead of
+  like the bilinear interpolation of a square grid. Set it to 0 for a shoreline
+  that claims nothing the physics did not compute.
+- **Narrow land near the waterline is broken into chains.** Where the sea
+  stands close to the crest of a ridge the shoreline is a level set near a
+  maximum, and that is a sliver — which the smooth relief field renders as a
+  single unbroken blade. Real ridges at the waterline are not blades: the
+  Aleutians are fourteen islands over 1,900 km. So detail is added back exactly
+  where the map is pretending — on land that is both narrow and low — and more
+  of it near the poles, where an equirectangular sheet stretches east-west by
+  1/cos(latitude) and the grid leaves that much extra longitude resolution
+  unused. Continent count and largest-continent area are unchanged by it; what
+  rises is the island count, which is the point.
+- **A long thin landmass is usually the projection, not the terrain.** The
+  blade that prompted this — 2,353 by 396 km of ice at 74°S — has a true aspect
+  ratio of 5.9, which is Italy. At that latitude the sheet draws it 3.6 times
+  too wide, so it reads at about 21. Judging a shape by how it looks on an
+  equirectangular plate will mislead you every time near the poles; measure it
+  on the sphere.
+- **A full run is slow, on purpose.** Roughly twenty minutes at 1440×720 with
+  the whole plate set, most of it in the atlas. The plates are the deliverable,
+  so the renderer spends on them: 4,200–4,800 px sheets supersampled three
+  times over. `verify.py --perf` reports the time rather than failing on it.
+  The binding cost is memory, not seconds — see `atlas_supersample` in
+  `world/config.py`, and the note the renderer prints when a plate looks too
+  big for the machine.
+- **No bundled type.** Faces are searched for in `assets/fonts/`, then the
+  host's library, then the ones matplotlib installs. Drop EB Garamond or IM
+  Fell into `assets/fonts/` and every plate picks them up; see the README
+  there. Nothing is committed, because fetching a font is the author's call.
+
+## It doesn't have to obey Earth
+
+Earth's numbers are the starting point, not a ceiling. The physics stays
+self-consistent when you push past them — that's the point of deriving the world
+rather than drawing it. Some recipes:
+
+```bash
+# Towering, young, violent planet — huge ranges, volcanic island arcs everywhere
+python3 generate.py --set relief_scale=2.0 --set volcanism=1.8 --set n_hotspots=18
+
+# Extreme tilt: past ~54 deg the poles receive more annual sunlight than the
+# equator, so the climate bands invert — tropical poles, a frozen middle.
+# Raise the craton limit too, or all your land sits in the new frozen zone.
+python3 generate.py --set axial_tilt_deg=62 --set craton_max_latitude_deg=90
+
+# A fast-spinning world: strong Coriolis, tight wind belts, many small storms
+python3 generate.py --set day_length_hours=11
+
+# Archipelago world — no continents, hundreds of islands
+python3 generate.py --set n_cratons=30 --set craton_radius_km=520 \
+                    --set target_land_fraction=0.18 --set n_microcontinents=25
+
+# Drowned world: shallow seas everywhere, land only on the high ground
+python3 generate.py --set target_land_fraction=0.10
+
+# Pangaea: one supercontinent with a brutal dry interior
+python3 generate.py --set n_assemblies=1 --set lone_craton_chance=0.0 \
+                    --set craton_max_latitude_deg=90
+
+# Ice age
+python3 generate.py --set equator_sst_c=21 --set polar_sst_c=-24 \
+                    --set ice_albedo_cooling_c=10
+
+# Hot, wet greenhouse world — no ice anywhere, jungle to high latitudes
+python3 generate.py --set polar_sst_c=8 --set equator_sst_c=34 \
+                    --set global_mean_precip_mm=1900 --set ice_albedo_cooling_c=0
+```
+
+The one hard constraint is the sphere itself. Tectonics, Coriolis and ocean
+gyres all need a rotating globe; past that, the numbers are yours.

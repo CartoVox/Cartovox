@@ -4,6 +4,7 @@ out/
 outputs/
 tests/golden/
 *.md
+!/README.md
 
 # Generated map data, exports, and media
 *.npz
@@ -14,6 +15,8 @@ tests/golden/
 *.webp
 *.gif
 *.pdf
+!docs/screenshots/*.png
+!docs/screenshots/*.jpg
 
 # Runtime logs and local configuration
 *.log
