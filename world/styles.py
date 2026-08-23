@@ -1,7 +1,7 @@
 """
-Five cartographers, one world.
+Six cartographers, one world.
 
-The point of this module is *not* five filters over one drawing. Each of these
+The point of this module is *not* six filters over one drawing. Each of these
 is a different tradition with its own decisions about what a map is for:
 
 1. **Tolkien sepia** — ink on parchment. Almost no colour. Relief is drawn, not
@@ -12,14 +12,16 @@ is a different tradition with its own decisions about what a map is for:
    because a pilot does not care what is inland.
 3. **Modern atlas** — hypsometric tint, multidirectional relief, graticule,
    legend. Everything measured, nothing evocative.
-4. **Black & white** — clean printable ink. White paper, black coast and type,
+4. **Political base** — an intentionally empty working map: white land, blue
+   water, black coasts, and realm borders. No labels or decorative marks.
+5. **Black & white** — clean printable ink. White paper, black coast and type,
    sparse grey hachures, profile peaks, rivers, and forest marks.
-5. **Grimdark** — ash and slate. Land is charcoal, snow is bone, and the
+6. **Grimdark** — ash and slate. Land is charcoal, snow is bone, and the
    crimson is spent only on the things that kill you: the frontier, the
    volcanic seam, the places of power.
 
 They share one skeleton (`_Sheet`), which computes the handful of fields all
-five need — a smooth land ramp, a signed distance to the shore in pixels, a
+six need — a smooth land ramp, a signed distance to the shore in pixels, a
 hillshade, the river network. Everything above that is each style's own.
 
 A signed distance is what makes a coastline drawable rather than thresholded: a
@@ -604,7 +606,46 @@ def render_modern_style(grid, elev, land, hydro, names=None, width_px=1440,
 
 
 # ---------------------------------------------------------------------------
-# 4. Black and white: printable working ink
+# 4. Political base: white land, blue water, and borders only
+# ---------------------------------------------------------------------------
+
+def render_political_base_style(grid, elev, land, hydro, names=None,
+                                width_px=1440, biome_id=None, canopy=None,
+                                settle=None, **_kw):
+    """Minimal editable base map with no relief, labels, or decoration."""
+    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy)
+    img = Image.new("RGBA", (sh.W, sh.H), (70, 137, 184, 255))
+    img = sh.tint(img, sh.mask.astype(np.float32), (255, 255, 255, 255))
+
+    # Coastlines are the strongest mark. They remain separate from political
+    # borders so an author can remove or recolour one class downstream.
+    img = sh.coast(
+        img, (20, 34, 44, 255), weight=max(1.2, sh.W / 900.0))
+
+    if settle is not None and getattr(settle, "realm", None) is not None:
+        realm = np.asarray(
+            Image.fromarray(settle.realm.astype(np.int32), mode="I").resize(
+                (sh.W, sh.H), Image.Resampling.NEAREST),
+            dtype=np.int32,
+        )
+        borders = np.zeros((sh.H, sh.W), dtype=bool)
+
+        # Longitude wraps, so the first and last columns can share a border.
+        horizontal = (realm != np.roll(realm, 1, axis=1)) \
+            & sh.mask & np.roll(sh.mask, 1, axis=1)
+        borders |= horizontal | np.roll(horizontal, -1, axis=1)
+
+        # Latitude does not wrap: never draw a false border between the poles.
+        vertical = (realm[1:] != realm[:-1]) & sh.mask[1:] & sh.mask[:-1]
+        borders[1:] |= vertical
+        borders[:-1] |= vertical
+        img = sh.tint(img, borders.astype(np.float32), (45, 54, 61, 235))
+
+    return img.convert("RGB")
+
+
+# ---------------------------------------------------------------------------
+# 5. Black and white: printable working ink
 # ---------------------------------------------------------------------------
 
 def render_ink_style(grid, elev, land, hydro, names=None, width_px=1440,
@@ -658,7 +699,7 @@ def render_ink_style(grid, elev, land, hydro, names=None, width_px=1440,
 
 
 # ---------------------------------------------------------------------------
-# 5. Grimdark: ash, slate, and crimson spent sparingly
+# 6. Grimdark: ash, slate, and crimson spent sparingly
 # ---------------------------------------------------------------------------
 
 def render_grimdark_style(grid, elev, land, hydro, names=None, width_px=1440,
@@ -737,13 +778,17 @@ STYLE_RENDERERS = {
     "tolkien": ("Tolkien Sepia Hand-Drawn", render_tolkien_style),
     "nautical": ("Antique Renaissance Chart", render_nautical_style),
     "modern": ("Modern Color Atlas", render_modern_style),
+    "political": ("Blank Political Base", render_political_base_style),
     "ink": ("Black & White Print Map", render_ink_style),
     "grimdark": ("Grimdark Obsidian & Blood", render_grimdark_style),
 }
 
 
-def render_saved_ink_style(world_dir, width_px=1440):
-    """Lazily add the print style to a world generated before it existed."""
+def render_saved_derived_style(world_dir, style_key, width_px=1440):
+    """Lazily add a new derived style to a world generated before it existed."""
+    if style_key not in {"ink", "political"}:
+        raise ValueError(f"unsupported derived style: {style_key}")
+
     def read_json(path):
         if not os.path.isfile(path):
             return {}
@@ -764,14 +809,31 @@ def render_saved_ink_style(world_dir, width_px=1440):
         lakes = np.asarray(data["lake"], dtype=bool)
         canopy = (np.asarray(data["canopy"], dtype=float)
                   if "canopy" in data else np.zeros_like(elevation))
+        realm = (np.asarray(data["realm"], dtype=np.int32)
+                 if "realm" in data else np.full(elevation.shape, -1, np.int32))
     grid = Grid(elevation.shape[1], elevation.shape[0],
                 float(config.get("radius_km", 6371.0)))
     hydro = SimpleNamespace(is_river=rivers, lake=lakes, rivers=[])
-    image = render_ink_style(
-        grid, elevation, land, hydro, names=summary.get("names") or {},
-        width_px=width_px, canopy=canopy)
+    if style_key == "ink":
+        image = render_ink_style(
+            grid, elevation, land, hydro, names=summary.get("names") or {},
+            width_px=width_px, canopy=canopy)
+    else:
+        image = render_political_base_style(
+            grid, elevation, land, hydro, width_px=width_px,
+            settle=SimpleNamespace(realm=realm))
     styles_dir = os.path.join(world_dir, "styles")
     os.makedirs(styles_dir, exist_ok=True)
-    output = os.path.join(styles_dir, "style_ink.png")
+    output = os.path.join(styles_dir, f"style_{style_key}.png")
     image.save(output)
     return output
+
+
+def render_saved_ink_style(world_dir, width_px=1440):
+    """Lazily add the print style to a world generated before it existed."""
+    return render_saved_derived_style(world_dir, "ink", width_px)
+
+
+def render_saved_political_style(world_dir, width_px=1440):
+    """Lazily add the blank political base to an older saved world."""
+    return render_saved_derived_style(world_dir, "political", width_px)

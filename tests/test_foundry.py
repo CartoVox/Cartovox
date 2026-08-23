@@ -27,7 +27,9 @@ from world.projection import (WEB_MERCATOR_MAX_LAT, mercator_y,
                               reproject_equirectangular_image,
                               render_saved_projection_source)
 from world.sphere import Grid
-from world.styles import render_ink_style, render_saved_ink_style
+from world.styles import (render_ink_style, render_political_base_style,
+                          render_saved_ink_style,
+                          render_saved_political_style)
 from world.tectonic_provenance import build_tectonic_provenance
 from world.tectonics import Tectonics
 from world import manager
@@ -290,6 +292,34 @@ class CommunityFeedbackTests(unittest.TestCase):
             with open(os.path.join(root, "world_summary.json"), "w") as handle:
                 json.dump({"names": {}}, handle)
             output = render_saved_ink_style(root, width_px=320)
+            self.assertTrue(os.path.isfile(output))
+
+    def test_blank_political_style_contains_only_base_colours_and_borders(self):
+        grid = Grid(64, 32, 6371.0)
+        yy, xx = np.mgrid[0:grid.h, 0:grid.w]
+        land = ((xx - 32) ** 2 / 18 ** 2 +
+                (yy - 16) ** 2 / 9 ** 2) < 1
+        elevation = np.where(land, 500.0, -3500.0)
+        realm = np.full(land.shape, -1, dtype=np.int16)
+        realm[land & (xx < 32)] = 0
+        realm[land & (xx >= 32)] = 1
+        hydro = SimpleNamespace(
+            is_river=np.zeros_like(land), lake=np.zeros_like(land), rivers=[])
+        image = render_political_base_style(
+            grid, elevation, land, hydro, width_px=320,
+            settle=SimpleNamespace(realm=realm))
+        self.assertEqual(image.mode, "RGB")
+        self.assertEqual(image.size, (320, 160))
+        self.assertEqual(image.getpixel((10, 10)), (70, 137, 184))
+        self.assertEqual(image.getpixel((130, 80)), (255, 255, 255))
+        self.assertLess(sum(image.getpixel((160, 80))), 220)
+
+        with tempfile.TemporaryDirectory() as root:
+            np.savez_compressed(
+                os.path.join(root, "world_data.npz"), elevation=elevation,
+                land=land, is_river=hydro.is_river, lake=hydro.lake,
+                realm=realm)
+            output = render_saved_political_style(root, width_px=320)
             self.assertTrue(os.path.isfile(output))
 
     def test_tectonic_provenance_states_scope_and_motion_basis(self):

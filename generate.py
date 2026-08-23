@@ -316,7 +316,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         grid, land, elev, hyd, civ, settle, fant, biome_id, named)
     build_handbooks(o, lore_data, stats)
 
-    step("rendering visual styles (Tolkien, Nautical, Modern, Ink, Grimdark) and vector exports",
+    step("rendering visual styles (Tolkien, Nautical, Modern, Political, Ink, Grimdark) and vector exports",
          phase="styles")
     from world.styles import STYLE_RENDERERS
     from world.export import export_vector_bundle

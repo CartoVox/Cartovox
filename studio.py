@@ -229,11 +229,11 @@ class StudioHandler(BaseHTTPRequestHandler):
             world_id = parts[3]
             style_key = parts[5] if len(parts) > 5 else "tolkien"
             style_path = os.path.join(WORLDS_DIR, world_id, "styles", f"style_{style_key}.png")
-            if style_key == "ink" and not os.path.exists(style_path):
+            if style_key in {"ink", "political"} and not os.path.exists(style_path):
                 try:
-                    from world.styles import render_saved_ink_style
-                    style_path = render_saved_ink_style(
-                        os.path.join(WORLDS_DIR, world_id))
+                    from world.styles import render_saved_derived_style
+                    style_path = render_saved_derived_style(
+                        os.path.join(WORLDS_DIR, world_id), style_key)
                 except (OSError, KeyError, ValueError):
                     pass
             if os.path.exists(style_path):
@@ -249,6 +249,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "style_tolkien": os.path.join("styles", "style_tolkien.png"),
                 "style_nautical": os.path.join("styles", "style_nautical.png"),
                 "style_modern": os.path.join("styles", "style_modern.png"),
+                "style_political": os.path.join("styles", "style_political.png"),
                 "style_ink": os.path.join("styles", "style_ink.png"),
                 "style_grimdark": os.path.join("styles", "style_grimdark.png"),
             }
@@ -273,10 +274,12 @@ class StudioHandler(BaseHTTPRequestHandler):
                         world_dir, source_key)
                 except (OSError, KeyError, ValueError, json.JSONDecodeError):
                     source_path = ""
-            elif not os.path.isfile(source_path) and source_key == "style_ink":
+            elif (not os.path.isfile(source_path)
+                  and source_key in {"style_ink", "style_political"}):
                 try:
-                    from world.styles import render_saved_ink_style
-                    source_path = render_saved_ink_style(world_dir)
+                    from world.styles import render_saved_derived_style
+                    source_path = render_saved_derived_style(
+                        world_dir, source_key.removeprefix("style_"))
                 except (OSError, KeyError, ValueError):
                     source_path = ""
             if not os.path.isfile(source_path):

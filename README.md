@@ -17,7 +17,8 @@ editable atlas, naming system, history, and writing workspace.
 - Presents the result as an interactive globe, deep-zoom map, measured dossier,
   illustrated atlas, language-aware names, and an Obsidian-ready lore vault.
 - Exports global maps in equirectangular or Web Mercator projection, including
-  a high-contrast black-and-white style designed for printing and annotation.
+  a high-contrast black-and-white style and a blank political base with white
+  land, blue water, coastlines, and realm borders only.
 - Preserves author decisions with stable world IDs, locked names, lore
   overrides, checkpoints, revisions, and recoverable deletion.
 
@@ -407,14 +408,15 @@ labels 03-fyrnfau.png: 24 set, 6 dropped, 0 clipped, 0 overlapping, 0 off their 
   dropped: rangex1, riverx2, townx3
 ```
 
-### Five styles, five cartographers
+### Six styles, six cartographers
 
-`world/styles.py` renders the same world as five traditions, not five filters:
+`world/styles.py` renders the same world as six traditions, not six filters:
 ink-on-parchment with drawn profile ranges; a working nautical chart with rhumb
 webs, wind roses and soundings and a deliberately blank interior; a modern
-hypsometric atlas with graticule and elevation key; a printable black-and-white
-sheet with sparse working ink; and a grimdark sheet where red is spent only on
-the frontier and the burning ground.
+hypsometric atlas with graticule and elevation key; a blank political base for
+colouring or editing; a printable black-and-white sheet with sparse working
+ink; and a grimdark sheet where red is spent only on the frontier and the
+burning ground.
 
 ## The impossible layer
 
@@ -504,7 +506,7 @@ Common levers:
 | `world/metrics.py` | topology contracts, shape distance and story affordances |
 | `world/manifest.py` | atomic project identity and restorable revisions |
 | `world/labels.py` | type placement: neat line, feature masks, curved setting |
-| `world/styles.py` | five cartographic traditions rendered from the same world |
+| `world/styles.py` | six cartographic traditions rendered from the same world |
 | `world/projection.py` | spherical Web Mercator reprojection and export bundles |
 | `world/tectonic_provenance.py` | inspectable plate motion, boundary and relief evidence |
 | `world/audit.py` | multi-seed distributions, repetition flags and contact sheets |
