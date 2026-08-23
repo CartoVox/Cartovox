@@ -362,6 +362,14 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             "data": "geologic_foundation.npz",
         }
 
+    from .health import write_simulation_health
+    stats["simulation_health"] = write_simulation_health(
+        out_dir, grid, cfg, elevation=elev, land=land, climate=clim,
+        hydrology=hyd, civilization=civ, settlement=settle,
+        biome_id=biome_id, tectonics=tec,
+        tectonic_provenance=stats["tectonic_provenance"],
+    )
+
     lore_forge = LoreForge(seed, named, civ, hyd, fant, settle, stats)
     lore_data = lore_forge.generate_all_lore()
     # The author's lore edits survive re-simulation too.

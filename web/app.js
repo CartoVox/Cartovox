@@ -716,7 +716,8 @@ function renderWorldDashboard(world) {
   const lore = world.lore || summary.lore || {};
   const registry = summary.name_registry || {};
   const audit = registry.audit || {};
-  const health = manifest.health || {};
+  const projectHealth = manifest.health || {};
+  const simulationHealth = world.simulation_health || summary.simulation_health || null;
   const thesis = (world.brief || manifest.brief || state.activeBrief || {}).thesis;
   const facts = preview.story_affordances || [
     `${num((world.stats || {}).continent_count)} major continents shape the known world.`,
@@ -726,14 +727,15 @@ function renderWorldDashboard(world) {
   const warnings = [];
   const revisions = (manifest.revisions || []).slice().reverse().slice(0, 5);
   if (world.legacy) warnings.push('Legacy project: no revision manifest yet.');
-  if (health.maps_stale) warnings.push(health.reason || 'Some derived maps are stale.');
+  if (projectHealth.maps_stale) warnings.push(projectHealth.reason || 'Some derived maps are stale.');
   if (audit.high_conflicts) warnings.push(`${audit.high_conflicts} names need a reader-confusion review.`);
   panel.innerHTML = `
     <span class="eyebrow">${world.active_revision ? `Active ${escapeHtml(world.active_revision)}` : 'Active world'}</span>
     <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
     <p>${escapeHtml(thesis || 'No author thesis yet. Add one in Create to guide future variations.')}</p>
     <ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
-    ${warnings.length ? `<div class="world-health">${warnings.map(item => `<span>${escapeHtml(item)}</span>`).join('')}</div>` : '<div class="world-health good"><span>All current project checks agree</span></div>'}
+    ${warnings.length ? `<div class="world-health">${warnings.map(item => `<span>${escapeHtml(item)}</span>`).join('')}</div>` : '<div class="world-health good"><span>Project files current</span></div>'}
+    ${renderSimulationHealth(simulationHealth, Boolean(state.activeWorldId))}
     <div class="dashboard-meta">
       <span>Seed ${num(world.seed)}</span>
       <span>${world.revision_count ? `${world.revision_count} revisions` : 'preview only'}</span>
@@ -745,6 +747,78 @@ function renderWorldDashboard(world) {
         <strong>${escapeHtml(revision.id)}</strong><span>${escapeHtml(revision.label || revision.kind)}</span>
       </button>`).join('')}</div>
     </details>` : ''}`;
+}
+
+function renderSimulationHealth(report, canLoad) {
+  if (!report) {
+    return canLoad
+      ? `<div class="simulation-health is-loading">
+          <span class="health-kicker">Simulation health</span>
+          <p>Reading saved numerical fields…</p>
+        </div>`
+      : '';
+  }
+  const counts = report.counts || {};
+  const checks = Array.isArray(report.checks) ? report.checks : [];
+  const findings = checks.filter(check => ['error', 'warning'].includes(check.status));
+  const informational = checks.filter(check => ['info', 'not_applicable'].includes(check.status));
+  const passed = checks.filter(check => check.status === 'pass');
+  const statusLabel = report.status === 'attention' ? 'Needs attention'
+    : report.status === 'review' ? 'Review suggested' : 'Healthy';
+
+  const checkButton = (check) => {
+    const location = check.location || null;
+    const action = location
+      ? `onclick="focusHealthFinding(${Number(location.latitude)}, ${Number(location.longitude)}, '${escapeHtml(location.layer || 'relief')}')"`
+      : '';
+    const tag = location ? 'button' : 'div';
+    const type = location ? 'type="button"' : '';
+    return `<${tag} ${type} class="health-check health-${escapeHtml(check.status)}" ${action}>
+      <span class="health-check-icon">${check.status === 'error' ? '!' : check.status === 'warning' ? '△' : check.status === 'pass' ? '✓' : 'i'}</span>
+      <span><strong>${escapeHtml(check.title || check.id)}</strong><small>${escapeHtml(check.message || '')}</small></span>
+      ${location ? '<span class="health-jump">View →</span>' : ''}
+    </${tag}>`;
+  };
+
+  return `<details class="simulation-health health-${escapeHtml(report.status || 'healthy')}" ${findings.length ? 'open' : ''}>
+    <summary>
+      <span><span class="health-kicker">Simulation health</span><strong>${escapeHtml(statusLabel)}</strong></span>
+      <span class="health-score">${num(report.score)}<small>/100</small></span>
+    </summary>
+    <p>${escapeHtml(report.summary || '')}</p>
+    <div class="health-counts">
+      <span>${num(counts.errors || 0)} errors</span>
+      <span>${num(counts.warnings || 0)} warnings</span>
+      <span>${num(counts.passed || 0)} passed</span>
+    </div>
+    ${findings.length ? `<div class="health-checks">${findings.map(checkButton).join('')}</div>`
+      : '<p class="health-clear">No blocking or review-level anomalies detected.</p>'}
+    ${informational.length ? `<details class="health-more"><summary>Model limits &amp; unavailable checks (${informational.length})</summary><div>${informational.map(checkButton).join('')}</div></details>` : ''}
+    ${passed.length ? `<details class="health-more"><summary>Passed checks (${passed.length})</summary><div>${passed.map(checkButton).join('')}</div></details>` : ''}
+  </details>`;
+}
+
+async function loadSimulationHealth(world) {
+  if (!world?.id || world.simulation_health || world.summary?.simulation_health) return;
+  try {
+    const response = await fetch(`/api/worlds/${encodeURIComponent(world.id)}/health`);
+    const report = await response.json();
+    if (!response.ok) throw new Error(report.error || 'health assessment failed');
+    if (state.activeWorldId !== world.id) return;
+    world.simulation_health = report;
+    state.activeWorldData = world;
+    renderWorldDashboard(world);
+  } catch (error) {
+    console.warn('Simulation health unavailable:', error);
+    if (state.activeWorldId === world.id) {
+      world.simulation_health = {
+        status: 'attention', score: 0,
+        summary: `Health assessment unavailable: ${error.message}`,
+        counts: { errors: 1, warnings: 0, passed: 0 }, checks: [],
+      };
+      renderWorldDashboard(world);
+    }
+  }
 }
 
 window.createCheckpoint = async () => {
@@ -1004,6 +1078,48 @@ function updateMapTransform() {
     `translate(${state.mapPan.x}px, ${state.mapPan.y}px) scale(${state.mapZoom})`;
 }
 
+window.focusHealthFinding = (latitude, longitude, layer = 'relief') => {
+  if (!state.activeWorldId) return;
+  const validLayers = new Set([
+    'relief', 'biomes', 'tectonics', 'temperature', 'precipitation',
+    'civilization', 'currents', 'tides', 'atlas',
+  ]);
+  const targetLayer = validLayers.has(layer) ? layer : 'relief';
+  switchTab('studio');
+  state.activeLayer = targetLayer;
+  elements.layerBtns.forEach(button =>
+    button.classList.toggle('active', button.dataset.layer === targetLayer));
+  const styleSelect = document.getElementById('map-style-select');
+  if (styleSelect) styleSelect.value = targetLayer;
+  applyLayer(targetLayer);
+
+  const focus = () => {
+    const viewport = document.getElementById('map-viewport');
+    const img = elements.activeMapImg;
+    if (!viewport || !img.naturalWidth || !img.naturalHeight) return;
+    const bounds = viewport.getBoundingClientRect();
+    const fit = Math.min(
+      bounds.width / img.naturalWidth,
+      bounds.height / img.naturalHeight,
+    );
+    const contentWidth = img.naturalWidth * fit;
+    const contentHeight = img.naturalHeight * fit;
+    const nx = (Number(longitude) + 180.0) / 360.0;
+    const ny = (90.0 - Number(latitude)) / 180.0;
+    state.mapZoom = Math.max(state.mapZoom, 2.5);
+    state.mapPan.x = -(nx - 0.5) * contentWidth * state.mapZoom;
+    state.mapPan.y = -(ny - 0.5) * contentHeight * state.mapZoom;
+    clampPan();
+    updateMapTransform();
+    inspectMapCell(Number(latitude), Number(longitude));
+  };
+  if (elements.activeMapImg.complete && elements.activeMapImg.naturalWidth) {
+    requestAnimationFrame(focus);
+  } else {
+    elements.activeMapImg.addEventListener('load', focus, { once: true });
+  }
+};
+
 // ==========================================================================
 // Layer & Cartography Style Switcher
 // ==========================================================================
@@ -1128,6 +1244,15 @@ function setupLayerSwitcher() {
       e.preventDefault();
       if (!state.activeWorldId) return alert('Open or generate a world first!');
       window.open(`/api/worlds/${state.activeWorldId}/export/vector_zip`, '_blank');
+    });
+  }
+
+  const btnDlScientificZip = document.getElementById('btn-dl-scientific-zip');
+  if (btnDlScientificZip) {
+    btnDlScientificZip.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (!state.activeWorldId) return alert('Open or generate a world first!');
+      window.open(`/api/worlds/${state.activeWorldId}/export/scientific_zip`, '_blank');
     });
   }
 }
@@ -2182,6 +2307,7 @@ window.loadWorldIntoStudio = async (worldId, options = {}) => {
     applyLayer(state.activeLayer);
     renderStatsStrip(world.stats || world.summary && world.summary.planet || {});
     renderWorldDashboard(world);
+    loadSimulationHealth(world);
     renderActiveCodexView();
     loadLoreOverrides();
     loadAtlasPlates();

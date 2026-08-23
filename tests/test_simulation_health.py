@@ -1,0 +1,176 @@
+"""Regression coverage for the inspectable simulation health report."""
+
+import json
+import os
+import tempfile
+import unittest
+import zipfile
+from dataclasses import replace
+from types import SimpleNamespace
+
+import numpy as np
+from PIL import Image
+
+from world.config import CONFIG
+from world.health import (build_saved_simulation_health,
+                          build_simulation_health,
+                          load_or_build_simulation_health,
+                          write_simulation_health)
+from world.sphere import Grid
+from world.scientific_export import export_scientific_bundle
+from world.tectonics import RIDGE
+
+
+class SimulationHealthTests(unittest.TestCase):
+    def setUp(self):
+        self.grid = Grid(40, 20, CONFIG.radius_km)
+        self.cfg = replace(
+            CONFIG, width=40, height=20, global_mean_precip_mm=1000.0,
+            target_ice_fraction=-1.0)
+        yy, xx = np.mgrid[:20, :40]
+        self.land = xx >= 8
+        self.elevation = np.where(self.land, 300.0, -3500.0)
+        self.fields = {
+            "temp_annual": np.full((20, 40), 14.0),
+            "temp_warmest": np.full((20, 40), 24.0),
+            "temp_coldest": np.full((20, 40), 4.0),
+            "precip_annual": np.full((20, 40), 1000.0),
+            "drainage_km2": np.where(self.land, 1000.0, 0.0),
+            "is_river": (self.land & (xx == 20)),
+            "lake": np.zeros((20, 40), bool),
+            "salt_pan": np.zeros((20, 40), bool),
+            "ice_fraction": np.zeros((20, 40)),
+            "biome_id": np.where(self.land, 4, 0).astype(np.int16),
+            "suitability": np.where(self.land, 0.6, 0.0),
+            "boundary_type": np.where(xx == 25, RIDGE, 0).astype(np.int8),
+            "boundary_intensity": np.where(xx == 25, 0.8, 0.0),
+        }
+
+    def _report(self, **overrides):
+        fields = dict(self.fields)
+        fields.update(overrides.pop("arrays", {}))
+        return build_simulation_health(
+            self.grid, self.cfg, elevation=overrides.pop(
+                "elevation", self.elevation), land=overrides.pop(
+                    "land", self.land), arrays=fields, **overrides)
+
+    def test_report_has_score_evidence_scope_and_located_tectonic_warning(self):
+        provenance = {
+            "checks": {
+                "finite_motion_fields": True,
+                "spreading_ridges_present": True,
+                "ridge_swell_signal_positive": False,
+                "triple_junction_topology_only": True,
+            },
+            "model_scope": {"kind": "single kinematic snapshot"},
+        }
+        report = self._report(tectonic_provenance=provenance)
+        finding = next(check for check in report["checks"]
+                       if check["id"] == "tectonics.ridge_swell_signal_positive")
+        self.assertEqual(report["schema_version"], 1)
+        self.assertEqual(finding["status"], "warning")
+        self.assertEqual(finding["location"]["layer"], "tectonics")
+        self.assertLess(report["score"], 100)
+        self.assertTrue(report["model_scope"])
+
+    def test_nonfinite_cell_is_an_error_with_a_map_location(self):
+        elevation = self.elevation.copy()
+        elevation[7, 19] = np.nan
+        report = self._report(elevation=elevation)
+        finding = next(check for check in report["checks"]
+                       if check["id"] == "data.finite_fields")
+        self.assertEqual(report["status"], "attention")
+        self.assertEqual(finding["status"], "error")
+        self.assertEqual(finding["location"]["row"], 7)
+        self.assertEqual(finding["location"]["column"], 19)
+
+    def test_looping_river_is_reported_as_blocking(self):
+        path = np.array([10 * 40 + value for value in (12, 13, 14, 13, 12)])
+        hydro = SimpleNamespace(
+            river_branches=[{"path": path}],
+            drainage_km2=self.fields["drainage_km2"],
+            is_river=self.fields["is_river"], lake=self.fields["lake"],
+            salt_pan=self.fields["salt_pan"],
+        )
+        report = self._report(hydrology=hydro)
+        finding = next(check for check in report["checks"]
+                       if check["id"] == "hydrology.river_loops")
+        self.assertEqual(finding["status"], "error")
+        self.assertIsNotNone(finding["location"])
+
+    def test_large_round_inland_sea_is_a_reviewable_warning(self):
+        yy, xx = np.mgrid[:20, :40]
+        land = xx >= 8
+        land[(yy - 10) ** 2 + (xx - 24) ** 2 <= 16] = False
+        report = self._report(
+            land=land, elevation=np.where(land, 300.0, -2500.0))
+        finding = next(check for check in report["checks"]
+                       if check["id"] == "terrain.compact_inland_seas")
+        self.assertEqual(finding["status"], "warning")
+        self.assertEqual(finding["location"]["layer"], "relief")
+
+    def test_saved_legacy_world_is_inspected_without_writing_a_report(self):
+        with tempfile.TemporaryDirectory() as root:
+            np.savez_compressed(
+                os.path.join(root, "world_data.npz"),
+                elevation=self.elevation.astype(np.float32), land=self.land,
+                **{key: value for key, value in self.fields.items()
+                   if key not in {"elevation", "land"}})
+            with open(os.path.join(root, "world_config.json"), "w") as handle:
+                json.dump({"global_mean_precip_mm": 1000.0}, handle)
+            report = build_saved_simulation_health(root)
+            self.assertEqual(report["generated_from"], "saved numerical fields")
+            self.assertFalse(os.path.exists(os.path.join(
+                root, "simulation_health.json")))
+
+    def test_written_report_is_reused_for_current_world(self):
+        with tempfile.TemporaryDirectory() as root:
+            expected = write_simulation_health(
+                root, self.grid, self.cfg, elevation=self.elevation,
+                land=self.land, arrays=self.fields)
+            loaded = load_or_build_simulation_health(root)
+            self.assertEqual(loaded["score"], expected["score"])
+            self.assertTrue(os.path.isfile(os.path.join(
+                root, "simulation_health.json")))
+
+    def test_scientific_bundle_exports_numeric_georeferenced_allowlisted_data(self):
+        with tempfile.TemporaryDirectory() as root:
+            np.savez_compressed(
+                os.path.join(root, "world_data.npz"),
+                elevation=self.elevation.astype(np.float32), land=self.land,
+                biome_id=self.fields["biome_id"],
+                precip_annual=self.fields["precip_annual"].astype(np.float32))
+            with open(os.path.join(root, "world_config.json"), "w") as handle:
+                json.dump({"radius_km": 6100.0,
+                           "terrain_heightmap_path": "/private/author/map.png",
+                           "out_dir": "/private/author/world"}, handle)
+            with open(os.path.join(root, "private_notes.md"), "w") as handle:
+                handle.write("never publish this")
+
+            bundle_path = export_scientific_bundle(root)
+            with zipfile.ZipFile(bundle_path) as bundle:
+                names = set(bundle.namelist())
+                self.assertIn("rasters/elevation.tif", names)
+                self.assertIn("rasters/elevation.tfw", names)
+                self.assertIn("rasters/elevation.prj", names)
+                self.assertIn("native/world_data.npz", names)
+                self.assertNotIn("private_notes.md", names)
+                self.assertNotIn("metadata/world_config.json", names)
+                parameters = bundle.read(
+                    "metadata/simulation_parameters.json").decode("utf-8")
+                self.assertNotIn("/private/author", parameters)
+                self.assertIn("metadata/export_manifest.json", names)
+                dictionary = json.loads(bundle.read("data_dictionary.json"))
+                self.assertEqual(dictionary["grid"]["width"], 40)
+                self.assertEqual(
+                    dictionary["fields"]["precip_annual"]["units"],
+                    "millimetres per year")
+                self.assertIn("6100000.000", bundle.read(
+                    "rasters/elevation.prj").decode("ascii"))
+                extracted = bundle.extract("rasters/elevation.tif", root)
+            restored = np.asarray(Image.open(extracted), dtype=np.float32)
+            np.testing.assert_array_equal(restored, self.elevation.astype(np.float32))
+
+
+if __name__ == "__main__":
+    unittest.main()

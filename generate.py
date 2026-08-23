@@ -353,6 +353,17 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             "data": "geologic_foundation.npz",
         }
 
+    # Turn silent model anomalies into inspectable evidence before lore treats
+    # the result as canon. Studio can jump from every located finding to the
+    # relevant map layer and cell.
+    from world.health import write_simulation_health
+    stats["simulation_health"] = write_simulation_health(
+        o, grid, cfg, elevation=elev, land=land, climate=clim,
+        hydrology=hyd, civilization=civ, settlement=settle,
+        biome_id=biome_id, tectonics=tec,
+        tectonic_provenance=stats["tectonic_provenance"],
+    )
+
     step("forging world lore, geopolitics, history, and Obsidian vault",
          phase="lore")
     from world.lore import LoreForge

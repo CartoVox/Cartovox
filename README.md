@@ -21,6 +21,9 @@ editable atlas, naming system, history, and writing workspace.
   illustrated atlas, language-aware names, and an Obsidian-ready lore vault.
 - Lets you click any map cell to query its elevation, plate and boundary,
   climate, water, biome, realm, settlement suitability, and fantasy intensity.
+- Scores a finished world's simulation health, explains unusual tectonic,
+  climate, terrain, biome, river, and data-integrity signals, and jumps from a
+  warning to the relevant map layer and cell.
 - Accepts an existing grayscale heightfield or a simple white-land/blue-water
   map as the foundation, then derives the downstream world systems from it.
 - Preserves full tributary networks and draws anti-aliased river hierarchy,
@@ -28,6 +31,9 @@ editable atlas, naming system, history, and writing workspace.
 - Exports global maps in equirectangular or Web Mercator projection, including
   a high-contrast black-and-white style and a blank political base with white
   land, blue water, coastlines, and realm borders only.
+- Exports an allowlisted scientific bundle of numeric GeoTIFF rasters, world
+  files, a custom spherical CRS, units, provenance, GeoJSON, and the lossless
+  native NumPy archive for QGIS or downstream analysis.
 - Preserves author decisions with stable world IDs, locked names, lore
   overrides, checkpoints, revisions, and recoverable deletion.
 
@@ -310,6 +316,8 @@ BIOMES (Köppen)  →  SETTLEMENT SUITABILITY  →  civilisation hearths
 | `17_atlas_region.png` | illustrated regional map (`--atlas-region`) |
 | `world_data.npz` | every field as a numpy array, for your own tooling |
 | `world_summary.json` | all measurements as structured data |
+| `simulation_health.json` | scored, evidence-backed checks with locations and honest model limits |
+| `scientific_data_bundle.zip` | numeric GeoTIFFs with TFW/PRJ georeferencing, data dictionary, provenance, GeoJSON, and native NPZ; created from Studio's Export menu |
 | `terrain_import.json` | source checksum, height mapping and causal scope for imported terrain |
 | `tectonic_provenance.json` | plate Euler poles, boundary motion and measured relief signals; identifies either the default snapshot model or the selected deep-time era |
 | `orbital_forcing.json` | exact orbit, seasonal distance/flux samples, atmosphere/ice response, tidal statistics, and model limitations |

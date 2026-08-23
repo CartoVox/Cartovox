@@ -1,0 +1,673 @@
+"""Evidence-backed quality checks for a finished simulated world.
+
+The health report is intentionally diagnostic rather than prescriptive.  A
+warning means "look here before adopting this world", not "this geography is
+impossible".  Every non-global finding carries a map location and suggested
+layer so Studio can take the author directly to the evidence.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any, Dict, Iterable, Mapping, Optional, Sequence
+
+import numpy as np
+
+from .analysis import label_components
+from .config import CONFIG, apply_dict_overrides
+from .manifest import atomic_write_json, read_json
+from .sphere import Grid
+from .tectonics import ARC, COLLIDE, RIDGE, SUBDUCT
+
+
+SCHEMA_VERSION = 1
+_PENALTIES = {"error": 18, "warning": 5}
+
+
+def _json_number(value: Any, digits: int = 3) -> Optional[float]:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return round(number, digits) if np.isfinite(number) else None
+
+
+def _location(grid: Grid, row: int, column: int, layer: str) -> Dict[str, Any]:
+    row = int(np.clip(row, 0, grid.h - 1))
+    column = int(column) % grid.w
+    return {
+        "row": row,
+        "column": column,
+        "latitude": round(float(grid.lat2d_deg[row, column]), 4),
+        "longitude": round(float(grid.lon2d_deg[row, column]), 4),
+        "layer": layer,
+    }
+
+
+def _first_location(grid: Grid, mask: np.ndarray,
+                    layer: str) -> Optional[Dict[str, Any]]:
+    cells = np.argwhere(mask)
+    return _location(grid, *cells[0], layer) if cells.size else None
+
+
+def _peak_location(grid: Grid, field: np.ndarray, mask: np.ndarray,
+                   layer: str) -> Optional[Dict[str, Any]]:
+    if not np.asarray(mask, dtype=bool).any():
+        return None
+    scored = np.where(mask, np.asarray(field, dtype=float), -np.inf)
+    row, column = np.unravel_index(int(np.nanargmax(scored)), scored.shape)
+    return _location(grid, row, column, layer)
+
+
+class _Report:
+    def __init__(self, source: str):
+        self.source = source
+        self.checks: list[Dict[str, Any]] = []
+
+    def add(self, check_id: str, system: str, status: str, title: str,
+            message: str, *, evidence: Optional[Mapping[str, Any]] = None,
+            expectation: str = "", suggested_action: str = "",
+            location: Optional[Mapping[str, Any]] = None) -> None:
+        if status not in {"pass", "warning", "error", "info", "not_applicable"}:
+            raise ValueError(f"Unknown health status: {status}")
+        item: Dict[str, Any] = {
+            "id": check_id,
+            "system": system,
+            "status": status,
+            "severity": status if status in {"warning", "error"} else "none",
+            "title": title,
+            "message": message,
+        }
+        if evidence:
+            item["evidence"] = dict(evidence)
+        if expectation:
+            item["expectation"] = expectation
+        if suggested_action:
+            item["suggested_action"] = suggested_action
+        if location:
+            item["location"] = dict(location)
+        self.checks.append(item)
+
+    def finish(self, model_scope: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+        counts = {
+            "errors": sum(c["status"] == "error" for c in self.checks),
+            "warnings": sum(c["status"] == "warning" for c in self.checks),
+            "passed": sum(c["status"] == "pass" for c in self.checks),
+            "information": sum(c["status"] in {"info", "not_applicable"}
+                               for c in self.checks),
+        }
+        penalty = sum(_PENALTIES.get(c["status"], 0) for c in self.checks)
+        score = max(0, 100 - penalty)
+        status = "attention" if counts["errors"] else (
+            "review" if counts["warnings"] else "healthy")
+        if status == "healthy":
+            summary = "No blocking anomalies were detected; review the informational model limits."
+        elif status == "review":
+            summary = (f"{counts['warnings']} unusual pattern"
+                       f"{'s deserve' if counts['warnings'] != 1 else ' deserves'} an author review.")
+        else:
+            summary = (f"{counts['errors']} integrity issue"
+                       f"{'s' if counts['errors'] != 1 else ''} should be resolved before export.")
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "generated_from": self.source,
+            "status": status,
+            "score": score,
+            "counts": counts,
+            "summary": summary,
+            "checks": self.checks,
+            "model_scope": list(model_scope),
+        }
+
+
+def _area_average(grid: Grid, field: np.ndarray,
+                  mask: Optional[np.ndarray] = None) -> float:
+    values = np.asarray(field, dtype=float)
+    valid = np.isfinite(values)
+    if mask is not None:
+        valid &= np.asarray(mask, dtype=bool)
+    if not valid.any():
+        return float("nan")
+    return float(np.average(values[valid], weights=grid.cell_area_km2[valid]))
+
+
+def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
+                 cfg: Any) -> None:
+    expected = (grid.h, grid.w)
+    wrong_shapes = {
+        key: list(np.asarray(value).shape)
+        for key, value in arrays.items()
+        if np.asarray(value).ndim >= 2 and np.asarray(value).shape != expected
+    }
+    report.add(
+        "data.field_shapes", "Data integrity",
+        "error" if wrong_shapes else "pass",
+        "Simulation fields share one grid",
+        ("Some saved fields do not match the configured world grid."
+         if wrong_shapes else f"All inspected fields use the {grid.w} by {grid.h} grid."),
+        evidence={"expected_shape": list(expected), "mismatches": wrong_shapes},
+        expectation="Every cell field must align before layers can be compared.",
+        suggested_action="Regenerate the world data from its recorded configuration.",
+    )
+
+    finite_keys = [key for key in (
+        "elevation", "temp_annual", "temp_warmest", "temp_coldest",
+        "precip_annual", "drainage_km2", "suitability") if key in arrays]
+    invalid: Dict[str, int] = {}
+    first = None
+    for key in finite_keys:
+        value = np.asarray(arrays[key])
+        if value.shape != expected:
+            continue
+        bad = ~np.isfinite(value)
+        if bad.any():
+            invalid[key] = int(bad.sum())
+            first = first or _first_location(
+                grid, bad, "temperature" if key.startswith("temp") else "relief")
+    report.add(
+        "data.finite_fields", "Data integrity", "error" if invalid else "pass",
+        "Core numerical fields are finite",
+        ("Non-finite values would make map layers and exports unreliable."
+         if invalid else f"{len(finite_keys)} core numerical fields contain no NaN or infinity."),
+        evidence={"invalid_cells": invalid}, location=first,
+        suggested_action="Regenerate; if this repeats, inspect the first marked cell and upstream solver.",
+    )
+
+    land = np.asarray(arrays.get("land", np.zeros(expected)), dtype=bool)
+    if land.shape != expected:
+        land = np.zeros(expected, dtype=bool)
+    land_share = _area_average(grid, land.astype(float))
+    degenerate = not land.any() or land.all()
+    report.add(
+        "terrain.land_water_balance", "Terrain", "error" if degenerate else "pass",
+        "The planet contains land and open water",
+        ("The land mask collapsed to a single surface type."
+         if degenerate else f"Land covers {land_share * 100.0:.1f}% of the planetary surface."),
+        evidence={"land_fraction": _json_number(land_share, 5),
+                  "configured_target": _json_number(getattr(cfg, "target_land_fraction", None), 5)},
+        expectation="A normal world needs both terrain and hydrosphere cells.",
+        suggested_action="Review sea level, target land fraction, or the imported terrain threshold.",
+    )
+
+    if "elevation" in arrays and np.asarray(arrays["elevation"]).shape == expected:
+        elev = np.asarray(arrays["elevation"], dtype=float)
+        finite = np.isfinite(elev)
+        if finite.any():
+            lo, hi = float(np.nanmin(elev)), float(np.nanmax(elev))
+            extreme = (elev < -30000.0) | (elev > 30000.0)
+            unusual = (elev < -15000.0) | (elev > 15000.0)
+            status = "error" if extreme.any() else ("warning" if unusual.any() else "pass")
+            report.add(
+                "terrain.elevation_range", "Terrain", status,
+                "Elevation remains inside planetary relief rails",
+                (f"Relief spans {lo:,.0f} to {hi:,.0f} metres."
+                 + (" This is unusually extreme for the compact crust model."
+                    if status != "pass" else "")),
+                evidence={"minimum_m": round(lo, 1), "maximum_m": round(hi, 1)},
+                location=_first_location(grid, extreme if extreme.any() else unusual, "relief"),
+                expectation="The compact tectonic model is calibrated for roughly Earth-like relief.",
+                suggested_action="Inspect terrain import scaling or tectonic relief multipliers.",
+            )
+
+    _compact_inland_water_check(report, grid, land)
+
+
+def _compact_inland_water_check(report: _Report, grid: Grid,
+                                land: np.ndarray) -> None:
+    """Find large, near-circular enclosed seas on a cheap diagnostic grid."""
+    stride = max(1, int(np.ceil(grid.h / 180.0)))
+    water = ~land[::stride, ::stride]
+    diagnostic = Grid(water.shape[1], water.shape[0], grid.radius_km)
+    labels, components = label_components(diagnostic, water, min_area_km2=1.5e5)
+    if len(components) <= 1:
+        report.add(
+            "terrain.compact_inland_seas", "Terrain", "pass",
+            "No oversized circular inland sea was detected",
+            "Enclosed water bodies are below the diagnostic size and compactness threshold.")
+        return
+
+    findings = []
+    # The largest connected water component is the primary ocean. Other large
+    # components are enclosed basins, even if a continent divides ocean basins.
+    for component in components[1:]:
+        mask = labels == component["id"]
+        east_edge = mask != np.roll(mask, -1, axis=1)
+        south_edge = np.zeros_like(mask)
+        south_edge[:-1] = mask[:-1] != mask[1:]
+        perimeter = (float(east_edge.sum()) * diagnostic.dlat_km
+                     + float((south_edge * diagnostic.dlon_km).sum()))
+        circularity = (4.0 * np.pi * component["area_km2"]
+                       / max(perimeter * perimeter, 1.0))
+        # Pixelated circles on the intentionally low-resolution diagnostic
+        # grid measure near 0.5 rather than the analytic value of 1.0.
+        if component["area_km2"] >= 2.5e5 and circularity >= 0.48:
+            findings.append((component, circularity))
+    if not findings:
+        report.add(
+            "terrain.compact_inland_seas", "Terrain", "pass",
+            "Large inland seas have articulated outlines",
+            "No enclosed sea combines exceptional area with high circular compactness.")
+        return
+    component, circularity = max(findings, key=lambda item: item[0]["area_km2"])
+    row = int(np.clip(round((90.0 - component["centroid_lat"]) / 180.0 * grid.h),
+                      0, grid.h - 1))
+    column = int(round((component["centroid_lon"] + 180.0) / 360.0 * grid.w)) % grid.w
+    report.add(
+        "terrain.compact_inland_seas", "Terrain", "warning",
+        "A large inland sea is unusually compact",
+        "Large, nearly radial basins can reveal the generator's construction unless the shape is intentional.",
+        evidence={"area_km2": round(component["area_km2"]),
+                  "circularity": round(circularity, 3)},
+        location=_location(grid, row, column, "relief"),
+        expectation="Large enclosed seas usually develop elongated arms, shelves, and multiple lobes.",
+        suggested_action="Inspect the marked basin; keep it for lore or reshape it with the basin/coast tools.",
+    )
+
+
+def _tectonic_checks(report: _Report, grid: Grid,
+                     arrays: Mapping[str, np.ndarray],
+                     provenance: Optional[Mapping[str, Any]]) -> None:
+    checks = dict((provenance or {}).get("checks") or {})
+    titles = {
+        "finite_motion_fields": "Plate motion fields are finite",
+        "spreading_ridges_present": "The plate network contains spreading ridges",
+        "ridge_swell_signal_positive": "Ridges produce a positive seafloor swell",
+        "trench_low_tail_deepens": "Subduction produces a deep trench signal",
+        "collision_uplift_signal_positive": "Continental collisions produce uplift",
+        "triple_junction_topology_only": "Plate junctions are topologically plausible",
+        "finite_foundation_fields": "Deep-time foundation fields are finite",
+        "terrain_relief_derived_from_plate_model": "Relief is causally derived from plates",
+        "coastline_derived_from_plate_model": "Coastline is causally derived from plates",
+    }
+    for key, value in checks.items():
+        if key not in titles:
+            continue
+        if value is None:
+            status = "not_applicable"
+            message = "This signal cannot be tested for the current terrain source."
+        elif value:
+            status = "pass"
+            message = "The recorded tectonic evidence satisfies this check."
+        elif key in {"terrain_relief_derived_from_plate_model",
+                     "coastline_derived_from_plate_model"}:
+            status = "info"
+            message = "This is an explicit model-scope limit, not a corrupt result."
+        else:
+            status = "error" if key in {"finite_motion_fields", "finite_foundation_fields"} else "warning"
+            message = "The expected physical or topological signal was not found."
+        location = None
+        btype = arrays.get("boundary_type")
+        intensity = arrays.get("boundary_intensity")
+        if btype is not None and np.asarray(btype).shape == (grid.h, grid.w):
+            kinds: Iterable[int] = ()
+            if key == "ridge_swell_signal_positive" or key == "spreading_ridges_present":
+                kinds = (RIDGE,)
+            elif key == "trench_low_tail_deepens":
+                kinds = (SUBDUCT, ARC)
+            elif key == "collision_uplift_signal_positive":
+                kinds = (COLLIDE,)
+            mask = np.isin(btype, list(kinds)) if kinds else np.zeros_like(btype, dtype=bool)
+            location = _peak_location(
+                grid, intensity if intensity is not None else mask.astype(float),
+                mask, "tectonics")
+        report.add(
+            f"tectonics.{key}", "Tectonics", status, titles[key], message,
+            location=location,
+            suggested_action=("Open the tectonics layer at the marked boundary and compare it with relief."
+                              if status in {"warning", "error"} else ""),
+        )
+
+
+def _climate_checks(report: _Report, grid: Grid,
+                    arrays: Mapping[str, np.ndarray], cfg: Any) -> None:
+    if "precip_annual" in arrays:
+        precip = np.asarray(arrays["precip_annual"], dtype=float)
+        if not np.isfinite(precip).any():
+            report.add(
+                "climate.precipitation_checks", "Climate", "not_applicable",
+                "Precipitation checks could not run",
+                "The data-integrity check already reports that no finite precipitation cells are available.")
+            precip = None
+    else:
+        precip = None
+    if precip is not None:
+        negative = np.isfinite(precip) & (precip < -1e-6)
+        report.add(
+            "climate.nonnegative_precipitation", "Climate",
+            "error" if negative.any() else "pass",
+            "Annual precipitation is non-negative",
+            ("Negative precipitation was found."
+             if negative.any() else "The annual precipitation field contains no negative water flux."),
+            evidence={"negative_cells": int(negative.sum())},
+            location=_first_location(grid, negative, "precipitation"),
+            suggested_action="Inspect climate normalization and moisture transport.",
+        )
+        mean = _area_average(grid, precip)
+        target = float(getattr(cfg, "global_mean_precip_mm", mean))
+        deviation = abs(mean - target) / max(abs(target), 1.0)
+        status = "error" if deviation > 0.20 else ("warning" if deviation > 0.07 else "pass")
+        report.add(
+            "climate.water_budget", "Climate", status,
+            "Global precipitation matches the configured water budget",
+            f"Area-weighted precipitation is {mean:,.0f} mm/year against a {target:,.0f} mm/year target.",
+            evidence={"mean_mm_year": round(mean, 2), "target_mm_year": round(target, 2),
+                      "relative_deviation": round(deviation, 4)},
+            expectation="The calibrated global mean should remain within 7% of its target.",
+            suggested_action="Review precipitation calibration or unusual atmosphere settings.",
+        )
+
+    if "temp_annual" in arrays:
+        temp = np.asarray(arrays["temp_annual"], dtype=float)
+        if not np.isfinite(temp).any():
+            report.add(
+                "climate.temperature_checks", "Climate", "not_applicable",
+                "Temperature checks could not run",
+                "The data-integrity check already reports that no finite temperature cells are available.")
+            temp = None
+    else:
+        temp = None
+    if temp is not None:
+        extreme = np.isfinite(temp) & ((temp < -180.0) | (temp > 150.0))
+        unusual = np.isfinite(temp) & ((temp < -100.0) | (temp > 80.0))
+        status = "error" if extreme.any() else ("warning" if unusual.any() else "pass")
+        report.add(
+            "climate.temperature_range", "Climate", status,
+            "Surface temperature remains inside compact-model rails",
+            f"Annual cell temperatures span {np.nanmin(temp):.1f} to {np.nanmax(temp):.1f} °C.",
+            evidence={"minimum_c": _json_number(np.nanmin(temp), 2),
+                      "maximum_c": _json_number(np.nanmax(temp), 2)},
+            location=_first_location(grid, extreme if extreme.any() else unusual, "temperature"),
+            suggested_action="Review stellar flux, pressure, greenhouse forcing, and elevation scaling.",
+        )
+
+    target_ice = float(getattr(cfg, "target_ice_fraction", -1.0))
+    if "ice_fraction" in arrays and target_ice >= 0.0:
+        realized = _area_average(grid, arrays["ice_fraction"])
+        difference = abs(realized - target_ice)
+        status = "warning" if difference > 0.015 else "pass"
+        report.add(
+            "climate.ice_target", "Climate", status,
+            "Realized ice cover matches the requested target",
+            f"Ice covers {realized * 100:.1f}% versus a {target_ice * 100:.1f}% target.",
+            evidence={"realized_fraction": round(realized, 5),
+                      "target_fraction": round(target_ice, 5)},
+            suggested_action="Review the ice target temperature calibration.",
+        )
+    else:
+        report.add(
+            "climate.ice_target", "Climate", "info",
+            "Ice cover is emergent",
+            "No explicit ice percentage was requested; ice follows the simulated temperature field.")
+
+
+def _ecology_checks(report: _Report, grid: Grid,
+                    arrays: Mapping[str, np.ndarray]) -> None:
+    if "biome_id" not in arrays or "land" not in arrays:
+        return
+    biome = np.asarray(arrays["biome_id"])
+    land = np.asarray(arrays["land"], dtype=bool)
+    agreement = (grid.neighbors8(biome) == biome).sum(axis=0)
+    speckle = land & (agreement <= 1)
+    share = float(speckle.sum()) / max(int(land.sum()), 1)
+    status = "warning" if share > 0.025 else "pass"
+    visible_speckle = speckle & (np.abs(grid.lat2d_deg) < 72.0)
+    if not visible_speckle.any():
+        visible_speckle = speckle
+    report.add(
+        "ecology.biome_speckle", "Ecology", status,
+        "Biome regions are spatially coherent",
+        f"{share * 100:.2f}% of land cells are isolated from nearly all same-biome neighbours.",
+        evidence={"isolated_land_cell_share": round(share, 5)},
+        location=_first_location(grid, visible_speckle, "biomes"),
+        expectation="Transitions may be sharp, but widespread one-cell noise is a raster artifact.",
+        suggested_action="Inspect the marked area; adjust biome thresholds or smoothing only if the pattern is visible.",
+    )
+
+
+def _hydrology_checks(report: _Report, grid: Grid,
+                      arrays: Mapping[str, np.ndarray], hydrology: Any = None) -> None:
+    land = np.asarray(arrays.get("land", np.zeros((grid.h, grid.w))), dtype=bool)
+    rivers = np.asarray(arrays.get("is_river", np.zeros_like(land)), dtype=bool)
+    river_cells = int(rivers.sum())
+    status = "warning" if land.any() and river_cells == 0 else "pass"
+    report.add(
+        "hydrology.river_presence", "Hydrology", status,
+        "Land drainage produces mapped river channels",
+        ("No river cells crossed the configured drainage threshold."
+         if status == "warning" else f"{river_cells:,} cells form the rendered river network."),
+        evidence={"river_cells": river_cells},
+        suggested_action="Lower the river drainage threshold or review the precipitation field.",
+    )
+
+    drainage = arrays.get("drainage_km2")
+    if drainage is not None and land.any():
+        drainage = np.asarray(drainage, dtype=float)
+        max_drainage = float(np.nanmax(np.where(land, drainage, np.nan)))
+        land_area = float(grid.cell_area_km2[land].sum())
+        share = max_drainage / max(land_area, 1.0)
+        status = "warning" if share > 0.72 else "pass"
+        report.add(
+            "hydrology.dominant_basin", "Hydrology", status,
+            "No single drainage basin overwhelms the land surface",
+            f"The largest recorded catchment is {share * 100:.1f}% of all land area.",
+            evidence={"largest_drainage_km2": round(max_drainage),
+                      "land_area_share": round(share, 4)},
+            location=_peak_location(grid, drainage, land, "relief"),
+            expectation="A planet-spanning basin can be valid, but should be an intentional world-defining feature.",
+            suggested_action="Inspect the outlet and divides; sculpt a saddle if regional drainage is preferred.",
+        )
+
+    branches = list(getattr(hydrology, "river_branches", []) or [])
+    if branches:
+        looping = []
+        sharp_turns = 0
+        routed_turns = 0
+        first_turn = None
+        for branch in branches:
+            path = np.asarray(branch.get("path", []), dtype=np.int64)
+            if path.size != np.unique(path).size:
+                looping.append(path)
+            if path.size < 3:
+                continue
+            rows, columns = np.unravel_index(path, (grid.h, grid.w))
+            dy = np.diff(rows).astype(float)
+            dx = np.diff(columns).astype(float)
+            dx[dx > grid.w / 2] -= grid.w
+            dx[dx < -grid.w / 2] += grid.w
+            vectors = np.column_stack((dx, -dy))
+            norms = np.linalg.norm(vectors, axis=1)
+            valid = (norms[:-1] > 0) & (norms[1:] > 0)
+            if not valid.any():
+                continue
+            dots = np.einsum("ij,ij->i", vectors[:-1], vectors[1:])
+            cosines = dots / np.maximum(norms[:-1] * norms[1:], 1e-9)
+            sharp = valid & (cosines < -0.70)
+            sharp_turns += int(sharp.sum())
+            routed_turns += int(valid.sum())
+            if first_turn is None and sharp.any():
+                index = int(np.flatnonzero(sharp)[0]) + 1
+                first_turn = _location(grid, int(rows[index]), int(columns[index]), "relief")
+        loop_location = None
+        if looping:
+            row, column = np.unravel_index(int(looping[0][0]), (grid.h, grid.w))
+            loop_location = _location(grid, row, column, "relief")
+        report.add(
+            "hydrology.river_loops", "Hydrology", "error" if looping else "pass",
+            "River paths do not loop back on themselves",
+            (f"{len(looping)} traced branches revisit an earlier cell."
+             if looping else f"All {len(branches)} traced headwater paths terminate without a loop."),
+            evidence={"looping_branches": len(looping)}, location=loop_location,
+            suggested_action="Inspect D8 sink handling at the marked cell.",
+        )
+        turn_share = sharp_turns / max(routed_turns, 1)
+        status = "warning" if turn_share > 0.02 else "pass"
+        report.add(
+            "hydrology.hairpin_turns", "Hydrology", status,
+            "River routing avoids repeated raster hairpins",
+            f"{turn_share * 100:.2f}% of routed bends reverse by more than about 135°.",
+            evidence={"sharp_turns": sharp_turns, "routed_turns": routed_turns,
+                      "sharp_turn_share": round(turn_share, 5)},
+            location=first_turn,
+            expectation="A few mountain hairpins are plausible; widespread reversals make rivers look synthetic.",
+            suggested_action="Inspect the marked branch and smooth only the local drainage surface if needed.",
+        )
+    else:
+        report.add(
+            "hydrology.river_geometry", "Hydrology", "info",
+            "Detailed river path geometry is unavailable",
+            "This saved world predates path-level diagnostics; cell-level drainage checks still ran.")
+
+
+def _civilization_checks(report: _Report, grid: Grid,
+                         arrays: Mapping[str, np.ndarray], civilization: Any = None) -> None:
+    if "suitability" in arrays:
+        fit = np.asarray(arrays["suitability"], dtype=float)
+        bad = np.isfinite(fit) & ((fit < -1e-6) | (fit > 1.000001))
+        report.add(
+            "civilization.suitability_bounds", "Civilization",
+            "error" if bad.any() else "pass",
+            "Settlement suitability remains normalized",
+            ("Suitability escaped the expected zero-to-one interval."
+             if bad.any() else "All saved suitability values lie between zero and one."),
+            evidence={"out_of_bounds_cells": int(bad.sum())},
+            location=_first_location(grid, bad, "civilization"),
+            suggested_action="Inspect civilization suitability normalization.",
+        )
+    hearths = list(getattr(civilization, "cradles", []) or [])
+    if hearths and "land" in arrays:
+        land = np.asarray(arrays["land"], dtype=bool)
+        misplaced = []
+        for hearth in hearths:
+            if isinstance(hearth, Mapping):
+                row = hearth.get("row", hearth.get("y"))
+                column = hearth.get("column", hearth.get("col", hearth.get("x")))
+            else:
+                try:
+                    row, column = hearth[:2]
+                except (TypeError, ValueError):
+                    continue
+            if row is not None and column is not None and not land[int(row), int(column)]:
+                misplaced.append((int(row), int(column)))
+        report.add(
+            "civilization.hearths_on_land", "Civilization",
+            "error" if misplaced else "pass",
+            "Civilization cradles begin on land",
+            (f"{len(misplaced)} cradle locations fall on open water."
+             if misplaced else f"All {len(hearths)} civilization cradles begin on land."),
+            evidence={"misplaced_hearths": len(misplaced)},
+            location=_location(grid, *misplaced[0], "civilization") if misplaced else None,
+            suggested_action="Re-run cradle selection after hydrology and coastline changes.",
+        )
+
+
+def build_simulation_health(
+        grid: Grid, cfg: Any, *, elevation: np.ndarray, land: np.ndarray,
+        climate: Any = None, hydrology: Any = None, civilization: Any = None,
+        settlement: Any = None, biome_id: Optional[np.ndarray] = None,
+        tectonics: Any = None,
+        tectonic_provenance: Optional[Mapping[str, Any]] = None,
+        arrays: Optional[Mapping[str, np.ndarray]] = None,
+        source: str = "live simulation") -> Dict[str, Any]:
+    """Build a JSON-safe health report from live objects or supplied fields."""
+    fields: Dict[str, np.ndarray] = dict(arrays or {})
+    fields.setdefault("elevation", np.asarray(elevation))
+    fields.setdefault("land", np.asarray(land))
+    if climate is not None:
+        for key, attribute in (
+                ("temp_annual", "temp_annual"),
+                ("temp_warmest", "temp_warmest"),
+                ("temp_coldest", "temp_coldest"),
+                ("precip_annual", "precip_annual"),
+                ("ice_fraction", "ice_fraction")):
+            if hasattr(climate, attribute):
+                fields.setdefault(key, np.asarray(getattr(climate, attribute)))
+    if hydrology is not None:
+        for key in ("drainage_km2", "is_river", "lake", "salt_pan"):
+            if hasattr(hydrology, key):
+                fields.setdefault(key, np.asarray(getattr(hydrology, key)))
+    if civilization is not None and hasattr(civilization, "suitability"):
+        fields.setdefault("suitability", np.asarray(civilization.suitability))
+    if settlement is not None and hasattr(settlement, "realm"):
+        fields.setdefault("realm", np.asarray(settlement.realm))
+    if biome_id is not None:
+        fields.setdefault("biome_id", np.asarray(biome_id))
+    if tectonics is not None:
+        fields.setdefault("boundary_type", np.asarray(tectonics.btype))
+        fields.setdefault("boundary_intensity", np.asarray(tectonics.b_intensity))
+
+    report = _Report(source)
+    _core_checks(report, grid, fields, cfg)
+    valid_fields = {
+        key: value for key, value in fields.items()
+        if np.asarray(value).ndim < 2 or np.asarray(value).shape == (grid.h, grid.w)
+    }
+    _tectonic_checks(report, grid, valid_fields, tectonic_provenance)
+    _climate_checks(report, grid, valid_fields, cfg)
+    _ecology_checks(report, grid, valid_fields)
+    _hydrology_checks(report, grid, valid_fields, hydrology)
+    _civilization_checks(report, grid, valid_fields, civilization)
+
+    tectonic_scope = dict((tectonic_provenance or {}).get("model_scope") or {})
+    model_scope = [
+        {
+            "system": "Tectonics",
+            "scope": tectonic_scope.get("kind", "saved tectonic snapshot"),
+            "limit": tectonic_scope.get(
+                "causal_warning",
+                "The health report tests the recorded snapshot; it does not prove every geological history is unique."),
+        },
+        {
+            "system": "Orbit and seasons",
+            "scope": "inverse-square stellar forcing, eccentricity, obliquity, precession, and seasonal sampling",
+            "limit": "Orbital cycles are compact quasiperiodic forcing, not an N-body integration.",
+        },
+        {
+            "system": "Tides",
+            "scope": "equilibrium forcing plus shelf and coastal-shape amplification",
+            "limit": "Tidal output is climatological and is not an hourly hydrodynamic tide table.",
+        },
+    ]
+    return report.finish(model_scope)
+
+
+def write_simulation_health(out_dir: str, grid: Grid, cfg: Any, **kwargs: Any
+                            ) -> Dict[str, Any]:
+    report = build_simulation_health(grid, cfg, **kwargs)
+    atomic_write_json(os.path.join(out_dir, "simulation_health.json"), report)
+    return report
+
+
+def build_saved_simulation_health(world_dir: str) -> Dict[str, Any]:
+    """Run the available checks for a legacy world without mutating it."""
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError("This world has no saved numerical data to inspect")
+    saved_cfg = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    cfg = apply_dict_overrides(CONFIG, saved_cfg if isinstance(saved_cfg, dict) else {})
+    with np.load(data_path, allow_pickle=False) as archive:
+        if "elevation" not in archive or "land" not in archive:
+            raise ValueError("Saved world data is missing elevation or land")
+        elevation = np.asarray(archive["elevation"])
+        land = np.asarray(archive["land"], dtype=bool)
+        height, width = elevation.shape
+        grid = Grid(width, height, float(getattr(cfg, "radius_km", 6100.0)))
+        wanted = {
+            "elevation", "land", "boundary_type", "boundary_intensity",
+            "temp_annual", "temp_warmest", "temp_coldest", "precip_annual",
+            "drainage_km2", "is_river", "lake", "salt_pan", "ice_fraction",
+            "biome_id", "suitability", "realm",
+        }
+        arrays = {key: np.asarray(archive[key]) for key in wanted if key in archive}
+    provenance = read_json(os.path.join(world_dir, "tectonic_provenance.json"), {}) or {}
+    return build_simulation_health(
+        grid, cfg, elevation=elevation, land=land, arrays=arrays,
+        tectonic_provenance=provenance,
+        source="saved numerical fields",
+    )
+
+
+def load_or_build_simulation_health(world_dir: str) -> Dict[str, Any]:
+    saved = read_json(os.path.join(world_dir, "simulation_health.json"))
+    if isinstance(saved, dict) and saved.get("schema_version") == SCHEMA_VERSION:
+        return saved
+    return build_saved_simulation_health(world_dir)

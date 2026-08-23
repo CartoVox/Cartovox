@@ -267,6 +267,22 @@ class StudioHandler(BaseHTTPRequestHandler):
         elif path == "/api/library/rebuild":
             return self._send_json(rebuild_index())
 
+        elif path.startswith("/api/worlds/") and path.endswith("/health"):
+            world_id = path.split("/")[3]
+            worlds_root = os.path.realpath(WORLDS_DIR)
+            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
+            if not world_dir.startswith(worlds_root + os.sep):
+                return self._send_json({"error": "Invalid world"}, 400)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            try:
+                from world.health import load_or_build_simulation_health
+                return self._send_json(load_or_build_simulation_health(world_dir))
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, KeyError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
         elif path.startswith("/api/worlds/") and path.endswith("/cell"):
             world_id = path.split("/")[3]
             worlds_root = os.path.realpath(WORLDS_DIR)
@@ -444,6 +460,26 @@ class StudioHandler(BaseHTTPRequestHandler):
                         self.wfile.write(chunk)
                 return
             return self._send_json({"error": "Vector bundle zip not found"}, 404)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/export/scientific_zip"):
+            world_id = path.split("/")[3]
+            worlds_root = os.path.realpath(WORLDS_DIR)
+            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
+            if not world_dir.startswith(worlds_root + os.sep):
+                return self._send_json({"error": "Invalid world"}, 400)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            try:
+                from world.scientific_export import export_scientific_bundle
+                zip_path = export_scientific_bundle(world_dir)
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, KeyError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            return self._send_file(
+                zip_path,
+                download_name=f"{world_id}_scientific_data.zip",
+            )
 
         elif path.startswith("/api/worlds/") and path.endswith("/handbooks/zip"):
             world_id = path.split("/")[3]

@@ -168,6 +168,10 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     lore = read_json(os.path.join(world_dir, "world_lore.json"))
     if isinstance(lore, dict):
         world["lore"] = lore
+    simulation_health = read_json(
+        os.path.join(world_dir, "simulation_health.json"))
+    if isinstance(simulation_health, dict):
+        world["simulation_health"] = simulation_health
     plates_dir = os.path.join(world_dir, "plates")
     world["plates"] = (sorted(f for f in os.listdir(plates_dir) if f.endswith(".png"))
                        if os.path.isdir(plates_dir) else [])
