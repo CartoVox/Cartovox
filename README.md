@@ -81,6 +81,15 @@ ignored `.atlas-studio/` directory. The packaged app will place generated worlds
 under the operating system's per-user application-data directory; source runs
 retain the ignored `worlds/` folder in this checkout.
 
+On the first launch of each installed version, Atlas opens its built-in field
+guide. It remains available from **Generation options → Manual & app support**.
+The native support panel shows the exact app version, local world count and
+worlds location; opens the worlds, logs or app-data folder without a terminal;
+and can create a small diagnostics archive for a bug report. That archive never
+contains generated worlds, maps, lore, briefs, shortlist notes or environment
+variables. Absolute local paths are redacted from the included app logs, which
+the tester can still inspect before sharing.
+
 Installer builds are reproducible from the platform they target. PyInstaller
 is not a cross-compiler, so build the macOS DMG on macOS and the Windows Setup
 executable on Windows:
@@ -96,7 +105,8 @@ workflow can build both operating-system artifacts manually or from a `v…` tag
 These early installers are unsigned: signing, Apple notarization, and clean-PC
 release testing remain required before presenting them as trusted public builds.
 
-First-time testers can open the **5-minute manual** from the Create dashboard.
+First-time testers can open the **5-minute manual** from the Create dashboard;
+the installed app opens it automatically once per version.
 If a result looks wrong, the most useful report includes the seed, preset,
 Quick/full mode, any Advanced Settings overrides, and a screenshot of the map
 or simulation-health warning.

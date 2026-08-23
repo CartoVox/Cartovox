@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from desktop.api import DesktopApi
 from desktop.lifecycle import (
     AlreadyRunningError,
     DesktopSession,
@@ -117,9 +118,11 @@ def main() -> int:
 
         # Atlas handles downloads itself through explicit API responses.
         webview.settings["ALLOW_DOWNLOADS"] = True
+        desktop_api = DesktopApi(session)
         window = webview.create_window(
             APP_TITLE,
             url=session.url,
+            js_api=desktop_api,
             width=1440,
             height=900,
             min_size=(960, 640),

@@ -1,0 +1,107 @@
+import json
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+
+from desktop.api import DesktopApi
+
+
+def make_session(root: Path):
+    state = root / "state"
+    log_path = state / "logs" / "atlas-studio.log"
+    log_path.parent.mkdir(parents=True)
+    return SimpleNamespace(
+        app_data_dir=state,
+        log_path=log_path,
+        url="http://127.0.0.1:1",
+    )
+
+
+def test_app_info_describes_local_library_without_reading_world_contents(
+    tmp_path, monkeypatch
+):
+    data = tmp_path / "data"
+    worlds = data / "worlds"
+    (worlds / "world_one").mkdir(parents=True)
+    (worlds / "world_two").mkdir()
+    (worlds / ".trash").mkdir()
+    monkeypatch.setattr("desktop.api.data_root", lambda: data)
+    monkeypatch.setattr("desktop.api.worlds_root", lambda: worlds)
+
+    api = DesktopApi(make_session(tmp_path), path_opener=lambda _path: None)
+    info = api.get_app_info()
+
+    assert info["ok"] is True
+    assert info["world_count"] == 2
+    assert info["data_path"] == str(data)
+    assert info["worlds_path"] == str(worlds)
+    assert "version" in info
+
+
+def test_folder_bridge_is_allowlisted(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    worlds = data / "worlds"
+    opened = []
+    monkeypatch.setattr("desktop.api.data_root", lambda: data)
+    monkeypatch.setattr("desktop.api.worlds_root", lambda: worlds)
+    api = DesktopApi(make_session(tmp_path), path_opener=opened.append)
+
+    assert api.open_folder("worlds")["ok"] is True
+    assert opened == [worlds]
+    assert worlds.is_dir()
+    assert api.open_folder("../../outside")["ok"] is False
+    assert opened == [worlds]
+
+
+def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypatch):
+    data = tmp_path / "private-data"
+    worlds = data / "worlds"
+    private_world = worlds / "world_secret"
+    private_world.mkdir(parents=True)
+    (private_world / "private-lore.md").write_text("my private canon")
+    session = make_session(tmp_path)
+    session.log_path.write_text(
+        f"Opened {private_world}\nHome is {Path.home()}\n", encoding="utf-8"
+    )
+    opened = []
+    monkeypatch.setattr("desktop.api.data_root", lambda: data)
+    monkeypatch.setattr("desktop.api.worlds_root", lambda: worlds)
+    api = DesktopApi(session, path_opener=opened.append)
+    monkeypatch.setattr(
+        api,
+        "_server_snapshot",
+        lambda: {"reachable": True, "active_job_count": 0, "safe_to_close": True},
+    )
+
+    result = api.create_diagnostics_bundle()
+
+    assert result["ok"] is True
+    bundle = Path(result["path"])
+    assert bundle.is_file()
+    assert opened == [bundle.parent]
+    with zipfile.ZipFile(bundle) as archive:
+        assert set(archive.namelist()) == {
+            "README.txt",
+            "diagnostics.json",
+            "logs/atlas-studio.log.txt",
+        }
+        report = json.loads(archive.read("diagnostics.json"))
+        log = archive.read("logs/atlas-studio.log.txt").decode("utf-8")
+    assert report["library"]["world_count"] == 1
+    assert report["privacy"]["world_files_included"] is False
+    assert str(private_world) not in log
+    assert str(Path.home()) not in log
+    assert "<ATLAS_WORLDS>" in log
+    assert "my private canon" not in log
+
+
+def test_dashboard_support_is_native_only_and_first_run_aware():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "web" / "index.html").read_text(encoding="utf-8")
+    js = (root / "web" / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="desktop-support"' in html
+    assert 'class="manual-limits desktop-support hidden"' in html
+    assert "pywebviewready" in js
+    assert "atlasStudio.desktopWelcomeVersion" in js
+    assert "create_diagnostics_bundle" in js

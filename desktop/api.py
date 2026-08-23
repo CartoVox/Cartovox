@@ -1,0 +1,230 @@
+"""Small, allowlisted bridge between the dashboard and the native shell.
+
+The web dashboard remains usable in an ordinary browser.  Packaged desktop
+builds add this object through pywebview so non-technical testers can find
+their local files and assemble a privacy-conscious support bundle without
+using a terminal.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import platform
+import subprocess
+import sys
+import urllib.request
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable, Optional
+
+from desktop.lifecycle import DesktopSession, LOGGER_NAME
+from desktop.version import APP_DISPLAY_NAME, APP_VERSION
+from world.paths import data_root, worlds_root
+
+
+PathOpener = Callable[[Path], None]
+
+
+def _open_folder(path: Path) -> None:
+    """Open one validated directory with the operating system's file browser."""
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", str(path)])
+    elif os.name == "nt":
+        os.startfile(str(path))  # type: ignore[attr-defined]
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
+
+
+class DesktopApi:
+    """Native actions intentionally limited to Atlas-owned directories."""
+
+    def __init__(
+        self,
+        session: DesktopSession,
+        *,
+        path_opener: Optional[PathOpener] = None,
+    ):
+        self.session = session
+        self._path_opener = path_opener or _open_folder
+
+    @property
+    def _folders(self) -> dict[str, Path]:
+        return {
+            "data": data_root(),
+            "worlds": worlds_root(),
+            "logs": self.session.log_path.parent,
+            "support": self.session.app_data_dir / "support",
+        }
+
+    @staticmethod
+    def _world_count(path: Path) -> int:
+        if not path.is_dir():
+            return 0
+        return sum(
+            1
+            for child in path.iterdir()
+            if child.is_dir() and not child.name.startswith(".")
+        )
+
+    def get_app_info(self) -> dict:
+        """Return presentation-safe details for the About/support panel."""
+        folders = self._folders
+        return {
+            "ok": True,
+            "name": APP_DISPLAY_NAME,
+            "version": APP_VERSION,
+            "packaged": bool(getattr(sys, "frozen", False)),
+            "platform": platform.system() or sys.platform,
+            "architecture": platform.machine() or "unknown",
+            "data_path": str(folders["data"]),
+            "worlds_path": str(folders["worlds"]),
+            "logs_path": str(folders["logs"]),
+            "world_count": self._world_count(folders["worlds"]),
+        }
+
+    def open_folder(self, kind: str) -> dict:
+        """Open a known Atlas directory; arbitrary paths never cross the bridge."""
+        target = self._folders.get(str(kind))
+        if target is None:
+            return {"ok": False, "error": "Unknown Atlas folder."}
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+            self._path_opener(target)
+            return {"ok": True, "path": str(target)}
+        except BaseException as exc:
+            logging.getLogger(LOGGER_NAME).exception("Could not open %s folder", kind)
+            return {"ok": False, "error": f"Could not open that folder: {exc}"}
+
+    def _server_snapshot(self) -> dict:
+        result = {"reachable": False, "active_job_count": 0, "safe_to_close": None}
+        try:
+            with urllib.request.urlopen(
+                f"{self.session.url}/api/app-state", timeout=1.0
+            ) as response:
+                payload = json.load(response)
+            jobs = payload.get("active_jobs", [])
+            result.update({
+                "reachable": response.status == 200,
+                "active_job_count": len(jobs) if isinstance(jobs, list) else 0,
+                "safe_to_close": bool(payload.get("safe_to_close")),
+            })
+        except (OSError, TimeoutError, ValueError, RuntimeError):
+            logging.getLogger(LOGGER_NAME).warning(
+                "Support bundle could not query the local server"
+            )
+        return result
+
+    def _redact_log(self, text: str) -> str:
+        replacements: dict[str, str] = {}
+        for label, path in (
+            ("<ATLAS_WORLDS>", worlds_root()),
+            ("<ATLAS_STATE>", self.session.app_data_dir),
+            ("<ATLAS_DATA>", data_root()),
+            ("<HOME>", Path.home()),
+        ):
+            raw = str(path)
+            if raw:
+                replacements[raw] = label
+                replacements[raw.replace("\\", "/")] = label
+        for raw in sorted(replacements, key=len, reverse=True):
+            text = text.replace(raw, replacements[raw])
+        return text
+
+    def _next_bundle_path(self) -> Path:
+        folder = self._folders["support"]
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        candidate = folder / f"atlas-studio-diagnostics-{stamp}.zip"
+        suffix = 2
+        while candidate.exists():
+            candidate = folder / f"atlas-studio-diagnostics-{stamp}-{suffix}.zip"
+            suffix += 1
+        return candidate
+
+    def create_diagnostics_bundle(self) -> dict:
+        """Create and reveal a compact bundle that never includes world files."""
+        try:
+            target = self._next_bundle_path()
+            folders = self._folders
+            report = {
+                "schema_version": 1,
+                "created_utc": datetime.now(timezone.utc).isoformat(),
+                "application": {
+                    "name": APP_DISPLAY_NAME,
+                    "version": APP_VERSION,
+                    "packaged": bool(getattr(sys, "frozen", False)),
+                },
+                "system": {
+                    "platform": platform.system(),
+                    "platform_release": platform.release(),
+                    "architecture": platform.machine(),
+                    "python": platform.python_version(),
+                },
+                "library": {
+                    "world_count": self._world_count(folders["worlds"]),
+                },
+                "local_service": self._server_snapshot(),
+                "privacy": {
+                    "world_files_included": False,
+                    "world_names_included": False,
+                    "environment_variables_included": False,
+                    "absolute_paths_redacted_from_logs": True,
+                },
+            }
+            readme = (
+                "Atlas Studio diagnostics\n"
+                "========================\n\n"
+                "This bundle contains application/build information and up to two "
+                "redacted desktop log files. It does not include generated worlds, "
+                "maps, lore, briefs, shortlist notes, or environment variables. "
+                "Logs can still contain error text supplied by the operating system, "
+                "so you may inspect the text files before sharing the archive.\n"
+            )
+            with zipfile.ZipFile(
+                target, "w", compression=zipfile.ZIP_DEFLATED
+            ) as archive:
+                archive.writestr(
+                    "diagnostics.json",
+                    json.dumps(report, indent=2, sort_keys=True) + "\n",
+                )
+                archive.writestr("README.txt", readme)
+                for log_path in (
+                    self.session.log_path,
+                    self.session.log_path.with_name(self.session.log_path.name + ".1"),
+                ):
+                    if not log_path.is_file():
+                        continue
+                    text = log_path.read_text(encoding="utf-8", errors="replace")
+                    archive.writestr(
+                        f"logs/{log_path.name}.txt", self._redact_log(text)
+                    )
+
+            revealed = True
+            try:
+                self._path_opener(target.parent)
+            except BaseException:
+                revealed = False
+                logging.getLogger(LOGGER_NAME).exception(
+                    "Created diagnostics but could not reveal support folder"
+                )
+            logging.getLogger(LOGGER_NAME).info(
+                "Created privacy-conscious diagnostics bundle"
+            )
+            return {
+                "ok": True,
+                "path": str(target),
+                "revealed": revealed,
+                "message": (
+                    "Diagnostics created and the folder was opened."
+                    if revealed
+                    else "Diagnostics created. Use Open data folder to locate Support."
+                ),
+            }
+        except BaseException as exc:
+            logging.getLogger(LOGGER_NAME).exception(
+                "Could not create diagnostics bundle"
+            )
+            return {"ok": False, "error": f"Could not create diagnostics: {exc}"}

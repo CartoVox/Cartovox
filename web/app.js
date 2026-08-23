@@ -28,6 +28,8 @@ const state = {
   activeGeologicSnapshot: 0,
   historyMaskDirty: false,
   terrainImportUpload: null,
+  desktopInfo: null,
+  desktopWelcomePending: false,
   
   // Codex State
   activeCodexView: 'overview',
@@ -81,6 +83,12 @@ const elements = {
   btnExportObsidianZip: document.getElementById('btn-export-obsidian-zip'),
   generationModal: document.getElementById('generation-modal'),
   manualModal: document.getElementById('manual-modal'),
+  desktopSupport: document.getElementById('desktop-support'),
+  desktopBuildSummary: document.getElementById('desktop-build-summary'),
+  desktopWorldCount: document.getElementById('desktop-world-count'),
+  desktopWorldsPath: document.getElementById('desktop-worlds-path'),
+  desktopSupportStatus: document.getElementById('desktop-support-status'),
+  btnDesktopDiagnostics: document.getElementById('btn-desktop-diagnostics'),
   btnCloseModal: document.getElementById('btn-close-modal'),
   generationProgressBar: document.getElementById('generation-progress-bar'),
   generationStepText: document.getElementById('generation-step-text'),
@@ -111,6 +119,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   restoreCandidateWorkspace();
   setupTabs();
   setupManual();
+  setupDesktopIntegration();
   setupPanZoom();
   setupLayerSwitcher();
   setupCodexBrowser();
@@ -204,6 +213,7 @@ function switchTab(tabId) {
 }
 
 let manualReturnFocus = null;
+const DESKTOP_WELCOME_KEY = 'atlasStudio.desktopWelcomeVersion';
 
 function setManualOpen(open) {
   const modal = elements.manualModal;
@@ -216,6 +226,10 @@ function setManualOpen(open) {
   } else {
     modal.classList.add('hidden');
     modal.setAttribute('aria-hidden', 'true');
+    if (state.desktopWelcomePending && state.desktopInfo?.version) {
+      localStorage.setItem(DESKTOP_WELCOME_KEY, state.desktopInfo.version);
+      state.desktopWelcomePending = false;
+    }
     if (manualReturnFocus instanceof HTMLElement) manualReturnFocus.focus();
     manualReturnFocus = null;
   }
@@ -243,6 +257,94 @@ function setupManual() {
     if (event.key === 'Escape' && !modal.classList.contains('hidden')) {
       setManualOpen(false);
     }
+  });
+}
+
+let desktopInitPromise = null;
+
+function desktopBridge() {
+  return window.pywebview && window.pywebview.api ? window.pywebview.api : null;
+}
+
+function setDesktopSupportStatus(message, isError = false) {
+  if (!elements.desktopSupportStatus) return;
+  elements.desktopSupportStatus.textContent = message || '';
+  elements.desktopSupportStatus.classList.toggle('is-error', !!isError);
+}
+
+async function callDesktop(method, ...args) {
+  const api = desktopBridge();
+  if (!api || typeof api[method] !== 'function') {
+    return { ok: false, error: 'This action is available in the installed desktop app.' };
+  }
+  try {
+    return await api[method](...args);
+  } catch (error) {
+    console.error(`Desktop action ${method} failed:`, error);
+    return { ok: false, error: `Desktop action failed: ${error}` };
+  }
+}
+
+function renderDesktopInfo(info) {
+  state.desktopInfo = info;
+  elements.desktopSupport?.classList.remove('hidden');
+  const mode = info.packaged ? 'installed build' : 'source launcher';
+  if (elements.desktopBuildSummary) {
+    elements.desktopBuildSummary.textContent =
+      `${info.name || 'Atlas Studio'} ${info.version || ''} · ${info.platform || 'desktop'} ${info.architecture || ''} · ${mode}`;
+  }
+  if (elements.desktopWorldCount) {
+    const count = Number(info.world_count || 0);
+    elements.desktopWorldCount.textContent = `${count} ${count === 1 ? 'world' : 'worlds'}`;
+  }
+  if (elements.desktopWorldsPath) {
+    elements.desktopWorldsPath.textContent = info.worlds_path || 'Local Atlas data';
+    elements.desktopWorldsPath.title = info.worlds_path || '';
+  }
+}
+
+async function initializeDesktopIntegration() {
+  if (desktopInitPromise) return desktopInitPromise;
+  desktopInitPromise = (async () => {
+    const info = await callDesktop('get_app_info');
+    if (!info?.ok) {
+      desktopInitPromise = null;
+      return;
+    }
+    renderDesktopInfo(info);
+    if (localStorage.getItem(DESKTOP_WELCOME_KEY) !== info.version) {
+      state.desktopWelcomePending = true;
+      setManualOpen(true);
+    }
+  })();
+  return desktopInitPromise;
+}
+
+function setupDesktopIntegration() {
+  window.addEventListener('pywebviewready', initializeDesktopIntegration, { once: true });
+  if (desktopBridge()) initializeDesktopIntegration();
+
+  document.querySelectorAll('[data-desktop-open]').forEach(control => {
+    control.addEventListener('click', async () => {
+      setDesktopSupportStatus('Opening folder…');
+      const result = await callDesktop('open_folder', control.dataset.desktopOpen);
+      setDesktopSupportStatus(
+        result?.ok ? 'Folder opened.' : (result?.error || 'Could not open folder.'),
+        !result?.ok,
+      );
+    });
+  });
+
+  elements.btnDesktopDiagnostics?.addEventListener('click', async () => {
+    const button = elements.btnDesktopDiagnostics;
+    button.disabled = true;
+    setDesktopSupportStatus('Creating a privacy-conscious diagnostics archive…');
+    const result = await callDesktop('create_diagnostics_bundle');
+    setDesktopSupportStatus(
+      result?.ok ? result.message : (result?.error || 'Could not create diagnostics.'),
+      !result?.ok,
+    );
+    button.disabled = false;
   });
 }
 
