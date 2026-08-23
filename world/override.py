@@ -17,6 +17,7 @@ from .config import CONFIG, PlanetConfig, apply_dict_overrides
 from .sphere import Grid, Noise3D, best_seam_shift, recenter_fields
 from .tectonics import Tectonics
 from .climate import Climate
+from .glaciation import Glaciation
 from .hydrology import Hydrology
 from .tides import Tides
 from .biomes import classify
@@ -289,6 +290,12 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         grid, cfg, elev, land, orbital_state=selected_orbit).run(
             progress=prog.subfn())
 
+    step("glacial history: rebuilding ice erosion and retreat deposits...",
+         phase="glaciation")
+    glacial = Glaciation(
+        grid, cfg, elev, land, clim, tectonics=tec).run()
+    elev = glacial.elevation
+
     # 4. Hydrology Cascade
     step("hydrology: routing rivers and carving erosion channels...",
          phase="hydrology")
@@ -305,7 +312,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
 
     step("surface geology: rebuilding bedrock and soil profiles...")
     surface = SurfaceGeology(
-        grid, cfg, elev, land, tec, clim, hyd, biome_id, aridity).run()
+        grid, cfg, elev, land, tec, clim, hyd, biome_id, aridity,
+        glaciation=glacial).run()
 
     # 6. Civilization, then fantasy (so blight can tax travel), then roads
     step("civilization: recalculating cradles & road networks...",
@@ -361,6 +369,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         "name_apostrophe_policy": cfg.name_apostrophe_policy,
     }
     stats["surface_geology"] = surface.summary
+    stats["glacial_history"] = glacial.summary
     from .tectonic_provenance import write_tectonic_provenance
     stats["tectonic_provenance"] = write_tectonic_provenance(
         out_dir, grid, tec, elev, land)
@@ -466,6 +475,11 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     render.render_soils(
         grid, cfg, elev, land, hyd, surface, f"{o}/17_soils.png",
         title="Surface geology and soils")
+    render.render_scalar(
+        grid, land, glacial.intensity, f"{o}/18_glacial_legacy.png",
+        "Cold-phase glacial legacy", "Blues",
+        "maximum reconstructed ice influence (0 to 1)",
+        vmin=0, vmax=1, mask_ocean=True)
 
     plates_meta = []
     # Atlas plates are the slowest render; only refresh them for worlds that
@@ -569,6 +583,15 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             soil_drainage=surface.drainage.astype(np.float32),
             soil_organic_carbon=surface.organic_carbon.astype(np.float32),
             surface_crust_age_myr=surface.crust_age_myr.astype(np.float32),
+            glacial_intensity=glacial.intensity.astype(np.float32),
+            glacial_maximum_ice_thickness_m=(
+                glacial.maximum_ice_thickness_m.astype(np.float32)),
+            glacial_ice_flux=glacial.ice_flux.astype(np.float32),
+            glacial_erosion_m=glacial.erosion_m.astype(np.float32),
+            glacial_deposition_m=glacial.deposition_m.astype(np.float32),
+            glacial_lake_potential=glacial.lake_potential.astype(np.float32),
+            glacial_lake_density_per_10000_km2=(
+                glacial.lake_density_per_10000_km2.astype(np.float32)),
             suitability=civ.suitability.astype(np.float32),
             realm=settle.realm,
             fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),

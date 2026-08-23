@@ -1477,6 +1477,7 @@ async function inspectMapCell(lat, lon) {
     const c = data.climate || {};
     const h = data.hydrology || {};
     const sg = data.surface_geology || {};
+    const gh = data.glacial_history || {};
     const e = data.ecology || {};
     const civ = data.civilization || {};
     const f = data.fantasy || {};
@@ -1504,6 +1505,13 @@ async function inspectMapCell(lat, lon) {
         ['Rockiness', cellValue(sg.rockiness == null ? null : sg.rockiness * 100, '%', 0)],
         ['Free drainage', cellValue(sg.drainage == null ? null : sg.drainage * 100, '%', 0)],
         ['Organic carbon', cellValue(sg.organic_carbon == null ? null : sg.organic_carbon * 100, '%', 0)],
+      ])}</section>
+      <section><h4>Glacial history</h4>${cellRows([
+        ['Legacy strength', cellValue(gh.legacy_intensity == null ? null : gh.legacy_intensity * 100, '%', 0)],
+        ['Maximum ice', cellValue(gh.maximum_ice_thickness_m, ' m', 0)],
+        ['Terrain scoured', cellValue(gh.erosion_m, ' m', 1)],
+        ['Till deposited', cellValue(gh.deposition_m, ' m', 1)],
+        ['Small-lake density', cellValue(gh.subgrid_lakes_per_10000_km2, ' / 10,000 km²', 1)],
       ])}</section>
       <section><h4>Water</h4>${cellRows([
         ['Drainage area', cellValue(h.drainage_km2, ' km²', 0)],
@@ -1783,6 +1791,7 @@ function applyLayer(layerName) {
     relief: '01_relief.png',
     biomes: '02_biomes.png',
     soils: '17_soils.png',
+    glacial: '18_glacial_legacy.png',
     tectonics: '04_tectonics.png',
     temperature: '06_temperature_annual.png',
     precipitation: '07_precipitation_annual.png',

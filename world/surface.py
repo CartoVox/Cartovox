@@ -75,7 +75,7 @@ class SurfaceGeology:
     """Derive readable soil classes and continuous physical soil properties."""
 
     def __init__(self, grid, cfg, elevation, land, tectonics, climate,
-                 hydrology, biome_id, aridity):
+                 hydrology, biome_id, aridity, glaciation=None):
         self.g = grid
         self.cfg = cfg
         self.elevation = np.asarray(elevation, dtype=float)
@@ -85,6 +85,7 @@ class SurfaceGeology:
         self.hydrology = hydrology
         self.biome_id = np.asarray(biome_id)
         self.aridity = np.asarray(aridity, dtype=float)
+        self.glaciation = glaciation
         self.noise = Noise3D(int(cfg.seed) + 73013)
 
     def _distance(self, mask):
@@ -214,6 +215,21 @@ class SurfaceGeology:
             * smoothstep(0.012, 0.0012, slope)
         )
         volcanic = smoothstep(330.0, 35.0, self.volcanic_distance_km)
+        glacial_erosion = np.asarray(
+            getattr(self.glaciation, "erosion_m", np.zeros(L.shape)),
+            dtype=float)
+        glacial_deposition = np.asarray(
+            getattr(self.glaciation, "deposition_m", np.zeros(L.shape)),
+            dtype=float)
+        glacial_lakes = np.asarray(
+            getattr(self.glaciation, "lake_potential", np.zeros(L.shape)),
+            dtype=float)
+        erosion_scale = max(
+            float(getattr(cfg, "glacial_max_erosion_m", 185.0)), 1.0)
+        deposition_scale = max(
+            float(getattr(cfg, "glacial_max_deposition_m", 75.0)), 1.0)
+        ice_scour = np.clip(glacial_erosion / erosion_scale, 0.0, 1.0)
+        till = np.clip(glacial_deposition / deposition_scale, 0.0, 1.0)
 
         detail = self.noise.fbm(
             self.g.xyz, octaves=4, freq=14.0, lacunarity=2.05, gain=0.48,
@@ -226,6 +242,8 @@ class SurfaceGeology:
         # Shields are often thin and patchy, but "old" must not mean that an
         # entire continental interior has only centimetres of soil.
         depth *= (1.0 - 0.24 * self.old_interior)
+        depth *= (1.0 - 0.42 * ice_scour)
+        depth *= (1.0 + 0.34 * till)
         depth *= detail
         depth = np.where(L, np.clip(depth, 0.04, 8.0), 0.0)
 
@@ -237,7 +255,7 @@ class SurfaceGeology:
         free_drainage = np.clip(
             0.22 + 0.48 * smoothstep(0.001, 0.035, slope)
             + 0.24 * smoothstep(0.3, 1.8, depth)
-            - 0.58 * wet_flat,
+            - 0.58 * wet_flat - 0.24 * glacial_lakes,
             0.0, 1.0)
         free_drainage = np.where(L, free_drainage, 0.0)
 
@@ -246,7 +264,8 @@ class SurfaceGeology:
         rockiness = np.clip(
             0.05 + 0.56 * erosion + 0.24 * self.old_interior
             + 0.15 * shield + 0.23 * orogen
-            - 0.38 * deposition - 0.16 * volcanic,
+            + 0.31 * ice_scour - 0.38 * deposition - 0.16 * volcanic
+            - 0.16 * till,
             0.0, 1.0)
         rockiness = np.where(L, rockiness, 0.0)
 

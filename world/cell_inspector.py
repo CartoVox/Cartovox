@@ -191,6 +191,22 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "surface_crust_age_myr": _round(_cell(
                     data, "surface_crust_age_myr", row, col, shape), 1),
             },
+            "glacial_history": {
+                "legacy_intensity": _round(_cell(
+                    data, "glacial_intensity", row, col, shape), 3),
+                "maximum_ice_thickness_m": _round(_cell(
+                    data, "glacial_maximum_ice_thickness_m", row, col, shape), 1),
+                "ice_flux": _round(_cell(
+                    data, "glacial_ice_flux", row, col, shape), 3),
+                "erosion_m": _round(_cell(
+                    data, "glacial_erosion_m", row, col, shape), 1),
+                "deposition_m": _round(_cell(
+                    data, "glacial_deposition_m", row, col, shape), 1),
+                "lake_potential": _round(_cell(
+                    data, "glacial_lake_potential", row, col, shape), 3),
+                "subgrid_lakes_per_10000_km2": _round(_cell(
+                    data, "glacial_lake_density_per_10000_km2", row, col, shape), 1),
+            },
             "ecology": {
                 "biome_id": biome_id if biome_id >= 0 else None,
                 "biome": biome_name,

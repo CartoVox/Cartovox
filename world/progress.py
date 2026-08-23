@@ -23,6 +23,7 @@ from typing import Callable, List, Optional, Sequence, Tuple
 FULL_PIPELINE: Sequence[Tuple[str, str, float]] = (
     ("tectonics",    "Tectonics — plates, cratons, orogeny",            4.0),
     ("climate",      "Climate — winds, currents, moisture transport",  16.0),
+    ("glaciation",   "Glacial history — ice flow and terrain legacy",    0.5),
     ("hydrology",    "Hydrology — depressions, flow routing, rivers",   1.0),
     ("biomes",       "Biomes — Koeppen classification and canopy",      0.5),
     ("civilisation", "Civilisation — suitability and hearths",          0.5),
@@ -43,6 +44,7 @@ RESIM_PIPELINE: Sequence[Tuple[str, str, float]] = (
     ("tectonics",    "Tectonics — rebuilding the plate mosaic",         4.0),
     ("sculpt",       "Applying your terrain sculpt edits",              0.5),
     ("climate",      "Climate — winds, currents, precipitation",       16.0),
+    ("glaciation",   "Glacial history — ice flow and terrain legacy",    0.5),
     ("hydrology",    "Hydrology — rivers and erosion channels",         1.0),
     ("biomes",       "Biomes — vegetation and canopy",                  0.5),
     ("civilisation", "Civilisation — cradles and road networks",        1.0),

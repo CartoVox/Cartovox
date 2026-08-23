@@ -20,7 +20,7 @@ from PIL import Image
 from .manifest import read_json
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # Public, documented cell fields only.  Keeping this allowlist here makes the
 # download's privacy boundary auditable and prevents later project files from
@@ -57,6 +57,13 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "soil_drainage": {"title": "Free-drainage index", "units": "0 to 1"},
     "soil_organic_carbon": {"title": "Relative soil organic carbon", "units": "0 to 1"},
     "surface_crust_age_myr": {"title": "Estimated surface-parent crust age", "units": "million years"},
+    "glacial_intensity": {"title": "Cold-phase glacial legacy", "units": "0 to 1"},
+    "glacial_maximum_ice_thickness_m": {"title": "Maximum reconstructed ice thickness", "units": "metres"},
+    "glacial_ice_flux": {"title": "Normalized palaeo-ice flux", "units": "0 to 1"},
+    "glacial_erosion_m": {"title": "Glacial erosion depth", "units": "metres"},
+    "glacial_deposition_m": {"title": "Glacial till deposition depth", "units": "metres"},
+    "glacial_lake_potential": {"title": "Post-glacial lake potential", "units": "0 to 1"},
+    "glacial_lake_density_per_10000_km2": {"title": "Estimated sub-grid glacial lake density", "units": "lakes per 10000 square kilometres"},
     "suitability": {"title": "Settlement suitability", "units": "0 to 1"},
     "realm": {"title": "Realm assignment", "units": "category, negative is wilderness"},
     "fantasy_id": {"title": "Fantasy-region identifier", "units": "category"},

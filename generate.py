@@ -23,6 +23,7 @@ from world.config import CONFIG
 from world.sphere import Grid, best_seam_shift, recenter_fields
 from world.tectonics import Tectonics, BOUNDARY_NAMES
 from world.climate import Climate
+from world.glaciation import Glaciation
 from world.hydrology import Hydrology
 from world.tides import Tides
 from world.biomes import classify, BIOME_NAMES, BIOME_INDEX
@@ -177,6 +178,14 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     step(f"  temp {clim.temp_annual[land].min():.1f}..{clim.temp_annual[land].max():.1f} C, "
          f"precip {clim.precip_annual[land].min():.0f}..{clim.precip_annual[land].max():.0f} mm")
 
+    # ---- 2b. glacial history -----------------------------------------
+    step("glacial history: ice extent, flow, erosion and retreat deposits",
+         phase="glaciation")
+    glacial = Glaciation(grid, cfg, elev, land, clim, tectonics=tec).run()
+    elev = glacial.elevation
+    step(f"  {glacial.summary['glaciated_land_share']:.1%} of land carries "
+         f"a cold-phase glacial legacy")
+
     # ---- 3. hydrology -------------------------------------------------
     step("hydrology: depression filling, flow routing, rivers, erosion",
          phase="hydrology")
@@ -198,7 +207,8 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
 
     step("surface geology: bedrock, soil depth, fertility and rockiness")
     surface = SurfaceGeology(
-        grid, cfg, elev, land, tec, clim, hyd, biome_id, aridity).run()
+        grid, cfg, elev, land, tec, clim, hyd, biome_id, aridity,
+        glaciation=glacial).run()
 
     # ---- 5. civilisation ----------------------------------------------
     step("civilisation: suitability and hearth selection", phase="civilisation")
@@ -293,6 +303,11 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     render.render_soils(
         grid, cfg, elev, land, hyd, surface, f"{o}/17_soils.png",
         title="Surface geology and soils")
+    render.render_scalar(
+        grid, land, glacial.intensity, f"{o}/18_glacial_legacy.png",
+        "Cold-phase glacial legacy", "Blues",
+        "maximum reconstructed ice influence (0 to 1)",
+        vmin=0, vmax=1, mask_ocean=True)
 
     plates_meta = []
     if atlas_enabled or atlas_region:
@@ -344,6 +359,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         "name_apostrophe_policy": cfg.name_apostrophe_policy,
     }
     stats["surface_geology"] = surface.summary
+    stats["glacial_history"] = glacial.summary
     from world.tectonic_provenance import write_tectonic_provenance
     stats["tectonic_provenance"] = write_tectonic_provenance(
         o, grid, tec, elev, land)
@@ -475,6 +491,15 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             soil_drainage=surface.drainage.astype(np.float32),
             soil_organic_carbon=surface.organic_carbon.astype(np.float32),
             surface_crust_age_myr=surface.crust_age_myr.astype(np.float32),
+            glacial_intensity=glacial.intensity.astype(np.float32),
+            glacial_maximum_ice_thickness_m=(
+                glacial.maximum_ice_thickness_m.astype(np.float32)),
+            glacial_ice_flux=glacial.ice_flux.astype(np.float32),
+            glacial_erosion_m=glacial.erosion_m.astype(np.float32),
+            glacial_deposition_m=glacial.deposition_m.astype(np.float32),
+            glacial_lake_potential=glacial.lake_potential.astype(np.float32),
+            glacial_lake_density_per_10000_km2=(
+                glacial.lake_density_per_10000_km2.astype(np.float32)),
             suitability=civ.suitability.astype(np.float32),
             realm=settle.realm,
             fantasy_id=(fant.id_map if fant is not None else np.zeros_like(biome_id)),

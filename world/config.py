@@ -334,6 +334,20 @@ class PlanetConfig:
     soil_profile_depth_m: float = 2.4          # mature soil depth on workable ground
 
     # ================================================================
+    # GLACIAL HISTORY
+    # ================================================================
+    # A bounded cold-phase reconstruction runs before final hydrology. It
+    # resolves continental/alpine erosion and till at map scale; smaller kettle
+    # ponds and shield lakes remain an honest sub-grid density field.
+    glaciation_enabled: bool = True
+    glacial_history_strength: float = 1.0      # 0 disables; >1 stronger cold-phase legacy
+    glacial_max_cooling_c: float = 7.0         # cold-phase anomaly relative to present
+    glacial_sheet_reach_km: float = 2350.0     # expansion from persistent accumulation
+    glacial_max_erosion_m: float = 185.0       # ordinary map-scale erosional ceiling
+    glacial_max_deposition_m: float = 75.0     # retreat-margin till and moraine cover
+    glacial_lake_density: float = 1.0          # sub-grid lake-district abundance
+
+    # ================================================================
     # BIOMES
     # ================================================================
     treeline_base_m: float = 4300.0            # tree line at the equator
@@ -588,6 +602,12 @@ LIMITS = {
     "lake_shore_depth_m": (1.0, 200.0),
     "lake_min_depth_m": (1.0, 8000.0),
     "soil_profile_depth_m": (0.1, 12.0),
+    "glacial_history_strength": (0.0, 2.0),
+    "glacial_max_cooling_c": (0.0, 18.0),
+    "glacial_sheet_reach_km": (100.0, 6000.0),
+    "glacial_max_erosion_m": (0.0, 800.0),
+    "glacial_max_deposition_m": (0.0, 400.0),
+    "glacial_lake_density": (0.0, 3.0),
 
     # civilisation -- counts
     "settled_landmass_min_km2": (1.0e4, 5.0e7),

@@ -23,6 +23,9 @@ editable atlas, naming system, history, and writing workspace.
 - Models axial tilt, orbital eccentricity and precession, star luminosity and
   distance, deterministic Milankovitch-style deep-time forcing, and an
   astronomical/coastal tidal-range layer with intertidal habitats.
+- Reconstructs a bounded cold-phase glacial maximum, routes palaeo-ice flux,
+  carves and deposits terrain before rivers run, and estimates the sub-grid
+  shield-lake and kettle-pond density that a global map cannot resolve.
 - Presents the result as an interactive globe, deep-zoom map, measured dossier,
   illustrated atlas, language-aware names, and an Obsidian-ready lore vault.
 - Lets you click any map cell to query its elevation, plate and boundary,
@@ -423,6 +426,8 @@ insolation → temperature (with ice-albedo)
         ↓  moisture picked up over warm sea, carried, dropped where air rises
    PRECIPITATION (orographic, convergent, convective; suppressed where air sinks)
         ↓
+GLACIAL HISTORY (cold-phase extent → ice flux → erosion, till, lake districts)
+        ↓
 depression filling → flow routing → RIVERS, LAKES → stream-power erosion
         ↓  moon + star tide potential, shelves and coastal funnels
 TIDAL RANGE → INTERTIDAL HABITAT + PORT SUITABILITY
@@ -448,6 +453,7 @@ BIOMES (Köppen) → BEDROCK + SOIL PROFILES → SETTLEMENT SUITABILITY
 | `15_winds_*.png` | pressure and prevailing winds, one per season |
 | `16_tidal_range.png` | typical coastal tidal range from astronomical forcing and shelf/funnel amplification |
 | `17_soils.png` | categorical terrestrial soils over relief, rivers, and lakes |
+| `18_glacial_legacy.png` | maximum reconstructed cold-phase ice influence |
 | `16_atlas_world.png` | illustrated hand-drawn style, whole world (`--atlas`) |
 | `17_atlas_region.png` | illustrated regional map (`--atlas-region`) |
 | `world_data.npz` | every field as a numpy array, for your own tooling |
@@ -768,6 +774,7 @@ Common levers:
 | `world/hydrology.py` | depression filling, flow routing, rivers, lakes, erosion |
 | `world/tides.py` | lunar/stellar equilibrium tides, coastal amplification and intertidal area |
 | `world/biomes.py` | Köppen classification and canopy density |
+| `world/glaciation.py` | cold-phase ice extent, flow, erosion, till and sub-grid lake density |
 | `world/surface.py` | tectonic bedrock, soil classes, depth, fertility, drainage and rockiness |
 | `world/civilization.py` | settlement scoring and hearth selection |
 | `world/settlement.py` | least-cost roads and travel-cost realms |
@@ -838,8 +845,13 @@ Things that are approximated, in case you build lore that leans on them:
   decisions; it does not solve mineral chemistry, texture fractions, pH, or
   horizon-by-horizon transport. On snapshot worlds, crustal age is an explicit
   tectonic proxy. A selected Deep Time foundation supplies its simulated age.
-- **Ice sheets are diagnosed, not simulated.** Ice appears where the climate is
-  cold enough; it does not flow, depress the crust, or lock up sea level.
+- **Glacial history is reconstructed, not integrated through every ice age.**
+  A bounded cold-phase climate expands ice from polar and alpine accumulation,
+  routes it over an ice surface, and applies flux-dependent erosion and retreat
+  deposits before rivers run. It does not yet solve time-stepped ice dynamics,
+  isostatic rebound, ice-volume sea-level feedback, or climate feedback from
+  the altered terrain. Large carved basins can become resolved lakes; smaller
+  tarns and kettle ponds are reported honestly as a sub-grid density field.
 - **Land needs crust to stand on.** Sea level is solved by bisection to hit
   `target_land_fraction` whatever the cost, so asking for more land than there
   is continental crust does not fail — it drains the sea into the ocean basins
