@@ -1,4 +1,5 @@
 import pytest
+from pathlib import Path
 
 from desktop.build.build import (
     macos_architecture_tag,
@@ -50,3 +51,12 @@ def test_macos_installer_architecture_names_are_explicit():
     assert macos_architecture_tag("x86_64") == "x64"
     with pytest.raises(RuntimeError, match="Unsupported"):
         macos_architecture_tag("powerpc")
+
+
+def test_frozen_app_bundles_the_beta_public_key():
+    root = Path(__file__).resolve().parents[1]
+    spec = (root / "desktop" / "build" / "atlas_studio.spec").read_text(
+        encoding="utf-8"
+    )
+    assert '"beta_access" / "public_key.json"' in spec
+    assert (root / "desktop" / "beta_access" / "public_key.json").is_file()

@@ -59,6 +59,13 @@ warning; do not download Atlas Studio installers from mirrors or third-party
 links. The app stores generated worlds locally and never includes them in its
 privacy-conscious diagnostics archive.
 
+Controlled beta installers ask for a unique Atlas access key on first launch.
+The project owner sends one key to each invited tester. Verification is offline:
+there is no account, telemetry, hardware fingerprint, or activation server, and
+the key remains in the tester's local application-data folder. This is a cohort
+gate for ordinary installer use, not DRM; because the source is public, it is
+not intended to stop someone from modifying their own copy.
+
 After installation, open **Generation options → Manual & app support** for the
 five-minute guide, version and storage information, verified updates, and the
 bug-report form. A useful generation report includes the seed, preset,
@@ -133,6 +140,23 @@ and build caches stay under ignored desktop-only directories. The GitHub Actions
 workflow can build both operating-system artifacts manually or from a `v…` tag.
 These early installers are unsigned: signing, Apple notarization, and clean-PC
 release testing remain required before presenting them as trusted public builds.
+
+The beta issuer's private key and tester roster live under the ignored
+`.atlas-private/` directory. Only the public verification key is bundled. The
+maintainer creates the issuer once and can then produce a unique-key CSV without
+placing secrets or tester information in Git:
+
+```bash
+python3 -m desktop.beta_access.issuer init
+python3 -m desktop.beta_access.issuer issue --count 50 --cohort reddit-50 \
+  --prefix R50 --output .atlas-private/reddit-50.csv
+```
+
+Back up `.atlas-private/beta-private.pem` securely. Losing it prevents issuing
+more keys for the existing build; exposing it lets anyone mint accepted keys.
+Send each tester only their assigned CSV row's `key`, never the CSV or private
+PEM. Offline keys cannot be centrally revoked and may be shared, so use an
+online activation service instead if strict device limits become necessary.
 
 The dashboard and API share one loopback-only origin. Atlas validates the local
 Host and Origin and requires a random per-process token for every state-changing

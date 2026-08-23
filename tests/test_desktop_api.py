@@ -112,6 +112,8 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     assert "open_downloaded_update" in js
     assert "open_feedback_page" in js
     assert 'id="btn-desktop-feedback"' in html
+    assert 'id="desktop-beta-id"' in html
+    assert "info.beta_access?.license_id" in js
 
 
 def test_update_bridge_delegates_only_fixed_native_actions(tmp_path):

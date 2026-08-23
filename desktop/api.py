@@ -55,7 +55,9 @@ class DesktopApi:
         url_opener: Optional[UrlOpener] = None,
         update_manager: Optional[UpdateManager] = None,
     ):
-        self.session = session
+        # Keep the lifecycle object out of pywebview's recursively exposed JS
+        # surface; only the allowlisted methods on this bridge are public.
+        self._session = session
         self._path_opener = path_opener or _open_folder
         self._url_opener = url_opener or (
             lambda url: bool(webbrowser.open(url, new=2))
@@ -67,8 +69,8 @@ class DesktopApi:
         return {
             "data": data_root(),
             "worlds": worlds_root(),
-            "logs": self.session.log_path.parent,
-            "support": self.session.app_data_dir / "support",
+            "logs": self._session.log_path.parent,
+            "support": self._session.app_data_dir / "support",
         }
 
     @staticmethod
@@ -143,7 +145,7 @@ class DesktopApi:
         result = {"reachable": False, "active_job_count": 0, "safe_to_close": None}
         try:
             with urllib.request.urlopen(
-                f"{self.session.url}/api/app-state", timeout=1.0
+                f"{self._session.url}/api/app-state", timeout=1.0
             ) as response:
                 payload = json.load(response)
             jobs = payload.get("active_jobs", [])
@@ -162,7 +164,7 @@ class DesktopApi:
         replacements: dict[str, str] = {}
         for label, path in (
             ("<ATLAS_WORLDS>", worlds_root()),
-            ("<ATLAS_STATE>", self.session.app_data_dir),
+            ("<ATLAS_STATE>", self._session.app_data_dir),
             ("<ATLAS_DATA>", data_root()),
             ("<HOME>", Path.home()),
         ):
@@ -233,8 +235,8 @@ class DesktopApi:
                 )
                 archive.writestr("README.txt", readme)
                 for log_path in (
-                    self.session.log_path,
-                    self.session.log_path.with_name(self.session.log_path.name + ".1"),
+                    self._session.log_path,
+                    self._session.log_path.with_name(self._session.log_path.name + ".1"),
                 ):
                     if not log_path.is_file():
                         continue

@@ -120,6 +120,8 @@ const elements = {
   desktopBuildSummary: document.getElementById('desktop-build-summary'),
   desktopWorldCount: document.getElementById('desktop-world-count'),
   desktopWorldsPath: document.getElementById('desktop-worlds-path'),
+  desktopBetaRow: document.getElementById('desktop-beta-row'),
+  desktopBetaId: document.getElementById('desktop-beta-id'),
   desktopSupportStatus: document.getElementById('desktop-support-status'),
   btnDesktopDiagnostics: document.getElementById('btn-desktop-diagnostics'),
   btnDesktopFeedback: document.getElementById('btn-desktop-feedback'),
@@ -340,6 +342,12 @@ function renderDesktopInfo(info) {
   if (elements.desktopWorldsPath) {
     elements.desktopWorldsPath.textContent = info.worlds_path || 'Local Atlas data';
     elements.desktopWorldsPath.title = info.worlds_path || '';
+  }
+  const betaId = info.beta_access?.license_id;
+  if (elements.desktopBetaRow && elements.desktopBetaId && betaId) {
+    elements.desktopBetaId.textContent = betaId;
+    elements.desktopBetaId.title = 'Include this ID in invited-beta bug reports.';
+    elements.desktopBetaRow.classList.remove('hidden');
   }
 }
 
