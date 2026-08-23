@@ -57,7 +57,7 @@
 
     <!-- ===================================================== Header ==== -->
     <header class="app-header">
-      <a class="brand" href="#" title="Atlas Studio">
+      <a class="brand" href="#" title="Return to Create" data-return-create>
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="13"/><path d="M16 4.5c3 4.2 4.5 8 4.5 11.5S19 23.3 16 27.5c-3-4.2-4.5-8-4.5-11.5S13 8.7 16 4.5zM3 16h26"/></svg>
         </span>
@@ -147,6 +147,14 @@
               <h1>Describe the world worth keeping</h1>
               <p>Must-haves guide the search. The engine rejects weak matches
                  before they reach your shortlist.</p>
+            </div>
+            <div class="quickstart-card">
+              <div>
+                <span class="eyebrow">First world?</span>
+                <strong>Brief → shortlist → build → inspect</strong>
+                <p>Start with previews. A finished simulation is deliberately slower.</p>
+              </div>
+              <button type="button" class="text-btn" data-open-manual>Open the 5-minute manual</button>
             </div>
             <label class="brief-field">
               <span>World thesis</span>
@@ -630,6 +638,16 @@
 
       <!-- ------------------------------------------------ Settings ---- -->
       <section id="tab-settings" class="tab-view">
+        <div class="settings-return-bar">
+          <button type="button" class="btn btn-ghost btn-sm" data-return-create>
+            <span aria-hidden="true">←</span> Back to Create
+          </button>
+          <div>
+            <strong>Advanced world settings</strong>
+            <span>Overrides are kept while you move between screens.</span>
+          </div>
+          <button type="button" class="text-btn" data-open-manual>Manual</button>
+        </div>
         <div class="settings-layout">
           <aside class="side-panel">
             <div class="side-head">
@@ -800,7 +818,7 @@
     </main>
 
     <!-- ================================================ Generation ==== -->
-    <div id="generation-modal" class="modal hidden">
+    <div id="generation-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-content">
         <div class="modal-head">
           <h2 id="modal-title">Simulating the world</h2>
@@ -820,6 +838,83 @@
         <div class="modal-foot">
           <button id="btn-cancel-generation" class="btn btn-danger hidden">Cancel run</button>
           <button id="btn-view-generated-world" class="btn btn-primary hidden">Open in studio</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================== Manual ==== -->
+    <div id="manual-modal" class="modal hidden" role="dialog" aria-modal="true"
+         aria-labelledby="manual-title" aria-hidden="true">
+      <div class="modal-content manual-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">Atlas Studio field guide</span>
+            <h2 id="manual-title">From a promising seed to a world you can keep</h2>
+          </div>
+          <button type="button" class="close-modal" data-close-manual aria-label="Close manual">&times;</button>
+        </div>
+        <div class="modal-body manual-body">
+          <p class="manual-intro">Atlas Studio is a local worldbuilding simulator. Use quick
+             candidates to discover a geography first; spend the long build only on a seed
+             whose story possibilities you already like.</p>
+
+          <ol class="manual-workflow" aria-label="Recommended workflow">
+            <li><span>1</span><strong>Write a brief</strong><small>Set the mood, must-haves, and things to avoid.</small></li>
+            <li><span>2</span><strong>Find candidates</strong><small>Search 18–72 seeds without creating full projects.</small></li>
+            <li><span>3</span><strong>Curate</strong><small>Favourite, reject, compare, and note what works.</small></li>
+            <li><span>4</span><strong>Generate</strong><small>Build climate, rivers, settlements, lore, and optional atlas art.</small></li>
+            <li><span>5</span><strong>Inspect and revise</strong><small>Query cells, sculpt terrain, re-simulate, and export.</small></li>
+          </ol>
+
+          <div class="manual-grid">
+            <section class="manual-section">
+              <h3>Create screen</h3>
+              <p><strong>Preview</strong> evaluates one seed. <strong>Find 6 strong matches</strong>
+                 searches a batch against your brief. Brief constraints decide eligibility;
+                 favourites and rejection reasons gently guide later searches.</p>
+              <p>Use <strong>Advanced settings</strong> for exact planet, climate, tectonic,
+                 hydrology, civilisation, naming, and output values—or to import a heightfield.</p>
+            </section>
+            <section class="manual-section">
+              <h3>What a full build does</h3>
+              <p>A finished world derives elevation, seasonal climate, oceans, rivers, biomes,
+                 settlements, realms, names, lore, and exportable data from the same seed and
+                 settings. Enable <strong>Quick</strong> for coarser testing; illustrated atlas
+                 plates add several minutes.</p>
+              <div class="manual-callout">A 1440×720 full atlas build can take roughly 10–20
+                minutes. Keep the progress window open—the elapsed clock continues during long phases.</div>
+            </section>
+            <section class="manual-section">
+              <h3>World workspace</h3>
+              <p>Click a map cell to inspect its elevation, climate, hydrology, biome, realm,
+                 and model warnings. Terrain edits are staged first: review their impact, then
+                 apply them to create a recoverable revision and re-run dependent systems.</p>
+              <p><strong>Atlas</strong> holds illustrated plates. <strong>Lore</strong> contains
+                 the editable codex. <strong>Library</strong> reopens committed worlds.</p>
+            </section>
+            <section class="manual-section">
+              <h3>Deep Time and exports</h3>
+              <p>Deep Time is an experimental supercontinent-cycle authoring tool: sketch or
+                 generate an initial landmass, run eras, inspect diagnostics, and promote one
+                 era into the normal world pipeline.</p>
+              <p>Exports include map images, SVG/GeoJSON/vector bundles, scientific rasters and
+                 metadata, markdown worldbooks, realm handbooks, and an Obsidian vault.</p>
+            </section>
+          </div>
+
+          <section class="manual-limits">
+            <h3>Good beta-testing habits</h3>
+            <ul>
+              <li>Save the seed and preset when reporting a strange result.</li>
+              <li>Try Preview or Quick before committing to a full-resolution run.</li>
+              <li>Treat generated lore as a proposal and physical outputs as a worldbuilding model, not scientific forecasting.</li>
+              <li>Finished projects stay in the local <code>worlds/</code> folder; brief and shortlist notes stay in this browser unless you export or share them.</li>
+            </ul>
+          </section>
+        </div>
+        <div class="modal-foot manual-foot">
+          <span>Your current brief and Advanced Settings overrides are preserved.</span>
+          <button type="button" class="btn btn-primary" data-close-manual>Start creating</button>
         </div>
       </div>
     </div>

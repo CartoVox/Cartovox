@@ -80,6 +80,7 @@ const elements = {
   btnExportMarkdown: document.getElementById('btn-export-markdown'),
   btnExportObsidianZip: document.getElementById('btn-export-obsidian-zip'),
   generationModal: document.getElementById('generation-modal'),
+  manualModal: document.getElementById('manual-modal'),
   btnCloseModal: document.getElementById('btn-close-modal'),
   generationProgressBar: document.getElementById('generation-progress-bar'),
   generationStepText: document.getElementById('generation-step-text'),
@@ -109,6 +110,7 @@ const elements = {
 document.addEventListener('DOMContentLoaded', async () => {
   restoreCandidateWorkspace();
   setupTabs();
+  setupManual();
   setupPanZoom();
   setupLayerSwitcher();
   setupCodexBrowser();
@@ -172,6 +174,13 @@ function setupTabs() {
       }
     });
   });
+
+  document.querySelectorAll('[data-return-create]').forEach(control => {
+    control.addEventListener('click', event => {
+      event.preventDefault();
+      switchTab('explorer');
+    });
+  });
 }
 
 function switchTab(tabId) {
@@ -186,7 +195,55 @@ function switchTab(tabId) {
   elements.tabViews.forEach(v => v.classList.remove('active'));
   const target = document.getElementById(`tab-${tabId}`);
   if (target) target.classList.add('active');
-  if (tabId === 'settings') loadSettingsSchema();
+  if (tabId === 'settings') {
+    // Settings is a child workspace of Create, so retain that lifecycle cue in
+    // the primary navigation (especially important in the mobile bottom bar).
+    document.querySelector('.tab-btn[data-tab="explorer"]')?.classList.add('active');
+    loadSettingsSchema();
+  }
+}
+
+let manualReturnFocus = null;
+
+function setManualOpen(open) {
+  const modal = elements.manualModal;
+  if (!modal) return;
+  if (open) {
+    manualReturnFocus = document.activeElement;
+    modal.classList.remove('hidden');
+    modal.setAttribute('aria-hidden', 'false');
+    modal.querySelector('[data-close-manual]')?.focus();
+  } else {
+    modal.classList.add('hidden');
+    modal.setAttribute('aria-hidden', 'true');
+    if (manualReturnFocus instanceof HTMLElement) manualReturnFocus.focus();
+    manualReturnFocus = null;
+  }
+}
+
+function setupManual() {
+  const modal = elements.manualModal;
+  if (!modal) return;
+  document.addEventListener('click', event => {
+    const openControl = event.target.closest('[data-open-manual]');
+    if (openControl) {
+      event.preventDefault();
+      setManualOpen(true);
+      return;
+    }
+    if (event.target.closest('[data-close-manual]')) {
+      event.preventDefault();
+      setManualOpen(false);
+    }
+  });
+  modal.addEventListener('click', event => {
+    if (event.target === modal) setManualOpen(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !modal.classList.contains('hidden')) {
+      setManualOpen(false);
+    }
+  });
 }
 
 function escapeHtml(value) {

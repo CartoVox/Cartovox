@@ -62,6 +62,11 @@ python3 studio.py
 
 Open **<http://localhost:8080>**.
 
+First-time testers can open the **5-minute manual** from the Create dashboard.
+If a result looks wrong, the most useful report includes the seed, preset,
+Quick/full mode, any Advanced Settings overrides, and a screenshot of the map
+or simulation-health warning.
+
 The usual workflow is:
 
 1. Describe the kind of world your story needs.
