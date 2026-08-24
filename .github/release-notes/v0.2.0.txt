@@ -48,6 +48,14 @@ This is the largest Atlas Studio alpha update so far. It moves the project beyon
 - Stop safely after the current plate, keep the completed work, and render deferred plates later from saved world data without re-running the simulation.
 - Atlas copy now reflects the real cost: publication plates can take most of a full build rather than merely “a few minutes.”
 
+## Linux desktop application
+
+- Atlas Studio now ships as an x64 `.deb` alongside the Apple Silicon macOS, Intel macOS, and Windows installers.
+- The package installs the frozen application under `/opt/atlas-studio`, adds a safe `atlas-studio` launcher, icon, and Applications-menu entry, and declares the desktop libraries required by its bundled Qt WebEngine window.
+- Testers do not need Python. Worlds, settings, beta access, logs, and verified updates use the standard per-user `~/.local/share/atlas-studio/` location and remain local.
+- The in-app updater recognizes the exact Linux package for the current architecture, downloads it only from the allowlisted GitHub release, verifies its SHA-256 digest, and opens it through the system package handler. Installation remains an explicit user action.
+- The release workflow now builds and smoke-tests Linux under a virtual display, validates Debian metadata and the desktop entry, and publishes the package in the same checksum manifest as the other platforms.
+
 ## Compatibility
 
 Existing worlds remain readable. Campaigns, child maps, and Chronicles are created only when an author chooses to use them. Older worlds can use these authoring workflows immediately when their saved summaries and numerical fields are available; no physical re-simulation is required. Legacy static maps remain visible where the newer scientific arrays were never generated.
@@ -56,7 +64,7 @@ Existing worlds remain readable. Campaigns, child maps, and Chronicles are creat
 
 - The release includes persistence and API tests for Campaign profiles, spoiler settings, route tracks, regional child maps, inherited feature identity, Chronicle eras/events, stable lore imports, and expanded route analytics.
 - It retains the deterministic reduced-world generation, Hydrology V2 topology, revision, export, desktop lifecycle, updater, installer, and responsive dashboard regressions from the 0.1 line.
-- The tagged workflow validates that `v0.2.0` matches desktop and installer metadata, runs the full suite on macOS Apple Silicon, macOS Intel, and Windows, builds all three installers, and publishes a SHA-256 manifest.
+- The tagged workflow validates that `v0.2.0` matches desktop and installer metadata, runs the full suite on macOS Apple Silicon, macOS Intel, Windows, and Linux, builds all four platform artifacts, and publishes a SHA-256 manifest.
 
 ## Invited alpha access
 
@@ -66,4 +74,4 @@ This prerelease remains limited to invited testers with an Atlas Studio beta key
 
 These installers are currently **unsigned**, so macOS or Windows may display a security/privacy warning. Download only from this release and verify `SHA256SUMS.txt`. On macOS, control-click Atlas Studio and choose **Open → Open**; if still blocked, use **System Settings → Privacy & Security → Open Anyway**. On Windows, choose **Windows protected your PC → More info → Run anyway**. Do not bypass a warning for an installer from another source or with a mismatched checksum.
 
-Choose the Apple Silicon (`arm64`) or Intel (`x64`) DMG matching your Mac, or the Windows Setup executable. Generated worlds, campaign notes, player reveals, Chronicles, and regional child maps stay local. Inspect diagnostics before sharing them.
+Choose the Apple Silicon (`arm64`) or Intel (`x64`) DMG matching your Mac, the Windows Setup executable, or the Linux x64 Debian package. The Linux package currently targets Debian/Ubuntu desktops and is also unsigned. Generated worlds, campaign notes, player reveals, Chronicles, and regional child maps stay local. Inspect diagnostics before sharing them.

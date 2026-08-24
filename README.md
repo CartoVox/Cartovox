@@ -83,7 +83,7 @@ account, API key, database, or external service.
 
 ### Tester builds
 
-Published Apple Silicon macOS, Intel macOS, and Windows installers appear on the project's
+Published Apple Silicon macOS, Intel macOS, Windows, and Linux x64 installers appear on the project's
 [public beta Releases page](https://github.com/harsit14/FantasyMapGenerator-Beta/releases).
 Each release states its supported operating systems and processor architecture.
 Early technical-alpha builds may be unsigned and trigger an unknown-developer
@@ -122,7 +122,7 @@ Open **<http://localhost:8080>**.
 
 ### Native desktop development preview
 
-The macOS/Windows shell is kept in `desktop/` and uses the same local simulator
+The macOS/Windows/Linux shell is kept in `desktop/` and uses the same local simulator
 and dashboard without opening a separate browser tab. To test the launcher from
 a source checkout:
 
@@ -150,15 +150,15 @@ the tester can still inspect before sharing.
 
 The desktop app checks the project's latest published GitHub Release at most
 once every 24 hours and shows a dismissible notification when a newer version
-exists. Checks send no world or author data. Atlas selects only the exact macOS
-or Windows installer produced by this project, downloads it into private app
+exists. Checks send no world or author data. Atlas selects only the exact macOS,
+Windows, or Linux installer produced by this project, downloads it into private app
 storage, and requires the SHA-256 digest reported by GitHub's release metadata
 to match. It verifies the file again before opening it. Installation remains an
 explicit user action; Atlas never silently replaces its running executable.
 
 Installer builds are reproducible from the platform they target. PyInstaller
-is not a cross-compiler, so build the macOS DMG on macOS and the Windows Setup
-executable on Windows:
+is not a cross-compiler, so build the macOS DMG on macOS, the Windows Setup
+executable on Windows, and the Debian package on Linux:
 
 ```bash
 python3 -m venv desktop/.build/venv
@@ -169,9 +169,25 @@ python3 desktop/build/build.py --installer
 
 Finished installers land in `desktop/dist/installers/`; intermediate bundles
 and build caches stay under ignored desktop-only directories. The GitHub Actions
-workflow can build both operating-system artifacts manually or from a `v…` tag.
-These early installers are unsigned: signing, Apple notarization, and clean-PC
-release testing remain required before presenting them as trusted public builds.
+workflow builds all four platform/architecture artifacts manually or from a
+`v…` tag. The Linux build bundles Qt WebEngine and installs an Applications-menu
+entry and icon through a normal `.deb`; generated worlds live under
+`~/.local/share/atlas-studio/`. The current package targets x64 Debian/Ubuntu
+desktops. These early installers are unsigned: signing, Apple notarization, and
+clean-machine release testing remain required before presenting them as trusted
+public builds.
+
+On a Debian or Ubuntu x64 machine, install the downloaded package with the
+system software installer or from a terminal:
+
+```bash
+sudo apt install ./Atlas-Studio-0.2.0-Linux-x64.deb
+```
+
+The package manager supplies the small set of desktop libraries Qt needs. Atlas
+itself includes Python, Qt WebEngine, the simulator, and dashboard; testers do
+not need to install Python. Removing the package deliberately leaves locally
+generated worlds and beta access state in the user's data folder.
 
 The beta issuer's private key and tester roster live under the ignored
 `.atlas-private/` directory. Only the public verification key is bundled. The
@@ -196,7 +212,7 @@ request; it does not expose the world library as a network service.
 
 To publish an update, change `APP_VERSION` in `desktop/version.py`, commit and
 test that version, then push a matching tag such as `v0.2.0`. The tagged desktop
-workflow rejects mismatched version metadata, builds both installers, creates a
+workflow rejects mismatched version metadata, builds all platform installers, creates a
 `SHA256SUMS.txt` manifest, and attaches everything to the private development
 release. If the private repository has a fine-grained `BETA_RELEASE_TOKEN` with
 Contents write access only to `FantasyMapGenerator-Beta`, the same verified

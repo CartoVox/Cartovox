@@ -33,6 +33,16 @@ def _debug_enabled() -> bool:
     return value in {"1", "true", "yes", "on"}
 
 
+def _webview_start_options() -> dict:
+    """Select the backend bundled by each platform build.
+
+    Linux packages include Qt WebEngine so they do not depend on a particular
+    distribution's Python GTK bindings. macOS and Windows retain pywebview's
+    native Cocoa/WebView2 selection.
+    """
+    return {"gui": "qt"} if sys.platform.startswith("linux") else {}
+
+
 def _error_html(message: str, log_path: Optional[Path]) -> str:
     safe_message = html.escape(message)
     log_note = ""
@@ -191,7 +201,7 @@ def _show_error(message: str, log_path: Optional[Path] = None) -> int:
         background_color="#111317",
         text_select=True,
     )
-    webview.start(private_mode=True)
+    webview.start(private_mode=True, **_webview_start_options())
     return 1
 
 
@@ -268,6 +278,7 @@ def main() -> int:
             debug=_debug_enabled(),
             private_mode=False,
             storage_path=str(session.webview_storage_dir),
+            **_webview_start_options(),
         )
         return 0
     except BaseException as exc:

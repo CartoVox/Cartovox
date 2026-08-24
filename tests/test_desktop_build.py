@@ -1,8 +1,11 @@
 import pytest
 from pathlib import Path
 
+import desktop.build.build as desktop_build
 from desktop.build.build import (
+    linux_architecture_tags,
     macos_architecture_tag,
+    stage_linux_package,
     validate_release_tag,
     write_windows_version_info,
 )
@@ -20,8 +23,10 @@ def test_icon_renderer_produces_scalable_rgba_artwork():
 def test_platform_icon_files_are_generated_without_sdk_tools(tmp_path):
     mac_icon = generate_icons(tmp_path / "mac", platform="darwin")
     windows_icon = generate_icons(tmp_path / "windows", platform="win32")
+    linux_icon = generate_icons(tmp_path / "linux", platform="linux")
     assert mac_icon.suffix == ".icns" and mac_icon.stat().st_size > 0
     assert windows_icon.suffix == ".ico" and windows_icon.stat().st_size > 0
+    assert linux_icon.suffix == ".png" and linux_icon.stat().st_size > 0
 
 
 def test_release_metadata_is_installer_safe():
@@ -64,6 +69,58 @@ def test_macos_installer_architecture_names_are_explicit():
         macos_architecture_tag("powerpc")
 
 
+def test_linux_installer_architecture_names_are_explicit():
+    assert linux_architecture_tags("x86_64") == ("x64", "amd64")
+    assert linux_architecture_tags("amd64") == ("x64", "amd64")
+    assert linux_architecture_tags("aarch64") == ("arm64", "arm64")
+    with pytest.raises(RuntimeError, match="Unsupported"):
+        linux_architecture_tags("riscv64")
+
+
+def test_linux_package_tree_has_native_launcher_metadata(tmp_path, monkeypatch):
+    source = tmp_path / "frozen" / "Atlas Studio"
+    source.mkdir(parents=True)
+    executable = source / "Atlas Studio"
+    executable.write_text("frozen binary", encoding="utf-8")
+    executable.chmod(0o755)
+    (source / "_internal").mkdir()
+    (source / "_internal" / "sentinel").write_text("bundled", encoding="utf-8")
+    monkeypatch.setattr(desktop_build, "BUILD_ROOT", tmp_path / "build")
+
+    staging = stage_linux_package(source, tmp_path / "package", "amd64")
+
+    wrapper = staging / "usr" / "bin" / "atlas-studio"
+    desktop_entry = (
+        staging / "usr" / "share" / "applications" / "atlas-studio.desktop"
+    )
+    icon = (
+        staging / "usr" / "share" / "icons" / "hicolor" / "512x512"
+        / "apps" / "atlas-studio.png"
+    )
+    control = (staging / "DEBIAN" / "control").read_text(encoding="utf-8")
+    assert wrapper.stat().st_mode & 0o111
+    assert 'exec "/opt/atlas-studio/Atlas Studio" "$@"' in wrapper.read_text()
+    assert "Exec=atlas-studio" in desktop_entry.read_text(encoding="utf-8")
+    assert icon.is_file() and icon.stat().st_size > 0
+    assert "Package: atlas-studio" in control
+    assert f"Version: {APP_VERSION}" in control
+    assert "Architecture: amd64" in control
+    assert (staging / "DEBIAN" / "postinst").stat().st_mode & 0o111
+    assert (staging / "DEBIAN" / "postrm").stat().st_mode & 0o111
+
+
+def test_linux_freeze_uses_bundled_qt_backend():
+    root = Path(__file__).resolve().parents[1]
+    requirements = (root / "desktop" / "requirements.txt").read_text(encoding="utf-8")
+    spec = (root / "desktop" / "build" / "atlas_studio.spec").read_text(
+        encoding="utf-8"
+    )
+    launcher = (root / "desktop" / "launcher.py").read_text(encoding="utf-8")
+    assert 'pywebview[qt]>=5.4,<7; sys_platform == "linux"' in requirements
+    assert 'PLATFORM_IMPORTS = ["webview.platforms.qt"] if IS_LINUX else []' in spec
+    assert 'return {"gui": "qt"} if sys.platform.startswith("linux") else {}' in launcher
+
+
 def test_frozen_app_bundles_the_beta_public_key():
     root = Path(__file__).resolve().parents[1]
     spec = (root / "desktop" / "build" / "atlas_studio.spec").read_text(
@@ -71,3 +128,14 @@ def test_frozen_app_bundles_the_beta_public_key():
     )
     assert '"beta_access" / "public_key.json"' in spec
     assert (root / "desktop" / "beta_access" / "public_key.json").is_file()
+
+
+def test_release_workflow_builds_linux_and_uses_versioned_notes():
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github" / "workflows" / "build-desktop.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "atlas-studio-linux-x64" in workflow
+    assert "Validate Linux artifacts" in workflow
+    assert '${ATLAS_RELEASE_TAG}.txt' in workflow
+    assert "v0.1.6.txt" not in workflow

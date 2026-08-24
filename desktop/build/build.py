@@ -19,6 +19,7 @@ APP_DIST = DESKTOP / "dist" / "app"
 INSTALLER_DIST = DESKTOP / "dist" / "installers"
 SPEC = Path(__file__).with_name("atlas_studio.spec")
 NSIS_SCRIPT = DESKTOP / "installer" / "windows" / "atlas-studio.nsi"
+LINUX_INSTALLER = DESKTOP / "installer" / "linux"
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -89,6 +90,16 @@ def macos_architecture_tag(machine: str | None = None) -> str:
     if machine in {"x86_64", "amd64"}:
         return "x64"
     raise RuntimeError(f"Unsupported macOS build architecture: {machine or 'unknown'}")
+
+
+def linux_architecture_tags(machine: str | None = None) -> tuple[str, str]:
+    """Return the release and Debian architecture labels for Linux."""
+    machine = (machine or platform.machine()).strip().lower()
+    if machine in {"x86_64", "amd64"}:
+        return "x64", "amd64"
+    if machine in {"arm64", "aarch64"}:
+        return "arm64", "arm64"
+    raise RuntimeError(f"Unsupported Linux build architecture: {machine or 'unknown'}")
 
 
 def freeze() -> Path:
@@ -182,19 +193,95 @@ def _windows_installer() -> Path:
     return destination
 
 
+def stage_linux_package(source: Path, staging: Path, architecture: str) -> Path:
+    """Create a Debian package tree around a frozen one-folder build.
+
+    Keeping the package metadata as ordinary files under ``installer/linux``
+    makes the installed layout reviewable without running a Linux build.
+    """
+    if staging.exists():
+        shutil.rmtree(staging)
+    payload = staging / "opt" / "atlas-studio"
+    payload.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(source, payload, symlinks=True)
+
+    binary = staging / "usr" / "bin" / "atlas-studio"
+    desktop_entry = (
+        staging / "usr" / "share" / "applications" / "atlas-studio.desktop"
+    )
+    icon = (
+        staging / "usr" / "share" / "icons" / "hicolor" / "512x512"
+        / "apps" / "atlas-studio.png"
+    )
+    control_dir = staging / "DEBIAN"
+    for directory in (binary.parent, desktop_entry.parent, icon.parent, control_dir):
+        directory.mkdir(parents=True, exist_ok=True)
+
+    shutil.copy2(LINUX_INSTALLER / "atlas-studio", binary)
+    shutil.copy2(LINUX_INSTALLER / "atlas-studio.desktop", desktop_entry)
+    for script_name in ("postinst", "postrm"):
+        shutil.copy2(LINUX_INSTALLER / script_name, control_dir / script_name)
+        (control_dir / script_name).chmod(0o755)
+    binary.chmod(0o755)
+
+    generated_icon = BUILD_ROOT / "icons" / "AtlasStudio.png"
+    if not generated_icon.is_file():
+        from desktop.build.make_icons import generate_icons
+
+        generated_icon = generate_icons(BUILD_ROOT / "icons", platform="linux")
+    shutil.copy2(generated_icon, icon)
+
+    installed_bytes = sum(
+        path.stat().st_size for path in staging.rglob("*") if path.is_file()
+    )
+    control = (LINUX_INSTALLER / "control.in").read_text(encoding="utf-8")
+    control = (
+        control.replace("@VERSION@", APP_VERSION)
+        .replace("@ARCHITECTURE@", architecture)
+        .replace("@INSTALLED_SIZE@", str(max(1, (installed_bytes + 1023) // 1024)))
+    )
+    (control_dir / "control").write_text(control, encoding="utf-8")
+    return staging
+
+
+def _linux_installer() -> Path:
+    source = APP_DIST / APP_DISPLAY_NAME
+    executable = source / APP_DISPLAY_NAME
+    if not executable.is_file():
+        raise FileNotFoundError(f"Build the application first: {executable}")
+    dpkg_deb = shutil.which("dpkg-deb")
+    if not dpkg_deb:
+        raise RuntimeError("dpkg-deb is required to build the Linux installer")
+    release_arch, package_arch = linux_architecture_tags()
+    INSTALLER_DIST.mkdir(parents=True, exist_ok=True)
+    destination = INSTALLER_DIST / (
+        f"Atlas-Studio-{APP_VERSION}-Linux-{release_arch}.deb"
+    )
+    destination.unlink(missing_ok=True)
+    staging = stage_linux_package(
+        source, BUILD_ROOT / "linux-package", package_arch
+    )
+    run([dpkg_deb, "--root-owner-group", "--build", str(staging), str(destination)])
+    if not destination.is_file():
+        raise FileNotFoundError(f"dpkg-deb did not create {destination}")
+    return destination
+
+
 def installer() -> Path:
     if sys.platform == "darwin":
         return _macos_installer()
     if sys.platform.startswith("win"):
         return _windows_installer()
-    raise RuntimeError("Installers are currently supported on macOS and Windows")
+    if sys.platform.startswith("linux"):
+        return _linux_installer()
+    raise RuntimeError("Installers are supported on macOS, Windows, and Linux")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--installer", action="store_true",
-        help="also wrap the frozen app in a DMG or Windows Setup executable",
+        help="also wrap the frozen app in a DMG, Windows Setup, or Debian package",
     )
     parser.add_argument(
         "--skip-freeze", action="store_true",
