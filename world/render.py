@@ -148,18 +148,65 @@ def _chaikin(points, rounds=2):
     return pts
 
 
-def _split_wrapped_path(path, width):
-    """Split a flat-index river where it crosses the equirectangular seam."""
+def _split_wrapped_path(path, width, excluded=None):
+    """Split a river at the map seam and anywhere no channel may be drawn.
+
+    Standing water is a hydrologic node, not a strip of terrain carrying a
+    visible centreline.  Incoming reaches stop at its shore and an outlet reach
+    starts outside it.  The solver supplies those separate reaches in Hydrology
+    V2; filtering here also keeps older saved-world paths from being painted
+    across a lake while they are migrated.
+    """
     sequences = []
     current = []
     previous_x = None
     for cell in np.asarray(path, dtype=np.int64):
         y, x = divmod(int(cell), width)
+        if excluded is not None and bool(excluded[y, x]):
+            if len(current) >= 2:
+                sequences.append(current)
+            current = []
+            previous_x = None
+            continue
         if previous_x is not None and abs(x - previous_x) > width // 2:
             if len(current) >= 2:
                 sequences.append(current)
             current = []
         current.append((x + 0.5, y + 0.5))
+        previous_x = x
+    if len(current) >= 2:
+        sequences.append(current)
+    return sequences
+
+
+def _split_wrapped_geometry(points, width, excluded=None):
+    """Split precomputed sub-cell geometry at seams and standing water."""
+
+    sequences = []
+    current = []
+    previous_x = None
+    if points is None:
+        return sequences
+    for point in np.asarray(points, dtype=float):
+        if point.size < 2 or not np.isfinite(point[:2]).all():
+            if len(current) >= 2:
+                sequences.append(current)
+            current, previous_x = [], None
+            continue
+        x, y = float(point[0]) % width, float(point[1])
+        row = int(np.clip(np.floor(y), 0, excluded.shape[0] - 1)) \
+            if excluded is not None else 0
+        col = int(np.floor(x)) % width
+        if excluded is not None and bool(excluded[row, col]):
+            if len(current) >= 2:
+                sequences.append(current)
+            current, previous_x = [], None
+            continue
+        if previous_x is not None and abs(x - previous_x) > width // 2:
+            if len(current) >= 2:
+                sequences.append(current)
+            current = []
+        current.append((x, y))
         previous_x = x
     if len(current) >= 2:
         sequences.append(current)
@@ -178,15 +225,48 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
     scale = max(1, int(supersample))
     overlay = Image.new("RGBA", (grid.w * scale, grid.h * scale), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay, "RGBA")
+    excluded = (
+        np.asarray(getattr(hydro, "lake", np.zeros((grid.h, grid.w))), dtype=bool)
+        | np.asarray(getattr(hydro, "salt_pan", np.zeros((grid.h, grid.w))), dtype=bool)
+    )
 
     def draw_paths(records, width_px, fill):
         for record in records:
-            for sequence in _split_wrapped_path(record.get("path", []), grid.w):
-                points = _chaikin(np.asarray(sequence) * scale, rounds=1)
+            geometry = record.get("geometry_xy")
+            if geometry is not None:
+                sequences = _split_wrapped_geometry(
+                    geometry, grid.w, excluded=excluded)
+            else:
+                sequences = _split_wrapped_path(
+                    record.get("path", []), grid.w, excluded=excluded)
+            for sequence in sequences:
+                points = np.asarray(sequence) * scale
+                if geometry is None:
+                    points = _chaikin(points, rounds=1)
                 if len(points) < 2:
                     continue
                 draw.line([tuple(p) for p in points], fill=fill,
                           width=max(1, int(round(width_px * scale))), joint="curve")
+
+    reaches = getattr(hydro, "river_reaches", None) or []
+    if reaches:
+        for reach in sorted(
+                reaches, key=lambda item: float(item.get("mean_discharge_m3s", 0.0))):
+            q = max(float(reach.get("mean_discharge_m3s", 0.0)), 0.01)
+            order = max(int(reach.get("stream_order", 1)), 1)
+            width_px = float(np.clip(
+                0.48 + 0.18 * order + 0.16 * np.log10(q + 1.0), 0.62, 2.8))
+            draw_paths([reach], width_px + 0.66, (20, 49, 78, 190))
+            draw_paths([reach], width_px, color)
+        if scale > 1:
+            overlay = overlay.resize((grid.w, grid.h), Image.Resampling.LANCZOS)
+            pixels = np.asarray(overlay).copy()
+            alpha = pixels[..., 3].astype(np.float32)
+            pixels[..., 3] = np.where(
+                alpha < 14.0, 0.0, np.clip((alpha - 10.0) * 1.12, 0.0, 255.0)
+            ).astype(np.uint8)
+            overlay = Image.fromarray(pixels, mode="RGBA")
+        return overlay
 
     branches = getattr(hydro, "river_branches", None) or getattr(hydro, "rivers", [])
     # Bank casing first, then the water core. The casing is intentionally

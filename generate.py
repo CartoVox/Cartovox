@@ -192,7 +192,9 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     # ---- 3. hydrology -------------------------------------------------
     step("hydrology: depression filling, flow routing, rivers, erosion",
          phase="hydrology")
-    hyd = Hydrology(grid, cfg, elev, land, clim.precip_annual, clim.temp_annual)
+    hyd = Hydrology(
+        grid, cfg, elev, land, clim.precip_annual, clim.temp_annual,
+        climate=clim, glaciation=glacial, tectonics=tec)
     hyd.land = land
     hyd.run()
     elev = hyd.elev
@@ -443,6 +445,8 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named)
     except Exception as e:
         print(f"Warning: Failed to export vector bundle: {e}")
+    from world.hydrology_export import write_hydrology_graph
+    write_hydrology_graph(o, hyd)
 
     if cfg.save_npz:
         geologic_arrays = {}
@@ -473,10 +477,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             current_u=clim.current_u.astype(np.float32),
             current_v=clim.current_v.astype(np.float32),
             sst_anomaly=clim.sst_anomaly.astype(np.float32),
-            drainage_km2=hyd.drainage_km2.astype(np.float32),
-            is_river=hyd.is_river,
-            lake=hyd.lake,
-            salt_pan=hyd.salt_pan,
+            **hyd.export_fields(),
             tidal_range_m=hyd.tides.tidal_range_m,
             coastal_tidal_range_m=hyd.tides.coastal_range_m,
             intertidal_fraction=hyd.tides.intertidal_fraction,

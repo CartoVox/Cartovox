@@ -14,6 +14,25 @@ import numpy as np
 from .sphere import Grid
 
 
+def _reach_geojson_geometry(grid: Grid, points: np.ndarray) -> dict:
+    """Convert wrapped cell-space geometry into seam-safe lon/lat lines."""
+    points = np.asarray(points, dtype=float)
+    segments = [[]]
+    previous_x = None
+    for x, y in points:
+        x = float(x) % grid.w
+        if previous_x is not None and abs(x - previous_x) > grid.w / 2.0:
+            segments.append([])
+        lon = -180.0 + (x / grid.w) * 360.0
+        lat = 90.0 - (float(y) / grid.h) * 180.0
+        segments[-1].append([round(lon, 6), round(lat, 6)])
+        previous_x = x
+    segments = [line for line in segments if len(line) >= 2]
+    if len(segments) == 1:
+        return {"type": "LineString", "coordinates": segments[0]}
+    return {"type": "MultiLineString", "coordinates": segments}
+
+
 def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                    civ: Any, fantasy: Any, settle: Any, names: Dict[str, Any]) -> str:
     """Generate a standard GeoJSON FeatureCollection."""
@@ -99,6 +118,64 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                         "length_km": round(length_km, 1)
                     }
                 })
+
+    # 4. Canonical river reaches. These are the same directed graph and
+    # sub-cell geometry used by the dashboard and illustrated atlas.
+    for reach in getattr(hydro, "river_reaches", []):
+        geometry = _reach_geojson_geometry(
+            grid, np.asarray(reach.get("geometry_xy", []), dtype=float))
+        if not geometry.get("coordinates"):
+            continue
+        features.append({
+            "type": "Feature",
+            "geometry": geometry,
+            "properties": {
+                "id": f"river_reach_{int(reach['id'])}",
+                "type": "River Reach",
+                "stream_order": int(reach.get("stream_order", 1)),
+                "morphology": str(reach.get("morphology", "unknown")),
+                "length_km": round(float(reach.get("length_km", 0.0)), 3),
+                "mean_discharge_m3s": round(float(
+                    reach.get("mean_discharge_m3s", 0.0)), 4),
+                "minimum_discharge_m3s": round(float(
+                    reach.get("minimum_discharge_m3s", 0.0)), 4),
+                "peak_discharge_m3s": round(float(
+                    reach.get("peak_discharge_m3s", 0.0)), 4),
+                "bankfull_width_m": round(float(
+                    reach.get("bankfull_width_m", 0.0)), 3),
+                "bankfull_depth_m": round(float(
+                    reach.get("bankfull_depth_m", 0.0)), 3),
+                "floodplain_width_km": round(float(
+                    reach.get("floodplain_width_km", 0.0)), 3),
+                "upstream_reaches": [int(value) for value in
+                                     reach.get("upstream_reaches", [])],
+                "downstream_reach": int(reach.get("downstream_reach", -1)),
+            },
+        })
+
+    # 5. Lake graph nodes expose regime and solved annual water balance. The
+    # raster archive contains the full shoreline and depth fields.
+    for lake in getattr(hydro, "lake_nodes", []):
+        row, col = divmod(int(lake.pit), grid.w)
+        features.append({
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": [round(float(grid.lon_deg[col]), 6),
+                                round(float(grid.lat_deg[row]), 6)],
+            },
+            "properties": {
+                "id": f"lake_{int(lake.id)}",
+                "type": "Lake Node",
+                "regime": str(lake.regime),
+                "area_km2": round(float(lake.area_km2), 3),
+                "volume_km3": round(float(lake.volume_km3), 4),
+                "maximum_depth_m": round(float(lake.maximum_depth_m), 3),
+                "outflow_m3yr": round(float(lake.outflow_m3yr), 3),
+                "residence_time_years": round(float(
+                    lake.residence_time_years), 4),
+            },
+        })
 
     geojson = {
         "type": "FeatureCollection",
@@ -187,8 +264,36 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                 svg.append(f'    <path d="{d_str}" class="road"/>')
     svg.append('  </g>')
 
-    # Layer 4: Cities & Capitals
-    svg.append('  <!-- Layer 4: Settlements & Capitals -->')
+    # Layer 4: Hydrology V2 canonical river geometry
+    svg.append('  <!-- Layer 4: Directed river reaches -->')
+    svg.append('  <g id="layer-rivers">')
+    for reach in getattr(hydro, "river_reaches", []):
+        points = np.asarray(reach.get("geometry_xy", []), dtype=float)
+        if len(points) < 2:
+            continue
+        segments = [[]]
+        previous_x = None
+        for x, y in points:
+            x = float(x) % grid.w
+            if previous_x is not None and abs(x - previous_x) > grid.w / 2.0:
+                segments.append([])
+            segments[-1].append((x * sx, float(y) * sy))
+            previous_x = x
+        width_value = np.clip(
+            0.65 + 0.20 * int(reach.get("stream_order", 1)), 0.75, 3.2)
+        for segment in segments:
+            if len(segment) < 2:
+                continue
+            path_data = " ".join(
+                f'{"M" if index == 0 else "L"} {x:.2f} {y:.2f}'
+                for index, (x, y) in enumerate(segment))
+            svg.append(
+                f'    <path d="{path_data}" class="river" '
+                f'style="stroke-width:{float(width_value):.2f}"/>')
+    svg.append('  </g>')
+
+    # Layer 5: Cities & Capitals
+    svg.append('  <!-- Layer 5: Settlements & Capitals -->')
     svg.append('  <g id="layer-settlements">')
     cradles = getattr(civ, "cradles", [])
     named_cities = named.get("cities", {})
@@ -202,8 +307,8 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
         svg.append(f'    <text x="{cx + 10:.1f}" y="{cy + 4:.1f}" class="city-label">{city_name}</text>')
     svg.append('  </g>')
 
-    # Layer 5: Places of Power
-    svg.append('  <!-- Layer 5: Places of Power -->')
+    # Layer 6: Places of Power
+    svg.append('  <!-- Layer 6: Places of Power -->')
     svg.append('  <g id="layer-places-of-power">')
     if fantasy and hasattr(fantasy, "regions"):
         named_powers = named.get("powers", {})

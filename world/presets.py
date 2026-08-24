@@ -24,6 +24,12 @@ PRESETS = {
             "target_land_fraction": 0.32,
             "n_microcontinents": 3,
             "craton_max_latitude_deg": 50.0,
+            "lake_evaporation_scale": 1.28,
+            "lake_seepage_mm_yr": 125.0,
+            "groundwater_baseflow_fraction": 0.52,
+            "river_perennial_min_fraction": 0.18,
+            "sediment_supply_scale": 1.15,
+            "landscape_erosional_age_myr": 32.0,
         }
     },
     "archipelago": {
@@ -41,6 +47,11 @@ PRESETS = {
             "n_hotspots": 15,
             "hotspot_chain_length": 9,
             "shelf_outer_km": 320.0,
+            "river_threshold_km2": 12500.0,
+            "lake_seepage_mm_yr": 145.0,
+            "runoff_infiltration_scale": 0.92,
+            "channel_meander_scale": 0.72,
+            "floodplain_development": 0.72,
         }
     },
     "inland_sea": {
@@ -56,6 +67,10 @@ PRESETS = {
             "target_land_fraction": 0.34,
             "n_microcontinents": 8,
             "shelf_outer_km": 280.0,
+            "lake_evaporation_scale": 0.90,
+            "lake_seepage_mm_yr": 55.0,
+            "groundwater_baseflow_fraction": 0.70,
+            "floodplain_development": 1.16,
         }
     },
     "twin_hemispheres": {
@@ -70,6 +85,8 @@ PRESETS = {
             "continental_crust_fraction": 0.36,
             "target_land_fraction": 0.30,
             "n_microcontinents": 5,
+            "groundwater_baseflow_fraction": 0.62,
+            "landscape_erosional_age_myr": 22.0,
         }
     },
     "ice_age": {
@@ -84,6 +101,14 @@ PRESETS = {
             "polar_sst_c": -16.0,
             "ice_albedo_cooling_c": 8.0,
             "lapse_rate_c_per_km": 7.2,
+            "snowmelt_factor_mm_c_day": 2.5,
+            "glacier_melt_mm_yr": 520.0,
+            "lake_seepage_mm_yr": 38.0,
+            "runoff_infiltration_scale": 0.58,
+            "groundwater_recession_per_year": 0.88,
+            "sediment_supply_scale": 1.35,
+            "bank_cohesion_scale": 0.72,
+            "landscape_erosional_age_myr": 6.0,
         }
     },
     "tropical": {
@@ -99,6 +124,14 @@ PRESETS = {
             "global_mean_precip_mm": 1600.0,
             "shelf_outer_km": 300.0,
             "reef_max_depth_m": 90.0,
+            "groundwater_baseflow_fraction": 0.78,
+            "river_min_mean_discharge_m3s": 4.0,
+            "river_perennial_min_discharge_m3s": 1.2,
+            "river_perennial_min_fraction": 0.08,
+            "bank_cohesion_scale": 1.28,
+            "floodplain_development": 1.32,
+            "channel_meander_scale": 1.22,
+            "lake_evaporation_scale": 0.82,
         }
     }
 }

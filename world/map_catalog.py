@@ -15,7 +15,7 @@ from urllib.parse import quote
 from .dynamic_maps import dynamic_map_spec
 
 
-MAP_CATALOG_SCHEMA_VERSION = 2
+MAP_CATALOG_SCHEMA_VERSION = 3
 
 MAP_GROUPS = (
     {
@@ -129,6 +129,30 @@ STATIC_MAP_VIEWS = (
         "id": "drainage", "group": "water_air", "title": "Drainage area",
         "filename": "10_drainage.png", "inspectable": True,
         "description": "Log-scaled upstream catchment area revealing basins and river hierarchy.",
+    },
+    {
+        "id": "drainage_basins", "group": "water_air",
+        "title": "Watersheds", "filename": "__dynamic_watersheds.png",
+        "inspectable": True,
+        "description": "Filter the 32 largest outlet-defined drainage basins; open lakes remain part of their downstream watershed.",
+    },
+    {
+        "id": "stream_order", "group": "water_air",
+        "title": "River hierarchy", "filename": "__dynamic_stream_order.png",
+        "inspectable": True,
+        "description": "Strahler stream order from the canonical directed channel graph.",
+    },
+    {
+        "id": "river_regimes", "group": "water_air",
+        "title": "River permanence", "filename": "__dynamic_river_regimes.png",
+        "inspectable": True,
+        "description": "Perennial, seasonal, and ephemeral channels derived from seasonal discharge and baseflow.",
+    },
+    {
+        "id": "lake_regimes", "group": "water_air",
+        "title": "Lake regimes", "filename": "__dynamic_lake_regimes.png",
+        "inspectable": True,
+        "description": "Open, closed fresh, saline, and seasonal water bodies from solved lake water balances.",
     },
     {
         "id": "currents", "group": "water_air", "title": "Ocean currents",

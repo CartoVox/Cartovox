@@ -20,7 +20,7 @@ from PIL import Image
 from .manifest import read_json
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 # Public, documented cell fields only.  Keeping this allowlist here makes the
 # download's privacy boundary auditable and prevents later project files from
@@ -42,6 +42,42 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "is_river": {"title": "Rendered river network", "units": "boolean, 1 river"},
     "lake": {"title": "Freshwater lake mask", "units": "boolean, 1 lake"},
     "salt_pan": {"title": "Endorheic salt-pan mask", "units": "boolean, 1 salt pan"},
+    "flow_angle_rad": {"title": "Continuous downslope flow bearing", "units": "radians clockwise from north"},
+    "flow_receiver_a": {"title": "Primary distributed-flow receiver", "units": "zero-based flattened cell index"},
+    "flow_receiver_b": {"title": "Secondary distributed-flow receiver", "units": "zero-based flattened cell index"},
+    "flow_fraction_a": {"title": "Flow fraction to primary receiver", "units": "0 to 1"},
+    "flow_fraction_b": {"title": "Flow fraction to secondary receiver", "units": "0 to 1"},
+    "drainage_basin_id": {"title": "Outlet-defined drainage basin", "units": "category"},
+    "depression_id": {"title": "Topographic depression identifier", "units": "category, negative is none"},
+    "depression_depth_m": {"title": "Depression depth below spill surface", "units": "metres"},
+    "lake_id": {"title": "Solved lake-node identifier", "units": "category, negative is none"},
+    "lake_regime_id": {"title": "Lake water-balance regime", "units": "category: 1 open, 2 closed fresh, 3 closed saline, 4 seasonal lake, 5 seasonal salt pan"},
+    "lake_depth_m": {"title": "Solved standing-water depth", "units": "metres"},
+    "lake_outlet": {"title": "Solved open-lake outlet cell", "units": "boolean, 1 outlet"},
+    "runoff_annual_mm": {"title": "Annual surface and baseflow runoff", "units": "millimetres per year"},
+    "runoff_midwinter_mm": {"title": "Midwinter runoff", "units": "millimetres in season"},
+    "runoff_spring_mm": {"title": "Spring runoff", "units": "millimetres in season"},
+    "runoff_midsummer_mm": {"title": "Midsummer runoff", "units": "millimetres in season"},
+    "runoff_autumn_mm": {"title": "Autumn runoff", "units": "millimetres in season"},
+    "snowpack_mm": {"title": "End-of-cycle snow-water storage", "units": "millimetres water equivalent"},
+    "snowmelt_fraction": {"title": "Runoff supplied by snow or glacier melt", "units": "0 to 1"},
+    "groundwater_storage_mm": {"title": "Equilibrated shallow groundwater storage", "units": "millimetres"},
+    "substrate_permeability": {"title": "Hydrologic substrate permeability", "units": "0 to 1"},
+    "permafrost_fraction": {"title": "Seasonal permafrost fraction", "units": "0 to 1"},
+    "discharge_mean_m3s": {"title": "Mean annual river discharge", "units": "cubic metres per second"},
+    "discharge_min_m3s": {"title": "Minimum seasonal river discharge", "units": "cubic metres per second"},
+    "discharge_peak_m3s": {"title": "Peak seasonal river discharge", "units": "cubic metres per second"},
+    "discharge_midwinter_m3s": {"title": "Midwinter river discharge", "units": "cubic metres per second"},
+    "discharge_spring_m3s": {"title": "Spring river discharge", "units": "cubic metres per second"},
+    "discharge_midsummer_m3s": {"title": "Midsummer river discharge", "units": "cubic metres per second"},
+    "discharge_autumn_m3s": {"title": "Autumn river discharge", "units": "cubic metres per second"},
+    "permanence_index": {"title": "Low-flow to mean-flow permanence", "units": "0 to 1"},
+    "channel_regime_id": {"title": "River permanence class", "units": "category: 1 perennial, 2 seasonal, 3 ephemeral"},
+    "stream_order": {"title": "Strahler stream order", "units": "integer order"},
+    "channel_morphology_id": {"title": "Channel morphology", "units": "category: 1 confined, 2 wandering, 3 meandering, 4 braided, 5 anastomosing"},
+    "channel_width_m": {"title": "Estimated bankfull channel width", "units": "metres"},
+    "channel_depth_m": {"title": "Estimated bankfull channel depth", "units": "metres"},
+    "floodplain_width_km": {"title": "Estimated active floodplain width", "units": "kilometres"},
     "tidal_range_m": {"title": "Equilibrium tidal range", "units": "metres"},
     "coastal_tidal_range_m": {"title": "Amplified coastal tidal range", "units": "metres"},
     "intertidal_fraction": {"title": "Intertidal cell fraction", "units": "0 to 1"},
@@ -89,11 +125,16 @@ _CATEGORICAL = {
     "plate_id", "boundary_type", "biome_id", "realm", "fantasy_id",
     "geologic_terrane_id", "bedrock_id", "soil_id",
     "resource_primary_id", "resource_diversity",
+    "drainage_basin_id", "depression_id", "lake_id", "lake_regime_id",
+    "channel_regime_id", "stream_order", "channel_morphology_id",
 }
-_BOOLEAN = {"land", "continental_crust", "is_river", "lake", "salt_pan"}
+_BOOLEAN = {
+    "land", "continental_crust", "is_river", "lake", "salt_pan",
+    "lake_outlet",
+}
 _METADATA_FILES = (
     "simulation_health.json", "tectonic_provenance.json",
-    "orbital_forcing.json", "world_features.geojson",
+    "orbital_forcing.json", "world_features.geojson", "hydrology_graph.json",
 )
 _PRIVATE_CONFIG_FIELDS = {
     "out_dir", "terrain_heightmap_path", "geologic_foundation_path",

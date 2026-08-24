@@ -19,9 +19,16 @@ from .biomes import BIOME_NAMES
 from .surface import BEDROCK_NAMES, SOIL_NAMES
 from .resources import RESOURCE_NAMES
 from .tectonics import BOUNDARY_NAMES
+from .hydrology import (
+    CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES,
+)
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 1
+CELL_RESPONSE_SCHEMA_VERSION = 2
+
+CHANNEL_MORPHOLOGY_NAMES = {
+    value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()
+}
 
 
 def _read_json(path: str) -> dict[str, Any]:
@@ -113,6 +120,15 @@ def inspect_world_cell(world_dir: str, latitude: float,
         soil_id = int(_cell(data, "soil_id", row, col, shape, -1))
         resource_id = int(_cell(
             data, "resource_primary_id", row, col, shape, -1))
+        basin_id = int(_cell(data, "drainage_basin_id", row, col, shape, 0))
+        depression_id = int(_cell(data, "depression_id", row, col, shape, -1))
+        lake_id = int(_cell(data, "lake_id", row, col, shape, -1))
+        lake_regime_id = int(_cell(
+            data, "lake_regime_id", row, col, shape, 0))
+        channel_regime_id = int(_cell(
+            data, "channel_regime_id", row, col, shape, 0))
+        morphology_id = int(_cell(
+            data, "channel_morphology_id", row, col, shape, 0))
 
         return {
             "schema_version": CELL_RESPONSE_SCHEMA_VERSION,
@@ -168,9 +184,65 @@ def inspect_world_cell(world_dir: str, latitude: float,
             "hydrology": {
                 "drainage_km2": _round(_cell(
                     data, "drainage_km2", row, col, shape), 1),
+                "drainage_basin_id": basin_id if basin_id > 0 else None,
+                "depression_id": depression_id if depression_id >= 0 else None,
                 "river": bool(_cell(data, "is_river", row, col, shape, False)),
+                "river_regime_id": (
+                    channel_regime_id if channel_regime_id > 0 else None),
+                "river_regime": CHANNEL_REGIME_NAMES.get(
+                    channel_regime_id, "none"),
+                "stream_order": _cell(
+                    data, "stream_order", row, col, shape),
+                "channel_morphology_id": (
+                    morphology_id if morphology_id > 0 else None),
+                "channel_morphology": CHANNEL_MORPHOLOGY_NAMES.get(
+                    morphology_id, "none"),
+                "mean_discharge_m3s": _round(_cell(
+                    data, "discharge_mean_m3s", row, col, shape), 3),
+                "minimum_discharge_m3s": _round(_cell(
+                    data, "discharge_min_m3s", row, col, shape), 3),
+                "peak_discharge_m3s": _round(_cell(
+                    data, "discharge_peak_m3s", row, col, shape), 3),
+                "seasonal_discharge_m3s": {
+                    season: _round(_cell(
+                        data, f"discharge_{season}_m3s", row, col, shape), 3)
+                    for season in ("midwinter", "spring", "midsummer", "autumn")
+                },
+                "permanence_index": _round(_cell(
+                    data, "permanence_index", row, col, shape), 3),
+                "bankfull_width_m": _round(_cell(
+                    data, "channel_width_m", row, col, shape), 2),
+                "bankfull_depth_m": _round(_cell(
+                    data, "channel_depth_m", row, col, shape), 2),
+                "floodplain_width_km": _round(_cell(
+                    data, "floodplain_width_km", row, col, shape), 2),
                 "lake": bool(_cell(data, "lake", row, col, shape, False)),
                 "salt_pan": bool(_cell(data, "salt_pan", row, col, shape, False)),
+                "lake_id": lake_id if lake_id >= 0 else None,
+                "lake_regime_id": (
+                    lake_regime_id if lake_regime_id > 0 else None),
+                "lake_regime": LAKE_REGIME_NAMES.get(lake_regime_id, "none"),
+                "lake_depth_m": _round(_cell(
+                    data, "lake_depth_m", row, col, shape), 2),
+                "lake_outlet": bool(_cell(
+                    data, "lake_outlet", row, col, shape, False)),
+                "runoff_annual_mm": _round(_cell(
+                    data, "runoff_annual_mm", row, col, shape), 1),
+                "seasonal_runoff_mm": {
+                    season: _round(_cell(
+                        data, f"runoff_{season}_mm", row, col, shape), 1)
+                    for season in ("midwinter", "spring", "midsummer", "autumn")
+                },
+                "snowpack_mm": _round(_cell(
+                    data, "snowpack_mm", row, col, shape), 1),
+                "snowmelt_fraction": _round(_cell(
+                    data, "snowmelt_fraction", row, col, shape), 3),
+                "groundwater_storage_mm": _round(_cell(
+                    data, "groundwater_storage_mm", row, col, shape), 1),
+                "substrate_permeability": _round(_cell(
+                    data, "substrate_permeability", row, col, shape), 3),
+                "permafrost_fraction": _round(_cell(
+                    data, "permafrost_fraction", row, col, shape), 3),
                 "tidal_range_m": _round(_cell(
                     data, "tidal_range_m", row, col, shape), 2),
                 "coastal_tidal_range_m": _round(_cell(

@@ -43,10 +43,15 @@ editable atlas, naming system, history, and writing workspace.
   or worsened its source finding.
 - Accepts an existing grayscale heightfield or a simple white-land/blue-water
   map as the foundation, then derives the downstream world systems from it.
-- Preserves full tributary networks and draws anti-aliased river hierarchy,
-  with crisp cased channels and routing diagnostics kept in the dossier for
-  scrutiny. Preview and Quick maps require a minimum upstream cell count so a
-  single coarse cell cannot turn an entire continent into blue river smudge.
+- Uses Hydrology V2: Priority-Flood depression hierarchy, hybrid fill/breach
+  conditioning, distributed D-infinity hillslope flow, one directed channel
+  graph, and explicit lake water-balance nodes. Rivers stop at lake shores and
+  resume only at a solved open-lake outlet; closed lakes retain their water.
+- Routes four-season rainfall, snowmelt, glacier melt, infiltration, canopy
+  interception, permafrost and groundwater baseflow. The resulting network
+  distinguishes perennial, seasonal and ephemeral channels and derives
+  Strahler order, discharge, bankfull dimensions, floodplain width, sediment,
+  confinement and confined/wandering/meandering/braided/anastomosing form.
 - Exports global maps in equirectangular or Web Mercator projection, including
   a high-contrast black-and-white style, a genuinely clean land-and-water base
   with no internal marks, and a separate simulated-realm territory map.
@@ -207,9 +212,12 @@ open the cell inspector. It reads the saved numerical grid, not the colour
 under the cursor, so changing cartographic style does not change the answer.
 Scientific views with categorical keys are interactive: use **All** or
 **None**, select individual rainfall bands, biomes, soils, bedrock types,
-resource prospects, or realms, and toggle rivers, lakes, and the 30 degree
-grid. The filtered PNG and globe are rebuilt from saved numeric fields; the
-original simulation is never modified. Worlds created before those fields were
+resource prospects, realms, watersheds, stream orders, river permanence
+classes, or lake regimes, and toggle rivers, lakes, and the 30 degree grid. The
+filtered PNG and globe are rebuilt from saved numeric fields; the original
+simulation is never modified. The cell inspector exposes the same hydrologic
+fields, including seasonal flow, snowmelt, groundwater, lake depth/outlet,
+channel form and bankfull dimensions. Worlds created before those fields were
 saved continue to show their static maps until they are re-simulated.
 
 Or open **Deep Time** first to generate or draw an initial supercontinent,
@@ -440,7 +448,9 @@ insolation → temperature (with ice-albedo)
         ↓
 GLACIAL HISTORY (cold-phase extent → ice flux → erosion, till, lake districts)
         ↓
-depression filling → flow routing → RIVERS, LAKES → stream-power erosion
+Priority-Flood basins → seasonal D-infinity runoff → LAKE NODES + RIVER GRAPH
+        ↓                         ↓ open outlet / closed retention
+stream order + channel form + floodplains → stream-power erosion
         ↓  moon + star tide potential, shelves and coastal funnels
 TIDAL RANGE → INTERTIDAL HABITAT + PORT SUITABILITY
         ↓
@@ -470,10 +480,12 @@ BIOMES (Köppen) → BEDROCK + SOIL PROFILES → RESOURCE PROSPECTIVITY
 | Dashboard `Bedrock` view | filterable bedrock classes reconstructed from `world_data.npz` |
 | `18_glacial_legacy.png` | maximum reconstructed cold-phase ice influence |
 | `19_resources.png` | strongest geological resource province, shaded by prospectivity |
+| Dashboard `Watersheds`, `River hierarchy`, `River permanence`, `Lake regimes` | filterable Hydrology V2 graph fields reconstructed from `world_data.npz` |
 | `16_atlas_world.png` | illustrated hand-drawn style, whole world (`--atlas`) |
 | `17_atlas_region.png` | illustrated regional map (`--atlas-region`) |
 | `world_data.npz` | every field as a numpy array, for your own tooling |
 | `world_summary.json` | all measurements as structured data |
+| `hydrology_graph.json` | depression hierarchy, outlet-defined basins, lake water balances, and the directed reach graph |
 | `simulation_health.json` | scored, evidence-backed checks with locations, revision-to-revision changes, and honest model limits |
 | `scientific_data_bundle.zip` | numeric GeoTIFFs with TFW/PRJ georeferencing, data dictionary, provenance, GeoJSON, and native NPZ; created from Studio's Export menu |
 | `terrain_import.json` | source checksum, height mapping and causal scope for imported terrain |
@@ -771,7 +783,12 @@ Common levers:
 | longer / rounder inland basins | `interior_basin_aspect_min`, `interior_basin_aspect_max`, `interior_basin_lobes` |
 | an ice age | drop `equator_sst_c` and `polar_sst_c` by 6–8 °C |
 | more rivers drawn | lower `river_threshold_km2` |
+| more perennial rivers | raise `groundwater_baseflow_fraction` or lower `river_perennial_min_fraction` |
+| more snowmelt-dominated rivers | raise `glacier_melt_mm_yr` or `snowmelt_factor_mm_c_day` |
+| more braided channels | raise `sediment_supply_scale` or lower `channel_braiding_threshold` |
+| more mature meanders | raise `landscape_erosional_age_myr`, `channel_meander_scale` |
 | more / fewer lakes | `lake_min_depth_m`, `lake_min_drainage_km2` |
+| more closed saline lakes | raise `lake_evaporation_scale`, `lake_seepage_mm_yr` |
 | rougher / cleaner illustrated lake shores | `atlas_lake_shore_detail` |
 | stronger / weaker ice-age terrain legacy | `glacial_history_strength`, `glacial_max_cooling_c`, `glacial_lake_density` |
 | smoother or rawer terrain | `erosion_passes`, `erosion_strength` |
@@ -790,7 +807,9 @@ Common levers:
 | `world/geologic_history.py` | opt-in persistent crust, plate evolution, geological events and era snapshots |
 | `world/orbit.py` | stellar flux, eccentric orbits, seasons, and Milankovitch-style forcing |
 | `world/climate.py` | insolation, temperature, pressure, winds, currents, rainfall |
-| `world/hydrology.py` | depression filling, flow routing, rivers, lakes, erosion |
+| `world/hydrography.py` | Priority-Flood conditioning, depression hierarchy, and lake-node records |
+| `world/hydrology.py` | seasonal runoff, D-infinity routing, lake balance, channel graph, morphology, erosion |
+| `world/hydrology_export.py` | portable basin, lake, and directed-reach graph manifest |
 | `world/tides.py` | lunar/stellar equilibrium tides, coastal amplification and intertidal area |
 | `world/biomes.py` | Köppen classification and canopy density |
 | `world/glaciation.py` | cold-phase ice extent, flow, erosion, till and sub-grid lake density |
@@ -858,8 +877,12 @@ Things that are approximated, in case you build lore that leans on them:
 - **Erosion runs two passes**, not to equilibrium. River valleys are real but
   young-looking; there is no long-term peneplanation. `--set erosion_passes=3`
   buys sharper divides for a few seconds.
-- **Rivers are D8** (flow leaves a cell in one of eight directions), so channels
-  can look slightly angular at full zoom, and braided reaches never appear.
+- **Hydrology is regional, not computational fluid dynamics.** Hillslope flow
+  is distributed along a continuous D-infinity bearing and channels are a
+  directed graph with sub-cell geometry, lake nodes, seasonal discharge and
+  morphology classes. Bankfull widths, braiding and meanders are physically
+  constrained regional estimates; the model does not resolve individual bars,
+  levee breaches, daily floods, groundwater aquifers in 3D, or water chemistry.
 - **Soils are regional pedology, not laboratory horizons.** The model derives
   readable parent material and profile properties for worldbuilding and land-use
   decisions; it does not solve mineral chemistry, texture fractions, pH, or

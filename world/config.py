@@ -294,6 +294,33 @@ class PlanetConfig:
     # ================================================================
     # HYDROLOGY
     # ================================================================
+    hydrology_model_version: int = 2           # 2 = basin graph, lake nodes, seasonal flow
+    hydro_depression_epsilon_m: float = 0.01   # minimum relief counted as a depression
+    hydro_micro_depression_area_km2: float = 1800.0  # smaller artifacts are safely filled
+    hydro_micro_depression_depth_m: float = 28.0     # shallower artifacts are safely filled
+    hydro_breach_max_depth_m: float = 95.0     # maximum shallow obstruction to breach
+    hydro_breach_max_length_cells: int = 18    # maximum least-cost breach path
+    runoff_infiltration_scale: float = 0.82    # global soil/bedrock infiltration strength
+    groundwater_baseflow_fraction: float = 0.64  # recharge returned as sustained flow
+    groundwater_recession_per_year: float = 1.55 # aquifer drainage speed
+    vegetation_interception_max: float = 0.12  # maximum rainfall held by canopy
+    snowmelt_factor_mm_c_day: float = 3.2      # degree-day snowmelt rate
+    snowmelt_base_temperature_c: float = -0.5  # melt begins above this temperature
+    glacier_melt_mm_yr: float = 360.0          # background meltwater from inherited ice
+    river_min_mean_discharge_m3s: float = 6.0  # sustained seasonal channel threshold
+    river_min_peak_discharge_m3s: float = 18.0 # flash/ephemeral channel threshold
+    river_perennial_min_discharge_m3s: float = 2.0  # low-flow threshold for permanence
+    river_perennial_min_fraction: float = 0.12 # low-flow / mean-flow permanence threshold
+    landscape_erosional_age_myr: float = 18.0  # older networks develop wider meanders
+    sediment_supply_scale: float = 1.0         # promotes wandering and braided channels
+    bank_cohesion_scale: float = 1.0           # vegetation/substrate resistance to migration
+    floodplain_development: float = 1.0        # scales estimated active floodplain width
+    channel_meander_scale: float = 1.0         # scales physically eligible channel curvature
+    channel_braiding_threshold: float = 0.62   # sediment load needed for a braided reach
+    lake_evaporation_scale: float = 1.0        # open/closed lake water-balance loss
+    lake_seepage_mm_yr: float = 90.0           # annual leakage through lake beds
+    lake_closed_salinity_aridity: float = 0.48 # aridity threshold for saline closed lakes
+    lake_seasonal_storage_years: float = 0.20  # storage needed to survive the dry season
     river_threshold_km2: float = 9000.0        # drainage needed to draw a river
     major_river_threshold_km2: float = 220000.0
 
@@ -609,6 +636,33 @@ LIMITS = {
 
     # hydrology and biomes
     "erosion_passes": (0, 10),
+    "hydrology_model_version": (1, 2),
+    "hydro_depression_epsilon_m": (0.0, 10.0),
+    "hydro_micro_depression_area_km2": (0.0, 1.0e7),
+    "hydro_micro_depression_depth_m": (0.0, 1000.0),
+    "hydro_breach_max_depth_m": (0.0, 3000.0),
+    "hydro_breach_max_length_cells": (0, 1000),
+    "runoff_infiltration_scale": (0.0, 3.0),
+    "groundwater_baseflow_fraction": (0.0, 1.0),
+    "groundwater_recession_per_year": (0.01, 20.0),
+    "vegetation_interception_max": (0.0, 0.8),
+    "snowmelt_factor_mm_c_day": (0.0, 20.0),
+    "snowmelt_base_temperature_c": (-20.0, 10.0),
+    "glacier_melt_mm_yr": (0.0, 5000.0),
+    "river_min_mean_discharge_m3s": (0.0, 1.0e6),
+    "river_min_peak_discharge_m3s": (0.0, 1.0e6),
+    "river_perennial_min_discharge_m3s": (0.0, 1.0e6),
+    "river_perennial_min_fraction": (0.0, 1.0),
+    "landscape_erosional_age_myr": (0.0, 500.0),
+    "sediment_supply_scale": (0.0, 5.0),
+    "bank_cohesion_scale": (0.0, 5.0),
+    "floodplain_development": (0.0, 4.0),
+    "channel_meander_scale": (0.0, 4.0),
+    "channel_braiding_threshold": (0.0, 1.0),
+    "lake_evaporation_scale": (0.1, 4.0),
+    "lake_seepage_mm_yr": (0.0, 5000.0),
+    "lake_closed_salinity_aridity": (0.0, 1.0),
+    "lake_seasonal_storage_years": (0.01, 5.0),
     "river_threshold_km2": (1.0, 1.0e7),
     "lake_shore_depth_m": (1.0, 200.0),
     "lake_min_depth_m": (1.0, 8000.0),

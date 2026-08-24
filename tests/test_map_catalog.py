@@ -93,7 +93,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 2)
+            self.assertEqual(captured["data"]["schema_version"], 3)
             self.assertGreater(captured["data"]["total_count"], 20)
             self.assertTrue(any(
                 view["id"] == "seasonal_temperature"

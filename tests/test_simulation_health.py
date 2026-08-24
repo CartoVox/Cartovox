@@ -107,6 +107,18 @@ class SimulationHealthTests(unittest.TestCase):
         self.assertEqual(finding["status"], "error")
         self.assertIsNotNone(finding["location"])
 
+    def test_river_cells_inside_lakes_are_blocking(self):
+        river = self.fields["is_river"].copy()
+        lake = self.fields["lake"].copy()
+        river[8, 18:23] = True
+        lake[8, 19:22] = True
+        report = self._report(arrays={"is_river": river, "lake": lake})
+        finding = next(
+            check for check in report["checks"]
+            if check["id"] == "hydrology.river_standing_water_overlap")
+        self.assertEqual(finding["status"], "error")
+        self.assertEqual(finding["evidence"]["overlap_cells"], 3)
+
     def test_large_round_inland_sea_is_a_reviewable_warning(self):
         yy, xx = np.mgrid[:20, :40]
         land = xx >= 8

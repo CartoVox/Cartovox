@@ -53,7 +53,7 @@ class FeedbackFeatureTests(unittest.TestCase):
                 with patch.object(studio.StudioHandler, "_trusted_host", return_value=True):
                     handler.do_GET()
                 self.assertEqual(captured["status"], 200)
-                self.assertEqual(captured["data"]["schema_version"], 1)
+                self.assertEqual(captured["data"]["schema_version"], 2)
                 self.assertIn("coordinates", captured["data"])
                 self.assertIn("surface", captured["data"])
 
@@ -79,7 +79,7 @@ class FeedbackFeatureTests(unittest.TestCase):
             with open(os.path.join(root, "world_summary.json"), "w") as handle:
                 json.dump({"names": {"realms": {"C1": "Aster"}}}, handle)
             cell = inspect_world_cell(root, 67.5, -157.5)
-            self.assertEqual(cell["schema_version"], 1)
+            self.assertEqual(cell["schema_version"], 2)
             self.assertEqual(cell["coordinates"]["row"], 0)
             self.assertEqual(cell["coordinates"]["column"], 0)
             self.assertEqual(cell["civilization"]["realm"], "Aster")
@@ -138,6 +138,23 @@ class FeedbackFeatureTests(unittest.TestCase):
         self.assertGreater(int((alpha > 0).sum()), len(path))
         self.assertTrue((alpha[:, :4] > 0).any())
         self.assertTrue((alpha[:, -4:] > 0).any())
+
+    def test_river_overlay_never_paints_across_lakes(self):
+        grid = Grid(80, 40, CONFIG.radius_km)
+        row = 20
+        path = np.array([row * grid.w + x for x in range(8, 72)], dtype=np.int64)
+        lake = np.zeros((grid.h, grid.w), dtype=bool)
+        lake[row - 2:row + 3, 32:48] = True
+        hydro = SimpleNamespace(
+            river_branches=[{"path": path}],
+            rivers=[{"path": path, "drainage_km2": 250000.0}],
+            lake=lake,
+            salt_pan=np.zeros_like(lake),
+        )
+        alpha = np.asarray(_river_overlay(grid, hydro, CONFIG))[:, :, 3]
+        self.assertFalse((alpha[row, 34:46] > 0).any())
+        self.assertTrue((alpha[row, 10:28] > 0).any())
+        self.assertTrue((alpha[row, 52:70] > 0).any())
 
     def test_hydrology_slope_uses_metres_per_metre(self):
         grid = Grid(80, 40, CONFIG.radius_km)

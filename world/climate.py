@@ -663,6 +663,7 @@ class Climate:
         # the currents; pass 2 folds the resulting SST anomalies back in.
         phases = np.linspace(0.0, 1.0, 4, endpoint=False)
         season_weights = orbital_time_weights(self.orbit, phases)
+        self.season_weights = np.asarray(season_weights, dtype=float)
         prelim_u, prelim_v = [], []
         for i, ph in enumerate(phases):
             decl = self.declination(ph)

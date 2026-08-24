@@ -30,6 +30,7 @@ from .names import NameForge
 from .lore import LoreForge
 from .codex import build_codex_vault
 from .export import export_vector_bundle
+from .hydrology_export import write_hydrology_graph
 from .styles import STYLE_RENDERERS
 from .manager import register_world, WORLDS_DIR
 import world.render as render
@@ -300,7 +301,9 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # 4. Hydrology Cascade
     step("hydrology: routing rivers and carving erosion channels...",
          phase="hydrology")
-    hyd = Hydrology(grid, cfg, elev, land, clim.precip_annual, clim.temp_annual)
+    hyd = Hydrology(
+        grid, cfg, elev, land, clim.precip_annual, clim.temp_annual,
+        climate=clim, glaciation=glacial, tectonics=tec)
     hyd.land = land
     hyd.run()
     elev = hyd.elev
@@ -531,6 +534,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
 
     # Render Vector & GIS Bundle
     export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named)
+    write_hydrology_graph(o, hyd)
 
     # Save the raw data alongside the maps so downstream tooling sees the
     # sculpted world too.
@@ -563,10 +567,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             current_u=clim.current_u.astype(np.float32),
             current_v=clim.current_v.astype(np.float32),
             sst_anomaly=clim.sst_anomaly.astype(np.float32),
-            drainage_km2=hyd.drainage_km2.astype(np.float32),
-            is_river=hyd.is_river,
-            lake=hyd.lake,
-            salt_pan=hyd.salt_pan,
+            **hyd.export_fields(),
             tidal_range_m=hyd.tides.tidal_range_m,
             coastal_tidal_range_m=hyd.tides.coastal_range_m,
             intertidal_fraction=hyd.tides.intertidal_fraction,

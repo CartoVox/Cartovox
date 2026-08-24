@@ -495,17 +495,20 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                       f"{r['length_km']:,.0f} km",
                       f"{r['drainage_km2']/1e3:,.0f} k km²",
                       f"{cumecs:,.0f} m³/s", fmt_coord(lat, lon)])
-    s.append("Twenty largest river systems by basin area. Discharge is modelled "
-             "runoff (rainfall minus evapotranspiration) routed downhill, so it "
-             "responds to the rain shadow of the ranges above.\n")
+    s.append("Twenty largest river systems by basin area. Hydrology V2 routes "
+             "seasonal rain, snowmelt, infiltration and groundwater baseflow "
+             "across the conditioned terrain, so both mean discharge and river "
+             "permanence respond to climate, substrate, glaciation and relief.\n")
     diag = stats["river_diagnostics"]
     if diag:
         s.append(
-            f"The routed network contains {diag['headwater_branches']:,} "
-            f"headwater branches feeding {diag['river_systems']:,} named-scale "
-            f"systems; {diag['ocean_outlet_share']:.1%} of traced branches reach "
-            "the ocean. The main maps draw these as supersampled smoothed "
-            "vectors, while the saved cell grid retains the exact D8 route.\n")
+            f"The routed network contains {diag.get('headwater_branches', 0):,} "
+            f"headwater branches feeding {diag.get('river_systems', 0):,} "
+            f"named-scale systems; {diag.get('ocean_outlet_share', 0):.1%} of "
+            "traced branches reach the ocean. Distributed D-infinity hillslope "
+            "flow converges into one directed channel graph. Rendered reaches "
+            "follow continuous flow tangents and stop at lake shores; open lake "
+            "nodes release water through one solved outlet.\n")
     s.append(_table(["#", "length", "basin", "mean discharge", "mouth"], rrows))
 
     lake_area = float(area[hyd.lake].sum())
@@ -520,7 +523,48 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
             [[f"K{i}", f"{c['area_km2']/1e3:,.1f} k km²", f"{c['extent_km']:,.0f} km",
               fmt_coord(c["centroid_lat"], c["centroid_lon"])]
              for i, c in enumerate(lcomps[:10], 1)]))
-    stats["standing_water"] = {"lake_km2": lake_area, "salt_pan_km2": pan_area}
+    lake_regimes = {}
+    lake_nodes = []
+    for node in getattr(hyd, "lake_nodes", []):
+        lake_regimes[node.regime] = lake_regimes.get(node.regime, 0) + 1
+        lake_nodes.append({
+            "id": int(node.id), "basin_id": int(node.basin_id),
+            "regime": str(node.regime), "area_km2": float(node.area_km2),
+            "volume_km3": float(node.volume_km3),
+            "maximum_depth_m": float(node.maximum_depth_m),
+            "outflow_m3yr": float(node.outflow_m3yr),
+            "residence_time_years": float(node.residence_time_years),
+        })
+    morphology_counts = {}
+    maximum_order = 0
+    for reach in getattr(hyd, "river_reaches", []):
+        morphology = str(reach.get("morphology", "unknown"))
+        morphology_counts[morphology] = morphology_counts.get(morphology, 0) + 1
+        maximum_order = max(maximum_order, int(reach.get("stream_order", 0)))
+    regime_ids = np.asarray(getattr(
+        hyd, "channel_regime_id", np.zeros_like(land, dtype=np.int8)))
+    stats["standing_water"] = {
+        "lake_km2": lake_area,
+        "salt_pan_km2": pan_area,
+        "regime_counts": lake_regimes,
+        "nodes": lake_nodes,
+    }
+    stats["hydrology_v2"] = {
+        "model_version": int(getattr(cfg, "hydrology_model_version", 1)),
+        "drainage_basin_count": len(getattr(hyd, "drainage_basins", [])),
+        "depression_count": len(getattr(hyd, "depression_basins", [])),
+        "lake_node_count": len(lake_nodes),
+        "river_reach_count": len(getattr(hyd, "river_reaches", [])),
+        "maximum_strahler_order": maximum_order,
+        "channel_morphologies": morphology_counts,
+        "river_regime_cells": {
+            "perennial": int((regime_ids == 1).sum()),
+            "seasonal": int((regime_ids == 2).sum()),
+            "ephemeral": int((regime_ids == 3).sum()),
+        },
+        "conditioning": dict(getattr(hyd, "conditioning_diagnostics", {})),
+        "geometry": dict(getattr(hyd, "river_geometry_diagnostics", {})),
+    }
 
     # ---- climate ------------------------------------------------------
     s.append("\n## 6. Climate\n")
@@ -769,6 +813,11 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
          ["bigger deserts", "raise `hadley_edge_deg` toward 35, lower `evaporation_rate`"],
          ["higher mountains", "raise `max_orogeny_m` and `summit_soft_ceiling_m`"],
          ["more rivers drawn", "lower `river_threshold_km2`"],
+         ["more perennial rivers", "raise `groundwater_baseflow_fraction` or lower `river_perennial_min_fraction`"],
+         ["more seasonal / flash channels", "lower `river_min_peak_discharge_m3s`"],
+         ["more braided channels", "raise `sediment_supply_scale` or lower `channel_braiding_threshold`"],
+         ["more mature meanders", "raise `landscape_erosional_age_myr` and `channel_meander_scale`"],
+         ["more closed saline lakes", "raise `lake_evaporation_scale` and `lake_seepage_mm_yr`"],
          ["an ice age", "lower `equator_sst_c` and `polar_sst_c` by 6–8 °C"],
          ["more/fewer hearths", "`n_cradles`, `n_secondary`, `cradle_min_separation_km`"],
          ["a different world entirely", "`--seed N` on the command line"]]))

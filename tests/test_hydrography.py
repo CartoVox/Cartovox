@@ -1,0 +1,191 @@
+"""Synthetic acceptance cases for Hydrology V2 terrain conditioning."""
+
+from dataclasses import replace
+from types import SimpleNamespace
+
+import numpy as np
+
+from world.config import CONFIG
+from world.hydrography import condition_terrain, priority_flood
+from world.hydrology import Hydrology
+from world.hydrology_export import build_hydrology_graph
+from world.sphere import Grid
+
+
+def _island_grid(width=64, height=32):
+    grid = Grid(width, height, CONFIG.radius_km)
+    yy, xx = np.mgrid[:height, :width]
+    cy, cx = height // 2, width // 2
+    r2 = ((yy - cy) / 11.0) ** 2 + ((xx - cx) / 18.0) ** 2
+    land = r2 < 1.0
+    elevation = np.where(land, 120.0 + (1.0 - r2) * 900.0, -3000.0)
+    return grid, elevation, land
+
+
+def test_priority_flood_routes_a_crater_to_the_ocean_without_loops():
+    grid, elevation, land = _island_grid()
+    cy, cx = grid.h // 2, grid.w // 2
+    elevation[cy - 2:cy + 3, cx - 3:cx + 4] -= 900.0
+    filled, parent = priority_flood(grid, elevation, land)
+    assert filled[cy, cx] > elevation[cy, cx]
+
+    parent = parent.reshape(-1)
+    cursor = cy * grid.w + cx
+    seen = set()
+    for _ in range(grid.h * grid.w):
+        assert cursor not in seen
+        seen.add(cursor)
+        if not land.reshape(-1)[cursor]:
+            break
+        cursor = int(parent[cursor])
+    assert not land.reshape(-1)[cursor]
+
+
+def test_conditioning_inventory_records_spill_and_preserves_deep_basin():
+    grid, elevation, land = _island_grid()
+    cy, cx = grid.h // 2, grid.w // 2
+    elevation[cy - 3:cy + 4, cx - 5:cx + 6] -= 1200.0
+    cfg = replace(
+        CONFIG, width=grid.w, height=grid.h,
+        hydro_micro_depression_area_km2=1.0,
+        hydro_breach_max_depth_m=10.0)
+    result = condition_terrain(grid, cfg, elevation, land)
+    assert result.basins
+    basin = max(result.basins, key=lambda item: item.maximum_depth_m)
+    assert basin.conditioning == "preserve"
+    assert basin.spill_elevation_m > basin.pit_elevation_m
+    assert basin.outlet_cell != basin.pit
+    assert result.depression_id[cy, cx] >= 0
+    assert result.diagnostics["preserved_basins"] >= 1
+
+
+def test_micro_depression_is_classified_for_fill():
+    grid, elevation, land = _island_grid()
+    cy, cx = grid.h // 2, grid.w // 2
+    elevation[cy, cx] -= 40.0
+    cfg = replace(
+        CONFIG, width=grid.w, height=grid.h,
+        hydro_micro_depression_area_km2=1.0e9,
+        hydro_micro_depression_depth_m=100.0)
+    result = condition_terrain(grid, cfg, elevation, land)
+    target = [b for b in result.basins if b.pit == cy * grid.w + cx]
+    assert target and target[0].conditioning == "fill"
+
+
+def test_continuous_flow_splits_runoff_between_bracketing_receivers():
+    grid, elevation, land = _island_grid(80, 40)
+    # Tilt the island toward a direction deliberately between E and SE.
+    yy, xx = np.mgrid[:grid.h, :grid.w]
+    elevation = np.where(land, elevation - xx * 8.0 - yy * 3.0, elevation)
+    cfg = replace(CONFIG, width=grid.w, height=grid.h, erosion_passes=0)
+    hydro = Hydrology(
+        grid, cfg, elevation, land,
+        np.full(elevation.shape, 1000.0), np.full(elevation.shape, 15.0))
+    hydro.fill_depressions()
+    hydro.flow_directions()
+    interior = land & (hydro.max_slope > 1e-8)
+    weights = hydro.flow_fraction_a + hydro.flow_fraction_b
+    np.testing.assert_allclose(weights[interior], 1.0, atol=1e-9)
+    assert (hydro.flow_fraction_a[interior] > 0.0).any()
+    assert (hydro.flow_fraction_b[interior] > 0.0).any()
+
+
+def test_channel_graph_has_one_downstream_reach_and_no_loops():
+    grid, elevation, land = _island_grid(80, 40)
+    cfg = replace(
+        CONFIG, width=grid.w, height=grid.h, erosion_passes=0,
+        river_threshold_km2=1.0)
+    hydro = Hydrology(
+        grid, cfg, elevation, land,
+        np.full(elevation.shape, 1600.0), np.full(elevation.shape, 12.0)).run()
+    assert hydro.river_reaches
+    allowed_receiver = (
+        ((hydro.channel_downstream == hydro.flow_receiver_a)
+         & (hydro.flow_fraction_a > 0.0))
+        | ((hydro.channel_downstream == hydro.flow_receiver_b)
+           & (hydro.flow_fraction_b > 0.0))
+        | (hydro.channel_downstream < 0))
+    assert allowed_receiver[land].all()
+    assert all(branch["terminal_kind"] != "loop"
+               for branch in hydro.river_branches)
+    for reach in hydro.river_reaches:
+        assert isinstance(reach["downstream_reach"], int)
+        path = reach["path"]
+        assert path.size == np.unique(path).size
+        assert reach["bankfull_width_m"] > 0.0
+        assert reach["bankfull_depth_m"] > 0.0
+        assert reach["geometry_xy"].shape[1] == 2
+    assert max(reach["stream_order"] for reach in hydro.river_reaches) > 1
+    assert hydro.river_geometry_diagnostics["orthogonal_turn_share"] < 0.01
+    assert hydro.drainage_basin_id.shape == land.shape
+    assert (hydro.drainage_basin_id[land] > 0).all()
+    fields = hydro.export_fields()
+    for field in (
+            "flow_angle_rad", "drainage_basin_id", "discharge_mean_m3s",
+            "channel_regime_id", "stream_order", "channel_width_m"):
+        assert field in fields
+        assert fields[field].shape == land.shape
+    graph = build_hydrology_graph(hydro)
+    assert graph["model"] == "Hydrology V2"
+    assert graph["river_reaches"]
+    assert graph["drainage_basins"]
+
+
+def test_solved_lakes_are_nodes_and_channels_do_not_cross_them():
+    grid, elevation, land = _island_grid(96, 48)
+    cy, cx = grid.h // 2, grid.w // 2
+    elevation[cy - 4:cy + 5, cx - 7:cx + 8] -= 1500.0
+    cfg = replace(
+        CONFIG, width=grid.w, height=grid.h, erosion_passes=0,
+        river_threshold_km2=1.0, lake_min_area_km2=1.0,
+        lake_min_depth_m=1.0, hydro_breach_max_depth_m=5.0,
+        lake_evaporation_scale=0.2, lake_seepage_mm_yr=0.0)
+    hydro = Hydrology(
+        grid, cfg, elevation, land,
+        np.full(elevation.shape, 2200.0), np.full(elevation.shape, 12.0)).run()
+    assert hydro.lake_nodes
+    assert hydro.lake.any()
+    assert not (hydro.is_river & hydro.water).any()
+    for node in hydro.lake_nodes:
+        residual = (
+            node.inflow_m3yr + node.precipitation_m3yr
+            - node.evaporation_m3yr - node.seepage_m3yr
+            - node.outflow_m3yr - node.storage_change_m3yr)
+        assert abs(residual) < max(node.inflow_m3yr, 1.0) * 1e-10
+        if node.regime == "open":
+            assert node.outlet_cell >= 0
+            assert node.outflow_m3yr > 0.0
+        else:
+            assert node.outlet_cell == -1
+            assert node.outflow_m3yr == 0.0
+    for branch in hydro.river_branches:
+        path = branch["path"]
+        assert not hydro.water.reshape(-1)[path].any()
+
+
+def test_snow_storage_and_melt_create_seasonal_discharge():
+    grid, elevation, land = _island_grid(80, 40)
+    shape = elevation.shape
+    names = ("winter", "spring", "summer", "autumn")
+    temps = (-12.0, 7.0, 18.0, 3.0)
+    rains = (700.0, 900.0, 500.0, 650.0)
+    seasons = {
+        name: {
+            "temperature": np.full(shape, temp),
+            "precip_mm": np.full(shape, rain),
+        }
+        for name, temp, rain in zip(names, temps, rains)
+    }
+    climate = SimpleNamespace(
+        seasons=seasons, season_weights=np.full(4, 0.25))
+    cfg = replace(
+        CONFIG, width=grid.w, height=grid.h, erosion_passes=0,
+        river_threshold_km2=1.0)
+    hydro = Hydrology(
+        grid, cfg, elevation, land,
+        np.full(shape, 687.5), np.full(shape, 4.0), climate=climate).run()
+    assert hydro.discharge_seasonal_m3yr.shape[0] == 4
+    assert float(hydro.snowmelt_fraction[land].max()) > 0.0
+    assert float(hydro.discharge_peak_m3s[land].max()) > float(
+        hydro.discharge_min_m3s[land].max())
+    assert np.isin(hydro.channel_regime_id, (0, 1, 2, 3)).all()

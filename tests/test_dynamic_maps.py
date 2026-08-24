@@ -34,6 +34,12 @@ def _saved_world(world_dir):
         "is_river": river,
         "drainage_km2": np.where(river, 8000.0, 1.0).astype(np.float32),
         "lake": lake,
+        "channel_regime_id": np.where(river, 1, 0).astype(np.int8),
+        "stream_order": np.where(river, np.maximum(
+            1, np.indices(shape)[0] // 4), 0).astype(np.int16),
+        "lake_regime_id": np.where(lake, 1, 0).astype(np.int8),
+        "drainage_basin_id": np.where(
+            land, np.where(np.indices(shape)[1] < 12, 1, 2), 0).astype(np.int32),
     }
     for key in RESOURCE_KEYS:
         fields[f"resource_{key}"] = np.zeros(shape, dtype=np.float32)
@@ -56,6 +62,10 @@ class DynamicMapTests(unittest.TestCase):
             bedrock = dynamic_map_spec(world_dir, "bedrock")
             realms = dynamic_map_spec(world_dir, "realms")
             resources = dynamic_map_spec(world_dir, "resources")
+            regimes = dynamic_map_spec(world_dir, "river_regimes")
+            orders = dynamic_map_spec(world_dir, "stream_order")
+            lakes = dynamic_map_spec(world_dir, "lake_regimes")
+            basins = dynamic_map_spec(world_dir, "drainage_basins")
 
             self.assertIn("rivers", {
                 row["key"] for row in bedrock["overlays"]
@@ -66,6 +76,16 @@ class DynamicMapTests(unittest.TestCase):
             colours = {row["key"]: row["color"]
                        for row in resources["categories"]}
             self.assertNotEqual(colours["iron"], colours["geothermal"])
+            self.assertEqual(
+                {row["key"] for row in regimes["categories"]},
+                {"perennial", "seasonal", "ephemeral"})
+            self.assertTrue(orders["categories"])
+            self.assertTrue(lakes["categories"])
+            self.assertEqual(len(basins["categories"]), 2)
+            river_overlay = {
+                row["key"]: row for row in regimes["overlays"]
+            }["rivers"]
+            self.assertFalse(river_overlay["default"])
 
     def test_resource_filter_uses_overlapping_potential_fields(self):
         with tempfile.TemporaryDirectory() as world_dir:

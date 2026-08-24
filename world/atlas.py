@@ -229,7 +229,8 @@ RIVER_INK = (64, 104, 132, 255)
 RIVER_CASE = (38, 62, 82, 165)
 
 
-def _stroke(d, pts, widths, fill=RIVER_INK, case=RIVER_CASE, case_extra=0.0):
+def _stroke(d, pts, widths, fill=RIVER_INK, case=RIVER_CASE,
+            case_extra=0.0, refine=True):
     """
     Draw a river as overlapping round segments, so it tapers smoothly.
 
@@ -241,7 +242,7 @@ def _stroke(d, pts, widths, fill=RIVER_INK, case=RIVER_CASE, case_extra=0.0):
     if len(pts) < 2:
         return
     n0 = len(pts)
-    pts = _chaikin(pts)
+    pts = _chaikin(pts) if refine else list(pts)
     # Resample the widths onto the subdivided polyline.
     if n0 > 1 and len(pts) != n0:
         idx = np.linspace(0, n0 - 1, len(pts))
@@ -1273,21 +1274,41 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     # the drainage reads as flooding rather than as a river.
     thin = max(1.0, unit_px * 0.85)
     fat = unit_px * (4.0 if mode == "world" else 5.4)
-    for riv in getattr(hydro, "rivers", []):
+    reach_records = getattr(hydro, "river_reaches", None) or getattr(hydro, "rivers", [])
+    for riv in reach_records:
         pts, widths = [], []
-        trunk = riv["drainage_km2"] >= cfg.major_river_threshold_km2
+        mean_q = float(riv.get("mean_discharge_m3s", 0.0))
+        trunk = (int(riv.get("stream_order", 1)) >= 4
+                 or riv.get("drainage_km2", 0.0) >= cfg.major_river_threshold_km2)
 
         phase = float((int(riv.get("mouth", 0)) % 977) * 0.0643)
 
         def flush():
             if len(pts) >= 2:
-                _stroke(d, _meander(pts, px_per_cell * cfg.atlas_river_meander,
-                                    px_per_cell * 3.1, phase),
-                        widths, case_extra=(unit_px * 1.5 if trunk else 0.0))
+                _stroke(d, pts, widths,
+                        case_extra=(unit_px * 1.5 if trunk else 0.0),
+                        refine="geometry_xy" not in riv)
 
         prev_col = None
-        for fi in riv["path"]:
-            ry, rx = divmod(int(fi), gw)
+        if riv.get("geometry_xy") is not None:
+            routed_points = [
+                (float(point[1]), float(point[0]) % gw, None)
+                for point in np.asarray(riv["geometry_xy"], dtype=float)]
+        else:
+            routed_points = [
+                (float(divmod(int(fi), gw)[0]), float(divmod(int(fi), gw)[1]), int(fi))
+                for fi in riv["path"]]
+        for ryf, rxf, fi in routed_points:
+            ry = int(np.clip(np.floor(ryf), 0, grid.h - 1))
+            rx = int(np.floor(rxf)) % gw
+            # A lake receives a river at its shore and, if it overflows, emits a
+            # distinct outlet reach.  Never draw the legacy raster centreline
+            # across the standing-water polygon itself.
+            if bool(hydro.lake[ry, rx]) or bool(hydro.salt_pan[ry, rx]):
+                flush()
+                pts, widths = [], []
+                prev_col = None
+                continue
             if not (r0 <= ry < r1 and c0 <= rx < c1):
                 flush()
                 pts, widths = [], []
@@ -1300,9 +1321,15 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                 flush()
                 pts, widths = [], []
             prev_col = int(rx)
-            pts.append(((rx - c0 + 0.5) * px_per_cell, (ry - r0 + 0.5) * px_per_cell))
-            lv = np.log10(max(drain_full[ry, rx], 1.0)) - np.log10(
-                max(cfg.river_threshold_km2, 1.0))
+            if riv.get("geometry_xy") is not None:
+                pts.append(((rxf - c0) * px_per_cell, (ryf - r0) * px_per_cell))
+                lv = np.log10(max(mean_q, 0.01)) - np.log10(max(
+                    float(cfg.river_min_mean_discharge_m3s), 0.01))
+            else:
+                pts.append(((rx - c0 + 0.5) * px_per_cell,
+                            (ry - r0 + 0.5) * px_per_cell))
+                lv = np.log10(max(drain_full[ry, rx], 1.0)) - np.log10(
+                    max(cfg.river_threshold_km2, 1.0))
             widths.append(float(np.clip(thin + lv * (fat - thin) / 3.1, thin, fat)))
         flush()
 

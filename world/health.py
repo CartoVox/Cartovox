@@ -476,6 +476,8 @@ def _hydrology_checks(report: _Report, grid: Grid,
                       arrays: Mapping[str, np.ndarray], hydrology: Any = None) -> None:
     land = np.asarray(arrays.get("land", np.zeros((grid.h, grid.w))), dtype=bool)
     rivers = np.asarray(arrays.get("is_river", np.zeros_like(land)), dtype=bool)
+    lakes = np.asarray(arrays.get("lake", np.zeros_like(land)), dtype=bool)
+    salt_pans = np.asarray(arrays.get("salt_pan", np.zeros_like(land)), dtype=bool)
     river_cells = int(rivers.sum())
     status = "warning" if land.any() and river_cells == 0 else "pass"
     report.add(
@@ -485,6 +487,26 @@ def _hydrology_checks(report: _Report, grid: Grid,
          if status == "warning" else f"{river_cells:,} cells form the rendered river network."),
         evidence={"river_cells": river_cells},
         suggested_action="Lower the river drainage threshold or review the precipitation field.",
+    )
+
+    overlap = rivers & (lakes | salt_pans)
+    overlap_cells = int(overlap.sum())
+    overlap_share = overlap_cells / max(river_cells, 1)
+    status = "error" if overlap_cells else "pass"
+    report.add(
+        "hydrology.river_standing_water_overlap", "Hydrology", status,
+        "River channels terminate at standing-water shorelines",
+        (f"{overlap_cells:,} river cells ({overlap_share:.1%}) also belong to a "
+         "lake or salt pan."
+         if overlap_cells else
+         "No rendered river cell lies inside a lake or salt pan."),
+        evidence={"overlap_cells": overlap_cells,
+                  "river_overlap_share": round(overlap_share, 6)},
+        location=_first_location(grid, overlap, "relief"),
+        expectation=(
+            "Incoming rivers stop at a shoreline; an open lake emits one distinct "
+            "outlet reach from its spill saddle."),
+        suggested_action="Rebuild this world's hydrology with the current water-system model.",
     )
 
     drainage = arrays.get("drainage_km2")
@@ -521,8 +543,10 @@ def _hydrology_checks(report: _Report, grid: Grid,
     if branches:
         looping = []
         sharp_turns = 0
+        orthogonal_turns = 0
         routed_turns = 0
         first_turn = None
+        first_orthogonal = None
         for branch in branches:
             path = np.asarray(branch.get("path", []), dtype=np.int64)
             if path.size != np.unique(path).size:
@@ -542,11 +566,17 @@ def _hydrology_checks(report: _Report, grid: Grid,
             dots = np.einsum("ij,ij->i", vectors[:-1], vectors[1:])
             cosines = dots / np.maximum(norms[:-1] * norms[1:], 1e-9)
             sharp = valid & (cosines < -0.70)
+            orthogonal = valid & (np.abs(cosines) < 0.08)
             sharp_turns += int(sharp.sum())
+            orthogonal_turns += int(orthogonal.sum())
             routed_turns += int(valid.sum())
             if first_turn is None and sharp.any():
                 index = int(np.flatnonzero(sharp)[0]) + 1
                 first_turn = _location(grid, int(rows[index]), int(columns[index]), "relief")
+            if first_orthogonal is None and orthogonal.any():
+                index = int(np.flatnonzero(orthogonal)[0]) + 1
+                first_orthogonal = _location(
+                    grid, int(rows[index]), int(columns[index]), "relief")
         loop_location = None
         if looping:
             row, column = np.unravel_index(int(looping[0][0]), (grid.h, grid.w))
@@ -557,7 +587,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
             (f"{len(looping)} traced branches revisit an earlier cell."
              if looping else f"All {len(branches)} traced headwater paths terminate without a loop."),
             evidence={"looping_branches": len(looping)}, location=loop_location,
-            suggested_action="Inspect D8 sink handling at the marked cell.",
+            suggested_action="Inspect the conditioned basin graph and canonical channel receiver at the marked cell.",
         )
         turn_share = sharp_turns / max(routed_turns, 1)
         status = "warning" if turn_share > 0.02 else "pass"
@@ -582,11 +612,140 @@ def _hydrology_checks(report: _Report, grid: Grid,
                     "the next simulation will reroute the full drainage network."),
             } if status == "warning" else None,
         )
+        raster_orthogonal_share = orthogonal_turns / max(routed_turns, 1)
+        geometry_diag = dict(
+            getattr(hydrology, "river_geometry_diagnostics", {}) or {})
+        orthogonal_share = float(
+            geometry_diag.get("orthogonal_turn_share", raster_orthogonal_share))
+        status = "warning" if orthogonal_share > 0.045 else "pass"
+        report.add(
+            "hydrology.orthogonal_turns", "Hydrology", status,
+            "River geometry is not dominated by right-angle raster elbows",
+            (f"{orthogonal_share * 100:.2f}% of delivered sub-cell bends turn by "
+             f"about 90 degrees (the underlying raster path is "
+             f"{raster_orthogonal_share * 100:.2f}%)."),
+            evidence={"orthogonal_turns": orthogonal_turns,
+                      "routed_turns": routed_turns,
+                      "raster_orthogonal_turn_share": round(
+                          raster_orthogonal_share, 5),
+                      "delivered_orthogonal_turn_share": round(
+                          orthogonal_share, 5),
+                      "geometry_model": geometry_diag.get("geometry", "raster centres")},
+            location=first_orthogonal,
+            expectation=(
+                "Individual sharp bends can be real, but repeated one-cell right-angle "
+                "turns reveal centre-to-centre raster routing."),
+            suggested_action=(
+                "Rebuild the network with continuous flow angles and sub-cell channel geometry."),
+        )
     else:
         report.add(
             "hydrology.river_geometry", "Hydrology", "info",
             "Detailed river path geometry is unavailable",
             "This saved world predates path-level diagnostics; cell-level drainage checks still ran.")
+
+    reaches = list(getattr(hydrology, "river_reaches", []) or [])
+    if reaches:
+        graph_loops = []
+        invalid_links = []
+        for reach in reaches:
+            rid = int(reach.get("id", -1))
+            downstream = int(reach.get("downstream_reach", -1))
+            if downstream >= len(reaches) or downstream == rid:
+                invalid_links.append(rid)
+                continue
+            cursor = rid
+            seen = set()
+            for _ in range(len(reaches) + 1):
+                if cursor < 0:
+                    break
+                if cursor in seen:
+                    graph_loops.append(rid)
+                    break
+                seen.add(cursor)
+                cursor = int(reaches[cursor].get("downstream_reach", -1))
+        status = "error" if graph_loops or invalid_links else "pass"
+        report.add(
+            "hydrology.channel_graph", "Hydrology", status,
+            "The canonical channel graph is directed and acyclic",
+            (f"{len(graph_loops)} reaches enter a graph cycle and "
+             f"{len(invalid_links)} have an invalid downstream link."
+             if status == "error" else
+             f"All {len(reaches)} reaches have at most one valid downstream reach and no cycle."),
+            evidence={
+                "reach_count": len(reaches),
+                "looping_reaches": len(graph_loops),
+                "invalid_downstream_links": len(invalid_links),
+                "maximum_strahler_order": max(
+                    int(reach.get("stream_order", 0)) for reach in reaches),
+            },
+            suggested_action="Rebuild channel segmentation from the canonical receiver field.",
+        )
+
+    basin_ids = getattr(hydrology, "drainage_basin_id", None)
+    if basin_ids is not None:
+        basin_ids = np.asarray(basin_ids)
+        missing = land & (basin_ids <= 0)
+        report.add(
+            "hydrology.basin_coverage", "Hydrology",
+            "error" if missing.any() else "pass",
+            "Every land cell belongs to an outlet-defined drainage basin",
+            (f"{int(missing.sum()):,} land cells lack a watershed identifier."
+             if missing.any() else
+             f"All land cells are assigned across {int(np.max(basin_ids)):,} watershed IDs."),
+            evidence={
+                "unassigned_land_cells": int(missing.sum()),
+                "basin_count": int(np.max(basin_ids)),
+            },
+            location=_first_location(grid, missing, "drainage") if missing.any() else None,
+            suggested_action="Rebuild terminal tracing from the conditioned receiver forest.",
+        )
+
+    lake_nodes = list(getattr(hydrology, "lake_nodes", []) or [])
+    if lake_nodes:
+        invalid_outlets = [
+            node for node in lake_nodes
+            if ((node.regime == "open" and int(node.outlet_cell) < 0)
+                or (node.regime != "open" and int(node.outlet_cell) >= 0))
+        ]
+        report.add(
+            "hydrology.lake_outlets", "Hydrology",
+            "error" if invalid_outlets else "pass",
+            "Every open lake has one outlet and every closed lake has none",
+            (f"{len(invalid_outlets)} lake nodes have an outlet inconsistent with "
+             "their solved water regime."
+             if invalid_outlets else
+             f"All {len(lake_nodes)} lake nodes have a valid outlet topology."),
+            evidence={
+                "lake_nodes": len(lake_nodes),
+                "open_lakes": sum(node.regime == "open" for node in lake_nodes),
+                "invalid_outlets": len(invalid_outlets),
+            },
+            suggested_action="Rebuild the basin graph and lake water balance.",
+        )
+
+        residuals = []
+        for node in lake_nodes:
+            residual = (
+                float(node.inflow_m3yr) + float(node.precipitation_m3yr)
+                - float(node.evaporation_m3yr) - float(node.seepage_m3yr)
+                - float(node.outflow_m3yr) - float(node.storage_change_m3yr))
+            scale = max(
+                abs(float(node.inflow_m3yr)) + abs(float(node.precipitation_m3yr)),
+                1.0)
+            residuals.append(abs(residual) / scale)
+        worst = max(residuals, default=0.0)
+        report.add(
+            "hydrology.lake_water_balance", "Hydrology",
+            "error" if worst > 1e-8 else "pass",
+            "Lake water budgets conserve mass",
+            f"The worst normalized lake-node balance residual is {worst:.2e}.",
+            evidence={"maximum_normalized_residual": worst},
+            expectation=(
+                "Inflow plus direct precipitation equals evaporation, seepage, "
+                "outflow, and storage change."),
+            suggested_action="Inspect the lake-node routing ledger.",
+        )
 
 
 def _civilization_checks(report: _Report, grid: Grid,

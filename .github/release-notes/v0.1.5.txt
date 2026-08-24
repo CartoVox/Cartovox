@@ -1,0 +1,50 @@
+Atlas Studio 0.1.5 — invited technical alpha
+
+## What changed
+
+### Hydrology V2
+
+- Terrain depressions are now inventoried with a spherical Priority-Flood hierarchy. Tiny artifacts are filled, shallow obstructions can be hydraulically breached, and substantial basins are preserved instead of treating every hollow the same way.
+- Hillslope runoff follows a continuous D-infinity-style bearing and can split between two downslope receivers. It then converges into one directed, loop-free channel graph for rendering, measurement, export, and inspection.
+- Rivers no longer run across lake surfaces. Incoming channels stop at the shore; each open lake has one solved outlet, while closed lakes retain water and can become fresh, saline, seasonal, or salt-pan systems.
+- Lake levels and regimes now use explicit annual and seasonal water budgets: catchment inflow, direct precipitation, evaporation, seepage, storage, and outflow. Lake-surface rain is not double-counted as terrestrial runoff, and upstream lake outflow is propagated through downstream lake chains.
+
+### Seasonal rivers and physical channel form
+
+- Four-season runoff now responds to rain, snow storage and degree-day melt, inherited glacier melt, soil/bedrock permeability, canopy interception, permafrost, groundwater recharge, recession, and baseflow.
+- Channels are classified as perennial, seasonal, or ephemeral from mean, low, and peak discharge rather than drainage area alone.
+- The directed reach graph reports Strahler order, mean/minimum/peak discharge, permanence, slope, sediment supply, bank cohesion, confinement, bankfull width and depth, floodplain width, and a physically constrained morphology: confined, wandering, meandering, braided, or rare anastomosing.
+- Delivered river lines follow continuous flow tangents with seam-safe sub-cell curves, reducing raster right-angle elbows while keeping one canonical topology across the relief map, atlas, SVG, GeoJSON, inspector, and health report.
+
+### Dashboard, inspection, and data exports
+
+- New filterable dashboard views expose the 32 largest watersheds, river hierarchy, river permanence, and lake regimes. Their colour keys, river/lake overlays, full-size view, globe texture, and PNG download behave like the existing scientific maps.
+- Cell inspection now includes watershed and depression IDs, seasonal runoff and discharge, snowpack, snowmelt, groundwater storage, substrate permeability, permafrost, river regime, stream order, channel form and dimensions, lake depth, regime, and outlet status.
+- `world_data.npz` and the scientific GeoTIFF bundle now include the Hydrology V2 fields. `hydrology_graph.json` preserves depression hierarchy, outlet-defined basins, lake water-balance nodes, and the directed reach network.
+- GeoJSON exports now contain attributed river reaches and lake nodes. The layered SVG uses the same canonical river geometry.
+- Simulation health now checks standing-water overlap, branch and reach cycles, watershed coverage, lake outlet topology, lake mass conservation, raster hairpins, and delivered sub-cell right-angle turns.
+
+### Presets and controls
+
+- Advanced Settings exposes documented controls for depression conditioning, infiltration, groundwater, snowmelt, river thresholds and permanence, sediment, cohesion, floodplains, meandering, braiding, evaporation, seepage, and lake seasonality.
+- Pangaea, archipelago, inland-sea, twin-hemisphere, ice-age, and tropical presets now carry distinct hydrologic behavior instead of changing only terrain and climate.
+- The built-in manual and README explain the new maps, inspector fields, author controls, exports, and the model's remaining regional-scale limits.
+
+## Compatibility
+
+Existing worlds remain readable and keep their original static products. Re-simulate an older world to create Hydrology V2 basin IDs, lake nodes, seasonal discharge, channel morphology, graph exports, and dashboard filters. The legacy Hydrology V1 code path remains available for exact old-model experimentation through Advanced Settings.
+
+## Technical verification
+
+- The release includes synthetic crater, depression, lake-chain, seasonal snowmelt, channel-DAG, geometry, dashboard, inspector, scientific export, and simulation-health regression coverage.
+- The tagged workflow validates the application version, runs the complete test suite on macOS Apple Silicon, macOS Intel, and Windows, builds all installers, and publishes a SHA-256 manifest.
+
+## Invited alpha access
+
+This prerelease remains limited to invited testers with an Atlas Studio beta key. Verification is offline; no account, telemetry, hardware fingerprint, or activation server is used.
+
+**Full generation is intentionally heavy and may take longer than expected.** On current high-end test machines, a Full world with its atlas takes about **20–25 minutes on macOS** and **50–55 minutes on Windows**. Hardware, world settings, and atlas size can change that time. Use Preview or Quick while exploring settings and keep Atlas Studio open until the progress log reports completion.
+
+These installers are currently **unsigned**, so macOS or Windows may display a security/privacy warning. Download only from this release and verify `SHA256SUMS.txt`. On macOS, control-click Atlas Studio and choose **Open → Open**; if still blocked, use **System Settings → Privacy & Security → Open Anyway**. On Windows, choose **Windows protected your PC → More info → Run anyway**. Do not bypass a warning for an installer from any other source or with a mismatched checksum.
+
+Choose the Apple Silicon (`arm64`) or Intel (`x64`) DMG matching your Mac, or the Windows Setup executable. Generated worlds stay local. Useful reports include the beta tester ID, app version, seed, preset, generation mode, Hydrology V2 settings, and diagnostics archive—after inspecting anything being shared.

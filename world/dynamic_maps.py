@@ -32,9 +32,10 @@ from .sphere import Grid
 from .surface import BEDROCKS, SOILS
 
 
-DYNAMIC_MAP_SCHEMA_VERSION = 1
+DYNAMIC_MAP_SCHEMA_VERSION = 2
 DYNAMIC_VIEW_IDS = frozenset({
     "soils", "bedrock", "resources", "precipitation", "biomes", "realms",
+    "river_regimes", "stream_order", "lake_regimes", "drainage_basins",
 })
 
 _VIEW_ARRAY = {
@@ -42,6 +43,10 @@ _VIEW_ARRAY = {
     "bedrock": "bedrock_id",
     "biomes": "biome_id",
     "realms": "realm",
+    "river_regimes": "channel_regime_id",
+    "stream_order": "stream_order",
+    "lake_regimes": "lake_regime_id",
+    "drainage_basins": "drainage_basin_id",
 }
 _REQUIRED_FIELDS = {
     "soils": {"elevation", "land", "soil_id"},
@@ -52,6 +57,10 @@ _REQUIRED_FIELDS = {
     "precipitation": {"elevation", "land", "precip_annual"},
     "biomes": {"elevation", "land", "biome_id"},
     "realms": {"elevation", "land", "realm"},
+    "river_regimes": {"elevation", "land", "channel_regime_id"},
+    "stream_order": {"elevation", "land", "stream_order"},
+    "lake_regimes": {"elevation", "land", "lake_regime_id"},
+    "drainage_basins": {"elevation", "land", "drainage_basin_id"},
 }
 
 
@@ -130,6 +139,37 @@ def _view_categories(world_dir: str, view_id: str,
                 str(names.get(f"C{realm_id + 1}") or f"Realm {realm_id + 1}"),
                 _realm_color(realm_id), realm_id))
         return rows
+    if view_id == "river_regimes":
+        return [
+            _category("perennial", "Perennial channels", (31, 99, 171), 1),
+            _category("seasonal", "Seasonal channels", (34, 163, 180), 2),
+            _category("ephemeral", "Ephemeral channels", (218, 153, 54), 3),
+        ]
+    if view_id == "stream_order":
+        order = np.asarray(data["stream_order"], dtype=np.int32)
+        palette = ((174, 214, 241), (115, 181, 226), (58, 140, 201),
+                   (26, 96, 161), (13, 62, 120), (7, 39, 82))
+        values = sorted(int(value) for value in np.unique(order) if int(value) > 0)
+        return [_category(
+            f"order_{value}", f"Strahler order {value}",
+            palette[min(value - 1, len(palette) - 1)], value)
+            for value in values]
+    if view_id == "lake_regimes":
+        return [
+            _category("open", "Open lake with outlet", (49, 118, 183), 1),
+            _category("closed_fresh", "Closed fresh lake", (75, 157, 201), 2),
+            _category("closed_saline", "Closed saline lake", (144, 118, 170), 3),
+            _category("seasonal_lake", "Seasonal lake", (86, 176, 173), 4),
+            _category("seasonal_salt_pan", "Seasonal salt pan", (202, 171, 115), 5),
+        ]
+    if view_id == "drainage_basins":
+        basin = np.asarray(data["drainage_basin_id"], dtype=np.int32)
+        land = np.asarray(data["land"], dtype=bool)
+        values, counts = np.unique(basin[land & (basin > 0)], return_counts=True)
+        ranked = values[np.argsort(-counts, kind="stable")][:32]
+        return [_category(
+            f"basin_{int(value)}", f"Watershed {int(value)}",
+            _realm_color(int(value) + 37), int(value)) for value in ranked]
     raise ValueError(f"unsupported dynamic map view: {view_id}")
 
 
@@ -151,9 +191,15 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
 
     overlays = []
     if {"is_river", "drainage_km2"}.issubset(fields):
-        overlays.append({"key": "rivers", "label": "Rivers", "default": True})
+        overlays.append({
+            "key": "rivers", "label": "Rivers",
+            "default": view_id not in {"river_regimes", "stream_order"},
+        })
     if "lake" in fields:
-        overlays.append({"key": "lakes", "label": "Lakes", "default": True})
+        overlays.append({
+            "key": "lakes", "label": "Lakes",
+            "default": view_id != "lake_regimes",
+        })
     overlays.append({"key": "graticule", "label": "30 degree grid", "default": False})
     return {
         "schema_version": DYNAMIC_MAP_SCHEMA_VERSION,
@@ -183,7 +229,8 @@ def _paint_categories(rgb: np.ndarray, shade: np.ndarray,
         if row["key"] not in selected:
             continue
         mask = values == int(row["value"])
-        if view_id in {"soils", "bedrock", "realms"}:
+        if view_id in {"soils", "bedrock", "realms", "river_regimes",
+                       "stream_order", "lake_regimes", "drainage_basins"}:
             mask &= land
         color = np.array(ImageColor_getrgb(row["color"]), dtype=float)
         lit = color * (0.76 + 0.31 * shade[..., None])

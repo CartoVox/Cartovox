@@ -1501,7 +1501,9 @@ async function inspectMapCell(lat, lon) {
       `/api/worlds/${encodeURIComponent(state.activeWorldId)}/cell?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'cell query failed');
-    if (!data || data.schema_version !== 1 || !data.coordinates || !data.surface) {
+    if (!data || Number(data.schema_version || 0) < 1
+        || Number(data.schema_version || 0) > 2
+        || !data.coordinates || !data.surface) {
       throw new Error(
         'Atlas components are out of sync. Fully close Atlas Studio, reopen it, and try again.'
       );
@@ -1558,9 +1560,29 @@ async function inspectMapCell(lat, lon) {
       ])}<p class="cell-grid-note">Prospectivity estimates favourable geology; it is not a proven reserve.</p></section>
       <section><h4>Water</h4>${cellRows([
         ['Drainage area', cellValue(h.drainage_km2, ' km²', 0)],
+        ['Watershed', cellValue(h.drainage_basin_id == null ? null : `#${h.drainage_basin_id}`)],
         ['Feature', cellValue([h.river && 'River', h.lake && 'Lake', h.salt_pan && 'Salt pan'].filter(Boolean).join(', ') || 'None')],
+        ['River regime', cellValue(h.river ? h.river_regime : null)],
+        ['Stream order', cellValue(h.river && h.stream_order ? h.stream_order : null)],
+        ['Channel form', cellValue(h.river ? h.channel_morphology : null)],
+        ['Mean / low / peak flow', h.mean_discharge_m3s == null ? cellValue(null) : `${cellValue(h.mean_discharge_m3s, ' m³/s', 2)} / ${cellValue(h.minimum_discharge_m3s, ' m³/s', 2)} / ${cellValue(h.peak_discharge_m3s, ' m³/s', 2)}`],
+        ['Bankfull width / depth', !h.river ? cellValue(null) : `${cellValue(h.bankfull_width_m, ' m', 1)} / ${cellValue(h.bankfull_depth_m, ' m', 1)}`],
+        ['Floodplain width', h.river ? cellValue(h.floodplain_width_km, ' km', 2) : cellValue(null)],
+        ['Lake regime', (h.lake || h.salt_pan) ? cellValue(h.lake_regime) : cellValue(null)],
+        ['Lake depth', (h.lake || h.salt_pan) ? cellValue(h.lake_depth_m, ' m', 1) : cellValue(null)],
+        ['Solved outlet', (h.lake || h.salt_pan) ? (h.lake_outlet ? 'This cell' : 'Elsewhere or closed') : cellValue(null)],
         ['Tidal range', cellValue(h.coastal_tidal_range_m ?? h.tidal_range_m, ' m', 2)],
       ])}</section>
+      <section><h4>Runoff &amp; storage</h4>${cellRows([
+        ['Annual runoff', cellValue(h.runoff_annual_mm, ' mm', 0)],
+        ['Seasonal runoff', h.seasonal_runoff_mm?.midwinter == null ? cellValue(null) : `${cellValue(h.seasonal_runoff_mm.midwinter, '', 0)} / ${cellValue(h.seasonal_runoff_mm.spring, '', 0)} / ${cellValue(h.seasonal_runoff_mm.midsummer, '', 0)} / ${cellValue(h.seasonal_runoff_mm.autumn, ' mm', 0)}`],
+        ['Seasonal discharge', h.seasonal_discharge_m3s?.midwinter == null ? cellValue(null) : `${cellValue(h.seasonal_discharge_m3s.midwinter, '', 2)} / ${cellValue(h.seasonal_discharge_m3s.spring, '', 2)} / ${cellValue(h.seasonal_discharge_m3s.midsummer, '', 2)} / ${cellValue(h.seasonal_discharge_m3s.autumn, ' m³/s', 2)}`],
+        ['Snowpack', cellValue(h.snowpack_mm, ' mm', 0)],
+        ['Snowmelt share', cellValue(h.snowmelt_fraction == null ? null : h.snowmelt_fraction * 100, '%', 0)],
+        ['Groundwater storage', cellValue(h.groundwater_storage_mm, ' mm', 0)],
+        ['Substrate permeability', cellValue(h.substrate_permeability == null ? null : h.substrate_permeability * 100, '%', 0)],
+        ['Permafrost', cellValue(h.permafrost_fraction == null ? null : h.permafrost_fraction * 100, '%', 0)],
+      ])}<p class="cell-grid-note">Seasonal values are midwinter / spring / midsummer / autumn.</p></section>
       <section><h4>Story layer</h4>${cellRows([
         ['Realm', cellValue(civ.realm)],
         ['Settlement fit', cellValue(civ.settlement_suitability == null ? null : civ.settlement_suitability * 100, '%', 0)],
