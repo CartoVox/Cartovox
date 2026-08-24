@@ -58,11 +58,16 @@ class MapCatalogTests(unittest.TestCase):
             views = {view["id"]: view for view in catalog["views"]}
 
             self.assertTrue(views["precipitation"]["available"])
-            self.assertTrue(views["precipitation"]["url"].endswith(
-                "/rainfall-bands"))
+            self.assertIn("/dynamic-map?view=precipitation",
+                          views["precipitation"]["url"])
+            self.assertEqual(views["precipitation"]["dynamic"]["mode"],
+                             "categories")
             self.assertTrue(views["style_modern"]["available"])
             self.assertTrue(views["style_ink"]["available"])
             self.assertTrue(views["style_political"]["available"])
+            self.assertTrue(views["style_realms"]["available"])
+            self.assertEqual(views["style_political"]["title"],
+                             "Clean land & water base")
             self.assertIn("atlas_00_world", views)
             self.assertIn("atlas_11_north_reach", views)
             self.assertTrue(any(
@@ -88,11 +93,49 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 1)
+            self.assertEqual(captured["data"]["schema_version"], 2)
             self.assertGreater(captured["data"]["total_count"], 20)
             self.assertTrue(any(
                 view["id"] == "seasonal_temperature"
                 for view in captured["data"]["views"]))
+
+    def test_catalog_exposes_filterable_soil_bedrock_and_resource_views(self):
+        from world.resources import RESOURCE_KEYS
+
+        with tempfile.TemporaryDirectory() as world_dir:
+            shape = (4, 8)
+            fields = {
+                "elevation": np.zeros(shape, dtype=np.float32),
+                "land": np.ones(shape, dtype=bool),
+                "soil_id": np.ones(shape, dtype=np.int16),
+                "bedrock_id": np.ones(shape, dtype=np.int16),
+                "is_river": np.zeros(shape, dtype=bool),
+                "drainage_km2": np.ones(shape, dtype=np.float32),
+                "lake": np.zeros(shape, dtype=bool),
+            }
+            fields.update({
+                f"resource_{key}": np.full(shape, 0.4, dtype=np.float32)
+                for key in RESOURCE_KEYS
+            })
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"), **fields)
+
+            views = {
+                view["id"]: view
+                for view in build_map_catalog("world_test", world_dir)["views"]
+            }
+            self.assertTrue(views["soils"]["available"])
+            self.assertTrue(views["bedrock"]["available"])
+            self.assertTrue(views["resources"]["available"])
+            self.assertIn("rivers", {
+                row["key"] for row in views["bedrock"]["dynamic"]["overlays"]
+            })
+            resource_colours = {
+                row["key"]: row["color"]
+                for row in views["resources"]["dynamic"]["categories"]
+            }
+            self.assertNotEqual(resource_colours["iron"],
+                                resource_colours["geothermal"])
 
 
 if __name__ == "__main__":

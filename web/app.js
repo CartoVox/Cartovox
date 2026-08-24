@@ -42,6 +42,7 @@ const state = {
   activeMapGroup: 'terrain',
   mapCatalog: [],
   mapCatalogGroups: [],
+  dynamicMapFilters: {},
   activeWorldData: null,
   loreOverrides: null,
   candidateWorlds: [],
@@ -109,6 +110,8 @@ const elements = {
   activeWorldBadge: document.getElementById('active-world-badge'),
   worldStatsStrip: document.getElementById('world-stats-strip'),
   layerBar: document.getElementById('layer-bar'),
+  layerScrollPrev: document.getElementById('layer-scroll-prev'),
+  layerScrollNext: document.getElementById('layer-scroll-next'),
   mapCategoryBar: document.getElementById('map-category-bar'),
   activeMapViewTitle: document.getElementById('active-map-view-title'),
   activeMapViewDescription: document.getElementById('active-map-view-description'),
@@ -1671,7 +1674,9 @@ function clearMapCatalog(label = 'No world open') {
   if (elements.mapCategoryBar) elements.mapCategoryBar.innerHTML = '';
   if (elements.layerBar) {
     elements.layerBar.innerHTML = '<button class="layer-btn active" data-layer="relief">Physical relief</button>';
+    elements.layerBar.scrollLeft = 0;
   }
+  requestAnimationFrame(updateLayerScrollControls);
   if (elements.activeMapViewTitle) elements.activeMapViewTitle.textContent = label;
   if (elements.activeMapViewDescription) {
     elements.activeMapViewDescription.textContent = state.activeWorldId
@@ -1698,6 +1703,36 @@ function mapViewKindLabel(view) {
     'composite': 'sheet',
   };
   return labels[view.layout] || '';
+}
+
+function updateLayerScrollControls() {
+  const bar = elements.layerBar;
+  if (!bar) return;
+  const maxScroll = Math.max(0, bar.scrollWidth - bar.clientWidth);
+  const hasOverflow = maxScroll > 2;
+  if (elements.layerScrollPrev) {
+    elements.layerScrollPrev.disabled = !hasOverflow || bar.scrollLeft <= 2;
+  }
+  if (elements.layerScrollNext) {
+    elements.layerScrollNext.disabled = !hasOverflow || bar.scrollLeft >= maxScroll - 2;
+  }
+}
+
+function scrollLayerViews(direction) {
+  const bar = elements.layerBar;
+  if (!bar) return;
+  const distance = Math.max(220, Math.round(bar.clientWidth * 0.72));
+  bar.scrollBy({ left: distance * direction, behavior: 'smooth' });
+}
+
+function revealActiveLayerButton() {
+  const active = elements.layerBar?.querySelector('.layer-btn.active');
+  if (!active) {
+    updateLayerScrollControls();
+    return;
+  }
+  active.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  window.setTimeout(updateLayerScrollControls, 220);
 }
 
 function renderMapCatalog() {
@@ -1747,21 +1782,60 @@ function renderMapCatalog() {
   if (elements.mapViewCount) {
     elements.mapViewCount.textContent = `${availableCount} of ${state.mapCatalog.length} views`;
   }
+  requestAnimationFrame(revealActiveLayerButton);
 }
 
 function selectMapGroup(groupId) {
   if (!state.mapCatalogGroups.some(group => group.id === groupId)) return;
   state.activeMapGroup = groupId;
+  if (elements.layerBar) elements.layerBar.scrollLeft = 0;
   renderMapCatalog();
 }
 
-function updateMapViewDetails(view) {
+function dynamicMapFilterKey(view) {
+  return `${state.activeWorldId || 'preview'}:${view.id}`;
+}
+
+function dynamicMapFilter(view) {
+  if (!view?.dynamic) return null;
+  const key = dynamicMapFilterKey(view);
+  if (!state.dynamicMapFilters[key]) {
+    state.dynamicMapFilters[key] = {
+      selected: new Set(
+        (view.dynamic.categories || [])
+          .filter(category => category.default !== false)
+          .map(category => category.key)
+      ),
+      overlays: Object.fromEntries(
+        (view.dynamic.overlays || []).map(overlay => [
+          overlay.key, overlay.default !== false,
+        ])
+      ),
+      expanded: false,
+    };
+  }
+  return state.dynamicMapFilters[key];
+}
+
+function mapViewUrl(view) {
+  if (!view?.dynamic?.endpoint) return view?.url || null;
+  const filter = dynamicMapFilter(view);
+  const url = new URL(view.dynamic.endpoint, window.location.origin);
+  const selected = Array.from(filter.selected).sort();
+  url.searchParams.set('include', selected.length ? selected.join(',') : '_none');
+  for (const overlay of view.dynamic.overlays || []) {
+    url.searchParams.set(overlay.key, filter.overlays[overlay.key] ? '1' : '0');
+  }
+  return `${url.pathname}${url.search}`;
+}
+
+function updateMapViewDetails(view, activeUrl = mapViewUrl(view)) {
   if (elements.activeMapViewTitle) elements.activeMapViewTitle.textContent = view.title;
   if (elements.activeMapViewDescription) {
     elements.activeMapViewDescription.textContent = view.description || '';
   }
-  setMapActionLink(elements.btnOpenCurrentMap, view.url);
-  setMapActionLink(elements.btnDownloadCurrentMap, view.url, view.download_name || `${view.id}.png`);
+  setMapActionLink(elements.btnOpenCurrentMap, activeUrl);
+  setMapActionLink(elements.btnDownloadCurrentMap, activeUrl, view.download_name || `${view.id}.png`);
   elements.activeMapImg.alt = `${view.title} for the active world`;
   elements.mapMouseCoords.textContent = view.inspectable === false
     ? 'Composite or illustrated sheet · cell inspection is unavailable'
@@ -1770,26 +1844,45 @@ function updateMapViewDetails(view) {
 
 function displayMapView(view) {
   if (!state.activeWorldId || !view?.available || !view.url) return;
-  updateMapViewDetails(view);
-  renderMapLayerLegend(view.legend || view.id);
+  const activeUrl = mapViewUrl(view);
+  updateMapViewDetails(view, activeUrl);
+  renderMapLayerLegend(view);
   const img = elements.activeMapImg;
+  img.classList.toggle('is-filtering', Boolean(view.dynamic));
   img.onerror = () => {
     img.onerror = null;
+    img.classList.remove('is-filtering');
     view.available = false;
     renderMapCatalog();
     if (view.id !== 'relief') selectMapView('relief');
   };
-  img.src = view.url;
+  img.onload = () => img.classList.remove('is-filtering');
+  img.src = activeUrl;
 
   // Composite climate sheets and atlas plates are not valid equirectangular
   // globe textures. Keep the planet readable while the 2D stage shows them.
   const relief = state.mapCatalog.find(item => item.id === 'relief' && item.available);
-  const globeUrl = view.layout === 'world-map' ? view.url : relief?.url;
+  const globeUrl = view.layout === 'world-map' ? activeUrl : relief?.url;
   if (window.planetGlobe && globeUrl) window.planetGlobe.updateTexture(globeUrl);
 
   state.mapZoom = 1.0;
   state.mapPan = { x: 0, y: 0 };
   updateMapTransform();
+}
+
+function refreshActiveDynamicMap() {
+  const view = state.mapCatalog.find(item => item.id === state.activeLayer);
+  if (!view?.dynamic) return;
+  const activeUrl = mapViewUrl(view);
+  updateMapViewDetails(view, activeUrl);
+  renderMapLayerLegend(view);
+  const img = elements.activeMapImg;
+  img.classList.add('is-filtering');
+  img.onload = () => img.classList.remove('is-filtering');
+  img.src = activeUrl;
+  if (window.planetGlobe && view.layout === 'world-map') {
+    window.planetGlobe.updateTexture(activeUrl);
+  }
 }
 
 function selectMapView(viewId) {
@@ -1846,6 +1939,45 @@ function setupLayerSwitcher() {
     const button = event.target.closest('.map-category-btn');
     if (!button) return;
     selectMapGroup(button.dataset.mapGroup);
+  });
+  elements.layerScrollPrev?.addEventListener('click', () => scrollLayerViews(-1));
+  elements.layerScrollNext?.addEventListener('click', () => scrollLayerViews(1));
+  elements.layerBar?.addEventListener('scroll', updateLayerScrollControls, { passive: true });
+  elements.layerBar?.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    scrollLayerViews(event.key === 'ArrowLeft' ? -1 : 1);
+  });
+  window.addEventListener('resize', updateLayerScrollControls);
+  elements.mapLayerLegend?.addEventListener('click', (event) => {
+    const action = event.target.closest('[data-map-filter-action]');
+    if (!action) return;
+    const view = state.mapCatalog.find(item => item.id === state.activeLayer);
+    const filter = dynamicMapFilter(view);
+    if (!filter) return;
+    if (action.dataset.mapFilterAction === 'expand') {
+      filter.expanded = !filter.expanded;
+      renderMapLayerLegend(view);
+      return;
+    }
+    const keys = (view.dynamic.categories || []).map(category => category.key);
+    filter.selected = action.dataset.mapFilterAction === 'all'
+      ? new Set(keys) : new Set();
+    refreshActiveDynamicMap();
+  });
+  elements.mapLayerLegend?.addEventListener('change', (event) => {
+    const input = event.target;
+    const view = state.mapCatalog.find(item => item.id === state.activeLayer);
+    const filter = dynamicMapFilter(view);
+    if (!filter) return;
+    if (input.matches('[data-map-class]')) {
+      if (input.checked) filter.selected.add(input.dataset.mapClass);
+      else filter.selected.delete(input.dataset.mapClass);
+      refreshActiveDynamicMap();
+    } else if (input.matches('[data-map-overlay]')) {
+      filter.overlays[input.dataset.mapOverlay] = input.checked;
+      refreshActiveDynamicMap();
+    }
   });
 
   const styleSelect = document.getElementById('map-style-select');
@@ -2003,7 +2135,7 @@ const MAP_LAYER_LEGENDS = {
     ['#4c453a', 'Hydrocarbons'], ['#6a5b48', 'Coal'],
     ['#a54837', 'Iron'], ['#438f7d', 'Copper / base metals'],
     ['#cda741', 'Precious metals'], ['#dfcdaa', 'Salt / evaporites'],
-    ['#755997', 'Strategic minerals'], ['#be592f', 'Geothermal'],
+    ['#755997', 'Strategic minerals'], ['#d2469d', 'Geothermal'],
   ],
   precipitation: [
     ['#eeeeee', '0–24 mm'], ['#d1d1d1', '25–74'],
@@ -2017,10 +2149,55 @@ const MAP_LAYER_LEGENDS = {
   ],
 };
 
-function renderMapLayerLegend(layerName) {
+function renderMapLayerLegend(view) {
   const target = elements.mapLayerLegend;
   if (!target) return;
-  const entries = MAP_LAYER_LEGENDS[layerName];
+  if (view?.dynamic) {
+    const filter = dynamicMapFilter(view);
+    const categories = view.dynamic.categories || [];
+    const overlays = view.dynamic.overlays || [];
+    target.innerHTML = `
+      <div class="map-filter-head">
+        <div>
+          <strong>Visible classes</strong>
+          <span>${filter.selected.size} of ${categories.length} selected</span>
+        </div>
+        <div class="map-filter-actions">
+          <button type="button" data-map-filter-action="all">All</button>
+          <button type="button" data-map-filter-action="none">None</button>
+          ${categories.length > 12 ? `
+            <button type="button" data-map-filter-action="expand"
+                    aria-expanded="${filter.expanded}">
+              ${filter.expanded ? 'Less' : 'More'}
+            </button>` : ''}
+        </div>
+      </div>
+      <div class="map-filter-options ${filter.expanded ? 'is-expanded' : ''}"
+           role="group" aria-label="Visible ${escapeHtml(view.title)} classes">
+        ${categories.map(category => `
+          <label class="map-filter-chip">
+            <input type="checkbox" data-map-class="${escapeHtml(category.key)}"
+                   ${filter.selected.has(category.key) ? 'checked' : ''}>
+            <i style="--swatch:${escapeHtml(category.color)}"></i>
+            <span>${escapeHtml(category.label)}</span>
+          </label>`).join('')}
+      </div>
+      ${overlays.length ? `
+        <div class="map-filter-overlays" role="group" aria-label="Context overlays">
+          <strong>Context</strong>
+          ${overlays.map(overlay => `
+            <label>
+              <input type="checkbox" data-map-overlay="${escapeHtml(overlay.key)}"
+                     ${filter.overlays[overlay.key] ? 'checked' : ''}>
+              <span>${escapeHtml(overlay.label)}</span>
+            </label>`).join('')}
+        </div>` : ''}`;
+    target.classList.add('is-interactive');
+    target.classList.remove('hidden');
+    return;
+  }
+  target.classList.remove('is-interactive');
+  const entries = MAP_LAYER_LEGENDS[view?.legend || view?.id];
   if (!entries) {
     target.classList.add('hidden');
     target.innerHTML = '';
@@ -2613,7 +2790,7 @@ function setupGeologicHistory() {
     elements.historyRunStatus.textContent = 'Evolving plates and persistent crust through deep time…';
     const payload = {
       seed: Number(document.getElementById('history-seed').value || 60613),
-      height: 120,
+      height: Number(document.getElementById('history-resolution').value || 180),
       duration_myr: Number(document.getElementById('history-duration').value || 420),
       step_myr: 5,
       snapshot_interval_myr: 20,
@@ -2632,7 +2809,7 @@ function setupGeologicHistory() {
       const history = await response.json();
       if (!response.ok) throw new Error(history.error || 'deep-time simulation failed');
       showGeologicHistory(history);
-      elements.historyRunStatus.textContent = `Recorded ${history.snapshots.length} eras across ${Math.round(payload.duration_myr)} million years.`;
+      elements.historyRunStatus.textContent = `Recorded ${history.snapshots.length} eras across ${Math.round(payload.duration_myr)} million years at ${payload.height * 2}×${payload.height} tectonic detail.`;
     } catch (error) {
       elements.historyRunStatus.textContent = `Could not run the cycle: ${error.message}`;
     } finally {

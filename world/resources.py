@@ -33,7 +33,10 @@ RESOURCES = [
      "Dry enclosed sedimentary basin favourable to salt, potash or gypsum."),
     ("strategic", "Strategic-mineral province", (117, 89, 151),
      "Rift, alkaline, pegmatitic or old-crust setting favourable to uncommon elements."),
-    ("geothermal", "Geothermal province", (190, 89, 47),
+    # Keep this deliberately far from iron's rust-red. The dashboard can now
+    # isolate either class, but a readable all-resources sheet should not make
+    # readers compare two nearly identical orange-brown swatches.
+    ("geothermal", "Geothermal province", (210, 70, 157),
      "Young volcanic or rift heat source near permeable ground."),
 ]
 

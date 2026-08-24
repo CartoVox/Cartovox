@@ -44,7 +44,7 @@ from world.manifest import (ensure_manifest, load_manifest, read_json,
                             atomic_write_json)
 from world.geologic_history import (
     CycleConfig, GeologicCycle, load_initial_mask, save_history,
-    select_saved_foundation)
+    select_saved_foundation, ensure_saved_history_frame)
 from world.cell_inspector import inspect_world_cell
 from world.map_catalog import build_map_catalog
 from world.generation_quality import enforce_studio_quality
@@ -208,6 +208,16 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_bytes(self, body: bytes, content_type: str,
+                    status: int = 200):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
     def _request_origin(self, value: str) -> tuple[str, int] | None:
         """Return a validated loopback host/port pair from Host or Origin."""
         try:
@@ -360,7 +370,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                 filename = os.path.basename(urllib.parse.unquote(parts[4]))
                 if filename != urllib.parse.unquote(parts[4]):
                     return self._send_json({"error": "Invalid frame path"}, 400)
-                return self._send_file(os.path.join(history_dir, "frames", filename))
+                frame_path = os.path.join(history_dir, "frames", filename)
+                try:
+                    frame_path = ensure_saved_history_frame(history_dir, filename)
+                except (FileNotFoundError, OSError, ValueError, KeyError):
+                    # Histories created by very early prototypes may not retain
+                    # every numeric layer. Their original frame remains usable.
+                    pass
+                return self._send_file(frame_path)
             if len(parts) == 3:
                 manifest = read_json(os.path.join(history_dir, "history.json"), {})
                 if manifest.get("kind") == "geologic-cycle-history":
@@ -426,6 +443,43 @@ class StudioHandler(BaseHTTPRequestHandler):
             except (OSError, KeyError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
 
+        elif path.startswith("/api/worlds/") and path.endswith("/dynamic-map"):
+            world_id = path.split("/")[3]
+            worlds_root = os.path.realpath(WORLDS_DIR)
+            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
+            if not world_dir.startswith(worlds_root + os.sep):
+                return self._send_json({"error": "Invalid world"}, 400)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            view_id = query.get("view", [""])[0]
+            include_values = query.get("include")
+            selected = None
+            if include_values is not None:
+                raw = include_values[0]
+                selected = [] if raw == "_none" else [
+                    value for value in raw.split(",") if value
+                ]
+
+            def query_flag(name, default):
+                value = query.get(name, ["1" if default else "0"])[0]
+                return str(value).lower() not in {"0", "false", "no", "off"}
+
+            try:
+                from world.dynamic_maps import render_dynamic_map
+                body = render_dynamic_map(
+                    world_dir,
+                    view_id,
+                    selected,
+                    rivers=query_flag("rivers", True),
+                    lakes=query_flag("lakes", True),
+                    graticule=query_flag("graticule", False),
+                )
+                return self._send_bytes(body, "image/png")
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, KeyError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
         elif path.startswith("/api/worlds/") and path.endswith("/maps"):
             world_id = path.split("/")[3]
             worlds_root = os.path.realpath(WORLDS_DIR)
@@ -483,11 +537,15 @@ class StudioHandler(BaseHTTPRequestHandler):
             world_id = parts[3]
             style_key = parts[5] if len(parts) > 5 else "tolkien"
             style_path = os.path.join(WORLDS_DIR, world_id, "styles", f"style_{style_key}.png")
-            if style_key in {"ink", "political"} and not os.path.exists(style_path):
+            if style_key in {"ink", "political", "realms", "grimdark"}:
                 try:
-                    from world.styles import render_saved_derived_style
-                    style_path = render_saved_derived_style(
-                        os.path.join(WORLDS_DIR, world_id), style_key)
+                    from world.styles import (
+                        render_saved_derived_style,
+                        saved_derived_style_needs_refresh)
+                    world_dir = os.path.join(WORLDS_DIR, world_id)
+                    if saved_derived_style_needs_refresh(world_dir, style_key):
+                        style_path = render_saved_derived_style(
+                            world_dir, style_key)
                 except (OSError, KeyError, ValueError):
                     pass
             if os.path.exists(style_path):
@@ -504,6 +562,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "style_nautical": os.path.join("styles", "style_nautical.png"),
                 "style_modern": os.path.join("styles", "style_modern.png"),
                 "style_political": os.path.join("styles", "style_political.png"),
+                "style_realms": os.path.join("styles", "style_realms.png"),
                 "style_ink": os.path.join("styles", "style_ink.png"),
                 "style_grimdark": os.path.join("styles", "style_grimdark.png"),
             }
@@ -528,12 +587,17 @@ class StudioHandler(BaseHTTPRequestHandler):
                         world_dir, source_key)
                 except (OSError, KeyError, ValueError, json.JSONDecodeError):
                     source_path = ""
-            elif (not os.path.isfile(source_path)
-                  and source_key in {"style_ink", "style_political"}):
+            elif source_key in {
+                    "style_ink", "style_political", "style_realms",
+                    "style_grimdark"}:
                 try:
-                    from world.styles import render_saved_derived_style
-                    source_path = render_saved_derived_style(
-                        world_dir, source_key.removeprefix("style_"))
+                    from world.styles import (
+                        render_saved_derived_style,
+                        saved_derived_style_needs_refresh)
+                    style_key = source_key.removeprefix("style_")
+                    if saved_derived_style_needs_refresh(world_dir, style_key):
+                        source_path = render_saved_derived_style(
+                            world_dir, style_key)
                 except (OSError, KeyError, ValueError):
                     source_path = ""
             if not os.path.isfile(source_path):

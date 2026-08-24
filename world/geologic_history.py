@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 from .analysis import label_components
 from .manifest import atomic_write_json
@@ -49,6 +49,9 @@ EVENT_NAMES = {
     EVENT_COLLISION: "continental collision",
     EVENT_SUTURE: "terrane suture",
 }
+
+HISTORY_FRAME_RENDER_SCALE = 5
+HISTORY_FRAME_BANNER_HEIGHT = 64
 
 
 def cycle_phase(config: "CycleConfig", age_myr: float) -> str:
@@ -1230,24 +1233,96 @@ def _snapshot_colours(snapshot: GeologicSnapshot) -> np.ndarray:
     return np.clip(image, 0, 255).astype(np.uint8)
 
 
+def _history_frame_font(size: int = 20):
+    """Return a bundled Pillow font at a readable, resolution-aware size."""
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:  # Pillow versions before the scalable default font.
+        return ImageFont.load_default()
+
+
 def render_snapshot(snapshot: GeologicSnapshot, output_path: str,
-                    scale: int = 3) -> str:
-    """Render one inspectable history frame without Matplotlib."""
+                    scale: int = HISTORY_FRAME_RENDER_SCALE) -> str:
+    """Render a smooth, inspectable history frame without Matplotlib.
+
+    The simulation intentionally runs on a smaller numerical grid.  Rendering
+    is a separate concern: a high-quality resample keeps the time machine fast
+    without presenting those cells as a blocky nearest-neighbour preview.
+    """
     raster = Image.fromarray(_snapshot_colours(snapshot), mode="RGB")
     raster = raster.resize(
-        (raster.width * scale, raster.height * scale), Image.Resampling.NEAREST)
-    banner = 44
+        (raster.width * scale, raster.height * scale), Image.Resampling.LANCZOS)
+    banner = HISTORY_FRAME_BANNER_HEIGHT
     canvas = Image.new("RGB", (raster.width, raster.height + banner), "#11151b")
     canvas.paste(raster, (0, banner))
     draw = ImageDraw.Draw(canvas)
     metrics = snapshot.metrics
-    draw.text((14, 9),
+    draw.text((18, 18),
               f"{snapshot.age_myr:.0f} Myr  |  "
               f"{int(metrics['continental_components'])} continental fragments  |  "
               f"largest {metrics['largest_continental_component_share']:.0%}",
-              fill="#e8edf3")
+              fill="#e8edf3", font=_history_frame_font())
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
-    canvas.save(output_path)
+    canvas.save(output_path, format="PNG", compress_level=4)
+    return output_path
+
+
+def ensure_saved_history_frame(history_dir: str, filename: str) -> str:
+    """Lazily upgrade a saved low-resolution frame from its numeric archive."""
+    clean_name = os.path.basename(str(filename or ""))
+    if not clean_name or clean_name != filename:
+        raise ValueError("invalid geological frame name")
+    history_path = os.path.join(history_dir, "history.json")
+    manifest = history_from_json(history_path)
+    rows = manifest.get("snapshots") or []
+    row = next((item for item in rows
+                if os.path.basename(str(item.get("frame") or "")) == clean_name), None)
+    if row is None:
+        raise FileNotFoundError(f"geological frame not found: {clean_name}")
+
+    config = manifest.get("config") or {}
+    target_width = int(config.get("width", 0)) * HISTORY_FRAME_RENDER_SCALE
+    output_path = os.path.join(history_dir, "frames", clean_name)
+    try:
+        with Image.open(output_path) as existing:
+            if target_width > 0 and existing.width >= target_width:
+                return output_path
+    except (FileNotFoundError, OSError):
+        pass
+
+    prefix = str(row.get("array_prefix") or "")
+    if not prefix:
+        raise ValueError("saved geological frame has no array prefix")
+    data_name = os.path.basename(str(
+        manifest.get("history_data_file") or "history_data.npz"))
+    state_names = (
+        "plate_id", "crust_kind", "terrane_id", "crust_age_myr",
+        "crust_thickness_km", "rift_progress", "elevation_m", "last_event",
+        "last_event_myr", "temperature_c", "precipitation_mm")
+    plate_names = (
+        "plate_seed_xyz", "plate_euler_xyz", "plate_speed_deg_myr",
+        "plate_group_id")
+    with np.load(os.path.join(history_dir, data_name)) as data:
+        arrays = {}
+        for name in state_names + plate_names:
+            key = f"{prefix}_{name}"
+            if key not in data.files:
+                raise ValueError(f"saved geological frame is missing {name}")
+            arrays[name] = np.asarray(data[key]).copy()
+
+    age_myr = float(row.get("age_myr", 0.0))
+    state = GeologicState(
+        time_myr=age_myr,
+        **{name: arrays[name] for name in state_names})
+    snapshot = GeologicSnapshot(
+        age_myr=age_myr,
+        state=state,
+        metrics=dict(row.get("metrics") or {}),
+        events=dict(row.get("events_since_previous_snapshot") or {}),
+        **{name: arrays[name] for name in plate_names})
+    temporary_path = f"{output_path}.refresh.png"
+    render_snapshot(snapshot, temporary_path)
+    os.replace(temporary_path, output_path)
     return output_path
 
 

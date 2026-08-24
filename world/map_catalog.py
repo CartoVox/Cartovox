@@ -12,8 +12,10 @@ import os
 import re
 from urllib.parse import quote
 
+from .dynamic_maps import dynamic_map_spec
 
-MAP_CATALOG_SCHEMA_VERSION = 1
+
+MAP_CATALOG_SCHEMA_VERSION = 2
 
 MAP_GROUPS = (
     {
@@ -71,9 +73,14 @@ STATIC_MAP_VIEWS = (
         "description": "Plate mosaic, motion vectors, and divergent, convergent, and transform boundaries.",
     },
     {
-        "id": "soils", "group": "terrain", "title": "Soils & bedrock",
+        "id": "soils", "group": "terrain", "title": "Soils",
         "filename": "17_soils.png", "inspectable": True, "legend": "soils",
-        "description": "Surface geology, soil class, rivers, lakes, fertility context, and rockiness.",
+        "description": "Filter soil classes and optionally remove rivers, lakes, or the map grid.",
+    },
+    {
+        "id": "bedrock", "group": "terrain", "title": "Bedrock",
+        "filename": "17_bedrock.png", "inspectable": True,
+        "description": "Isolate shields, basins, orogens, volcanic belts, rifts, and carbonate platforms.",
     },
     {
         "id": "glacial", "group": "terrain", "title": "Glacial legacy",
@@ -159,6 +166,11 @@ STATIC_MAP_VIEWS = (
         "description": "Köppen-derived biomes, vegetation density, rivers, lakes, and ice.",
     },
     {
+        "id": "realms", "group": "life_society", "title": "Realm territories",
+        "filename": "styles/style_realms.png", "inspectable": True,
+        "description": "Filter simulated territories by named realm or unclaimed wilderness.",
+    },
+    {
         "id": "biome_key", "group": "life_society", "title": "Biome key",
         "filename": "05_biome_key.png", "layout": "legend-sheet",
         "description": "The complete biome classification sheet and colour key.",
@@ -175,7 +187,8 @@ STYLE_TITLES = {
     "tolkien": "Tolkien sepia",
     "nautical": "Antique nautical",
     "modern": "Modern atlas",
-    "political": "Blank political base",
+    "political": "Clean land & water base",
+    "realms": "Simulated realm territories",
     "ink": "Black & white print",
     "grimdark": "Grimdark",
 }
@@ -184,7 +197,8 @@ STYLE_DESCRIPTIONS = {
     "tolkien": "A warm hand-drawn fantasy sheet with restrained labels and relief marks.",
     "nautical": "A Renaissance-inspired chart with rhumb-line and maritime character.",
     "modern": "A clean contemporary reference atlas treatment.",
-    "political": "White land, blue water, coastlines, and realm borders for later editing.",
+    "political": "White land, blue water, and the outer coastline only—no relief, rivers, or internal boundaries.",
+    "realms": "Travel-cost territories grown from civilisation centres, with distinct realms, frontiers, and unclaimed wilderness.",
     "ink": "High-contrast monochrome artwork for printing or paint-over work.",
     "grimdark": "An obsidian-and-blood interpretation for a harsher setting.",
 }
@@ -226,6 +240,18 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
         row["url"] = _file_url(world_id, filename)
         row["download_name"] = os.path.basename(filename)
 
+    dynamic = dynamic_map_spec(world_dir, definition["id"])
+    if dynamic:
+        endpoint = (
+            f"/api/worlds/{quote(world_id, safe='')}/dynamic-map"
+            f"?view={quote(definition['id'], safe='')}"
+        )
+        dynamic["endpoint"] = endpoint
+        row["dynamic"] = dynamic
+        row["url"] = endpoint
+        row["download_name"] = f"{definition['id']}_filtered.png"
+        available = True
+
     row["available"] = available
     row.setdefault("inspectable", False)
     row.setdefault("layout", "world-map")
@@ -251,7 +277,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
     for key, title in STYLE_TITLES.items():
         filename = os.path.join("styles", f"style_{key}.png")
         available = os.path.isfile(os.path.join(world_dir, filename))
-        if key in {"political", "ink"} and has_numeric_world:
+        if key in {"political", "realms", "ink", "grimdark"} and has_numeric_world:
             available = True
         views.append({
             "id": f"style_{key}",

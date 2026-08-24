@@ -1,0 +1,141 @@
+"""Regression coverage for filterable dashboard scientific maps."""
+
+from io import BytesIO
+import json
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+from PIL import Image
+
+from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+from world.resources import RESOURCE_KEYS
+
+
+def _saved_world(world_dir):
+    height, width = 12, 24
+    shape = (height, width)
+    land = np.zeros(shape, dtype=bool)
+    land[:, 4:20] = True
+    river = np.zeros(shape, dtype=bool)
+    river[:, 11] = True
+    lake = np.zeros(shape, dtype=bool)
+    lake[5:7, 14:16] = True
+    fields = {
+        "elevation": np.where(land, 320.0, -1400.0).astype(np.float32),
+        "land": land,
+        "soil_id": np.where(np.indices(shape)[1] < 12, 1, 2).astype(np.int16),
+        "bedrock_id": np.where(np.indices(shape)[1] < 12, 1, 4).astype(np.int16),
+        "biome_id": np.where(land, 12, 0).astype(np.int16),
+        "realm": np.where(land & (np.indices(shape)[1] >= 12), 0, -1).astype(np.int16),
+        "precip_annual": np.where(land, 800.0, 0.0).astype(np.float32),
+        "is_river": river,
+        "drainage_km2": np.where(river, 8000.0, 1.0).astype(np.float32),
+        "lake": lake,
+    }
+    for key in RESOURCE_KEYS:
+        fields[f"resource_{key}"] = np.zeros(shape, dtype=np.float32)
+    fields["resource_iron"][:, 4:12] = 0.84
+    fields["resource_geothermal"][:, 12:20] = 0.88
+    np.savez_compressed(os.path.join(world_dir, "world_data.npz"), **fields)
+    with open(os.path.join(world_dir, "world_summary.json"), "w",
+              encoding="utf-8") as handle:
+        json.dump({"names": {"realms": {"C1": "The Ember Crown"}}}, handle)
+
+
+def _image(body):
+    return np.asarray(Image.open(BytesIO(body)).convert("RGB"))
+
+
+class DynamicMapTests(unittest.TestCase):
+    def test_specs_expose_named_categories_and_overlay_controls(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            bedrock = dynamic_map_spec(world_dir, "bedrock")
+            realms = dynamic_map_spec(world_dir, "realms")
+            resources = dynamic_map_spec(world_dir, "resources")
+
+            self.assertIn("rivers", {
+                row["key"] for row in bedrock["overlays"]
+            })
+            self.assertIn("The Ember Crown", {
+                row["label"] for row in realms["categories"]
+            })
+            colours = {row["key"]: row["color"]
+                       for row in resources["categories"]}
+            self.assertNotEqual(colours["iron"], colours["geothermal"])
+
+    def test_resource_filter_uses_overlapping_potential_fields(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            iron = _image(render_dynamic_map(
+                world_dir, "resources", ["iron"], rivers=False, lakes=False))
+            geothermal = _image(render_dynamic_map(
+                world_dir, "resources", ["geothermal"],
+                rivers=False, lakes=False))
+
+            # Each single-resource render lights its own province and leaves
+            # the other half in the same neutral context colour.
+            self.assertFalse(np.array_equal(iron[6, 7], iron[6, 16]))
+            self.assertFalse(np.array_equal(geothermal[6, 16], geothermal[6, 7]))
+            self.assertFalse(np.array_equal(iron[6, 7], geothermal[6, 16]))
+
+    def test_river_overlay_can_be_removed_without_changing_categories(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            with_rivers = _image(render_dynamic_map(
+                world_dir, "soils", rivers=True, lakes=False))
+            without_rivers = _image(render_dynamic_map(
+                world_dir, "soils", rivers=False, lakes=False))
+
+            self.assertFalse(np.array_equal(with_rivers[:, 11],
+                                            without_rivers[:, 11]))
+            self.assertTrue(np.array_equal(with_rivers[:, 8],
+                                           without_rivers[:, 8]))
+
+    def test_none_selection_and_invalid_classes_are_handled_explicitly(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            none = _image(render_dynamic_map(
+                world_dir, "bedrock", [], rivers=False, lakes=False))
+            shield = _image(render_dynamic_map(
+                world_dir, "bedrock", ["ancient_shield"],
+                rivers=False, lakes=False))
+            self.assertFalse(np.array_equal(none, shield))
+            with self.assertRaisesRegex(ValueError, "unknown map classes"):
+                render_dynamic_map(world_dir, "bedrock", ["not_a_rock"])
+
+    def test_studio_endpoint_returns_filtered_png(self):
+        import studio
+
+        with tempfile.TemporaryDirectory() as root:
+            world_dir = os.path.join(root, "world_test")
+            os.makedirs(world_dir)
+            _saved_world(world_dir)
+            handler = studio.StudioHandler.__new__(studio.StudioHandler)
+            handler.path = (
+                "/api/worlds/world_test/dynamic-map?view=resources"
+                "&include=iron&rivers=0&lakes=0"
+            )
+            captured = {}
+            handler._send_bytes = lambda body, content_type, status=200: (
+                captured.update(body=body, content_type=content_type,
+                                status=status)
+            )
+            handler._send_json = lambda data, status=200: (
+                captured.update(data=data, status=status)
+            )
+            with patch.object(studio, "WORLDS_DIR", root), patch.object(
+                    studio.StudioHandler, "_trusted_host", return_value=True):
+                handler.do_GET()
+
+            self.assertEqual(captured["status"], 200)
+            self.assertEqual(captured["content_type"], "image/png")
+            self.assertEqual(Image.open(BytesIO(captured["body"])).size,
+                             (24, 12))
+
+
+if __name__ == "__main__":
+    unittest.main()

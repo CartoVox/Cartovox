@@ -48,8 +48,8 @@ editable atlas, naming system, history, and writing workspace.
   scrutiny. Preview and Quick maps require a minimum upstream cell count so a
   single coarse cell cannot turn an entire continent into blue river smudge.
 - Exports global maps in equirectangular or Web Mercator projection, including
-  a high-contrast black-and-white style and a blank political base with white
-  land, blue water, coastlines, and realm borders only.
+  a high-contrast black-and-white style, a genuinely clean land-and-water base
+  with no internal marks, and a separate simulated-realm territory map.
 - Exports an allowlisted scientific bundle of numeric GeoTIFF rasters, world
   files, a custom spherical CRS, units, provenance, GeoJSON, and the lossless
   native NumPy archive for QGIS or downstream analysis.
@@ -205,6 +205,12 @@ The usual workflow is:
 In the World workspace, leave the editor on **View** and click the 2D map to
 open the cell inspector. It reads the saved numerical grid, not the colour
 under the cursor, so changing cartographic style does not change the answer.
+Scientific views with categorical keys are interactive: use **All** or
+**None**, select individual rainfall bands, biomes, soils, bedrock types,
+resource prospects, or realms, and toggle rivers, lakes, and the 30 degree
+grid. The filtered PNG and globe are rebuilt from saved numeric fields; the
+original simulation is never modified. Worlds created before those fields were
+saved continue to show their static maps until they are re-simulated.
 
 Or open **Deep Time** first to generate or draw an initial supercontinent,
 simulate its breakup and reassembly, scrub through the recorded eras, and
@@ -461,6 +467,7 @@ BIOMES (Köppen) → BEDROCK + SOIL PROFILES → RESOURCE PROSPECTIVITY
 | `15_winds_*.png` | pressure and prevailing winds, one per season |
 | `16_tidal_range.png` | typical coastal tidal range from astronomical forcing and shelf/funnel amplification |
 | `17_soils.png` | categorical terrestrial soils over relief, rivers, and lakes |
+| Dashboard `Bedrock` view | filterable bedrock classes reconstructed from `world_data.npz` |
 | `18_glacial_legacy.png` | maximum reconstructed cold-phase ice influence |
 | `19_resources.png` | strongest geological resource province, shaded by prospectivity |
 | `16_atlas_world.png` | illustrated hand-drawn style, whole world (`--atlas`) |
@@ -685,15 +692,16 @@ labels 03-fyrnfau.png: 24 set, 6 dropped, 0 clipped, 0 overlapping, 0 off their 
   dropped: rangex1, riverx2, townx3
 ```
 
-### Six styles, six cartographers
+### Seven styles, seven cartographers
 
-`world/styles.py` renders the same world as six traditions, not six filters:
+`world/styles.py` renders the same world as seven traditions, not seven filters:
 ink-on-parchment with drawn profile ranges; a working nautical chart with rhumb
 webs, wind roses and soundings and a deliberately blank interior; a modern
-hypsometric atlas with graticule and elevation key; a blank political base for
-colouring or editing; a printable black-and-white sheet with sparse working
-ink; and a grimdark sheet where red is spent only on the frontier and the
-burning ground.
+hypsometric atlas with graticule and elevation key; a clean coastline-only base
+for colouring or editing; a separate realm map whose polities grow from
+civilisation centres by travel cost; a printable black-and-white sheet with
+sparse working ink; and a grimdark sheet where red is spent only on the
+burning, blighted, and supernaturally dangerous ground—not political borders.
 
 ## The impossible layer
 
@@ -798,7 +806,7 @@ Common levers:
 | `world/metrics.py` | topology contracts, shape distance and story affordances |
 | `world/manifest.py` | atomic project identity and restorable revisions |
 | `world/labels.py` | type placement: neat line, feature masks, curved setting |
-| `world/styles.py` | six cartographic traditions rendered from the same world |
+| `world/styles.py` | seven cartographic traditions rendered from the same world |
 | `world/projection.py` | spherical Web Mercator reprojection and export bundles |
 | `world/tectonic_provenance.py` | inspectable plate motion, boundary and relief evidence |
 | `world/audit.py` | multi-seed distributions, repetition flags and contact sheets |

@@ -326,6 +326,12 @@
                   <option value="600">600 million years</option>
                 </select>
               </label>
+              <label class="brief-field"><span>Timeline detail</span>
+                <select id="history-resolution">
+                  <option value="120">Standard · faster</option>
+                  <option value="180" selected>Detailed · sharper</option>
+                </select>
+              </label>
               <label class="brief-field"><span>Major plates</span>
                 <input id="history-plates" type="number" min="5" max="24" value="12">
               </label>
@@ -375,7 +381,7 @@
             <button id="btn-run-history" class="btn btn-primary history-run" type="button">
               Simulate the cycle
             </button>
-            <p id="history-run-status" class="side-note">A default run records 22 inspectable eras.</p>
+            <p id="history-run-status" class="side-note">A default run records 22 inspectable eras. Detailed mode uses a finer tectonic grid and takes longer.</p>
           </aside>
 
           <div class="history-stage">
@@ -406,7 +412,8 @@
                 <div class="history-timeline-labels">
                   <span>Initial assembly</span><span id="history-timeline-age">0 Myr</span><span>Future reassembly</span>
                 </div>
-                <input id="history-timeline" type="range" min="0" max="0" value="0" step="1">
+                <input id="history-timeline" type="range" min="0" max="0" value="0" step="1"
+                       aria-label="Select a geological era" title="Drag or use the arrow keys to inspect each recorded era">
               </div>
               <div id="history-metrics" class="history-metrics"></div>
               <div>
@@ -486,7 +493,8 @@
                   <option value="style_tolkien">Tolkien sepia</option>
                   <option value="style_nautical">Antique nautical</option>
                   <option value="style_modern">Modern atlas</option>
-                  <option value="style_political">Blank political base</option>
+                  <option value="style_political">Clean land &amp; water base</option>
+                  <option value="style_realms">Simulated realm territories</option>
                   <option value="style_ink">Black &amp; white print</option>
                   <option value="style_grimdark">Grimdark</option>
                 </select>
@@ -530,9 +538,19 @@
               </div>
               <div id="map-category-bar" class="map-category-bar" role="tablist"
                    aria-label="Map categories"></div>
-              <div class="layer-bar" id="layer-bar" role="tablist"
-                   aria-label="Map views">
-                <button class="layer-btn active" data-layer="relief">Physical relief</button>
+              <div class="layer-strip" aria-label="Map view selector">
+                <button type="button" id="layer-scroll-prev" class="layer-scroll-btn layer-scroll-prev"
+                        aria-label="Show previous map views" title="Previous map views" disabled>
+                  <svg class="icon"><use href="#i-chevron"/></svg>
+                </button>
+                <div class="layer-bar" id="layer-bar" role="tablist"
+                     aria-label="Map views" tabindex="0">
+                  <button class="layer-btn active" data-layer="relief">Physical relief</button>
+                </div>
+                <button type="button" id="layer-scroll-next" class="layer-scroll-btn"
+                        aria-label="Show more map views" title="More map views" disabled>
+                  <svg class="icon"><use href="#i-chevron"/></svg>
+                </button>
               </div>
             </section>
             <div id="map-layer-legend" class="map-layer-legend hidden"
@@ -930,6 +948,10 @@
                  climate, seasonal, wind, water, society, cartographic, atlas, and projection
                  image. Choose <strong>Original</strong> to inspect the full-resolution sheet or
                  <strong>PNG</strong> to save that exact view.</p>
+              <p>On rainfall, biome, soil, bedrock, resource, and realm views, the colour key is
+                 interactive. Choose <strong>All</strong>, <strong>None</strong>, or individual
+                 classes; context controls can independently hide rivers and lakes or add a
+                 30 degree grid. Filtering reads saved scientific data and does not edit the world.</p>
               <p>Click an inspectable map cell to read its elevation, climate, hydrology, glacial legacy,
                  soil, bedrock, biome, realm, and model warnings. Terrain edits are staged first:
                  review their impact, then apply them to create a recoverable revision and re-run

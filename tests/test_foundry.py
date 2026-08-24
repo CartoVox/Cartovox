@@ -19,7 +19,8 @@ from world.config import CONFIG, config_schema
 from world.generation_quality import enforce_studio_quality
 from world.geologic_history import (
     CONTINENTAL, CycleConfig, GeologicCycle, load_foundation,
-    load_initial_mask, save_history, select_saved_foundation)
+    ensure_saved_history_frame, load_initial_mask, render_snapshot,
+    save_history, select_saved_foundation)
 from world.lore_override import (apply_lore_overrides, reapply_to_world,
                                  save_generated_lore, save_lore_overrides)
 from world.manifest import (ensure_manifest, load_manifest, record_revision,
@@ -36,9 +37,14 @@ from world.projection import (WEB_MERCATOR_MAX_LAT, mercator_y,
                               render_saved_projection_source)
 from world.search import search_candidates
 from world.sphere import Grid, recenter_fields
-from world.styles import (render_ink_style, render_political_base_style,
+from world.styles import (render_grimdark_style, render_ink_style,
+                          render_political_base_style,
+                          render_realm_territory_style,
+                          render_saved_derived_style,
                           render_saved_ink_style,
-                          render_saved_political_style)
+                          render_saved_political_style,
+                          render_saved_realm_style,
+                          saved_derived_style_needs_refresh)
 from world.tectonic_provenance import build_tectonic_provenance
 from world.tectonics import (Tectonics, count_four_way_junctions,
                              repair_four_way_junctions)
@@ -429,6 +435,26 @@ class NamingTests(unittest.TestCase):
 
 
 class GeologicHistoryTests(unittest.TestCase):
+    def test_history_frames_are_high_resolution_and_saved_frames_upgrade(self):
+        cfg = CycleConfig(
+            seed=17, width=48, height=24, n_plates=7,
+            duration_myr=20.0, step_myr=5.0,
+            snapshot_interval_myr=20.0)
+        history = GeologicCycle(cfg).run()
+        with tempfile.TemporaryDirectory() as root:
+            manifest = save_history(history, root, render_frames=True)
+            frame_name = os.path.basename(manifest["snapshots"][0]["frame"])
+            frame_path = os.path.join(root, "frames", frame_name)
+            with Image.open(frame_path) as rendered:
+                self.assertEqual(rendered.size, (240, 184))
+
+            render_snapshot(history.snapshots[0], frame_path, scale=3)
+            with Image.open(frame_path) as legacy:
+                self.assertEqual(legacy.width, 144)
+            ensure_saved_history_frame(root, frame_name)
+            with Image.open(frame_path) as upgraded:
+                self.assertEqual(upgraded.size, (240, 184))
+
     def test_cycle_is_deterministic_and_records_real_boundary_events(self):
         cfg = CycleConfig(
             seed=60613, width=96, height=48, n_plates=10,
@@ -757,7 +783,7 @@ class CommunityFeedbackTests(unittest.TestCase):
             output = render_saved_ink_style(root, width_px=320)
             self.assertTrue(os.path.isfile(output))
 
-    def test_blank_political_style_contains_only_base_colours_and_borders(self):
+    def test_clean_base_has_only_land_water_and_outer_coastline(self):
         grid = Grid(64, 32, 6371.0)
         yy, xx = np.mgrid[0:grid.h, 0:grid.w]
         land = ((xx - 32) ** 2 / 18 ** 2 +
@@ -775,7 +801,7 @@ class CommunityFeedbackTests(unittest.TestCase):
         self.assertEqual(image.size, (320, 160))
         self.assertEqual(image.getpixel((10, 10)), (70, 137, 184))
         self.assertEqual(image.getpixel((130, 80)), (255, 255, 255))
-        self.assertLess(sum(image.getpixel((160, 80))), 220)
+        self.assertEqual(image.getpixel((160, 80)), (255, 255, 255))
 
         with tempfile.TemporaryDirectory() as root:
             np.savez_compressed(
@@ -784,6 +810,61 @@ class CommunityFeedbackTests(unittest.TestCase):
                 realm=realm)
             output = render_saved_political_style(root, width_px=320)
             self.assertTrue(os.path.isfile(output))
+            self.assertFalse(saved_derived_style_needs_refresh(root, "political"))
+
+    def test_realm_territory_style_is_separate_from_clean_base(self):
+        grid = Grid(64, 32, 6371.0)
+        yy, xx = np.mgrid[0:grid.h, 0:grid.w]
+        land = ((xx - 32) ** 2 / 18 ** 2 +
+                (yy - 16) ** 2 / 9 ** 2) < 1
+        elevation = np.where(land, 500.0, -3500.0)
+        realm = np.full(land.shape, -1, dtype=np.int16)
+        realm[land & (xx < 32)] = 0
+        realm[land & (xx >= 32)] = 1
+        hydro = SimpleNamespace(
+            is_river=np.zeros_like(land), lake=np.zeros_like(land), rivers=[])
+        image = render_realm_territory_style(
+            grid, elevation, land, hydro, width_px=320,
+            settle=SimpleNamespace(realm=realm))
+        self.assertNotEqual(image.getpixel((130, 80)),
+                            image.getpixel((190, 80)))
+        self.assertLess(sum(image.getpixel((160, 80))), 350)
+
+        with tempfile.TemporaryDirectory() as root:
+            np.savez_compressed(
+                os.path.join(root, "world_data.npz"), elevation=elevation,
+                land=land, is_river=hydro.is_river, lake=hydro.lake,
+                realm=realm)
+            output = render_saved_realm_style(root, width_px=320)
+            self.assertTrue(os.path.isfile(output))
+
+    def test_grimdark_style_does_not_draw_realm_frontiers(self):
+        grid = Grid(64, 32, 6371.0)
+        yy, xx = np.mgrid[0:grid.h, 0:grid.w]
+        land = ((xx - 32) ** 2 / 18 ** 2 +
+                (yy - 16) ** 2 / 9 ** 2) < 1
+        elevation = np.where(land, 900.0, -3500.0)
+        realm = np.where(land, (xx >= 32).astype(np.int16), -1)
+        hydro = SimpleNamespace(
+            is_river=np.zeros_like(land), lake=np.zeros_like(land), rivers=[])
+        without_realms = render_grimdark_style(
+            grid, elevation, land, hydro, width_px=320)
+        with_realms = render_grimdark_style(
+            grid, elevation, land, hydro, width_px=320,
+            settle=SimpleNamespace(realm=realm))
+        self.assertTrue(np.array_equal(
+            np.asarray(without_realms), np.asarray(with_realms)))
+
+        with tempfile.TemporaryDirectory() as root:
+            np.savez_compressed(
+                os.path.join(root, "world_data.npz"), elevation=elevation,
+                land=land, is_river=hydro.is_river, lake=hydro.lake,
+                realm=realm)
+            with open(os.path.join(root, "world_summary.json"), "w") as handle:
+                json.dump({"names": {}}, handle)
+            output = render_saved_derived_style(root, "grimdark", width_px=320)
+            self.assertTrue(os.path.isfile(output))
+            self.assertFalse(saved_derived_style_needs_refresh(root, "grimdark"))
 
     def test_tectonic_provenance_states_scope_and_motion_basis(self):
         cfg = replace(CONFIG, seed=717, width=96, height=48)
