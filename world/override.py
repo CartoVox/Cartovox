@@ -199,7 +199,8 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
 def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               overrides_data: Dict[str, Any],
                               log_callback=None,
-                              progress_callback=None) -> Dict[str, Any]:
+                              progress_callback=None,
+                              cancel_callback=None) -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
@@ -230,7 +231,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     overrides_data = _merge_overrides(get_world_overrides(out_dir), overrides_data)
     save_world_overrides(out_dir, overrides_data)
 
-    prog = Progress(RESIM_PIPELINE, progress_callback)
+    prog = Progress(RESIM_PIPELINE, progress_callback,
+                    cancel_check=cancel_callback)
 
     def step(msg, phase=None):
         if phase:
@@ -251,7 +253,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # 1. Tectonics Base
     step("tectonics: base plate mosaic...", phase="tectonics")
     tec = Tectonics(grid, cfg, rng)
-    elev = tec.run()
+    elev = tec.run(progress=prog.subfn())
     land = tec.land
 
     terrain_import = None

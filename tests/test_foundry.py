@@ -209,12 +209,14 @@ class ManifestTests(unittest.TestCase):
         studio.JOBS[job_id] = studio._new_job(
             job_id, 1, "balanced", "start", "start", cancellable=True)
         studio.JOBS[job_id]["cancel_requested"] = True
-        log, progress = studio._job_reporters(job_id)
+        log, progress, cancel = studio._job_reporters(job_id)
         try:
             with self.assertRaises(studio.GenerationCancelled):
                 progress(.2, "tectonics")
             with self.assertRaises(studio.GenerationCancelled):
                 log("next phase")
+            with self.assertRaises(studio.GenerationCancelled):
+                cancel()
         finally:
             studio.JOBS.pop(job_id, None)
 

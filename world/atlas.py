@@ -2219,8 +2219,11 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
         # label rather than crowd one, so the cap is legibility, not a rule.
         if mode in ("region", "continent"):
             towns = list(enumerate(getattr(civ, "towns", []), 1))
-            if mode == "continent":
-                towns.sort(key=lambda it: -float(it[1].get("suitability", 0.0)))
+            towns.sort(key=lambda it: -float(it[1].get("suitability", 0.0)))
+            density = float(np.clip(
+                getattr(cfg, "atlas_village_label_density", 0.55), 0.0, 1.0))
+            if density < 1.0:
+                towns = towns[:int(np.ceil(len(towns) * density))]
             for i, c in towns:
                 if not inside(c["row"], c["col"]):
                     continue

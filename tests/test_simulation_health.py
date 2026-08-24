@@ -139,7 +139,8 @@ class SimulationHealthTests(unittest.TestCase):
             if "repair" in finding:
                 self.assertEqual(finding["status"], "warning")
                 self.assertIn("location", finding)
-                self.assertEqual(finding["repair"]["kind"], "guided_sculpt")
+                self.assertIn(finding["repair"]["kind"],
+                              {"guided_sculpt", "generation_setting"})
 
     def test_revision_comparison_tracks_resolved_persistent_and_new_findings(self):
         previous = {

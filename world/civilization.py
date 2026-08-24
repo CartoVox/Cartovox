@@ -355,6 +355,63 @@ class Civilization:
         for rec in coastal[:max(1, int(len(coastal) * cfg.port_share))]:
             rec["port"] = True
 
+    def _downstream_distance_to_ocean(self, idx, max_steps=96):
+        """Return routed channel distance to an ocean mouth, in kilometres.
+
+        Proximity to a coast is not enough to make a delta: an inland town can
+        sit a short walk from the sea while its river drains into a closed
+        basin. Following the solved single channel receiver makes the label
+        depend on terminal drainage instead of the map silhouette.
+        """
+        cache = getattr(self, "_ocean_route_cache", None)
+        if cache is None:
+            cache = self._ocean_route_cache = {}
+        start = int(idx)
+        if start in cache:
+            return cache[start]
+
+        downstream = np.asarray(
+            getattr(self.hydro, "channel_downstream", []),
+            dtype=np.int64).reshape(-1)
+        land = np.asarray(self.land, dtype=bool).reshape(-1)
+        xyz = self.g.xyz.reshape(-1, 3)
+        if downstream.size != land.size:
+            cache[start] = float("inf")
+            return cache[start]
+
+        cursor = start
+        path = []
+        distance = 0.0
+        seen = set()
+        reached_ocean = False
+        for _ in range(max(1, int(max_steps))):
+            if cursor < 0 or cursor >= land.size or cursor in seen:
+                break
+            if not land[cursor]:
+                reached_ocean = True
+                break
+            if cursor in cache:
+                tail = cache[cursor]
+                if np.isfinite(tail):
+                    distance += tail
+                    reached_ocean = True
+                break
+            seen.add(cursor)
+            path.append((cursor, distance))
+            nxt = int(downstream[cursor])
+            if nxt < 0 or nxt >= land.size or nxt == cursor:
+                break
+            angle = np.arccos(np.clip(np.dot(xyz[cursor], xyz[nxt]), -1.0, 1.0))
+            distance += float(angle * self.g.radius_km)
+            cursor = nxt
+
+        result = distance if reached_ocean else float("inf")
+        cache[start] = result
+        if reached_ocean:
+            for cell, distance_at_cell in path:
+                cache[cell] = max(0.0, result - distance_at_cell)
+        return result
+
     def _site_kind(self, idx):
         """Classify one plausible settlement from measured site conditions."""
         g = self.g
@@ -365,17 +422,20 @@ class Civilization:
         harbour = float(self.components["harbour"][j, i])
         elev = float(self.elev[j, i])
         coast = float(self.coast_dist[j, i])
+        ocean_route = self._downstream_distance_to_ocean(idx)
         seas = float(
             (self.climate.precip_wettest[j, i] - self.climate.precip_driest[j, i])
             / max(self.climate.precip_wettest[j, i] + self.climate.precip_driest[j, i], 1e-6)
         )
 
         # Character follows from what the site actually offers.
-        if drain > 120000.0 and arid < 1.1 and elev < 900.0:
-            kind = "river-valley irrigation"
-        elif drain > 90000.0 and seas > 0.32 and coast < 320.0:
+        if (drain > 90000.0 and seas > 0.32 and elev < 350.0
+                and coast < 90.0 and ocean_route < 190.0
+                and harbour > 0.018):
             kind = "monsoon delta"
-        elif harbour > 0.02 and coast < 120.0:
+        elif drain > 120000.0 and arid < 1.1 and elev < 900.0:
+            kind = "river-valley irrigation"
+        elif harbour > 0.035 and coast < 80.0 and elev < 450.0:
             kind = "maritime / archipelagic"
         elif elev > 1200.0:
             kind = "highland basin"
@@ -398,6 +458,7 @@ class Civilization:
         harbour = float(self.components["harbour"][j, i])
         elev = float(self.elev[j, i])
         coast = float(self.coast_dist[j, i])
+        ocean_route = self._downstream_distance_to_ocean(idx)
         kind = self._site_kind(idx)
 
         from .biomes import BIOME_NAMES
@@ -428,6 +489,8 @@ class Civilization:
             "drainage_km2": drain,
             "discharge_m3yr": river,
             "coast_distance_km": coast,
+            "river_distance_to_ocean_km": (
+                round(ocean_route, 2) if np.isfinite(ocean_route) else None),
             "soil_fertility": (float(self.surface.fertility[j, i])
                                 if self.surface is not None else None),
             "soil_rockiness": (float(self.surface.rockiness[j, i])

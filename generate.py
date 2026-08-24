@@ -92,7 +92,8 @@ def list_config(cfg):
 
 
 def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
-                progress_callback=None):
+                progress_callback=None, cancel_callback=None,
+                atlas_plan=None, atlas_stop_callback=None):
     """
     Run full world generation pipeline for a given configuration.
     Returns the stats dictionary.
@@ -109,7 +110,8 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         skip.append("plates")
     if not cfg.fantasy_enabled:
         skip.append("fantasy")
-    prog = Progress(FULL_PIPELINE, progress_callback, skip=skip)
+    prog = Progress(FULL_PIPELINE, progress_callback, skip=skip,
+                    cancel_check=cancel_callback)
 
     def step(msg, phase=None):
         if phase:
@@ -129,7 +131,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     # ---- 1. tectonics -------------------------------------------------
     step("tectonics: plates, cratons, boundaries, orogeny", phase="tectonics")
     tec = Tectonics(grid, cfg, rng)
-    elev = tec.run()
+    elev = tec.run(progress=prog.subfn())
     land = tec.land
     foundation_manifest = None
     if tec.foundation is not None:
@@ -258,7 +260,12 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     from world.naming import (write_name_registry, load_name_choices,
                               apply_name_choices)
     name_registry = write_name_registry(cfg.out_dir, named, cfg.seed)
+    from world.lore_override import save_generated_names
+    save_generated_names(cfg.out_dir, named)
     named = apply_name_choices(named, load_name_choices(cfg.out_dir))
+    if atlas_enabled or atlas_region:
+        from world.deferred_atlas import write_atlas_source
+        write_atlas_source(cfg.out_dir, hyd, civ, settle, fant)
 
     step("rendering maps and visualizations", phase="maps")
     o = cfg.out_dir
@@ -323,6 +330,8 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         title="Geological resource prospectivity")
 
     plates_meta = []
+    deferred_plates = []
+    requested_plate_count = 0
     if atlas_enabled or atlas_region:
         step("choosing atlas plates", phase="plates")
         plates = choose_plates(grid, cfg, land, elev, hyd, civ, fant, settle,
@@ -338,9 +347,24 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         if not atlas_enabled:
             plates = [p for p in plates if p["kind"] != "world"]
 
+        plan = dict(atlas_plan or {})
+        if atlas_enabled and not atlas_region:
+            include = {
+                "world": bool(plan.get("include_world", True)),
+                "continent": bool(plan.get("include_continents", True)),
+                "region": bool(plan.get("include_regions", True)),
+            }
+            plates = [plate for plate in plates if include.get(plate["kind"], True)]
+        requested_plate_count = len(plates)
+
         pdir = reset_plate_dir(os.path.join(o, "plates"))
         step(f"rendering {len(plates)} plates")
         for i, pl in enumerate(plates):
+            if atlas_stop_callback is not None and atlas_stop_callback():
+                deferred_plates = plates[i:]
+                step(f"  atlas paused with {len(deferred_plates)} plate"
+                     f"{'s' if len(deferred_plates) != 1 else ''} remaining")
+                break
             # Announce the plate before drawing it, not after: each one takes
             # a minute or more, and a bar that only moves on completion looks
             # stalled for exactly as long as the work actually takes.
@@ -356,6 +380,14 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             rec["path"] = os.path.relpath(path, o)
             plates_meta.append(rec)
             step(f"  {pl['kind']:<9} {pl['file']}")
+            prog.sub(i + 1, len(plates),
+                     f"completed plate {i + 1} of {len(plates)}: {pl['file'][3:]}")
+            if (atlas_stop_callback is not None and atlas_stop_callback()
+                    and i + 1 < len(plates)):
+                deferred_plates = plates[i + 1:]
+                step(f"  atlas paused with {len(deferred_plates)} plate"
+                     f"{'s' if len(deferred_plates) != 1 else ''} remaining")
+                break
 
     # ---- 7. dossier, lore + data --------------------------------------
     step("measuring world and writing dossier", phase="dossier")
@@ -365,6 +397,17 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     stats["names"] = named
     stats["name_registry"] = name_registry
     stats["atlas_plates"] = plates_meta
+    stats["atlas_render"] = {
+        "quality": str((atlas_plan or {}).get("quality") or "publication"),
+        "requested_count": requested_plate_count,
+        "completed_count": len(plates_meta),
+        "deferred": [
+            {key: value for key, value in plate.items()
+             if key in {"kind", "file", "title", "mode", "region", "width_px", "why"}}
+            for plate in deferred_plates
+        ],
+        "complete": not deferred_plates,
+    }
     stats["generation_intent"] = {
         "magic_source": cfg.magic_source,
         "magic_cost": cfg.magic_cost,
@@ -560,7 +603,16 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         print(f"Warning: snapshot failed: {e}")
 
     prog.finish()
-    step(f"done — atlas, dossier and data all in {o}/")
+    if deferred_plates:
+        completion = ("maps, a partial illustrated atlas, dossier, lore vault and data "
+                      f"({len(deferred_plates)} plates deferred)")
+    elif plates_meta:
+        completion = "maps, illustrated atlas, dossier, lore vault and data"
+    elif atlas_enabled or atlas_region:
+        completion = "maps, dossier, lore vault and data (no atlas sheet types selected)"
+    else:
+        completion = "maps, dossier, lore vault and data (illustrated atlas skipped)"
+    step(f"done — {completion} all in {o}/")
     return stats
 
 

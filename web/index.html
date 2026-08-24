@@ -50,6 +50,7 @@
     <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5"/></symbol>
     <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></symbol>
     <symbol id="i-sculpt" viewBox="0 0 24 24"><path d="M3 20h18M6 20l5-9 3 5 2-3 4 7"/><circle cx="8.5" cy="6" r="2"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.3"/><circle cx="19" cy="6" r="2.3"/><path d="M7.2 18h2.3c4.5 0 2.5-7 7-7H19M5 15.7V9.5c0-2 1.5-3.5 3.5-3.5H11"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 5 7 7-7 7"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
   </svg>
@@ -84,6 +85,9 @@
         </button>
         <button class="tab-btn" data-tab="atlas" aria-label="Atlas" title="Atlas">
           <svg class="icon"><use href="#i-atlas"/></svg><span>Atlas</span>
+        </button>
+        <button class="tab-btn" data-tab="travel" aria-label="Travel" title="Travel routes">
+          <svg class="icon"><use href="#i-route"/></svg><span>Travel</span>
         </button>
         <button class="tab-btn" data-tab="dossier" aria-label="Lore" title="Lore">
           <svg class="icon"><use href="#i-lore"/></svg><span>Lore</span>
@@ -125,9 +129,35 @@
                 <span class="switch-track"><span class="switch-thumb"></span></span>
                 <span class="switch-text">
                   <strong>Illustrated atlas</strong>
-                  <em>Render the hand-drawn plates. Adds a few minutes.</em>
+                  <em>Hand-drawn plates are the slowest stage—often 15–25+ minutes by themselves.</em>
                 </span>
               </label>
+              <div id="header-atlas-options" class="atlas-generation-options">
+                <label>
+                  <span>Plate finish</span>
+                  <select id="header-atlas-quality">
+                    <option value="draft">Draft · faster review</option>
+                    <option value="publication" selected>Publication · full detail</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Village labels</span>
+                  <select id="header-atlas-village-density">
+                    <option value="0">None · clean geography</option>
+                    <option value="0.3">Sparse · major villages only</option>
+                    <option value="0.55" selected>Balanced · recommended</option>
+                    <option value="0.8">Dense · local detail</option>
+                    <option value="1">All · maximum annotation</option>
+                  </select>
+                </label>
+                <fieldset>
+                  <legend>Sheets to render</legend>
+                  <label><input id="header-atlas-world" type="checkbox" checked> World plate</label>
+                  <label><input id="header-atlas-continents" type="checkbox" checked> Continent plates</label>
+                  <label><input id="header-atlas-regions" type="checkbox" checked> Regional plates</label>
+                </fieldset>
+                <small>Progress and time remaining are recalculated after every completed plate. You can stop after the current plate and finish the rest later.</small>
+              </div>
               <button type="button" class="popover-help" data-open-manual>
                 <span>Manual &amp; app support</span>
                 <small>Workflow, local files, version, and diagnostics</small>
@@ -408,6 +438,23 @@
                   <span id="history-phase">assembled supercontinent</span>
                 </div>
               </div>
+              <div class="history-playback" aria-label="Deep Time playback controls">
+                <button id="history-play-toggle" class="btn btn-ghost btn-sm" type="button"
+                        aria-pressed="false">▶ Play history</button>
+                <label>Speed
+                  <select id="history-play-speed">
+                    <option value="1600">0.5×</option>
+                    <option value="900" selected>1×</option>
+                    <option value="450">2×</option>
+                    <option value="240">4×</option>
+                  </select>
+                </label>
+                <label class="history-loop"><input id="history-play-loop" type="checkbox" checked> Loop</label>
+                <span id="history-play-position">Era 1 of 1</span>
+              </div>
+              <p id="history-play-narration" class="history-play-narration" aria-live="polite">
+                Scrub the timeline or play it as a map sequence.
+              </p>
               <div class="history-timeline">
                 <div class="history-timeline-labels">
                   <span>Initial assembly</span><span id="history-timeline-age">0 Myr</span><span>Future reassembly</span>
@@ -613,6 +660,9 @@
             <div class="map-viewport" id="map-viewport">
               <div class="map-canvas-container" id="map-container">
                 <img id="active-map-img" src="" alt="Active world map">
+                <svg id="lore-map-overlay" class="lore-map-overlay hidden"
+                     viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet"
+                     role="group" aria-label="Interactive lore markers"></svg>
               </div>
               <div id="map-loading-state" class="map-loading-state hidden" role="status"
                    aria-live="polite">
@@ -633,12 +683,52 @@
                   <p>Reading the saved simulation fields…</p>
                 </div>
               </aside>
+              <section id="lore-overlay-panel" class="lore-overlay-panel hidden"
+                       aria-label="Lore overlay filters">
+                <div class="explorer-panel-head">
+                  <div><span class="eyebrow">Lore overlay</span><strong>Visible stories</strong></div>
+                  <button id="btn-close-lore-overlay" class="icon-btn" type="button"
+                          aria-label="Hide lore overlay">×</button>
+                </div>
+                <div id="lore-overlay-categories" class="lore-overlay-categories"></div>
+                <p id="lore-overlay-note"></p>
+              </section>
+              <aside id="lore-feature-card" class="lore-feature-card hidden" aria-live="polite">
+                <div class="explorer-panel-head">
+                  <div><span id="lore-feature-kind" class="eyebrow">Mapped lore</span>
+                    <strong id="lore-feature-name">Feature</strong></div>
+                  <button id="btn-close-lore-feature" class="icon-btn" type="button"
+                          aria-label="Close lore card">×</button>
+                </div>
+                <div id="lore-feature-body" class="lore-feature-body"></div>
+              </aside>
+              <aside id="region-explorer" class="region-explorer hidden" aria-live="polite">
+                <div class="explorer-panel-head">
+                  <div><span class="eyebrow">Regional lens</span><strong id="region-title">Region</strong></div>
+                  <button id="btn-close-region" class="icon-btn" type="button"
+                          aria-label="Close regional lens">×</button>
+                </div>
+                <div class="region-controls">
+                  <label><span>Named region</span><select id="region-preset"><option value="">Choose on map…</option></select></label>
+                  <label><span>Radius</span><select id="region-radius"></select></label>
+                  <label><span>Map</span><select id="region-view"></select></label>
+                </div>
+                <div class="region-map-frame"><img id="region-map-image" alt="Regional map crop"></div>
+                <div id="region-summary" class="region-summary"></div>
+                <div id="region-nearby" class="region-nearby"></div>
+              </aside>
               <div class="map-hud">
                 <span id="map-mouse-coords" class="hud-chip">Hover for coordinates · click to inspect</span>
-                <div class="zoom-controls">
-                  <button id="btn-zoom-out" title="Zoom out">−</button>
-                  <button id="btn-zoom-reset" title="Actual size">1:1</button>
-                  <button id="btn-zoom-in" title="Zoom in">+</button>
+                <div class="map-hud-tools">
+                  <button id="btn-lore-overlay" class="hud-action" type="button"
+                          aria-pressed="false">Lore</button>
+                  <button id="btn-region-lens" class="hud-action" type="button"
+                          aria-pressed="false">Regional lens</button>
+                  <div class="zoom-controls">
+                    <button id="btn-zoom-out" title="Zoom out">−</button>
+                    <button id="btn-zoom-reset" title="Actual size">1:1</button>
+                    <button id="btn-zoom-in" title="Zoom in">+</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -651,6 +741,14 @@
       <section id="tab-atlas" class="tab-view">
         <div class="atlas-layout">
           <aside class="side-panel">
+            <div class="side-head">
+              <span class="eyebrow">Cartographer packs</span>
+              <h2>Choose a reading desk</h2>
+              <p>Curated map and lore combinations for a particular kind of work.</p>
+            </div>
+            <div id="atlas-pack-list" class="cartographer-pack-list">
+              <div class="empty-state"><p>Open a world to assemble its cartographer packs.</p></div>
+            </div>
             <div class="side-head">
               <h2>Plates</h2>
               <p>World, continent and regional sheets. The drawing language
@@ -691,6 +789,55 @@
               <div class="atlas-zoom-wrap" id="atlas-zoom-wrap">
                 <img id="atlas-plate-img" alt="Atlas plate">
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- -------------------------------------------------- Travel ---- -->
+      <section id="tab-travel" class="tab-view">
+        <div class="travel-layout">
+          <aside class="side-panel travel-controls">
+            <div class="side-head">
+              <span class="eyebrow">Journey laboratory</span>
+              <h2>What does the road demand?</h2>
+              <p>Route between named settlements using the saved terrain,
+                 biomes, roads, realms, rivers, currents and seasons.</p>
+            </div>
+            <label class="travel-field"><span>From</span>
+              <select id="travel-start"><option value="">Open a world first</option></select>
+            </label>
+            <button type="button" id="travel-swap" class="btn btn-ghost btn-sm travel-swap">⇅ Swap endpoints</button>
+            <label class="travel-field"><span>To</span>
+              <select id="travel-end"><option value="">Open a world first</option></select>
+            </label>
+            <div class="travel-pair">
+              <label class="travel-field"><span>Mode</span>
+                <select id="travel-mode"></select>
+              </label>
+              <label class="travel-field"><span>Season</span>
+                <select id="travel-season"></select>
+              </label>
+            </div>
+            <button type="button" id="travel-solve" class="btn btn-primary btn-block" disabled>Calculate journey</button>
+            <p id="travel-note" class="side-note">Commit or open a generated world to begin.</p>
+          </aside>
+          <div class="travel-stage">
+            <header class="page-head compact">
+              <div>
+                <span class="eyebrow">Story-scale route</span>
+                <h1 id="travel-title">No journey selected</h1>
+                <p id="travel-subtitle">Choose two places to compare the physical cost of reaching them.</p>
+              </div>
+            </header>
+            <div id="travel-map" class="travel-map">
+              <img id="travel-map-image" alt="Physical map beneath the travel route">
+              <svg id="travel-route-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
+                   role="img" aria-label="Calculated travel route"></svg>
+              <div id="travel-map-empty" class="travel-map-empty">The route will be drawn over this world's physical map.</div>
+            </div>
+            <div id="travel-results" class="travel-results">
+              <div class="empty-state"><p>Journey distance, travel time, crossings, hazards and useful resources will appear here.</p></div>
             </div>
           </div>
         </div>
@@ -904,6 +1051,31 @@
       </div>
     </div>
 
+    <!-- Native prompt() is unavailable in some embedded desktop browsers. -->
+    <div id="text-input-modal" class="modal hidden" role="dialog" aria-modal="true"
+         aria-labelledby="text-input-title" aria-describedby="text-input-description"
+         aria-hidden="true">
+      <form id="text-input-form" class="modal-content text-input-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">Author input</span>
+            <h2 id="text-input-title">Add a note</h2>
+          </div>
+          <button type="button" class="close-modal" data-cancel-text-input
+                  aria-label="Cancel">&times;</button>
+        </div>
+        <div class="modal-body text-input-body">
+          <label for="text-input-value" id="text-input-description">Enter a value</label>
+          <input id="text-input-value" type="text" autocomplete="off">
+          <textarea id="text-input-textarea" rows="5" class="hidden"></textarea>
+        </div>
+        <div class="modal-foot text-input-foot">
+          <button type="button" class="btn btn-ghost" data-cancel-text-input>Cancel</button>
+          <button type="submit" id="text-input-submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+
     <!-- ===================================================== Manual ==== -->
     <div id="manual-modal" class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="manual-title" aria-hidden="true">
@@ -967,14 +1139,27 @@
                  Terrain edits are staged first:
                  review their impact, then apply them to create a recoverable revision and re-run
                  dependent systems.</p>
-              <p><strong>Atlas</strong> holds illustrated plates. <strong>Lore</strong> contains
-                 the editable codex. <strong>Library</strong> reopens committed worlds.</p>
+              <p>Turn on <strong>Lore</strong> over the main map to filter and inspect capitals,
+                 settlements, ports, places of power, story pins, and passes. Choose
+                 <strong>Explore region</strong> from a marker—or enable <strong>Regional lens</strong>
+                 and click anywhere—to open a measured local brief and a high-resolution crop.
+                 Change its radius or switch among relief, biome, realm, and rainfall views without
+                 leaving the dashboard.</p>
+              <p><strong>Atlas</strong> holds illustrated plates and six curated cartographer
+                 reading desks. Each desk gathers the useful available views for a particular task
+                 and clearly marks recommendations omitted from this build. <strong>Travel</strong> solves
+                 story-scale journeys between named places using terrain, roads, realms,
+                 rivers, currents, seasons, hazards, and resource provinces.
+                 <strong>Lore</strong> contains the editable codex. <strong>Library</strong>
+                 reopens committed worlds.</p>
             </section>
             <section class="manual-section">
               <h3>Deep Time and exports</h3>
               <p>Deep Time is an experimental supercontinent-cycle authoring tool: sketch or
                  generate an initial landmass, run eras, inspect diagnostics, and promote one
-                 era into the normal world pipeline.</p>
+                 era into the normal world pipeline. Play the result at four speeds, pause on any
+                 frame, loop the history, or drag the wide era control; the narration identifies
+                 the dominant event in each frame. Playback never promotes an era automatically.</p>
               <p>Exports include map images, SVG/GeoJSON/vector bundles, scientific rasters and
                  metadata, markdown worldbooks, realm handbooks, and an Obsidian vault.</p>
             </section>

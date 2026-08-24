@@ -68,7 +68,8 @@ class Progress:
 
     def __init__(self, pipeline: Sequence[Tuple[str, str, float]],
                  callback: Optional[Callable[[float, str], None]] = None,
-                 skip: Sequence[str] = ()):
+                 skip: Sequence[str] = (),
+                 cancel_check: Optional[Callable[[], None]] = None):
         skip = set(skip)
         kept = [(k, lbl, w) for k, lbl, w in pipeline if k not in skip]
         total = sum(w for _, _, w in kept) or 1.0
@@ -84,6 +85,7 @@ class Progress:
             acc += weight
 
         self._callback = callback
+        self._cancel_check = cancel_check
         self._current: Optional[str] = None
         self._fraction = 0.0
 
@@ -105,6 +107,7 @@ class Progress:
     # -- driving --------------------------------------------------------
     def enter(self, key: str, detail: str = "") -> None:
         """Start a phase. The bar jumps to that phase's starting fraction."""
+        self._check_cancelled()
         if key not in self._span:
             return
         self._current = key
@@ -112,6 +115,7 @@ class Progress:
 
     def sub(self, done: float, total: float = 1.0, detail: str = "") -> None:
         """Report progress *within* the current phase; done/total in [0, 1]."""
+        self._check_cancelled()
         if self._current is None or total <= 0:
             return
         start, width = self._span[self._current]
@@ -119,6 +123,7 @@ class Progress:
         self._emit(start + width * f, detail)
 
     def finish(self, detail: str = "") -> None:
+        self._check_cancelled()
         self._emit(1.0, detail)
 
     def subfn(self) -> Callable[[float], None]:
@@ -126,6 +131,16 @@ class Progress:
         return lambda f: self.sub(f)
 
     # -- internals ------------------------------------------------------
+    def _check_cancelled(self) -> None:
+        """Run the cooperative cancellation hook outside the report shield.
+
+        Progress display failures must never take down a render, but a user
+        cancellation is control flow rather than a display failure. Keeping
+        the hook separate ensures it cannot be swallowed by ``_emit``.
+        """
+        if self._cancel_check is not None:
+            self._cancel_check()
+
     def _emit(self, fraction: float, detail: str) -> None:
         # Monotonic: a bar that walks backwards reads as a bug even when the
         # underlying number is defensible.

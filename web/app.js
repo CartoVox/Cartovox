@@ -60,6 +60,20 @@ const state = {
   activeJobId: null,
   activeGeologicHistory: null,
   activeGeologicSnapshot: 0,
+  travelCatalog: null,
+  travelResult: null,
+  loreMapData: null,
+  loreOverlayEnabled: false,
+  loreOverlayCategories: new Set(),
+  activeLoreFeatureId: null,
+  regionCatalog: null,
+  activeRegion: null,
+  regionLensArmed: false,
+  cartographerPacks: null,
+  nameBatchSuggestions: [],
+  activeCartographerPack: null,
+  historyPlaybackTimer: null,
+  generationAtlasPhase: false,
   historyMaskDirty: false,
   terrainImportUpload: null,
   desktopInfo: null,
@@ -103,6 +117,11 @@ const elements = {
   mapContainer: document.getElementById('map-container'),
   mapLoadingState: document.getElementById('map-loading-state'),
   mapMouseCoords: document.getElementById('map-mouse-coords'),
+  loreMapOverlay: document.getElementById('lore-map-overlay'),
+  loreOverlayPanel: document.getElementById('lore-overlay-panel'),
+  loreOverlayCategories: document.getElementById('lore-overlay-categories'),
+  loreFeatureCard: document.getElementById('lore-feature-card'),
+  regionExplorer: document.getElementById('region-explorer'),
   cellInspector: document.getElementById('cell-inspector'),
   cellInspectorTitle: document.getElementById('cell-inspector-title'),
   cellInspectorBody: document.getElementById('cell-inspector-body'),
@@ -129,6 +148,13 @@ const elements = {
   btnExportMarkdown: document.getElementById('btn-export-markdown'),
   btnExportObsidianZip: document.getElementById('btn-export-obsidian-zip'),
   generationModal: document.getElementById('generation-modal'),
+  textInputModal: document.getElementById('text-input-modal'),
+  textInputForm: document.getElementById('text-input-form'),
+  textInputTitle: document.getElementById('text-input-title'),
+  textInputDescription: document.getElementById('text-input-description'),
+  textInputValue: document.getElementById('text-input-value'),
+  textInputTextarea: document.getElementById('text-input-textarea'),
+  textInputSubmit: document.getElementById('text-input-submit'),
   manualModal: document.getElementById('manual-modal'),
   desktopSupport: document.getElementById('desktop-support'),
   desktopBuildSummary: document.getElementById('desktop-build-summary'),
@@ -163,6 +189,11 @@ const elements = {
   historyEmpty: document.getElementById('history-empty'),
   historyFrame: document.getElementById('history-frame'),
   historyTimeline: document.getElementById('history-timeline'),
+  historyPlayToggle: document.getElementById('history-play-toggle'),
+  historyPlaySpeed: document.getElementById('history-play-speed'),
+  historyPlayLoop: document.getElementById('history-play-loop'),
+  historyPlayPosition: document.getElementById('history-play-position'),
+  historyPlayNarration: document.getElementById('history-play-narration'),
   btnSelectEra: document.getElementById('btn-select-era'),
   btnPromoteEra: document.getElementById('btn-promote-era'),
 };
@@ -172,7 +203,11 @@ const elements = {
 // ==========================================================================
 document.addEventListener('DOMContentLoaded', async () => {
   restoreCandidateWorkspace();
+  restoreGenerationPreferences();
   setupTabs();
+  setupTravelLab();
+  setupWorldExploration();
+  setupTextInputModal();
   setupManual();
   setupDesktopIntegration();
   setupPanZoom();
@@ -229,6 +264,7 @@ function setupTabs() {
         loadAtlasPlates();
         setTimeout(fitAtlasPlate, 80);
       }
+      if (tabId === 'travel') loadTravelLab();
       if (tabId === 'dossier') {
         renderActiveCodexView();
       }
@@ -247,7 +283,7 @@ function setupTabs() {
   });
 }
 
-function switchTab(tabId) {
+function switchTab(tabId, options = {}) {
   const btn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
   if (btn) {
     btn.click();
@@ -263,7 +299,7 @@ function switchTab(tabId) {
     // Settings is a child workspace of Create, so retain that lifecycle cue in
     // the primary navigation (especially important in the mobile bottom bar).
     document.querySelector('.tab-btn[data-tab="explorer"]')?.classList.add('active');
-    loadSettingsSchema();
+    return loadSettingsSchema(options.settings || {});
   }
 }
 
@@ -569,6 +605,64 @@ function escapeHtml(value) {
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;').replaceAll("'", '&#039;');
 }
+
+let textInputResolver = null;
+let textInputReturnFocus = null;
+
+function closeTextInputModal(value = null) {
+  if (!elements.textInputModal || !textInputResolver) return;
+  const resolve = textInputResolver;
+  textInputResolver = null;
+  elements.textInputModal.classList.add('hidden');
+  elements.textInputModal.setAttribute('aria-hidden', 'true');
+  resolve(value);
+  const focusTarget = textInputReturnFocus;
+  textInputReturnFocus = null;
+  focusTarget?.focus?.();
+}
+
+function setupTextInputModal() {
+  if (!elements.textInputModal || !elements.textInputForm) return;
+  elements.textInputForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const control = elements.textInputTextarea.classList.contains('hidden')
+      ? elements.textInputValue : elements.textInputTextarea;
+    closeTextInputModal(control.value);
+  });
+  elements.textInputModal.querySelectorAll('[data-cancel-text-input]').forEach(button => {
+    button.addEventListener('click', () => closeTextInputModal(null));
+  });
+  elements.textInputModal.addEventListener('click', event => {
+    if (event.target === elements.textInputModal) closeTextInputModal(null);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !elements.textInputModal.classList.contains('hidden')) {
+      event.preventDefault();
+      closeTextInputModal(null);
+    }
+  });
+}
+
+function requestTextInput({ title, description, initial = '', confirmLabel = 'Save', multiline = false }) {
+  if (!elements.textInputModal) return Promise.resolve(null);
+  if (textInputResolver) closeTextInputModal(null);
+  textInputReturnFocus = document.activeElement;
+  elements.textInputTitle.textContent = title || 'Author input';
+  elements.textInputDescription.textContent = description || 'Enter a value';
+  elements.textInputSubmit.textContent = confirmLabel;
+  elements.textInputValue.classList.toggle('hidden', multiline);
+  elements.textInputTextarea.classList.toggle('hidden', !multiline);
+  const control = multiline ? elements.textInputTextarea : elements.textInputValue;
+  control.value = initial || '';
+  elements.textInputModal.classList.remove('hidden');
+  elements.textInputModal.setAttribute('aria-hidden', 'false');
+  requestAnimationFrame(() => {
+    control.focus();
+    control.setSelectionRange(control.value.length, control.value.length);
+  });
+  return new Promise(resolve => { textInputResolver = resolve; });
+}
+window.requestTextInput = requestTextInput;
 
 function syncPresetUI(preset) {
   state.activePreset = preset || 'balanced';
@@ -945,7 +1039,8 @@ function contractBadgeText(contract) {
     .filter(check => check?.scored === false).length;
   const reviews = Number(contract?.review_required_count || inferredReviews || 0);
   if (reviews > 0 || contract?.fully_evaluated === false) {
-    return `Measured ${score} · ${reviews || 1} author review`;
+    const count = reviews || 1;
+    return `Measured ${score} · ${count} author review${count === 1 ? '' : 's'}`;
   }
   return `${contract?.passed ? 'Brief match' : 'Near match'} · ${score}`;
 }
@@ -994,7 +1089,7 @@ function renderSeedGrid(worlds) {
         </div>
         <div class="card-body">
           <div class="card-title-row">
-            <h3 class="card-title">${s.continent_count || 0} continents · ${num(Math.round((m.largest_land_share || 0) * 100), '%')} dominant</h3>
+            <h3 class="card-title">${s.continent_count || 0} ${(s.continent_count || 0) === 1 ? 'continent' : 'continents'} · ${num(Math.round((m.largest_land_share || 0) * 100), '%')} dominant</h3>
             <span class="card-sub">#${w.seed}</span>
           </div>
           <ul class="contract-checks">${checks}</ul>
@@ -1030,7 +1125,7 @@ window.toggleCompare = seed => {
   renderCompareGrid();
 };
 
-window.curateCandidate = (seed, action) => {
+window.curateCandidate = async (seed, action) => {
   const key = String(Number(seed));
   const decision = Object.assign({}, state.candidateCuration[key] || {});
   const candidate = state.candidateWorlds.find(item => Number(item.seed) === Number(seed));
@@ -1043,7 +1138,13 @@ window.curateCandidate = (seed, action) => {
     }
   }
   if (action === 'note') {
-    const value = prompt('What do you want to remember about this world?', decision.note || '');
+    const value = await requestTextInput({
+      title: `Note for candidate #${seed}`,
+      description: 'What do you want to remember about this world?',
+      initial: decision.note || '',
+      confirmLabel: 'Save note',
+      multiline: true,
+    });
     if (value === null) return;
     decision.note = value.trim();
   }
@@ -1052,7 +1153,13 @@ window.curateCandidate = (seed, action) => {
       decision.rejected = false;
       decision.reason = '';
     } else {
-      const reason = prompt('Why is this world not right? This helps you avoid circling back to it.', decision.reason || '');
+      const reason = await requestTextInput({
+        title: `Reject candidate #${seed}`,
+        description: 'Why is this world not right? This helps future searches avoid circling back to it.',
+        initial: decision.reason || '',
+        confirmLabel: 'Reject candidate',
+        multiline: true,
+      });
       if (reason === null) return;
       decision.rejected = true;
       decision.favorite = false;
@@ -1089,8 +1196,9 @@ function renderCompareGrid() {
           <dt>Largest landmass</dt><dd>${num(Math.round((m.largest_land_share || 0) * 100), '%')}</dd>
           <dt>Substantial islands</dt><dd>${num(m.island_count)}</dd>
           <dt>Enclosed seas</dt><dd>${rounded(m.inland_sea_area_mkm2, 2, 'M km²')}</dd>
-          <dt title="Coastline length divided by the square root of land area; higher means a more broken coast">Coast complexity index</dt><dd>${rounded(m.coast_complexity, 1)}</dd>
+          <dt>Coast complexity index</dt><dd>${rounded(m.coast_complexity, 1)}</dd>
         </dl>
+        <p class="compare-scale-help">Coast complexity is coastline length divided by √land area; higher values mean a more broken coast.</p>
         <h3>Why it may be worth writing</h3>
         <ul class="story-affordances">${(item.story_affordances || []).map(v => `<li>${escapeHtml(v)}</li>`).join('')}</ul>
         ${decision.note ? `<p class="candidate-note"><strong>Author note:</strong> ${escapeHtml(decision.note)}</p>` : ''}
@@ -1101,9 +1209,12 @@ function renderCompareGrid() {
 }
 
 window.selectAndInspectWorld = (seed) => {
-  state.activeSeed = seed;
-  elements.headerSeedInput.value = seed;
-  previewSeed(seed, state.activePreset);
+  const candidate = state.candidateWorlds.find(item => Number(item.seed) === Number(seed));
+  const preset = candidate?.preset || state.activePreset;
+  state.activeSeed = Number(seed);
+  elements.headerSeedInput.value = String(seed);
+  syncPresetUI(preset);
+  previewSeed(seed, preset);
   switchTab('studio');
 };
 
@@ -1118,6 +1229,7 @@ async function previewSeed(seed, preset) {
   }
   try {
     state.activeWorldId = null;
+    resetTravelLab();
     clearMapCatalog('Fast preview');
     window.mapEditor?.activateWorld(null);
     elements.activeWorldTitle.textContent = `World #${seed}`;
@@ -1200,7 +1312,9 @@ function renderWorldDashboard(world) {
   const revisions = (manifest.revisions || []).slice().reverse().slice(0, 5);
   if (world.legacy) warnings.push('Legacy project: no revision manifest yet.');
   if (projectHealth.maps_stale) warnings.push(projectHealth.reason || 'Some derived maps are stale.');
-  if (audit.high_conflicts) warnings.push(`${audit.high_conflicts} names need a reader-confusion review.`);
+  if (audit.high_conflicts || audit.local_high_conflicts) {
+    warnings.push(`Name review: ${audit.high_conflicts || 0} major and ${audit.local_high_conflicts || 0} local high-conflict names.`);
+  }
   panel.innerHTML = `
     <span class="eyebrow">${world.active_revision ? `Active ${escapeHtml(world.active_revision)}` : 'Active world'}</span>
     <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
@@ -1321,7 +1435,12 @@ async function loadSimulationHealth(world) {
 
 window.createCheckpoint = async () => {
   if (!state.activeWorldId || state.isGenerating) return;
-  const label = prompt('Name this checkpoint:', 'Before the next major lore pass');
+  const label = await requestTextInput({
+    title: 'Create named checkpoint',
+    description: 'Give this recoverable revision a short, memorable label.',
+    initial: 'Before the next major lore pass',
+    confirmLabel: 'Create checkpoint',
+  });
   if (!label) return;
   try {
     const response = await fetch(`/api/worlds/${state.activeWorldId}/checkpoint`, {
@@ -1405,7 +1524,7 @@ function setupPanZoom() {
 
   viewport.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
-    if (e.target.closest?.('.cell-inspector')) return;
+    if (e.target.closest?.('.cell-inspector, .lore-marker, .lore-overlay-panel, .lore-feature-card, .region-explorer, .map-hud')) return;
     e.preventDefault();                 // and no text/image selection either
     state.isPanning = true;
     state.mapWasDragged = false;
@@ -1486,6 +1605,10 @@ function setupPanZoom() {
   };
 
   img.addEventListener('mousemove', (e) => {
+    if (state.regionLensArmed) {
+      elements.mapMouseCoords.textContent = 'Choose the centre of the regional lens';
+      return;
+    }
     if (!currentMapIsInspectable()) {
       elements.mapMouseCoords.textContent = state.activeWorldId
         ? 'Composite or illustrated sheet · cell inspection is unavailable'
@@ -1509,7 +1632,13 @@ function setupPanZoom() {
     if (!currentMapIsInspectable()) return;
     if (window.mapEditor && window.mapEditor.activeTool !== 'view') return;
     const point = mapPoint(e);
-    if (point) inspectMapCell(point.lat, point.lon);
+    if (!point) return;
+    if (state.regionLensArmed) {
+      setRegionLensArmed(false);
+      loadRegionAt(point.lat, point.lon);
+      return;
+    }
+    inspectMapCell(point.lat, point.lon);
   });
 
   elements.btnCloseCellInspector?.addEventListener('click', () => {
@@ -1653,8 +1782,9 @@ function clampPan() {
 }
 
 function updateMapTransform() {
-  elements.activeMapImg.style.transform =
-    `translate(${state.mapPan.x}px, ${state.mapPan.y}px) scale(${state.mapZoom})`;
+  const transform = `translate(${state.mapPan.x}px, ${state.mapPan.y}px) scale(${state.mapZoom})`;
+  elements.activeMapImg.style.transform = transform;
+  if (elements.loreMapOverlay) elements.loreMapOverlay.style.transform = transform;
 }
 
 window.focusHealthFinding = (latitude, longitude, layer = 'relief') => {
@@ -1697,7 +1827,25 @@ window.prepareHealthRepair = (encodedCheckId) => {
     || state.activeWorldData?.summary?.simulation_health;
   const checkId = decodeURIComponent(encodedCheckId || '');
   const finding = report?.checks?.find(check => check.id === checkId);
-  if (!finding?.repair || !finding.location) return;
+  if (!finding?.repair) return;
+  if (finding.repair.kind === 'generation_setting') {
+    const setting = String(finding.repair.setting || '');
+    const value = finding.repair.value;
+    if (!setting) return;
+    state.settingsValues[setting] = value;
+    // The settings schema is loaded lazily when its tab opens. Load with an
+    // explicit value so a preset transition cannot clear the prepared repair.
+    const loaded = switchTab('settings', {
+      settings: { values: { [setting]: value } },
+    });
+    Promise.resolve(loaded).then(() => {
+      const input = document.querySelector(`[data-setting="${CSS.escape(setting)}"]`);
+      input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      input?.focus();
+    });
+    return;
+  }
+  if (!finding.location) return;
   window.focusHealthFinding(
     Number(finding.location.latitude), Number(finding.location.longitude),
     finding.location.layer || 'relief');
@@ -1942,6 +2090,7 @@ function displayMapView(view) {
   state.mapZoom = 1.0;
   state.mapPan = { x: 0, y: 0 };
   updateMapTransform();
+  refreshLoreOverlayVisibility();
 }
 
 function refreshActiveDynamicMap() {
@@ -2280,6 +2429,298 @@ function renderMapLayerLegend(view) {
   target.innerHTML = entries.map(([colour, label]) =>
     `<span><i style="--swatch:${colour}"></i>${escapeHtml(label)}</span>`).join('');
   target.classList.remove('hidden');
+}
+
+// =====================================================================
+// Interactive lore overlays and regional lenses
+// =====================================================================
+function loreOverlayStorageKey() {
+  return `atlasStudio.loreOverlay.${state.activeWorldId || 'none'}`;
+}
+
+function saveLoreOverlayChoices() {
+  if (!state.activeWorldId) return;
+  try {
+    localStorage.setItem(loreOverlayStorageKey(), JSON.stringify({
+      enabled: state.loreOverlayEnabled,
+      categories: Array.from(state.loreOverlayCategories),
+    }));
+  } catch (_) { /* local persistence may be unavailable */ }
+}
+
+function restoreLoreOverlayChoices(data) {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(loreOverlayStorageKey()) || 'null'); }
+  catch (_) { saved = null; }
+  const valid = new Set((data.categories || []).map(row => row.id));
+  const selected = Array.isArray(saved?.categories)
+    ? saved.categories.filter(value => valid.has(value))
+    : (data.categories || []).filter(row => row.default !== false).map(row => row.id);
+  state.loreOverlayCategories = new Set(selected);
+  state.loreOverlayEnabled = Boolean(saved?.enabled);
+}
+
+function refreshLoreOverlayVisibility() {
+  const view = currentMapView();
+  const canPlace = Boolean(view && view.layout === 'world-map' && view.inspectable !== false);
+  const visible = state.loreOverlayEnabled && canPlace && state.loreMapData;
+  elements.loreMapOverlay?.classList.toggle('hidden', !visible);
+  elements.loreOverlayPanel?.classList.toggle('hidden', !state.loreOverlayEnabled);
+  const button = document.getElementById('btn-lore-overlay');
+  button?.setAttribute('aria-pressed', String(state.loreOverlayEnabled));
+  if (button) button.textContent = state.loreOverlayEnabled ? 'Lore on' : 'Lore';
+  if (state.loreOverlayEnabled && !canPlace) {
+    const note = document.getElementById('lore-overlay-note');
+    if (note) note.textContent = 'Choose an inspectable whole-world map to place these coordinates.';
+  }
+}
+
+function renderLoreOverlay() {
+  const data = state.loreMapData;
+  const svg = elements.loreMapOverlay;
+  const choices = elements.loreOverlayCategories;
+  if (!data || !svg || !choices) return;
+  const colour = new Map((data.categories || []).map(row => [row.id, row.colour]));
+  choices.innerHTML = (data.categories || []).map(category => `
+    <label>
+      <input type="checkbox" data-lore-category="${escapeHtml(category.id)}"
+             ${state.loreOverlayCategories.has(category.id) ? 'checked' : ''}
+             ${category.count ? '' : 'disabled'}>
+      <i style="--marker-colour:${escapeHtml(category.colour)}"></i>
+      <span>${escapeHtml(category.label)}</span>
+      <em>${Number(category.count || 0).toLocaleString()}</em>
+    </label>`).join('');
+  const visible = (data.features || []).filter(feature =>
+    state.loreOverlayCategories.has(feature.category));
+  svg.innerHTML = visible.map(feature => {
+    const x = (Number(feature.lon) + 180) / 360 * 1000;
+    const y = (90 - Number(feature.lat)) / 180 * 500;
+    const radius = feature.category === 'capitals' || feature.category === 'wonders' ? 6.2 : 4.6;
+    return `<g class="lore-marker" tabindex="0" role="button"
+               aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
+               transform="translate(${x.toFixed(3)} ${y.toFixed(3)})"
+               style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#e4b85f')}">
+              <circle class="lore-marker-ring" r="${radius}"></circle>
+              <circle class="lore-marker-core" r="1.65"></circle>
+              <title>${escapeHtml(feature.name)}</title>
+            </g>`;
+  }).join('');
+  const note = document.getElementById('lore-overlay-note');
+  if (note) note.textContent = data.note || '';
+  refreshLoreOverlayVisibility();
+}
+
+function closeLoreFeature() {
+  state.activeLoreFeatureId = null;
+  elements.loreFeatureCard?.classList.add('hidden');
+}
+
+function openLoreFeature(featureId) {
+  const feature = state.loreMapData?.features?.find(row => row.id === featureId);
+  if (!feature || !elements.loreFeatureCard) return;
+  state.activeLoreFeatureId = feature.id;
+  document.getElementById('lore-feature-kind').textContent = feature.kind || 'Mapped lore';
+  document.getElementById('lore-feature-name').textContent = feature.name;
+  const meta = [feature.realm, feature.culture, feature.canon_status,
+    `${Math.abs(feature.lat).toFixed(1)}°${feature.lat >= 0 ? 'N' : 'S'} · ${Math.abs(feature.lon).toFixed(1)}°${feature.lon >= 0 ? 'E' : 'W'}`]
+    .filter(Boolean);
+  const hooks = feature.story_hooks?.length
+    ? `<p><strong>Story hooks:</strong> ${feature.story_hooks.map(escapeHtml).join(' · ')}</p>` : '';
+  document.getElementById('lore-feature-body').innerHTML = `
+    <div class="lore-feature-meta">${meta.map(value => `<span>${escapeHtml(value)}</span>`).join('')}</div>
+    <p>${escapeHtml(feature.summary || 'A mapped place awaiting the author’s interpretation.')}</p>
+    ${hooks}
+    <div class="lore-feature-actions">
+      <button type="button" class="btn btn-primary btn-sm" data-lore-action="region">Explore region</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-lore-action="codex">Open in Lore</button>
+    </div>`;
+  elements.cellInspector?.classList.add('hidden');
+  elements.loreFeatureCard.classList.remove('hidden');
+}
+
+function setLoreOverlayEnabled(enabled) {
+  state.loreOverlayEnabled = Boolean(enabled && state.activeWorldId);
+  if (state.loreOverlayEnabled && !state.loreMapData) {
+    loadWorldExploration().then(renderLoreOverlay);
+  }
+  renderLoreOverlay();
+  saveLoreOverlayChoices();
+}
+
+function setRegionLensArmed(armed) {
+  state.regionLensArmed = Boolean(armed && state.activeWorldId);
+  const button = document.getElementById('btn-region-lens');
+  button?.setAttribute('aria-pressed', String(state.regionLensArmed));
+  if (button) button.textContent = state.regionLensArmed ? 'Choose centre…' : 'Regional lens';
+  if (state.regionLensArmed) {
+    const view = currentMapView();
+    if (!view || view.layout !== 'world-map' || view.inspectable === false) selectMapView('relief');
+    elements.mapMouseCoords.textContent = 'Choose the centre of the regional lens';
+  }
+}
+
+function regionImageUrl(region, view = null) {
+  if (!state.activeWorldId || !region) return '';
+  const params = new URLSearchParams({
+    lat: region.center.lat,
+    lon: region.center.lon,
+    radius_km: region.radius_km,
+    view: view || document.getElementById('region-view')?.value || 'relief',
+  });
+  return `/api/worlds/${encodeURIComponent(state.activeWorldId)}/region/image?${params}`;
+}
+
+function renderRegionalBrief(region) {
+  if (!region) return;
+  state.activeRegion = region;
+  document.getElementById('region-title').textContent = region.title || 'Regional lens';
+  const image = document.getElementById('region-map-image');
+  if (image) image.src = regionImageUrl(region);
+  const stats = region.stats || {};
+  const percent = value => value == null ? '—' : `${Math.round(Number(value) * 100)}%`;
+  const entries = [
+    ['Land', percent(stats.land_share)],
+    ['Mean elevation', stats.mean_land_elevation_m == null ? '—' : `${Number(stats.mean_land_elevation_m).toLocaleString()} m`],
+    ['Highest point', stats.highest_elevation_m == null ? '—' : `${Number(stats.highest_elevation_m).toLocaleString()} m`],
+    ['Ecology', stats.dominant_biome || '—'],
+    ['Mean climate', stats.mean_temperature_c == null ? '—' : `${stats.mean_temperature_c} °C · ${Number(stats.mean_rainfall_mm || 0).toLocaleString()} mm`],
+    ['Largest realm', stats.dominant_realm || 'Unclaimed / mixed'],
+  ];
+  document.getElementById('region-summary').innerHTML = entries.map(([label, value]) =>
+    `<div class="region-stat"><span>${escapeHtml(label)}</span><strong title="${escapeHtml(value)}">${escapeHtml(value)}</strong></div>`
+  ).join('') + `<p class="region-narrative">${(region.narrative || []).map(escapeHtml).join('. ')}${region.narrative?.length ? '.' : ''}</p>`;
+  const nearby = region.nearby_features || [];
+  document.getElementById('region-nearby').innerHTML = nearby.length
+    ? `<strong>Nearby mapped lore</strong><div class="region-nearby-list">${nearby.slice(0, 18).map(feature =>
+        `<button type="button" data-region-feature="${escapeHtml(feature.id)}">${escapeHtml(feature.name)} · ${Number(feature.distance_km).toLocaleString()} km</button>`
+      ).join('')}</div>`
+    : '<strong>No named feature lies inside this lens yet</strong>';
+  elements.regionExplorer?.classList.remove('hidden');
+  elements.cellInspector?.classList.add('hidden');
+  closeLoreFeature();
+}
+
+async function loadRegionAt(lat, lon, radius = null, title = null) {
+  if (!state.activeWorldId) return;
+  const radiusControl = document.getElementById('region-radius');
+  const radiusKm = Number(radius || radiusControl?.value || 1400);
+  elements.regionExplorer?.classList.remove('hidden');
+  document.getElementById('region-title').textContent = title || 'Reading saved region…';
+  document.getElementById('region-summary').innerHTML = '<p class="region-narrative">Summarising terrain, climate, water, society, and nearby lore…</p>';
+  try {
+    const params = new URLSearchParams({ lat, lon, radius_km: radiusKm });
+    const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/region?${params}`);
+    const region = await response.json();
+    if (!response.ok) throw new Error(region.error || 'Could not read this region');
+    if (title) region.title = title;
+    if (radiusControl) {
+      const exact = String(region.radius_km);
+      if (![...radiusControl.options].some(option => option.value === exact)) {
+        radiusControl.add(new Option(`${Number(region.radius_km).toLocaleString()} km`, exact));
+      }
+      radiusControl.value = exact;
+    }
+    renderRegionalBrief(region);
+  } catch (error) {
+    document.getElementById('region-summary').innerHTML = `<p class="region-narrative">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+function renderRegionCatalog() {
+  const data = state.regionCatalog;
+  if (!data) return;
+  const preset = document.getElementById('region-preset');
+  const radius = document.getElementById('region-radius');
+  const view = document.getElementById('region-view');
+  preset.innerHTML = '<option value="">Choose on map…</option>' + (data.regions || []).map((row, index) =>
+    `<option value="${index}">${escapeHtml(row.title)}</option>`).join('');
+  radius.innerHTML = (data.radius_options_km || [500, 900, 1400, 2200, 3500]).map(value =>
+    `<option value="${value}" ${value === 1400 ? 'selected' : ''}>${Number(value).toLocaleString()} km</option>`).join('');
+  view.innerHTML = (data.views || []).map(row =>
+    `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
+}
+
+async function loadWorldExploration(options = {}) {
+  if (!state.activeWorldId) return;
+  if (state.loreMapData?.worldId === state.activeWorldId && !options.force) return;
+  const base = `/api/worlds/${encodeURIComponent(state.activeWorldId)}`;
+  try {
+    const [loreResponse, regionResponse] = await Promise.all([
+      fetch(`${base}/lore-map`), fetch(`${base}/regions`),
+    ]);
+    const lore = await loreResponse.json();
+    const regions = await regionResponse.json();
+    if (!loreResponse.ok) throw new Error(lore.error || 'Could not load map lore');
+    if (!regionResponse.ok) throw new Error(regions.error || 'Could not load regions');
+    lore.worldId = state.activeWorldId;
+    regions.worldId = state.activeWorldId;
+    state.loreMapData = lore;
+    state.regionCatalog = regions;
+    restoreLoreOverlayChoices(lore);
+    renderLoreOverlay();
+    renderRegionCatalog();
+  } catch (error) {
+    console.warn('Could not load world exploration tools:', error);
+  }
+}
+
+function setupWorldExploration() {
+  document.getElementById('btn-lore-overlay')?.addEventListener('click', () =>
+    setLoreOverlayEnabled(!state.loreOverlayEnabled));
+  document.getElementById('btn-close-lore-overlay')?.addEventListener('click', () =>
+    setLoreOverlayEnabled(false));
+  document.getElementById('btn-region-lens')?.addEventListener('click', () =>
+    setRegionLensArmed(!state.regionLensArmed));
+  document.getElementById('btn-close-region')?.addEventListener('click', () =>
+    elements.regionExplorer?.classList.add('hidden'));
+  document.getElementById('btn-close-lore-feature')?.addEventListener('click', closeLoreFeature);
+  elements.loreOverlayCategories?.addEventListener('change', event => {
+    const input = event.target.closest('[data-lore-category]');
+    if (!input) return;
+    if (input.checked) state.loreOverlayCategories.add(input.dataset.loreCategory);
+    else state.loreOverlayCategories.delete(input.dataset.loreCategory);
+    renderLoreOverlay();
+    saveLoreOverlayChoices();
+  });
+  elements.loreMapOverlay?.addEventListener('pointerdown', event => event.stopPropagation());
+  const activateMarker = event => {
+    const marker = event.target.closest('[data-lore-feature]');
+    if (marker) openLoreFeature(marker.dataset.loreFeature);
+  };
+  elements.loreMapOverlay?.addEventListener('click', activateMarker);
+  elements.loreMapOverlay?.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activateMarker(event); }
+  });
+  elements.loreFeatureCard?.addEventListener('click', event => {
+    const action = event.target.closest('[data-lore-action]')?.dataset.loreAction;
+    const feature = state.loreMapData?.features?.find(row => row.id === state.activeLoreFeatureId);
+    if (!action || !feature) return;
+    if (action === 'region') loadRegionAt(feature.lat, feature.lon, 900, feature.name);
+    if (action === 'codex') {
+      state.activeCodexView = feature.codex_view || 'overview';
+      state.codexSearchQuery = feature.name;
+      if (elements.codexSearchInput) elements.codexSearchInput.value = feature.name;
+      switchTab('dossier');
+      renderActiveCodexView();
+    }
+  });
+  document.getElementById('region-preset')?.addEventListener('change', event => {
+    const row = state.regionCatalog?.regions?.[Number(event.target.value)];
+    if (row) loadRegionAt(row.lat, row.lon, row.radius_km, row.title);
+  });
+  document.getElementById('region-radius')?.addEventListener('change', event => {
+    if (state.activeRegion) loadRegionAt(state.activeRegion.center.lat,
+      state.activeRegion.center.lon, Number(event.target.value), state.activeRegion.title);
+  });
+  document.getElementById('region-view')?.addEventListener('change', () => {
+    if (state.activeRegion) document.getElementById('region-map-image').src = regionImageUrl(state.activeRegion);
+  });
+  document.getElementById('region-nearby')?.addEventListener('click', event => {
+    const button = event.target.closest('[data-region-feature]');
+    if (!button) return;
+    elements.regionExplorer?.classList.add('hidden');
+    openLoreFeature(button.dataset.regionFeature);
+  });
 }
 
 // ==========================================================================
@@ -2640,6 +3081,46 @@ function generateNamingStudio(world) {
   const audit = registry.audit || {};
   const important = records.filter(r => r.scope === 'major' ||
     ['continents', 'realms', 'oceans', 'powers'].includes(r.type));
+  const hasSeverity = (record, severity) =>
+    (record.conflicts || []).some(conflict => conflict.severity === severity);
+  const groups = [
+    { id: 'major-high', title: 'High priority · major names',
+      records: records.filter(record => record.scope === 'major' && hasSeverity(record, 'high')) },
+    { id: 'local-high', title: 'High priority · local names',
+      records: records.filter(record => record.scope === 'local' && hasSeverity(record, 'high')) },
+    { id: 'major-medium', title: 'Review · major names',
+      records: records.filter(record => record.scope === 'major' && !hasSeverity(record, 'high') && hasSeverity(record, 'medium')) },
+    { id: 'local-medium', title: 'Review · local names',
+      records: records.filter(record => record.scope === 'local' && !hasSeverity(record, 'high') && hasSeverity(record, 'medium')) },
+  ];
+  const usedNames = new Set(records.map(record => String(record.canonical || '').toLowerCase()));
+  state.nameBatchSuggestions = groups.slice(0, 2).flatMap(group => group.records)
+    .filter(record => record.status !== 'locked')
+    .map(record => {
+      const alternative = (record.alternatives || []).find(item =>
+        item.name && !usedNames.has(String(item.name).toLowerCase()));
+      if (!alternative) return null;
+      usedNames.add(String(alternative.name).toLowerCase());
+      return { entity_id: record.id, selected: alternative.name,
+               current: record.canonical, scope: record.scope };
+    }).filter(Boolean);
+  const recordCard = record => `
+    <article class="name-record ${record.conflicts?.length ? 'has-conflict' : ''}">
+      <span class="eyebrow">${escapeHtml(record.type)} · ${escapeHtml(record.scope)} · ${escapeHtml(record.feature_id)}</span>
+      <h3>${escapeHtml(record.canonical)}</h3>
+      <p>${escapeHtml(record.gloss || 'Meaning not yet recorded')} ${record.language ? `· ${escapeHtml(record.language)}` : ''}</p>
+      ${record.conflicts?.length ? `<div class="name-warning">${record.conflicts.map(c => `<span class="severity-${escapeHtml(c.severity)}">${escapeHtml(c.severity)} · ${escapeHtml(c.name)}</span>`).join('')}</div>` : ''}
+      <div class="name-alternatives">${(record.alternatives || []).slice(0, 4).map(a =>
+        `<button type="button" onclick="lockName('${escapeHtml(record.id)}', '${escapeHtml(a.name).replaceAll('&#039;', "\\'")}')"><strong>${escapeHtml(a.name)}</strong><span>${escapeHtml(a.gloss || '')}</span></button>`
+      ).join('')}</div>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="lockName('${escapeHtml(record.id)}')">Write my own & lock</button>
+    </article>`;
+  const groupedReview = groups.filter(group => group.records.length).map((group, index) => `
+    <details class="name-review-group" ${index === 0 ? 'open' : ''}>
+      <summary><strong>${escapeHtml(group.title)}</strong><span>${group.records.length}</span></summary>
+      <div class="name-studio-grid">${group.records.slice(0, 40).map(recordCard).join('')}</div>
+      ${group.records.length > 40 ? `<p class="name-review-overflow">Showing the first 40 of ${group.records.length}; resolve these and the next group will surface automatically.</p>` : ''}
+    </details>`).join('');
   return `
 # Naming studio
 
@@ -2650,27 +3131,53 @@ ${kv([
   ['Tracked names', audit.total || records.length],
   ['Locked', audit.locked || 0],
   ['Exact collisions', audit.exact_collisions || 0],
-  ['Reader-confusion warnings', audit.high_conflicts || 0],
+  ['High · major', audit.high_conflicts || 0],
+  ['High · local', audit.local_high_conflicts || 0],
 ])}
 
+${groupedReview ? `<section class="name-review-dashboard">
+  <div class="name-review-heading">
+    <div><span class="eyebrow">Reader-confusion review</span><h2>Resolve the important collisions first</h2></div>
+    ${state.nameBatchSuggestions.length ? `<button type="button" class="btn btn-primary btn-sm" onclick="applySuggestedNameBatch()">Apply ${state.nameBatchSuggestions.length} high-priority alternatives</button>` : ''}
+  </div>
+  <p>Names are grouped by severity and narrative scope. Batch suggestions never replace an already locked choice and remain recoverable through revision history.</p>
+  ${groupedReview}
+</section>` : '<div class="world-health good"><span>No reader-confusion groups need review.</span></div>'}
+
+## Major-name catalogue
+
 <div class="name-studio-grid">
-${important.slice(0, 60).map(record => `
-  <article class="name-record ${record.conflicts?.length ? 'has-conflict' : ''}">
-    <span class="eyebrow">${escapeHtml(record.type)} · ${escapeHtml(record.feature_id)}</span>
-    <h3>${escapeHtml(record.canonical)}</h3>
-    <p>${escapeHtml(record.gloss || 'Meaning not yet recorded')} ${record.language ? `· ${escapeHtml(record.language)}` : ''}</p>
-    ${record.conflicts?.length ? `<div class="name-warning">Could be confused with ${record.conflicts.map(c => escapeHtml(c.name)).join(', ')}</div>` : ''}
-    <div class="name-alternatives">${(record.alternatives || []).slice(0, 4).map(a =>
-      `<button type="button" onclick="lockName('${escapeHtml(record.id)}', '${escapeHtml(a.name).replaceAll('&#039;', "\\'")}')"><strong>${escapeHtml(a.name)}</strong><span>${escapeHtml(a.gloss || '')}</span></button>`
-    ).join('')}</div>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="lockName('${escapeHtml(record.id)}')">Write my own & lock</button>
-  </article>`).join('')}
+${important.slice(0, 60).map(recordCard).join('')}
 </div>`;
 }
 
+window.applySuggestedNameBatch = async () => {
+  if (!state.activeWorldId || !state.nameBatchSuggestions.length) return;
+  const selections = state.nameBatchSuggestions.map(({ entity_id, selected }) =>
+    ({ entity_id, selected }));
+  try {
+    const response = await fetch(`/api/worlds/${state.activeWorldId}/names/batch`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ selections }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'batch name save failed');
+    await refreshWorldData();
+    state.activeCodexView = 'names';
+    renderActiveCodexView();
+    renderWorldDashboard(state.activeWorldData);
+  } catch (error) {
+    alert(`Could not apply the suggested alternatives: ${error.message}`);
+  }
+};
+
 window.lockName = async (entityId, suggested) => {
   if (!state.activeWorldId) return;
-  const selected = suggested || prompt('Choose the canonical name for this feature:');
+  const selected = suggested || await requestTextInput({
+    title: 'Lock a canonical name',
+    description: 'Choose the name that every lore and text export should use.',
+    confirmLabel: 'Lock name',
+  });
   if (!selected) return;
   try {
     const response = await fetch(`/api/worlds/${state.activeWorldId}/names`, {
@@ -2709,6 +3216,42 @@ function formatOrbitMetric(value, digits, suffix = '') {
   return `${Number(value).toFixed(digits)}${suffix}`;
 }
 
+function stopHistoryPlayback() {
+  if (state.historyPlaybackTimer) window.clearInterval(state.historyPlaybackTimer);
+  state.historyPlaybackTimer = null;
+  if (elements.historyPlayToggle) {
+    elements.historyPlayToggle.textContent = '▶ Play history';
+    elements.historyPlayToggle.setAttribute('aria-pressed', 'false');
+  }
+}
+
+function historyPlaybackStep() {
+  const snapshots = state.activeGeologicHistory?.snapshots || [];
+  if (!snapshots.length) return stopHistoryPlayback();
+  let next = state.activeGeologicSnapshot + 1;
+  if (next >= snapshots.length) {
+    if (!elements.historyPlayLoop?.checked) return stopHistoryPlayback();
+    next = 0;
+  }
+  renderGeologicSnapshot(next);
+}
+
+function startHistoryPlayback() {
+  const snapshots = state.activeGeologicHistory?.snapshots || [];
+  if (snapshots.length < 2) return;
+  stopHistoryPlayback();
+  if (state.activeGeologicSnapshot >= snapshots.length - 1) renderGeologicSnapshot(0);
+  const interval = Math.max(160, Number(elements.historyPlaySpeed?.value || 900));
+  state.historyPlaybackTimer = window.setInterval(historyPlaybackStep, interval);
+  elements.historyPlayToggle.textContent = '❚❚ Pause history';
+  elements.historyPlayToggle.setAttribute('aria-pressed', 'true');
+}
+
+function toggleHistoryPlayback() {
+  if (state.historyPlaybackTimer) stopHistoryPlayback();
+  else startHistoryPlayback();
+}
+
 function renderGeologicSnapshot(index) {
   const history = state.activeGeologicHistory;
   if (!history?.snapshots?.length) return;
@@ -2743,6 +3286,17 @@ function renderGeologicSnapshot(index) {
     const count = Number(events[key] || 0);
     return `<span class="history-event ${count ? 'is-active' : ''}">${label} · ${count.toLocaleString()}</span>`;
   }).join('');
+  if (elements.historyPlayPosition) {
+    elements.historyPlayPosition.textContent = `Era ${state.activeGeologicSnapshot + 1} of ${history.snapshots.length}`;
+  }
+  if (elements.historyPlayNarration) {
+    const activeEvents = Object.entries(eventLabels).map(([key, label]) => [label, Number(events[key] || 0)])
+      .filter(([, count]) => count > 0)
+      .sort((a, b) => b[1] - a[1]);
+    elements.historyPlayNarration.textContent = activeEvents.length
+      ? `${snapshot.phase || 'This era'}: ${activeEvents.slice(0, 3).map(([label, count]) => `${label.toLowerCase()} at ${count.toLocaleString()} cells`).join(', ')}.`
+      : `${snapshot.phase || 'This era'}: no major boundary event was recorded since the previous frame.`;
+  }
 
   const chosen = Number(history.selected_foundation?.selected_age_myr);
   const isSelected = Number.isFinite(chosen) && Math.abs(chosen - Number(snapshot.age_myr)) < 0.01;
@@ -2752,6 +3306,7 @@ function renderGeologicSnapshot(index) {
 }
 
 function showGeologicHistory(history) {
+  stopHistoryPlayback();
   state.activeGeologicHistory = history;
   elements.historyEmpty.classList.add('hidden');
   elements.historyResult.classList.remove('hidden');
@@ -2857,7 +3412,17 @@ function setupGeologicHistory() {
     elements.historyMaskState.textContent = 'Generated';
   });
 
-  elements.historyTimeline.addEventListener('input', event => renderGeologicSnapshot(event.target.value));
+  elements.historyTimeline.addEventListener('input', event => {
+    stopHistoryPlayback();
+    renderGeologicSnapshot(event.target.value);
+  });
+  elements.historyPlayToggle?.addEventListener('click', toggleHistoryPlayback);
+  elements.historyPlaySpeed?.addEventListener('change', () => {
+    if (state.historyPlaybackTimer) startHistoryPlayback();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopHistoryPlayback();
+  });
   elements.btnRunHistory.addEventListener('click', async () => {
     if (elements.btnRunHistory.disabled) return;
     elements.btnRunHistory.disabled = true;
@@ -2926,6 +3491,69 @@ function setupGeologicHistory() {
 // ==========================================================================
 // Actions & Generation Controls
 // ==========================================================================
+const GENERATION_OPTIONS_KEY = 'atlasStudio.generationOptions';
+
+function saveGenerationPreferences() {
+  const quick = document.getElementById('header-quick');
+  const atlas = document.getElementById('header-atlas');
+  try {
+    localStorage.setItem(GENERATION_OPTIONS_KEY, JSON.stringify({
+      quick: Boolean(quick?.checked),
+      atlas: atlas ? Boolean(atlas.checked) : true,
+      atlasQuality: document.getElementById('header-atlas-quality')?.value || 'publication',
+      atlasVillageDensity: document.getElementById('header-atlas-village-density')?.value || '0.55',
+      atlasWorld: Boolean(document.getElementById('header-atlas-world')?.checked),
+      atlasContinents: Boolean(document.getElementById('header-atlas-continents')?.checked),
+      atlasRegions: Boolean(document.getElementById('header-atlas-regions')?.checked),
+    }));
+  } catch (_) { /* private storage may be unavailable */ }
+}
+
+function restoreGenerationPreferences() {
+  const quick = document.getElementById('header-quick');
+  const atlas = document.getElementById('header-atlas');
+  try {
+    const saved = JSON.parse(localStorage.getItem(GENERATION_OPTIONS_KEY) || '{}');
+    if (quick && typeof saved.quick === 'boolean') quick.checked = saved.quick;
+    if (atlas && typeof saved.atlas === 'boolean') atlas.checked = saved.atlas;
+    const quality = document.getElementById('header-atlas-quality');
+    if (quality && ['draft', 'publication'].includes(saved.atlasQuality)) quality.value = saved.atlasQuality;
+    const villageDensity = document.getElementById('header-atlas-village-density');
+    if (villageDensity && ['0', '0.3', '0.55', '0.8', '1'].includes(String(saved.atlasVillageDensity))) {
+      villageDensity.value = String(saved.atlasVillageDensity);
+    }
+    for (const [id, key] of [
+      ['header-atlas-world', 'atlasWorld'],
+      ['header-atlas-continents', 'atlasContinents'],
+      ['header-atlas-regions', 'atlasRegions'],
+    ]) {
+      const input = document.getElementById(id);
+      if (input && typeof saved[key] === 'boolean') input.checked = saved[key];
+    }
+  } catch (_) {
+    try { localStorage.removeItem(GENERATION_OPTIONS_KEY); } catch (_) { /* unavailable */ }
+  }
+  quick?.addEventListener('change', saveGenerationPreferences);
+  const syncAtlasOptions = () => {
+    document.getElementById('header-atlas-options')?.classList.toggle('is-disabled', !atlas?.checked);
+    saveGenerationPreferences();
+  };
+  atlas?.addEventListener('change', syncAtlasOptions);
+  document.querySelectorAll('#header-atlas-options input, #header-atlas-options select')
+    .forEach(control => control.addEventListener('change', saveGenerationPreferences));
+  syncAtlasOptions();
+}
+
+function collectAtlasOptions() {
+  return {
+    quality: document.getElementById('header-atlas-quality')?.value || 'publication',
+    include_world: Boolean(document.getElementById('header-atlas-world')?.checked),
+    include_continents: Boolean(document.getElementById('header-atlas-continents')?.checked),
+    include_regions: Boolean(document.getElementById('header-atlas-regions')?.checked),
+    village_label_density: Number(document.getElementById('header-atlas-village-density')?.value || 0.55),
+  };
+}
+
 function setupActions() {
   elements.btnQuickPreview.addEventListener('click', () => {
     state.activeSeed = parseInt(elements.headerSeedInput.value) || 60613;
@@ -2956,11 +3584,14 @@ function setupActions() {
   elements.btnCancelGeneration?.addEventListener('click', async () => {
     if (!state.activeJobId) return;
     elements.btnCancelGeneration.disabled = true;
-    elements.generationStepText.textContent = 'Cancellation requested; finishing the current safe unit…';
+    const atlasOnly = state.generationAtlasPhase;
+    elements.generationStepText.textContent = atlasOnly
+      ? 'Finishing the current plate; remaining sheets will be deferred…'
+      : 'Cancellation requested; finishing the current safe unit…';
     try {
       const response = await fetch('/api/generate/cancel', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ world_id: state.activeJobId })
+        body: JSON.stringify({ world_id: state.activeJobId, mode: atlasOnly ? 'atlas' : 'run' })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'cancel request failed');
@@ -3019,13 +3650,14 @@ function setGenerationClock(pct, elapsed, eta) {
   elements.generationClock.textContent = parts.join('  ·  ');
 }
 
-function setGenerationCancellationAvailable(available) {
+function setGenerationCancellationAvailable(available, atlasPhase = false) {
   const button = elements.btnCancelGeneration;
   if (!button) return;
   button.classList.toggle('hidden', !available);
   button.hidden = !available;
   button.disabled = !available;
   button.setAttribute('aria-hidden', available ? 'false' : 'true');
+  button.textContent = atlasPhase ? 'Stop after this plate' : 'Cancel run';
 }
 
 window.triggerFullGeneration = async (seed, preset, options) => {
@@ -3037,9 +3669,19 @@ window.triggerFullGeneration = async (seed, preset, options) => {
   }
   state.isGenerating = true;
 
+  // Candidate cards are valid generation entry points. Synchronize the
+  // composer immediately so the visible recipe, the brief compiler, and the
+  // request payload all refer to the candidate being built.
+  seed = parseInt(seed, 10) || 60613;
+  preset = String(preset || state.activePreset || 'balanced');
+  state.activeSeed = seed;
+  elements.headerSeedInput.value = String(seed);
+  syncPresetUI(preset);
+
   const overrides = collectSettingsOverrides();
   const nOver = Object.keys(overrides).length;
   const atlas = !!(document.getElementById('header-atlas') || { checked: true }).checked;
+  const atlasOptions = collectAtlasOptions();
   const quick = !!(document.getElementById('header-quick') || {}).checked;
   const brief = collectBrief();
 
@@ -3052,7 +3694,7 @@ window.triggerFullGeneration = async (seed, preset, options) => {
     `Seed ${seed} · ${preset}` +
     (options.foundationHistoryId ? ' · selected deep-time era' : '') +
     (nOver ? ` · ${nOver} custom setting${nOver === 1 ? '' : 's'}` : ' · preset defaults') +
-    (quick ? ' · quick' : '') + (atlas ? ' · full atlas' : '');
+    (quick ? ' · quick' : '') + (atlas ? ` · ${atlasOptions.quality} atlas` : '');
   elements.generationClock.textContent = '0%  ·  elapsed 0s';
   elements.generationLogTerminal.innerHTML = '';
   elements.btnViewGeneratedWorld.classList.add('hidden');
@@ -3063,7 +3705,7 @@ window.triggerFullGeneration = async (seed, preset, options) => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        seed, preset, atlas, quick, overrides, brief,
+        seed, preset, atlas, atlas_options: atlasOptions, quick, overrides, brief,
         foundation_history_id: options.foundationHistoryId || null,
         terrain_import: state.terrainImportUpload,
       })
@@ -3118,7 +3760,9 @@ async function pollGenerationLogs(worldId, opts) {
         `/api/generate/status?world_id=${encodeURIComponent(worldId)}&since=${seen}`);
       const data = await res.json();
       setGenerationCancellationAvailable(
-        Boolean(data.cancellable && data.status === 'running'));
+        Boolean(data.cancellable && data.status === 'running'),
+        Boolean(data.atlas_phase));
+      state.generationAtlasPhase = Boolean(data.atlas_phase);
 
       if (data.log_from === seen && data.logs) {
         appendLogLines(data.logs);
@@ -3146,10 +3790,13 @@ async function pollGenerationLogs(worldId, opts) {
         state.isGenerating = false;
         state.activeJobId = null;
         setGenerationCancellationAvailable(false);
+        state.generationAtlasPhase = false;
         elements.generationProgressBar.style.width = '100%';
         elements.generationProgressBar.classList.remove('working');
-        elements.generationStepText.textContent = opts.doneText ||
-          'Simulation completed — requested outputs are ready.';
+        const deferred = Number(data.outputs?.atlas_render?.deferred?.length || 0);
+        elements.generationStepText.textContent = deferred
+          ? `World generated — ${deferred} atlas plate${deferred === 1 ? '' : 's'} deferred for later.`
+          : (opts.doneText || 'Simulation completed — requested outputs are ready.');
         elements.generationClock.textContent = `finished in ${formatDuration(elapsed)}`;
         elements.btnViewGeneratedWorld.classList.remove('hidden');
 
@@ -3161,6 +3808,7 @@ async function pollGenerationLogs(worldId, opts) {
         state.isGenerating = false;
         state.activeJobId = null;
         setGenerationCancellationAvailable(false);
+        state.generationAtlasPhase = false;
         elements.generationProgressBar.classList.remove('working');
         elements.generationProgressBar.classList.add('failed');
         elements.generationStepText.textContent =
@@ -3171,6 +3819,7 @@ async function pollGenerationLogs(worldId, opts) {
         state.isGenerating = false;
         state.activeJobId = null;
         setGenerationCancellationAvailable(false);
+        state.generationAtlasPhase = false;
         elements.generationProgressBar.classList.remove('working');
         elements.generationStepText.textContent = data.current_step || 'Run cancelled safely.';
         elements.generationClock.textContent = `cancelled after ${formatDuration(elapsed)}`;
@@ -3271,6 +3920,7 @@ window.loadWorldIntoStudio = async (worldId, options = {}) => {
   try {
     const res = await fetch(`/api/worlds/${worldId}`);
     const world = await res.json();
+    const changedWorld = state.activeWorldId !== world.id;
     state.activeWorldId = world.id;
     state.activeSeed = world.seed;
     state.activeWorldData = world;
@@ -3293,8 +3943,18 @@ window.loadWorldIntoStudio = async (worldId, options = {}) => {
       ? `${world.active_revision} · ${world.revision_count} revision${world.revision_count === 1 ? '' : 's'}`
       : 'Legacy world';
     elements.activeWorldBadge.style.color = 'var(--text-gold)';
-    
+    if (changedWorld) {
+      state.loreMapData = null;
+      state.regionCatalog = null;
+      state.activeRegion = null;
+      state.cartographerPacks = null;
+      state.activeLoreFeatureId = null;
+      elements.regionExplorer?.classList.add('hidden');
+      closeLoreFeature();
+    }
     await loadMapCatalog();
+    await loadTravelLab({ force: true });
+    await loadWorldExploration({ force: changedWorld });
     renderStatsStrip(world.stats || world.summary && world.summary.planet || {});
     renderWorldDashboard(world);
     loadSimulationHealth(world);
@@ -3529,18 +4189,27 @@ function setupLoreEditor() {
 async function loadAtlasPlates() {
   const list = document.getElementById('atlas-plate-list');
   const styles = document.getElementById('atlas-style-list');
+  const packs = document.getElementById('atlas-pack-list');
   if (!list) return;
   if (!state.activeWorldId) {
     list.innerHTML = `<div class="empty-state"><p>Generate a world with Atlas checked, or open one from the library.</p></div>`;
     if (styles) styles.innerHTML = '';
+    if (packs) packs.innerHTML = '<div class="empty-state"><p>Open a world to assemble its cartographer packs.</p></div>';
     return;
   }
   try {
     const res = await fetch(`/api/worlds/${state.activeWorldId}/plates`);
     const data = await res.json();
     const plates = data.plates || [];
+    const deferredCount = Number(data.atlas_render?.deferred?.length || 0);
+    const deferredAction = deferredCount ? `
+      <div class="atlas-deferred-card">
+        <strong>${deferredCount} plate${deferredCount === 1 ? '' : 's'} deferred</strong>
+        <p>Continue from the saved simulation without rebuilding climate, rivers, or lore.</p>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas">Render remaining plates</button>
+      </div>` : '';
     if (!plates.length) {
-      list.innerHTML = `<div class="empty-state"><p>This world has no illustrated plates. Generate again with Atlas checked.</p></div>`;
+      list.innerHTML = deferredAction || `<div class="empty-state"><p>This world has no illustrated plates. Generate again with Atlas checked.</p></div>`;
     } else {
       // Grouped by scale. Sixteen plates in one flat list is a phone book;
       // the reader is looking for "the continent sheets", not for item 7.
@@ -3553,7 +4222,7 @@ async function loadAtlasPlates() {
         groups.get(k).push(p);
       });
       let n = 0;
-      list.innerHTML = order.filter(k => groups.has(k)).map(k => `
+      list.innerHTML = deferredAction + order.filter(k => groups.has(k)).map(k => `
         <span class="thumb-group">${heading[k]}</span>
         ${groups.get(k).map(p => `
           <button class="atlas-thumb ${n++ === 0 ? 'active' : ''}" data-url="${p.url}" data-title="${p.title}" data-kind="${p.kind}">
@@ -3568,6 +4237,8 @@ async function loadAtlasPlates() {
       const first = plates[0];
       showAtlasPlate(first.url, first.title, first.kind, list.querySelector('.atlas-thumb'));
     }
+    document.getElementById('btn-render-deferred-atlas')?.addEventListener(
+      'click', resumeDeferredAtlas);
     if (styles) {
       styles.innerHTML = (data.styles || []).map(s => `
         <button class="atlas-thumb" data-url="${s.url}" data-title="${s.key}" data-kind="style">
@@ -3584,6 +4255,94 @@ async function loadAtlasPlates() {
     console.error('Failed to load plates:', err);
     list.innerHTML = `<div class="empty-state"><p>Could not load plates.</p></div>`;
   }
+  if (packs) {
+    try {
+      const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/cartographer-packs`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not assemble cartographer packs');
+      state.cartographerPacks = data;
+      renderCartographerPacks();
+    } catch (error) {
+      packs.innerHTML = `<div class="empty-state"><p>${escapeHtml(error.message)}</p></div>`;
+    }
+  }
+}
+
+async function resumeDeferredAtlas() {
+  if (!state.activeWorldId || state.isGenerating) return;
+  state.isGenerating = true;
+  elements.generationModal.classList.remove('hidden');
+  elements.generationProgressBar.style.width = '0%';
+  elements.generationProgressBar.classList.add('working');
+  elements.generationProgressBar.classList.remove('failed');
+  elements.generationStepText.textContent = 'Loading the saved atlas source…';
+  elements.generationSubtitle.textContent = `${state.activeWorldId} · deferred atlas only`;
+  elements.generationClock.textContent = '0%  ·  elapsed 0s';
+  elements.generationLogTerminal.innerHTML = '';
+  elements.btnViewGeneratedWorld.classList.add('hidden');
+  setGenerationCancellationAvailable(true, true);
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/atlas/render-deferred`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not resume the atlas');
+    state.activeJobId = result.world_id;
+    pollGenerationLogs(result.world_id, {
+      doneText: 'Deferred atlas rendering finished.',
+      onComplete: () => loadAtlasPlates(),
+    });
+  } catch (error) {
+    state.isGenerating = false;
+    state.activeJobId = null;
+    setGenerationCancellationAvailable(false);
+    elements.generationProgressBar.classList.remove('working');
+    elements.generationProgressBar.classList.add('failed');
+    elements.generationStepText.textContent = `Could not resume atlas rendering: ${error.message}`;
+  }
+}
+
+function renderCartographerPacks() {
+  const target = document.getElementById('atlas-pack-list');
+  if (!target || !state.cartographerPacks) return;
+  target.innerHTML = (state.cartographerPacks.packs || []).map((pack, index) => `
+    <details class="cartographer-pack" style="--pack-accent:${escapeHtml(pack.accent)}" ${index === 0 ? 'open' : ''}>
+      <summary><strong>${escapeHtml(pack.name)}</strong>
+        <span>${pack.available_count}/${pack.view_count} maps ready · ${escapeHtml(pack.motto)}</span></summary>
+      <p>${escapeHtml(pack.description)}</p>
+      <div class="pack-view-list">${(pack.views || []).filter(view => view.available).map(view =>
+        `<button type="button" data-pack-preview="${escapeHtml(pack.id)}" data-pack-view="${escapeHtml(view.id)}">${escapeHtml(view.title)}</button>`
+      ).join('')}</div>
+      <button type="button" class="btn btn-ghost btn-sm pack-apply" data-pack-apply="${escapeHtml(pack.id)}"
+              ${pack.ready ? '' : 'disabled'}>Use this reading desk</button>
+    </details>`).join('');
+}
+
+function cartographerPack(packId) {
+  return state.cartographerPacks?.packs?.find(row => row.id === packId) || null;
+}
+
+function previewCartographerView(packId, viewId, button) {
+  const pack = cartographerPack(packId);
+  const view = pack?.views?.find(row => row.id === viewId && row.available);
+  if (!view) return;
+  showAtlasPlate(view.url, `${pack.name} · ${view.title}`, 'cartographer pack', null);
+  document.querySelectorAll('[data-pack-view]').forEach(item => item.classList.remove('active'));
+  button?.classList.add('active');
+}
+
+function applyCartographerPack(packId) {
+  const pack = cartographerPack(packId);
+  if (!pack?.ready) return;
+  state.activeCartographerPack = pack.id;
+  if (state.loreMapData) {
+    state.loreOverlayCategories = new Set(pack.lore_categories || []);
+    state.loreOverlayEnabled = true;
+    renderLoreOverlay();
+    saveLoreOverlayChoices();
+  }
+  switchTab('studio');
+  if (pack.resolved_primary_view) selectMapView(pack.resolved_primary_view);
 }
 
 const atlasView = { zoom: 0, naturalW: 0, naturalH: 0 };
@@ -3658,6 +4417,15 @@ function setupAtlasViewer() {
   if (zin) zin.addEventListener('click', () => nudgeAtlasZoom(1.25));
   if (zout) zout.addEventListener('click', () => nudgeAtlasZoom(0.8));
   if (zfit) zfit.addEventListener('click', fitAtlasPlate);
+  document.getElementById('atlas-pack-list')?.addEventListener('click', event => {
+    const preview = event.target.closest('[data-pack-view]');
+    if (preview) {
+      previewCartographerView(preview.dataset.packPreview, preview.dataset.packView, preview);
+      return;
+    }
+    const apply = event.target.closest('[data-pack-apply]');
+    if (apply) applyCartographerPack(apply.dataset.packApply);
+  });
   if (vp) {
     vp.addEventListener('wheel', (e) => {
       if (!e.ctrlKey && !e.metaKey) return;
@@ -3669,6 +4437,202 @@ function setupAtlasViewer() {
     if (document.getElementById('tab-atlas')?.classList.contains('active')) {
       if (!atlasView.zoom) applyAtlasZoom();
     }
+  });
+}
+
+// ==========================================================================
+// Travel Route Laboratory
+// ==========================================================================
+function travelElements() {
+  return {
+    start: document.getElementById('travel-start'),
+    end: document.getElementById('travel-end'),
+    mode: document.getElementById('travel-mode'),
+    season: document.getElementById('travel-season'),
+    solve: document.getElementById('travel-solve'),
+    swap: document.getElementById('travel-swap'),
+    note: document.getElementById('travel-note'),
+    title: document.getElementById('travel-title'),
+    subtitle: document.getElementById('travel-subtitle'),
+    image: document.getElementById('travel-map-image'),
+    overlay: document.getElementById('travel-route-overlay'),
+    empty: document.getElementById('travel-map-empty'),
+    results: document.getElementById('travel-results'),
+  };
+}
+
+function resetTravelLab() {
+  state.travelCatalog = null;
+  state.travelResult = null;
+  const el = travelElements();
+  if (el.start) el.start.innerHTML = '<option value="">Open a world first</option>';
+  if (el.end) el.end.innerHTML = '<option value="">Open a world first</option>';
+  if (el.mode) el.mode.innerHTML = '';
+  if (el.season) el.season.innerHTML = '';
+  if (el.solve) el.solve.disabled = true;
+  if (el.note) el.note.textContent = 'Commit or open a generated world to begin.';
+  if (el.title) el.title.textContent = 'No journey selected';
+  if (el.subtitle) el.subtitle.textContent = 'Choose two places to compare the physical cost of reaching them.';
+  if (el.image) el.image.removeAttribute('src');
+  if (el.overlay) el.overlay.innerHTML = '';
+  el.empty?.classList.remove('hidden');
+  if (el.results) el.results.innerHTML = '<div class="empty-state"><p>Journey distance, travel time, crossings, hazards and useful resources will appear here.</p></div>';
+}
+
+function placeOption(place) {
+  const flags = [place.tier, place.kind, place.port ? 'port' : null].filter(Boolean).join(' · ');
+  return `<option value="${escapeHtml(place.id)}">${escapeHtml(place.name)} — ${escapeHtml(flags)}</option>`;
+}
+
+function refreshTravelModes() {
+  const el = travelElements();
+  const places = state.travelCatalog?.places || [];
+  const byId = new Map(places.map(place => [place.id, place]));
+  const start = byId.get(el.start?.value);
+  const end = byId.get(el.end?.value);
+  const prior = el.mode?.value || 'foot';
+  if (!el.mode) return;
+  el.mode.innerHTML = (state.travelCatalog?.modes || []).map(mode => {
+    const allowed = Boolean(start?.modes?.includes(mode.id) && end?.modes?.includes(mode.id));
+    return `<option value="${escapeHtml(mode.id)}" ${allowed ? '' : 'disabled'}>${escapeHtml(mode.label)}${allowed ? '' : ' — endpoints unavailable'}</option>`;
+  }).join('');
+  const keep = [...el.mode.options].find(option => option.value === prior && !option.disabled);
+  el.mode.value = keep ? prior : ([...el.mode.options].find(option => !option.disabled)?.value || '');
+  if (el.solve) el.solve.disabled = !start || !end || start.id === end.id || !el.mode.value;
+}
+
+async function loadTravelLab(options = {}) {
+  if (!document.getElementById('tab-travel')) return;
+  if (!state.activeWorldId) {
+    resetTravelLab();
+    return;
+  }
+  if (state.travelCatalog?.worldId === state.activeWorldId && !options.force) return;
+  const el = travelElements();
+  if (el.note) el.note.textContent = 'Reading named places and route surfaces…';
+  try {
+    const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/travel/places`);
+    const catalog = await response.json();
+    if (!response.ok) throw new Error(catalog.error || 'Could not load travel places');
+    catalog.worldId = state.activeWorldId;
+    state.travelCatalog = catalog;
+    state.travelResult = null;
+    const optionsHtml = catalog.places.map(placeOption).join('');
+    el.start.innerHTML = optionsHtml;
+    el.end.innerHTML = optionsHtml;
+    if (catalog.places.length > 1) {
+      const origin = catalog.places[0];
+      const nearby = catalog.places.slice(1).reduce((best, place) => {
+        const dlon = Math.min(Math.abs(place.lon - origin.lon), 360 - Math.abs(place.lon - origin.lon));
+        const score = (place.lat - origin.lat) ** 2 + (dlon * Math.cos(origin.lat * Math.PI / 180)) ** 2;
+        return !best || score < best.score ? { id: place.id, score } : best;
+      }, null);
+      if (nearby) el.end.value = nearby.id;
+    }
+    el.season.innerHTML = catalog.seasons.map(row =>
+      `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
+    el.image.src = `/api/worlds/${encodeURIComponent(state.activeWorldId)}/file/01_relief.png`;
+    el.empty?.classList.add('hidden');
+    el.overlay.innerHTML = '';
+    if (el.note) el.note.textContent = catalog.note;
+    refreshTravelModes();
+  } catch (error) {
+    resetTravelLab();
+    if (el.note) el.note.textContent = error.message;
+  }
+}
+
+function travelSvgGeometry(coordinates) {
+  const segments = [];
+  let current = [];
+  for (const point of coordinates || []) {
+    const lon = Number(point[0]);
+    const lat = Number(point[1]);
+    if (current.length && Math.abs(lon - current[current.length - 1].lon) > 180) {
+      if (current.length > 1) segments.push(current);
+      current = [];
+    }
+    current.push({ lon, lat, x: (lon + 180) / 360 * 1000, y: (90 - lat) / 180 * 500 });
+  }
+  if (current.length > 1) segments.push(current);
+  return segments;
+}
+
+function renderTravelRoute(result) {
+  const el = travelElements();
+  state.travelResult = result;
+  el.title.textContent = `${result.start.name} → ${result.end.name}`;
+  el.subtitle.textContent = `${result.mode_label} · ${result.season_label} · ${Math.round(result.distance_km).toLocaleString()} km`;
+  const segments = travelSvgGeometry(result.route?.coordinates);
+  const polylines = segments.map(points => {
+    const value = points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
+    return `<polyline class="travel-route-shadow" points="${value}"></polyline><polyline class="travel-route-line" points="${value}"></polyline>`;
+  }).join('');
+  const first = result.route.coordinates[0];
+  const last = result.route.coordinates[result.route.coordinates.length - 1];
+  const marker = (point, cls) => `<circle class="${cls}" cx="${((point[0] + 180) / 360 * 1000).toFixed(2)}" cy="${((90 - point[1]) / 180 * 500).toFixed(2)}" r="6"></circle>`;
+  el.overlay.innerHTML = polylines + marker(first, 'travel-route-start') + marker(last, 'travel-route-end');
+
+  const hazardHtml = result.hazards?.length
+    ? result.hazards.map(row => `<li><strong>${escapeHtml(row.label)}</strong><span>${Math.round(row.share * 100)}% of route</span></li>`).join('')
+    : '<li><strong>No dominant mapped hazard</strong><span>Local difficulties still apply</span></li>';
+  const resourceHtml = result.resources_encountered?.length
+    ? result.resources_encountered.map(value => `<span class="travel-chip">${escapeHtml(value)}</span>`).join('')
+    : '<span class="travel-chip muted">No dominant prospectivity province crossed</span>';
+  el.results.innerHTML = `
+    <div class="travel-metrics">
+      <article><span>Distance</span><strong>${Math.round(result.distance_km).toLocaleString()} km</strong><small>great-circle path length</small></article>
+      <article><span>Estimated time</span><strong>${result.travel_days.toLocaleString()} days</strong><small>terrain and season adjusted</small></article>
+      <article><span>Realm borders</span><strong>${result.border_crossings}</strong><small>territory transitions</small></article>
+      <article><span>River crossings</span><strong>${result.river_crossings}</strong><small>${result.mode === 'ship' ? 'not applicable at sea' : 'mapped channel encounters'}</small></article>
+      <article><span>Established road</span><strong>${Math.round(result.road_share * 100)}%</strong><small>share of solved route</small></article>
+    </div>
+    <div class="travel-analysis">
+      <article><span class="eyebrow">Journey pressures</span><ul>${hazardHtml}</ul></article>
+      <article><span class="eyebrow">Trade and extraction</span><div class="travel-chips">${resourceHtml}</div></article>
+    </div>
+    <p class="travel-grid-note">${escapeHtml(result.grid_note)}</p>`;
+}
+
+async function solveTravelRoute() {
+  if (!state.activeWorldId) return;
+  const el = travelElements();
+  el.solve.disabled = true;
+  el.solve.textContent = 'Calculating…';
+  if (el.note) el.note.textContent = 'Solving across the saved world grid…';
+  try {
+    const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/travel/route`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        start_id: el.start.value,
+        end_id: el.end.value,
+        mode: el.mode.value,
+        season: el.season.value,
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not solve that journey');
+    renderTravelRoute(result);
+    if (el.note) el.note.textContent = 'Route calculated from the committed world. Change an input to test another journey.';
+  } catch (error) {
+    if (el.note) el.note.textContent = error.message;
+  } finally {
+    el.solve.textContent = 'Calculate journey';
+    refreshTravelModes();
+  }
+}
+
+function setupTravelLab() {
+  const el = travelElements();
+  el.start?.addEventListener('change', refreshTravelModes);
+  el.end?.addEventListener('change', refreshTravelModes);
+  el.solve?.addEventListener('click', solveTravelRoute);
+  el.swap?.addEventListener('click', () => {
+    const start = el.start.value;
+    el.start.value = el.end.value;
+    el.end.value = start;
+    refreshTravelModes();
   });
 }
 

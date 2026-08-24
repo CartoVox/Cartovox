@@ -386,6 +386,7 @@ class PlanetConfig:
     # ================================================================
     # BIOMES
     # ================================================================
+    biome_smoothing_passes: int = 1            # 0 raw; 1-3 remove isolated map-cell speckle
     treeline_base_m: float = 4300.0            # tree line at the equator
     treeline_fall_m_per_deg: float = 55.0      # how fast it falls with latitude
     tropical_wet_floor_mm: float = 720.0       # driest season above this = rainforest
@@ -514,6 +515,7 @@ class PlanetConfig:
     plate_width_world: int = 4800
     plate_width_continent: int = 4200
     plate_width_region: int = 3600
+    atlas_village_label_density: float = 0.55  # share of minor settlement labels offered to the placer
 
     atlas_margin: bool = True                  # legend and scale on paper, not on the map
     atlas_crop_to_land: bool = True            # world plate crops to the inhabited band
@@ -636,6 +638,7 @@ LIMITS = {
 
     # hydrology and biomes
     "erosion_passes": (0, 10),
+    "biome_smoothing_passes": (0, 3),
     "hydrology_model_version": (1, 2),
     "hydro_depression_epsilon_m": (0.0, 10.0),
     "hydro_micro_depression_area_km2": (0.0, 1.0e7),
@@ -694,6 +697,7 @@ LIMITS = {
     "plate_width_world": (600, 12000),
     "plate_width_continent": (600, 12000),
     "plate_width_region": (600, 12000),
+    "atlas_village_label_density": (0.0, 1.0),
     "plate_max_continents": (0, 40),
     "plate_max_regions": (0, 40),
     "brush_variants": (1, 32),
@@ -740,7 +744,8 @@ def config_schema(cfg: PlanetConfig = None):
     cfg = cfg or CONFIG
     src_path = os.path.join(os.path.dirname(__file__), "config.py")
     try:
-        src = open(src_path, encoding="utf-8").read()
+        with open(src_path, encoding="utf-8") as handle:
+            src = handle.read()
     except OSError:
         src = ""
 

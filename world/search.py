@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 from .brief import brief_overrides, normalize_brief, validate_brief
-from .metrics import evaluate_brief_contract, shape_distance
+from .metrics import evaluate_brief_contract, shape_distance, story_affordances
 from .preview import generate_preview
 from .taste import assess_candidate_taste, normalize_taste_profile
 
@@ -92,6 +92,8 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 6,
         candidate = _cached_preview(seed, archetype, width, height, compiled,
                                     include_image=False)
         candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"])
+        candidate["story_affordances"] = story_affordances(
+            candidate["metrics"], archetype, brief.get("avoid"))
         candidate["taste"] = assess_candidate_taste(candidate, taste)
         candidate["quality_score"] = round(_quality(candidate), 2)
         pool.append(candidate)

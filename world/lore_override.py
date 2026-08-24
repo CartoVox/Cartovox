@@ -16,9 +16,11 @@ follow a rename automatically.
 """
 
 import copy
+import html
 import json
 import os
 import re
+import zipfile
 from typing import Any, Dict, List, Optional
 
 from .manifest import atomic_write_json, read_json
@@ -62,6 +64,40 @@ def save_generated_lore(world_dir: str, lore: Dict[str, Any]) -> str:
     path = os.path.join(world_dir, "world_lore.generated.json")
     atomic_write_json(path, lore or {})
     return path
+
+
+def save_generated_names(world_dir: str, names: Dict[str, Any]) -> str:
+    """Persist the immutable generated labels behind stable author choices."""
+    path = os.path.join(world_dir, "world_names.generated.json")
+    atomic_write_json(path, names or {})
+    return path
+
+
+def load_generated_names(world_dir: str,
+                         summary: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Load pristine labels, conservatively migrating an older saved world."""
+    generated = read_json(
+        os.path.join(world_dir, "world_names.generated.json"))
+    if isinstance(generated, dict):
+        return generated
+
+    summary = summary or read_json(
+        os.path.join(world_dir, "world_summary.json"), {}) or {}
+    generated = copy.deepcopy(summary.get("names") or {})
+    # Older summaries often retain the original generated form in their
+    # embedded registry even after canonical choices changed. Recover those
+    # values before freezing the migration snapshot.
+    registry = summary.get("name_registry") or read_json(
+        os.path.join(world_dir, "name_registry.json"), {}) or {}
+    for record in registry.get("records") or []:
+        bucket = str(record.get("type") or "")
+        feature_id = str(record.get("feature_id") or "")
+        original = record.get("generated")
+        if (bucket and feature_id and original is not None
+                and isinstance(generated.get(bucket), dict)):
+            generated[bucket][feature_id] = original
+    save_generated_names(world_dir, generated)
+    return generated
 
 
 def load_generated_lore(world_dir: str) -> Dict[str, Any]:
@@ -136,7 +172,14 @@ def _index_of_realm(realms: List[Dict[str, Any]], key: str) -> Optional[int]:
 
 def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
                    renames: Dict[str, Any]) -> Dict[str, str]:
-    """Apply every rename; return the old→new substitution map."""
+    """Collect every rename and update the separate name registry.
+
+    Lore itself is deliberately left untouched here.  The whole pristine
+    payload is rewritten once, simultaneously, after author fields and events
+    have been merged.  Mutating a canonical field here and then replacing the
+    old token globally turned ``Maunguta`` -> ``Maunguta QA QA`` because the
+    inserted value still contained the old token.
+    """
     subs: Dict[str, str] = {}
     realms = lore.get("realms", [])
     cultures = lore.get("cultures", [])
@@ -147,24 +190,36 @@ def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
     if renames.get("world"):
         old, new = lore.get("world_name", ""), str(renames["world"])
         if old and new and old != new:
-            lore["world_name"] = new
             subs[old] = new
             if names is not None:
                 names["world"] = new
 
-    # --- cities: a city is a realm's capital; C<index> targets the realm ---
+    # --- cities: C<index> is a capital; s<index> is a local settlement ---
     for key, new in (renames.get("cities") or {}).items():
-        idx = _index_of_realm(realms, str(key))
+        target = str(key)
+        new_name = str(new)
+        city_names = names.get("cities", {}) if names is not None else {}
+        if isinstance(city_names, dict):
+            if target not in city_names:
+                target = next(
+                    (feature_id for feature_id, current in city_names.items()
+                     if str(current) == str(key)), target)
+            if target in city_names:
+                old = str(city_names[target])
+                if old and new_name != old:
+                    subs[old] = new_name
+                    city_names[target] = new_name
+
+        # Capital names are duplicated in generated realm lore. Include that
+        # canonical value in the same substitution map; local settlements do
+        # not have a realm object and are still valid stable-name targets.
+        idx = _index_of_realm(realms, target)
         if idx is None:
-            continue
-        old = realms[idx].get("capital", "")
-        if old and str(new) != old:
-            realms[idx]["capital"] = str(new)
-            subs[old] = str(new)
-            if names is not None and isinstance(names.get("cities"), dict):
-                cid = f"C{idx + 1}"
-                if names["cities"].get(cid) == old:
-                    names["cities"][cid] = str(new)
+            idx = _index_of_realm(realms, str(key))
+        if idx is not None:
+            old = str(realms[idx].get("capital", ""))
+            if old and new_name != old:
+                subs[old] = new_name
 
     # --- realms ---
     for key, new in (renames.get("realms") or {}).items():
@@ -173,8 +228,12 @@ def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
             continue
         old = r.get("name", "")
         if old and str(new) != old:
-            r["name"] = str(new)
             subs[old] = str(new)
+            if names is not None and isinstance(names.get("realms"), dict):
+                idx = realms.index(r)
+                rid = f"C{idx + 1}"
+                if rid in names["realms"]:
+                    names["realms"][rid] = str(new)
 
     # --- powers ---
     for key, new in (renames.get("powers") or {}).items():
@@ -186,8 +245,11 @@ def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
             continue
         old = p.get("name", "")
         if old and str(new) != old:
-            p["name"] = str(new)
             subs[old] = str(new)
+            if names is not None and isinstance(names.get("powers"), dict):
+                pid = f"P{powers.index(p) + 1}"
+                if pid in names["powers"]:
+                    names["powers"][pid] = str(new)
 
     # --- cultures ---
     for key, new in (renames.get("cultures") or {}).items():
@@ -196,7 +258,6 @@ def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
             continue
         old = c.get("name", "")
         if old and str(new) != old:
-            c["name"] = str(new)
             subs[old] = str(new)
 
     # --- religions ---
@@ -206,7 +267,6 @@ def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
             continue
         old = rel.get("name", "")
         if old and str(new) != old:
-            rel["name"] = str(new)
             subs[old] = str(new)
 
     # --- geographic features live in the names dict --------------------
@@ -235,33 +295,104 @@ def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
     return subs
 
 
+def _replace_text(text: str, subs: Dict[str, str]) -> str:
+    """Apply token-aware substitutions simultaneously and idempotently."""
+    pairs = {str(old): str(new) for old, new in subs.items()
+             if old and new and str(old) != str(new)}
+    if not pairs or not text:
+        return text
+
+    # Protect already-final values that contain their former name.  This is
+    # what makes a second save safe for expansions such as Aster -> Aster Bay.
+    protected: Dict[str, str] = {}
+    for index, new in enumerate(sorted(set(pairs.values()), key=len, reverse=True)):
+        if new in pairs:
+            continue  # allow intentional swaps (A -> B and B -> A)
+        if not any(old in new for old in pairs):
+            continue
+        token = f"\x00ATLAS_RENAME_{index}\x00"
+        if new in text:
+            text = text.replace(new, token)
+            protected[token] = new
+
+    alternatives = sorted(pairs, key=len, reverse=True)
+    # Invented names may include spaces, hyphens and apostrophes. Bound only
+    # the first and final word character so possessives still follow a rename
+    # while a name embedded inside a larger invented word does not.
+    pattern = re.compile(
+        r"(?<!\w)(?:" + "|".join(re.escape(old) for old in alternatives)
+        + r")(?!\w)"
+    )
+    text = pattern.sub(lambda match: pairs[match.group(0)], text)
+    for token, new in protected.items():
+        text = text.replace(token, new)
+    return text
+
+
+def _rewrite_value(node: Any, subs: Dict[str, str]) -> Any:
+    if isinstance(node, str):
+        return _replace_text(node, subs)
+    if isinstance(node, list):
+        return [_rewrite_value(value, subs) for value in node]
+    if isinstance(node, dict):
+        return {key: _rewrite_value(value, subs) for key, value in node.items()}
+    return node
+
+
 def _rewrite_references(lore: Dict[str, Any], subs: Dict[str, str]):
     """Substitute every old name with its new one across the whole payload."""
     if not subs:
         return
-    # Longest names first so partial overlaps resolve cleanly.
-    pairs = sorted(subs.items(), key=lambda kv: -len(kv[0]))
-
-    def walk(node):
-        if isinstance(node, str):
-            for old, new in pairs:
-                if old and old != new:
-                    node = node.replace(old, new)
-            return node
-        if isinstance(node, list):
-            return [walk(v) for v in node]
-        if isinstance(node, dict):
-            return {k: walk(v) for k, v in node.items()}
-        return node
-
     for key in list(lore.keys()):
         if key == "author_notes":
             continue
-        lore[key] = walk(lore[key])
+        lore[key] = _rewrite_value(lore[key], subs)
+
+
+def _atomic_write_text(path: str, text: str) -> None:
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+    os.replace(tmp, path)
+
+
+def _rewrite_derived_exports(world_dir: str, subs: Dict[str, str]) -> None:
+    """Keep text/vector exports consistent after a fast lore-only rename."""
+    if not subs:
+        return
+    for relative in ("WORLDBOOK.md",):
+        path = os.path.join(world_dir, relative)
+        if os.path.isfile(path):
+            with open(path, "r", encoding="utf-8") as handle:
+                source = handle.read()
+            _atomic_write_text(path, _replace_text(source, subs))
+
+    geojson_path = os.path.join(world_dir, "world_features.geojson")
+    if os.path.isfile(geojson_path):
+        geojson = read_json(geojson_path, {}) or {}
+        atomic_write_json(geojson_path, _rewrite_value(geojson, subs))
+
+    svg_path = os.path.join(world_dir, "vectors", "world_map.svg")
+    if os.path.isfile(svg_path):
+        with open(svg_path, "r", encoding="utf-8") as handle:
+            source = handle.read()
+        escaped = {old: html.escape(new) for old, new in subs.items()}
+        _atomic_write_text(svg_path, _replace_text(source, escaped))
+
+    # The downloadable bundle must reflect the updated loose exports too.
+    bundle_path = os.path.join(world_dir, "vectors_bundle.zip")
+    if os.path.isfile(svg_path) and os.path.isfile(geojson_path):
+        tmp = bundle_path + ".tmp"
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.write(svg_path, os.path.basename(svg_path))
+            archive.write(geojson_path, os.path.basename(geojson_path))
+        os.replace(tmp, bundle_path)
 
 
 def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any]],
-                         names: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                         names: Optional[Dict[str, Any]] = None,
+                         rename_source_names: Optional[Dict[str, Any]] = None,
+                         ) -> Dict[str, Any]:
     """Return a copy of the lore with the author's overrides applied."""
     out = copy.deepcopy(lore or {})
     ov = _merge_defaults(overrides or {})
@@ -291,7 +422,15 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
         if rel is not None and isinstance(fields, dict):
             rel.update(fields)
 
-    subs = _apply_renames(out, names, renames)
+    # Reapply paths can supply the immutable generated registry as the source
+    # of old geographic labels while still updating the current canonical
+    # registry. Without that split, the second save sees only the already-new
+    # local town/river name and cannot rewrite pristine generated prose.
+    substitution_names = (rename_source_names
+                          if rename_source_names is not None else names)
+    subs = _apply_renames(out, substitution_names, renames)
+    if names is not None and substitution_names is not names:
+        _apply_renames(copy.deepcopy(out), names, renames)
 
     # --- timeline ------------------------------------------------------
     timeline = out.setdefault("timeline", [])
@@ -379,8 +518,23 @@ def reapply_to_world(world_dir: str) -> Dict[str, Any]:
     # duplicated events/hooks every time the Save button was pressed.
     lore: Dict[str, Any] = load_generated_lore(world_dir)
 
+    # Capture the old registry before apply_lore_overrides mutates it. Realm
+    # and culture names can be recovered from pristine lore, but minor towns,
+    # rivers, continents and oceans exist only in this registry. Computing the
+    # substitution map afterwards silently lost their old export labels.
     names = summary.get("names") or {}
-    lore = apply_lore_overrides(lore, ov, names=names)
+    generated_for_subs = copy.deepcopy(lore)
+    pristine_names = copy.deepcopy(load_generated_names(world_dir, summary))
+    subs = _apply_renames(generated_for_subs, copy.deepcopy(pristine_names),
+                          ov.get("renames") or {})
+    lore = apply_lore_overrides(
+        lore, ov, names=names, rename_source_names=pristine_names)
+
+    # Reconstruct text/vector derivatives from the same substitution map used
+    # for lore.  A map image still needs a later label render, but every
+    # immediately downloadable textual export is consistent before Save
+    # returns.
+    _rewrite_derived_exports(world_dir, subs)
 
     atomic_write_json(lore_path, lore)
     summary["lore"] = lore
@@ -394,9 +548,26 @@ def reapply_to_world(world_dir: str) -> Dict[str, Any]:
     except Exception as e:
         print(f"Warning: handbook rebuild failed: {e}")
     try:
+        from .naming import write_name_registry
+        from .manifest import load_manifest
+        registry = write_name_registry(
+            world_dir, names,
+            int((load_manifest(world_dir) or {}).get("seed") or 0))
+        summary["name_registry"] = registry
+        atomic_write_json(summary_path, summary)
+    except Exception as e:
+        print(f"Warning: name registry rebuild failed: {e}")
+    try:
         from .manifest import update_manifest
-        update_manifest(world_dir, {"name": lore.get("world_name") or
-                                    names.get("world") or "Untitled World"})
+        manifest_update = {
+            "name": lore.get("world_name") or names.get("world") or "Untitled World",
+        }
+        if subs:
+            manifest_update["health"] = {
+                "maps_stale": True,
+                "reason": "Canon names changed; textual exports are current and raster map labels can be refreshed when ready.",
+            }
+        update_manifest(world_dir, manifest_update)
     except Exception as e:
         print(f"Warning: manifest update failed: {e}")
     return lore

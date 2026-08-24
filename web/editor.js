@@ -327,17 +327,39 @@ class MapEditor {
     this.flashFeedback(`Applied ${label} at ${lat}°, ${lon}°`);
   }
 
-  promptStoryPin(lat, lon) {
-    const name = prompt(`Enter Name for Story Pin at (${lat}°, ${lon}°):`, "The Citadel of the Sun");
+  async promptStoryPin(lat, lon) {
+    if (typeof window.requestTextInput !== 'function') {
+      this.flashFeedback('Story-pin editor is not ready yet. Try again in a moment.');
+      return;
+    }
+    const name = await window.requestTextInput({
+      title: 'Name this story pin',
+      description: `Landmark at ${lat}°, ${lon}°`,
+      initial: 'The Citadel of the Sun',
+      confirmLabel: 'Continue',
+    });
     if (!name) return;
-    const kind = prompt("Enter Landmark Kind (e.g. Fortress, Ancient Ruins, Dungeon, Holy Shrine):", "Fortress") || "Landmark";
-    const desc = prompt("Enter Lore or Secret Description for this site:", "An ancient pre-Cataclysm stronghold guarded by celestial stone sentinels.") || "";
+    const kind = await window.requestTextInput({
+      title: 'Choose a landmark kind',
+      description: 'Examples: fortress, ancient ruins, dungeon, holy shrine.',
+      initial: 'Fortress',
+      confirmLabel: 'Continue',
+    });
+    if (kind === null) return;
+    const desc = await window.requestTextInput({
+      title: 'Add story-pin lore',
+      description: 'Optional public or private context for this landmark.',
+      initial: 'An ancient pre-Cataclysm stronghold guarded by celestial stone sentinels.',
+      confirmLabel: 'Add story pin',
+      multiline: true,
+    });
+    if (desc === null) return;
 
     this.recordOperation('custom_pois', {
       name: name,
       lat: lat,
       lon: lon,
-      kind: kind,
+      kind: kind || 'Landmark',
       description: desc
     });
     this.flashFeedback(`Added Story Pin: "${name}"`);

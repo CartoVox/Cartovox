@@ -23,6 +23,46 @@ from .tectonics import ARC, COLLIDE, RIDGE, SUBDUCT
 SCHEMA_VERSION = 2
 _PENALTIES = {"error": 18, "warning": 5}
 
+# Passed checks read as assurances; findings must name the actual problem. A
+# positive title beside a warning icon forced authors to read the body merely
+# to discover what failed.
+_ISSUE_TITLES = {
+    "data.production_resolution": "Committed world source resolution is too low",
+    "data.field_shapes": "Simulation fields use incompatible grids",
+    "data.finite_fields": "Core numerical fields contain invalid values",
+    "terrain.land_water_balance": "The land or water surface has collapsed",
+    "terrain.elevation_range": "Relief exceeds the compact model's calibrated range",
+    "terrain.compact_inland_seas": "A large inland sea is unusually compact",
+    "climate.nonnegative_precipitation": "Annual precipitation contains negative values",
+    "climate.water_budget": "Global precipitation misses the configured water budget",
+    "climate.temperature_range": "Surface temperature exceeds compact-model rails",
+    "climate.ice_target": "Realized ice cover misses the requested target",
+    "ecology.biome_speckle": "Biome map contains isolated-cell noise",
+    "hydrology.river_presence": "Land drainage produced no mapped river channels",
+    "hydrology.river_standing_water_overlap": "River channels overlap standing water",
+    "hydrology.dominant_basin": "One drainage basin overwhelms the land surface",
+    "hydrology.river_loops": "River paths loop back on themselves",
+    "hydrology.hairpin_turns": "River routing contains repeated raster hairpins",
+    "hydrology.orthogonal_turns": "River geometry contains too many right-angle elbows",
+    "hydrology.channel_graph": "The canonical channel graph contains invalid links or cycles",
+    "hydrology.basin_coverage": "Some land cells lack a drainage basin",
+    "hydrology.lake_outlets": "Lake outlets disagree with solved water regimes",
+    "hydrology.lake_water_balance": "Lake water budgets do not conserve mass",
+    "civilization.suitability_bounds": "Settlement suitability escaped its normalized range",
+    "civilization.hearths_on_land": "Civilization cradles were placed in open water",
+    "tectonics.finite_motion_fields": "Plate motion fields contain invalid values",
+    "tectonics.spreading_ridges_present": "The plate network has no spreading ridges",
+    "tectonics.ridge_swell_signal_positive": "Ridge swell signal is missing",
+    "tectonics.trench_low_tail_deepens": "Subduction trench signal is missing",
+    "tectonics.collision_uplift_signal_positive": "Continental collision uplift is missing",
+    "tectonics.leading_edge_uplift_signal_positive": "Leading-edge mountain uplift is missing",
+    "tectonics.triple_junction_topology_only": "Plate junction topology is implausible",
+    "tectonics.plate_motion_correlated_with_primary_ridges": "Plate motion is not coherent around primary ridges",
+    "tectonics.primary_ridges_realized_as_divergent_boundaries": "Primary ridges did not resolve as divergent boundaries",
+    "tectonics.coastal_elevation_transition_present": "Coasts lack an intermediate elevation transition",
+    "tectonics.finite_foundation_fields": "Deep-time foundation fields contain invalid values",
+}
+
 
 def _json_number(value: Any, digits: int = 3) -> Optional[float]:
     try:
@@ -71,6 +111,8 @@ class _Report:
             repair: Optional[Mapping[str, Any]] = None) -> None:
         if status not in {"pass", "warning", "error", "info", "not_applicable"}:
             raise ValueError(f"Unknown health status: {status}")
+        if status in {"warning", "error"}:
+            title = _ISSUE_TITLES.get(check_id, title)
         item: Dict[str, Any] = {
             "id": check_id,
             "system": system,
@@ -456,18 +498,15 @@ def _ecology_checks(report: _Report, grid: Grid,
         evidence={"isolated_land_cell_share": round(share, 5)},
         location=speckle_location,
         expectation="Transitions may be sharp, but widespread one-cell noise is a raster artifact.",
-        suggested_action="Inspect the marked area; adjust biome thresholds or smoothing only if the pattern is visible.",
+        suggested_action="Inspect the marked area; if the pattern is visible, increase biome smoothing by one pass and regenerate.",
         repair={
-            "kind": "guided_sculpt",
-            "tool": "smooth",
-            "radius_km": 125,
-            "intensity_m": 400,
-            "bearing_deg": 45,
-            "title": "Conservative terrain smoothing",
+            "kind": "generation_setting",
+            "setting": "biome_smoothing_passes",
+            "value": 2,
+            "title": "Smooth isolated biome cells",
             "guidance": (
-                "Only use this if the speckle is visible in the map. One light "
-                "stroke can remove a threshold-scale relief artifact; it will "
-                "also rerun local drainage and climate."),
+                "This changes only isolated categorical biome cells; it does "
+                "not blur elevation, coastlines, rivers, lakes, or climate."),
         } if status == "warning" else None,
     )
 

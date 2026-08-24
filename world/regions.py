@@ -1,0 +1,299 @@
+"""Regional lenses over a committed global simulation."""
+
+from __future__ import annotations
+
+import io
+import json
+import math
+import os
+from collections import Counter
+from typing import Any, Dict, Mapping
+
+import numpy as np
+from PIL import Image
+
+from .biomes import BIOME_NAMES
+from .lore_map import build_lore_overlay
+from .resources import RESOURCE_NAMES
+
+
+REGION_SCHEMA_VERSION = 1
+REGION_VIEWS = {
+    "relief": ("Physical relief", "projection_sources/01_relief.png", "01_relief.png"),
+    "biomes": ("Biomes", "projection_sources/02_biomes.png", "02_biomes.png"),
+    "realms": ("Realm territories", "styles/style_realms.png",),
+    "precipitation": ("Rainfall bands", "07_precipitation_bands_v1.png",
+                      "07_precipitation_annual.png"),
+}
+
+
+def _json(path: str, default):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError, TypeError):
+        return default
+
+
+def _clamp_center(lat: float, lon: float) -> tuple[float, float]:
+    lat = max(-89.5, min(89.5, float(lat)))
+    lon = ((float(lon) + 180.0) % 360.0) - 180.0
+    if not math.isfinite(lat) or not math.isfinite(lon):
+        raise ValueError("regional coordinates must be finite")
+    return lat, lon
+
+
+def _radius(value: float) -> float:
+    value = float(value)
+    if not math.isfinite(value):
+        raise ValueError("regional radius must be finite")
+    return max(250.0, min(5000.0, value))
+
+
+def _bounds(lat: float, lon: float, radius_km: float) -> list[float]:
+    lat_delta = min(88.0, radius_km / 111.2)
+    lon_delta = min(180.0, radius_km /
+                    max(12.0, 111.2 * math.cos(math.radians(lat))))
+    return [max(-90.0, lat - lat_delta), min(90.0, lat + lat_delta),
+            lon - lon_delta, lon + lon_delta]
+
+
+def _angular_distance(lat: np.ndarray, lon: np.ndarray,
+                      center_lat: float, center_lon: float) -> np.ndarray:
+    lat1 = np.deg2rad(lat)
+    lat2 = math.radians(center_lat)
+    dlat = lat1 - lat2
+    dlon = np.deg2rad(((lon - center_lon + 180.0) % 360.0) - 180.0)
+    a = np.sin(dlat / 2.0) ** 2 + np.cos(lat1) * math.cos(lat2) * np.sin(dlon / 2.0) ** 2
+    return 2.0 * np.arcsin(np.sqrt(np.clip(a, 0.0, 1.0)))
+
+
+def _distance_km(a_lat: float, a_lon: float, b_lat: float, b_lon: float,
+                 radius_km: float = 6371.0) -> float:
+    return float(radius_km * _angular_distance(
+        np.asarray(a_lat), np.asarray(a_lon), b_lat, b_lon))
+
+
+def _mode(values: np.ndarray, names: list[str] | None = None) -> str | None:
+    values = np.asarray(values).reshape(-1)
+    if not values.size:
+        return None
+    integers = values.astype(np.int64)
+    integers = integers[integers >= 0]
+    if not integers.size:
+        return None
+    value = int(np.bincount(integers).argmax())
+    if names and value < len(names):
+        return names[value]
+    return str(value)
+
+
+def region_catalog(world_dir: str) -> Dict[str, Any]:
+    summary = _json(os.path.join(world_dir, "world_summary.json"), {})
+    if not summary:
+        raise FileNotFoundError("This world has no saved summary")
+    rows = []
+    for index, plate in enumerate(summary.get("atlas_plates") or []):
+        if plate.get("kind") != "region" or len(plate.get("region") or []) != 4:
+            continue
+        south, north, west, east = map(float, plate["region"])
+        # Atlas region bounds are intentionally local and normally do not
+        # cross the antimeridian. The wrapped midpoint still handles imports.
+        span = (east - west) % 360.0
+        if 0.0 < east - west <= 360.0:
+            span = east - west
+        lon = ((west + span / 2.0 + 180.0) % 360.0) - 180.0
+        lat = (south + north) / 2.0
+        radius = max(350.0, min(4200.0, max(
+            abs(north - south) * 111.2 / 2.0,
+            span * 111.2 * max(.15, math.cos(math.radians(lat))) / 2.0)))
+        rows.append({
+            "id": str(plate.get("file") or f"atlas_region_{index + 1}"),
+            "title": str(plate.get("title") or f"Region {index + 1}"),
+            "kind": "atlas_region", "lat": round(lat, 5), "lon": round(lon, 5),
+            "radius_km": round(radius), "why": plate.get("why"),
+            "plate_path": plate.get("path"),
+        })
+
+    # A non-atlas generation still gets useful named lenses around its major
+    # hearths. Avoid duplicates where illustrated region plates already exist.
+    if not rows:
+        names = (summary.get("names") or {}).get("cities") or {}
+        for index, place in enumerate((summary.get("cradles") or [])[:12], 1):
+            try:
+                lat, lon = float(place["lat"]), float(place["lon"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            rows.append({
+                "id": f"hearth_{index}", "title": str(names.get(f"C{index}") or f"Hearth {index}"),
+                "kind": "hearth", "lat": round(lat, 5), "lon": round(lon, 5),
+                "radius_km": 900, "why": "the major hearth and its physical hinterland",
+            })
+    return {
+        "schema_version": REGION_SCHEMA_VERSION,
+        "regions": rows,
+        "views": [{"id": key, "label": value[0]} for key, value in REGION_VIEWS.items()],
+        "radius_options_km": [500, 900, 1400, 2200, 3500],
+    }
+
+
+def regional_brief(world_dir: str, lat: float, lon: float,
+                   radius_km: float = 1200.0) -> Dict[str, Any]:
+    lat, lon = _clamp_center(lat, lon)
+    radius_km = _radius(radius_km)
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError("This world has no saved numerical fields")
+    config = _json(os.path.join(world_dir, "world_config.json"), {})
+    planet_radius = float(config.get("radius_km", 6371.0))
+    summary = _json(os.path.join(world_dir, "world_summary.json"), {})
+    names = summary.get("names") or {}
+
+    with np.load(data_path, allow_pickle=False) as saved:
+        if "elevation" not in saved.files or "land" not in saved.files:
+            raise ValueError("saved world is missing regional terrain fields")
+        elevation = np.asarray(saved["elevation"], dtype=float)
+        land = np.asarray(saved["land"], dtype=bool)
+        h, w = land.shape
+        latitudes = 90.0 - (np.arange(h) + .5) * 180.0 / h
+        longitudes = -180.0 + (np.arange(w) + .5) * 360.0 / w
+        angular = _angular_distance(latitudes[:, None], longitudes[None, :], lat, lon)
+        mask = angular <= radius_km / planet_radius
+        land_mask = mask & land
+        if not mask.any():
+            raise ValueError("regional lens does not intersect the saved grid")
+
+        def values(key: str, *, on_land: bool = True):
+            if key not in saved.files:
+                return np.asarray([], dtype=float)
+            array = np.asarray(saved[key])
+            if array.shape != land.shape:
+                return np.asarray([], dtype=float)
+            return array[land_mask if on_land else mask]
+
+        land_values = elevation[land_mask]
+        all_values = elevation[mask]
+        biome_name = _mode(values("biome_id"), BIOME_NAMES)
+        resource_name = _mode(values("resource_primary_id"), RESOURCE_NAMES)
+        realm_id = _mode(values("realm"))
+        realm_name = None
+        if realm_id is not None:
+            try:
+                realm_name = (names.get("realms") or {}).get(f"C{int(realm_id) + 1}")
+            except (TypeError, ValueError):
+                pass
+        river_values = values("is_river")
+        lake_values = values("lake", on_land=False)
+        temp_values = values("temp_annual")
+        rain_values = values("precip_annual")
+        fantasy_values = values("fantasy_intensity")
+        stats = {
+            "sampled_cells": int(mask.sum()),
+            "land_share": round(float(land_mask.sum() / mask.sum()), 4),
+            "mean_land_elevation_m": (round(float(np.mean(land_values)))
+                                      if land_values.size else None),
+            "highest_elevation_m": round(float(np.max(all_values))) if all_values.size else None,
+            "lowest_elevation_m": round(float(np.min(all_values))) if all_values.size else None,
+            "mean_temperature_c": (round(float(np.mean(temp_values)), 1)
+                                   if temp_values.size else None),
+            "mean_rainfall_mm": (round(float(np.mean(rain_values)))
+                                 if rain_values.size else None),
+            "dominant_biome": biome_name,
+            "dominant_realm": realm_name,
+            "dominant_resource_province": (resource_name
+                                             if resource_name != RESOURCE_NAMES[0] else None),
+            "river_cell_share": (round(float(np.mean(river_values)), 4)
+                                  if river_values.size else None),
+            "lake_cell_share": (round(float(np.mean(lake_values)), 4)
+                                 if lake_values.size else None),
+            "mean_fantasy_intensity": (round(float(np.mean(fantasy_values)), 4)
+                                       if fantasy_values.size else None),
+        }
+
+    overlay = build_lore_overlay(world_dir)
+    nearby = []
+    for feature in overlay["features"]:
+        distance = _distance_km(feature["lat"], feature["lon"], lat, lon,
+                                planet_radius)
+        if distance <= radius_km * 1.08:
+            nearby.append({**feature, "distance_km": round(distance)})
+    nearby.sort(key=lambda row: (row["distance_km"], row["name"]))
+    title = realm_name or biome_name or "Regional lens"
+    return {
+        "schema_version": REGION_SCHEMA_VERSION,
+        "title": title,
+        "center": {"lat": round(lat, 5), "lon": round(lon, 5)},
+        "radius_km": round(radius_km),
+        "bounds": [round(value, 5) for value in _bounds(lat, lon, radius_km)],
+        "stats": stats,
+        "nearby_features": nearby[:40],
+        "narrative": _regional_narrative(stats, nearby),
+        "model_note": "Regional values summarize saved grid cells inside a great-circle lens; they do not run a second simulation.",
+    }
+
+
+def _regional_narrative(stats: Mapping[str, Any], nearby: list[dict]) -> list[str]:
+    notes = []
+    if stats.get("land_share") is not None:
+        share = float(stats["land_share"])
+        notes.append("A maritime region" if share < .35 else (
+            "A coast-dominated region" if share < .72 else "A predominantly overland region"))
+    if stats.get("dominant_biome"):
+        notes.append(f"{stats['dominant_biome']} is the most common mapped ecology")
+    if stats.get("mean_rainfall_mm") is not None:
+        rain = int(stats["mean_rainfall_mm"])
+        notes.append(f"Mean land rainfall is about {rain:,} mm per year")
+    if stats.get("dominant_realm"):
+        notes.append(f"{stats['dominant_realm']} occupies the largest mapped share")
+    if nearby:
+        notes.append(f"{len(nearby)} named or authored features lie inside the lens")
+    return notes
+
+
+def _source_path(world_dir: str, view: str) -> str:
+    if view not in REGION_VIEWS:
+        raise ValueError("unsupported regional map view")
+    for relative in REGION_VIEWS[view][1:]:
+        path = os.path.join(world_dir, relative)
+        if os.path.isfile(path):
+            return path
+    if view in {"relief", "biomes"}:
+        from .projection import render_saved_projection_source
+        return render_saved_projection_source(world_dir, view)
+    if view == "realms":
+        from .styles import render_saved_derived_style
+        return render_saved_derived_style(world_dir, "realms")
+    if view == "precipitation":
+        from .projection import render_saved_precipitation
+        return render_saved_precipitation(world_dir)
+    raise FileNotFoundError("regional source map is not available")
+
+
+def render_regional_image(world_dir: str, lat: float, lon: float,
+                          radius_km: float = 1200.0,
+                          view: str = "relief") -> bytes:
+    """Crop a wrap-aware equirectangular map around a regional lens."""
+    lat, lon = _clamp_center(lat, lon)
+    radius_km = _radius(radius_km)
+    south, north, west, east = _bounds(lat, lon, radius_km)
+    path = _source_path(world_dir, view)
+    with Image.open(path) as source:
+        image = source.convert("RGB")
+        width, height = image.size
+        top = max(0, int(math.floor((90.0 - north) / 180.0 * height)))
+        bottom = min(height, int(math.ceil((90.0 - south) / 180.0 * height)))
+        if bottom <= top:
+            bottom = min(height, top + 1)
+        span = min(360.0, max(.5, east - west))
+        out_width = max(2, int(math.ceil(width * span / 360.0)))
+        start = int(math.floor((west + 180.0) / 360.0 * width))
+        columns = (np.arange(out_width, dtype=np.int64) + start) % width
+        array = np.asarray(image)[top:bottom, :, :][:, columns, :]
+        crop = Image.fromarray(array, "RGB")
+        target_width = min(1800, max(900, crop.width))
+        if crop.width != target_width:
+            target_height = max(300, round(crop.height * target_width / crop.width))
+            crop = crop.resize((target_width, target_height), Image.Resampling.LANCZOS)
+        output = io.BytesIO()
+        crop.save(output, format="PNG", optimize=True)
+        return output.getvalue()

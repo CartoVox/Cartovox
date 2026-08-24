@@ -32,15 +32,19 @@ editable atlas, naming system, history, and writing workspace.
   shield-lake and kettle-pond density that a global map cannot resolve.
 - Presents the result as an interactive globe, deep-zoom map, measured dossier,
   illustrated atlas, language-aware names, and an Obsidian-ready lore vault.
+- Includes a Journey Laboratory that routes between named settlements using
+  saved terrain, biomes, roads, realms, rivers, seasonal runoff, ocean currents,
+  magical hazards, and geological resource provinces, then estimates distance
+  and travel time for walkers, riders, caravans, or sailing ships.
 - Lets you click any map cell to query its elevation, plate and boundary,
   climate, water, biome, realm, settlement suitability, and fantasy intensity.
 - Scores a finished world's simulation health, explains unusual tectonic,
   climate, terrain, biome, river, and data-integrity signals, and jumps from a
-  warning to the relevant map layer and cell. Suitable local warnings can
-  prepare a conservative sculpt brush, but never alter the world until the
-  author deliberately paints and confirms a full re-simulation. The resulting
-  revision records whether that specific repair resolved, improved, persisted,
-  or worsened its source finding.
+  warning to the relevant map layer and cell. Suitable findings can prepare a
+  conservative sculpt brush or focus an exact generation setting, but never
+  alter the world until the author deliberately confirms a full re-simulation.
+  The resulting revision records whether that specific repair resolved,
+  improved, persisted, or worsened its source finding.
 - Accepts an existing grayscale heightfield or a simple white-land/blue-water
   map as the foundation, then derives the downstream world systems from it.
 - Uses Hydrology V2: Priority-Flood depression hierarchy, hybrid fill/breach
@@ -240,9 +244,13 @@ underlying geography does not.
 ## What to expect
 
 - **Fast previews, deliberate full builds.** Candidate previews are lightweight;
-  a complete world with all atlas plates can take roughly 10–20 minutes,
-  depending on hardware, settings, and output resolution. The progress panel
-  reports the current phase, plate, and ETA.
+  a full-resolution world with every publication atlas plate has taken about
+  20–25 minutes on a high-end Apple Silicon Mac and 50–55 minutes on a high-end
+  Windows test machine. Hardware, settings, thermals, and the selected plate
+  count matter. The progress panel reports the current phase and plate, then
+  recalibrates its ETA from completed plate timings. Draft finish, selective
+  world/continent/region sheets, and “stop after this plate” keep early review
+  runs practical; deferred sheets can be rendered from saved data later.
 - **Large local outputs.** Finished projects live in `worlds/`, one-off CLI
   output defaults to `out/`, and both are ignored by Git. A fully rendered world
   can occupy hundreds of megabytes.
@@ -622,6 +630,11 @@ realm, city, place of power, culture, religion, continent or ocean; edit a
 realm's motto and ruler; append timeline events, story hooks and private
 notes; or paste raw JSON. Every save goes through the override layer, so it
 survives regeneration — the same edits the `lore_edit.py` CLI writes.
+Renames are applied simultaneously at name boundaries, so extending a name
+such as `Maunguta` to `Maunguta QA` is idempotent rather than becoming
+`Maunguta QA QA`. Lore, handbooks, the worldbook, GeoJSON, SVG and the vector
+bundle are refreshed together; raster labels are explicitly marked for a later
+map refresh.
 
 ## The illustrated atlas
 
@@ -633,6 +646,14 @@ terrain built from stamped symbols.
 python3 generate.py --atlas                          # whole world, illustrated
 python3 generate.py --atlas-region 18,62,-88,-22     # LAT0,LAT1,LON0,LON1
 ```
+
+The dashboard adds a practical production workflow around those commands. Pick
+**Draft** or **Publication** finish, include only world, continent, or regional
+sheets, and choose how densely minor villages should be labelled. During the
+atlas phase, **Stop after this plate** finishes the active image cleanly and
+stores the remaining plate definitions. Open the saved world's Atlas tab and
+choose **Render remaining plates** to finish them from `world_data.npz` and the
+saved atlas source without re-running geology, climate, hydrology, or lore.
 
 **It draws at three scales, not one.** `km_per_px` decides the language:
 
@@ -714,6 +735,33 @@ for colouring or editing; a separate realm map whose polities grow from
 civilisation centres by travel cost; a printable black-and-white sheet with
 sparse working ink; and a grimdark sheet where red is spent only on the
 burning, blighted, and supernaturally dangerous ground—not political borders.
+
+The dashboard also offers six **cartographer reading desks**: curated sets for
+royal surveying, blue-water navigation, field naturalism, court history,
+monastic copying, and forbidden lore. A desk only lists views that actually
+exist for the current build and keeps unavailable recommendations visibly
+labelled, so an older or atlas-free world never pretends to contain missing
+work.
+
+### Explore the world without opening its output folder
+
+The main map can overlay capitals, settlements, ports, places of power, author
+story pins, and mountain passes. Selecting a marker opens its generated lore,
+realm or culture context, story hooks, and any author canon attached to the
+same stable feature identity. Filters are remembered locally and do not change
+the simulation.
+
+Use **Regional lens** to click anywhere on the world—or choose a named atlas
+region—and receive a wrap-aware high-resolution crop plus measured elevation,
+temperature, rainfall, dominant biome, realm, resources, water features, and
+nearby lore. Four regional layers and several journey-scale radii are available,
+including across the antimeridian. Existing saved worlds gain both tools when
+reopened; regeneration is not required.
+
+Deep Time histories include play/pause, four playback speeds, looping, a clear
+era counter, and a concise narration of each era's dominant events. Playback is
+an inspection tool only: an era still becomes a finished world only when the
+author explicitly promotes it.
 
 ## The impossible layer
 
@@ -1019,10 +1067,12 @@ Things that are approximated, in case you build lore that leans on them:
   too wide, so it reads at about 21. Judging a shape by how it looks on an
   equirectangular plate will mislead you every time near the poles; measure it
   on the sphere.
-- **A full run is slow, on purpose.** Roughly twenty minutes at 1440×720 with
-  the whole plate set, most of it in the atlas. The plates are the deliverable,
-  so the renderer spends on them: 4,200–4,800 px sheets supersampled three
-  times over. `verify.py --perf` reports the time rather than failing on it.
+- **A full run is slow, on purpose.** Beta measurements range from roughly
+  20–25 minutes on a high-end Apple Silicon Mac to 50–55 minutes on a high-end
+  Windows machine at 1440×720 with the whole publication plate set, most of it
+  in the atlas. The plates are the deliverable, so the renderer spends on them:
+  4,200–4,800 px sheets supersampled three times over. `verify.py --perf`
+  reports the time rather than failing on it.
   The binding cost is memory, not seconds — see `atlas_supersample` in
   `world/config.py`, and the note the renderer prints when a plate looks too
   big for the machine.

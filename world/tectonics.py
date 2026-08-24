@@ -170,6 +170,12 @@ class Tectonics:
             from .geologic_history import load_foundation
             self.foundation = load_foundation(
                 foundation_path, base_dir=getattr(cfg, "out_dir", None))
+        self._progress = None
+
+    def _report(self, fraction):
+        """Report an internal tectonics boundary and check cancellation."""
+        if self._progress is not None:
+            self._progress(float(fraction))
 
     def recenter_longitude_metadata(self, shift, width):
         """Rotate non-raster coordinates with a longitude seam shift."""
@@ -212,6 +218,7 @@ class Tectonics:
         cfg, rng, g = self.cfg, self.rng, self.grid
         if self.foundation is not None:
             self._build_foundation_plates()
+            self._report(0.34)
             return
         n = cfg.n_plates
 
@@ -244,6 +251,7 @@ class Tectonics:
             ],
             axis=-1,
         )
+        self._report(0.08)
         q = g.xyz + warp * cfg.plate_boundary_warp
         q /= np.linalg.norm(q, axis=-1, keepdims=True)
 
@@ -255,9 +263,12 @@ class Tectonics:
                 self.plate_id, dots,
                 max_passes=cfg.plate_junction_repair_passes)
         self.plate_junctions_after = count_four_way_junctions(self.plate_id)
+        self._report(0.16)
 
         self.build_cratons()
+        self._report(0.36)
         self._assign_correlated_plate_motions()
+        self._report(0.40)
 
         # Velocity field of whichever plate owns each cell
         vel = np.zeros(g.xyz.shape)
@@ -269,6 +280,7 @@ class Tectonics:
         self.vel_e = np.einsum("ijk,ijk->ij", vel, self.east)
         self.vel_n = np.einsum("ijk,ijk->ij", vel, self.north)
         self.vel_mag = np.hypot(self.vel_e, self.vel_n)
+        self._report(0.43)
 
     def _plate_boundary_candidates(self):
         """Return plate-pair contacts suitable for primary ridge anchors."""
@@ -625,6 +637,7 @@ class Tectonics:
              for k in range(3)],
             axis=-1,
         )
+        self._report(0.23)
         # A second warp an octave and a half below the first. The fine one
         # crinkles the shore; this one moves whole stretches of it, which is
         # what puts a Hudson Bay or a Bay of Biscay into an outline instead of
@@ -635,6 +648,7 @@ class Tectonics:
              for k in range(3)],
             axis=-1,
         )
+        self._report(0.27)
         # The warp follows the world's temperament only as its square root:
         # applied in full, a lobed world did not merely grow gulfs, it tore its
         # continents into an archipelago.
@@ -681,6 +695,7 @@ class Tectonics:
         self.craton_scale = scale
         self.craton_field = field(scale)
         self.continental_mask = self.craton_field > 0.0
+        self._report(0.35)
 
     # -- 2. boundaries ----------------------------------------------------
 
@@ -1383,18 +1398,25 @@ class Tectonics:
                           1.0, cfg.land_break_polar_cap)
         return elev + land * narrow * low * stretch * cfg.land_break_m * detail
 
-    def run(self):
+    def run(self, progress=None):
+        self._progress = progress
+        self._report(0.0)
         self.build_plates()
         self.classify_boundaries()
+        self._report(0.54)
         elev = self.build_relief()
+        self._report(0.79)
         # Two passes: the first finds the waterline so narrowness can be
         # measured against it, the second re-solves it once the narrow ground
         # has been broken, so the configured land fraction still holds.
         level = self.solve_sea_level(elev)
         elev = self.break_narrow_land(elev, level)
+        self._report(0.86)
         level = self.solve_sea_level(elev)
         elev = self.grade_coastal_margins(elev, level)
+        self._report(0.95)
         level = self.solve_sea_level(elev)
         self.elevation = elev - level          # re-datum so sea level == 0
         self.land = self.elevation > 0.0
+        self._report(1.0)
         return self.elevation

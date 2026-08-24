@@ -1,0 +1,232 @@
+"""Map-ready lore features for committed worlds.
+
+The codex, simulation summary, author overrides and GIS export all describe
+the same places from different angles.  This module joins those durable files
+into one small, migration-safe overlay contract for the dashboard.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+from typing import Any, Dict, Iterable, Mapping
+
+
+LORE_OVERLAY_SCHEMA_VERSION = 1
+
+CATEGORIES = (
+    {"id": "capitals", "label": "Capitals", "colour": "#e4b85f", "default": True},
+    {"id": "settlements", "label": "Settlements", "colour": "#d8d1bf", "default": False},
+    {"id": "ports", "label": "Ports", "colour": "#65b8c7", "default": True},
+    {"id": "wonders", "label": "Places of power", "colour": "#c678d8", "default": True},
+    {"id": "story_pins", "label": "Author story pins", "colour": "#e57b6f", "default": True},
+    {"id": "passes", "label": "Mountain passes", "colour": "#a6c86d", "default": False},
+)
+
+
+def _json(path: str, default):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            value = json.load(handle)
+        return value
+    except (OSError, ValueError, TypeError):
+        return default
+
+
+def _point(value: Mapping[str, Any]) -> tuple[float, float] | None:
+    try:
+        lat = float(value.get("lat"))
+        lon = float(value.get("lon"))
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(lat) or not math.isfinite(lon):
+        return None
+    return max(-90.0, min(90.0, lat)), ((lon + 180.0) % 360.0) - 180.0
+
+
+def _category(properties: Mapping[str, Any]) -> str:
+    kind = " ".join(str(properties.get(key) or "")
+                    for key in ("type", "kind", "tier")).lower()
+    if "capital" in kind:
+        return "capitals"
+    if "port" in kind or properties.get("port") is True:
+        return "ports"
+    if any(word in kind for word in ("power", "fireland", "blight", "magic", "wonder")):
+        return "wonders"
+    if "pass" in kind:
+        return "passes"
+    return "settlements"
+
+
+def _lore_indexes(lore: Mapping[str, Any]) -> Dict[str, dict]:
+    index: Dict[str, dict] = {}
+    for realm in lore.get("realms") or []:
+        capital = str(realm.get("capital") or "").strip().lower()
+        if capital:
+            index[capital] = {
+                "codex_view": "realms",
+                "summary": realm.get("government_desc") or realm.get("name"),
+                "realm": realm.get("name"),
+                "culture": realm.get("culture_name"),
+            }
+    for culture in lore.get("cultures") or []:
+        hearth = str(culture.get("primary_hearth") or "").strip().lower()
+        if hearth:
+            target = index.setdefault(hearth, {"codex_view": "cultures"})
+            target.setdefault("summary", culture.get("philosophy"))
+            target.setdefault("culture", culture.get("name"))
+    for place in lore.get("places_of_power") or []:
+        name = str(place.get("name") or "").strip().lower()
+        if name:
+            index[name] = {
+                "codex_view": "places_of_power",
+                "summary": (place.get("supernatural_phenomenon")
+                            or place.get("origin_legend")),
+                "canon_status": place.get("canon_status"),
+            }
+    hooks: Dict[str, list[str]] = {}
+    for hook in lore.get("story_hooks") or []:
+        location = str(hook.get("key_location") or "").strip().lower()
+        if location and location != "—":
+            hooks.setdefault(location, []).append(str(hook.get("title") or "Untitled hook"))
+    for name, titles in hooks.items():
+        index.setdefault(name, {})["story_hooks"] = titles
+    return index
+
+
+def _feature(feature_id: str, name: str, category: str, lat: float, lon: float,
+             *, source: str, properties: Mapping[str, Any] | None = None,
+             lore: Mapping[str, Any] | None = None) -> dict:
+    properties = dict(properties or {})
+    lore = dict(lore or {})
+    result = {
+        "id": str(feature_id),
+        "name": str(name or feature_id),
+        "category": category,
+        "lat": round(float(lat), 6),
+        "lon": round(float(lon), 6),
+        "source": source,
+        "kind": str(properties.get("type") or properties.get("kind") or category),
+        "summary": (lore.get("summary") or properties.get("description")
+                    or properties.get("character") or properties.get("why") or ""),
+        "codex_view": lore.get("codex_view"),
+        "realm": lore.get("realm") or properties.get("realm"),
+        "culture": lore.get("culture") or properties.get("culture"),
+        "story_hooks": list(lore.get("story_hooks") or []),
+        "canon_status": lore.get("canon_status") or properties.get("canon_status"),
+    }
+    return {key: value for key, value in result.items()
+            if value not in (None, "", [], {})}
+
+
+def _summary_rows(summary: Mapping[str, Any], key: str) -> Iterable[Mapping[str, Any]]:
+    rows = summary.get(key) or []
+    return (row for row in rows if isinstance(row, Mapping))
+
+
+def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
+    """Return a deduplicated, map-ready set of lore and author features."""
+    summary = _json(os.path.join(world_dir, "world_summary.json"), {})
+    if not isinstance(summary, Mapping) or not summary:
+        raise FileNotFoundError("This world has no saved summary")
+    lore = _json(os.path.join(world_dir, "world_lore.json"), {})
+    lore_index = _lore_indexes(lore if isinstance(lore, Mapping) else {})
+    geojson = _json(os.path.join(world_dir, "world_features.geojson"), {})
+    features = []
+    seen: set[tuple[str, int, int]] = set()
+
+    def add(row: dict) -> None:
+        marker = (row["name"].strip().lower(), round(row["lat"] * 20),
+                  round(row["lon"] * 20))
+        if marker in seen:
+            return
+        seen.add(marker)
+        features.append(row)
+
+    for index, item in enumerate((geojson or {}).get("features") or [], 1):
+        geometry = item.get("geometry") or {}
+        properties = item.get("properties") or {}
+        coordinates = geometry.get("coordinates") or []
+        if geometry.get("type") != "Point" or len(coordinates) < 2:
+            continue
+        try:
+            lon, lat = float(coordinates[0]), float(coordinates[1])
+        except (TypeError, ValueError):
+            continue
+        name = str(properties.get("name") or properties.get("id") or f"Feature {index}")
+        add(_feature(
+            properties.get("id") or f"geo_{index}", name,
+            _category(properties), lat, lon, source="world_features",
+            properties=properties, lore=lore_index.get(name.lower())))
+
+    # These summaries let old worlds participate even when their GeoJSON was
+    # created before passes and supernatural sites were exported.
+    for index, item in enumerate(_summary_rows(summary, "places_of_power"), 1):
+        point = _point(item)
+        if point:
+            name = str(item.get("name") or item.get("kind") or f"Place of power {index}")
+            add(_feature(
+                item.get("id") or f"power_{index}", name, "wonders", *point,
+                source="world_summary", properties=item,
+                lore=lore_index.get(name.lower())))
+    for index, item in enumerate(_summary_rows(summary, "passes"), 1):
+        point = _point(item)
+        if point:
+            name = str(item.get("name") or f"Pass {index}")
+            add(_feature(item.get("id") or f"pass_{index}", name, "passes",
+                         *point, source="world_summary", properties=item,
+                         lore=lore_index.get(name.lower())))
+
+    city_names = (summary.get("names") or {}).get("cities") or {}
+    settlement_groups = (
+        ("cradles", "C", "Capital City", None),
+        ("secondary_centres", "s", "Regional Centre", None),
+        # A continent can contain hundreds of minor sampled towns. Keep the
+        # most viable ones so the optional overlay remains legible and fast.
+        ("towns", "t", "Town", 120),
+    )
+    for group, prefix, tier, limit in settlement_groups:
+        rows = list(_summary_rows(summary, group))
+        if limit is not None:
+            rows = sorted(rows, key=lambda row: float(row.get("suitability") or 0.0),
+                          reverse=True)[:limit]
+        for index, item in enumerate(rows, 1):
+            point = _point(item)
+            if not point:
+                continue
+            feature_id = f"{prefix}{index}"
+            name = str(city_names.get(feature_id) or item.get("name") or feature_id)
+            properties = {**item, "id": feature_id, "type": tier}
+            category = "ports" if item.get("port") else (
+                "capitals" if prefix == "C" else "settlements")
+            add(_feature(feature_id, name, category, *point,
+                         source="world_summary", properties=properties,
+                         lore=lore_index.get(name.lower())))
+
+    overrides = _json(os.path.join(world_dir, "overrides.json"), {})
+    for index, item in enumerate((overrides or {}).get("custom_pois") or [], 1):
+        if not isinstance(item, Mapping):
+            continue
+        point = _point(item)
+        if point:
+            name = str(item.get("name") or f"Story pin {index}")
+            add(_feature(
+                item.get("id") or f"author_pin_{index}", name, "story_pins",
+                *point, source="author_override", properties=item,
+                lore={"summary": item.get("description"), "codex_view": "overview",
+                      "canon_status": "author_canon"}))
+
+    order = {row["id"]: index for index, row in enumerate(CATEGORIES)}
+    features.sort(key=lambda row: (order.get(row["category"], 99), row["name"]))
+    counts = {row["id"]: 0 for row in CATEGORIES}
+    for row in features:
+        counts[row["category"]] = counts.get(row["category"], 0) + 1
+    categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES]
+    return {
+        "schema_version": LORE_OVERLAY_SCHEMA_VERSION,
+        "features": features,
+        "categories": categories,
+        "count": len(features),
+        "note": "Generated suggestions and author canon are labelled separately; map markers do not change the simulation.",
+    }

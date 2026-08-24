@@ -248,7 +248,8 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
                 draw.line([tuple(p) for p in points], fill=fill,
                           width=max(1, int(round(width_px * scale))), joint="curve")
 
-    reaches = getattr(hydro, "river_reaches", None) or []
+    reaches = _visible_river_reaches(
+        getattr(hydro, "river_reaches", None) or [], grid.w)
     if reaches:
         for reach in sorted(
                 reaches, key=lambda item: float(item.get("mean_discharge_m3s", 0.0))):
@@ -293,6 +294,23 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
         ).astype(np.uint8)
         overlay = Image.fromarray(pixels, mode="RGBA")
     return overlay
+
+
+def _visible_river_reaches(reaches, grid_width):
+    """Declutter world-scale Quick sheets without erasing major tributaries."""
+    reaches = list(reaches or [])
+    if int(grid_width) > 720 or len(reaches) < 12:
+        return reaches
+    discharge = np.asarray([
+        max(float(reach.get("mean_discharge_m3s", 0.0)), 0.0)
+        for reach in reaches
+    ], dtype=float)
+    cutoff = float(np.percentile(discharge, 65.0)) if discharge.size else 0.0
+    return [
+        reach for reach in reaches
+        if int(reach.get("stream_order", 1)) >= 2
+        or float(reach.get("mean_discharge_m3s", 0.0)) >= cutoff
+    ]
 
 
 def _composite_rivers(img, grid, hydro, cfg):

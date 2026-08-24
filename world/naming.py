@@ -78,6 +78,26 @@ def save_name_choices(world_dir: str, choices: Dict[str, Any]) -> None:
     atomic_write_json(os.path.join(world_dir, CHOICES_FILE), choices)
 
 
+def choose_names(world_dir: str, selections: Iterable[Dict[str, Any]],
+                 locked: bool = True) -> Dict[str, Any]:
+    """Atomically accept several stable-name alternatives."""
+    choices = load_name_choices(world_dir)
+    applied = []
+    for selection in selections or []:
+        entity_id = str(selection.get("entity_id") or "")
+        selected = str(selection.get("selected") or "").strip()
+        if ":" not in entity_id or not selected:
+            raise ValueError("Every batch name needs an entity_id and selected value")
+        choices["entities"].setdefault(entity_id, {})
+        choices["entities"][entity_id].update({
+            "selected": selected, "locked": bool(locked)})
+        applied.append({"entity_id": entity_id, "selected": selected})
+    if not applied:
+        raise ValueError("Choose at least one name")
+    save_name_choices(world_dir, choices)
+    return {"applied": applied, "choices": choices}
+
+
 def _alternative_records(entity_id: str, etymology: Dict[str, Any], seed: int,
                          existing: Iterable[str], count: int = 8) -> List[Dict[str, Any]]:
     language = etymology.get("lang") or "khorash"
@@ -168,6 +188,15 @@ def build_name_registry(named: Dict[str, Any], seed: int,
                                            "similarity": round(score, 3), "severity": severity})
 
     major_records = [item for item in records if item["scope"] == "major"]
+    conflict_groups = {}
+    for scope in ("major", "local"):
+        for severity in ("high", "medium"):
+            conflict_groups[f"{scope}_{severity}"] = sum(
+                1 for item in records
+                if item["scope"] == scope
+                and any(conflict["severity"] == severity
+                        for conflict in item["conflicts"])
+            )
     return {
         "schema_version": 1,
         "seed": int(seed),
@@ -182,6 +211,7 @@ def build_name_registry(named: Dict[str, Any], seed: int,
                                         if item["scope"] == "local" and
                                         any(c["severity"] == "high" for c in item["conflicts"])),
             "locked": sum(1 for item in records if item["status"] == "locked"),
+            "conflict_groups": conflict_groups,
         },
         "banned": list(choices.get("banned") or []),
     }

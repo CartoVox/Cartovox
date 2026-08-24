@@ -257,16 +257,29 @@ def evaluate_brief_contract(brief: Dict[str, Any], metrics: Dict[str, Any]
     return contract
 
 
-def story_affordances(metrics: Dict[str, Any], archetype: str = "balanced") -> List[str]:
+def _avoid_text(avoid_rules: Any) -> str:
+    return " ".join(
+        str(rule.get("rule", "") if isinstance(rule, dict) else rule).lower()
+        for rule in (avoid_rules or [])
+    )
+
+
+def story_affordances(metrics: Dict[str, Any], archetype: str = "balanced",
+                      avoid_rules: Any = None) -> List[str]:
     """Describe measured geography as possibilities, not generated canon."""
     m = metrics
+    avoid = _avoid_text(avoid_rules)
+    avoid_islands = any(term in avoid for term in (
+        "island", "archipelago", "scattered", "fragmented world"))
+    avoid_broken_coasts = any(term in avoid for term in (
+        "broken coast", "complex coast", "many harbours", "many harbors"))
     items: List[str] = []
     if archetype == "ice_age":
         if m["high_latitude_land_share"] >= 0.14:
             items.append("Ice sheets divide the north into refuges, migration corridors, and isolated peoples.")
         if m["coast_complexity"] >= 24:
             items.append("Glacially cut coasts can become fjords, sheltered sea roads, and difficult overland frontiers.")
-        if m["island_count"] >= 8:
+        if m["island_count"] >= 8 and not avoid_islands:
             items.append("Post-glacial islands preserve relict cultures and contested stepping-stone routes.")
         if len(items) < 3:
             items.append("Advancing and retreating ice can repeatedly displace settlement between cold margins and temperate refugia.")
@@ -279,9 +292,9 @@ def story_affordances(metrics: Dict[str, Any], archetype: str = "balanced") -> L
         items.append("Two comparable continental powers create a natural old-world rivalry.")
     if m["largest_land_share"] >= 0.82:
         items.append("One dominant interior supports long overland frontiers and distant margins.")
-    if m["island_count"] >= 18:
+    if m["island_count"] >= 18 and not avoid_islands:
         items.append("Numerous substantial islands reward navigation, diaspora, and contested straits.")
-    if m["coast_complexity"] >= 35:
+    if m["coast_complexity"] >= 35 and not avoid_broken_coasts:
         items.append("A broken coastline provides defensible harbours and many regional identities.")
     if m["polar_land_share"] >= 0.18:
         items.append("Extensive high-latitude land offers a glaciated or seasonally isolated frontier.")

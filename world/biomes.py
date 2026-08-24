@@ -44,6 +44,35 @@ BIOME_COLORS = np.array([b[2] for b in BIOMES], dtype=np.uint8)
 BIOME_NAMES = [b[1] for b in BIOMES]
 
 
+def smooth_biome_boundaries(grid, biome_id, mutable_land, passes=1):
+    """Remove isolated categorical pixels without moving physical coastlines.
+
+    This is deliberately not a blur. A cell changes only when at most one of
+    its eight neighbours agrees and a plurality of at least three neighbours
+    agrees on a single *land* biome. Oceans, lakes and salt pans therefore
+    cannot eat small islands, while coherent narrow ecotones and mountain belts
+    survive because their cells agree along the feature.
+    """
+    out = np.asarray(biome_id, dtype=np.int16).copy()
+    mutable = np.asarray(mutable_land, dtype=bool)
+    first_land = BIOME_INDEX["ice_cap"]
+    for _ in range(max(0, int(passes))):
+        neighbours = grid.neighbors8(out)
+        agreement = (neighbours == out[None, :, :]).sum(axis=0)
+        counts = np.stack([
+            (neighbours == biome).sum(axis=0)
+            for biome in range(first_land, len(BIOMES))
+        ])
+        winner_offset = np.argmax(counts, axis=0)
+        winner_count = np.max(counts, axis=0)
+        winner = winner_offset + first_land
+        replace = mutable & (agreement <= 1) & (winner_count >= 3)
+        if not replace.any():
+            break
+        out = np.where(replace, winner, out).astype(np.int16)
+    return out
+
+
 def classify(grid, cfg, elev, land, climate, hydro):
     """Returns (biome_id_map, canopy_density, aridity_index)."""
     t_ann = climate.temp_annual
@@ -160,6 +189,13 @@ def classify(grid, cfg, elev, land, climate, hydro):
         coastal = L & (elev < 12.0)
     mangrove = coastal & (t_cold > 16.0) & (p_ann > 900.0)
     out = np.where(mangrove, BIOME_INDEX["mangrove"], out)
+
+    # Preserve the simulated thresholds, but remove one-cell categorical
+    # artifacts before water receives its authoritative final labels.
+    mutable_land = L & ~hydro.lake & ~hydro.salt_pan
+    out = smooth_biome_boundaries(
+        grid, out, mutable_land,
+        passes=getattr(cfg, "biome_smoothing_passes", 1))
 
     # Standing water last, so it wins over whatever it sits in.
     out = np.where(hydro.lake, BIOME_INDEX["lake"], out)

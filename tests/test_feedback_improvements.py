@@ -1,0 +1,476 @@
+import json
+import dataclasses
+import os
+import re
+import tempfile
+import unittest
+import zipfile
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import numpy as np
+from PIL import Image
+
+from world.biomes import BIOME_INDEX, smooth_biome_boundaries
+from world.cartographer_packs import build_cartographer_packs
+from world.civilization import Civilization
+from world.lore_map import build_lore_overlay
+from world.lore_override import (reapply_to_world, save_generated_lore,
+                                 save_lore_overrides, apply_lore_overrides)
+from world.deferred_atlas import (render_deferred_atlas,
+                                  write_atlas_source)
+from world.health import _Report
+from world.metrics import story_affordances
+from world.render import _visible_river_reaches
+from world.progress import FULL_PIPELINE, Progress
+from world.regions import (region_catalog, regional_brief,
+                           render_regional_image)
+from world.sphere import Grid
+from world.config import CONFIG
+from world.tectonics import Tectonics
+from world.travel import solve_travel_route, travel_places
+
+
+class FeedbackImprovementTests(unittest.TestCase):
+    def test_embedded_browser_inputs_use_application_modal(self):
+        with open("web/app.js", "r", encoding="utf-8") as handle:
+            script = handle.read()
+        with open("web/index.html", "r", encoding="utf-8") as handle:
+            markup = handle.read()
+        with open("web/editor.js", "r", encoding="utf-8") as handle:
+            editor = handle.read()
+        self.assertNotIn("prompt(", script)
+        self.assertNotIn("prompt(", editor)
+        self.assertIn('id="text-input-modal"', markup)
+        self.assertIn("requestTextInput", script)
+
+    def test_atlas_controls_expose_label_density_and_deferred_rendering(self):
+        with open("web/index.html", "r", encoding="utf-8") as handle:
+            markup = handle.read()
+        with open("web/app.js", "r", encoding="utf-8") as handle:
+            script = handle.read()
+        self.assertIn('id="header-atlas-village-density"', markup)
+        self.assertIn("village_label_density", script)
+        self.assertIn("Render remaining plates", script)
+
+    def test_expected_client_disconnect_does_not_escape_safe_write(self):
+        from studio import StudioHandler
+
+        class DisconnectedWriter:
+            def write(self, _body):
+                raise BrokenPipeError("browser closed the response")
+
+        handler = StudioHandler.__new__(StudioHandler)
+        handler.send_response = lambda _status: None
+        handler.send_header = lambda _key, _value: None
+        handler.end_headers = lambda: None
+        handler.wfile = DisconnectedWriter()
+        self.assertFalse(handler._send_bytes(b"map", "image/png"))
+
+    def test_warning_titles_name_the_problem(self):
+        report = _Report("test")
+        report.add(
+            "tectonics.ridge_swell_signal_positive", "Tectonics", "warning",
+            "Ridges produce a positive seafloor swell", "Signal not found")
+        report.add(
+            "ecology.biome_speckle", "Ecology", "warning",
+            "Biome regions are spatially coherent", "3.24% are isolated")
+        self.assertEqual(report.checks[0]["title"], "Ridge swell signal is missing")
+        self.assertEqual(report.checks[1]["title"],
+                         "Biome map contains isolated-cell noise")
+
+    def test_story_affordances_respect_island_avoidance(self):
+        metrics = {
+            "high_latitude_land_share": 0.05, "coast_complexity": 40,
+            "island_count": 30, "inland_sea_area_mkm2": 0.0,
+            "twin_mass_ratio": 0.1, "major_continent_count": 1,
+            "largest_land_share": 0.91, "polar_land_share": 0.05,
+            "tropical_land_share": 0.2,
+        }
+        stories = story_affordances(
+            metrics, "pangaea", [{"rule": "avoid a scattered island world"}])
+        self.assertFalse(any("island" in story.lower() for story in stories))
+
+    def test_local_settlement_rename_updates_names_and_lore_references(self):
+        lore = {
+            "realms": [], "cultures": [], "religions": [],
+            "places_of_power": [], "timeline": [],
+            "story_hooks": [{"title": "Road to Birchrest",
+                              "synopsis": "Birchrest closes its gates."}],
+        }
+        names = {"cities": {"s1": "Birchrest"}}
+        updated = apply_lore_overrides(
+            lore, {"renames": {"cities": {"s1": "Birchhaven"}}}, names)
+        self.assertEqual(names["cities"]["s1"], "Birchhaven")
+        self.assertEqual(updated["story_hooks"][0]["title"],
+                         "Road to Birchhaven")
+
+    def test_quick_relief_keeps_major_reaches_and_reduces_minor_noise(self):
+        reaches = [
+            {"id": index, "stream_order": 1 if index < 18 else 3,
+             "mean_discharge_m3s": float(index + 1)}
+            for index in range(20)
+        ]
+        quick = _visible_river_reaches(reaches, 720)
+        full = _visible_river_reaches(reaches, 1440)
+        self.assertLess(len(quick), len(full))
+        self.assertTrue(all(reach in quick for reach in reaches[-2:]))
+
+    def test_deferred_atlas_uses_saved_fields_without_resimulation(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            shape = (4, 8)
+            land = np.ones(shape, dtype=bool)
+            saved = {
+                "land": land, "elevation": np.zeros(shape),
+                "biome_id": np.zeros(shape, dtype=np.int16),
+                "canopy": np.zeros(shape), "is_river": np.zeros(shape, dtype=bool),
+                "drainage_km2": np.ones(shape), "lake": np.zeros(shape, dtype=bool),
+                "salt_pan": np.zeros(shape, dtype=bool),
+                "realm": np.zeros(shape, dtype=np.int16),
+                "fantasy_id": np.zeros(shape, dtype=np.int16),
+                "fantasy_intensity": np.zeros(shape),
+                "boundary_type": np.zeros(shape, dtype=np.int8),
+            }
+            np.savez_compressed(os.path.join(world_dir, "world_data.npz"), **saved)
+            with open(os.path.join(world_dir, "world_config.json"), "w", encoding="utf-8") as handle:
+                json.dump({"width": 8, "height": 4, "radius_km": 6371.0}, handle)
+            summary = {
+                "names": {"world": "Deferred"}, "atlas_plates": [],
+                "atlas_render": {"quality": "draft", "completed_count": 0,
+                                 "deferred": [{
+                                     "kind": "world", "file": "00-world",
+                                     "title": "Deferred", "mode": "world",
+                                     "region": [-90, 90, -180, 180], "width_px": 600,
+                                 }], "complete": False},
+            }
+            with open(os.path.join(world_dir, "world_summary.json"), "w", encoding="utf-8") as handle:
+                json.dump(summary, handle)
+            empty = SimpleNamespace(
+                river_reaches=[], deltas=[], cradles=[], secondary=[], towns=[],
+                roads=[], road_class=[], sea_lanes=[], sea_lane_ends=[], forts=[],
+                regions=[], leylines=[])
+            write_atlas_source(world_dir, empty, empty, empty, empty)
+
+            def fake_render(_grid, _cfg, _elevation, _land, _hydrology,
+                            _biome, _canopy, output_path, **_kwargs):
+                Image.new("RGB", (16, 8)).save(output_path)
+
+            with patch("world.deferred_atlas.atlas.render_atlas", fake_render):
+                result = render_deferred_atlas(world_dir)
+            self.assertEqual(len(result["completed"]), 1)
+            self.assertFalse(result["deferred"])
+            self.assertTrue(os.path.isfile(os.path.join(
+                world_dir, "plates", "00-world.png")))
+
+    def test_lore_rename_is_idempotent_across_derived_exports(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            base = {
+                "world_name": "Test World",
+                "realms": [{
+                    "id": "realm_1", "name": "Maunguta", "capital": "Oldport",
+                    "culture_id": "culture_1", "culture_name": "Maungutan",
+                    "government_type": "Council", "government_desc": "A council.",
+                    "motto": "The gate remains", "ruler": {
+                        "name": "Aru", "personality": "patient",
+                        "secret_motive": "keep the harbour open",
+                    },
+                    "strategic_strength": "Harbours", "strategic_vulnerability": "Storms",
+                    "allies": [], "rivals": [], "disputes": [],
+                }],
+                "cultures": [{
+                    "id": "culture_1", "name": "Maungutan", "exonym": "Gatefolk",
+                    "gloss": "people of the gate", "archetype": "maritime",
+                    "environment": "coastal", "primary_hearth": "Oldport",
+                    "architecture": "stone", "attire": "wool", "diet": "fish",
+                    "burial": "sea cairns", "military": "marines",
+                    "philosophy": "return", "taboos": "closed gates",
+                }],
+                "religions": [], "places_of_power": [],
+                "timeline": [{"era": "First Era", "summary": "Maunguta rises",
+                              "events": [{"year": "12", "event": "Maunguta opens the gate"}]}],
+                "story_hooks": [{"title": "Return to Maunguta",
+                                  "synopsis": "Maunguta and Birchrest are threatened"}],
+                "trade": {"routes": []},
+            }
+            summary = {
+                "names": {"world": "Test World", "realms": {"C1": "Maunguta"},
+                          "cities": {"C1": "Oldport", "s1": "Birchrest"}},
+                "planet": {}, "cradles": [], "realm_geography": {},
+                "lore": base,
+            }
+            save_generated_lore(world_dir, base)
+            with open(os.path.join(world_dir, "world_summary.json"), "w", encoding="utf-8") as handle:
+                json.dump(summary, handle)
+            with open(os.path.join(world_dir, "WORLDBOOK.md"), "w", encoding="utf-8") as handle:
+                handle.write("# Maunguta\n\nMaunguta faces the sea near Birchrest.\n")
+            with open(os.path.join(world_dir, "world_features.geojson"), "w", encoding="utf-8") as handle:
+                json.dump({"type": "FeatureCollection", "features": [{
+                    "type": "Feature", "geometry": {"type": "Point", "coordinates": [0, 0]},
+                    "properties": {"name": "Birchrest", "realm": "Maunguta"},
+                }]}, handle)
+            vectors = os.path.join(world_dir, "vectors")
+            os.makedirs(vectors)
+            with open(os.path.join(vectors, "world_map.svg"), "w", encoding="utf-8") as handle:
+                handle.write("<svg><text>Maunguta</text><text>Birchrest</text></svg>")
+            save_lore_overrides(world_dir, {
+                "renames": {
+                    "realms": {"realm_1": "Maunguta QA"},
+                    "cities": {"s1": "Birchhaven"},
+                },
+            })
+
+            once = reapply_to_world(world_dir)
+            twice = reapply_to_world(world_dir)
+            self.assertEqual(once, twice)
+            self.assertEqual(twice["realms"][0]["name"], "Maunguta QA")
+            self.assertEqual(twice["timeline"][0]["events"][0]["event"],
+                             "Maunguta QA opens the gate")
+            with open(os.path.join(world_dir, "world_summary.json"),
+                      "r", encoding="utf-8") as handle:
+                refreshed_summary = json.load(handle)
+            canonical = {
+                record["id"]: record["canonical"]
+                for record in refreshed_summary["name_registry"]["records"]
+            }
+            self.assertEqual(canonical["cities:s1"], "Birchhaven")
+
+            paths = [
+                os.path.join(world_dir, "world_lore.json"),
+                os.path.join(world_dir, "WORLDBOOK.md"),
+                os.path.join(world_dir, "world_features.geojson"),
+                os.path.join(vectors, "world_map.svg"),
+            ]
+            paths.extend(
+                os.path.join(root, filename)
+                for root, _dirs, files in os.walk(os.path.join(world_dir, "handbooks"))
+                for filename in files if filename.endswith(".md")
+            )
+            paths.extend(
+                os.path.join(root, filename)
+                for root, _dirs, files in os.walk(os.path.join(world_dir, "codex"))
+                for filename in files if filename.endswith(".md")
+            )
+            for path in paths:
+                with open(path, "r", encoding="utf-8") as handle:
+                    text = handle.read()
+                self.assertNotIn("Maunguta QA QA", text, path)
+                self.assertIsNone(re.search(r"\bMaunguta\b(?! QA)", text), path)
+                self.assertNotIn("Birchrest", text, path)
+            with zipfile.ZipFile(os.path.join(world_dir, "vectors_bundle.zip")) as archive:
+                bundled = "\n".join(archive.read(name).decode("utf-8")
+                                    for name in archive.namelist())
+            self.assertIn("Maunguta QA", bundled)
+            self.assertIn("Birchhaven", bundled)
+            self.assertNotIn("Maunguta QA QA", bundled)
+
+    def test_progress_cancellation_is_not_swallowed_by_report_shield(self):
+        class Stop(RuntimeError):
+            pass
+
+        def stop():
+            raise Stop("cancel")
+
+        progress = Progress(
+            FULL_PIPELINE,
+            callback=lambda _fraction, _label: None,
+            cancel_check=stop,
+        )
+        with self.assertRaises(Stop):
+            progress.enter("tectonics")
+
+    def test_tectonics_reports_cooperative_internal_boundaries(self):
+        class Stop(RuntimeError):
+            pass
+
+        cfg = dataclasses.replace(
+            CONFIG, width=48, height=24, n_plates=7, n_cratons=5,
+            n_assemblies=2, n_microcontinents=1, n_hotspots=1)
+        grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+        seen = []
+
+        def report(fraction):
+            seen.append(float(fraction))
+            if fraction >= 0.08:
+                raise Stop("cancel inside tectonics")
+
+        with self.assertRaises(Stop):
+            Tectonics(grid, cfg, np.random.default_rng(cfg.seed)).run(
+                progress=report)
+        self.assertGreaterEqual(max(seen), 0.08)
+
+    def _civilization(self, elevation=120.0, harbour=0.04, coast=45.0):
+        grid = Grid(8, 4, 100.0)
+        shape = (grid.h, grid.w)
+        site = grid.w + 1
+        land = np.ones(shape, dtype=bool)
+        land.reshape(-1)[site + 2] = False
+        downstream = np.full(grid.h * grid.w, -1, dtype=np.int64)
+        downstream[site] = site + 1
+        downstream[site + 1] = site + 2
+        civ = Civilization.__new__(Civilization)
+        civ.g = grid
+        civ.land = land
+        civ.elev = np.full(shape, elevation, dtype=float)
+        civ.aridity = np.full(shape, 1.4, dtype=float)
+        civ.coast_dist = np.full(shape, coast, dtype=float)
+        civ.components = {"harbour": np.full(shape, harbour, dtype=float)}
+        civ.hydro = SimpleNamespace(
+            drainage_km2=np.full(shape, 120000.0, dtype=float),
+            channel_downstream=downstream,
+        )
+        civ.climate = SimpleNamespace(
+            precip_wettest=np.full(shape, 1100.0, dtype=float),
+            precip_driest=np.full(shape, 300.0, dtype=float),
+        )
+        return civ, site
+
+    def test_delta_and_maritime_labels_require_low_terminal_coasts(self):
+        civ, site = self._civilization()
+        self.assertEqual(civ._site_kind(site), "monsoon delta")
+
+        inland, site = self._civilization(elevation=820.0, coast=105.0)
+        self.assertNotIn(inland._site_kind(site),
+                         {"monsoon delta", "maritime / archipelagic"})
+
+        closed, site = self._civilization()
+        closed.hydro.channel_downstream[:] = -1
+        self.assertNotEqual(closed._site_kind(site), "monsoon delta")
+
+    def test_biome_smoothing_changes_only_isolated_mutable_land(self):
+        grid = Grid(8, 4, 6371.0)
+        forest = BIOME_INDEX["temperate_forest"]
+        desert = BIOME_INDEX["hot_desert"]
+        ocean = BIOME_INDEX["ocean"]
+        values = np.full((4, 8), forest, dtype=np.int16)
+        values[1, 3] = desert
+        values[2, 5] = ocean
+        mutable = np.ones(values.shape, dtype=bool)
+        mutable[2, 5] = False
+        result = smooth_biome_boundaries(grid, values, mutable, passes=1)
+        self.assertEqual(result[1, 3], forest)
+        self.assertEqual(result[2, 5], ocean)
+
+    def test_travel_lab_routes_across_saved_world_fields(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            height, width = 12, 24
+            land = np.zeros((height, width), dtype=bool)
+            land[4:8, 2:22] = True
+            elevation = np.where(land, 160.0, -1400.0)
+            summary = {
+                "cradles": [{"row": 6, "col": 3, "lat": -7.5, "lon": -127.5,
+                              "kind": "rain-fed agrarian heartland", "port": False,
+                              "coast_distance_km": 200.0, "suitability": 0.9}],
+                "secondary_centres": [{"row": 6, "col": 19, "lat": -7.5, "lon": 112.5,
+                                       "kind": "rain-fed agrarian heartland", "port": False,
+                                       "coast_distance_km": 200.0, "suitability": 0.8}],
+                "towns": [],
+                "names": {"cities": {"C1": "Westgate", "s1": "Eastmere"}},
+            }
+            with open(os.path.join(world_dir, "world_summary.json"), "w", encoding="utf-8") as handle:
+                json.dump(summary, handle)
+            with open(os.path.join(world_dir, "world_config.json"), "w", encoding="utf-8") as handle:
+                json.dump({"radius_km": 6371.0}, handle)
+            with open(os.path.join(world_dir, "world_features.geojson"), "w", encoding="utf-8") as handle:
+                json.dump({"type": "FeatureCollection", "features": []}, handle)
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"),
+                land=land, elevation=elevation,
+                biome_id=np.full((height, width), BIOME_INDEX["temperate_grass"], dtype=np.int16),
+                realm=np.where(land, 0, -1).astype(np.int16),
+                is_river=np.zeros((height, width), dtype=bool),
+                resource_primary_id=np.zeros((height, width), dtype=np.int16),
+                fantasy_intensity=np.zeros((height, width), dtype=np.float32),
+                soil_rockiness=np.zeros((height, width), dtype=np.float32),
+                current_u=np.zeros((height, width), dtype=np.float32),
+                current_v=np.zeros((height, width), dtype=np.float32),
+                temp_annual=np.full((height, width), 15.0, dtype=np.float32),
+                temp_coldest=np.full((height, width), 4.0, dtype=np.float32),
+                temp_warmest=np.full((height, width), 24.0, dtype=np.float32),
+                precip_annual=np.full((height, width), 800.0, dtype=np.float32),
+            )
+            catalog = travel_places(world_dir)
+            self.assertEqual([row["name"] for row in catalog["places"]],
+                             ["Westgate", "Eastmere"])
+            route = solve_travel_route(world_dir, "C1", "s1", "foot", "annual")
+            self.assertGreater(route["distance_km"], 0)
+            self.assertGreater(route["travel_days"], 0)
+            self.assertGreater(len(route["route"]["coordinates"]), 1)
+
+    def test_lore_overlay_joins_generated_and_author_places(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            summary = {
+                "cradles": [{"lat": 12, "lon": 30, "kind": "river valley"}],
+                "secondary_centres": [{"lat": 15, "lon": 34, "port": True}],
+                "towns": [], "passes": [], "places_of_power": [],
+                "names": {"cities": {"C1": "Aster", "s1": "Blue Quay"}},
+            }
+            with open(os.path.join(world_dir, "world_summary.json"), "w", encoding="utf-8") as handle:
+                json.dump(summary, handle)
+            with open(os.path.join(world_dir, "world_lore.json"), "w", encoding="utf-8") as handle:
+                json.dump({"realms": [{"name": "Aster Crown", "capital": "Aster",
+                                        "government_desc": "A river council."}],
+                           "cultures": [], "places_of_power": [], "story_hooks": []}, handle)
+            with open(os.path.join(world_dir, "world_features.geojson"), "w", encoding="utf-8") as handle:
+                json.dump({"features": [{"geometry": {"type": "Point", "coordinates": [30, 12]},
+                                          "properties": {"id": "C1", "name": "Aster",
+                                                         "type": "Capital City"}}]}, handle)
+            with open(os.path.join(world_dir, "overrides.json"), "w", encoding="utf-8") as handle:
+                json.dump({"custom_pois": [{"name": "The Red Door", "description": "Author canon",
+                                             "lat": -5, "lon": 179.5}]}, handle)
+            result = build_lore_overlay(world_dir)
+            self.assertEqual(len([row for row in result["features"] if row["name"] == "Aster"]), 1)
+            categories = {row["name"]: row["category"] for row in result["features"]}
+            self.assertEqual(categories["Blue Quay"], "ports")
+            self.assertEqual(categories["The Red Door"], "story_pins")
+            aster = next(row for row in result["features"] if row["name"] == "Aster")
+            self.assertEqual(aster["realm"], "Aster Crown")
+
+    def test_regional_lens_summarizes_and_wraps_antimeridian(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            height, width = 20, 40
+            land = np.ones((height, width), dtype=bool)
+            elevation = np.tile(np.arange(width), (height, 1)).astype(float)
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"), land=land,
+                elevation=elevation,
+                biome_id=np.full((height, width), BIOME_INDEX["temperate_forest"], dtype=np.int16),
+                temp_annual=np.full((height, width), 12.5),
+                precip_annual=np.full((height, width), 900.0),
+                is_river=np.zeros((height, width), dtype=bool),
+                lake=np.zeros((height, width), dtype=bool),
+                realm=np.zeros((height, width), dtype=np.int16),
+            )
+            summary = {"names": {"realms": {"C1": "Westreach"}},
+                       "atlas_plates": [{"kind": "region", "file": "11-westreach",
+                                          "title": "Westreach", "region": [-10, 10, 170, 190]}],
+                       "cradles": [], "secondary_centres": [], "towns": [],
+                       "passes": [], "places_of_power": []}
+            with open(os.path.join(world_dir, "world_summary.json"), "w", encoding="utf-8") as handle:
+                json.dump(summary, handle)
+            with open(os.path.join(world_dir, "world_features.geojson"), "w", encoding="utf-8") as handle:
+                json.dump({"features": []}, handle)
+            os.makedirs(os.path.join(world_dir, "projection_sources"))
+            pixels = np.zeros((height, width, 3), dtype=np.uint8)
+            pixels[:, :, 0] = np.arange(width, dtype=np.uint8)
+            Image.fromarray(pixels).save(os.path.join(world_dir, "projection_sources", "01_relief.png"))
+            catalog = region_catalog(world_dir)
+            self.assertEqual(catalog["regions"][0]["title"], "Westreach")
+            brief = regional_brief(world_dir, 0, 179, 900)
+            self.assertEqual(brief["stats"]["dominant_realm"], "Westreach")
+            self.assertEqual(brief["stats"]["dominant_biome"], "Temperate broadleaf forest")
+            image = render_regional_image(world_dir, 0, 179, 900)
+            self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_cartographer_packs_report_partial_worlds_honestly(self):
+        result = build_cartographer_packs({"views": [
+            {"id": "relief", "title": "Physical relief", "available": True, "url": "/relief"},
+            {"id": "style_nautical", "title": "Nautical", "available": False},
+        ]})
+        navigator = next(row for row in result["packs"] if row["id"] == "bluewater_navigator")
+        self.assertTrue(navigator["ready"])
+        self.assertEqual(navigator["available_count"], 1)
+        self.assertEqual(navigator["resolved_primary_view"], "relief")
+
+
+if __name__ == "__main__":
+    unittest.main()
