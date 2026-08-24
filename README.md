@@ -34,8 +34,19 @@ editable atlas, naming system, history, and writing workspace.
   illustrated atlas, language-aware names, and an Obsidian-ready lore vault.
 - Includes a Journey Laboratory that routes between named settlements using
   saved terrain, biomes, roads, realms, rivers, seasonal runoff, ocean currents,
-  magical hazards, and geological resource provinces, then estimates distance
-  and travel time for walkers, riders, caravans, or sailing ships.
+  magical hazards, and geological resource provinces. Compare fast, safe,
+  balanced, or trade-minded routes for walkers, riders, caravans, or sailing
+  ships; inspect elevation, current assistance, supplies, dry stretches,
+  markets, tolls, crossings, and travel time before saving a draggable route.
+- Turns any regional lens into a parent-linked child map. It keeps stable world
+  coordinates and inherited place identities while gaining its own notes,
+  local pins, and hand-drawn routes.
+- Provides a Campaign desk with multiple author profiles, spoiler-controlled
+  player layers and lore, secret reveals, saved regions and journeys, plus a
+  focused player presentation mode that hides the authoring interface.
+- Separates geological **Deep Time** from a human-scale **Chronicle**. Chronicle
+  can import the generated lore timeline, add authored eras and point/route/area
+  events, retain persistent consequences, and play the changing historical map.
 - Lets you click any map cell to query its elevation, plate and boundary,
   climate, water, biome, realm, settlement suitability, and fantasy intensity.
 - Scores a finished world's simulation health, explains unusual tectonic,
@@ -209,7 +220,8 @@ The usual workflow is:
 4. Choose **Generate this world** to commit a candidate as a durable project.
 5. Explore its globe and layers, sculpt terrain with directional ranges,
    basins, plateaus, and detail brushes, lock names, edit canon, create
-   checkpoints, and export maps or lore material.
+   checkpoints, plan journeys, build regional and campaign maps, author a
+   historical chronicle, and export maps or lore material.
 
 In the World workspace, leave the editor on **View** and click the 2D map to
 open the cell inspector. It reads the saved numerical grid, not the colour
@@ -227,6 +239,13 @@ saved continue to show their static maps until they are re-simulated.
 Or open **Deep Time** first to generate or draw an initial supercontinent,
 simulate its breakup and reassembly, scrub through the recorded eras, and
 choose one era as the tectonic foundation for the normal finished-world build.
+
+After generation, use **Travel** to compare route objectives and logistics,
+**Campaign** to decide exactly what players may see, and **Chronicle** to turn
+the generated lore timeline into an editable historical map. A World regional
+lens can be promoted into a child map without losing the parent world's names
+or longitude/latitude reference frame. Deep Time models geological history;
+Chronicle records the much shorter history of peoples, borders and events.
 
 ![Brief-driven candidate search](docs/screenshots/dashboard-search.jpg)
 

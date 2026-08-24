@@ -563,6 +563,52 @@ class StudioHandler(BaseHTTPRequestHandler):
             except (OSError, KeyError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
 
+        elif path.startswith("/api/worlds/") and path.endswith("/campaigns"):
+            world_id = path.split("/")[3]
+            worlds_root = os.path.realpath(WORLDS_DIR)
+            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
+            if not world_dir.startswith(worlds_root + os.sep):
+                return self._send_json({"error": "Invalid world"}, 400)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            try:
+                from world.campaign import load_campaigns
+                return self._send_json(load_campaigns(world_dir))
+            except (OSError, KeyError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/regional-projects"):
+            world_id = path.split("/")[3]
+            worlds_root = os.path.realpath(WORLDS_DIR)
+            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
+            if not world_dir.startswith(worlds_root + os.sep):
+                return self._send_json({"error": "Invalid world"}, 400)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            try:
+                from world.regional_projects import load_regional_projects
+                return self._send_json(load_regional_projects(world_dir))
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, KeyError, TypeError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/historical-map"):
+            world_id = path.split("/")[3]
+            worlds_root = os.path.realpath(WORLDS_DIR)
+            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
+            if not world_dir.startswith(worlds_root + os.sep):
+                return self._send_json({"error": "Invalid world"}, 400)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            try:
+                from world.historical_maps import load_historical_map
+                return self._send_json(load_historical_map(world_dir))
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, KeyError, TypeError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
         elif path.startswith("/api/worlds/") and path.endswith("/cell"):
             world_id = path.split("/")[3]
             worlds_root = os.path.realpath(WORLDS_DIR)
@@ -1034,6 +1080,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                     str(body.get("end_id") or ""),
                     mode=str(body.get("mode") or "foot"),
                     season=str(body.get("season") or "annual"),
+                    profile=str(body.get("profile") or "balanced"),
+                    party_size=int(body.get("party_size") or 4),
                 )
                 return self._send_json(result)
             except FileNotFoundError as exc:
@@ -1622,6 +1670,54 @@ class StudioHandler(BaseHTTPRequestHandler):
         content_len = int(self.headers.get("Content-Length", 0))
         body_bytes = self.rfile.read(content_len) if content_len > 0 else b"{}"
         body = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
+
+        if path.startswith("/api/worlds/") and path.endswith("/historical-map"):
+            world_id = path.split("/")[3]
+            worlds_root = os.path.realpath(WORLDS_DIR)
+            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
+            if not world_dir.startswith(worlds_root + os.sep):
+                return self._send_json({"error": "Invalid world"}, 400)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            try:
+                from world.historical_maps import update_historical_map
+                return self._send_json(update_historical_map(world_dir, body))
+            except KeyError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, TypeError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+        if path.startswith("/api/worlds/") and path.endswith("/regional-projects"):
+            world_id = path.split("/")[3]
+            worlds_root = os.path.realpath(WORLDS_DIR)
+            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
+            if not world_dir.startswith(worlds_root + os.sep):
+                return self._send_json({"error": "Invalid world"}, 400)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            try:
+                from world.regional_projects import update_regional_projects
+                return self._send_json(update_regional_projects(world_dir, body))
+            except KeyError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, TypeError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+        if path.startswith("/api/worlds/") and path.endswith("/campaigns"):
+            world_id = path.split("/")[3]
+            worlds_root = os.path.realpath(WORLDS_DIR)
+            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
+            if not world_dir.startswith(worlds_root + os.sep):
+                return self._send_json({"error": "Invalid world"}, 400)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            try:
+                from world.campaign import update_campaigns
+                return self._send_json(update_campaigns(world_dir, body))
+            except KeyError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, TypeError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
 
         if path.startswith("/api/worlds/") and path.endswith("/names/batch"):
             world_id = path.split("/")[3]

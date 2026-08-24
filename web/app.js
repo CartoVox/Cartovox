@@ -62,6 +62,7 @@ const state = {
   activeGeologicSnapshot: 0,
   travelCatalog: null,
   travelResult: null,
+  travelDisplayedAlternative: null,
   loreMapData: null,
   loreOverlayEnabled: false,
   loreOverlayCategories: new Set(),
@@ -69,6 +70,19 @@ const state = {
   regionCatalog: null,
   activeRegion: null,
   regionLensArmed: false,
+  campaignData: null,
+  campaignPlayerMode: false,
+  campaignTrackDrag: null,
+  regionalProjectData: null,
+  activeRegionalProjectTool: 'inspect',
+  regionalRouteDraft: [],
+  regionalRouteDrag: null,
+  historicalMapData: null,
+  historicalEraIndex: 0,
+  chroniclePlaybackTimer: null,
+  historicalDrawPoints: [],
+  historicalDrawing: false,
+  historicalEditingEventId: null,
   cartographerPacks: null,
   nameBatchSuggestions: [],
   activeCartographerPack: null,
@@ -206,6 +220,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   restoreGenerationPreferences();
   setupTabs();
   setupTravelLab();
+  setupCampaignStudio();
+  setupRegionalProjects();
+  setupChronicle();
   setupWorldExploration();
   setupTextInputModal();
   setupManual();
@@ -265,6 +282,8 @@ function setupTabs() {
         setTimeout(fitAtlasPlate, 80);
       }
       if (tabId === 'travel') loadTravelLab();
+      if (tabId === 'campaign') loadCampaigns();
+      if (tabId === 'chronicle') loadHistoricalMap();
       if (tabId === 'dossier') {
         renderActiveCodexView();
       }
@@ -300,6 +319,10 @@ function switchTab(tabId, options = {}) {
     // the primary navigation (especially important in the mobile bottom bar).
     document.querySelector('.tab-btn[data-tab="explorer"]')?.classList.add('active');
     return loadSettingsSchema(options.settings || {});
+  }
+  if (tabId === 'region-project') {
+    document.querySelector('.tab-btn[data-tab="studio"]')?.classList.add('active');
+    return loadRegionalProjects();
   }
 }
 
@@ -2715,6 +2738,8 @@ function setupWorldExploration() {
   document.getElementById('region-view')?.addEventListener('change', () => {
     if (state.activeRegion) document.getElementById('region-map-image').src = regionImageUrl(state.activeRegion);
   });
+  document.getElementById('btn-save-region-campaign')?.addEventListener('click', saveActiveRegionToCampaign);
+  document.getElementById('btn-promote-region-project')?.addEventListener('click', createRegionalProjectFromLens);
   document.getElementById('region-nearby')?.addEventListener('click', event => {
     const button = event.target.closest('[data-region-feature]');
     if (!button) return;
@@ -3947,6 +3972,13 @@ window.loadWorldIntoStudio = async (worldId, options = {}) => {
       state.loreMapData = null;
       state.regionCatalog = null;
       state.activeRegion = null;
+      state.campaignData = null;
+      state.regionalProjectData = null;
+      state.regionalRouteDraft = [];
+      state.historicalMapData = null;
+      state.historicalEraIndex = 0;
+      stopChroniclePlayback();
+      setCampaignPlayerMode(false);
       state.cartographerPacks = null;
       state.activeLoreFeatureId = null;
       elements.regionExplorer?.classList.add('hidden');
@@ -3955,6 +3987,9 @@ window.loadWorldIntoStudio = async (worldId, options = {}) => {
     await loadMapCatalog();
     await loadTravelLab({ force: true });
     await loadWorldExploration({ force: changedWorld });
+    await loadCampaigns({ force: true });
+    await loadRegionalProjects({ force: true });
+    await loadHistoricalMap({ force: true });
     renderStatsStrip(world.stats || world.summary && world.summary.planet || {});
     renderWorldDashboard(world);
     loadSimulationHealth(world);
@@ -4449,7 +4484,10 @@ function travelElements() {
     end: document.getElementById('travel-end'),
     mode: document.getElementById('travel-mode'),
     season: document.getElementById('travel-season'),
+    profile: document.getElementById('travel-profile'),
+    partySize: document.getElementById('travel-party-size'),
     solve: document.getElementById('travel-solve'),
+    saveCampaign: document.getElementById('travel-save-campaign'),
     swap: document.getElementById('travel-swap'),
     note: document.getElementById('travel-note'),
     title: document.getElementById('travel-title'),
@@ -4464,12 +4502,15 @@ function travelElements() {
 function resetTravelLab() {
   state.travelCatalog = null;
   state.travelResult = null;
+  state.travelDisplayedAlternative = null;
   const el = travelElements();
   if (el.start) el.start.innerHTML = '<option value="">Open a world first</option>';
   if (el.end) el.end.innerHTML = '<option value="">Open a world first</option>';
   if (el.mode) el.mode.innerHTML = '';
   if (el.season) el.season.innerHTML = '';
+  if (el.profile) el.profile.innerHTML = '';
   if (el.solve) el.solve.disabled = true;
+  if (el.saveCampaign) el.saveCampaign.disabled = true;
   if (el.note) el.note.textContent = 'Commit or open a generated world to begin.';
   if (el.title) el.title.textContent = 'No journey selected';
   if (el.subtitle) el.subtitle.textContent = 'Choose two places to compare the physical cost of reaching them.';
@@ -4531,6 +4572,8 @@ async function loadTravelLab(options = {}) {
     }
     el.season.innerHTML = catalog.seasons.map(row =>
       `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
+    el.profile.innerHTML = (catalog.profiles || [{ id: 'balanced', label: 'Balanced' }]).map(row =>
+      `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
     el.image.src = `/api/worlds/${encodeURIComponent(state.activeWorldId)}/file/01_relief.png`;
     el.empty?.classList.add('hidden');
     el.overlay.innerHTML = '';
@@ -4558,20 +4601,64 @@ function travelSvgGeometry(coordinates) {
   return segments;
 }
 
+function renderTravelRouteGeometry(route, colour = null) {
+  const el = travelElements();
+  const segments = travelSvgGeometry(route?.coordinates);
+  const polylines = segments.map(points => {
+    const value = points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
+    return `<polyline class="travel-route-shadow" points="${value}"></polyline><polyline class="travel-route-line" ${colour ? `style="--travel-route-colour:${escapeHtml(colour)}"` : ''} points="${value}"></polyline>`;
+  }).join('');
+  const first = route.coordinates[0];
+  const last = route.coordinates[route.coordinates.length - 1];
+  const marker = (point, cls) => `<circle class="${cls}" cx="${((point[0] + 180) / 360 * 1000).toFixed(2)}" cy="${((90 - point[1]) / 180 * 500).toFixed(2)}" r="6"></circle>`;
+  el.overlay.innerHTML = polylines + marker(first, 'travel-route-start') + marker(last, 'travel-route-end');
+}
+
+function travelElevationChart(profile) {
+  const samples = profile?.samples || [];
+  if (samples.length < 2) return '<p class="side-note">Elevation samples are unavailable.</p>';
+  const maxDistance = Math.max(1, Number(samples.at(-1).distance_km));
+  const values = samples.map(row => Number(row.elevation_m));
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const span = Math.max(1, high - low);
+  const points = samples.map(row => {
+    const x = Number(row.distance_km) / maxDistance * 700;
+    const y = 122 - (Number(row.elevation_m) - low) / span * 104;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  return `<svg class="travel-elevation-chart" viewBox="0 0 700 140" preserveAspectRatio="none" role="img" aria-label="Elevation profile from ${Math.round(low).toLocaleString()} to ${Math.round(high).toLocaleString()} metres">
+    <line x1="0" y1="122" x2="700" y2="122"></line>
+    <polygon points="0,122 ${points} 700,122"></polygon>
+    <polyline points="${points}"></polyline>
+    <text x="4" y="14">${Math.round(high).toLocaleString()} m</text><text x="4" y="136">${Math.round(low).toLocaleString()} m</text>
+  </svg>`;
+}
+
+function showTravelRouteChoice(index) {
+  const result = state.travelResult;
+  if (!result) return;
+  const choice = index < 0 ? result : result.alternatives?.[index];
+  if (!choice?.route) return;
+  state.travelDisplayedAlternative = index;
+  const colours = ['#71bfd0', '#db8a73', '#a7c86f'];
+  renderTravelRouteGeometry(choice.route, index < 0 ? null : colours[index % colours.length]);
+  const el = travelElements();
+  el.subtitle.textContent = index < 0
+    ? `${result.mode_label} · ${result.season_label} · ${result.profile_label || 'Balanced'} · ${Math.round(result.distance_km).toLocaleString()} km`
+    : `Map showing ${choice.profile_label} alternative · ${Math.round(choice.distance_km).toLocaleString()} km · ${choice.travel_days.toLocaleString()} days`;
+  document.querySelectorAll('[data-travel-choice]').forEach(button =>
+    button.classList.toggle('active', Number(button.dataset.travelChoice) === index));
+}
+
 function renderTravelRoute(result) {
   const el = travelElements();
   state.travelResult = result;
+  state.travelDisplayedAlternative = -1;
+  if (el.saveCampaign) el.saveCampaign.disabled = false;
   el.title.textContent = `${result.start.name} → ${result.end.name}`;
-  el.subtitle.textContent = `${result.mode_label} · ${result.season_label} · ${Math.round(result.distance_km).toLocaleString()} km`;
-  const segments = travelSvgGeometry(result.route?.coordinates);
-  const polylines = segments.map(points => {
-    const value = points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
-    return `<polyline class="travel-route-shadow" points="${value}"></polyline><polyline class="travel-route-line" points="${value}"></polyline>`;
-  }).join('');
-  const first = result.route.coordinates[0];
-  const last = result.route.coordinates[result.route.coordinates.length - 1];
-  const marker = (point, cls) => `<circle class="${cls}" cx="${((point[0] + 180) / 360 * 1000).toFixed(2)}" cy="${((90 - point[1]) / 180 * 500).toFixed(2)}" r="6"></circle>`;
-  el.overlay.innerHTML = polylines + marker(first, 'travel-route-start') + marker(last, 'travel-route-end');
+  el.subtitle.textContent = `${result.mode_label} · ${result.season_label} · ${result.profile_label || 'Balanced'} · ${Math.round(result.distance_km).toLocaleString()} km`;
+  renderTravelRouteGeometry(result.route);
 
   const hazardHtml = result.hazards?.length
     ? result.hazards.map(row => `<li><strong>${escapeHtml(row.label)}</strong><span>${Math.round(row.share * 100)}% of route</span></li>`).join('')
@@ -4579,17 +4666,60 @@ function renderTravelRoute(result) {
   const resourceHtml = result.resources_encountered?.length
     ? result.resources_encountered.map(value => `<span class="travel-chip">${escapeHtml(value)}</span>`).join('')
     : '<span class="travel-chip muted">No dominant prospectivity province crossed</span>';
+  const elevation = result.elevation_profile || {};
+  const current = result.current_advantage;
+  const supplies = result.supplies || {};
+  const tolls = result.tolls || {};
+  const markets = result.market_opportunities || [];
+  const stops = result.market_stops || [];
+  const marketHtml = markets.length ? markets.map(row => `
+    <li><strong>${escapeHtml(row.goods)}</strong><span>${escapeHtml(row.source)} · ${Math.round(row.route_share * 100)}%</span></li>`).join('')
+    : '<li><strong>No dominant trade good inferred</strong><span>Author interpretation required</span></li>';
+  const stopHtml = stops.length ? stops.map(row =>
+    `<span class="travel-chip">${escapeHtml(row.name)}${row.port ? ' · port' : ''}</span>`).join('')
+    : '<span class="travel-chip muted">No named market lies within 180 km of the solved path</span>';
+  const borderHtml = tolls.border_legs?.length ? tolls.border_legs.map(row =>
+    `<li><strong>${escapeHtml(row.from)} → ${escapeHtml(row.to)}</strong><span>checkpoint or tariff scene</span></li>`).join('')
+    : '<li><strong>No mapped realm frontier</strong><span>No formal border toll inferred</span></li>';
+  const alternativesHtml = [
+    `<button type="button" class="travel-alternative active" data-travel-choice="-1"><strong>${escapeHtml(result.profile_label || 'Balanced')}</strong><span>${result.travel_days} days · primary analysis</span></button>`,
+    ...(result.alternatives || []).map((row, index) => `<button type="button" class="travel-alternative" data-travel-choice="${index}"><strong>${escapeHtml(row.profile_label)}</strong><span>${row.travel_days} days · ${Math.round(row.road_share * 100)}% road · ${row.route_difference_pct}% different</span></button>`),
+  ].join('');
   el.results.innerHTML = `
     <div class="travel-metrics">
       <article><span>Distance</span><strong>${Math.round(result.distance_km).toLocaleString()} km</strong><small>great-circle path length</small></article>
       <article><span>Estimated time</span><strong>${result.travel_days.toLocaleString()} days</strong><small>terrain and season adjusted</small></article>
+      <article><span>Total ascent</span><strong>${Number(elevation.ascent_m || 0).toLocaleString()} m</strong><small>${Number(elevation.highest_m || 0).toLocaleString()} m highest route point</small></article>
       <article><span>Realm borders</span><strong>${result.border_crossings}</strong><small>territory transitions</small></article>
       <article><span>River crossings</span><strong>${result.river_crossings}</strong><small>${result.mode === 'ship' ? 'not applicable at sea' : 'mapped channel encounters'}</small></article>
       <article><span>Established road</span><strong>${Math.round(result.road_share * 100)}%</strong><small>share of solved route</small></article>
+      <article><span>${current ? 'Current effect' : 'Objective'}</span><strong>${current ? `${current.estimated_speed_effect_pct > 0 ? '+' : ''}${current.estimated_speed_effect_pct}%` : escapeHtml(result.profile_label || 'Balanced')}</strong><small>${current ? escapeHtml(current.interpretation) : escapeHtml(result.profile_description || '')}</small></article>
+    </div>
+    <div class="travel-route-choices"><span class="eyebrow">Map route</span><div>${alternativesHtml}</div></div>
+    <div class="travel-elevation-panel">
+      <div><span class="eyebrow">Elevation profile</span><strong>${Number(elevation.ascent_m || 0).toLocaleString()} m up · ${Number(elevation.descent_m || 0).toLocaleString()} m down</strong></div>
+      ${travelElevationChart(elevation)}
     </div>
     <div class="travel-analysis">
       <article><span class="eyebrow">Journey pressures</span><ul>${hazardHtml}</ul></article>
       <article><span class="eyebrow">Trade and extraction</span><div class="travel-chips">${resourceHtml}</div></article>
+    </div>
+    <div class="travel-analysis travel-logistics">
+      <article><span class="eyebrow">Provisioning · party of ${Number(supplies.party_size || result.party_size || 4)}</span><ul>
+        <li><strong>Food plan</strong><span>${Number(supplies.food_kg || 0).toLocaleString()} kg</span></li>
+        <li><strong>Daily water</strong><span>${Number(supplies.water_l_per_day || 0).toLocaleString()} L</span></li>
+        <li><strong>Water reserve</strong><span>${Number(supplies.recommended_water_reserve_l || 0).toLocaleString()} L · ${Number(supplies.longest_dry_stretch_days || 0)} dry days</span></li>
+        ${supplies.resupply_warning ? `<li class="travel-warning"><strong>Dry-gap demand</strong><span>${Number(supplies.water_required_for_dry_stretch_l || 0).toLocaleString()} L before resupply</span></li>` : ''}
+        ${supplies.pack_animals ? `<li><strong>Pack animals</strong><span>${supplies.pack_animals} · ${supplies.fodder_kg_per_day} kg fodder/day</span></li>` : ''}
+      </ul>${supplies.resupply_warning ? `<p class="travel-warning-copy">${escapeHtml(supplies.resupply_warning)}</p>` : ''}<p>${escapeHtml(supplies.note || '')}</p></article>
+      <article><span class="eyebrow">Markets and resupply</span><ul>${marketHtml}</ul><div class="travel-chips">${stopHtml}</div></article>
+    </div>
+    <div class="travel-analysis travel-logistics">
+      <article><span class="eyebrow">Borders and toll pressure</span><ul>${borderHtml}</ul></article>
+      <article><span class="eyebrow">Authoring budget</span><ul>
+        <li><strong>Suggested toll burden</strong><span>${Number(tolls.suggested_trade_units || 0).toLocaleString()} trade units · ${escapeHtml(tolls.pressure || 'none')}</span></li>
+        <li><strong>Likely border delay</strong><span>${Number(tolls.estimated_delay_days || 0).toLocaleString()} days</span></li>
+      </ul><p>${escapeHtml(tolls.note || '')}</p></article>
     </div>
     <p class="travel-grid-note">${escapeHtml(result.grid_note)}</p>`;
 }
@@ -4609,6 +4739,8 @@ async function solveTravelRoute() {
         end_id: el.end.value,
         mode: el.mode.value,
         season: el.season.value,
+        profile: el.profile?.value || 'balanced',
+        party_size: Number(el.partySize?.value || 4),
       }),
     });
     const result = await response.json();
@@ -4628,11 +4760,1373 @@ function setupTravelLab() {
   el.start?.addEventListener('change', refreshTravelModes);
   el.end?.addEventListener('change', refreshTravelModes);
   el.solve?.addEventListener('click', solveTravelRoute);
+  el.saveCampaign?.addEventListener('click', saveTravelRouteToCampaign);
+  el.results?.addEventListener('click', event => {
+    const button = event.target.closest('[data-travel-choice]');
+    if (button) showTravelRouteChoice(Number(button.dataset.travelChoice));
+  });
   el.swap?.addEventListener('click', () => {
     const start = el.start.value;
     el.start.value = el.end.value;
     el.end.value = start;
     refreshTravelModes();
+  });
+}
+
+// ==========================================================================
+// Campaign Studio — spoiler-safe player presentation and authored overlays
+// ==========================================================================
+function campaignElements() {
+  return {
+    workspace: document.getElementById('campaign-workspace'),
+    select: document.getElementById('campaign-select'),
+    create: document.getElementById('campaign-new'),
+    editor: document.getElementById('campaign-editor'),
+    name: document.getElementById('campaign-name'),
+    playerTitle: document.getElementById('campaign-player-title'),
+    summary: document.getElementById('campaign-player-summary'),
+    baseMap: document.getElementById('campaign-base-map'),
+    mapViews: document.getElementById('campaign-map-views'),
+    loreCategories: document.getElementById('campaign-lore-categories'),
+    featureReveals: document.getElementById('campaign-feature-reveals'),
+    save: document.getElementById('campaign-save'),
+    remove: document.getElementById('campaign-delete'),
+    status: document.getElementById('campaign-status'),
+    title: document.getElementById('campaign-title'),
+    playerSummary: document.getElementById('campaign-summary'),
+    playerMap: document.getElementById('campaign-player-map'),
+    present: document.getElementById('campaign-present'),
+    exitPresent: document.getElementById('campaign-exit-present'),
+    image: document.getElementById('campaign-map-image'),
+    overlay: document.getElementById('campaign-map-overlay'),
+    empty: document.getElementById('campaign-empty'),
+    regions: document.getElementById('campaign-regions'),
+    tracks: document.getElementById('campaign-tracks'),
+  };
+}
+
+function activeCampaign() {
+  const data = state.campaignData;
+  return data?.campaigns?.find(row => row.id === data.active_id) || null;
+}
+
+function setCampaignStatus(message, isError = false) {
+  const target = campaignElements().status;
+  if (!target) return;
+  target.textContent = message || '';
+  target.classList.toggle('is-error', Boolean(isError));
+}
+
+async function campaignCommand(command, options = {}) {
+  if (!state.activeWorldId) throw new Error('Open a generated world first');
+  const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/campaigns`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(command),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Could not update the campaign');
+  result.worldId = state.activeWorldId;
+  state.campaignData = result;
+  if (options.render !== false) renderCampaignStudio();
+  return result;
+}
+
+async function loadCampaigns(options = {}) {
+  if (!document.getElementById('tab-campaign')) return;
+  if (!state.activeWorldId) {
+    state.campaignData = null;
+    renderCampaignStudio();
+    return;
+  }
+  if (state.campaignData?.worldId === state.activeWorldId && !options.force) {
+    renderCampaignStudio();
+    return;
+  }
+  setCampaignStatus('Reading campaign profiles…');
+  try {
+    const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/campaigns`);
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not load campaigns');
+    result.worldId = state.activeWorldId;
+    state.campaignData = result;
+    renderCampaignStudio();
+  } catch (error) {
+    state.campaignData = null;
+    renderCampaignStudio();
+    setCampaignStatus(error.message, true);
+  }
+}
+
+async function ensureActiveCampaign() {
+  if (activeCampaign()) return activeCampaign();
+  await campaignCommand({ action: 'create', name: 'First campaign' });
+  if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+  return activeCampaign();
+}
+
+function campaignMapViews() {
+  return (state.mapCatalog || []).filter(view =>
+    view.available && view.layout === 'world-map' && view.url);
+}
+
+function campaignSecretFeatures() {
+  return (state.loreMapData?.features || []).filter(feature =>
+    feature.category === 'story_pins' || feature.category === 'wonders');
+}
+
+function campaignFeatureIsVisible(feature, campaign) {
+  if (!campaign?.visible_lore_categories?.includes(feature.category)) return false;
+  if (feature.category === 'story_pins' || feature.category === 'wonders') {
+    return campaign.revealed_feature_ids?.includes(feature.id);
+  }
+  return true;
+}
+
+function checkedCampaignValues(container, attribute) {
+  return [...(container?.querySelectorAll(`input[${attribute}]:checked`) || [])]
+    .map(input => input.getAttribute(attribute));
+}
+
+function renderCampaignEditor(campaign) {
+  const el = campaignElements();
+  if (!campaign) {
+    el.editor?.classList.add('hidden');
+    if (el.select) el.select.innerHTML = state.activeWorldId
+      ? '<option value="">No campaign profile yet</option>'
+      : '<option value="">Open a world first</option>';
+    if (el.create) el.create.disabled = !state.activeWorldId;
+    return;
+  }
+  el.editor?.classList.remove('hidden');
+  if (el.create) el.create.disabled = false;
+  el.select.innerHTML = state.campaignData.campaigns.map(row =>
+    `<option value="${escapeHtml(row.id)}" ${row.id === campaign.id ? 'selected' : ''}>${escapeHtml(row.name)}</option>`
+  ).join('');
+  el.name.value = campaign.name || '';
+  el.playerTitle.value = campaign.player_title || '';
+  el.summary.value = campaign.player_summary || '';
+
+  const views = campaignMapViews();
+  el.baseMap.innerHTML = views.map(view =>
+    `<option value="${escapeHtml(view.id)}" ${view.id === campaign.base_map_view ? 'selected' : ''}>${escapeHtml(view.title)}</option>`
+  ).join('');
+  el.mapViews.innerHTML = views.map(view => `
+    <label><input type="checkbox" data-campaign-map-view="${escapeHtml(view.id)}"
+      ${campaign.visible_map_views?.includes(view.id) ? 'checked' : ''}>
+      <span>${escapeHtml(view.title)}</span><em>${escapeHtml(view.group_label || view.group || '')}</em></label>`
+  ).join('') || '<p class="side-note">No whole-world map views are available.</p>';
+
+  const categories = state.loreMapData?.categories || [];
+  el.loreCategories.innerHTML = categories.map(category => `
+    <label><input type="checkbox" data-campaign-lore-category="${escapeHtml(category.id)}"
+      ${campaign.visible_lore_categories?.includes(category.id) ? 'checked' : ''}>
+      <i style="--marker-colour:${escapeHtml(category.colour || '#e4b85f')}"></i>
+      <span>${escapeHtml(category.label)}</span><em>${Number(category.count || 0).toLocaleString()}</em></label>`
+  ).join('') || '<p class="side-note">No mapped lore is available.</p>';
+
+  const secrets = campaignSecretFeatures();
+  el.featureReveals.innerHTML = secrets.map(feature => `
+    <label><input type="checkbox" data-campaign-feature="${escapeHtml(feature.id)}"
+      ${campaign.revealed_feature_ids?.includes(feature.id) ? 'checked' : ''}>
+      <span><strong>${escapeHtml(feature.name)}</strong><small>${escapeHtml(feature.kind || feature.category)}</small></span></label>`
+  ).join('') || '<p class="side-note">No secret pins or wonders have been authored yet.</p>';
+  el.remove.disabled = state.campaignData.campaigns.length <= 1;
+}
+
+function renderCampaignMap(campaign = activeCampaign()) {
+  const el = campaignElements();
+  if (!campaign || !state.activeWorldId) {
+    if (el.image) el.image.removeAttribute('src');
+    if (el.overlay) el.overlay.innerHTML = '';
+    if (el.empty) el.empty.textContent = state.activeWorldId
+      ? 'Create a campaign profile to build this player atlas.'
+      : 'Open a world and create a campaign profile.';
+    el.empty?.classList.remove('hidden');
+    return;
+  }
+  const visibleViews = campaignMapViews().filter(view =>
+    campaign.visible_map_views?.includes(view.id));
+  const chosenId = visibleViews.some(view => view.id === el.playerMap?.value)
+    ? el.playerMap.value
+    : visibleViews.some(view => view.id === campaign.base_map_view)
+      ? campaign.base_map_view : visibleViews[0]?.id;
+  if (!chosenId) {
+    if (el.image) el.image.removeAttribute('src');
+    if (el.overlay) el.overlay.innerHTML = '';
+    if (el.empty) {
+      el.empty.textContent = 'Choose at least one player-visible whole-world map layer.';
+      el.empty.classList.remove('hidden');
+    }
+    return;
+  }
+  if (el.playerMap && el.playerMap.value !== chosenId) el.playerMap.value = chosenId;
+  const view = visibleViews.find(row => row.id === chosenId);
+  const url = mapViewUrl(view);
+  if (el.image?.getAttribute('src') !== url) el.image.src = url;
+  el.empty?.classList.add('hidden');
+
+  const categories = new Map((state.loreMapData?.categories || []).map(row => [row.id, row]));
+  const features = (state.loreMapData?.features || []).filter(feature =>
+    state.campaignPlayerMode ? campaignFeatureIsVisible(feature, campaign) : true);
+  const featureMarkup = features.map(feature => {
+    const x = (Number(feature.lon) + 180) / 360 * 1000;
+    const y = (90 - Number(feature.lat)) / 180 * 500;
+    const revealed = campaignFeatureIsVisible(feature, campaign);
+    const colour = categories.get(feature.category)?.colour || '#e4b85f';
+    const label = ['capitals', 'wonders', 'story_pins'].includes(feature.category)
+      ? `<text x="9" y="4">${escapeHtml(feature.name)}</text>` : '';
+    return `<g class="campaign-pin ${revealed ? 'is-revealed' : 'is-secret'}"
+      transform="translate(${x.toFixed(3)} ${y.toFixed(3)})"
+      style="--campaign-colour:${escapeHtml(colour)}"><circle r="4.8"></circle>${label}<title>${escapeHtml(feature.name)}</title></g>`;
+  }).join('');
+
+  const tracks = (campaign.tracks || []).filter(track =>
+    !state.campaignPlayerMode || track.player_visible);
+  const trackMarkup = tracks.map(track => {
+    const paths = travelSvgGeometry(track.coordinates).map(points => {
+      const value = points.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ');
+      return `<polyline class="campaign-track-shadow" points="${value}"></polyline><polyline class="campaign-track-line" style="--track-colour:${escapeHtml(track.colour)}" points="${value}"></polyline>`;
+    }).join('');
+    if (state.campaignPlayerMode) return `<g><title>${escapeHtml(track.title)}</title>${paths}</g>`;
+    const stride = Math.max(1, Math.ceil(track.coordinates.length / 10));
+    const handles = track.coordinates.map((point, index) => {
+      if (index !== 0 && index !== track.coordinates.length - 1 && index % stride) return '';
+      const x = (Number(point[0]) + 180) / 360 * 1000;
+      const y = (90 - Number(point[1])) / 180 * 500;
+      return `<circle class="campaign-track-handle" data-campaign-track="${escapeHtml(track.id)}" data-track-index="${index}" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="5.5"><title>Drag to adjust ${escapeHtml(track.title)}</title></circle>`;
+    }).join('');
+    return `<g><title>${escapeHtml(track.title)}</title>${paths}${handles}</g>`;
+  }).join('');
+  el.overlay.innerHTML = trackMarkup + featureMarkup;
+}
+
+function renderCampaignLinks(campaign) {
+  const el = campaignElements();
+  const regions = (campaign?.regions || []).filter(row =>
+    !state.campaignPlayerMode || row.player_visible);
+  el.regions.innerHTML = regions.length ? regions.map(region => `
+    <div class="campaign-link-row"><button type="button" data-campaign-open-region="${escapeHtml(region.id)}">
+      <strong>${escapeHtml(region.title)}</strong><span>${Number(region.radius_km).toLocaleString()} km lens</span></button>
+      ${state.campaignPlayerMode ? '' : `<button type="button" class="icon-btn" data-campaign-delete-region="${escapeHtml(region.id)}" aria-label="Remove ${escapeHtml(region.title)}">×</button>`}</div>`
+  ).join('') : '<p class="side-note">No known regions yet.</p>';
+
+  const tracks = (campaign?.tracks || []).filter(row =>
+    !state.campaignPlayerMode || row.player_visible);
+  el.tracks.innerHTML = tracks.length ? tracks.map(track => `
+    <div class="campaign-link-row"><div><strong>${escapeHtml(track.title)}</strong><span>${Math.max(0, (track.coordinates?.length || 0) - 1)} route legs</span></div>
+      ${state.campaignPlayerMode ? '' : `<label class="campaign-visible-toggle"><input type="checkbox" data-campaign-track-visible="${escapeHtml(track.id)}" ${track.player_visible ? 'checked' : ''}>Players</label><button type="button" class="icon-btn" data-campaign-delete-track="${escapeHtml(track.id)}" aria-label="Remove ${escapeHtml(track.title)}">×</button>`}</div>`
+  ).join('') : '<p class="side-note">No known journeys yet.</p>';
+}
+
+function renderCampaignStudio() {
+  const el = campaignElements();
+  const campaign = activeCampaign();
+  renderCampaignEditor(campaign);
+  if (!campaign) {
+    el.title.textContent = state.activeWorldId ? 'Create a campaign profile' : 'No campaign selected';
+    el.playerSummary.textContent = state.activeWorldId
+      ? 'Use the plus button to make a spoiler-safe player atlas.'
+      : 'Open a generated world to prepare a spoiler-safe map.';
+    el.playerMap.innerHTML = '';
+    el.present.disabled = true;
+    renderCampaignMap(null);
+    renderCampaignLinks(null);
+    setCampaignStatus(state.activeWorldId ? 'No campaign profile yet.' : 'Open a generated world to begin.');
+    return;
+  }
+  el.title.textContent = campaign.player_title || campaign.name;
+  el.playerSummary.textContent = campaign.player_summary || '';
+  const visibleViews = campaignMapViews().filter(view => campaign.visible_map_views?.includes(view.id));
+  const prior = el.playerMap.value;
+  el.playerMap.innerHTML = visibleViews.map(view =>
+    `<option value="${escapeHtml(view.id)}">${escapeHtml(view.title)}</option>`).join('');
+  el.playerMap.value = visibleViews.some(view => view.id === prior) ? prior : campaign.base_map_view;
+  el.present.disabled = !visibleViews.length;
+  renderCampaignMap(campaign);
+  renderCampaignLinks(campaign);
+  setCampaignStatus(`${campaign.revealed_feature_ids?.length || 0} secrets revealed · ${campaign.tracks?.length || 0} journeys · ${campaign.regions?.length || 0} regions`);
+}
+
+function setCampaignPlayerMode(enabled) {
+  state.campaignPlayerMode = Boolean(enabled);
+  document.body.classList.toggle('campaign-player-presenting', state.campaignPlayerMode);
+  const el = campaignElements();
+  el.workspace?.classList.toggle('campaign-player-mode', state.campaignPlayerMode);
+  el.present?.classList.toggle('hidden', state.campaignPlayerMode);
+  el.exitPresent?.classList.toggle('hidden', !state.campaignPlayerMode);
+  renderCampaignMap();
+  renderCampaignLinks(activeCampaign());
+}
+
+async function saveCampaignProfile() {
+  const campaign = activeCampaign();
+  if (!campaign) return;
+  const el = campaignElements();
+  const visibleMapViews = checkedCampaignValues(el.mapViews, 'data-campaign-map-view');
+  const baseMap = visibleMapViews.includes(el.baseMap.value)
+    ? el.baseMap.value : visibleMapViews[0] || 'relief';
+  try {
+    setCampaignStatus('Saving campaign profile…');
+    await campaignCommand({
+      action: 'update', campaign_id: campaign.id, updates: {
+        name: el.name.value,
+        player_title: el.playerTitle.value,
+        player_summary: el.summary.value,
+        base_map_view: baseMap,
+        visible_map_views: visibleMapViews,
+        visible_lore_categories: checkedCampaignValues(el.loreCategories, 'data-campaign-lore-category'),
+        revealed_feature_ids: checkedCampaignValues(el.featureReveals, 'data-campaign-feature'),
+      },
+    });
+    if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+    setCampaignStatus('Campaign profile saved.');
+  } catch (error) { setCampaignStatus(error.message, true); }
+}
+
+async function createCampaignProfile() {
+  if (!state.activeWorldId) return;
+  const name = await requestTextInput({
+    title: 'New campaign profile',
+    description: 'This creates a separate set of player-visible layers, discoveries and routes.',
+    initial: 'New campaign', confirmLabel: 'Create campaign',
+  });
+  if (!name) return;
+  try {
+    await campaignCommand({ action: 'create', name });
+    if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+    setCampaignStatus('Campaign created. Choose what its players can see.');
+  } catch (error) { setCampaignStatus(error.message, true); }
+}
+
+async function saveTravelRouteToCampaign() {
+  const result = state.travelResult;
+  if (!result?.route?.coordinates?.length) return;
+  try {
+    const campaign = await ensureActiveCampaign();
+    const suggested = `${result.start.name} to ${result.end.name}`;
+    const title = await requestTextInput({
+      title: 'Save journey to campaign',
+      description: 'The route becomes an authored overlay. You can adjust its gold handles in Campaign.',
+      initial: suggested, confirmLabel: 'Save journey',
+    });
+    if (!title) return;
+    await campaignCommand({
+      action: 'save_track', campaign_id: campaign.id,
+      track: {
+        id: `track_${Date.now().toString(36)}`,
+        title,
+        coordinates: result.route.coordinates,
+        player_visible: true,
+        source: 'travel_lab',
+        notes: `${result.mode_label}, ${result.season_label}, ${result.profile_label || 'balanced'} objective; ${Math.round(result.distance_km).toLocaleString()} km; about ${result.travel_days} days.`,
+      },
+    });
+    if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+    switchTab('campaign');
+    setCampaignStatus('Journey saved. Drag its gold handles to revise the presented path.');
+  } catch (error) { setCampaignStatus(error.message, true); }
+}
+
+async function saveActiveRegionToCampaign() {
+  const region = state.activeRegion;
+  if (!region?.center) return;
+  try {
+    const campaign = await ensureActiveCampaign();
+    const title = await requestTextInput({
+      title: 'Link region to campaign',
+      description: 'This preserves the world coordinates and lens scale as a player-facing regional link.',
+      initial: region.title || 'Campaign region', confirmLabel: 'Link region',
+    });
+    if (!title) return;
+    await campaignCommand({
+      action: 'save_region', campaign_id: campaign.id,
+      region: {
+        id: `region_${Date.now().toString(36)}`,
+        title,
+        lat: region.center.lat,
+        lon: region.center.lon,
+        radius_km: region.radius_km,
+        view: document.getElementById('region-view')?.value || 'relief',
+        player_visible: true,
+      },
+    });
+    if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+    setCampaignStatus('Region linked to the active campaign.');
+  } catch (error) { setCampaignStatus(error.message, true); }
+}
+
+function campaignPointerCoordinate(event, svg) {
+  const rect = svg.getBoundingClientRect();
+  const x = Math.max(0, Math.min(1000, (event.clientX - rect.left) / rect.width * 1000));
+  const y = Math.max(0, Math.min(500, (event.clientY - rect.top) / rect.height * 500));
+  return [x / 1000 * 360 - 180, 90 - y / 500 * 180];
+}
+
+function setupCampaignStudio() {
+  const el = campaignElements();
+  el.select?.addEventListener('change', async () => {
+    try {
+      await campaignCommand({ action: 'activate', campaign_id: el.select.value });
+      if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+    } catch (error) { setCampaignStatus(error.message, true); }
+  });
+  el.create?.addEventListener('click', createCampaignProfile);
+  el.save?.addEventListener('click', saveCampaignProfile);
+  el.remove?.addEventListener('click', async () => {
+    const campaign = activeCampaign();
+    if (!campaign || !confirm(`Delete the '${campaign.name}' campaign profile? The simulated world will not be changed.`)) return;
+    try { await campaignCommand({ action: 'delete', campaign_id: campaign.id }); }
+    catch (error) { setCampaignStatus(error.message, true); }
+  });
+  el.playerMap?.addEventListener('change', () => renderCampaignMap());
+  el.present?.addEventListener('click', () => setCampaignPlayerMode(true));
+  el.exitPresent?.addEventListener('click', () => setCampaignPlayerMode(false));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && state.campaignPlayerMode) setCampaignPlayerMode(false);
+  });
+  el.overlay?.addEventListener('pointerdown', event => {
+    if (state.campaignPlayerMode) return;
+    const handle = event.target.closest('[data-campaign-track]');
+    const campaign = activeCampaign();
+    const track = campaign?.tracks?.find(row => row.id === handle?.dataset.campaignTrack);
+    const index = Number(handle?.dataset.trackIndex);
+    if (!track || !Number.isInteger(index) || !track.coordinates[index]) return;
+    event.preventDefault();
+    el.overlay.setPointerCapture?.(event.pointerId);
+    state.campaignTrackDrag = { pointerId: event.pointerId, track, index };
+  });
+  el.overlay?.addEventListener('pointermove', event => {
+    const drag = state.campaignTrackDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    drag.track.coordinates[drag.index] = campaignPointerCoordinate(event, el.overlay);
+    renderCampaignMap();
+  });
+  const finishDrag = async event => {
+    const drag = state.campaignTrackDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    state.campaignTrackDrag = null;
+    try {
+      await campaignCommand({ action: 'save_track', campaign_id: activeCampaign().id, track: drag.track });
+      if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+      setCampaignStatus('Authored journey path updated.');
+    } catch (error) { setCampaignStatus(error.message, true); }
+  };
+  el.overlay?.addEventListener('pointerup', finishDrag);
+  el.overlay?.addEventListener('pointercancel', finishDrag);
+  el.regions?.addEventListener('click', async event => {
+    const open = event.target.closest('[data-campaign-open-region]');
+    const remove = event.target.closest('[data-campaign-delete-region]');
+    const campaign = activeCampaign();
+    if (open) {
+      const region = campaign?.regions?.find(row => row.id === open.dataset.campaignOpenRegion);
+      if (!region) return;
+      setCampaignPlayerMode(false);
+      switchTab('studio');
+      await loadRegionAt(region.lat, region.lon, region.radius_km, region.title);
+      const view = document.getElementById('region-view');
+      if (view && [...view.options].some(option => option.value === region.view)) {
+        view.value = region.view;
+        document.getElementById('region-map-image').src = regionImageUrl(state.activeRegion);
+      }
+    }
+    if (remove && campaign) {
+      await campaignCommand({ action: 'delete_region', campaign_id: campaign.id, region_id: remove.dataset.campaignDeleteRegion });
+    }
+  });
+  el.tracks?.addEventListener('change', async event => {
+    const input = event.target.closest('[data-campaign-track-visible]');
+    const campaign = activeCampaign();
+    const track = campaign?.tracks?.find(row => row.id === input?.dataset.campaignTrackVisible);
+    if (!track) return;
+    await campaignCommand({ action: 'save_track', campaign_id: campaign.id,
+      track: { ...track, player_visible: input.checked } });
+  });
+  el.tracks?.addEventListener('click', async event => {
+    const remove = event.target.closest('[data-campaign-delete-track]');
+    const campaign = activeCampaign();
+    if (!remove || !campaign) return;
+    await campaignCommand({ action: 'delete_track', campaign_id: campaign.id, track_id: remove.dataset.campaignDeleteTrack });
+  });
+}
+
+// ==========================================================================
+// Regional Projects — editable child maps in parent-world coordinates
+// ==========================================================================
+function regionalProjectElements() {
+  return {
+    select: document.getElementById('region-project-select'),
+    editor: document.getElementById('region-project-editor'),
+    title: document.getElementById('region-project-title'),
+    description: document.getElementById('region-project-description'),
+    notes: document.getElementById('region-project-notes'),
+    view: document.getElementById('region-project-view'),
+    save: document.getElementById('region-project-save'),
+    refresh: document.getElementById('region-project-refresh'),
+    remove: document.getElementById('region-project-delete'),
+    status: document.getElementById('region-project-status'),
+    heading: document.getElementById('region-project-heading'),
+    subtitle: document.getElementById('region-project-subtitle'),
+    parent: document.getElementById('region-project-parent'),
+    openBase: document.getElementById('region-project-open-base'),
+    image: document.getElementById('region-project-image'),
+    overlay: document.getElementById('region-project-overlay'),
+    empty: document.getElementById('region-project-empty'),
+    inherited: document.getElementById('region-project-inherited'),
+    pins: document.getElementById('region-project-pins'),
+    routes: document.getElementById('region-project-routes'),
+    routeActions: document.getElementById('region-route-actions'),
+    routeCount: document.getElementById('region-route-count'),
+    routeFinish: document.getElementById('region-route-finish'),
+  };
+}
+
+function activeRegionalProject() {
+  const data = state.regionalProjectData;
+  return data?.projects?.find(row => row.id === data.active_id) || null;
+}
+
+function setRegionalProjectStatus(message, isError = false) {
+  const target = regionalProjectElements().status;
+  if (!target) return;
+  target.textContent = message || '';
+  target.classList.toggle('is-error', Boolean(isError));
+}
+
+async function regionalProjectCommand(command, options = {}) {
+  if (!state.activeWorldId) throw new Error('Open a generated world first');
+  const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/regional-projects`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(command),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Could not update the regional project');
+  result.worldId = state.activeWorldId;
+  state.regionalProjectData = result;
+  if (options.render !== false) renderRegionalProjectStudio();
+  return result;
+}
+
+async function loadRegionalProjects(options = {}) {
+  if (!document.getElementById('tab-region-project')) return;
+  if (!state.activeWorldId) {
+    state.regionalProjectData = null;
+    renderRegionalProjectStudio();
+    return;
+  }
+  if (state.regionalProjectData?.worldId === state.activeWorldId && !options.force) {
+    renderRegionalProjectStudio();
+    return;
+  }
+  setRegionalProjectStatus('Reading parent-linked regional projects…');
+  try {
+    const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/regional-projects`);
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not load regional projects');
+    result.worldId = state.activeWorldId;
+    state.regionalProjectData = result;
+    renderRegionalProjectStudio();
+  } catch (error) {
+    state.regionalProjectData = null;
+    renderRegionalProjectStudio();
+    setRegionalProjectStatus(error.message, true);
+  }
+}
+
+function regionalProjectImageUrl(project) {
+  if (!project || !state.activeWorldId) return '';
+  const params = new URLSearchParams({
+    lat: project.center.lat,
+    lon: project.center.lon,
+    radius_km: project.radius_km,
+    view: project.view || 'relief',
+  });
+  return `/api/worlds/${encodeURIComponent(state.activeWorldId)}/region/image?${params}`;
+}
+
+function regionalProjectPoint(project, lon, lat) {
+  const [south, north, west, east] = project.bounds || [];
+  if (![south, north, west, east].every(Number.isFinite)) return null;
+  let adjusted = Number(lon);
+  while (adjusted < west) adjusted += 360;
+  while (adjusted > east) adjusted -= 360;
+  if (adjusted < west - 1e-6 || adjusted > east + 1e-6 || lat < south || lat > north) return null;
+  return {
+    x: (adjusted - west) / Math.max(.001, east - west) * 1000,
+    y: (north - Number(lat)) / Math.max(.001, north - south) * 500,
+  };
+}
+
+function regionalProjectCoordinate(event, project, svg) {
+  const rect = svg.getBoundingClientRect();
+  const fractionX = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+  const fractionY = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+  const [south, north, west, east] = project.bounds;
+  const lon = ((west + (east - west) * fractionX + 180) % 360) - 180;
+  return [lon, north - (north - south) * fractionY];
+}
+
+function regionalProjectRouteMarkup(project, route, editable = true) {
+  const segments = [];
+  let current = [];
+  (route.coordinates || []).forEach((coordinate, index) => {
+    const point = regionalProjectPoint(project, coordinate[0], coordinate[1]);
+    if (!point || (current.length && Math.abs(point.x - current[current.length - 1].x) > 500)) {
+      if (current.length > 1) segments.push(current);
+      current = [];
+    }
+    if (point) current.push({ ...point, index });
+  });
+  if (current.length > 1) segments.push(current);
+  const paths = segments.map(points => {
+    const values = points.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ');
+    return `<polyline class="regional-route-shadow" points="${values}"></polyline><polyline class="regional-route-line" style="--route-colour:${escapeHtml(route.colour || '#e4b85f')}" points="${values}"></polyline>`;
+  }).join('');
+  if (!editable || route.draft) return paths;
+  const stride = Math.max(1, Math.ceil((route.coordinates?.length || 0) / 12));
+  const handles = (route.coordinates || []).map((coordinate, index) => {
+    if (index !== 0 && index !== route.coordinates.length - 1 && index % stride) return '';
+    const point = regionalProjectPoint(project, coordinate[0], coordinate[1]);
+    return point ? `<circle class="regional-route-handle" data-regional-route="${escapeHtml(route.id)}" data-route-index="${index}" cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" r="5.5"></circle>` : '';
+  }).join('');
+  return paths + handles;
+}
+
+function renderRegionalProjectMap(project = activeRegionalProject()) {
+  const el = regionalProjectElements();
+  if (!project) {
+    el.image?.removeAttribute('src');
+    if (el.overlay) el.overlay.innerHTML = '';
+    if (el.openBase) {
+      el.openBase.href = '#';
+      el.openBase.classList.add('disabled');
+      el.openBase.setAttribute('aria-disabled', 'true');
+    }
+    el.empty?.classList.remove('hidden');
+    return;
+  }
+  const url = regionalProjectImageUrl(project);
+  if (el.image?.getAttribute('src') !== url) el.image.src = url;
+  if (el.openBase) {
+    el.openBase.href = url;
+    el.openBase.classList.remove('disabled');
+    el.openBase.setAttribute('aria-disabled', 'false');
+  }
+  el.empty?.classList.add('hidden');
+  const inherited = (project.inherited_features || []).map(feature => {
+    const point = regionalProjectPoint(project, feature.lon, feature.lat);
+    return point ? `<g class="regional-parent-pin" data-regional-parent-feature="${escapeHtml(feature.id)}" transform="translate(${point.x.toFixed(2)} ${point.y.toFixed(2)})"><circle r="4.5"></circle><title>${escapeHtml(feature.name)}</title></g>` : '';
+  }).join('');
+  const pins = (project.pins || []).map(pin => {
+    const point = regionalProjectPoint(project, pin.lon, pin.lat);
+    return point ? `<g class="regional-author-pin" data-regional-pin="${escapeHtml(pin.id)}" transform="translate(${point.x.toFixed(2)} ${point.y.toFixed(2)})" style="--pin-colour:${escapeHtml(pin.colour)}"><circle r="6"></circle><text x="9" y="4">${escapeHtml(pin.title)}</text><title>${escapeHtml(pin.summary || pin.title)}</title></g>` : '';
+  }).join('');
+  const routes = (project.routes || []).map(route =>
+    `<g><title>${escapeHtml(route.title)}</title>${regionalProjectRouteMarkup(project, route)}</g>`).join('');
+  const draft = state.regionalRouteDraft.length > 1
+    ? regionalProjectRouteMarkup(project, { coordinates: state.regionalRouteDraft, colour: '#f4d489', draft: true }) : '';
+  const draftPoints = state.regionalRouteDraft.map(coordinate => {
+    const point = regionalProjectPoint(project, coordinate[0], coordinate[1]);
+    return point ? `<circle class="regional-route-draft-point" cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" r="4"></circle>` : '';
+  }).join('');
+  el.overlay.innerHTML = routes + draft + draftPoints + inherited + pins;
+}
+
+function renderRegionalProjectLedger(project) {
+  const el = regionalProjectElements();
+  if (!project) {
+    el.inherited.innerHTML = el.pins.innerHTML = el.routes.innerHTML = '<p class="side-note">Nothing mapped yet.</p>';
+    return;
+  }
+  el.inherited.innerHTML = project.inherited_features?.length
+    ? project.inherited_features.map(feature => `<button type="button" data-regional-open-parent="${escapeHtml(feature.id)}"><strong>${escapeHtml(feature.name)}</strong><span>${escapeHtml(feature.kind || feature.category)}</span></button>`).join('')
+    : '<p class="side-note">No parent-world features fall inside this lens.</p>';
+  if (project.missing_feature_ids?.length) {
+    el.inherited.innerHTML += `<p class="regional-missing-note">${project.missing_feature_ids.length} parent link${project.missing_feature_ids.length === 1 ? '' : 's'} need refreshing.</p>`;
+  }
+  el.pins.innerHTML = project.pins?.length
+    ? project.pins.map(pin => `<div><button type="button" data-regional-edit-pin="${escapeHtml(pin.id)}"><strong>${escapeHtml(pin.title)}</strong><span>${escapeHtml(pin.summary || 'Local author pin')}</span></button><button type="button" class="icon-btn" data-regional-delete-pin="${escapeHtml(pin.id)}" aria-label="Delete ${escapeHtml(pin.title)}">×</button></div>`).join('')
+    : '<p class="side-note">Choose Add pin, then click the map.</p>';
+  el.routes.innerHTML = project.routes?.length
+    ? project.routes.map(route => `<div><button type="button" data-regional-edit-route="${escapeHtml(route.id)}"><strong>${escapeHtml(route.title)}</strong><span>${route.coordinates.length} control points</span></button><label><input type="checkbox" data-regional-route-visible="${escapeHtml(route.id)}" ${route.player_visible ? 'checked' : ''}> Players</label><button type="button" class="icon-btn" data-regional-delete-route="${escapeHtml(route.id)}" aria-label="Delete ${escapeHtml(route.title)}">×</button></div>`).join('')
+    : '<p class="side-note">Choose Draw route to author a local path.</p>';
+}
+
+function renderRegionalProjectStudio() {
+  const el = regionalProjectElements();
+  const project = activeRegionalProject();
+  if (!project) {
+    el.select.innerHTML = '<option value="">Create one from a regional lens</option>';
+    el.editor?.classList.add('hidden');
+    el.heading.textContent = 'No regional project selected';
+    el.subtitle.textContent = 'Coordinates and feature identities remain anchored to the parent world.';
+    el.parent.textContent = state.activeWorldId ? 'Parent world open' : '';
+    renderRegionalProjectMap(null);
+    renderRegionalProjectLedger(null);
+    setRegionalProjectStatus('Choose a regional lens in World, then open it as a child map.');
+    return;
+  }
+  el.editor?.classList.remove('hidden');
+  el.select.innerHTML = state.regionalProjectData.projects.map(row =>
+    `<option value="${escapeHtml(row.id)}" ${row.id === project.id ? 'selected' : ''}>${escapeHtml(row.title)}</option>`).join('');
+  el.title.value = project.title || '';
+  el.description.value = project.description || '';
+  el.notes.value = project.notes || '';
+  el.view.innerHTML = (state.regionalProjectData.views || []).map(row =>
+    `<option value="${escapeHtml(row.id)}" ${row.id === project.view ? 'selected' : ''}>${escapeHtml(row.label)}</option>`).join('');
+  el.heading.textContent = project.title;
+  el.subtitle.textContent = project.description || 'An independently authored child of the global simulation.';
+  el.parent.textContent = project.parent_revision
+    ? `Parent ${project.parent_revision}` : 'Parent legacy world';
+  renderRegionalProjectMap(project);
+  renderRegionalProjectLedger(project);
+  const missing = project.missing_feature_ids?.length || 0;
+  setRegionalProjectStatus(`${project.inherited_features?.length || 0} parent features · ${project.pins?.length || 0} local pins · ${project.routes?.length || 0} routes${missing ? ` · ${missing} stale links` : ''}`);
+}
+
+function setRegionalProjectTool(tool) {
+  state.activeRegionalProjectTool = tool;
+  if (tool !== 'route') state.regionalRouteDraft = [];
+  document.querySelectorAll('[data-region-project-tool]').forEach(button =>
+    button.classList.toggle('active', button.dataset.regionProjectTool === tool));
+  const el = regionalProjectElements();
+  el.routeActions?.classList.toggle('hidden', tool !== 'route');
+  if (el.overlay) el.overlay.style.cursor = tool === 'pin' ? 'crosshair' : tool === 'route' ? 'cell' : 'default';
+  renderRegionalProjectMap();
+}
+
+async function createRegionalProjectFromLens() {
+  const region = state.activeRegion;
+  if (!region?.center || !state.activeWorldId) return;
+  const title = await requestTextInput({
+    title: 'Create regional child map',
+    description: 'The child keeps this lens scale, parent feature IDs and world coordinates, while gaining its own notes, pins and routes.',
+    initial: region.title || 'Regional project', confirmLabel: 'Create child map',
+  });
+  if (!title) return;
+  try {
+    await regionalProjectCommand({
+      action: 'create', title,
+      lat: region.center.lat, lon: region.center.lon,
+      radius_km: region.radius_km,
+      view: document.getElementById('region-view')?.value || 'relief',
+    });
+    setRegionalProjectTool('inspect');
+    switchTab('region-project');
+    setRegionalProjectStatus('Child map created from the committed parent world.');
+  } catch (error) { setRegionalProjectStatus(error.message, true); }
+}
+
+async function saveRegionalProject() {
+  const project = activeRegionalProject();
+  if (!project) return;
+  const el = regionalProjectElements();
+  try {
+    await regionalProjectCommand({ action: 'update', project_id: project.id, updates: {
+      title: el.title.value, description: el.description.value,
+      notes: el.notes.value, view: el.view.value,
+    }});
+    setRegionalProjectStatus('Regional child map saved.');
+  } catch (error) { setRegionalProjectStatus(error.message, true); }
+}
+
+async function finishRegionalRoute() {
+  const project = activeRegionalProject();
+  if (!project || state.regionalRouteDraft.length < 2) return;
+  const title = await requestTextInput({
+    title: 'Name this regional route',
+    description: 'Its points remain in parent-world coordinates and can be dragged later.',
+    initial: 'New regional route', confirmLabel: 'Save route',
+  });
+  if (!title) return;
+  try {
+    await regionalProjectCommand({ action: 'save_route', project_id: project.id, route: {
+      id: `route_${Date.now().toString(36)}`, title,
+      coordinates: state.regionalRouteDraft, player_visible: true,
+    }});
+    state.regionalRouteDraft = [];
+    setRegionalProjectTool('inspect');
+    setRegionalProjectStatus('Regional route saved. Drag its gold handles to refine it.');
+  } catch (error) { setRegionalProjectStatus(error.message, true); }
+}
+
+async function editRegionalPin(pin) {
+  const project = activeRegionalProject();
+  const title = await requestTextInput({
+    title: 'Edit local pin', description: 'Rename this child-map location.',
+    initial: pin.title, confirmLabel: 'Continue',
+  });
+  if (!title) return;
+  const summary = await requestTextInput({
+    title: title, description: 'Add the local information an author or player should see.',
+    initial: pin.summary || '', confirmLabel: 'Save pin', multiline: true,
+  });
+  if (summary === null) return;
+  await regionalProjectCommand({ action: 'save_pin', project_id: project.id,
+    pin: { ...pin, title, summary } });
+}
+
+async function editRegionalRoute(route) {
+  const project = activeRegionalProject();
+  const title = await requestTextInput({
+    title: 'Edit regional route', description: 'Rename this authored path.',
+    initial: route.title, confirmLabel: 'Continue',
+  });
+  if (!title) return;
+  const notes = await requestTextInput({
+    title: title, description: 'Record hazards, ownership or travel context.',
+    initial: route.notes || '', confirmLabel: 'Save route', multiline: true,
+  });
+  if (notes === null) return;
+  await regionalProjectCommand({ action: 'save_route', project_id: project.id,
+    route: { ...route, title, notes } });
+}
+
+function setupRegionalProjects() {
+  const el = regionalProjectElements();
+  document.getElementById('region-project-back')?.addEventListener('click', () => switchTab('studio'));
+  el.select?.addEventListener('change', async () => {
+    try { await regionalProjectCommand({ action: 'activate', project_id: el.select.value }); }
+    catch (error) { setRegionalProjectStatus(error.message, true); }
+  });
+  el.save?.addEventListener('click', saveRegionalProject);
+  el.view?.addEventListener('change', () => {
+    const project = activeRegionalProject();
+    if (project) { project.view = el.view.value; renderRegionalProjectMap(project); }
+  });
+  el.refresh?.addEventListener('click', async () => {
+    const project = activeRegionalProject();
+    if (!project) return;
+    try {
+      await regionalProjectCommand({ action: 'refresh_inherited_features', project_id: project.id });
+      setRegionalProjectStatus('Parent-world feature links refreshed.');
+    } catch (error) { setRegionalProjectStatus(error.message, true); }
+  });
+  el.remove?.addEventListener('click', async () => {
+    const project = activeRegionalProject();
+    if (!project || !confirm(`Delete the '${project.title}' regional child map? The parent world will not change.`)) return;
+    try { await regionalProjectCommand({ action: 'delete', project_id: project.id }); }
+    catch (error) { setRegionalProjectStatus(error.message, true); }
+  });
+  document.querySelectorAll('[data-region-project-tool]').forEach(button =>
+    button.addEventListener('click', () => setRegionalProjectTool(button.dataset.regionProjectTool)));
+  document.getElementById('region-route-cancel')?.addEventListener('click', () => setRegionalProjectTool('inspect'));
+  el.routeFinish?.addEventListener('click', finishRegionalRoute);
+
+  el.overlay?.addEventListener('pointerdown', async event => {
+    const project = activeRegionalProject();
+    if (!project) return;
+    const handle = event.target.closest('[data-regional-route]');
+    if (handle) {
+      const route = project.routes.find(row => row.id === handle.dataset.regionalRoute);
+      const index = Number(handle.dataset.routeIndex);
+      if (route && Number.isInteger(index) && route.coordinates[index]) {
+        event.preventDefault();
+        el.overlay.setPointerCapture?.(event.pointerId);
+        state.regionalRouteDrag = { pointerId: event.pointerId, route, index };
+      }
+      return;
+    }
+    if (state.activeRegionalProjectTool === 'inspect') {
+      const parentFeature = event.target.closest('[data-regional-parent-feature]');
+      if (parentFeature) {
+        switchTab('studio');
+        openLoreFeature(parentFeature.dataset.regionalParentFeature);
+      }
+      return;
+    }
+    const coordinate = regionalProjectCoordinate(event, project, el.overlay);
+    if (state.activeRegionalProjectTool === 'route') {
+      state.regionalRouteDraft.push(coordinate);
+      el.routeCount.textContent = `${state.regionalRouteDraft.length} point${state.regionalRouteDraft.length === 1 ? '' : 's'} chosen`;
+      el.routeFinish.disabled = state.regionalRouteDraft.length < 2;
+      renderRegionalProjectMap(project);
+      return;
+    }
+    if (state.activeRegionalProjectTool === 'pin') {
+      const title = await requestTextInput({
+        title: 'Add local pin', description: 'Name this place in the regional child map.',
+        initial: 'New place', confirmLabel: 'Add pin',
+      });
+      if (!title) return;
+      try {
+        await regionalProjectCommand({ action: 'save_pin', project_id: project.id, pin: {
+          id: `pin_${Date.now().toString(36)}`, title,
+          lon: coordinate[0], lat: coordinate[1], player_visible: true,
+        }});
+        setRegionalProjectTool('inspect');
+      } catch (error) { setRegionalProjectStatus(error.message, true); }
+    }
+  });
+  el.overlay?.addEventListener('pointermove', event => {
+    const drag = state.regionalRouteDrag;
+    const project = activeRegionalProject();
+    if (!drag || !project || drag.pointerId !== event.pointerId) return;
+    drag.route.coordinates[drag.index] = regionalProjectCoordinate(event, project, el.overlay);
+    renderRegionalProjectMap(project);
+  });
+  const finishDrag = async event => {
+    const drag = state.regionalRouteDrag;
+    const project = activeRegionalProject();
+    if (!drag || !project || drag.pointerId !== event.pointerId) return;
+    state.regionalRouteDrag = null;
+    try {
+      await regionalProjectCommand({ action: 'save_route', project_id: project.id, route: drag.route });
+      setRegionalProjectStatus('Regional route geometry updated.');
+    } catch (error) { setRegionalProjectStatus(error.message, true); }
+  };
+  el.overlay?.addEventListener('pointerup', finishDrag);
+  el.overlay?.addEventListener('pointercancel', finishDrag);
+
+  el.inherited?.addEventListener('click', event => {
+    const target = event.target.closest('[data-regional-open-parent]');
+    if (!target) return;
+    switchTab('studio');
+    openLoreFeature(target.dataset.regionalOpenParent);
+  });
+  el.pins?.addEventListener('click', async event => {
+    const project = activeRegionalProject();
+    const edit = event.target.closest('[data-regional-edit-pin]');
+    const remove = event.target.closest('[data-regional-delete-pin]');
+    if (edit) {
+      const pin = project?.pins.find(row => row.id === edit.dataset.regionalEditPin);
+      if (pin) await editRegionalPin(pin);
+    }
+    if (remove && project) await regionalProjectCommand({ action: 'delete_pin', project_id: project.id, pin_id: remove.dataset.regionalDeletePin });
+  });
+  el.routes?.addEventListener('click', async event => {
+    const project = activeRegionalProject();
+    const edit = event.target.closest('[data-regional-edit-route]');
+    const remove = event.target.closest('[data-regional-delete-route]');
+    if (edit) {
+      const route = project?.routes.find(row => row.id === edit.dataset.regionalEditRoute);
+      if (route) await editRegionalRoute(route);
+    }
+    if (remove && project) await regionalProjectCommand({ action: 'delete_route', project_id: project.id, route_id: remove.dataset.regionalDeleteRoute });
+  });
+  el.routes?.addEventListener('change', async event => {
+    const project = activeRegionalProject();
+    const toggle = event.target.closest('[data-regional-route-visible]');
+    const route = project?.routes.find(row => row.id === toggle?.dataset.regionalRouteVisible);
+    if (route) await regionalProjectCommand({ action: 'save_route', project_id: project.id,
+      route: { ...route, player_visible: toggle.checked } });
+  });
+}
+
+// ==========================================================================
+// Chronicle — authored human-history playback above the simulated world
+// ==========================================================================
+function chronicleElements() {
+  return {
+    initialize: document.getElementById('chronicle-initialize'),
+    sync: document.getElementById('chronicle-sync'),
+    editor: document.getElementById('chronicle-editor'),
+    eraSelect: document.getElementById('chronicle-era-select'),
+    eraTitle: document.getElementById('chronicle-era-title'),
+    eraYear: document.getElementById('chronicle-era-year'),
+    eraSummary: document.getElementById('chronicle-era-summary'),
+    baseMap: document.getElementById('chronicle-base-map'),
+    status: document.getElementById('chronicle-status'),
+    heading: document.getElementById('chronicle-heading'),
+    summary: document.getElementById('chronicle-summary'),
+    play: document.getElementById('chronicle-play'),
+    cumulative: document.getElementById('chronicle-cumulative'),
+    image: document.getElementById('chronicle-map-image'),
+    overlay: document.getElementById('chronicle-map-overlay'),
+    empty: document.getElementById('chronicle-map-empty'),
+    position: document.getElementById('chronicle-position'),
+    year: document.getElementById('chronicle-year'),
+    timeline: document.getElementById('chronicle-timeline'),
+    events: document.getElementById('chronicle-events'),
+    legend: document.getElementById('chronicle-legend'),
+    eventType: document.getElementById('chronicle-event-type'),
+    eventTitle: document.getElementById('chronicle-event-title'),
+    eventDescription: document.getElementById('chronicle-event-description'),
+    eventParticipants: document.getElementById('chronicle-event-participants'),
+    eventGeometry: document.getElementById('chronicle-event-geometry'),
+    eventPersistent: document.getElementById('chronicle-event-persistent'),
+    startDrawing: document.getElementById('chronicle-start-drawing'),
+    saveEvent: document.getElementById('chronicle-save-event'),
+    drawStatus: document.getElementById('chronicle-draw-status'),
+  };
+}
+
+function activeHistoricalEra() {
+  const eras = state.historicalMapData?.eras || [];
+  if (!eras.length) return null;
+  state.historicalEraIndex = Math.max(0, Math.min(eras.length - 1, state.historicalEraIndex));
+  return eras[state.historicalEraIndex];
+}
+
+function setChronicleStatus(message, isError = false) {
+  const target = chronicleElements().status;
+  if (!target) return;
+  target.textContent = message || '';
+  target.classList.toggle('is-error', Boolean(isError));
+}
+
+async function historicalMapCommand(command, options = {}) {
+  if (!state.activeWorldId) throw new Error('Open a generated world first');
+  const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/historical-map`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(command),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Could not update the historical map');
+  result.worldId = state.activeWorldId;
+  state.historicalMapData = result;
+  const activeIndex = result.eras.findIndex(row => row.id === result.active_era_id);
+  if (activeIndex >= 0) state.historicalEraIndex = activeIndex;
+  if (options.render !== false) renderChronicle();
+  return result;
+}
+
+async function loadHistoricalMap(options = {}) {
+  if (!document.getElementById('tab-chronicle')) return;
+  if (!state.activeWorldId) {
+    state.historicalMapData = null;
+    renderChronicle();
+    return;
+  }
+  if (state.historicalMapData?.worldId === state.activeWorldId && !options.force) {
+    renderChronicle();
+    return;
+  }
+  setChronicleStatus('Reading authored historical eras…');
+  try {
+    const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/historical-map`);
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not load historical map');
+    result.worldId = state.activeWorldId;
+    state.historicalMapData = result;
+    const activeIndex = result.eras.findIndex(row => row.id === result.active_era_id);
+    state.historicalEraIndex = activeIndex >= 0 ? activeIndex : Math.max(0, result.eras.length - 1);
+    renderChronicle();
+  } catch (error) {
+    state.historicalMapData = null;
+    renderChronicle();
+    setChronicleStatus(error.message, true);
+  }
+}
+
+function chronicleMapViews() {
+  return (state.mapCatalog || []).filter(view =>
+    view.available && view.layout === 'world-map' && view.url);
+}
+
+function chronicleEventGeometry(event, historical = false) {
+  const geometry = event.geometry || {};
+  const colour = escapeHtml(event.colour || '#e4b85f');
+  const classes = `chronicle-event chronicle-${escapeHtml(event.type || 'other')}${historical ? ' is-persistent' : ''}`;
+  if (geometry.type === 'point' && geometry.coordinates?.length >= 2) {
+    const [lon, lat] = geometry.coordinates;
+    const x = (Number(lon) + 180) / 360 * 1000;
+    const y = (90 - Number(lat)) / 180 * 500;
+    const label = event.title.length > 38 ? `${event.title.slice(0, 35)}…` : event.title;
+    return `<g class="${classes}" style="--event-colour:${colour}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)})"><circle r="7"></circle><text x="11" y="4">${escapeHtml(label)}</text><title>${escapeHtml(event.description || event.title)}</title></g>`;
+  }
+  if ((geometry.type === 'line' || geometry.type === 'area') && geometry.coordinates?.length >= 2) {
+    return travelSvgGeometry(geometry.coordinates).map(points => {
+      const values = points.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ');
+      if (geometry.type === 'area' && points.length >= 3) {
+        return `<polygon class="${classes}" style="--event-colour:${colour}" points="${values}"><title>${escapeHtml(event.title)}</title></polygon>`;
+      }
+      return `<polyline class="${classes}" style="--event-colour:${colour}" points="${values}"><title>${escapeHtml(event.title)}</title></polyline>`;
+    }).join('');
+  }
+  return '';
+}
+
+function visibleChronicleEvents() {
+  const eras = state.historicalMapData?.eras || [];
+  const current = state.historicalEraIndex;
+  const cumulative = chronicleElements().cumulative?.checked;
+  const rows = [];
+  eras.forEach((era, eraIndex) => {
+    (era.events || []).forEach(event => {
+      if (eraIndex === current || (cumulative && eraIndex < current && event.persistent)) {
+        rows.push({ event, historical: eraIndex < current, era });
+      }
+    });
+  });
+  return rows;
+}
+
+function chronicleDraftMarkup() {
+  const el = chronicleElements();
+  const points = state.historicalDrawPoints;
+  if (!points.length) return '';
+  const geometry = el.eventGeometry?.value || 'point';
+  const event = { title: 'Draft event', type: el.eventType?.value || 'other',
+    colour: '#ffffff', geometry: { type: geometry,
+      coordinates: geometry === 'point' ? points[0] : points } };
+  const handles = points.map(point => {
+    const x = (Number(point[0]) + 180) / 360 * 1000;
+    const y = (90 - Number(point[1])) / 180 * 500;
+    return `<circle class="chronicle-draft-point" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="4"></circle>`;
+  }).join('');
+  return chronicleEventGeometry(event) + handles;
+}
+
+function renderChronicleMap() {
+  const data = state.historicalMapData;
+  const era = activeHistoricalEra();
+  const el = chronicleElements();
+  if (!era || !state.activeWorldId) {
+    el.image?.removeAttribute('src');
+    if (el.overlay) el.overlay.innerHTML = '';
+    el.empty?.classList.remove('hidden');
+    return;
+  }
+  const views = chronicleMapViews();
+  const view = views.find(row => row.id === data.base_map_view)
+    || views.find(row => row.id === 'style_realms')
+    || views.find(row => row.id === 'relief') || views[0];
+  if (view) {
+    const url = mapViewUrl(view);
+    if (el.image?.getAttribute('src') !== url) el.image.src = url;
+    el.empty?.classList.add('hidden');
+  }
+  const events = visibleChronicleEvents();
+  el.overlay.innerHTML = events.map(row =>
+    chronicleEventGeometry(row.event, row.historical)).join('') + chronicleDraftMarkup();
+}
+
+function renderChronicle() {
+  const data = state.historicalMapData;
+  const era = activeHistoricalEra();
+  const el = chronicleElements();
+  const hasWorld = Boolean(state.activeWorldId);
+  if (!era) {
+    el.initialize.classList.remove('hidden');
+    el.sync.classList.remove('hidden');
+    el.editor?.classList.add('hidden');
+    el.initialize.disabled = !hasWorld;
+    el.sync.disabled = !hasWorld;
+    el.heading.textContent = 'No historical eras yet';
+    el.summary.textContent = hasWorld
+      ? 'Initialize from the Lore timeline or add authored eras.'
+      : 'Open a generated world to create historical-map playback.';
+    el.play.disabled = true;
+    el.timeline.max = '0'; el.timeline.value = '0';
+    el.position.textContent = 'Era 0 of 0'; el.year.textContent = 'Undated';
+    el.events.innerHTML = '<p class="side-note">No events mapped yet.</p>';
+    el.legend.innerHTML = '';
+    renderChronicleMap();
+    setChronicleStatus(hasWorld ? 'Initialize from Lore to preserve its eras and event IDs.' : 'Open a world to build its historical map.');
+    return;
+  }
+  el.editor?.classList.remove('hidden');
+  el.initialize.classList.add('hidden');
+  el.sync.classList.remove('hidden');
+  el.eraSelect.innerHTML = data.eras.map((row, index) =>
+    `<option value="${escapeHtml(row.id)}" ${index === state.historicalEraIndex ? 'selected' : ''}>${escapeHtml(row.title)}</option>`).join('');
+  el.eraTitle.value = era.title;
+  el.eraYear.value = era.year_label;
+  el.eraSummary.value = era.summary || '';
+  const views = chronicleMapViews();
+  el.baseMap.innerHTML = views.map(view =>
+    `<option value="${escapeHtml(view.id)}" ${view.id === data.base_map_view ? 'selected' : ''}>${escapeHtml(view.title)}</option>`).join('');
+  el.eventType.innerHTML = (data.event_types || []).map(row =>
+    `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
+  el.heading.textContent = era.title;
+  el.summary.textContent = era.summary || 'An authored era of the world.';
+  el.timeline.max = String(Math.max(0, data.eras.length - 1));
+  el.timeline.value = String(state.historicalEraIndex);
+  el.position.textContent = `Era ${state.historicalEraIndex + 1} of ${data.eras.length}`;
+  el.year.textContent = era.year_label;
+  el.play.disabled = data.eras.length < 2;
+  el.events.innerHTML = era.events?.length ? era.events.map(event => `
+    <article><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small>${escapeHtml(event.type)} · ${event.geometry?.coordinates?.length ? 'mapped' : 'unplaced'}${event.persistent ? ' · persists' : ''}</small></span></button><button type="button" class="icon-btn" data-chronicle-delete-event="${escapeHtml(event.id)}" aria-label="Delete ${escapeHtml(event.title)}">×</button></article>`).join('')
+    : '<p class="side-note">No events in this era. Add one from the author panel.</p>';
+  el.legend.innerHTML = (data.event_types || []).map(row =>
+    `<span><i style="--event-colour:${escapeHtml(row.colour)}"></i>${escapeHtml(row.label)}</span>`).join('');
+  renderChronicleMap();
+  setChronicleStatus(`${data.eras.length} eras · ${data.eras.reduce((sum, row) => sum + row.events.length, 0)} mapped or recorded events`);
+}
+
+function stopChroniclePlayback() {
+  if (state.chroniclePlaybackTimer) window.clearInterval(state.chroniclePlaybackTimer);
+  state.chroniclePlaybackTimer = null;
+  const play = chronicleElements().play;
+  if (play) { play.textContent = '▶ Play'; play.setAttribute('aria-pressed', 'false'); }
+}
+
+function toggleChroniclePlayback() {
+  if (state.chroniclePlaybackTimer) return stopChroniclePlayback();
+  const eras = state.historicalMapData?.eras || [];
+  if (eras.length < 2) return;
+  const el = chronicleElements();
+  if (state.historicalEraIndex >= eras.length - 1) {
+    state.historicalEraIndex = 0;
+    renderChronicle();
+  }
+  el.play.textContent = '❚❚ Pause'; el.play.setAttribute('aria-pressed', 'true');
+  state.chroniclePlaybackTimer = window.setInterval(() => {
+    if (state.historicalEraIndex >= eras.length - 1) {
+      stopChroniclePlayback();
+      return;
+    }
+    state.historicalEraIndex += 1;
+    renderChronicle();
+  }, 1500);
+}
+
+function clearChronicleEventForm() {
+  const el = chronicleElements();
+  state.historicalDrawPoints = [];
+  state.historicalDrawing = false;
+  state.historicalEditingEventId = null;
+  if (el.eventTitle) el.eventTitle.value = '';
+  if (el.eventDescription) el.eventDescription.value = '';
+  if (el.eventParticipants) el.eventParticipants.value = '';
+  if (el.eventPersistent) el.eventPersistent.checked = false;
+  if (el.saveEvent) el.saveEvent.disabled = true;
+  if (el.drawStatus) el.drawStatus.textContent = 'Add a title, then draw its location or path.';
+  renderChronicleMap();
+}
+
+function editChronicleEvent(event) {
+  const el = chronicleElements();
+  state.historicalEditingEventId = event.id;
+  el.eventType.value = event.type;
+  el.eventTitle.value = event.title;
+  el.eventDescription.value = event.description || '';
+  el.eventParticipants.value = (event.participants || []).join(', ');
+  el.eventGeometry.value = event.geometry?.type || 'point';
+  el.eventPersistent.checked = Boolean(event.persistent);
+  state.historicalDrawPoints = event.geometry?.type === 'point'
+    ? (event.geometry.coordinates?.length ? [event.geometry.coordinates] : [])
+    : [...(event.geometry?.coordinates || [])];
+  state.historicalDrawing = false;
+  el.saveEvent.disabled = !state.historicalDrawPoints.length;
+  el.drawStatus.textContent = state.historicalDrawPoints.length
+    ? `${state.historicalDrawPoints.length} existing point${state.historicalDrawPoints.length === 1 ? '' : 's'} · draw again to replace geometry`
+    : 'This event is unplaced. Draw it on the map.';
+}
+
+function setupChronicle() {
+  const el = chronicleElements();
+  el.initialize?.addEventListener('click', async () => {
+    try { await historicalMapCommand({ action: 'initialize' }); }
+    catch (error) { setChronicleStatus(error.message, true); }
+  });
+  el.sync?.addEventListener('click', async () => {
+    try {
+      await historicalMapCommand({ action: 'sync_lore' });
+      setChronicleStatus('Lore timeline events synchronized without replacing authored geometry.');
+    } catch (error) { setChronicleStatus(error.message, true); }
+  });
+  el.eraSelect?.addEventListener('change', () => {
+    const index = state.historicalMapData?.eras?.findIndex(row => row.id === el.eraSelect.value);
+    if (index >= 0) { state.historicalEraIndex = index; clearChronicleEventForm(); renderChronicle(); }
+  });
+  document.getElementById('chronicle-add-era')?.addEventListener('click', async () => {
+    const title = await requestTextInput({ title: 'Add historical era',
+      description: 'Name a period whose events and map state belong together.',
+      initial: 'New era', confirmLabel: 'Add era' });
+    if (!title) return;
+    const year = await requestTextInput({ title, description: 'Give it a date, range or age label.',
+      initial: 'Undated', confirmLabel: 'Create era' });
+    if (year === null) return;
+    try { await historicalMapCommand({ action: 'add_era', era: { title, year_label: year } }); }
+    catch (error) { setChronicleStatus(error.message, true); }
+  });
+  document.getElementById('chronicle-save-era')?.addEventListener('click', async () => {
+    const era = activeHistoricalEra();
+    if (!era) return;
+    try {
+      await historicalMapCommand({ action: 'update_era', era_id: era.id, updates: {
+        title: el.eraTitle.value, year_label: el.eraYear.value,
+        summary: el.eraSummary.value,
+      }});
+      setChronicleStatus('Historical era saved.');
+    } catch (error) { setChronicleStatus(error.message, true); }
+  });
+  document.getElementById('chronicle-delete-era')?.addEventListener('click', async () => {
+    const era = activeHistoricalEra();
+    if (!era || !confirm(`Delete the '${era.title}' historical era? The simulated world will not change.`)) return;
+    try { await historicalMapCommand({ action: 'delete_era', era_id: era.id }); }
+    catch (error) { setChronicleStatus(error.message, true); }
+  });
+  el.baseMap?.addEventListener('change', async () => {
+    if (!state.historicalMapData) return;
+    try { await historicalMapCommand({ action: 'set_base_map', base_map_view: el.baseMap.value }); }
+    catch (error) { setChronicleStatus(error.message, true); }
+  });
+  el.eventType?.addEventListener('change', () => {
+    if (state.historicalEditingEventId) return;
+    const row = state.historicalMapData?.event_types?.find(item => item.id === el.eventType.value);
+    if (row) el.eventGeometry.value = row.geometry;
+  });
+  el.startDrawing?.addEventListener('click', () => {
+    if (!el.eventTitle.value.trim()) { el.drawStatus.textContent = 'Give the event a title first.'; return; }
+    state.historicalDrawPoints = [];
+    state.historicalDrawing = true;
+    el.saveEvent.disabled = true;
+    el.drawStatus.textContent = `Click the map to draw a ${el.eventGeometry.value}.`;
+    renderChronicleMap();
+  });
+  document.getElementById('chronicle-cancel-event')?.addEventListener('click', clearChronicleEventForm);
+  el.saveEvent?.addEventListener('click', async () => {
+    const era = activeHistoricalEra();
+    if (!era || !el.eventTitle.value.trim()) return;
+    const geometryType = el.eventGeometry.value;
+    const required = geometryType === 'point' ? 1 : geometryType === 'line' ? 2 : 3;
+    if (state.historicalDrawPoints.length < required) {
+      el.drawStatus.textContent = `${geometryType} events need at least ${required} map point${required === 1 ? '' : 's'}.`;
+      return;
+    }
+    const coordinates = geometryType === 'point'
+      ? state.historicalDrawPoints[0] : state.historicalDrawPoints;
+    const type = el.eventType.value;
+    const typeRow = state.historicalMapData.event_types.find(row => row.id === type);
+    try {
+      await historicalMapCommand({ action: 'save_event', era_id: era.id, event: {
+        id: state.historicalEditingEventId || `event_${Date.now().toString(36)}`,
+        type, title: el.eventTitle.value,
+        description: el.eventDescription.value,
+        participants: el.eventParticipants.value.split(',').map(value => value.trim()).filter(Boolean),
+        geometry: { type: geometryType, coordinates },
+        colour: typeRow?.colour, persistent: el.eventPersistent.checked,
+      }});
+      clearChronicleEventForm();
+      setChronicleStatus('Historical event saved to this era.');
+    } catch (error) { setChronicleStatus(error.message, true); }
+  });
+  el.overlay?.addEventListener('pointerdown', event => {
+    if (!state.historicalDrawing || !activeHistoricalEra()) return;
+    const rect = el.overlay.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+    state.historicalDrawPoints.push([x * 360 - 180, 90 - y * 180]);
+    if (el.eventGeometry.value === 'point') state.historicalDrawing = false;
+    const required = el.eventGeometry.value === 'point' ? 1 : el.eventGeometry.value === 'line' ? 2 : 3;
+    el.saveEvent.disabled = state.historicalDrawPoints.length < required;
+    el.drawStatus.textContent = `${state.historicalDrawPoints.length} point${state.historicalDrawPoints.length === 1 ? '' : 's'} placed${el.saveEvent.disabled ? ` · ${required} required` : ' · ready to save or keep drawing'}`;
+    renderChronicleMap();
+  });
+  el.timeline?.addEventListener('input', () => {
+    stopChroniclePlayback();
+    state.historicalEraIndex = Number(el.timeline.value);
+    clearChronicleEventForm();
+    renderChronicle();
+  });
+  el.cumulative?.addEventListener('change', renderChronicleMap);
+  el.play?.addEventListener('click', toggleChroniclePlayback);
+  el.events?.addEventListener('click', async event => {
+    const era = activeHistoricalEra();
+    const edit = event.target.closest('[data-chronicle-edit-event]');
+    const remove = event.target.closest('[data-chronicle-delete-event]');
+    if (edit) {
+      const row = era?.events.find(item => item.id === edit.dataset.chronicleEditEvent);
+      if (row) editChronicleEvent(row);
+    }
+    if (remove && era) {
+      try { await historicalMapCommand({ action: 'delete_event', era_id: era.id, event_id: remove.dataset.chronicleDeleteEvent }); }
+      catch (error) { setChronicleStatus(error.message, true); }
+    }
   });
 }
 

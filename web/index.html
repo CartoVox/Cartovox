@@ -51,6 +51,7 @@
     <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></symbol>
     <symbol id="i-sculpt" viewBox="0 0 24 24"><path d="M3 20h18M6 20l5-9 3 5 2-3 4 7"/><circle cx="8.5" cy="6" r="2"/></symbol>
     <symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.3"/><circle cx="19" cy="6" r="2.3"/><path d="M7.2 18h2.3c4.5 0 2.5-7 7-7H19M5 15.7V9.5c0-2 1.5-3.5 3.5-3.5H11"/></symbol>
+    <symbol id="i-chronicle" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="19" r="2"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 5 7 7-7 7"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
   </svg>
@@ -88,6 +89,12 @@
         </button>
         <button class="tab-btn" data-tab="travel" aria-label="Travel" title="Travel routes">
           <svg class="icon"><use href="#i-route"/></svg><span>Travel</span>
+        </button>
+        <button class="tab-btn" data-tab="campaign" aria-label="Campaign" title="Campaign and player view">
+          <svg class="icon"><use href="#i-target"/></svg><span>Campaign</span>
+        </button>
+        <button class="tab-btn" data-tab="chronicle" aria-label="Chronicle" title="Historical map playback">
+          <svg class="icon"><use href="#i-chronicle"/></svg><span>Chronicle</span>
         </button>
         <button class="tab-btn" data-tab="dossier" aria-label="Lore" title="Lore">
           <svg class="icon"><use href="#i-lore"/></svg><span>Lore</span>
@@ -716,6 +723,12 @@
                 <div class="region-map-frame"><img id="region-map-image" alt="Regional map crop"></div>
                 <div id="region-summary" class="region-summary"></div>
                 <div id="region-nearby" class="region-nearby"></div>
+                <div class="region-project-actions">
+                  <button type="button" id="btn-promote-region-project"
+                          class="btn btn-primary btn-sm">Open as child map</button>
+                  <button type="button" id="btn-save-region-campaign"
+                          class="btn btn-ghost btn-sm">Link to campaign</button>
+                </div>
               </aside>
               <div class="map-hud">
                 <span id="map-mouse-coords" class="hud-chip">Hover for coordinates · click to inspect</span>
@@ -733,6 +746,78 @@
               </div>
             </div>
 
+          </div>
+        </div>
+      </section>
+
+      <!-- ------------------------------------------ Regional project ---- -->
+      <section id="tab-region-project" class="tab-view">
+        <div class="regional-project-layout">
+          <aside class="side-panel regional-project-controls">
+            <button type="button" id="region-project-back" class="btn btn-ghost btn-sm btn-block">← Back to World</button>
+            <div class="side-head">
+              <span class="eyebrow">Child map</span>
+              <h2>Edit without losing the world</h2>
+              <p>Local notes, pins and routes retain parent-world identities and longitude/latitude coordinates.</p>
+            </div>
+            <label class="travel-field"><span>Regional project</span>
+              <select id="region-project-select"><option value="">Create one from a regional lens</option></select>
+            </label>
+            <div id="region-project-editor" class="hidden">
+              <label class="travel-field"><span>Title</span>
+                <input id="region-project-title" maxlength="120">
+              </label>
+              <label class="travel-field"><span>Purpose</span>
+                <textarea id="region-project-description" rows="3" maxlength="2000"></textarea>
+              </label>
+              <label class="travel-field"><span>Working notes</span>
+                <textarea id="region-project-notes" rows="6" maxlength="12000"></textarea>
+              </label>
+              <label class="travel-field"><span>Base layer</span>
+                <select id="region-project-view"></select>
+              </label>
+              <div class="regional-project-buttons">
+                <button type="button" id="region-project-save" class="btn btn-primary btn-block">Save child map</button>
+                <button type="button" id="region-project-refresh" class="btn btn-ghost btn-sm">Refresh parent links</button>
+                <button type="button" id="region-project-delete" class="btn btn-ghost btn-sm">Delete child map</button>
+              </div>
+              <div class="regional-project-tools" role="group" aria-label="Regional map editing tool">
+                <button type="button" class="btn btn-ghost btn-sm active" data-region-project-tool="inspect">Inspect</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="pin">Add pin</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-region-project-tool="route">Draw route</button>
+              </div>
+              <div id="region-route-actions" class="regional-route-actions hidden">
+                <span id="region-route-count">Choose at least two points</span>
+                <button type="button" id="region-route-finish" class="btn btn-primary btn-sm" disabled>Finish route</button>
+                <button type="button" id="region-route-cancel" class="btn btn-ghost btn-sm">Cancel</button>
+              </div>
+            </div>
+            <p id="region-project-status" class="side-note">Choose a regional lens in World, then open it as a child map.</p>
+          </aside>
+
+          <div class="regional-project-stage">
+            <header class="page-head compact regional-project-head">
+              <div>
+                <span class="eyebrow">Parent-linked regional canvas</span>
+                <h1 id="region-project-heading">No regional project selected</h1>
+                <p id="region-project-subtitle">Coordinates and feature identities remain anchored to the parent world.</p>
+              </div>
+              <div class="btn-row">
+                <span id="region-project-parent" class="badge"></span>
+                <a id="region-project-open-base" class="btn btn-ghost btn-sm disabled" href="#" target="_blank" rel="noopener" aria-disabled="true">Open base PNG</a>
+              </div>
+            </header>
+            <div id="region-project-map" class="regional-project-map">
+              <img id="region-project-image" alt="Editable regional child map">
+              <svg id="region-project-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
+                   role="img" aria-label="Parent features, authored pins and regional routes"></svg>
+              <div id="region-project-empty" class="travel-map-empty">Create a child map from an open regional lens.</div>
+            </div>
+            <div class="regional-project-ledger">
+              <section><span class="eyebrow">Inherited from parent</span><div id="region-project-inherited" class="regional-project-list"></div></section>
+              <section><span class="eyebrow">Local pins</span><div id="region-project-pins" class="regional-project-list"></div></section>
+              <section><span class="eyebrow">Local routes</span><div id="region-project-routes" class="regional-project-list"></div></section>
+            </div>
           </div>
         </div>
       </section>
@@ -819,7 +904,16 @@
                 <select id="travel-season"></select>
               </label>
             </div>
+            <div class="travel-pair">
+              <label class="travel-field"><span>Objective</span>
+                <select id="travel-profile"></select>
+              </label>
+              <label class="travel-field"><span>Party size</span>
+                <input id="travel-party-size" type="number" min="1" max="50" step="1" value="4">
+              </label>
+            </div>
             <button type="button" id="travel-solve" class="btn btn-primary btn-block" disabled>Calculate journey</button>
+            <button type="button" id="travel-save-campaign" class="btn btn-ghost btn-block" disabled>Save journey to campaign</button>
             <p id="travel-note" class="side-note">Commit or open a generated world to begin.</p>
           </aside>
           <div class="travel-stage">
@@ -838,6 +932,165 @@
             </div>
             <div id="travel-results" class="travel-results">
               <div class="empty-state"><p>Journey distance, travel time, crossings, hazards and useful resources will appear here.</p></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ------------------------------------------------ Campaign ---- -->
+      <section id="tab-campaign" class="tab-view">
+        <div id="campaign-workspace" class="campaign-layout">
+          <aside class="side-panel campaign-author-tools">
+            <div class="side-head">
+              <span class="eyebrow">Campaign desk</span>
+              <h2>Control what the table knows</h2>
+              <p>Build a spoiler-safe view from the committed world. Simulation
+                 data stays unchanged; this records only authored discoveries.</p>
+            </div>
+            <div class="campaign-profile-row">
+              <label class="travel-field"><span>Campaign</span>
+                <select id="campaign-select"><option value="">Open a world first</option></select>
+              </label>
+              <button type="button" id="campaign-new" class="icon-btn" title="New campaign">＋</button>
+            </div>
+            <div id="campaign-editor" class="campaign-editor hidden">
+              <label class="travel-field"><span>Author name</span>
+                <input id="campaign-name" maxlength="80" placeholder="The Ashen Road">
+              </label>
+              <label class="travel-field"><span>Player title</span>
+                <input id="campaign-player-title" maxlength="120" placeholder="The known world">
+              </label>
+              <label class="travel-field"><span>Player introduction</span>
+                <textarea id="campaign-player-summary" rows="4" maxlength="1200"></textarea>
+              </label>
+              <label class="travel-field"><span>Player base map</span>
+                <select id="campaign-base-map"></select>
+              </label>
+              <details class="campaign-disclosure" open>
+                <summary>Visible map layers</summary>
+                <div id="campaign-map-views" class="campaign-check-list"></div>
+              </details>
+              <details class="campaign-disclosure">
+                <summary>Visible lore categories</summary>
+                <div id="campaign-lore-categories" class="campaign-check-list"></div>
+              </details>
+              <details class="campaign-disclosure">
+                <summary>Secret pins and wonders</summary>
+                <div id="campaign-feature-reveals" class="campaign-reveal-list"></div>
+              </details>
+              <div class="campaign-editor-actions">
+                <button type="button" id="campaign-save" class="btn btn-primary btn-block">Save campaign profile</button>
+                <button type="button" id="campaign-delete" class="btn btn-ghost btn-sm">Delete profile</button>
+              </div>
+            </div>
+            <p id="campaign-status" class="side-note">Open a generated world to begin.</p>
+          </aside>
+
+          <div class="campaign-stage">
+            <header class="page-head compact campaign-head">
+              <div>
+                <span class="eyebrow">Player atlas</span>
+                <h1 id="campaign-title">No campaign selected</h1>
+                <p id="campaign-summary">Create a campaign profile to prepare a spoiler-safe map.</p>
+              </div>
+              <div class="btn-row">
+                <select id="campaign-player-map" class="select" aria-label="Player map layer"></select>
+                <button type="button" id="campaign-present" class="btn btn-primary" disabled>Present player view</button>
+                <button type="button" id="campaign-exit-present" class="btn btn-ghost hidden">Exit player view</button>
+              </div>
+            </header>
+            <div id="campaign-map" class="campaign-map">
+              <img id="campaign-map-image" alt="Spoiler-safe campaign map">
+              <svg id="campaign-map-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
+                   role="img" aria-label="Revealed places and campaign journeys"></svg>
+              <div id="campaign-empty" class="travel-map-empty">Open a world and create a campaign profile.</div>
+            </div>
+            <div class="campaign-player-footer">
+              <section>
+                <span class="eyebrow">Known regions</span>
+                <div id="campaign-regions" class="campaign-link-list"></div>
+              </section>
+              <section>
+                <span class="eyebrow">Known journeys</span>
+                <div id="campaign-tracks" class="campaign-link-list"></div>
+              </section>
+            </div>
+            <p class="campaign-player-note">Player view includes only checked map layers,
+               lore categories, explicitly revealed secrets, and player-visible journeys.
+               Drag the gold route handles in author view to adjust an authored track.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------------------------------------- Chronicle ---- -->
+      <section id="tab-chronicle" class="tab-view">
+        <div class="chronicle-layout">
+          <aside class="side-panel chronicle-controls">
+            <div class="side-head">
+              <span class="eyebrow">Human history on the map</span>
+              <h2>Turn eras into visible change</h2>
+              <p>Author wars, migrations, borders, settlement changes and routes above the simulated world.</p>
+            </div>
+            <div class="chronicle-seed-actions">
+              <button type="button" id="chronicle-initialize" class="btn btn-primary btn-block">Initialize from Lore timeline</button>
+              <button type="button" id="chronicle-sync" class="btn btn-ghost btn-sm">Refresh Lore events</button>
+            </div>
+            <div id="chronicle-editor" class="hidden">
+              <div class="campaign-profile-row">
+                <label class="travel-field"><span>Era</span><select id="chronicle-era-select"></select></label>
+                <button type="button" id="chronicle-add-era" class="icon-btn" title="Add era">＋</button>
+              </div>
+              <label class="travel-field"><span>Era title</span><input id="chronicle-era-title" maxlength="160"></label>
+              <label class="travel-field"><span>Date or age</span><input id="chronicle-era-year" maxlength="100"></label>
+              <label class="travel-field"><span>Era summary</span><textarea id="chronicle-era-summary" rows="3" maxlength="3000"></textarea></label>
+              <label class="travel-field"><span>Base map</span><select id="chronicle-base-map"></select></label>
+              <div class="chronicle-era-actions">
+                <button type="button" id="chronicle-save-era" class="btn btn-primary btn-block">Save era</button>
+                <button type="button" id="chronicle-delete-era" class="btn btn-ghost btn-sm">Delete era</button>
+              </div>
+              <details class="chronicle-event-editor" open>
+                <summary>Add or edit an event</summary>
+                <div>
+                  <label class="travel-field"><span>Event kind</span><select id="chronicle-event-type"></select></label>
+                  <label class="travel-field"><span>Title</span><input id="chronicle-event-title" maxlength="180"></label>
+                  <label class="travel-field"><span>Description</span><textarea id="chronicle-event-description" rows="4" maxlength="3000"></textarea></label>
+                  <label class="travel-field"><span>Participants · comma separated</span><input id="chronicle-event-participants" maxlength="800"></label>
+                  <label class="travel-field"><span>Geometry</span>
+                    <select id="chronicle-event-geometry"><option value="point">Point</option><option value="line">Line or movement</option><option value="area">Area or border</option></select>
+                  </label>
+                  <label class="chronicle-persistent"><input id="chronicle-event-persistent" type="checkbox"> Remains visible in later eras</label>
+                  <div class="chronicle-draw-actions">
+                    <button type="button" id="chronicle-start-drawing" class="btn btn-ghost btn-sm">Draw on map</button>
+                    <button type="button" id="chronicle-save-event" class="btn btn-primary btn-sm" disabled>Save event</button>
+                    <button type="button" id="chronicle-cancel-event" class="btn btn-ghost btn-sm">Clear</button>
+                  </div>
+                  <p id="chronicle-draw-status" class="side-note">Add a title, then draw its location or path.</p>
+                </div>
+              </details>
+            </div>
+            <p id="chronicle-status" class="side-note">Open a world to build its historical map.</p>
+          </aside>
+
+          <div class="chronicle-stage">
+            <header class="page-head compact chronicle-head">
+              <div><span class="eyebrow">Historical atlas</span><h1 id="chronicle-heading">No historical eras yet</h1><p id="chronicle-summary">Initialize from Lore or add the first authored era.</p></div>
+              <div class="chronicle-playback-controls">
+                <button type="button" id="chronicle-play" class="btn btn-primary btn-sm" disabled>▶ Play</button>
+                <label><input id="chronicle-cumulative" type="checkbox" checked> Persistent consequences</label>
+              </div>
+            </header>
+            <div id="chronicle-map" class="chronicle-map">
+              <img id="chronicle-map-image" alt="Historical map for the active era">
+              <svg id="chronicle-map-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none" role="img" aria-label="Historical events and authored boundaries"></svg>
+              <div id="chronicle-map-empty" class="travel-map-empty">Initialize the historical atlas to begin.</div>
+            </div>
+            <div class="chronicle-timeline-panel">
+              <div><span id="chronicle-position">Era 0 of 0</span><strong id="chronicle-year">Undated</strong></div>
+              <input id="chronicle-timeline" type="range" min="0" max="0" value="0" step="1" aria-label="Historical era">
+            </div>
+            <div class="chronicle-lower">
+              <section><span class="eyebrow">Events in this era</span><div id="chronicle-events" class="chronicle-event-list"></div></section>
+              <section><span class="eyebrow">Playback legend</span><div id="chronicle-legend" class="chronicle-legend"></div></section>
             </div>
           </div>
         </div>
@@ -1114,8 +1367,8 @@
               <p>A finished world derives elevation, seasonal climate, glacial history, oceans,
                  rivers, bedrock, soils, resource prospects, biomes, settlements, realms, names,
                  lore, and exportable data from the same seed and settings. Enable
-                 <strong>Quick</strong> for coarser testing; illustrated atlas plates add several
-                 minutes.</p>
+                 <strong>Quick</strong> for coarser testing; publication atlas plates can account
+                 for much of the total runtime.</p>
               <div class="manual-callout">Full generation is deliberately heavy. Current
                 high-end test machines take about 20–25 minutes on macOS and 50–55 minutes
                 on Windows for a world with its atlas; hardware and settings can take longer.
@@ -1145,21 +1398,34 @@
                  and click anywhere—to open a measured local brief and a high-resolution crop.
                  Change its radius or switch among relief, biome, realm, and rainfall views without
                  leaving the dashboard.</p>
+              <p>Choose <strong>Open as child map</strong> from a regional lens when a place needs
+                 its own working canvas. The child map remains anchored to the parent world's
+                 coordinates and stable feature identities, while keeping independent notes,
+                 local pins, and hand-drawn routes.</p>
               <p><strong>Atlas</strong> holds illustrated plates and six curated cartographer
                  reading desks. Each desk gathers the useful available views for a particular task
-                 and clearly marks recommendations omitted from this build. <strong>Travel</strong> solves
-                 story-scale journeys between named places using terrain, roads, realms,
-                 rivers, currents, seasons, hazards, and resource provinces.
+                 and clearly marks recommendations omitted from this build. <strong>Travel</strong> compares
+                 fast, safe, balanced, and trade-minded journeys between named places using terrain,
+                 roads, realms, rivers, currents, seasons, hazards, and resource provinces. It also
+                 reports elevation, current advantage, supplies, dry stretches, markets and tolls;
+                 a solved route can be saved and adjusted in Campaign.
+                 <strong>Campaign</strong> keeps multiple author profiles with spoiler-safe player
+                 layers, visible lore, secret reveals, regional maps and routes. Use presentation
+                 mode to show the player map without author controls.
                  <strong>Lore</strong> contains the editable codex. <strong>Library</strong>
                  reopens committed worlds.</p>
             </section>
             <section class="manual-section">
-              <h3>Deep Time and exports</h3>
+              <h3>Deep Time, Chronicle and exports</h3>
               <p>Deep Time is an experimental supercontinent-cycle authoring tool: sketch or
                  generate an initial landmass, run eras, inspect diagnostics, and promote one
                  era into the normal world pipeline. Play the result at four speeds, pause on any
                  frame, loop the history, or drag the wide era control; the narration identifies
                  the dominant event in each frame. Playback never promotes an era automatically.</p>
+              <p><strong>Chronicle</strong> is the human-history companion to Deep Time. Import the
+                 generated lore timeline, add or edit eras, draw settlements, wars, borders,
+                 migrations, routes and disasters as point, line or area events, and play them over
+                 the world. Persistent consequences remain visible in later eras.</p>
               <p>Exports include map images, SVG/GeoJSON/vector bundles, scientific rasters and
                  metadata, markdown worldbooks, realm handbooks, and an Obsidian vault.</p>
             </section>

@@ -41,6 +41,9 @@ AUTHORITATIVE_FILES = (
     "name_registry.json",
     "terrain_import.json",
     "simulation_health.json",
+    "campaigns.json",
+    "regional_projects.json",
+    "historical_map.json",
 )
 
 

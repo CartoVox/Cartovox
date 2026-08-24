@@ -36,6 +36,22 @@ SEASONS = {
     "midsummer": "Midsummer",
     "autumn": "Autumn",
 }
+PROFILES = {
+    "balanced": {"label": "Balanced", "description": "A practical compromise between time, exposure and infrastructure."},
+    "fastest": {"label": "Fastest", "description": "Accepts harder ground when it shortens the journey."},
+    "safer": {"label": "Safer", "description": "Avoids extreme climate, supernatural exposure and unstable frontiers."},
+    "trade": {"label": "Trade road", "description": "Favours roads, settled corridors and resource provinces."},
+}
+RESOURCE_TRADE_GOODS = {
+    "Hydrocarbon basin": "pitch, lamp fuel and sealing oils",
+    "Coal-bearing basin": "fuel, coke and black pigments",
+    "Iron province": "ore, tools and worked iron",
+    "Copper and base-metal belt": "copperware, bronze feedstock and pigments",
+    "Precious-metal province": "bullion, jewellery and mint metal",
+    "Salt and evaporite basin": "salt, potash and preserved provisions",
+    "Strategic-mineral province": "rare minerals, glassmaking flux and specialist ores",
+    "Geothermal province": "sulphur, hot-spring salts and heat-intensive crafts",
+}
 
 
 def _load_json(path: str, default):
@@ -104,6 +120,7 @@ def travel_places(world_dir: str, town_limit: int = 90) -> Dict[str, Any]:
         "places": places,
         "modes": [{"id": key, **value} for key, value in MODES.items()],
         "seasons": [{"id": key, "label": value} for key, value in SEASONS.items()],
+        "profiles": [{"id": key, **value} for key, value in PROFILES.items()],
         "note": "Routes use the saved physical simulation and are story-scale estimates, not turn-by-turn navigation.",
     }
 
@@ -253,13 +270,167 @@ def _route_distance(grid: Grid, path: List[Tuple[int, int]]) -> float:
         for a, b in zip(path, path[1:])))
 
 
+def _realm_boundary_mask(realm: np.ndarray, land: np.ndarray) -> np.ndarray:
+    boundary = np.zeros(realm.shape, dtype=bool)
+    for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        shifted = np.roll(realm, (dy, dx), axis=(0, 1))
+        valid = (realm >= 0) & (shifted >= 0) & (realm != shifted) & land
+        if dy < 0:
+            valid[-1, :] = False
+        elif dy > 0:
+            valid[0, :] = False
+        boundary |= valid
+    return boundary
+
+
+def _profile_cost(base: np.ndarray, profile: str, *, mode: str,
+                  roads: np.ndarray, fantasy: np.ndarray,
+                  temperature: np.ndarray, boundary: np.ndarray,
+                  suitability: np.ndarray, resources: np.ndarray,
+                  slope: np.ndarray) -> np.ndarray:
+    cost = np.asarray(base, dtype=float).copy()
+    if profile == "fastest":
+        # Compress terrain penalties so a direct mountain or rough-ground
+        # crossing can beat a long detour, without making it free.
+        cost = 1.0 + (cost - 1.0) * 0.64
+        cost = np.where(roads, cost * 0.91, cost)
+    elif profile == "safer":
+        cost += 1.10 * np.clip(fantasy, 0.0, 1.0)
+        cost += 0.58 * np.clip((np.abs(temperature - 17.0) - 13.0) / 25.0,
+                              0.0, 1.0)
+        cost += (0.55 if mode != "ship" else 0.18) * boundary
+        if mode != "ship":
+            cost += 1.35 * np.clip(slope - .035, 0.0, .2)
+    elif profile == "trade":
+        settled = np.clip(suitability, 0.0, 1.0)
+        cost *= np.where(roads, 0.76, 1.0)
+        cost *= 1.0 - 0.18 * settled
+        cost *= np.where(resources > 0, 0.94, 1.0)
+        cost += 0.10 * boundary
+    # _astar's 0.5× great-circle heuristic remains admissible while still
+    # letting established corridors materially outperform raw ground.
+    return np.clip(cost, 0.55, None)
+
+
+def _display_coordinates(grid: Grid, path: List[Tuple[int, int]],
+                         limit: int = 260) -> list[list[float]]:
+    stride = max(1, int(math.ceil(len(path) / float(limit))))
+    sampled = path[::stride]
+    if sampled[-1] != path[-1]:
+        sampled.append(path[-1])
+    return [[float(grid.lon2d_deg[cell]), float(grid.lat2d_deg[cell])]
+            for cell in sampled]
+
+
+def _elevation_profile(grid: Grid, path: List[Tuple[int, int]],
+                       elevation: np.ndarray) -> Dict[str, Any]:
+    cumulative = [0.0]
+    values = [float(elevation[path[0]])]
+    ascent = 0.0
+    descent = 0.0
+    for a, b in zip(path, path[1:]):
+        cumulative.append(cumulative[-1] + float(
+            grid.great_circle_km(grid.xyz[a], grid.xyz[b])))
+        value = float(elevation[b])
+        delta = value - values[-1]
+        ascent += max(0.0, delta)
+        descent += max(0.0, -delta)
+        values.append(value)
+    stride = max(1, int(math.ceil(len(path) / 90.0)))
+    indexes = list(range(0, len(path), stride))
+    if indexes[-1] != len(path) - 1:
+        indexes.append(len(path) - 1)
+    return {
+        "ascent_m": round(ascent),
+        "descent_m": round(descent),
+        "highest_m": round(max(values)),
+        "lowest_m": round(min(values)),
+        "samples": [{"distance_km": round(cumulative[index], 1),
+                     "elevation_m": round(values[index])}
+                    for index in indexes],
+    }
+
+
+def _current_advantage(path: List[Tuple[int, int]], current_u: np.ndarray,
+                       current_v: np.ndarray, mode: str,
+                       width: int) -> Dict[str, Any] | None:
+    if mode != "ship" or len(path) < 2:
+        return None
+    alignments = []
+    magnitudes = []
+    for (row, col), (next_row, next_col) in zip(path, path[1:]):
+        dx = ((next_col - col + width // 2) % width) - width // 2
+        dy = next_row - row
+        travel_norm = math.hypot(dx, dy) or 1.0
+        u, v = float(current_u[row, col]), float(current_v[row, col])
+        magnitude = math.hypot(u, v)
+        if magnitude <= 1.0e-9:
+            continue
+        alignments.append((u * dx + v * (-dy)) / (magnitude * travel_norm))
+        magnitudes.append(magnitude)
+    mean = float(np.mean(alignments)) if alignments else 0.0
+    help_share = float(np.mean(np.asarray(alignments) > .2)) if alignments else 0.0
+    hinder_share = float(np.mean(np.asarray(alignments) < -.2)) if alignments else 0.0
+    return {
+        "mean_alignment": round(mean, 3),
+        "estimated_speed_effect_pct": round(mean * 23.0, 1),
+        "helping_share": round(help_share, 3),
+        "opposing_share": round(hinder_share, 3),
+        "mean_current_strength": round(float(np.mean(magnitudes)), 3) if magnitudes else 0.0,
+        "interpretation": ("currents generally assist this passage" if mean > .12 else
+                           "currents generally oppose this passage" if mean < -.12 else
+                           "currents are mixed along this passage"),
+    }
+
+
+def _supply_plan(path: List[Tuple[int, int]], grid: Grid, mode: str,
+                 party_size: int, travel_days: float, biome: np.ndarray,
+                 runoff: np.ndarray) -> Dict[str, Any]:
+    dry_ids = {BIOME_INDEX[key] for key in
+               ("polar_desert", "cold_desert", "hot_desert", "semi_arid")}
+    land_runoff = runoff[np.isfinite(runoff)]
+    dry_threshold = float(np.nanpercentile(land_runoff, 28)) if land_runoff.size else 0.0
+    longest_km = current_km = 0.0
+    for a, b in zip(path, path[1:]):
+        segment = float(grid.great_circle_km(grid.xyz[a], grid.xyz[b]))
+        dry = int(biome[b]) in dry_ids or float(runoff[b]) <= dry_threshold
+        current_km = current_km + segment if dry else 0.0
+        longest_km = max(longest_km, current_km)
+    speed = float(MODES[mode]["speed_km_day"])
+    dry_days = longest_km / max(speed, 1.0)
+    water_l_day = 4.5 if mode != "ship" else 3.5
+    reserve_days = min(7.0, max(2.0, dry_days * 1.2))
+    food_kg_day = .78 if mode in {"foot", "horse"} else .92 if mode == "caravan" else .72
+    animals = party_size if mode == "horse" else math.ceil(party_size / 2) if mode == "caravan" else 0
+    return {
+        "party_size": party_size,
+        "food_kg": round(travel_days * party_size * food_kg_day),
+        "water_l_per_day": round(party_size * water_l_day, 1),
+        "recommended_water_reserve_l": round(party_size * water_l_day * reserve_days),
+        "water_required_for_dry_stretch_l": round(party_size * water_l_day * dry_days),
+        "longest_dry_stretch_km": round(longest_km),
+        "longest_dry_stretch_days": round(dry_days, 1),
+        "pack_animals": int(animals),
+        "fodder_kg_per_day": round(animals * 5.5, 1),
+        "resupply_warning": (
+            "This dry leg exceeds a practical seven-day reserve; plan caches, wells, guides or a different route."
+            if dry_days > 7.0 else None),
+        "note": "Food is a whole-route planning estimate; water is a reserve between likely resupply, not cargo for every day.",
+    }
+
+
 def solve_travel_route(world_dir: str, start_id: str, end_id: str,
-                       mode: str = "foot", season: str = "annual") -> Dict[str, Any]:
+                       mode: str = "foot", season: str = "annual",
+                       profile: str = "balanced",
+                       party_size: int = 4) -> Dict[str, Any]:
     """Solve and explain a route between two named saved-world settlements."""
     if mode not in MODES:
         raise ValueError("Unknown travel mode")
     if season not in SEASONS:
         raise ValueError("Unknown travel season")
+    if profile not in PROFILES:
+        raise ValueError("Unknown travel objective")
+    party_size = max(1, min(50, int(party_size)))
     catalog = travel_places(world_dir)
     by_id = {row["id"]: row for row in catalog["places"]}
     if start_id == end_id:
@@ -295,6 +466,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             if "resource_primary_id" in data else np.zeros(land.shape, dtype=np.int16)
         fantasy = _block_mean(np.asarray(data["fantasy_intensity"]), factor) \
             if "fantasy_intensity" in data else np.zeros(land.shape, dtype=float)
+        suitability = _block_mean(np.asarray(data["suitability"]), factor) \
+            if "suitability" in data else np.zeros(land.shape, dtype=float)
         rockiness = _block_mean(np.asarray(data["soil_rockiness"]), factor) \
             if "soil_rockiness" in data else np.zeros(land.shape, dtype=float)
         current_u = _block_mean(np.asarray(data["current_u"]), factor) \
@@ -347,8 +520,13 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         return _nearest(passable, row, col, radius=14 if mode == "ship" else 5)
 
     start, goal = endpoint(start_place), endpoint(end_place)
+    boundary = _realm_boundary_mask(realm, land)
+    selected_cost = _profile_cost(
+        cell_cost, profile, mode=mode, roads=roads, fantasy=fantasy,
+        temperature=temperature, boundary=boundary,
+        suitability=suitability, resources=resources, slope=slope)
     path, cost_km = _astar(
-        passable, cell_cost, grid, start, goal,
+        passable, selected_cost, grid, start, goal,
         current_u=current_u if mode == "ship" else None,
         current_v=current_v if mode == "ship" else None)
     distance_km = _route_distance(grid, path)
@@ -356,7 +534,19 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     days = cost_km / speed
 
     path_realms = [int(realm[cell]) for cell in path if int(realm[cell]) >= 0]
-    border_crossings = sum(a != b for a, b in zip(path_realms, path_realms[1:]))
+    realm_sequence = []
+    for realm_id in path_realms:
+        if not realm_sequence or realm_sequence[-1] != realm_id:
+            realm_sequence.append(realm_id)
+    border_crossings = max(0, len(realm_sequence) - 1)
+    summary = _load_json(os.path.join(world_dir, "world_summary.json"), {})
+    realm_names = (summary.get("names") or {}).get("realms") or {}
+    realm_name = lambda value: str(realm_names.get(f"C{int(value) + 1}")
+                                   or f"Realm {int(value) + 1}")
+    border_legs = [
+        {"from": realm_name(a), "to": realm_name(b)}
+        for a, b in zip(realm_sequence, realm_sequence[1:])
+    ]
     path_biomes = np.asarray([int(biome[cell]) for cell in path], dtype=int)
     path_resources = sorted({int(resources[cell]) for cell in path
                              if 0 < int(resources[cell]) < len(RESOURCE_NAMES)})
@@ -374,13 +564,107 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     river_crossings = sum(bool(rivers[b]) and not bool(rivers[a])
                           for a, b in zip(path, path[1:])) if mode != "ship" else 0
 
-    # Limit response size while retaining enough geometry for a smooth overlay.
-    stride = max(1, int(math.ceil(len(path) / 260.0)))
-    display_path = path[::stride]
-    if display_path[-1] != path[-1]:
-        display_path.append(path[-1])
-    coordinates = [[float(grid.lon2d_deg[cell]), float(grid.lat2d_deg[cell])]
-                   for cell in display_path]
+    elevation_profile = _elevation_profile(grid, path, elevation)
+    current_effect = _current_advantage(path, current_u, current_v, mode, w)
+    supplies = _supply_plan(path, grid, mode, party_size, days, biome, runoff)
+
+    resource_counts: Dict[int, int] = {}
+    for cell in path:
+        resource_id = int(resources[cell])
+        if 0 < resource_id < len(RESOURCE_NAMES):
+            resource_counts[resource_id] = resource_counts.get(resource_id, 0) + 1
+    market_opportunities = []
+    for resource_id, count in sorted(resource_counts.items(),
+                                     key=lambda item: item[1], reverse=True):
+        resource_name = RESOURCE_NAMES[resource_id]
+        market_opportunities.append({
+            "source": resource_name,
+            "goods": RESOURCE_TRADE_GOODS.get(resource_name, resource_name.lower()),
+            "route_share": round(count / max(1, len(path)), 3),
+        })
+    if not market_opportunities:
+        path_biome_counts = np.bincount(path_biomes, minlength=len(BIOME_NAMES))
+        dominant = int(np.argmax(path_biome_counts)) if path_biome_counts.size else 0
+        biome_goods = {
+            BIOME_INDEX["temperate_forest"]: "timber, charcoal and woodland herbs",
+            BIOME_INDEX["temperate_grass"]: "grain, wool and livestock",
+            BIOME_INDEX["mediterranean"]: "wine, oil and dried fruit",
+            BIOME_INDEX["savanna"]: "hides, livestock and hardy grains",
+            BIOME_INDEX["tropical_rain"]: "hardwoods, dyes and spices",
+            BIOME_INDEX["taiga"]: "furs, resin and softwood timber",
+        }
+        if dominant in biome_goods:
+            market_opportunities.append({
+                "source": BIOME_NAMES[dominant], "goods": biome_goods[dominant],
+                "route_share": round(float(path_biome_counts[dominant] / max(1, len(path))), 3),
+            })
+
+    route_sample = path[::max(1, len(path) // 120)]
+    market_stops = []
+    for place in catalog["places"]:
+        if place["id"] in {start_id, end_id}:
+            continue
+        row = int(np.clip(int(place["row"]) // factor, 0, h - 1))
+        col = int(int(place["col"]) // factor) % w
+        distance = min(float(grid.great_circle_km(grid.xyz[row, col], grid.xyz[cell]))
+                       for cell in route_sample)
+        if distance <= 180.0:
+            market_stops.append({
+                "id": place["id"], "name": place["name"],
+                "realm": place.get("realm"), "distance_from_route_km": round(distance),
+                "port": bool(place.get("port")),
+            })
+    market_stops.sort(key=lambda row: (row["distance_from_route_km"], row["name"]))
+
+    toll_factor = {"foot": 1.0, "horse": 1.8, "caravan": 7.5, "ship": 5.0}[mode]
+    toll_units = border_crossings * toll_factor * max(1, party_size)
+    tolls = {
+        "border_crossings": int(border_crossings),
+        "border_legs": border_legs,
+        "estimated_delay_days": round(border_crossings * (
+            .18 if mode in {"foot", "horse"} else .35 if mode == "caravan" else .28), 1),
+        "suggested_trade_units": round(toll_units),
+        "pressure": ("none" if border_crossings == 0 else "light" if border_crossings <= 2
+                     else "material" if border_crossings <= 5 else "heavy"),
+        "note": "Trade units are an abstract authoring budget, not a generated currency or guaranteed tariff.",
+    }
+
+    coordinates = _display_coordinates(grid, path)
+    primary_cells = set(path)
+    alternatives = []
+    for alternate_profile in PROFILES:
+        if alternate_profile == profile:
+            continue
+        alternate_cost = _profile_cost(
+            cell_cost, alternate_profile, mode=mode, roads=roads,
+            fantasy=fantasy, temperature=temperature, boundary=boundary,
+            suitability=suitability, resources=resources, slope=slope)
+        alternate_path, alternate_cost_km = _astar(
+            passable, alternate_cost, grid, start, goal,
+            current_u=current_u if mode == "ship" else None,
+            current_v=current_v if mode == "ship" else None)
+        alternate_realms = [int(realm[cell]) for cell in alternate_path
+                            if int(realm[cell]) >= 0]
+        compressed = []
+        for realm_id in alternate_realms:
+            if not compressed or compressed[-1] != realm_id:
+                compressed.append(realm_id)
+        alternative_cells = set(alternate_path)
+        shared = len(primary_cells & alternative_cells) / max(1, len(primary_cells | alternative_cells))
+        alternate_profile_elevation = _elevation_profile(grid, alternate_path, elevation)
+        alternatives.append({
+            "profile": alternate_profile,
+            "profile_label": PROFILES[alternate_profile]["label"],
+            "description": PROFILES[alternate_profile]["description"],
+            "distance_km": round(_route_distance(grid, alternate_path), 1),
+            "travel_days": round(alternate_cost_km / speed, 1),
+            "border_crossings": max(0, len(compressed) - 1),
+            "road_share": round(float(np.mean([roads[cell] for cell in alternate_path])), 3),
+            "ascent_m": alternate_profile_elevation["ascent_m"],
+            "route_difference_pct": round((1.0 - shared) * 100),
+            "route": {"type": "LineString",
+                      "coordinates": _display_coordinates(grid, alternate_path)},
+        })
     return {
         "start": start_place,
         "end": end_place,
@@ -388,6 +672,10 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "mode_label": MODES[mode]["label"],
         "season": season,
         "season_label": SEASONS[season],
+        "profile": profile,
+        "profile_label": PROFILES[profile]["label"],
+        "profile_description": PROFILES[profile]["description"],
+        "party_size": party_size,
         "distance_km": round(distance_km, 1),
         "effective_distance_km": round(cost_km, 1),
         "travel_days": round(days, 1),
@@ -396,6 +684,13 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "road_share": round(float(np.mean([roads[cell] for cell in path])), 3),
         "hazards": hazards,
         "resources_encountered": [RESOURCE_NAMES[index] for index in path_resources],
+        "elevation_profile": elevation_profile,
+        "current_advantage": current_effect,
+        "supplies": supplies,
+        "tolls": tolls,
+        "market_opportunities": market_opportunities[:6],
+        "market_stops": market_stops[:10],
+        "alternatives": alternatives,
         "route": {"type": "LineString", "coordinates": coordinates},
         "grid_note": (
             f"Solved on a {w}×{h} story-scale routing grid derived from the "

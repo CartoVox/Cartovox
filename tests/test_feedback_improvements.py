@@ -13,6 +13,7 @@ from PIL import Image
 
 from world.biomes import BIOME_INDEX, smooth_biome_boundaries
 from world.cartographer_packs import build_cartographer_packs
+from world.campaign import load_campaigns, update_campaigns
 from world.civilization import Civilization
 from world.lore_map import build_lore_overlay
 from world.lore_override import (reapply_to_world, save_generated_lore,
@@ -25,6 +26,10 @@ from world.render import _visible_river_reaches
 from world.progress import FULL_PIPELINE, Progress
 from world.regions import (region_catalog, regional_brief,
                            render_regional_image)
+from world.regional_projects import (load_regional_projects,
+                                     update_regional_projects)
+from world.historical_maps import (load_historical_map,
+                                   update_historical_map)
 from world.sphere import Grid
 from world.config import CONFIG
 from world.tectonics import Tectonics
@@ -32,6 +37,61 @@ from world.travel import solve_travel_route, travel_places
 
 
 class FeedbackImprovementTests(unittest.TestCase):
+    def test_campaign_profiles_preserve_spoiler_controls_and_authored_links(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            created = update_campaigns(world_dir, {
+                "action": "create", "name": "Salt Road",
+            })
+            campaign_id = created["active_id"]
+            updated = update_campaigns(world_dir, {
+                "action": "update", "campaign_id": campaign_id,
+                "updates": {
+                    "player_title": "The chart you inherited",
+                    "visible_map_views": [],
+                    "visible_lore_categories": ["capitals"],
+                    "revealed_feature_ids": ["wonder_1"],
+                },
+            })
+            campaign = updated["campaigns"][0]
+            self.assertEqual(campaign["visible_map_views"], [])
+            self.assertEqual(campaign["visible_lore_categories"], ["capitals"])
+            self.assertEqual(campaign["revealed_feature_ids"], ["wonder_1"])
+
+            updated = update_campaigns(world_dir, {
+                "action": "save_track", "campaign_id": campaign_id,
+                "track": {
+                    "id": "track_1", "title": "Pilgrim road",
+                    "coordinates": [[179.5, 10], [-179.5, 12], [-170, 15]],
+                    "player_visible": False,
+                },
+            })
+            updated = update_campaigns(world_dir, {
+                "action": "save_region", "campaign_id": campaign_id,
+                "region": {
+                    "id": "region_1", "title": "The Narrows",
+                    "lat": 11, "lon": 181, "radius_km": 1200,
+                    "view": "biomes",
+                },
+            })
+            restored = load_campaigns(world_dir)
+            campaign = restored["campaigns"][0]
+            self.assertEqual(campaign["tracks"][0]["coordinates"][1], [-179.5, 12.0])
+            self.assertFalse(campaign["tracks"][0]["player_visible"])
+            self.assertEqual(campaign["regions"][0]["lon"], -179.0)
+            self.assertEqual(campaign["regions"][0]["view"], "biomes")
+
+    def test_campaign_ui_exposes_player_mode_and_journey_links(self):
+        with open("web/index.html", "r", encoding="utf-8") as handle:
+            markup = handle.read()
+        with open("web/app.js", "r", encoding="utf-8") as handle:
+            script = handle.read()
+        self.assertIn('data-tab="campaign"', markup)
+        self.assertIn('id="campaign-present"', markup)
+        self.assertIn('id="travel-save-campaign"', markup)
+        self.assertIn('id="btn-save-region-campaign"', markup)
+        self.assertIn("campaignFeatureIsVisible", script)
+        self.assertIn("data-campaign-track", script)
+
     def test_embedded_browser_inputs_use_application_modal(self):
         with open("web/app.js", "r", encoding="utf-8") as handle:
             script = handle.read()
@@ -391,10 +451,18 @@ class FeedbackImprovementTests(unittest.TestCase):
             catalog = travel_places(world_dir)
             self.assertEqual([row["name"] for row in catalog["places"]],
                              ["Westgate", "Eastmere"])
-            route = solve_travel_route(world_dir, "C1", "s1", "foot", "annual")
+            route = solve_travel_route(
+                world_dir, "C1", "s1", "foot", "annual",
+                profile="trade", party_size=6)
             self.assertGreater(route["distance_km"], 0)
             self.assertGreater(route["travel_days"], 0)
             self.assertGreater(len(route["route"]["coordinates"]), 1)
+            self.assertEqual(route["profile"], "trade")
+            self.assertEqual(route["supplies"]["party_size"], 6)
+            self.assertIn("ascent_m", route["elevation_profile"])
+            self.assertEqual(len(route["alternatives"]), 3)
+            self.assertIn("suggested_trade_units", route["tolls"])
+            self.assertTrue(route["market_opportunities"])
 
     def test_lore_overlay_joins_generated_and_author_places(self):
         with tempfile.TemporaryDirectory() as world_dir:
@@ -409,7 +477,13 @@ class FeedbackImprovementTests(unittest.TestCase):
             with open(os.path.join(world_dir, "world_lore.json"), "w", encoding="utf-8") as handle:
                 json.dump({"realms": [{"name": "Aster Crown", "capital": "Aster",
                                         "government_desc": "A river council."}],
-                           "cultures": [], "places_of_power": [], "story_hooks": []}, handle)
+                           "cultures": [], "places_of_power": [], "story_hooks": [],
+                           "timeline": [{"era": "The River Age", "summary": "A first polity.",
+                                         "events": [{"id": "found_aster", "year": "Year 1",
+                                                     "event": "Aster is founded.",
+                                                     "location": "Aster",
+                                                     "participants": ["Aster Crown"],
+                                                     "persistent_consequence": "The city endures."}]}]}, handle)
             with open(os.path.join(world_dir, "world_features.geojson"), "w", encoding="utf-8") as handle:
                 json.dump({"features": [{"geometry": {"type": "Point", "coordinates": [30, 12]},
                                           "properties": {"id": "C1", "name": "Aster",
@@ -424,6 +498,37 @@ class FeedbackImprovementTests(unittest.TestCase):
             self.assertEqual(categories["The Red Door"], "story_pins")
             aster = next(row for row in result["features"] if row["name"] == "Aster")
             self.assertEqual(aster["realm"], "Aster Crown")
+
+            history = update_historical_map(world_dir, {"action": "initialize"})
+            self.assertEqual(history["eras"][0]["title"], "The River Age")
+            inherited = history["eras"][0]["events"][0]
+            self.assertEqual(inherited["source_event_id"], "found_aster")
+            self.assertEqual(inherited["geometry"]["coordinates"], [30.0, 12.0])
+            self.assertTrue(inherited["persistent"])
+            history = update_historical_map(world_dir, {
+                "action": "add_era", "era": {"title": "The Long Road", "year_label": "Year 80"},
+            })
+            era_id = history["active_era_id"]
+            update_historical_map(world_dir, {
+                "action": "save_event", "era_id": era_id,
+                "event": {"id": "migration_1", "type": "migration",
+                          "title": "The western crossing", "persistent": True,
+                          "geometry": {"type": "line", "coordinates": [[30, 12], [45, 14], [60, 10]]}},
+            })
+            restored_history = load_historical_map(world_dir)
+            self.assertEqual(restored_history["eras"][1]["events"][0]["type"], "migration")
+            self.assertEqual(len(restored_history["eras"][1]["events"][0]["geometry"]["coordinates"]), 3)
+
+    def test_chronicle_ui_supports_era_playback_and_map_geometry(self):
+        with open("web/index.html", "r", encoding="utf-8") as handle:
+            markup = handle.read()
+        with open("web/app.js", "r", encoding="utf-8") as handle:
+            script = handle.read()
+        self.assertIn('data-tab="chronicle"', markup)
+        self.assertIn('id="chronicle-timeline"', markup)
+        self.assertIn('id="chronicle-cumulative"', markup)
+        self.assertIn("visibleChronicleEvents", script)
+        self.assertIn("historicalDrawPoints", script)
 
     def test_regional_lens_summarizes_and_wraps_antimeridian(self):
         with tempfile.TemporaryDirectory() as world_dir:
@@ -440,10 +545,12 @@ class FeedbackImprovementTests(unittest.TestCase):
                 lake=np.zeros((height, width), dtype=bool),
                 realm=np.zeros((height, width), dtype=np.int16),
             )
-            summary = {"names": {"realms": {"C1": "Westreach"}},
+            summary = {"names": {"realms": {"C1": "Westreach"},
+                                  "cities": {"C1": "Seamwatch"}},
                        "atlas_plates": [{"kind": "region", "file": "11-westreach",
                                           "title": "Westreach", "region": [-10, 10, 170, 190]}],
-                       "cradles": [], "secondary_centres": [], "towns": [],
+                       "cradles": [{"lat": 0, "lon": 179}],
+                       "secondary_centres": [], "towns": [],
                        "passes": [], "places_of_power": []}
             with open(os.path.join(world_dir, "world_summary.json"), "w", encoding="utf-8") as handle:
                 json.dump(summary, handle)
@@ -460,6 +567,43 @@ class FeedbackImprovementTests(unittest.TestCase):
             self.assertEqual(brief["stats"]["dominant_biome"], "Temperate broadleaf forest")
             image = render_regional_image(world_dir, 0, 179, 900)
             self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
+
+            created = update_regional_projects(world_dir, {
+                "action": "create", "title": "Westreach campaign map",
+                "lat": 0, "lon": 179, "radius_km": 900, "view": "relief",
+            })
+            project_id = created["active_id"]
+            project = created["projects"][0]
+            self.assertEqual(project["parent_world_id"], os.path.basename(world_dir))
+            self.assertIn("C1", project["inherited_feature_ids"])
+            self.assertEqual(project["inherited_features"][0]["name"], "Seamwatch")
+
+            update_regional_projects(world_dir, {
+                "action": "save_pin", "project_id": project_id,
+                "pin": {"id": "pin_1", "title": "Hidden ford",
+                        "lat": 1, "lon": -179.5, "summary": "Cross at dusk."},
+            })
+            update_regional_projects(world_dir, {
+                "action": "save_route", "project_id": project_id,
+                "route": {"id": "route_1", "title": "Smuggler path",
+                          "coordinates": [[179, 0], [-179, 1], [-177, 2]]},
+            })
+            restored = load_regional_projects(world_dir)
+            self.assertEqual(restored["projects"][0]["pins"][0]["title"],
+                             "Hidden ford")
+            self.assertEqual(restored["projects"][0]["routes"][0]["coordinates"][1],
+                             [-179.0, 1.0])
+
+    def test_regional_project_ui_has_parent_linked_editing_tools(self):
+        with open("web/index.html", "r", encoding="utf-8") as handle:
+            markup = handle.read()
+        with open("web/app.js", "r", encoding="utf-8") as handle:
+            script = handle.read()
+        self.assertIn('id="tab-region-project"', markup)
+        self.assertIn('data-region-project-tool="pin"', markup)
+        self.assertIn('data-region-project-tool="route"', markup)
+        self.assertIn("regionalProjectCoordinate", script)
+        self.assertIn("refresh_inherited_features", script)
 
     def test_cartographer_packs_report_partial_worlds_honestly(self):
         result = build_cartographer_packs({"views": [

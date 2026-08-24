@@ -1,0 +1,69 @@
+Atlas Studio 0.2.0 — campaign cartography update
+
+This is the largest Atlas Studio alpha update so far. It moves the project beyond generating a finished world and turns that world into a place an author can explore, revise, present, and use across a long-running story or campaign.
+
+## Campaign and player maps
+
+- Create multiple campaign profiles for one world, each with its own player-facing title and summary.
+- Decide exactly which map layers and lore categories players may see, then reveal individual secret places only when the story reaches them.
+- Open a focused presentation mode that hides the author dashboard and presents only the permitted map, places, regions, and journeys.
+- Save journey routes and regional lenses to a campaign. Route handles can be moved directly on the map without altering the physical simulation.
+- Campaign data is stored locally beside the world and is included in revision/checkpoint preservation.
+
+## Parent-linked regional maps
+
+- Promote any Regional Lens into a durable child-map project without resampling the planet or losing its coordinate system.
+- Inherited settlements, realms, places of power, passes, and story pins retain stable parent-world identities even after the child map is edited.
+- Add independent regional notes, local pins, and hand-drawn routes; refresh inherited features after the parent world changes.
+- Longitude wrapping is preserved at the world seam, and child maps record the parent revision they came from.
+
+## Journey Laboratory 2
+
+- Compare Balanced, Fastest, Safer, and Trade-minded routes instead of receiving only one answer.
+- Inspect elevation profiles, total ascent and descent, route divergence, seasonal conditions, crossings, hazards, and ocean-current assistance.
+- Estimate food, water, pack-animal fodder, practical reserve capacity, and the full demand across the longest dry stretch. Atlas now calls out journeys that need staged caches or resupply.
+- Surface named market stops, local geological or ecological goods, realm-border legs, abstract toll exposure, and expected border delay.
+- Save a solved route to Campaign and continue adjusting it as an authored story track.
+
+## Chronicle: editable human history
+
+- Keep geological Deep Time separate from the history of people. Chronicle imports the generated lore timeline into editable eras without changing the tectonic simulation.
+- Add settlements, political events, wars, disasters, migrations, borders, and routes as point, line, or area geometry on the world map.
+- Play eras in order, select different base maps, and keep persistent consequences visible after the era in which they began.
+- Imported events retain stable links to their source lore entries, while authored events remain independently editable.
+
+## Reliability and authoring fixes
+
+- Lore renames are now token-aware and idempotent. Names no longer acquire duplicated suffixes, and regenerated worldbooks, handbooks, timelines, GeoJSON, SVG, vector bundles, and codex pages agree.
+- Native `prompt()` dialogs were replaced with Atlas modals so candidate notes, rejection reasons, and named checkpoints work in embedded desktop webviews.
+- Simulation warnings now describe the actual failing state instead of displaying the title of the passing condition.
+- Expected browser disconnects during rapid image, region, or SVG changes no longer flood the local server log with secondary tracebacks.
+- Candidate continent grammar, Pangaea story signals, quick-map river density, grouped name review, and biome edge cleanup received targeted polish.
+- Regional, Campaign, Chronicle, and route files use explicit UTF-8, atomic local writes and are preserved as authoritative project data.
+
+## Faster and more controllable atlas rendering
+
+- Choose Draft or Publication finish, world/continent/region sheet groups, and village-label density before a build.
+- Progress identifies every plate and recalibrates its estimate from completed plate timings.
+- Stop safely after the current plate, keep the completed work, and render deferred plates later from saved world data without re-running the simulation.
+- Atlas copy now reflects the real cost: publication plates can take most of a full build rather than merely “a few minutes.”
+
+## Compatibility
+
+Existing worlds remain readable. Campaigns, child maps, and Chronicles are created only when an author chooses to use them. Older worlds can use these authoring workflows immediately when their saved summaries and numerical fields are available; no physical re-simulation is required. Legacy static maps remain visible where the newer scientific arrays were never generated.
+
+## Technical verification
+
+- The release includes persistence and API tests for Campaign profiles, spoiler settings, route tracks, regional child maps, inherited feature identity, Chronicle eras/events, stable lore imports, and expanded route analytics.
+- It retains the deterministic reduced-world generation, Hydrology V2 topology, revision, export, desktop lifecycle, updater, installer, and responsive dashboard regressions from the 0.1 line.
+- The tagged workflow validates that `v0.2.0` matches desktop and installer metadata, runs the full suite on macOS Apple Silicon, macOS Intel, and Windows, builds all three installers, and publishes a SHA-256 manifest.
+
+## Invited alpha access
+
+This prerelease remains limited to invited testers with an Atlas Studio beta key. Verification is offline; no account, telemetry, hardware fingerprint, or activation server is used.
+
+**Full generation is intentionally heavy and may take longer than expected.** On current high-end test machines, a Full world with its atlas takes about **20–25 minutes on macOS** and **50–55 minutes on Windows**. Hardware, world settings, atlas finish, and selected plate count can change that time. Use Preview or Quick while exploring settings, consider Draft or selective plates for review, and keep Atlas Studio open until the progress log reports completion.
+
+These installers are currently **unsigned**, so macOS or Windows may display a security/privacy warning. Download only from this release and verify `SHA256SUMS.txt`. On macOS, control-click Atlas Studio and choose **Open → Open**; if still blocked, use **System Settings → Privacy & Security → Open Anyway**. On Windows, choose **Windows protected your PC → More info → Run anyway**. Do not bypass a warning for an installer from another source or with a mismatched checksum.
+
+Choose the Apple Silicon (`arm64`) or Intel (`x64`) DMG matching your Mac, or the Windows Setup executable. Generated worlds, campaign notes, player reveals, Chronicles, and regional child maps stay local. Inspect diagnostics before sharing them.
