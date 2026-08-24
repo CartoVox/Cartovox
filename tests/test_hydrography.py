@@ -9,6 +9,7 @@ from world.config import CONFIG
 from world.hydrography import condition_terrain, priority_flood
 from world.hydrology import Hydrology
 from world.hydrology_export import build_hydrology_graph
+from world.health import build_simulation_health
 from world.sphere import Grid
 
 
@@ -152,7 +153,7 @@ def test_solved_lakes_are_nodes_and_channels_do_not_cross_them():
             - node.evaporation_m3yr - node.seepage_m3yr
             - node.outflow_m3yr - node.storage_change_m3yr)
         assert abs(residual) < max(node.inflow_m3yr, 1.0) * 1e-10
-        if node.regime == "open":
+        if node.hydrologically_open:
             assert node.outlet_cell >= 0
             assert node.outflow_m3yr > 0.0
         else:
@@ -161,6 +162,50 @@ def test_solved_lakes_are_nodes_and_channels_do_not_cross_them():
     for branch in hydro.river_branches:
         path = branch["path"]
         assert not hydro.water.reshape(-1)[path].any()
+
+
+def test_seasonal_open_lake_keeps_its_solved_outlet():
+    grid, elevation, land = _island_grid(96, 48)
+    cy, cx = grid.h // 2, grid.w // 2
+    elevation[cy - 4:cy + 5, cx - 7:cx + 8] -= 1500.0
+    cfg = replace(
+        CONFIG, width=grid.w, height=grid.h, erosion_passes=0,
+        river_threshold_km2=1.0, lake_min_area_km2=1.0e12,
+        lake_min_depth_m=1.0e9, hydro_breach_max_depth_m=5.0,
+        lake_evaporation_scale=0.2, lake_seepage_mm_yr=0.0)
+    hydro = Hydrology(
+        grid, cfg, elevation, land,
+        np.full(elevation.shape, 2200.0), np.full(elevation.shape, 12.0)).run()
+    seasonal_open = [
+        node for node in hydro.lake_nodes
+        if node.regime == "seasonal_lake" and node.hydrologically_open
+    ]
+    assert seasonal_open
+    assert all(node.outlet_cell >= 0 for node in seasonal_open)
+    assert all(node.outflow_m3yr > 0.0 for node in seasonal_open)
+    assert hydro.river_diagnostics["open_lakes"] >= len(seasonal_open)
+
+
+def test_invalid_lake_topology_health_error_has_a_view_location():
+    grid, elevation, land = _island_grid(96, 48)
+    cy, cx = grid.h // 2, grid.w // 2
+    elevation[cy - 4:cy + 5, cx - 7:cx + 8] -= 1500.0
+    cfg = replace(
+        CONFIG, width=grid.w, height=grid.h, erosion_passes=0,
+        river_threshold_km2=1.0, lake_min_area_km2=1.0,
+        lake_min_depth_m=1.0, hydro_breach_max_depth_m=5.0,
+        lake_evaporation_scale=0.2, lake_seepage_mm_yr=0.0)
+    hydro = Hydrology(
+        grid, cfg, elevation, land,
+        np.full(elevation.shape, 2200.0), np.full(elevation.shape, 12.0)).run()
+    hydro.lake_nodes[0] = replace(
+        hydro.lake_nodes[0], hydrologically_open=True, outlet_cell=-1)
+    report = build_simulation_health(
+        grid, cfg, elevation=elevation, land=land, hydrology=hydro)
+    finding = next(check for check in report["checks"]
+                   if check["id"] == "hydrology.lake_outlets")
+    assert finding["status"] == "error"
+    assert finding["location"]["layer"] == "drainage"
 
 
 def test_snow_storage_and_melt_create_seasonal_discharge():

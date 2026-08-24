@@ -53,7 +53,7 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "lake_id": {"title": "Solved lake-node identifier", "units": "category, negative is none"},
     "lake_regime_id": {"title": "Lake water-balance regime", "units": "category: 1 open, 2 closed fresh, 3 closed saline, 4 seasonal lake, 5 seasonal salt pan"},
     "lake_depth_m": {"title": "Solved standing-water depth", "units": "metres"},
-    "lake_outlet": {"title": "Solved open-lake outlet cell", "units": "boolean, 1 outlet"},
+    "lake_outlet": {"title": "Solved lake outlet cell", "units": "boolean, 1 outlet"},
     "runoff_annual_mm": {"title": "Annual surface and baseflow runoff", "units": "millimetres per year"},
     "runoff_midwinter_mm": {"title": "Midwinter runoff", "units": "millimetres in season"},
     "runoff_spring_mm": {"title": "Spring runoff", "units": "millimetres in season"},

@@ -228,16 +228,30 @@ class Civilization:
 
         placed = []
 
-        def take(n, min_sep_km):
+        def take(n, min_sep_km, diversify_types=False):
             work = base.copy()
             for idx in placed:
                 exclude(work, idx, min_sep_km)
             out = []
+            site_types = set()
             for _ in range(n):
                 idx = int(np.argmax(work))
                 if work[idx] <= 0.02:
                     break
+                if diversify_types and out:
+                    peak = float(work[idx])
+                    candidate_count = min(768, int(np.count_nonzero(work > 0)))
+                    if candidate_count:
+                        top = np.argpartition(work, -candidate_count)[-candidate_count:]
+                        alternatives = [
+                            int(candidate) for candidate in top
+                            if work[int(candidate)] >= peak * 0.82
+                            and self._site_kind(int(candidate)) not in site_types
+                        ]
+                        if alternatives:
+                            idx = max(alternatives, key=lambda candidate: work[candidate])
                 out.append(idx)
+                site_types.add(self._site_kind(idx))
                 exclude(work, idx, min_sep_km)
             placed.extend(out)
             return out
@@ -286,7 +300,9 @@ class Civilization:
             placed.extend(out)
             return out
 
-        cradle_idx = take(cfg.n_cradles, cfg.cradle_min_separation_km)
+        cradle_idx = take(
+            cfg.n_cradles, cfg.cradle_min_separation_km,
+            diversify_types=True)
 
         sec_sep = cfg.cradle_min_separation_km * 0.42
         seeded = seed_unclaimed_landmasses(sec_sep, cfg.settled_landmass_min_km2)
@@ -339,15 +355,12 @@ class Civilization:
         for rec in coastal[:max(1, int(len(coastal) * cfg.port_share))]:
             rec["port"] = True
 
-    def _describe(self, idx, primary):
+    def _site_kind(self, idx):
+        """Classify one plausible settlement from measured site conditions."""
         g = self.g
         h, w = g.h, g.w
         j, i = divmod(idx, w)
-        lat = float(g.lat2d_deg[j, i])
-        lon = float(g.lon2d_deg[j, i])
-
         arid = float(self.aridity[j, i])
-        river = float(self.hydro.discharge_m3yr[j, i])
         drain = float(self.hydro.drainage_km2[j, i])
         harbour = float(self.components["harbour"][j, i])
         elev = float(self.elev[j, i])
@@ -370,6 +383,22 @@ class Civilization:
             kind = "steppe margin / pastoral"
         else:
             kind = "rain-fed agrarian heartland"
+        return kind
+
+    def _describe(self, idx, primary):
+        g = self.g
+        h, w = g.h, g.w
+        j, i = divmod(idx, w)
+        lat = float(g.lat2d_deg[j, i])
+        lon = float(g.lon2d_deg[j, i])
+
+        arid = float(self.aridity[j, i])
+        river = float(self.hydro.discharge_m3yr[j, i])
+        drain = float(self.hydro.drainage_km2[j, i])
+        harbour = float(self.components["harbour"][j, i])
+        elev = float(self.elev[j, i])
+        coast = float(self.coast_dist[j, i])
+        kind = self._site_kind(idx)
 
         from .biomes import BIOME_NAMES
         # A port is not a town that happens to be near water: it needs a coast

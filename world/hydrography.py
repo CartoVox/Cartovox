@@ -46,6 +46,7 @@ class LakeNode:
     basin_id: int
     cells: np.ndarray
     regime: str
+    hydrologically_open: bool
     level_m: float
     area_km2: float
     volume_km3: float

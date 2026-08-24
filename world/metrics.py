@@ -207,8 +207,8 @@ def _author_rule_check(rule: Any, metrics: Dict[str, Any], mode: str
 
     if not specs:
         return {"label": text or "Unnamed author constraint", "value": None,
-                "target": "author review", "passed": True, "hard": False,
-                "scored": False}
+                "target": "author review", "passed": None, "hard": hard,
+                "scored": False, "requires_author_review": True}
 
     metric, low, high, unit = specs[0]
     value = float(metrics[metric])
@@ -239,22 +239,40 @@ def evaluate_brief_contract(brief: Dict[str, Any], metrics: Dict[str, Any]
         for rule in brief.get(mode, []) or []:
             checks.append(_author_rule_check(rule, metrics, check_mode))
     scored = [item for item in checks if item.get("scored", True)]
+    review_checks = [item for item in checks if not item.get("scored", True)]
     hard = [item for item in scored if item.get("hard")]
     passed = all(item["passed"] for item in hard)
     weighted = sum(1.0 if item["passed"] else 0.0 for item in scored) / max(len(scored), 1)
+    fully_evaluated = not review_checks
     contract.update(
         passed=passed,
-        status="match" if passed and weighted == 1 else ("near" if weighted >= 0.5 else "miss"),
+        fully_evaluated=fully_evaluated,
+        review_required_count=len(review_checks),
+        status=("match" if passed and weighted == 1 and fully_evaluated
+                else "review" if passed and review_checks
+                else "near" if weighted >= 0.5 else "miss"),
         score=round(weighted * 100, 1),
         checks=checks,
     )
     return contract
 
 
-def story_affordances(metrics: Dict[str, Any]) -> List[str]:
+def story_affordances(metrics: Dict[str, Any], archetype: str = "balanced") -> List[str]:
     """Describe measured geography as possibilities, not generated canon."""
     m = metrics
     items: List[str] = []
+    if archetype == "ice_age":
+        if m["high_latitude_land_share"] >= 0.14:
+            items.append("Ice sheets divide the north into refuges, migration corridors, and isolated peoples.")
+        if m["coast_complexity"] >= 24:
+            items.append("Glacially cut coasts can become fjords, sheltered sea roads, and difficult overland frontiers.")
+        if m["island_count"] >= 8:
+            items.append("Post-glacial islands preserve relict cultures and contested stepping-stone routes.")
+        if len(items) < 3:
+            items.append("Advancing and retreating ice can repeatedly displace settlement between cold margins and temperate refugia.")
+        if len(items) < 3:
+            items.append("Meltwater corridors can seed young lakes, outwash plains, and routes through the former ice front.")
+        return items[:3]
     if m["inland_sea_area_mkm2"] >= 0.35:
         items.append("An enclosed sea can bind rival shores into one trade theatre.")
     if m["twin_mass_ratio"] >= 0.52 and m["major_continent_count"] >= 2:

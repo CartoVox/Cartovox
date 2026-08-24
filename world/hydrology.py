@@ -775,6 +775,7 @@ class Hydrology:
                 basin_id=int(basin.id),
                 cells=np.column_stack((wy, wx)).astype(np.int64),
                 regime=regime,
+                hydrologically_open=bool(open_lake),
                 level_m=float(level),
                 area_km2=wet_area,
                 volume_km3=volume_m3 / 1.0e9,
@@ -1095,7 +1096,8 @@ class Hydrology:
             "lake_outlet_branches": sum(
                 len(value["outlet_branch_ids"]) for value in connections.values()),
             "open_lakes": sum(
-                node.regime == "open" for node in getattr(self, "lake_nodes", [])),
+                node.hydrologically_open
+                for node in getattr(self, "lake_nodes", [])),
             "closed_lakes": sum(
                 node.regime.startswith("closed")
                 for node in getattr(self, "lake_nodes", [])),
@@ -1136,7 +1138,8 @@ class Hydrology:
         for flat_cell in np.flatnonzero(water):
             lid = int(lake_id[flat_cell])
             node = nodes.get(lid)
-            if node is None or node.outlet_cell < 0 or node.regime != "open":
+            if (node is None or node.outlet_cell < 0
+                    or not node.hydrologically_open):
                 terminal[flat_cell] = closed_offset + max(lid, 0)
 
         visiting = np.zeros(n, dtype=np.int8)
@@ -1164,7 +1167,7 @@ class Hydrology:
                 path.append(cursor)
                 if water[cursor]:
                     node = nodes.get(int(lake_id[cursor]))
-                    if (node is not None and node.regime == "open"
+                    if (node is not None and node.hydrologically_open
                             and node.outlet_cell >= 0):
                         cursor = int(node.outlet_cell)
                         continue

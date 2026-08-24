@@ -262,7 +262,7 @@
               </div>
             </header>
             <div class="archetypes">
-              <span class="field-label">Starting silhouette</span>
+              <span class="field-label" title="Changes the topology starter while preserving your written brief">Starting topology · keeps your brief</span>
               <div id="preset-pills" class="pill-group"></div>
             </div>
             <div class="roll-actions">
@@ -614,6 +614,12 @@
               <div class="map-canvas-container" id="map-container">
                 <img id="active-map-img" src="" alt="Active world map">
               </div>
+              <div id="map-loading-state" class="map-loading-state hidden" role="status"
+                   aria-live="polite">
+                <span class="map-loading-spinner" aria-hidden="true"></span>
+                <strong>Building preview…</strong>
+                <small>Measuring the low-resolution world structure.</small>
+              </div>
               <aside id="cell-inspector" class="cell-inspector hidden" aria-live="polite">
                 <div class="cell-inspector-head">
                   <div>
@@ -658,7 +664,7 @@
             </div>
             <div class="side-head side-head-sub">
               <h2>Ink styles</h2>
-              <p>The same world drawn by four different cartographers.</p>
+              <p>The same world interpreted through seven cartographic styles.</p>
             </div>
             <div id="atlas-style-list" class="thumb-list"></div>
           </aside>
@@ -891,7 +897,8 @@
           <div class="log-terminal" id="generation-log-terminal"></div>
         </div>
         <div class="modal-foot">
-          <button id="btn-cancel-generation" class="btn btn-danger hidden">Cancel run</button>
+          <button id="btn-cancel-generation" class="btn btn-danger hidden" hidden
+                  aria-hidden="true" disabled>Cancel run</button>
           <button id="btn-view-generated-world" class="btn btn-primary hidden">Open in studio</button>
         </div>
       </div>

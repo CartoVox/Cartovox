@@ -102,7 +102,7 @@ def _normalise_config(config: Any) -> Optional[Dict[str, Any]]:
 
 
 def ensure_manifest(world_dir: str, *, world_id: Optional[str] = None,
-                    seed: Optional[int] = None, preset: str = "balanced",
+                    seed: Optional[int] = None, preset: Optional[str] = None,
                     name: Optional[str] = None, brief: Optional[Dict[str, Any]] = None,
                     resolved_config: Any = None) -> Dict[str, Any]:
     """Load a manifest or create a compatible one for a legacy/new world."""
@@ -133,7 +133,9 @@ def ensure_manifest(world_dir: str, *, world_id: Optional[str] = None,
         "id": world_id or folder_id or new_world_id(),
         "name": name or (f"World {seed}" if seed is not None else "Untitled World"),
         "seed": seed,
-        "preset": preset,
+        # ``None`` means "do not update" for an existing manifest.  Only a
+        # newly adopted legacy world needs the balanced fallback.
+        "preset": preset or "balanced",
         "created_at": now,
         "updated_at": now,
         "active_revision": None,

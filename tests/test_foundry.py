@@ -23,6 +23,7 @@ from world.geologic_history import (
     save_history, select_saved_foundation)
 from world.lore_override import (apply_lore_overrides, reapply_to_world,
                                  save_generated_lore, save_lore_overrides)
+from world.lore import culture_archetype, government_implied_by_name
 from world.manifest import (ensure_manifest, load_manifest, record_revision,
                             read_json, restore_revision_files)
 from world.metrics import evaluate_brief_contract
@@ -93,6 +94,20 @@ class StudioQualityGuardTests(unittest.TestCase):
         }.isdisjoint(names))
         self.assertIn("target_land_fraction", names)
 
+    def test_switching_topology_preserves_written_brief_fields(self):
+        root = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(root, "web", "app.js"), encoding="utf-8") as handle:
+            javascript = handle.read()
+        start = javascript.index("function applyStarterBrief")
+        end = javascript.index("function fillBriefForm", start)
+        switcher = javascript[start:end]
+        for field in ("thesis", "story_frame", "must_have", "avoid",
+                      "author_notes"):
+            self.assertIn(f"next.{field} = state.activeBrief.{field}", switcher)
+        self.assertGreaterEqual(
+            javascript.count("applyStarterBrief(state.activePreset, false)"), 2)
+        self.assertIn("['brief-thesis', 'brief-must-have', 'brief-avoid']", javascript)
+
     def test_opening_world_does_not_load_its_recipe_as_pending_overrides(self):
         root = os.path.dirname(os.path.dirname(__file__))
         with open(os.path.join(root, "web", "app.js"), encoding="utf-8") as handle:
@@ -106,6 +121,13 @@ class StudioQualityGuardTests(unittest.TestCase):
 
 
 class ManifestTests(unittest.TestCase):
+    def test_initial_revision_preserves_generation_preset(self):
+        with tempfile.TemporaryDirectory() as root:
+            ensure_manifest(root, world_id="world_inland", seed=42,
+                            preset="inland_sea", name="Inland test")
+            record_revision(root, kind="generation")
+            self.assertEqual(load_manifest(root)["preset"], "inland_sea")
+
     def test_unique_revision_chain_captures_authoritative_files(self):
         with tempfile.TemporaryDirectory() as root:
             ensure_manifest(root, world_id="world_test", seed=42,
@@ -318,6 +340,40 @@ class BriefTests(unittest.TestCase):
         self.assertFalse(contract["passed"])
         self.assertTrue(any(item.get("scored") is False
                             for item in contract["checks"]))
+
+    def test_unmeasured_author_rule_never_claims_full_brief_match(self):
+        brief = starter_brief("ice_age")
+        brief["must_have"] = [{"rule": "long mountain barrier",
+                               "priority": "must"}]
+        metrics = {
+            "major_continent_count": 4, "largest_land_share": .50,
+            "island_count": 14, "inland_sea_area_mkm2": .4,
+            "twin_mass_ratio": .6, "primary_separation_deg": 70,
+            "polar_land_share": .2, "high_latitude_land_share": .3,
+            "tropical_land_share": .2, "coast_complexity": 32,
+            "land_fraction": .3,
+        }
+        contract = evaluate_brief_contract(brief, metrics)
+        self.assertTrue(contract["passed"])
+        self.assertEqual(contract["score"], 100.0)
+        self.assertFalse(contract["fully_evaluated"])
+        self.assertEqual(contract["review_required_count"], 1)
+        self.assertEqual(contract["status"], "review")
+
+    def test_ice_age_affordances_are_glacial_not_generic(self):
+        metrics = {
+            "inland_sea_area_mkm2": .5, "twin_mass_ratio": .6,
+            "major_continent_count": 4, "largest_land_share": .5,
+            "island_count": 12, "coast_complexity": 31,
+            "polar_land_share": .2, "high_latitude_land_share": .25,
+            "tropical_land_share": .1,
+        }
+        from world.metrics import story_affordances
+        stories = story_affordances(metrics, "ice_age")
+        joined = " ".join(stories).lower()
+        self.assertTrue(any(term in joined for term in
+                            ("ice", "glacial", "refugia", "meltwater")))
+        self.assertNotIn("rival continental powers", joined)
 
 
 class TasteGuidanceTests(unittest.TestCase):
@@ -687,6 +743,39 @@ class OrbitalAndTideTests(unittest.TestCase):
 
 
 class CommunityFeedbackTests(unittest.TestCase):
+    def test_repeated_crust_adjustment_diagnostic_is_deduplicated(self):
+        import world.tectonics as tectonics
+        key = (0.4, 0.36, 0.54)
+        tectonics._CRUST_ADJUSTMENT_NOTICES.discard(key)
+        with patch("builtins.print") as printer:
+            self.assertTrue(tectonics._note_crust_adjustment(*key))
+            self.assertFalse(tectonics._note_crust_adjustment(*key))
+        self.assertEqual(printer.call_count, 1)
+
+    def test_named_realm_institution_controls_government_label(self):
+        self.assertEqual(
+            government_implied_by_name("Sultanate of Lazurasuq")[0],
+            "Sultanate")
+        self.assertEqual(
+            government_implied_by_name("Province of Hildorik")[0],
+            "Provincial Administration")
+        self.assertEqual(
+            government_implied_by_name("Hold of Sigwold")[0],
+            "Confederated Hold")
+        self.assertIsNone(government_implied_by_name("Uirariki"))
+
+    def test_rain_fed_cultures_expose_their_local_niche(self):
+        coastal = culture_archetype("rain-fed agrarian heartland", {
+            "coast_distance_km": 40, "biome": "temperate forest",
+            "precip_mm": 900, "lat": 20, "elevation_m": 100,
+        })
+        upland = culture_archetype("rain-fed agrarian heartland", {
+            "coast_distance_km": 500, "biome": "temperate forest",
+            "precip_mm": 900, "lat": 20, "elevation_m": 1200,
+        })
+        self.assertEqual(coastal, "coastal rain-fed farmers")
+        self.assertEqual(upland, "upland rain-fed farmers")
+
     def test_four_way_plate_cross_is_repaired_to_a_triple_junction(self):
         plate_id = np.array([[0, 1], [2, 3]], dtype=np.int32)
         scores = np.zeros((4, 2, 2), dtype=float)

@@ -705,22 +705,28 @@ def _hydrology_checks(report: _Report, grid: Grid,
     if lake_nodes:
         invalid_outlets = [
             node for node in lake_nodes
-            if ((node.regime == "open" and int(node.outlet_cell) < 0)
-                or (node.regime != "open" and int(node.outlet_cell) >= 0))
+            if (bool(node.hydrologically_open)
+                != (int(node.outlet_cell) >= 0))
         ]
+        invalid_location = None
+        if invalid_outlets:
+            row, column = divmod(int(invalid_outlets[0].pit), grid.w)
+            invalid_location = _location(grid, row, column, "drainage")
         report.add(
             "hydrology.lake_outlets", "Hydrology",
             "error" if invalid_outlets else "pass",
-            "Every open lake has one outlet and every closed lake has none",
+            "Every hydraulically open lake has one outlet and every closed lake has none",
             (f"{len(invalid_outlets)} lake nodes have an outlet inconsistent with "
              "their solved water regime."
              if invalid_outlets else
              f"All {len(lake_nodes)} lake nodes have a valid outlet topology."),
             evidence={
                 "lake_nodes": len(lake_nodes),
-                "open_lakes": sum(node.regime == "open" for node in lake_nodes),
+                "open_lakes": sum(
+                    bool(node.hydrologically_open) for node in lake_nodes),
                 "invalid_outlets": len(invalid_outlets),
             },
+            location=invalid_location,
             suggested_action="Rebuild the basin graph and lake water balance.",
         )
 

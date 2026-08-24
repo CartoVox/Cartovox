@@ -101,6 +101,7 @@ const elements = {
   scanStatusText: document.getElementById('scan-status-text'),
   activeMapImg: document.getElementById('active-map-img'),
   mapContainer: document.getElementById('map-container'),
+  mapLoadingState: document.getElementById('map-loading-state'),
   mapMouseCoords: document.getElementById('map-mouse-coords'),
   cellInspector: document.getElementById('cell-inspector'),
   cellInspectorTitle: document.getElementById('cell-inspector-title'),
@@ -737,7 +738,11 @@ function setupBriefComposer() {
     'brief-magic-source', 'brief-magic-cost', 'brief-name-length', 'brief-apostrophes',
     'brief-must-have', 'brief-avoid'];
   ids.forEach(id => document.getElementById(id)?.addEventListener('change', collectBrief));
-  document.getElementById('brief-thesis')?.addEventListener('input', collectBrief);
+  // Text fields must be captured on each input, not only on blur. Otherwise a
+  // silhouette click can replace text that is still focused before its
+  // browser-specific change event arrives.
+  ['brief-thesis', 'brief-must-have', 'brief-avoid'].forEach(id =>
+    document.getElementById(id)?.addEventListener('input', collectBrief));
   document.getElementById('btn-advanced-settings')?.addEventListener('click', () => switchTab('settings'));
   document.getElementById('candidate-filter')?.addEventListener('change', event => {
     state.candidateFilter = event.target.value;
@@ -820,7 +825,7 @@ function restoreCandidateWorkspace() {
     if (elements.compareCount) elements.compareCount.textContent = state.compareSeeds.size;
     const summary = document.getElementById('candidate-search-summary');
     if (summary && state.searchResult) {
-      summary.textContent = `${state.searchResult.pass_count ?? 0} of ${state.searchResult.budget ?? 0} passed hard constraints`;
+      summary.textContent = `${state.searchResult.pass_count ?? 0} of ${state.searchResult.budget ?? 0} passed measurable hard checks`;
     }
     updateTasteSummary();
   } catch (_) {
@@ -901,7 +906,7 @@ async function rollBatch(count = 6, baseSeed = null) {
     saveCandidateWorkspace();
     renderSeedGrid(state.candidateWorlds);
     const summary = document.getElementById('candidate-search-summary');
-    if (summary) summary.textContent = `${data.pass_count ?? 0} of ${data.budget ?? budget} passed hard constraints`;
+    if (summary) summary.textContent = `${data.pass_count ?? 0} of ${data.budget ?? budget} passed measurable hard checks`;
     updateTasteSummary();
     const messages = document.getElementById('brief-messages');
     if (messages) messages.innerHTML = (data.messages || []).map(item =>
@@ -932,6 +937,17 @@ function figure(label, value) {
             <span class="figure-label">${label}</span>
             <span class="figure-value">${value}</span>
           </div>`;
+}
+
+function contractBadgeText(contract) {
+  const score = num(contract?.score, '%');
+  const inferredReviews = (contract?.checks || [])
+    .filter(check => check?.scored === false).length;
+  const reviews = Number(contract?.review_required_count || inferredReviews || 0);
+  if (reviews > 0 || contract?.fully_evaluated === false) {
+    return `Measured ${score} · ${reviews || 1} author review`;
+  }
+  return `${contract?.passed ? 'Brief match' : 'Near match'} · ${score}`;
 }
 
 function renderSeedGrid(worlds) {
@@ -972,7 +988,8 @@ function renderSeedGrid(worlds) {
       <article class="world-card candidate-card ${checked ? 'selected-compare' : ''} ${decision.rejected ? 'candidate-rejected' : ''}" data-seed="${w.seed}">
         <div class="card-media" onclick="selectAndInspectWorld(${w.seed})">
           ${w.thumbnail ? `<img src="${w.thumbnail}" alt="Candidate world ${w.seed}">` : `<div class="candidate-image-missing">Preview image expired<br><small>Inspect to rebuild it</small></div>`}
-          <span class="contract-badge ${escapeHtml(contract.status || 'near')}">${contract.passed ? 'Brief match' : 'Near match'} · ${num(contract.score, '%')}</span>
+          <span class="contract-badge ${escapeHtml(contract.status || 'near')}">${escapeHtml(contractBadgeText(contract))}</span>
+          <span class="candidate-preview-note">Approximate structural preview</span>
           <button class="card-fav ${decision.favorite ? 'starred' : ''}" type="button" aria-label="${decision.favorite ? 'Remove favourite' : 'Favourite candidate'}" title="${decision.favorite ? 'Remove favourite' : 'Favourite candidate'}" onclick="event.stopPropagation(); curateCandidate(${w.seed}, 'favorite')"><svg class="icon"><use href="#i-star"/></svg></button>
         </div>
         <div class="card-body">
@@ -993,7 +1010,7 @@ function renderSeedGrid(worlds) {
           <div class="card-actions">
             <button class="btn btn-primary candidate-generate" onclick="triggerFullGeneration(${w.seed}, '${escapeHtml(w.preset)}')">Generate this world</button>
             <button class="btn btn-ghost" onclick="selectAndInspectWorld(${w.seed})">Inspect</button>
-            <button class="btn btn-ghost compare-toggle" onclick="toggleCompare(${w.seed})">${checked ? 'Remove' : 'Compare'}</button>
+            <button class="btn btn-ghost compare-toggle" onclick="toggleCompare(${w.seed})">${checked ? 'Remove from comparison' : 'Compare'}</button>
             <button class="btn btn-ghost" onclick="curateCandidate(${w.seed}, 'note')">Note</button>
             <button class="btn btn-ghost ${decision.rejected ? 'danger-soft' : ''}" onclick="curateCandidate(${w.seed}, 'reject')">${decision.rejected ? 'Restore' : 'Reject'}</button>
           </div>
@@ -1066,13 +1083,13 @@ function renderCompareGrid() {
     return `<article class="compare-column">
       ${item.thumbnail ? `<img src="${item.thumbnail}" alt="Candidate ${item.seed}">` : `<div class="candidate-image-missing">Preview image expired</div>`}
       <div class="compare-column-body">
-        <div class="card-title-row"><h2>#${item.seed}</h2><span class="contract-badge ${c.status}">${num(c.score, '%')}</span></div>
+        <div class="card-title-row"><h2>#${item.seed}</h2><span class="contract-badge ${c.status}">${escapeHtml(contractBadgeText(c))}</span></div>
         <dl class="compare-facts">
           <dt>Major continents</dt><dd>${num(m.major_continent_count)}</dd>
           <dt>Largest landmass</dt><dd>${num(Math.round((m.largest_land_share || 0) * 100), '%')}</dd>
           <dt>Substantial islands</dt><dd>${num(m.island_count)}</dd>
           <dt>Enclosed seas</dt><dd>${rounded(m.inland_sea_area_mkm2, 2, 'M km²')}</dd>
-          <dt>Coast character</dt><dd>${rounded(m.coast_complexity, 1)}</dd>
+          <dt title="Coastline length divided by the square root of land area; higher means a more broken coast">Coast complexity index</dt><dd>${rounded(m.coast_complexity, 1)}</dd>
         </dl>
         <h3>Why it may be worth writing</h3>
         <ul class="story-affordances">${(item.story_affordances || []).map(v => `<li>${escapeHtml(v)}</li>`).join('')}</ul>
@@ -1094,12 +1111,17 @@ window.selectAndInspectWorld = (seed) => {
 // Preview Generation & Studio Inspection
 // ==========================================================================
 async function previewSeed(seed, preset) {
+  elements.mapLoadingState?.classList.remove('hidden');
+  document.getElementById('map-viewport')?.setAttribute('aria-busy', 'true');
+  if (elements.mapMouseCoords) {
+    elements.mapMouseCoords.textContent = 'Preview only · cell inspection requires a generated world';
+  }
   try {
     state.activeWorldId = null;
     clearMapCatalog('Fast preview');
     window.mapEditor?.activateWorld(null);
     elements.activeWorldTitle.textContent = `World #${seed}`;
-    elements.activeWorldBadge.textContent = 'Fast Preview Mode';
+    elements.activeWorldBadge.textContent = 'Approximate Preview';
     elements.activeWorldBadge.style.color = 'var(--text-gold)';
     
     const res = await fetch('/api/preview', {
@@ -1130,6 +1152,10 @@ async function previewSeed(seed, preset) {
     renderActiveCodexView();
   } catch (err) {
     console.error('Failed to preview seed:', err);
+    if (elements.mapMouseCoords) elements.mapMouseCoords.textContent = `Preview failed: ${err.message}`;
+  } finally {
+    elements.mapLoadingState?.classList.add('hidden');
+    document.getElementById('map-viewport')?.setAttribute('aria-busy', 'false');
   }
 }
 
@@ -1325,7 +1351,7 @@ window.restoreRevision = async (revisionId) => {
   elements.generationClock.textContent = '0%  ·  elapsed 0s';
   elements.generationLogTerminal.innerHTML = '';
   elements.btnViewGeneratedWorld.classList.add('hidden');
-  elements.btnCancelGeneration?.classList.add('hidden');
+  setGenerationCancellationAvailable(false);
   try {
     const response = await fetch(`/api/worlds/${state.activeWorldId}/revisions/${revisionId}/restore`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
@@ -1336,7 +1362,7 @@ window.restoreRevision = async (revisionId) => {
   } catch (error) {
     state.isGenerating = false;
     state.activeJobId = null;
-    elements.btnCancelGeneration?.classList.add('hidden');
+    setGenerationCancellationAvailable(false);
     elements.generationProgressBar.classList.remove('working');
     elements.generationProgressBar.classList.add('failed');
     elements.generationStepText.textContent = `Could not restore ${revisionId}: ${error.message}`;
@@ -1352,7 +1378,7 @@ function currentMapView() {
 
 function currentMapIsInspectable() {
   const view = currentMapView();
-  return !view || view.inspectable !== false;
+  return Boolean(state.activeWorldId && view && view.inspectable !== false);
 }
 
 function setupPanZoom() {
@@ -1366,6 +1392,16 @@ function setupPanZoom() {
   // smaller version of the map" behaviour.
   img.draggable = false;
   img.addEventListener('dragstart', (e) => e.preventDefault());
+  const syncMobileMapAspect = () => {
+    if (window.matchMedia('(max-width: 760px)').matches
+        && img.naturalWidth && img.naturalHeight) {
+      viewport.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
+    } else {
+      viewport.style.removeProperty('aspect-ratio');
+    }
+  };
+  img.addEventListener('load', syncMobileMapAspect);
+  window.addEventListener('resize', syncMobileMapAspect, { passive: true });
 
   viewport.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
@@ -1451,7 +1487,9 @@ function setupPanZoom() {
 
   img.addEventListener('mousemove', (e) => {
     if (!currentMapIsInspectable()) {
-      elements.mapMouseCoords.textContent = 'Composite or illustrated sheet · cell inspection is unavailable';
+      elements.mapMouseCoords.textContent = state.activeWorldId
+        ? 'Composite or illustrated sheet · cell inspection is unavailable'
+        : 'Preview only · generate this world for cell inspection';
       return;
     }
     const point = mapPoint(e);
@@ -1706,6 +1744,11 @@ function clearMapCatalog(label = 'No world open') {
       : 'Generate or open a full world to browse every rendered map.';
   }
   if (elements.mapViewCount) elements.mapViewCount.textContent = label;
+  if (elements.mapMouseCoords) {
+    elements.mapMouseCoords.textContent = state.activeWorldId
+      ? 'Generated map catalogue unavailable'
+      : 'Preview only · generate this world for cell inspection';
+  }
   setMapActionLink(elements.btnOpenCurrentMap, null);
   setMapActionLink(elements.btnDownloadCurrentMap, null);
   renderMapLayerLegend(null);
@@ -1809,9 +1852,18 @@ function renderMapCatalog() {
 
 function selectMapGroup(groupId) {
   if (!state.mapCatalogGroups.some(group => group.id === groupId)) return;
-  state.activeMapGroup = groupId;
   if (elements.layerBar) elements.layerBar.scrollLeft = 0;
-  renderMapCatalog();
+  const firstAvailable = catalogViewsForGroup(groupId).find(view => view.available);
+  if (firstAvailable) {
+    selectMapView(firstAvailable.id);
+  } else {
+    state.activeMapGroup = groupId;
+    renderMapCatalog();
+    if (elements.activeMapViewTitle) elements.activeMapViewTitle.textContent = 'Choose a generated layer';
+    if (elements.activeMapViewDescription) {
+      elements.activeMapViewDescription.textContent = 'This category has no available map in the current world.';
+    }
+  }
 }
 
 function dynamicMapFilterKey(view) {
@@ -2967,6 +3019,15 @@ function setGenerationClock(pct, elapsed, eta) {
   elements.generationClock.textContent = parts.join('  ·  ');
 }
 
+function setGenerationCancellationAvailable(available) {
+  const button = elements.btnCancelGeneration;
+  if (!button) return;
+  button.classList.toggle('hidden', !available);
+  button.hidden = !available;
+  button.disabled = !available;
+  button.setAttribute('aria-hidden', available ? 'false' : 'true');
+}
+
 window.triggerFullGeneration = async (seed, preset, options) => {
   options = options || {};
   if (state.isGenerating) {
@@ -2995,7 +3056,7 @@ window.triggerFullGeneration = async (seed, preset, options) => {
   elements.generationClock.textContent = '0%  ·  elapsed 0s';
   elements.generationLogTerminal.innerHTML = '';
   elements.btnViewGeneratedWorld.classList.add('hidden');
-  elements.btnCancelGeneration?.classList.remove('hidden');
+  setGenerationCancellationAvailable(true);
 
   try {
     const res = await fetch('/api/generate', {
@@ -3011,12 +3072,16 @@ window.triggerFullGeneration = async (seed, preset, options) => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'generation request failed');
     state.activeJobId = data.world_id || null;
-    pollGenerationLogs(data.world_id || seed);
+    pollGenerationLogs(data.world_id || seed, {
+      doneText: atlas
+        ? 'World generated — maps, illustrated atlas, dossier, and lore vault are ready.'
+        : 'World generated — maps, dossier, and lore vault are ready; illustrated atlas was skipped as requested.',
+    });
   } catch (err) {
     console.error('Failed to start generation:', err);
     state.isGenerating = false;
     state.activeJobId = null;
-    elements.btnCancelGeneration?.classList.add('hidden');
+    setGenerationCancellationAvailable(false);
     elements.generationProgressBar.classList.remove('working');
     elements.generationProgressBar.classList.add('failed');
     elements.generationStepText.textContent =
@@ -3052,8 +3117,8 @@ async function pollGenerationLogs(worldId, opts) {
       const res = await fetch(
         `/api/generate/status?world_id=${encodeURIComponent(worldId)}&since=${seen}`);
       const data = await res.json();
-      elements.btnCancelGeneration?.classList.toggle(
-        'hidden', !data.cancellable || data.status !== 'running');
+      setGenerationCancellationAvailable(
+        Boolean(data.cancellable && data.status === 'running'));
 
       if (data.log_from === seen && data.logs) {
         appendLogLines(data.logs);
@@ -3080,10 +3145,11 @@ async function pollGenerationLogs(worldId, opts) {
         stop();
         state.isGenerating = false;
         state.activeJobId = null;
+        setGenerationCancellationAvailable(false);
         elements.generationProgressBar.style.width = '100%';
         elements.generationProgressBar.classList.remove('working');
         elements.generationStepText.textContent = opts.doneText ||
-          'World generated — atlas, dossier and vault are ready.';
+          'Simulation completed — requested outputs are ready.';
         elements.generationClock.textContent = `finished in ${formatDuration(elapsed)}`;
         elements.btnViewGeneratedWorld.classList.remove('hidden');
 
@@ -3094,6 +3160,7 @@ async function pollGenerationLogs(worldId, opts) {
         stop();
         state.isGenerating = false;
         state.activeJobId = null;
+        setGenerationCancellationAvailable(false);
         elements.generationProgressBar.classList.remove('working');
         elements.generationProgressBar.classList.add('failed');
         elements.generationStepText.textContent =
@@ -3103,7 +3170,7 @@ async function pollGenerationLogs(worldId, opts) {
         stop();
         state.isGenerating = false;
         state.activeJobId = null;
-        elements.btnCancelGeneration?.classList.add('hidden');
+        setGenerationCancellationAvailable(false);
         elements.generationProgressBar.classList.remove('working');
         elements.generationStepText.textContent = data.current_step || 'Run cancelled safely.';
         elements.generationClock.textContent = `cancelled after ${formatDuration(elapsed)}`;

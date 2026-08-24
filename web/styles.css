@@ -1429,6 +1429,29 @@ input[type=range]::-moz-range-thumb {
   cursor: grab;
 }
 .map-viewport.is-panning { cursor: grabbing; }
+.map-loading-state {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 7px;
+  background: rgba(15, 17, 20, .84);
+  backdrop-filter: blur(4px);
+  color: var(--ink-2);
+  text-align: center;
+}
+.map-loading-state small { color: var(--ink-3); }
+.map-loading-spinner {
+  width: 25px;
+  height: 25px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: map-loading-spin .8s linear infinite;
+}
+@keyframes map-loading-spin { to { transform: rotate(360deg); } }
 /* No native image drag, no selection ghost. */
 #active-map-img { -webkit-user-drag: none; user-select: none; }
 .map-canvas-container {
@@ -2466,6 +2489,18 @@ input[type=range]::-moz-range-thumb {
   text-transform: uppercase;
 }
 .contract-badge.failed { color: #edb58c; }
+.contract-badge.review { color: var(--accent-hi); }
+.candidate-preview-note {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  padding: 3px 7px;
+  border-radius: var(--r-pill);
+  background: rgba(10, 11, 13, .78);
+  color: var(--ink-2);
+  font-size: 9px;
+  letter-spacing: .03em;
+}
 .contract-checks { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; }
 .contract-checks li {
   padding: 2px 6px;
@@ -2872,7 +2907,7 @@ input[type=range]::-moz-range-thumb {
     gap: 8px;
     padding: 8px 10px;
   }
-  .studio-layout .map-panel { min-height: calc(100vh - 116px); }
+  .studio-layout .map-panel { min-height: auto; }
   .brand { align-self: start; }
   .brand-name { font-size: 13px; }
   .nav-tabs {
@@ -2945,7 +2980,13 @@ input[type=range]::-moz-range-thumb {
   .globe-panel { min-height: auto; }
   .globe-viewport { max-height: none; width: 100%; }
   .measurements { max-height: none; overflow: visible; }
-  .map-panel { min-height: 74vh; }
+  .map-panel { min-height: auto; }
+  .map-viewport {
+    flex: none;
+    width: 100%;
+    aspect-ratio: 2 / 1;
+    min-height: 0;
+  }
   .panel-head { padding-inline: 12px; }
   .map-head { align-items: flex-start; }
   .map-head .btn-row { flex-wrap: wrap; }

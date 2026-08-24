@@ -97,7 +97,63 @@ GOVERNMENT_ALTERNATIVES = {
     ],
 }
 
+# Some language families include an institution in the generated realm name.
+# That visible noun outranks an environmental default: a "Sultanate of X —
+# High Kingdom" is not useful ambiguity, it is a contradiction.
+NAMED_GOVERNMENTS = {
+    "caliphate": ("Caliphate", "A court claims religious and temporal authority over the realm.", "Caliph"),
+    "sultanate": ("Sultanate", "A dynastic court rules through appointed governors and local compacts.", "Sultan"),
+    "emirate": ("Emirate", "A princely house governs the realm through military and provincial officers.", "Emir"),
+    "empire": ("Empire", "A sovereign center claims authority over several regions and subject peoples.", "Emperor"),
+    "old kingdom": ("Kingdom", "An old royal institution survives through inherited law and landed obligations.", "King"),
+    "kingdom": ("Kingdom", "A royal house mediates among landed, urban, and frontier powers.", "King"),
+    "principality": ("Principality", "A princely court balances local estates and neighboring powers.", "Prince"),
+    "province": ("Provincial Administration", "Governors and district officers rule in the name of a wider or inherited order.", "Governor"),
+    "confederacy": ("Confederacy", "Member communities retain local rule while delegating common defense and diplomacy.", "First Delegate"),
+    "league": ("League", "Member cities and houses coordinate trade, law, and common defense.", "First Speaker"),
+    "dominion": ("Dominion", "A central sovereign delegates wide powers to territorial officers and local elites.", "Lord Protector"),
+    "domain": ("Domain", "A hereditary court governs its core lands through household and provincial officers.", "Lord of the Domain"),
+    "court": ("Court Principality", "A dynastic court holds the realm together through offices, patronage, and negotiated law.", "Crown Prince"),
+    "hold": ("Confederated Hold", "Fortified districts share defense while preserving strong local rule.", "High Warden"),
+    "march": ("Marcher Lordship", "Frontier lords hold delegated military authority along a contested border.", "Lord Marcher"),
+}
+
 _UNSET = "Not generated — write this in the override layer."
+
+
+def government_implied_by_name(name: str):
+    lowered = str(name or "").lower()
+    for marker, government in NAMED_GOVERNMENTS.items():
+        if re.search(rf"\b{re.escape(marker)}\b", lowered):
+            return government
+    return None
+
+
+def culture_archetype(kind: str, cradle: Dict[str, Any]) -> str:
+    """Keep a shared subsistence type while exposing its measured local niche."""
+    base = KIND_LABEL.get(kind, kind)
+    if kind != "rain-fed agrarian heartland":
+        return base
+    coast = float(cradle.get("coast_distance_km", 999.0))
+    elevation = float(cradle.get("elevation_m", 0.0))
+    precipitation = float(cradle.get("precip_mm", 0.0))
+    latitude = abs(float(cradle.get("lat", 0.0)))
+    biome = str(cradle.get("biome", "open country")).lower()
+    if coast < 120:
+        qualifier = "coastal"
+    elif elevation > 900:
+        qualifier = "upland"
+    elif precipitation >= 1400:
+        qualifier = "wet-country"
+    elif precipitation and precipitation < 650:
+        qualifier = "dryland"
+    elif latitude >= 48:
+        qualifier = "cool-country"
+    elif biome and biome != "open country":
+        qualifier = biome.replace(" biome", "")
+    else:
+        qualifier = "temperate"
+    return f"{qualifier} {base}"
 
 
 class LoreForge:
@@ -248,7 +304,7 @@ class LoreForge:
                 "name": people[0].upper() + people[1:] if people else demo,
                 "demonym": demo,
                 "environment": kind,
-                "archetype": KIND_LABEL.get(kind, kind),
+                "archetype": culture_archetype(kind, cradle),
                 "philosophy": para,
                 "architecture": _UNSET,
                 "attire": _UNSET,
@@ -300,6 +356,9 @@ class LoreForge:
                 kind, GOVERNMENT_ALTERNATIVES["rain-fed agrarian heartland"])
             gov_index = int((self.seed + i * 17) % len(gov_options))
             gov_type, gov_desc, title = gov_options[gov_index]
+            named_government = government_implied_by_name(r_name)
+            if named_government is not None:
+                gov_type, gov_desc, title = named_government
             if i < len(cultures):
                 culture = cultures[i]
             else:

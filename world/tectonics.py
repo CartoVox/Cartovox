@@ -24,6 +24,7 @@ NONE, COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM = range(7)
 # continental shelf, drowned but still continent. A world needs at least this
 # ratio or its "land" is exposed ocean floor.
 CRUST_TO_LAND = 1.35
+_CRUST_ADJUSTMENT_NOTICES = set()
 BOUNDARY_NAMES = {
     COLLIDE: "continental collision",
     SUBDUCT: "oceanic subduction",
@@ -32,6 +33,22 @@ BOUNDARY_NAMES = {
     RIDGE: "spreading ridge",
     TRANSFORM: "transform fault",
 }
+
+
+def _note_crust_adjustment(target_land_fraction, configured_fraction,
+                           effective_fraction):
+    """Emit one diagnostic per distinct adjustment in this server process."""
+    key = tuple(round(float(value), 4) for value in (
+        target_land_fraction, configured_fraction, effective_fraction))
+    if key in _CRUST_ADJUSTMENT_NOTICES:
+        return False
+    _CRUST_ADJUSTMENT_NOTICES.add(key)
+    print(f"    note: {target_land_fraction:.1%} land needs more "
+          f"continental crust than the configured "
+          f"{configured_fraction:.1%}; raising it to "
+          f"{effective_fraction:.1%} so the land is continent rather than "
+          f"drained sea floor.", flush=True)
+    return True
 
 
 class Plate:
@@ -650,10 +667,8 @@ class Tectonics:
         want_crust = cfg.target_land_fraction * CRUST_TO_LAND
         crust_fraction = float(cfg.continental_crust_fraction)
         if want_crust > crust_fraction:
-            print(f"    note: {cfg.target_land_fraction:.0%} land needs more "
-                  f"continental crust than the configured "
-                  f"{crust_fraction:.0%}; raising it to {want_crust:.0%} so the "
-                  f"land is continent rather than drained sea floor.", flush=True)
+            _note_crust_adjustment(
+                cfg.target_land_fraction, crust_fraction, want_crust)
             crust_fraction = min(want_crust, 0.92)
         self.crust_fraction = crust_fraction
         scale = 1.0

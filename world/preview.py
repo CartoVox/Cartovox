@@ -213,7 +213,13 @@ def generate_preview(
         },
         "metrics": metrics,
         "contract": evaluate_topology(preset, metrics),
-        "story_affordances": story_affordances(metrics),
+        "story_affordances": story_affordances(metrics, preset),
+        "preview": {
+            "approximate": True,
+            "resolution": [int(cfg.width), int(cfg.height)],
+            "note": ("Low-resolution structural preview; the production grid "
+                     "can change small islands, coast detail, and continent counts."),
+        },
     }
     
     if include_image:

@@ -15,7 +15,7 @@ import numpy as np
 from .manifest import atomic_write_json
 
 
-HYDROLOGY_GRAPH_SCHEMA_VERSION = 1
+HYDROLOGY_GRAPH_SCHEMA_VERSION = 2
 
 
 def _location(hydrology: Any, cell: int) -> dict | None:
@@ -60,6 +60,7 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             "id": int(lake.id),
             "depression_basin_id": int(lake.basin_id),
             "regime": str(lake.regime),
+            "hydrologically_open": bool(lake.hydrologically_open),
             "cell_count": int(len(lake.cells)),
             "area_km2": round(float(lake.area_km2), 6),
             "level_m": round(float(lake.level_m), 4),
