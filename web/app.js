@@ -39,6 +39,9 @@ const state = {
   activeSeed: 60613,
   activeWorldId: null,
   activeLayer: 'relief',
+  activeMapGroup: 'terrain',
+  mapCatalog: [],
+  mapCatalogGroups: [],
   activeWorldData: null,
   loreOverrides: null,
   candidateWorlds: [],
@@ -105,7 +108,13 @@ const elements = {
   activeWorldTitle: document.getElementById('active-world-title'),
   activeWorldBadge: document.getElementById('active-world-badge'),
   worldStatsStrip: document.getElementById('world-stats-strip'),
-  layerBtns: document.querySelectorAll('.layer-btn'),
+  layerBar: document.getElementById('layer-bar'),
+  mapCategoryBar: document.getElementById('map-category-bar'),
+  activeMapViewTitle: document.getElementById('active-map-view-title'),
+  activeMapViewDescription: document.getElementById('active-map-view-description'),
+  mapViewCount: document.getElementById('map-view-count'),
+  btnOpenCurrentMap: document.getElementById('btn-open-current-map'),
+  btnDownloadCurrentMap: document.getElementById('btn-download-current-map'),
   mapLayerLegend: document.getElementById('map-layer-legend'),
   dossierContent: document.getElementById('dossier-content'),
   codexNavLinks: document.querySelectorAll('.codex-nav-link'),
@@ -1084,6 +1093,7 @@ window.selectAndInspectWorld = (seed) => {
 async function previewSeed(seed, preset) {
   try {
     state.activeWorldId = null;
+    clearMapCatalog('Fast preview');
     window.mapEditor?.activateWorld(null);
     elements.activeWorldTitle.textContent = `World #${seed}`;
     elements.activeWorldBadge.textContent = 'Fast Preview Mode';
@@ -1333,6 +1343,15 @@ window.restoreRevision = async (revisionId) => {
 // ==========================================================================
 // Pan & Zoom Map Controls
 // ==========================================================================
+function currentMapView() {
+  return state.mapCatalog.find(view => view.id === state.activeLayer) || null;
+}
+
+function currentMapIsInspectable() {
+  const view = currentMapView();
+  return !view || view.inspectable !== false;
+}
+
 function setupPanZoom() {
   const container = elements.mapContainer;
   const viewport = document.getElementById('map-viewport') || container;
@@ -1428,6 +1447,10 @@ function setupPanZoom() {
   };
 
   img.addEventListener('mousemove', (e) => {
+    if (!currentMapIsInspectable()) {
+      elements.mapMouseCoords.textContent = 'Composite or illustrated sheet · cell inspection is unavailable';
+      return;
+    }
     const point = mapPoint(e);
     if (!point) {
       elements.mapMouseCoords.textContent = 'Move onto the map · click to inspect';
@@ -1442,6 +1465,7 @@ function setupPanZoom() {
 
   img.addEventListener('click', (e) => {
     if (state.mapWasDragged || !state.activeWorldId) return;
+    if (!currentMapIsInspectable()) return;
     if (window.mapEditor && window.mapEditor.activeTool !== 'view') return;
     const point = mapPoint(e);
     if (point) inspectMapCell(point.lat, point.lon);
@@ -1572,18 +1596,11 @@ function updateMapTransform() {
 
 window.focusHealthFinding = (latitude, longitude, layer = 'relief') => {
   if (!state.activeWorldId) return;
-  const validLayers = new Set([
-    'relief', 'biomes', 'tectonics', 'temperature', 'precipitation',
-    'civilization', 'currents', 'tides', 'atlas',
-  ]);
-  const targetLayer = validLayers.has(layer) ? layer : 'relief';
+  const requestedView = state.mapCatalog.find(view =>
+    view.id === layer && view.available && view.inspectable !== false);
+  const targetLayer = requestedView?.id || 'relief';
   switchTab('studio');
-  state.activeLayer = targetLayer;
-  elements.layerBtns.forEach(button =>
-    button.classList.toggle('active', button.dataset.layer === targetLayer));
-  const styleSelect = document.getElementById('map-style-select');
-  if (styleSelect) styleSelect.value = targetLayer;
-  applyLayer(targetLayer);
+  selectMapView(targetLayer);
 
   const focus = () => {
     const viewport = document.getElementById('map-viewport');
@@ -1631,29 +1648,211 @@ window.prepareHealthRepair = (encodedCheckId) => {
 // ==========================================================================
 // Layer & Cartography Style Switcher
 // ==========================================================================
+function setMapActionLink(link, href, downloadName = null) {
+  if (!link) return;
+  if (!href) {
+    link.href = '#';
+    link.classList.add('disabled');
+    link.setAttribute('aria-disabled', 'true');
+    link.removeAttribute('download');
+    return;
+  }
+  link.href = href;
+  link.classList.remove('disabled');
+  link.setAttribute('aria-disabled', 'false');
+  if (downloadName) link.setAttribute('download', downloadName);
+}
+
+function clearMapCatalog(label = 'No world open') {
+  state.mapCatalog = [];
+  state.mapCatalogGroups = [];
+  state.activeMapGroup = 'terrain';
+  state.activeLayer = 'relief';
+  if (elements.mapCategoryBar) elements.mapCategoryBar.innerHTML = '';
+  if (elements.layerBar) {
+    elements.layerBar.innerHTML = '<button class="layer-btn active" data-layer="relief">Physical relief</button>';
+  }
+  if (elements.activeMapViewTitle) elements.activeMapViewTitle.textContent = label;
+  if (elements.activeMapViewDescription) {
+    elements.activeMapViewDescription.textContent = state.activeWorldId
+      ? 'The generated map catalogue could not be loaded.'
+      : 'Generate or open a full world to browse every rendered map.';
+  }
+  if (elements.mapViewCount) elements.mapViewCount.textContent = label;
+  setMapActionLink(elements.btnOpenCurrentMap, null);
+  setMapActionLink(elements.btnDownloadCurrentMap, null);
+  renderMapLayerLegend(null);
+}
+
+function catalogViewsForGroup(groupId) {
+  return state.mapCatalog.filter(view => view.group === groupId);
+}
+
+function mapViewKindLabel(view) {
+  if (view.kind) return view.kind;
+  const labels = {
+    'seasonal-panel': '4 seasons',
+    'legend-sheet': 'key',
+    'atlas-plate': 'plate',
+    'projection': 'projection',
+    'composite': 'sheet',
+  };
+  return labels[view.layout] || '';
+}
+
+function renderMapCatalog() {
+  const groups = state.mapCatalogGroups.filter(group =>
+    catalogViewsForGroup(group.id).length > 0);
+  if (!groups.length) {
+    clearMapCatalog(state.activeWorldId ? 'Maps unavailable' : 'No world open');
+    return;
+  }
+  if (!groups.some(group => group.id === state.activeMapGroup)) {
+    state.activeMapGroup = groups[0].id;
+  }
+
+  if (elements.mapCategoryBar) {
+    elements.mapCategoryBar.innerHTML = groups.map(group => {
+      const views = catalogViewsForGroup(group.id);
+      const available = views.filter(view => view.available).length;
+      return `<button type="button" class="map-category-btn ${group.id === state.activeMapGroup ? 'active' : ''}"
+                      data-map-group="${escapeHtml(group.id)}" role="tab"
+                      aria-selected="${group.id === state.activeMapGroup}"
+                      title="${escapeHtml(group.description || group.title)}">
+                ${escapeHtml(group.title)}
+                <span class="map-category-count">${available}/${views.length}</span>
+              </button>`;
+    }).join('');
+  }
+
+  const groupViews = catalogViewsForGroup(state.activeMapGroup);
+  if (elements.layerBar) {
+    elements.layerBar.innerHTML = groupViews.map(view => {
+      const kind = mapViewKindLabel(view);
+      const unavailable = view.available ? '' : 'disabled';
+      const title = view.available
+        ? view.description
+        : `${view.title} is not present in this saved world. Re-simulate it with the current version to create this view.`;
+      return `<button type="button" class="layer-btn ${view.id === state.activeLayer ? 'active' : ''}"
+                      data-layer="${escapeHtml(view.id)}" role="tab"
+                      aria-selected="${view.id === state.activeLayer}" ${unavailable}
+                      aria-label="${escapeHtml(view.title)}${kind ? ` (${escapeHtml(kind)})` : ''}"
+                      title="${escapeHtml(title || view.title)}">
+                ${escapeHtml(view.title)}${kind ? `<span class="view-kind">${escapeHtml(kind)}</span>` : ''}
+              </button>`;
+    }).join('');
+  }
+
+  const availableCount = state.mapCatalog.filter(view => view.available).length;
+  if (elements.mapViewCount) {
+    elements.mapViewCount.textContent = `${availableCount} of ${state.mapCatalog.length} views`;
+  }
+}
+
+function selectMapGroup(groupId) {
+  if (!state.mapCatalogGroups.some(group => group.id === groupId)) return;
+  state.activeMapGroup = groupId;
+  renderMapCatalog();
+}
+
+function updateMapViewDetails(view) {
+  if (elements.activeMapViewTitle) elements.activeMapViewTitle.textContent = view.title;
+  if (elements.activeMapViewDescription) {
+    elements.activeMapViewDescription.textContent = view.description || '';
+  }
+  setMapActionLink(elements.btnOpenCurrentMap, view.url);
+  setMapActionLink(elements.btnDownloadCurrentMap, view.url, view.download_name || `${view.id}.png`);
+  elements.activeMapImg.alt = `${view.title} for the active world`;
+  elements.mapMouseCoords.textContent = view.inspectable === false
+    ? 'Composite or illustrated sheet · cell inspection is unavailable'
+    : 'Hover for coordinates · click to inspect';
+}
+
+function displayMapView(view) {
+  if (!state.activeWorldId || !view?.available || !view.url) return;
+  updateMapViewDetails(view);
+  renderMapLayerLegend(view.legend || view.id);
+  const img = elements.activeMapImg;
+  img.onerror = () => {
+    img.onerror = null;
+    view.available = false;
+    renderMapCatalog();
+    if (view.id !== 'relief') selectMapView('relief');
+  };
+  img.src = view.url;
+
+  // Composite climate sheets and atlas plates are not valid equirectangular
+  // globe textures. Keep the planet readable while the 2D stage shows them.
+  const relief = state.mapCatalog.find(item => item.id === 'relief' && item.available);
+  const globeUrl = view.layout === 'world-map' ? view.url : relief?.url;
+  if (window.planetGlobe && globeUrl) window.planetGlobe.updateTexture(globeUrl);
+
+  state.mapZoom = 1.0;
+  state.mapPan = { x: 0, y: 0 };
+  updateMapTransform();
+}
+
+function selectMapView(viewId) {
+  const view = state.mapCatalog.find(item => item.id === viewId);
+  if (!view || !view.available) return;
+  state.activeLayer = view.id;
+  state.activeMapGroup = view.group;
+  renderMapCatalog();
+
+  const styleSelect = document.getElementById('map-style-select');
+  if (styleSelect) {
+    const optionExists = Array.from(styleSelect.options).some(option => option.value === view.id);
+    styleSelect.value = optionExists ? view.id : '';
+  }
+  displayMapView(view);
+}
+
+async function loadMapCatalog() {
+  if (!state.activeWorldId) {
+    clearMapCatalog('Preview only');
+    return;
+  }
+  try {
+    const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/maps`);
+    const catalog = await response.json();
+    if (!response.ok) throw new Error(catalog.error || 'map catalogue request failed');
+    state.mapCatalog = Array.isArray(catalog.views) ? catalog.views : [];
+    state.mapCatalogGroups = Array.isArray(catalog.groups) ? catalog.groups : [];
+    const requested = state.mapCatalog.find(view =>
+      view.id === state.activeLayer && view.available);
+    const fallback = state.mapCatalog.find(view => view.id === 'relief' && view.available)
+      || state.mapCatalog.find(view => view.available);
+    const selected = requested || fallback;
+    if (!selected) {
+      renderMapCatalog();
+      return;
+    }
+    state.activeMapGroup = selected.group;
+    renderMapCatalog();
+    selectMapView(selected.id);
+  } catch (error) {
+    console.error('Failed to load generated map catalogue:', error);
+    clearMapCatalog('Maps unavailable');
+  }
+}
+
 function setupLayerSwitcher() {
-  elements.layerBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      elements.layerBtns.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      state.activeLayer = btn.dataset.layer;
-      const styleSelect = document.getElementById('map-style-select');
-      if (styleSelect) styleSelect.value = state.activeLayer;
-      applyLayer(state.activeLayer);
-    });
+  elements.layerBar?.addEventListener('click', (event) => {
+    const button = event.target.closest('.layer-btn');
+    if (!button || button.disabled) return;
+    selectMapView(button.dataset.layer);
+  });
+  elements.mapCategoryBar?.addEventListener('click', (event) => {
+    const button = event.target.closest('.map-category-btn');
+    if (!button) return;
+    selectMapGroup(button.dataset.mapGroup);
   });
 
   const styleSelect = document.getElementById('map-style-select');
   if (styleSelect) {
     styleSelect.addEventListener('change', (e) => {
       const val = e.target.value;
-      if (val.startsWith('style_')) {
-        const styleKey = val.replace('style_', '');
-        applyStyle(styleKey);
-      } else {
-        elements.layerBtns.forEach(b => b.classList.toggle('active', b.dataset.layer === val));
-        applyLayer(val);
-      }
+      if (val) selectMapView(val);
     });
   }
 
@@ -1785,74 +1984,11 @@ function setupLayerSwitcher() {
 }
 
 function applyStyle(styleKey) {
-  if (!state.activeWorldId) return;
-  renderMapLayerLegend(null);
-  const imgUrl = `/api/worlds/${state.activeWorldId}/styles/${styleKey}`;
-  const img = elements.activeMapImg;
-  img.onerror = () => {
-    img.onerror = null;
-    applyLayer('relief');
-  };
-  img.src = imgUrl;
-  if (window.planetGlobe) {
-    window.planetGlobe.updateTexture(imgUrl);
-  }
+  selectMapView(`style_${styleKey}`);
 }
 
 function applyLayer(layerName) {
-  if (!state.activeWorldId) {
-    return;
-  }
-  
-  const layerFileMap = {
-    relief: '01_relief.png',
-    biomes: '02_biomes.png',
-    soils: '17_soils.png',
-    glacial: '18_glacial_legacy.png',
-    resources: '19_resources.png',
-    tectonics: '04_tectonics.png',
-    temperature: '06_temperature_annual.png',
-    precipitation: '07_precipitation_annual.png',
-    civilization: '12_civilisation.png',
-    currents: '11_ocean_currents.png',
-    tides: '16_tidal_range.png',
-    atlas: 'plates/00-world.png',
-  };
-
-  const file = layerFileMap[layerName] || '01_relief.png';
-  renderMapLayerLegend(layerName);
-  const imgUrl = layerName === 'precipitation'
-    ? `/api/worlds/${state.activeWorldId}/rainfall-bands`
-    : `/api/worlds/${state.activeWorldId}/file/${file}`;
-  const img = elements.activeMapImg;
-  img.onerror = () => {
-    img.onerror = null;
-    if (layerName === 'precipitation') {
-      // A very old world may have only the original continuous-colour sheet
-      // and no saved numerical fields from which to rebuild the bands.
-      img.onerror = () => {
-        img.onerror = null;
-        img.src = `/api/worlds/${state.activeWorldId}/file/01_relief.png`;
-      };
-      img.src = `/api/worlds/${state.activeWorldId}/file/07_precipitation_annual.png`;
-    } else if (layerName === 'atlas') {
-      img.src = `/api/worlds/${state.activeWorldId}/file/16_atlas_world.png`;
-    } else if (layerName === 'tides') {
-      img.src = `/api/worlds/${state.activeWorldId}/file/01_relief.png`;
-    } else {
-      // Legacy worlds predate newer derived layers such as soils. Keep their
-      // workspace usable until the author deliberately re-simulates them.
-      img.src = `/api/worlds/${state.activeWorldId}/file/01_relief.png`;
-    }
-  };
-  img.src = imgUrl;
-  // Globe wants an equirectangular physical map, not a labelled atlas plate.
-  const globeUrl = (layerName === 'atlas' || layerName === 'civilization')
-    ? `/api/worlds/${state.activeWorldId}/file/01_relief.png`
-    : imgUrl;
-  if (window.planetGlobe) {
-    window.planetGlobe.updateTexture(globeUrl);
-  }
+  selectMapView(layerName);
 }
 
 const MAP_LAYER_LEGENDS = {
@@ -1868,6 +2004,16 @@ const MAP_LAYER_LEGENDS = {
     ['#a54837', 'Iron'], ['#438f7d', 'Copper / base metals'],
     ['#cda741', 'Precious metals'], ['#dfcdaa', 'Salt / evaporites'],
     ['#755997', 'Strategic minerals'], ['#be592f', 'Geothermal'],
+  ],
+  precipitation: [
+    ['#eeeeee', '0–24 mm'], ['#d1d1d1', '25–74'],
+    ['#a6a8aa', '75–124'], ['#c97878', '125–224'],
+    ['#d9a17d', '225–274'], ['#ffc66d', '275–374'],
+    ['#fff36a', '375–474'], ['#9af39b', '475–724'],
+    ['#32df43', '725–974'], ['#10b52d', '975–1,474'],
+    ['#087d2c', '1,475–2,474'], ['#08736a', '2,475–4,974'],
+    ['#bc32ba', '4,975–7,474'], ['#74207c', '7,475–10,004'],
+    ['#1775d1', '10,005+ mm'],
   ],
 };
 
@@ -2882,7 +3028,7 @@ window.loadWorldIntoStudio = async (worldId, options = {}) => {
       : 'Legacy world';
     elements.activeWorldBadge.style.color = 'var(--text-gold)';
     
-    applyLayer(state.activeLayer);
+    await loadMapCatalog();
     renderStatsStrip(world.stats || world.summary && world.summary.planet || {});
     renderWorldDashboard(world);
     loadSimulationHealth(world);

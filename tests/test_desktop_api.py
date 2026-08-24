@@ -100,6 +100,8 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     root = Path(__file__).resolve().parents[1]
     html = (root / "web" / "index.html").read_text(encoding="utf-8")
     js = (root / "web" / "app.js").read_text(encoding="utf-8")
+    map_catalog = (root / "world" / "map_catalog.py").read_text(
+        encoding="utf-8")
 
     assert 'id="desktop-support"' in html
     assert 'class="manual-limits desktop-support hidden"' in html
@@ -113,7 +115,9 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     assert "open_downloaded_update" in js
     assert "open_feedback_page" in js
     assert "Atlas components are out of sync" in js
-    assert "/rainfall-bands" in js
+    assert "/maps" in js
+    assert "/rainfall-bands" in map_catalog
+    assert "seasonal_temperature" in map_catalog
     assert 'id="btn-desktop-feedback"' in html
     assert 'id="desktop-beta-id"' in html
     assert "info.beta_access?.license_id" in js

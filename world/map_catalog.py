@@ -1,0 +1,337 @@
+"""Describe every rendered world image that Atlas Studio can present.
+
+The generator intentionally writes human-readable PNG products alongside its
+numeric archive.  Keeping the catalogue on the server lets the dashboard show
+the complete collection while still reporting missing products honestly for
+older or partial worlds.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from urllib.parse import quote
+
+
+MAP_CATALOG_SCHEMA_VERSION = 1
+
+MAP_GROUPS = (
+    {
+        "id": "terrain",
+        "title": "Terrain & geology",
+        "description": "Landform, crust, soils, ice history, and geological potential.",
+    },
+    {
+        "id": "climate",
+        "title": "Climate & seasons",
+        "description": "Annual climate, seasonal contrasts, and four-season panels.",
+    },
+    {
+        "id": "water_air",
+        "title": "Water & atmosphere",
+        "description": "Drainage, currents, tides, pressure, and prevailing winds.",
+    },
+    {
+        "id": "life_society",
+        "title": "Life & settlement",
+        "description": "Biomes, vegetation, settlement suitability, and cultural centres.",
+    },
+    {
+        "id": "cartography",
+        "title": "Cartography",
+        "description": "Alternate drawing languages for the same simulated world.",
+    },
+    {
+        "id": "atlas",
+        "title": "Atlas plates",
+        "description": "Illustrated world, continent, and regional sheets.",
+    },
+    {
+        "id": "projections",
+        "title": "Projections",
+        "description": "Additional projection products already rendered for this world.",
+    },
+)
+
+
+STATIC_MAP_VIEWS = (
+    {
+        "id": "relief", "group": "terrain", "title": "Physical relief",
+        "filename": "01_relief.png", "inspectable": True,
+        "description": "Hypsometric elevation, shaded relief, rivers, lakes, and coastlines.",
+    },
+    {
+        "id": "globes", "group": "terrain", "title": "Four globe views",
+        "filename": "03_globes.png", "layout": "composite",
+        "description": "Four orthographic views for judging the planet as a sphere.",
+    },
+    {
+        "id": "tectonics", "group": "terrain", "title": "Tectonic plates",
+        "filename": "04_tectonics.png", "inspectable": True,
+        "description": "Plate mosaic, motion vectors, and divergent, convergent, and transform boundaries.",
+    },
+    {
+        "id": "soils", "group": "terrain", "title": "Soils & bedrock",
+        "filename": "17_soils.png", "inspectable": True, "legend": "soils",
+        "description": "Surface geology, soil class, rivers, lakes, fertility context, and rockiness.",
+    },
+    {
+        "id": "glacial", "group": "terrain", "title": "Glacial legacy",
+        "filename": "18_glacial_legacy.png", "inspectable": True,
+        "description": "Maximum reconstructed cold-phase ice influence and inherited terrain signal.",
+    },
+    {
+        "id": "resources", "group": "terrain", "title": "Resource prospectivity",
+        "filename": "19_resources.png", "inspectable": True, "legend": "resources",
+        "description": "The strongest geological resource province, shaded by relative prospectivity.",
+    },
+    {
+        "id": "temperature", "group": "climate", "title": "Annual temperature",
+        "filename": "06_temperature_annual.png", "inspectable": True,
+        "description": "Mean annual surface temperature in degrees Celsius.",
+    },
+    {
+        "id": "precipitation", "group": "climate", "title": "Annual rainfall",
+        "filenames": ("07_precipitation_bands_v1.png", "07_precipitation_annual.png"),
+        "inspectable": True, "legend": "precipitation",
+        "description": "Fixed physical rainfall bands that make wet zones and rain shadows easy to compare.",
+    },
+    {
+        "id": "seasonal_range", "group": "climate", "title": "Seasonal range",
+        "filename": "08_seasonal_range.png", "inspectable": True,
+        "description": "Temperature difference between the locally coldest and warmest seasons.",
+    },
+    {
+        "id": "aridity", "group": "climate", "title": "Aridity",
+        "filename": "09_aridity.png", "inspectable": True,
+        "description": "Precipitation relative to the Köppen dryness threshold; values below one are dry.",
+    },
+    {
+        "id": "seasonal_temperature", "group": "climate",
+        "title": "Seasonal temperature", "filename": "13_seasonal_temperature.png",
+        "layout": "seasonal-panel",
+        "description": "Midwinter, spring, midsummer, and autumn temperature shown together.",
+    },
+    {
+        "id": "seasonal_precipitation", "group": "climate",
+        "title": "Seasonal precipitation", "filename": "14_seasonal_precipitation.png",
+        "layout": "seasonal-panel",
+        "description": "Midwinter, spring, midsummer, and autumn precipitation shown together.",
+    },
+    {
+        "id": "drainage", "group": "water_air", "title": "Drainage area",
+        "filename": "10_drainage.png", "inspectable": True,
+        "description": "Log-scaled upstream catchment area revealing basins and river hierarchy.",
+    },
+    {
+        "id": "currents", "group": "water_air", "title": "Ocean currents",
+        "filename": "11_ocean_currents.png", "inspectable": True,
+        "description": "Ocean gyres, current direction, and sea-surface temperature anomalies.",
+    },
+    {
+        "id": "tides", "group": "water_air", "title": "Coastal tides",
+        "filename": "16_tidal_range.png", "inspectable": True,
+        "description": "Typical low-to-high tidal range after astronomical and coastal amplification.",
+    },
+    {
+        "id": "wind_midwinter", "group": "water_air", "title": "Midwinter winds",
+        "filename": "15_winds_1_midwinter.png",
+        "description": "Midwinter pressure field and prevailing surface winds.",
+    },
+    {
+        "id": "wind_spring", "group": "water_air", "title": "Spring winds",
+        "filename": "15_winds_2_spring.png",
+        "description": "Spring pressure field and prevailing surface winds.",
+    },
+    {
+        "id": "wind_midsummer", "group": "water_air", "title": "Midsummer winds",
+        "filename": "15_winds_3_midsummer.png",
+        "description": "Midsummer pressure field and prevailing surface winds.",
+    },
+    {
+        "id": "wind_autumn", "group": "water_air", "title": "Autumn winds",
+        "filename": "15_winds_4_autumn.png",
+        "description": "Autumn pressure field and prevailing surface winds.",
+    },
+    {
+        "id": "biomes", "group": "life_society", "title": "Biomes",
+        "filename": "02_biomes.png", "inspectable": True,
+        "description": "Köppen-derived biomes, vegetation density, rivers, lakes, and ice.",
+    },
+    {
+        "id": "biome_key", "group": "life_society", "title": "Biome key",
+        "filename": "05_biome_key.png", "layout": "legend-sheet",
+        "description": "The complete biome classification sheet and colour key.",
+    },
+    {
+        "id": "civilization", "group": "life_society", "title": "Settlement",
+        "filename": "12_civilisation.png", "inspectable": True,
+        "description": "Settlement suitability, civilisation cradles, and secondary centres.",
+    },
+)
+
+
+STYLE_TITLES = {
+    "tolkien": "Tolkien sepia",
+    "nautical": "Antique nautical",
+    "modern": "Modern atlas",
+    "political": "Blank political base",
+    "ink": "Black & white print",
+    "grimdark": "Grimdark",
+}
+
+STYLE_DESCRIPTIONS = {
+    "tolkien": "A warm hand-drawn fantasy sheet with restrained labels and relief marks.",
+    "nautical": "A Renaissance-inspired chart with rhumb-line and maritime character.",
+    "modern": "A clean contemporary reference atlas treatment.",
+    "political": "White land, blue water, coastlines, and realm borders for later editing.",
+    "ink": "High-contrast monochrome artwork for printing or paint-over work.",
+    "grimdark": "An obsidian-and-blood interpretation for a harsher setting.",
+}
+
+
+def _safe_id(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_") or "map"
+
+
+def _file_url(world_id: str, relative_path: str) -> str:
+    return (
+        f"/api/worlds/{quote(world_id, safe='')}/file/"
+        f"{quote(relative_path.replace(os.sep, '/'), safe='/')}"
+    )
+
+
+def _first_existing(world_dir: str, filenames) -> str | None:
+    for filename in filenames:
+        if os.path.isfile(os.path.join(world_dir, filename)):
+            return filename
+    return None
+
+
+def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
+    row = {key: value for key, value in definition.items()
+           if key not in {"filename", "filenames"}}
+    candidates = definition.get("filenames") or (definition["filename"],)
+    filename = _first_existing(world_dir, candidates)
+    available = filename is not None
+
+    # The banded annual-rainfall product can be rebuilt from a saved numeric
+    # world, so it is available even when an older world lacks the new PNG.
+    if definition["id"] == "precipitation" and os.path.isfile(
+            os.path.join(world_dir, "world_data.npz")):
+        available = True
+        row["url"] = f"/api/worlds/{quote(world_id, safe='')}/rainfall-bands"
+        row["download_name"] = "07_precipitation_bands_v1.png"
+    elif filename:
+        row["url"] = _file_url(world_id, filename)
+        row["download_name"] = os.path.basename(filename)
+
+    row["available"] = available
+    row.setdefault("inspectable", False)
+    row.setdefault("layout", "world-map")
+    return row
+
+
+def _atlas_title(filename: str) -> tuple[str, str]:
+    stem = os.path.splitext(filename)[0]
+    prefix = stem[:2]
+    kind = "world"
+    if prefix.isdigit():
+        kind = "region" if int(prefix) >= 10 else (
+            "world" if prefix == "00" else "continent")
+    title = stem[3:].replace("-", " ").replace("_", " ").title()
+    return title or "Atlas plate", kind
+
+
+def build_map_catalog(world_id: str, world_dir: str) -> dict:
+    """Return the complete ordered dashboard catalogue for one saved world."""
+    views = [_view_row(world_id, world_dir, item) for item in STATIC_MAP_VIEWS]
+    has_numeric_world = os.path.isfile(os.path.join(world_dir, "world_data.npz"))
+
+    for key, title in STYLE_TITLES.items():
+        filename = os.path.join("styles", f"style_{key}.png")
+        available = os.path.isfile(os.path.join(world_dir, filename))
+        if key in {"political", "ink"} and has_numeric_world:
+            available = True
+        views.append({
+            "id": f"style_{key}",
+            "group": "cartography",
+            "title": title,
+            "description": STYLE_DESCRIPTIONS[key],
+            "available": available,
+            "inspectable": True,
+            "layout": "world-map",
+            "url": (f"/api/worlds/{quote(world_id, safe='')}/styles/{key}"
+                    if available else None),
+            "download_name": f"style_{key}.png",
+        })
+
+    plates_dir = os.path.join(world_dir, "plates")
+    found_world_plate = False
+    if os.path.isdir(plates_dir):
+        for filename in sorted(os.listdir(plates_dir)):
+            if not filename.lower().endswith(".png"):
+                continue
+            title, kind = _atlas_title(filename)
+            found_world_plate = found_world_plate or kind == "world"
+            relative = os.path.join("plates", filename)
+            views.append({
+                "id": f"atlas_{_safe_id(os.path.splitext(filename)[0])}",
+                "group": "atlas",
+                "title": title,
+                "description": f"Illustrated {kind} atlas plate at its authored scale.",
+                "available": True,
+                "inspectable": False,
+                "layout": "atlas-plate",
+                "url": _file_url(world_id, relative),
+                "download_name": filename,
+                "kind": kind,
+            })
+
+    legacy_atlas = "16_atlas_world.png"
+    if not found_world_plate and os.path.isfile(os.path.join(world_dir, legacy_atlas)):
+        views.append({
+            "id": "atlas_legacy_world", "group": "atlas",
+            "title": "Illustrated world", "kind": "world",
+            "description": "Whole-world illustrated atlas from an earlier Atlas format.",
+            "available": True, "inspectable": False, "layout": "atlas-plate",
+            "url": _file_url(world_id, legacy_atlas),
+            "download_name": legacy_atlas,
+        })
+        found_world_plate = True
+    if not found_world_plate:
+        views.append({
+            "id": "atlas_world", "group": "atlas",
+            "title": "Illustrated world", "kind": "world",
+            "description": "Whole-world illustrated atlas; generate with the Full atlas option to create it.",
+            "available": False, "inspectable": False, "layout": "atlas-plate",
+            "url": None, "download_name": "00-world.png",
+        })
+
+    projection_dir = os.path.join(world_dir, "projections")
+    if os.path.isdir(projection_dir):
+        for root, _dirs, files in os.walk(projection_dir):
+            for filename in sorted(files):
+                if not filename.lower().endswith(".png"):
+                    continue
+                relative = os.path.relpath(os.path.join(root, filename), world_dir)
+                projection_name = os.path.basename(root).replace("_", " ").title()
+                views.append({
+                    "id": f"projection_{_safe_id(relative)}",
+                    "group": "projections",
+                    "title": f"{projection_name}: {os.path.splitext(filename)[0].replace('_', ' ').title()}",
+                    "description": "A previously rendered alternate projection of this world.",
+                    "available": True, "inspectable": False,
+                    "layout": "projection",
+                    "url": _file_url(world_id, relative),
+                    "download_name": filename,
+                })
+
+    available_count = sum(bool(view.get("available")) for view in views)
+    return {
+        "schema_version": MAP_CATALOG_SCHEMA_VERSION,
+        "groups": [dict(group) for group in MAP_GROUPS],
+        "views": views,
+        "available_count": available_count,
+        "total_count": len(views),
+    }

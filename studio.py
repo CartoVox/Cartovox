@@ -46,6 +46,7 @@ from world.geologic_history import (
     CycleConfig, GeologicCycle, load_initial_mask, save_history,
     select_saved_foundation)
 from world.cell_inspector import inspect_world_cell
+from world.map_catalog import build_map_catalog
 from world.generation_quality import enforce_studio_quality
 from world.paths import resource_root, resource_path
 from generate import build_world
@@ -424,6 +425,16 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return self._send_json({"error": str(exc)}, 404)
             except (OSError, KeyError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/maps"):
+            world_id = path.split("/")[3]
+            worlds_root = os.path.realpath(WORLDS_DIR)
+            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
+            if not world_dir.startswith(worlds_root + os.sep):
+                return self._send_json({"error": "Invalid world"}, 400)
+            if not os.path.isdir(world_dir):
+                return self._send_json({"error": "World not found"}, 404)
+            return self._send_json(build_map_catalog(world_id, world_dir))
 
         elif path.startswith("/api/worlds/") and "/file/" in path:
             parts = path.split("/")

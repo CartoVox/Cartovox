@@ -972,13 +972,109 @@ a { color: inherit; text-decoration: none; }
 }
 .dropdown-menu a:hover { background: var(--bg-hover); color: var(--ink); }
 
-/* --- layer bar: a segmented control, not eight buttons ---------------- */
+/* --- generated map library -------------------------------------------- */
+.map-browser {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-raised);
+}
+.map-browser-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 9px 16px 8px;
+}
+.map-view-copy {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px 9px;
+  min-width: 0;
+}
+.map-view-copy .eyebrow { grid-row: 1; }
+.map-view-copy strong {
+  grid-row: 1;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-view-copy p {
+  grid-column: 1 / -1;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-browser-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+}
+.map-browser-actions .btn.disabled,
+.map-browser-actions .btn[aria-disabled="true"] {
+  opacity: .42;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+.map-category-bar {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  padding: 0 16px 6px;
+  scrollbar-width: none;
+}
+.map-category-bar::-webkit-scrollbar { display: none; }
+.map-category-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.map-category-btn:hover { color: var(--ink-2); background: var(--bg-hover); }
+.map-category-btn.active {
+  border-color: var(--line-strong);
+  background: var(--bg-active);
+  color: var(--accent-hi);
+}
+.map-category-btn .map-category-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  background: rgba(255,255,255,.05);
+  color: var(--ink-3);
+  font-size: 9px;
+  line-height: 15px;
+  text-align: center;
+}
+
+/* A second, category-scoped segmented row keeps thirty-plus views
+   discoverable without forcing the map itself below the fold. */
 .layer-bar {
   display: flex; gap: 2px;
   flex: none;
-  padding: 8px 16px;
+  min-height: 39px;
+  padding: 5px 16px 7px;
   overflow-x: auto;
-  border-bottom: 1px solid var(--line);
+  border-top: 1px solid rgba(255,255,255,.025);
   scrollbar-width: none;
 }
 .layer-bar::-webkit-scrollbar { display: none; }
@@ -997,6 +1093,22 @@ a { color: inherit; text-decoration: none; }
 }
 .layer-btn:hover { background: var(--bg-hover); color: var(--ink-2); }
 .layer-btn.active { background: var(--bg-active); color: var(--ink); }
+.layer-btn:disabled {
+  color: var(--ink-3);
+  cursor: not-allowed;
+  opacity: .38;
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.layer-btn:disabled:hover { background: transparent; color: var(--ink-3); }
+.layer-btn .view-kind {
+  margin-left: 4px;
+  color: var(--ink-3);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
 .map-layer-legend {
   display: flex;
   flex: none;
@@ -1015,6 +1127,14 @@ a { color: inherit; text-decoration: none; }
   border: 1px solid rgba(255, 255, 255, .22);
   border-radius: 2px;
   background: var(--swatch);
+}
+
+@media (max-width: 700px) {
+  .map-browser-summary { align-items: flex-start; flex-direction: column; gap: 7px; }
+  .map-view-copy { width: 100%; }
+  .map-view-copy p { white-space: normal; }
+  .map-browser-actions { width: 100%; }
+  .map-browser-actions .badge { margin-right: auto; }
 }
 
 /* --- sculptor: a mode, collapsed until you want it -------------------- */
@@ -2517,10 +2637,19 @@ input[type=range]::-moz-range-thumb {
   .composer-seed input { width: 76px; }
   .studio-layout, .atlas-layout, .settings-layout, .dossier-layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: min-content;
+    grid-auto-rows: auto;
+    align-content: start;
     overflow-y: auto;
   }
-  .globe-panel { border-right: 0; border-bottom: 1px solid var(--line); }
+  /* The map is the purpose of this workspace. On a stacked laptop layout it
+     stays first and gets a full working viewport; the planet/dashboard panel
+     follows below instead of consuming the screen before the map appears. */
+  .studio-layout .map-panel {
+    order: 1;
+    min-height: max(620px, calc(100vh - var(--header-h)));
+  }
+  .studio-layout .globe-panel { order: 2; }
+  .globe-panel { border-right: 0; border-top: 1px solid var(--line); border-bottom: 0; }
   .globe-viewport { max-height: 320px; }
 
   /* Stacked, the subject has to come first. Leading with a 700px-tall list of
@@ -2555,6 +2684,7 @@ input[type=range]::-moz-range-thumb {
     gap: 8px;
     padding: 8px 10px;
   }
+  .studio-layout .map-panel { min-height: calc(100vh - 116px); }
   .brand { align-self: start; }
   .brand-name { font-size: 13px; }
   .nav-tabs {
@@ -2618,7 +2748,12 @@ input[type=range]::-moz-range-thumb {
   .continent-sketch-tools { grid-template-columns: auto auto minmax(90px, 1fr) auto; }
   #history-generated { grid-column: 1 / -1; }
   .compare-grid { grid-auto-columns: minmax(270px, 88vw); }
-  .studio-layout, .atlas-layout, .settings-layout, .dossier-layout { display: block; }
+  .studio-layout {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .atlas-layout, .settings-layout, .dossier-layout { display: block; }
   .globe-panel { min-height: auto; }
   .globe-viewport { max-height: none; width: 100%; }
   .measurements { max-height: none; overflow: visible; }
