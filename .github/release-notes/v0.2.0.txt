@@ -84,6 +84,7 @@ This is the largest Atlas Studio alpha update so far. It moves the project beyon
 - Testers do not need Python. Worlds, settings, beta access, logs, and verified updates use the standard per-user `~/.local/share/atlas-studio/` location and remain local.
 - The in-app updater recognizes the exact Linux package for the current architecture, downloads it only from the allowlisted GitHub release, verifies its SHA-256 digest, and opens it through the system package handler. Installation remains an explicit user action.
 - The release workflow now builds and smoke-tests Linux under a virtual display, validates Debian metadata and the desktop entry, and publishes the package in the same checksum manifest as the other platforms.
+- The Debian package declares the complete Qt XCB runtime set used by the bundled interface, and CI rejects any package whose platform plugin still has an unresolved shared-library dependency.
 
 ## Compatibility
 

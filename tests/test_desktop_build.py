@@ -1,5 +1,7 @@
-import pytest
+import os
 from pathlib import Path
+
+import pytest
 
 import desktop.build.build as desktop_build
 from desktop.build.build import (
@@ -98,15 +100,24 @@ def test_linux_package_tree_has_native_launcher_metadata(tmp_path, monkeypatch):
         / "apps" / "atlas-studio.png"
     )
     control = (staging / "DEBIAN" / "control").read_text(encoding="utf-8")
-    assert wrapper.stat().st_mode & 0o111
     assert 'exec "/opt/atlas-studio/Atlas Studio" "$@"' in wrapper.read_text()
     assert "Exec=atlas-studio" in desktop_entry.read_text(encoding="utf-8")
     assert icon.is_file() and icon.stat().st_size > 0
     assert "Package: atlas-studio" in control
     assert f"Version: {APP_VERSION}" in control
     assert "Architecture: amd64" in control
-    assert (staging / "DEBIAN" / "postinst").stat().st_mode & 0o111
-    assert (staging / "DEBIAN" / "postrm").stat().st_mode & 0o111
+    for dependency in (
+        "libxcb-cursor0", "libxcb-icccm4", "libxcb-image0",
+        "libxcb-keysyms1", "libxcb-render-util0", "libxcb-xkb1",
+        "libxkbcommon-x11-0",
+    ):
+        assert dependency in control
+    # Windows filesystems do not expose POSIX execute bits even after chmod.
+    # The real Linux build validates them again inside the staged .deb.
+    if os.name != "nt":
+        assert wrapper.stat().st_mode & 0o111
+        assert (staging / "DEBIAN" / "postinst").stat().st_mode & 0o111
+        assert (staging / "DEBIAN" / "postrm").stat().st_mode & 0o111
 
 
 def test_linux_freeze_uses_bundled_qt_backend():
@@ -137,5 +148,6 @@ def test_release_workflow_builds_linux_and_uses_versioned_notes():
     )
     assert "atlas-studio-linux-x64" in workflow
     assert "Validate Linux artifacts" in workflow
+    assert "ldd \"$QXCB\"" in workflow
     assert '${ATLAS_RELEASE_TAG}.txt' in workflow
     assert "v0.1.6.txt" not in workflow
