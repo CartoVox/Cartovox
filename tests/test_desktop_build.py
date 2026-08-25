@@ -150,4 +150,5 @@ def test_release_workflow_builds_linux_and_uses_versioned_notes():
     assert "Validate Linux artifacts" in workflow
     assert "ldd \"$QXCB\"" in workflow
     assert '${ATLAS_RELEASE_TAG}.txt' in workflow
+    assert "CURRENT TESTER BUILD — Atlas Studio $ATLAS_RELEASE_TAG" in workflow
     assert "v0.1.6.txt" not in workflow

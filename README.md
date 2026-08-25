@@ -182,7 +182,7 @@ On a Debian or Ubuntu x64 machine, install the downloaded package with the
 system software installer or from a terminal:
 
 ```bash
-sudo apt install ./Atlas-Studio-0.2.0-Linux-x64.deb
+sudo apt install ./Atlas-Studio-0.2.1-Linux-x64.deb
 ```
 
 The package manager supplies the small set of desktop libraries Qt needs. Atlas
@@ -212,7 +212,7 @@ Host and Origin and requires a random per-process token for every state-changing
 request; it does not expose the world library as a network service.
 
 To publish an update, change `APP_VERSION` in `desktop/version.py`, commit and
-test that version, then push a matching tag such as `v0.2.0`. The tagged desktop
+test that version, then push a matching tag such as `v0.2.1`. The tagged desktop
 workflow rejects mismatched version metadata, builds all platform installers, creates a
 `SHA256SUMS.txt` manifest, and attaches everything to the private development
 release. If the private repository has a fine-grained `BETA_RELEASE_TOKEN` with
