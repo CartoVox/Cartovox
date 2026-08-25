@@ -6,26 +6,41 @@
   <meta name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__">
   <title>Atlas Studio</title>
   <link rel="stylesheet" href="styles.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
-  <!-- Fonts degrade gracefully to system serif/sans if offline. -->
-  <!-- JS libraries are vendored locally; the CDN is only a fallback. -->
+  <!-- No remote stylesheet, and no webfont request.
+       Atlas used to fetch Cinzel, Inter and Newsreader from Google on every
+       launch, which contradicted "runs locally and does not require an
+       external service" and told a third party each time the app was opened.
+       The type stacks in styles.css name those families first, so they are
+       used when present on the machine and fall through to the system serif
+       and sans when they are not. web/vendor/fonts/README.md has the two-step
+       recipe for bundling them locally. -->
+  <!-- JS libraries are vendored locally and are never fetched remotely. -->
   <script src="vendor/three.min.js"></script>
   <script src="vendor/marked.min.js"></script>
   <script>
-    // Offline-first: if a vendored library is missing, fall back to the CDN.
+    // Atlas runs offline. A missing vendored library used to be repaired by
+    // pulling an unpinned, unhashed script from a public CDN into the origin
+    // that holds the session token — a supply-chain hole opened by a build
+    // packaging mistake. Say so plainly instead; an incomplete install is a
+    // bug to report, not something to paper over with someone else's code.
     (function () {
-      if (typeof THREE === 'undefined') {
-        var s = document.createElement('script');
-        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
-        document.head.appendChild(s);
-      }
-      if (typeof marked === 'undefined') {
-        var s = document.createElement('script');
-        s.src = 'https://cdn.jsdelivr.net/npm/marked/marked.min.js';
-        document.head.appendChild(s);
-      }
+      var missing = [];
+      if (typeof THREE === 'undefined') missing.push('vendor/three.min.js');
+      if (typeof marked === 'undefined') missing.push('vendor/marked.min.js');
+      if (!missing.length) return;
+      window.ATLAS_MISSING_VENDOR_ASSETS = missing;
+      document.addEventListener('DOMContentLoaded', function () {
+        var banner = document.createElement('div');
+        banner.setAttribute('role', 'alert');
+        banner.style.cssText = 'position:fixed;inset:0 0 auto 0;z-index:9999;'
+          + 'padding:12px 18px;background:#5b1d1d;color:#fbeaea;'
+          + 'font:14px/1.5 system-ui,sans-serif;text-align:center;';
+        banner.textContent = 'Atlas Studio is missing bundled files ('
+          + missing.join(', ') + '). This install is incomplete — reinstall '
+          + 'from the official release rather than continuing. Some views will '
+          + 'not render.';
+        document.body.appendChild(banner);
+      });
     })();
   </script>
 </head>
@@ -1003,6 +1018,17 @@
             <p id="campaign-status" class="side-note">Open a generated world to begin.</p>
           </aside>
 
+          <!-- Shown instead of the stage when a restored player view cannot be
+               rebuilt. Failing back to the author dashboard would put the
+               spoilers in front of exactly the people the mode exists to
+               protect. -->
+          <div id="campaign-player-unavailable" class="campaign-unavailable hidden" role="status">
+            <h2>This player view is not available</h2>
+            <p id="campaign-unavailable-reason">The saved campaign could not be opened on this device.</p>
+            <p class="side-note">Nothing has been revealed. Ask the author to reopen the player view.</p>
+            <button type="button" id="campaign-unavailable-exit" class="btn btn-ghost">Return to Atlas Studio</button>
+          </div>
+
           <div class="campaign-stage">
             <header class="page-head compact campaign-head">
               <div>
@@ -1296,6 +1322,22 @@
             </div>
           </header>
           <div id="archive-grid" class="card-grid"></div>
+
+          <section class="trash-section" aria-labelledby="trash-heading">
+            <header class="trash-head">
+              <div>
+                <h2 id="trash-heading">Trash</h2>
+                <p id="trash-policy" class="side-note"></p>
+              </div>
+              <div class="btn-row">
+                <button id="btn-trash-refresh" type="button" class="btn btn-ghost btn-sm">Refresh</button>
+                <button id="btn-trash-empty" type="button" class="btn btn-ghost btn-sm">Empty trash</button>
+              </div>
+            </header>
+            <p id="trash-warning" class="trash-warning hidden" role="status"></p>
+            <p id="trash-status" class="side-note"></p>
+            <div id="trash-list" class="trash-list"></div>
+          </section>
         </div>
       </section>
 

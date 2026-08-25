@@ -3,6 +3,7 @@
 import json
 import os
 import tempfile
+from pathlib import Path
 import unittest
 from dataclasses import replace
 from types import SimpleNamespace
@@ -192,11 +193,7 @@ class ManifestTests(unittest.TestCase):
                 json.dump({"seed": 17, "target_land_fraction": .3}, handle)
             with open(os.path.join(legacy, "world_summary.json"), "w") as handle:
                 json.dump({"names": {"world": "Eld"}, "planet": {}}, handle)
-            with patch.multiple(
-                manager, WORLDS_DIR=worlds,
-                INDEX_PATH=os.path.join(worlds, "index.json"),
-                TRASH_DIR=os.path.join(worlds, ".trash"),
-            ):
+            with patch("world.paths.worlds_root", lambda: Path(worlds)):
                 migrated = manager.migrate_legacy_world("world_legacy")
             self.assertFalse(migrated["legacy"])
             self.assertEqual(migrated["active_revision"], "r0001")

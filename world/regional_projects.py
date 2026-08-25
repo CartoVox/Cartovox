@@ -176,32 +176,49 @@ def _decorate(world_dir: str, data: Dict[str, Any]) -> Dict[str, Any]:
     return result
 
 
+def _normalise_all(rows: Any) -> tuple[list[Dict[str, Any]], int]:
+    """Normalise every project it can, and count the ones it could not.
+
+    One unparsable project used to raise out of the comprehension and take
+    every other child map with it. The inner pin and route loops already
+    skipped a bad record rather than discarding the whole list.
+    """
+    projects: list[Dict[str, Any]] = []
+    skipped = 0
+    for row in rows or []:
+        if not isinstance(row, Mapping):
+            skipped += 1
+            continue
+        try:
+            projects.append(_normalise_project(row))
+        except (TypeError, ValueError):
+            skipped += 1
+    return projects, skipped
+
+
 def load_regional_projects(world_dir: str, *, decorate: bool = True) -> Dict[str, Any]:
     raw = read_json(os.path.join(world_dir, PROJECT_FILE), {}) or {}
-    projects = [
-        _normalise_project(row) for row in raw.get("projects") or []
-        if isinstance(row, Mapping)
-    ]
+    projects, skipped = _normalise_all(raw.get("projects"))
     active = _text(raw.get("active_id"), 80)
     if not any(row["id"] == active for row in projects):
         active = projects[0]["id"] if projects else None
     data = {"schema_version": SCHEMA_VERSION, "active_id": active,
-            "projects": projects}
+            "projects": projects, "skipped_records": skipped}
     return _decorate(world_dir, data) if decorate else data
 
 
 def save_regional_projects(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
-    projects = [
-        _normalise_project(row) for row in data.get("projects") or []
-        if isinstance(row, Mapping)
-    ][:80]
+    projects, skipped = _normalise_all(data.get("projects"))
+    projects = projects[:80]
     active = _text(data.get("active_id"), 80)
     if not any(row["id"] == active for row in projects):
         active = projects[0]["id"] if projects else None
     payload = {"schema_version": SCHEMA_VERSION, "active_id": active,
                "projects": projects}
     atomic_write_json(os.path.join(world_dir, PROJECT_FILE), payload)
-    return _decorate(world_dir, payload)
+    decorated = _decorate(world_dir, payload)
+    decorated["skipped_records"] = skipped
+    return decorated
 
 
 def _find(data: Dict[str, Any], project_id: str) -> Dict[str, Any]:

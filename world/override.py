@@ -32,7 +32,7 @@ from .codex import build_codex_vault
 from .export import export_vector_bundle
 from .hydrology_export import write_hydrology_graph
 from .styles import STYLE_RENDERERS
-from .manager import register_world, WORLDS_DIR
+from .manager import register_world, worlds_dir
 import world.render as render
 import world.atlas as atlas
 from .plates import choose_plates, reset_plate_dir
@@ -205,7 +205,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
     t_start = time.time()
-    out_dir = os.path.join(WORLDS_DIR, world_id)
+    out_dir = os.path.join(worlds_dir(), world_id)
     os.makedirs(out_dir, exist_ok=True)
     previous_health = read_json(
         os.path.join(out_dir, "simulation_health.json"), {}) or {}

@@ -80,7 +80,10 @@ editable atlas, naming system, history, and writing workspace.
 ## Quick start
 
 Requires **Python 3.10+**. The application runs locally and does not require an
-account, API key, database, or external service.
+account, API key, database, or external service. The dashboard makes no
+network request at all: every script, style and font it uses is either bundled
+or already on the machine. `web/vendor/fonts/README.md` explains how to bundle
+the intended display type, which is otherwise substituted from system faces.
 
 ### Tester builds
 
@@ -182,7 +185,7 @@ On a Debian or Ubuntu x64 machine, install the downloaded package with the
 system software installer or from a terminal:
 
 ```bash
-sudo apt install ./Atlas-Studio-0.2.1-Linux-x64.deb
+sudo apt install ./Atlas-Studio-0.2.2-Linux-x64.deb
 ```
 
 The package manager supplies the small set of desktop libraries Qt needs. Atlas
@@ -212,7 +215,7 @@ Host and Origin and requires a random per-process token for every state-changing
 request; it does not expose the world library as a network service.
 
 To publish an update, change `APP_VERSION` in `desktop/version.py`, commit and
-test that version, then push a matching tag such as `v0.2.1`. The tagged desktop
+test that version, then push a matching tag such as `v0.2.2`. The tagged desktop
 workflow rejects mismatched version metadata, builds all platform installers, creates a
 `SHA256SUMS.txt` manifest, and attaches everything to the private development
 release. If the private repository has a fine-grained `BETA_RELEASE_TOKEN` with
@@ -946,7 +949,12 @@ Things that are approximated, in case you build lore that leans on them:
   plate crosses into nearby triple junctions and record the topology audit.
 - **Four seasons, not twelve months.** Köppen thresholds that are defined
   per-month are applied per-season here, so climate boundaries are slightly
-  coarser than a real classification would give.
+  coarser than a real classification would give. The dry-climate threshold's
+  seasonality term uses Köppen's real 70% warm-half/cold-half rainfall test,
+  with a half-year taken as the two warmest or two coldest seasons ranked per
+  cell and weighted by orbital residence time. `world_config.json` records
+  `biome_model_version` so a world states which classifier produced it;
+  worlds generated before version 2 keep the biomes they were built with.
 - **Orbital cycles are forcing, not celestial mechanics.** Fixed worlds use
   inverse-square stellar flux and Kepler residence-time weighting for their
   configured orbit. Deep Time combines the familiar obliquity, eccentricity,

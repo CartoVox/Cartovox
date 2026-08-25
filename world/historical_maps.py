@@ -218,22 +218,43 @@ def _payload(world_dir: str, eras: list[dict], active_id: str | None,
     }
 
 
+def _normalise_all(rows: Any) -> tuple[list[Dict[str, Any]], int]:
+    """Normalise every era it can, and count the ones it could not.
+
+    A single bad `order` value used to raise out of the comprehension and
+    take the entire chronicle with it — every other era included.
+    """
+    eras: list[Dict[str, Any]] = []
+    skipped = 0
+    for index, row in enumerate(rows or []):
+        if not isinstance(row, Mapping):
+            skipped += 1
+            continue
+        try:
+            eras.append(_normalise_era(row, index))
+        except (TypeError, ValueError):
+            skipped += 1
+    return eras, skipped
+
+
 def load_historical_map(world_dir: str) -> Dict[str, Any]:
     raw = read_json(os.path.join(world_dir, HISTORY_FILE), {}) or {}
-    eras = [_normalise_era(row, index) for index, row in enumerate(raw.get("eras") or [])
-            if isinstance(row, Mapping)]
-    return _payload(world_dir, eras, _text(raw.get("active_era_id"), 100),
-                    raw.get("base_map_view") or "style_realms")
+    eras, skipped = _normalise_all(raw.get("eras"))
+    result = _payload(world_dir, eras, _text(raw.get("active_era_id"), 100),
+                      raw.get("base_map_view") or "style_realms")
+    result["skipped_records"] = skipped
+    return result
 
 
 def save_historical_map(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
-    eras = [_normalise_era(row, index) for index, row in enumerate(data.get("eras") or [])
-            if isinstance(row, Mapping)][:120]
+    eras, skipped = _normalise_all(data.get("eras"))
+    eras = eras[:120]
     result = _payload(world_dir, eras, _text(data.get("active_era_id"), 100),
                       data.get("base_map_view") or "style_realms")
     stored = {key: result[key] for key in
               ("schema_version", "active_era_id", "base_map_view", "eras")}
     atomic_write_json(os.path.join(world_dir, HISTORY_FILE), stored)
+    result["skipped_records"] = skipped
     return result
 
 

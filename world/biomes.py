@@ -73,6 +73,57 @@ def smooth_biome_boundaries(grid, biome_id, mutable_land, passes=1):
     return out
 
 
+KOPPEN_WARM_HALF_SHARE = 0.70
+KOPPEN_COLD_HALF_SHARE = 0.70
+
+
+def koppen_offset(cfg, climate):
+    """The seasonality term in Köppen's dry-climate threshold R = 20T + offset.
+
+    Köppen asks a single question: does at least 70% of the year's rain fall in
+    the warm half-year, at least 70% in the cold half-year, or neither? Warm-wet
+    ground needs far more rain to escape being classed as dry, because it
+    evaporates as it lands; cold-wet ground needs none of that allowance.
+
+    The original implementation asked a different question and mapped the answer
+    to the wrong constant:
+
+        warm_biased = p_wet > 1.7 * p_dry                       # seasonality
+        offset = where(warm_biased, 280, 140)
+        offset = where(p_dry > 0.85 * p_wet, 0, offset)         # evenness -> 0
+
+    The second test is true exactly when the driest season is within 15% of the
+    wettest — the definition of an *even* distribution — yet it assigned the
+    cold-season constant of 0. Evenly-watered ground therefore got the lowest
+    possible threshold and came out systematically wetter than Köppen would
+    have it, while genuinely cold-season-wet ground never got the 0 at all.
+    Neither test looked at when the rain actually arrived, which is the only
+    thing the rule is about.
+    """
+    version = int(getattr(cfg, "biome_model_version", 2))
+    if version < 2:
+        # Retained so a world generated before the fix can still be rebuilt
+        # from its own saved config and diagnosed. Not a supported model.
+        p_dry = climate.precip_driest
+        p_wet = climate.precip_wettest
+        warm_biased = p_wet > 1.7 * p_dry
+        offset = np.where(warm_biased, cfg.koppen_offset_summer_mm,
+                          cfg.koppen_offset_even_mm)
+        return np.where(p_dry > 0.85 * p_wet, cfg.koppen_offset_winter_mm,
+                        offset)
+
+    share = getattr(climate, "precip_warm_half_share", None)
+    if share is None:
+        # A climate object from before the half-year split existed. Fall back
+        # to "evenly distributed", the middle constant, rather than guessing.
+        return np.full(np.shape(climate.precip_annual),
+                       float(cfg.koppen_offset_even_mm))
+    return np.where(
+        share >= KOPPEN_WARM_HALF_SHARE, cfg.koppen_offset_summer_mm,
+        np.where(share <= 1.0 - KOPPEN_COLD_HALF_SHARE,
+                 cfg.koppen_offset_winter_mm, cfg.koppen_offset_even_mm))
+
+
 def classify(grid, cfg, elev, land, climate, hydro):
     """Returns (biome_id_map, canopy_density, aridity_index)."""
     t_ann = climate.temp_annual
@@ -93,15 +144,7 @@ def classify(grid, cfg, elev, land, climate, hydro):
     b[reef] = BIOME_INDEX["reef"]
 
     # ---- how dry is it, really -----------------------------------------
-    # Koeppen aridity threshold: the same rainfall goes much further in a cold
-    # climate, and much less far if it all arrives in the hot season.
-    # Koeppen's rule is R = 20*T + offset, with offset 280 mm when the rain
-    # falls in the warm season, 0 when it falls in the cold season, 140 when it
-    # is spread evenly -- not 20*(T + offset), which doubles the threshold and
-    # turns most of the planet into desert.
-    warm_biased = p_wet > 1.7 * p_dry
-    offset = np.where(warm_biased, cfg.koppen_offset_summer_mm, cfg.koppen_offset_even_mm)
-    offset = np.where(p_dry > 0.85 * p_wet, cfg.koppen_offset_winter_mm, offset)
+    offset = koppen_offset(cfg, climate)
     threshold = 20.0 * t_ann + offset
     threshold = np.maximum(threshold, 60.0)
     aridity = p_ann / np.maximum(threshold, 1e-6)     # <0.5 desert, <1 steppe

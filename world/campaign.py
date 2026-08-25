@@ -160,11 +160,31 @@ def _normalise_region(value: Mapping[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _normalise_all(rows: Any) -> tuple[list[Dict[str, Any]], int]:
+    """Normalise every campaign it can, and count the ones it could not.
+
+    A single bad field used to raise out of the list comprehension and take
+    the whole file with it, so one unparsable campaign lost every other
+    campaign in the world and left the Campaign tab showing a raw Python
+    message. The inner track and region loops were already written this way.
+    """
+    campaigns: list[Dict[str, Any]] = []
+    skipped = 0
+    for row in rows or []:
+        if not isinstance(row, Mapping):
+            skipped += 1
+            continue
+        try:
+            campaigns.append(_normalise_campaign(row))
+        except (TypeError, ValueError):
+            skipped += 1
+    return campaigns, skipped
+
+
 def load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, Any]:
     path = os.path.join(world_dir, CAMPAIGN_FILE)
     raw = read_json(path, {}) or {}
-    campaigns = [_normalise_campaign(row) for row in raw.get("campaigns") or []
-                 if isinstance(row, Mapping)]
+    campaigns, skipped = _normalise_all(raw.get("campaigns"))
     if create_default and not campaigns:
         campaigns = [_new_campaign()]
     active = _text(raw.get("active_id"), 80)
@@ -174,6 +194,7 @@ def load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, An
         "schema_version": SCHEMA_VERSION,
         "active_id": active,
         "campaigns": campaigns,
+        "skipped_records": skipped,
     }
     if create_default and not os.path.isfile(path):
         atomic_write_json(path, result)
@@ -181,15 +202,15 @@ def load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, An
 
 
 def save_campaigns(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
-    campaigns = [_normalise_campaign(row) for row in data.get("campaigns") or []
-                 if isinstance(row, Mapping)][:24]
+    campaigns, skipped = _normalise_all(data.get("campaigns"))
+    campaigns = campaigns[:24]
     active = _text(data.get("active_id"), 80)
     if not any(row["id"] == active for row in campaigns):
         active = campaigns[0]["id"] if campaigns else None
     result = {"schema_version": SCHEMA_VERSION,
               "active_id": active, "campaigns": campaigns}
     atomic_write_json(os.path.join(world_dir, CAMPAIGN_FILE), result)
-    return result
+    return {**result, "skipped_records": skipped}
 
 
 def _find(data: Dict[str, Any], campaign_id: str) -> Dict[str, Any]:

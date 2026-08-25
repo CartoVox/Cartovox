@@ -4,6 +4,7 @@ from io import BytesIO
 import json
 import os
 import tempfile
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -147,7 +148,7 @@ class DynamicMapTests(unittest.TestCase):
             handler._send_json = lambda data, status=200: (
                 captured.update(data=data, status=status)
             )
-            with patch.object(studio, "WORLDS_DIR", root), patch.object(
+            with patch("world.paths.worlds_root", lambda: Path(root)), patch.object(
                     studio.StudioHandler, "_trusted_host", return_value=True):
                 handler.do_GET()
 

@@ -2,8 +2,13 @@
 worlds/
 out/
 outputs/
+# The blanket rule is aimed at generated dossiers (WORLDBOOK.md, codex pages,
+# handbooks) and private planning notes. Repository documentation that the
+# public README links to has to ship with the checkout.
 *.md
 !/README.md
+!/assets/fonts/README.md
+!/web/vendor/fonts/README.md
 
 # Generated map data, exports, and media
 *.npz

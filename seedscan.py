@@ -54,6 +54,13 @@ def main():
         sizes = np.array([c["area_km2"] for c in comps])
         conts = sizes[sizes > 2.0e6]
         tot = area[land].sum()
+        # An ocean world has no landmass above the 50,000 km2 floor, and had
+        # nothing to divide by or index into either.
+        if not sizes.size or tot <= 0:
+            print(f"{seed:>9} {0:>5} {0.0:>8.1f}M {'':>18} "
+                  f"{0:>5} {'—':>5} {'—':>5} {'—':>4} {elev.max():>5.0f}m  "
+                  f"no landmass above 50,000 km²")
+            continue
         polar = area[land & (lat > 66)].sum() / tot          # inside the polar circles
         usable = area[land & (lat >= 8) & (lat <= 58)].sum() / tot
         nh = area[land & (grid.lat2d_deg > 0)].sum() / tot
@@ -97,8 +104,31 @@ def silhouette(grid, land, comps):
         if c["area_km2"] < 1.0e6:
             continue
         cells = c["cells"]
-        q = cells.astype(np.float64) - cells.mean(axis=0)
-        ev = np.linalg.eigvalsh(q.T @ q / max(len(q), 1))
+        # Measure the shape on the sphere, not on the sheet.
+        #
+        # This used to take the covariance of raw (row, column) indices, which
+        # is the one measurement an equirectangular grid is guaranteed to get
+        # wrong: a cell near the pole is a third the width of one at the
+        # equator, so a perfectly round polar landmass reads as three times
+        # longer than it is wide. Index space also has no seam, so a continent
+        # spanning the antimeridian had a centroid in the wrong ocean. Both are
+        # the exact distortion `tectonics.break_narrow_land` documents at
+        # length. Working in 3D unit vectors has neither problem.
+        xyz = grid.xyz[cells[:, 0], cells[:, 1]]
+        centre = xyz.mean(axis=0)
+        norm = np.linalg.norm(centre)
+        if norm < 1e-9:
+            continue                       # a shell around the whole planet
+        centre /= norm
+        # A local tangent frame at the centroid; distances come out in km.
+        north = np.array([0.0, 0.0, 1.0]) - centre * centre[2]
+        if np.linalg.norm(north) < 1e-9:   # centroid sits on the axis
+            north = np.cross(centre, np.array([1.0, 0.0, 0.0]))
+        north /= np.linalg.norm(north)
+        east = np.cross(north, centre)
+        offset = xyz - centre
+        plane = np.stack([offset @ east, offset @ north], axis=1) * grid.radius_km
+        ev = np.linalg.eigvalsh(plane.T @ plane / max(len(plane), 1))
         if ev[0] > 1e-9 and np.sqrt(ev[1] / ev[0]) > 2.0:
             longish += 1
         # A compact blob fills a good share of the disc its own extent implies;

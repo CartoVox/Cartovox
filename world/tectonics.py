@@ -370,6 +370,15 @@ class Tectonics:
         # not renumber later draws for islands, basins, or hotspot chains.
         rng = np.random.default_rng(cfg.seed * 104729 + 130363)
         candidates = self._plate_boundary_candidates()
+        if not candidates:
+            # No plate contact anywhere: one plate has taken the whole sphere,
+            # which a heavy boundary warp at a very low plate count can do.
+            # There is no spreading system to organize motion around, so leave
+            # the independently drawn Euler poles alone rather than indexing
+            # into an empty anchor list.
+            self.primary_ridge_anchors = []
+            self.motion_model = "uncorrelated_snapshot"
+            return
         count = min(max(1, int(cfg.primary_ridge_count)), len(candidates))
         min_sep = np.deg2rad(float(cfg.ridge_anchor_separation_deg))
 

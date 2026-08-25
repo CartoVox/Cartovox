@@ -3,6 +3,7 @@
 import json
 import os
 import tempfile
+from pathlib import Path
 import unittest
 from dataclasses import replace
 from types import SimpleNamespace
@@ -44,7 +45,7 @@ class FeedbackFeatureTests(unittest.TestCase):
                 land=np.ones(shape, dtype=bool),
                 precip_annual=np.full(shape, 725.0, dtype=np.float32),
             )
-            with patch.object(studio, "WORLDS_DIR", root):
+            with patch("world.paths.worlds_root", lambda: Path(root)):
                 handler = studio.StudioHandler.__new__(studio.StudioHandler)
                 handler.path = "/api/worlds/world_test/cell?lat=0&lon=0"
                 captured = {}

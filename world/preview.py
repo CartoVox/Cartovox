@@ -14,7 +14,7 @@ from typing import Dict, List, Optional, Any
 import numpy as np
 from PIL import Image
 
-from .config import CONFIG, PlanetConfig
+from .config import CONFIG, PlanetConfig, apply_dict_overrides
 from .sphere import Grid, best_seam_shift, recenter_fields
 from .tectonics import (ARC, COLLIDE, NONE, RIDGE, SUBDUCT, Tectonics,
                         count_four_way_junctions)
@@ -131,16 +131,13 @@ def generate_preview(
     # Build config
     cfg = get_preset_config(preset)
     cfg = dataclasses.replace(cfg, seed=seed, width=width, height=height)
-    if overrides:
-        for k, v in overrides.items():
-            if hasattr(cfg, k):
-                cur = getattr(cfg, k)
-                if isinstance(cur, bool) and isinstance(v, str):
-                    v = v.lower() in ("1", "true", "yes")
-                elif isinstance(cur, (int, float)) and not isinstance(v, type(cur)):
-                    v = type(cur)(v)
-                cfg = dataclasses.replace(cfg, **{k: v})
-                
+    # One coercion policy, not two. This used to hand-roll its own type
+    # conversion with no bounds and no finiteness check, so a preview accepted
+    # values the committed generator refuses — `target_land_fraction: NaN`
+    # sailed through and returned a preview of an entirely-land planet.
+    cfg = apply_dict_overrides(cfg, overrides)
+
+
     grid = Grid(cfg.width, cfg.height, cfg.radius_km)
     rng = np.random.default_rng(seed)
     

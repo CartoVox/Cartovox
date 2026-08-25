@@ -697,7 +697,9 @@ class Climate:
 
             p = self.pressure_field(t, decl)
             uu, vv = self.winds(p)
-            sst = np.where(self.ocean, t, np.nan)
+            # Land is 0, not NaN: `precipitation` clips this into magnus_qsat,
+            # and a NaN there would propagate into the evaporation term for
+            # every cell the wind touches.
             sst = np.where(self.ocean, t, 0.0)
             pr = self.precipitation(uu, vv, t, sst)
 
@@ -766,6 +768,25 @@ class Climate:
         jj, ii = np.indices(warm_idx.shape)
         self.precip_warm_season = precs[warm_idx, jj, ii]
         self.precip_cold_season = precs[cold_idx, jj, ii]
+
+        # Köppen's dry-climate threshold turns on which *half* of the year the
+        # rain arrives in, not on how uneven the seasons are. With four seasons
+        # a half-year is the two warmest or the two coldest, ranked per cell by
+        # that cell's own temperature — so the hemispheres sort themselves out
+        # and no calendar month has to be invented.
+        #
+        # Each season's `precip_mm` is an annualised rate, so its contribution
+        # to the year is the rate times that season's orbital residence weight.
+        # Summing the raw rates instead would misweight an eccentric orbit,
+        # where the seasons are not of equal length.
+        weighted = precs * self.season_weights[:, None, None]
+        order = np.argsort(season_temps, axis=0)          # coldest -> warmest
+        self.precip_cold_half = (weighted[order[0], jj, ii]
+                                 + weighted[order[1], jj, ii])
+        self.precip_warm_half = (weighted[order[2], jj, ii]
+                                 + weighted[order[3], jj, ii])
+        year = self.precip_cold_half + self.precip_warm_half
+        self.precip_warm_half_share = self.precip_warm_half / np.maximum(year, 1e-9)
         self.wind_u_annual = np.tensordot(
             season_weights,
             np.stack([s["wind_u"] for s in self.seasons.values()]),

@@ -11,8 +11,19 @@ import numpy as np
 
 def label_components(grid, mask, min_area_km2=0.0):
     """
-    Flood-fill connected regions of `mask`. Longitude wraps; the poles connect
-    across the seam the same way the grid's roll_y does.
+    Flood-fill connected regions of `mask`, four-connected.
+
+    Longitude wraps, so a landmass crossing the map seam is one component.
+    Latitude does *not*: the top and bottom rows are treated as edges rather
+    than as rings meeting at a pole. On a sphere every cell in the top row
+    touches every other one at the pole, so two separate lobes that meet only
+    across the pole are reported here as two components rather than one.
+
+    That case is rare — a polar cap occupies the whole row and is already
+    joined by the longitude wrap — and closing it would change measured
+    continent counts on existing polar worlds, so it is recorded as a known
+    limit rather than quietly fixed. The docstring used to claim the poles
+    connected "the same way the grid's roll_y does", which they never did.
 
     Returns (label_map, list of {id, area_km2, cells, centroid, bbox}).
     """
@@ -92,13 +103,20 @@ def latitude_band_summary(grid, land, climate, biome_id, bands=None):
     for lo, hi in bands:
         m = (lat >= lo) & (lat < hi)
         ml = m & land
-        if not ml.any():
-            rows.append({"band": f"{lo}..{hi}", "land_km2": 0.0})
-            continue
-        rows.append(
-            {
-                "band": f"{lo:+d}° to {hi:+d}°",
-                "land_km2": float(area[ml].sum()),
+        # One row shape for every band. The empty case used to emit a
+        # differently-formatted label and four fewer keys, so an ocean world's
+        # `latitude_bands` came out of world_summary.json with two schemas in
+        # it. The dossier happened to filter those rows out; nothing else did.
+        row = {
+            "band": f"{lo:+d}° to {hi:+d}°",
+            "land_km2": float(area[ml].sum()) if ml.any() else 0.0,
+            "land_share": 0.0,
+            "temp_c": None,
+            "temp_range_c": None,
+            "precip_mm": None,
+        }
+        if ml.any():
+            row.update({
                 "land_share": float(area[ml].sum() / max(area[m].sum(), 1e-9)),
                 "temp_c": float(np.average(climate.temp_annual[ml], weights=area[ml])),
                 "temp_range_c": float(
@@ -106,8 +124,8 @@ def latitude_band_summary(grid, land, climate, biome_id, bands=None):
                                weights=area[ml])
                 ),
                 "precip_mm": float(np.average(climate.precip_annual[ml], weights=area[ml])),
-            }
-        )
+            })
+        rows.append(row)
     return rows
 
 

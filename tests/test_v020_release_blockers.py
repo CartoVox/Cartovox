@@ -1,6 +1,7 @@
 import json
 import os
 import tempfile
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -49,7 +50,7 @@ class V020ReleaseBlockerTests(unittest.TestCase):
             ensure_manifest(
                 world_dir, world_id="world_interrupted", seed=5,
                 project_status="completed")
-            with patch("world.manager.WORLDS_DIR", root):
+            with patch("world.paths.worlds_root", lambda: Path(root)):
                 entry = _entry_from_dir("world_interrupted")
             self.assertEqual(entry["project_status"], "incomplete")
             self.assertFalse(entry["ready"])

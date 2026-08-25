@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 import os
 import re
 import shutil
@@ -51,14 +52,33 @@ def utc_timestamp() -> int:
     return int(time.time())
 
 
+def json_safe(value: Any) -> Any:
+    """Replace non-finite floats with null, recursively.
+
+    Python writes NaN and Infinity as bare tokens, which are not valid JSON.
+    Python reads them back happily, so a corrupt number can round-trip through
+    a saved world unnoticed and only fail in the browser, where ``JSON.parse``
+    rejects the whole document rather than the one bad field.
+    """
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {key: json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_safe(item) for item in value]
+    return value
+
+
 def atomic_write_json(path: str, data: Any) -> None:
     """Write JSON atomically without leaving a half-written project file."""
     parent = os.path.dirname(os.path.abspath(path))
     os.makedirs(parent, exist_ok=True)
+    data = json_safe(data)
     fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(data, handle, indent=2, ensure_ascii=False, default=str)
+            json.dump(data, handle, indent=2, ensure_ascii=False,
+                      default=str, allow_nan=False)
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())

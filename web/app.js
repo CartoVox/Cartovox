@@ -56,6 +56,7 @@ const state = {
   candidateSort: 'score',
   candidateTasteInfluence: 'balanced',
   savedWorlds: [],
+  trashData: null,
   isScanning: false,
   isGenerating: false,
   activeJobId: null,
@@ -235,6 +236,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupPanZoom();
   setupLayerSwitcher();
   setupCodexBrowser();
+  setupTrash();
   setupActions();
   setupLoreEditor();
   setupAtlasViewer();
@@ -2886,6 +2888,18 @@ function setupCodexBrowser() {
     });
   }
 
+  // Wiki links carry their target in a data attribute rather than an inline
+  // handler built from lore text, so one delegated listener replaces the
+  // per-link onclick that used to be generated from untrusted input.
+  if (elements.dossierContent) {
+    elements.dossierContent.addEventListener('click', (event) => {
+      const link = event.target.closest('[data-wikilink]');
+      if (!link || !elements.dossierContent.contains(link)) return;
+      event.preventDefault();
+      window.openCodexArticle(link.getAttribute('data-wikilink'));
+    });
+  }
+
   if (elements.btnExportObsidianZip) {
     elements.btnExportObsidianZip.addEventListener('click', () => {
       if (!state.activeWorldId) {
@@ -2897,10 +2911,73 @@ function setupCodexBrowser() {
   }
 }
 
+// Lore is untrusted input.
+//
+// It is author prose, but it also arrives from an imported .atlas project
+// backup, which means it can come from someone else entirely. It used to be
+// handed to `marked` and written straight to innerHTML, and marked has not
+// sanitised anything since v5 — so a realm named `<img src=x onerror=...>`
+// executed with the session token in reach.
+//
+// The markup is therefore parsed into an *inert* document first. A document
+// from DOMParser loads no images and runs no scripts, so the dangerous nodes
+// can be removed before anything is ever connected to the live page. This is
+// the only order that is safe: stripping attributes after assigning innerHTML
+// races the browser's own loading, and winning that race by inspection is not
+// something worth betting the session token on.
+const MARKDOWN_ALLOWED_TAGS = new Set([
+  'A', 'B', 'BLOCKQUOTE', 'BR', 'CODE', 'DD', 'DEL', 'DIV', 'DL', 'DT', 'EM',
+  'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'I', 'LI', 'OL', 'P', 'PRE', 'S',
+  'SPAN', 'STRONG', 'SUP', 'SUB', 'TABLE', 'TBODY', 'TD', 'TH', 'THEAD', 'TR',
+  'UL',
+]);
+const MARKDOWN_ALLOWED_ATTRS = new Set([
+  'href', 'title', 'class', 'align', 'colspan', 'rowspan', 'data-wikilink',
+]);
+const SAFE_URL_SCHEME = /^(https?:|mailto:|#)/i;
+
+function sanitizeMarkdownFragment(html) {
+  const inert = new DOMParser().parseFromString(String(html), 'text/html');
+  inert.body.querySelectorAll('*').forEach(node => {
+    if (!MARKDOWN_ALLOWED_TAGS.has(node.tagName)) {
+      // Keep the readable text; drop the element and everything it could do.
+      node.replaceWith(...node.childNodes);
+      return;
+    }
+    [...node.attributes].forEach(attribute => {
+      const name = attribute.name.toLowerCase();
+      if (!MARKDOWN_ALLOWED_ATTRS.has(name)) {
+        node.removeAttribute(attribute.name);
+        return;
+      }
+      if (name === 'href' && !SAFE_URL_SCHEME.test(attribute.value.trim())) {
+        node.removeAttribute(attribute.name);
+      }
+    });
+  });
+  return inert.body;
+}
+
+function renderMarkdownInto(target, markdownText) {
+  if (!target) return;
+  target.replaceChildren();
+  if (typeof marked === 'undefined') {
+    // No vendored parser: show the source rather than pretending to render it.
+    target.textContent = String(markdownText || '');
+    return;
+  }
+  const rendered = marked.parse(parseWikiLinks(markdownText));
+  target.append(...sanitizeMarkdownFragment(rendered).childNodes);
+}
+
 function parseWikiLinks(markdownText) {
   if (!markdownText) return '';
+  // The title comes from lore, so it is escaped for both the attribute and
+  // the link text, and the click is carried by a data attribute rather than
+  // an inline onclick assembled from that same untrusted string.
   return markdownText.replace(/\[\[(.*?)\]\]/g, (match, title) => {
-    return `<a href="#" class="wikilink" onclick="openCodexArticle('${title.replace(/'/g, "\\'")}'); return false;">${title}</a>`;
+    const safe = escapeHtml(title);
+    return `<a href="#" class="wikilink" data-wikilink="${safe}">${safe}</a>`;
   });
 }
 
@@ -2974,13 +3051,7 @@ function renderActiveCodexView() {
       + searchMarkdownSnippets(mdContent, state.codexSearchQuery);
   }
 
-  // Parse WikiLinks then Markdown
-  const parsedWithWiki = parseWikiLinks(mdContent);
-  if (typeof marked !== 'undefined') {
-    elements.dossierContent.innerHTML = marked.parse(parsedWithWiki);
-  } else {
-    elements.dossierContent.innerHTML = `<pre>${parsedWithWiki}</pre>`;
-  }
+  renderMarkdownInto(elements.dossierContent, mdContent);
 }
 
 window.openCodexArticle = (title) => {
@@ -4016,6 +4087,160 @@ async function loadArchive() {
   } catch (err) {
     console.error('Failed to load archive:', err);
   }
+  loadTrash();
+}
+
+// ==========================================================================
+// Trash — recoverable deletion, with the expiry actually visible
+// ==========================================================================
+function trashElements() {
+  return {
+    list: document.getElementById('trash-list'),
+    status: document.getElementById('trash-status'),
+    policy: document.getElementById('trash-policy'),
+    warning: document.getElementById('trash-warning'),
+    empty: document.getElementById('btn-trash-empty'),
+    refresh: document.getElementById('btn-trash-refresh'),
+  };
+}
+
+function formatBytes(bytes) {
+  const value = Number(bytes) || 0;
+  if (value >= 1e9) return `${(value / 1e9).toFixed(1)} GB`;
+  if (value >= 1e6) return `${Math.round(value / 1e6)} MB`;
+  if (value >= 1e3) return `${Math.round(value / 1e3)} KB`;
+  return `${value} B`;
+}
+
+function formatExpiry(entry) {
+  const days = Number(entry.expires_in_days);
+  if (!Number.isFinite(days)) return 'expiry unknown';
+  if (days <= 0) return 'expires today';
+  if (days === 1) return 'expires tomorrow';
+  const on = new Date(Number(entry.expires_at) * 1000);
+  return `expires in ${days} days · ${on.toLocaleDateString()}`;
+}
+
+function renderTrash(data) {
+  const el = trashElements();
+  if (!el.list) return;
+  state.trashData = data;
+  const entries = data?.entries || [];
+  const retention = data?.retention || {};
+
+  if (el.policy) {
+    el.policy.textContent = `Deleted worlds are recoverable for `
+      + `${retention.completed_days || 30} days; cancelled or incomplete `
+      + `generations for ${retention.incomplete_days || 7}. Nothing is removed `
+      + `early to save space.`;
+  }
+  if (el.warning) {
+    el.warning.textContent = data?.warning || '';
+    el.warning.classList.toggle('hidden', !data?.warning);
+  }
+  if (el.empty) el.empty.disabled = !entries.length;
+
+  if (!entries.length) {
+    el.list.innerHTML = '<p class="side-note">Trash is empty.</p>';
+    if (el.status) el.status.textContent = '';
+    return;
+  }
+
+  el.list.innerHTML = entries.map(entry => `
+    <div class="trash-row">
+      <div class="trash-row-main">
+        <strong>${escapeHtml(entry.name || entry.world_id)}</strong>
+        <span>${escapeHtml(entry.project_status)} · ${formatBytes(entry.size_bytes)} · ${escapeHtml(formatExpiry(entry))}</span>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn btn-ghost btn-sm" data-trash-restore="${escapeHtml(entry.entry_id)}">Restore</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-trash-delete="${escapeHtml(entry.entry_id)}">Delete permanently</button>
+      </div>
+    </div>`).join('');
+
+  if (el.status) {
+    const expired = data?.expired_now?.length || 0;
+    el.status.textContent =
+      `${entries.length} deleted project${entries.length === 1 ? '' : 's'} · `
+      + `${formatBytes(data.total_bytes)} recoverable`
+      + (expired ? ` · ${expired} past its retention window was removed just now` : '');
+  }
+}
+
+async function loadTrash() {
+  const el = trashElements();
+  if (!el.list) return;
+  try {
+    const res = await fetch('/api/trash');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not read the trash');
+    renderTrash(data);
+  } catch (err) {
+    if (el.status) el.status.textContent = err.message;
+  }
+}
+
+async function trashCommand(action, body = {}) {
+  const el = trashElements();
+  try {
+    const res = await fetch(`/api/trash/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'That trash action failed');
+    renderTrash(data.trash);
+    return data;
+  } catch (err) {
+    if (el.status) el.status.textContent = err.message;
+    return null;
+  }
+}
+
+function setupTrash() {
+  const el = trashElements();
+  if (!el.list) return;
+  el.refresh?.addEventListener('click', loadTrash);
+
+  el.empty?.addEventListener('click', async () => {
+    const total = formatBytes(state.trashData?.total_bytes || 0);
+    const count = state.trashData?.entries?.length || 0;
+    if (!count) return;
+    if (!confirm(`Permanently delete ${count} project${count === 1 ? '' : 's'} `
+      + `and free ${total}?\n\nThis cannot be undone.`)) return;
+    const result = await trashCommand('empty');
+    if (result && el.status) {
+      el.status.textContent =
+        `Removed ${result.removed} project${result.removed === 1 ? '' : 's'} · `
+        + `${formatBytes(result.freed_bytes)} freed`;
+    }
+  });
+
+  el.list.addEventListener('click', async (event) => {
+    const restore = event.target.closest('[data-trash-restore]');
+    if (restore) {
+      const result = await trashCommand(
+        'restore', { entry_id: restore.getAttribute('data-trash-restore') });
+      if (result) {
+        await loadArchive();
+        if (el.status) {
+          el.status.textContent = result.renamed
+            ? `Restored under a new id (${result.world_id}) because the original was taken.`
+            : 'Restored to the library.';
+        }
+      }
+      return;
+    }
+    const remove = event.target.closest('[data-trash-delete]');
+    if (!remove) return;
+    const entryId = remove.getAttribute('data-trash-delete');
+    const entry = (state.trashData?.entries || [])
+      .find(row => row.entry_id === entryId);
+    if (!confirm(`Permanently delete “${entry?.name || entryId}” and free `
+      + `${formatBytes(entry?.size_bytes)}?\n\nThis cannot be undone.`)) return;
+    await trashCommand('delete', { entry_id: entryId });
+  });
 }
 
 function renderArchiveGrid(worlds) {
@@ -4043,7 +4268,7 @@ function renderArchiveGrid(worlds) {
       <article class="world-card${pending ? ' world-card-pending' : ''}">
         <div class="card-media" ${pending ? '' : `onclick="loadWorldIntoStudio('${w.id}')"`}>
           ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' ? '<span class="spinner"></span>' : ''}<strong>${statusLabel}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : 'This project did not reach a committed revision.'}</span></div>`
-            : `<img src="${thumbUrl}" alt="${escapeHtml(w.name)}" onerror="this.src='/api/worlds/${w.id}/file/02_biomes.png'">`}
+            : `<img src="${thumbUrl}" alt="${escapeHtml(w.name)}" data-thumb-fallback="/api/worlds/${escapeHtml(w.id)}/file/02_biomes.png">`}
           ${pending ? '' : `<button class="card-fav ${w.is_favorite ? 'starred' : ''}"
                   title="${w.is_favorite ? 'Remove from favourites' : 'Add to favourites'}"
                   aria-label="${w.is_favorite ? 'Remove from favourites' : 'Add to favourites'}"
@@ -4079,6 +4304,26 @@ function renderArchiveGrid(worlds) {
       </article>
     `;
   }).join('');
+
+  // One fallback, then stop.
+  //
+  // The card used to carry `onerror="this.src='…02_biomes.png'"`. When the
+  // fallback was missing too — a restored partial project, a legacy world,
+  // anything without rendered maps — the handler reassigned the same failing
+  // URL and fired again, measured at roughly 1,750 requests per second
+  // against the local server, indefinitely.
+  elements.archiveGrid.querySelectorAll('img[data-thumb-fallback]').forEach(img => {
+    img.addEventListener('error', () => {
+      const fallback = img.getAttribute('data-thumb-fallback');
+      img.removeAttribute('data-thumb-fallback');
+      if (fallback && img.getAttribute('src') !== fallback) {
+        img.src = fallback;
+        return;
+      }
+      img.removeAttribute('src');
+      img.closest('.card-media')?.classList.add('card-media-missing');
+    }, { once: false });
+  });
 }
 
 window.migrateLegacyWorld = async (worldId) => {
@@ -4136,7 +4381,10 @@ window.loadWorldIntoStudio = async (worldId, options = {}) => {
       state.historicalMapData = null;
       state.historicalEraIndex = 0;
       stopChroniclePlayback();
-      setCampaignPlayerMode(false);
+      // Leave the presentation, but keep the saved state. On a page load the
+      // world is "switched" from nothing to the open world, and clearing here
+      // wiped the very record restorePlayerMode() needs.
+      setCampaignPlayerMode(false, { persist: false });
       state.cartographerPacks = null;
       state.activeLoreFeatureId = null;
       elements.regionExplorer?.classList.add('hidden');
@@ -4254,13 +4502,24 @@ function populateLoreEditor() {
 
   document.getElementById('le-world-name').value = lore.world_name || '';
 
+  // Realm, culture and era names are lore, and lore can arrive from an
+  // imported project backup. Every one of these option lists put that text
+  // straight into markup, so a realm named `<img onerror=...>` ran as soon as
+  // the Lore Editor was populated — before the author touched anything.
+  const option = (value, label) =>
+    `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`;
+
   const kind = document.getElementById('le-rename-kind').value;
   const opts = leRenameOptions(kind);
-  document.getElementById('le-rename-target').innerHTML = opts.map(o => '<option value="' + o.value + '">' + o.label + '</option>').join('');
+  document.getElementById('le-rename-target').innerHTML =
+    opts.map(o => option(o.value, o.label)).join('');
 
-  document.getElementById('le-realm-select').innerHTML = lore.realms.map((r, i) => '<option value="' + r.name + '">' + r.name + '</option>').join('');
+  document.getElementById('le-realm-select').innerHTML =
+    lore.realms.map(r => option(r.name, r.name)).join('');
 
-  document.getElementById('le-era-select').innerHTML = lore.timeline.map(e => '<option value="' + e.era + '">' + e.era + '</option>').join('') + '<option value="__last__">(append to last era)</option>';
+  document.getElementById('le-era-select').innerHTML =
+    lore.timeline.map(e => option(e.era, e.era)).join('')
+    + '<option value="__last__">(append to last era)</option>';
 
   document.getElementById('le-json').value = JSON.stringify(state.loreOverrides, null, 2);
 }
@@ -4433,10 +4692,10 @@ async function loadAtlasPlates() {
       list.innerHTML = deferredAction + order.filter(k => groups.has(k)).map(k => `
         <span class="thumb-group">${heading[k]}</span>
         ${groups.get(k).map(p => `
-          <button class="atlas-thumb ${n++ === 0 ? 'active' : ''}" data-url="${p.url}" data-title="${p.title}" data-kind="${p.kind}">
-            <img src="${p.url}" alt="${p.title}">
-            <span>${p.title}</span>
-            <em>${p.kind}</em>
+          <button class="atlas-thumb ${n++ === 0 ? 'active' : ''}" data-url="${escapeHtml(p.url)}" data-title="${escapeHtml(p.title)}" data-kind="${escapeHtml(p.kind)}">
+            <img src="${escapeHtml(p.url)}" alt="${escapeHtml(p.title)}">
+            <span>${escapeHtml(p.title)}</span>
+            <em>${escapeHtml(p.kind)}</em>
           </button>`).join('')}
       `).join('');
       list.querySelectorAll('.atlas-thumb').forEach(btn => {
@@ -4449,9 +4708,9 @@ async function loadAtlasPlates() {
       'click', resumeDeferredAtlas);
     if (styles) {
       styles.innerHTML = (data.styles || []).map(s => `
-        <button class="atlas-thumb" data-url="${s.url}" data-title="${s.key}" data-kind="style">
-          <img src="${s.url}" alt="${s.key}">
-          <span>${s.key}</span>
+        <button class="atlas-thumb" data-url="${escapeHtml(s.url)}" data-title="${escapeHtml(s.key)}" data-kind="style">
+          <img src="${escapeHtml(s.url)}" alt="${escapeHtml(s.key)}">
+          <span>${escapeHtml(s.key)}</span>
           <em>style</em>
         </button>
       `).join('');
@@ -5012,6 +5271,15 @@ function campaignElements() {
   };
 }
 
+// A record the server could not parse is dropped rather than taking its whole
+// file down with it. Say so, so the author knows something is missing instead
+// of quietly wondering where a campaign went.
+function skippedRecordNote(payload) {
+  const skipped = Number(payload?.skipped_records || 0);
+  if (!skipped) return '';
+  return ` · ${skipped} unreadable record${skipped === 1 ? '' : 's'} skipped`;
+}
+
 function activeCampaign() {
   const data = state.campaignData;
   return data?.campaigns?.find(row => row.id === data.active_id) || null;
@@ -5048,6 +5316,7 @@ async function loadCampaigns(options = {}) {
   }
   if (state.campaignData?.worldId === state.activeWorldId && !options.force) {
     renderCampaignStudio();
+    restorePlayerMode();
     return;
   }
   setCampaignStatus('Reading campaign profiles…');
@@ -5058,10 +5327,20 @@ async function loadCampaigns(options = {}) {
     result.worldId = state.activeWorldId;
     state.campaignData = result;
     renderCampaignStudio();
+    restorePlayerMode();
   } catch (error) {
     state.campaignData = null;
     renderCampaignStudio();
     setCampaignStatus(error.message, true);
+    // The campaigns could not be read at all. If this world was being
+    // presented, hold the neutral player screen rather than falling back to
+    // the author dashboard with its secrets on show.
+    const saved = readSavedPlayerMode();
+    if (saved && saved.worldId === state.activeWorldId) {
+      setCampaignPlayerMode(true, { persist: false });
+      setCampaignPlayerUnavailable(
+        'The campaign data for this world could not be read.');
+    }
   }
 }
 
@@ -5252,18 +5531,102 @@ function renderCampaignStudio() {
   el.present.disabled = !visibleViews.length;
   renderCampaignMap(campaign);
   renderCampaignLinks(campaign);
-  setCampaignStatus(`${campaign.revealed_feature_ids?.length || 0} secrets revealed · ${campaign.tracks?.length || 0} journeys · ${campaign.regions?.length || 0} regions`);
+  setCampaignStatus(`${campaign.revealed_feature_ids?.length || 0} secrets revealed · ${campaign.tracks?.length || 0} journeys · ${campaign.regions?.length || 0} regions${skippedRecordNote(state.campaignData)}`);
 }
 
-function setCampaignPlayerMode(enabled) {
+// Player mode has to survive a reload.
+//
+// It lived in memory only, so a refresh, a crash, or the desktop app
+// restarting dropped straight back into the author dashboard — in front of
+// the table the mode exists to protect. The saved state names the world, the
+// campaign and the chosen layer, so the same view comes back rather than a
+// generic one.
+const PLAYER_MODE_KEY = 'atlasStudio.playerMode';
+
+function savePlayerMode() {
+  try {
+    if (!state.campaignPlayerMode) {
+      // Only clear a presentation belonging to the world in front of us.
+      // Leaving player mode while a *different* world is open must not throw
+      // away that other world's saved view.
+      const saved = readSavedPlayerMode();
+      if (!saved || saved.worldId === state.activeWorldId) {
+        localStorage.removeItem(PLAYER_MODE_KEY);
+      }
+      return;
+    }
+    localStorage.setItem(PLAYER_MODE_KEY, JSON.stringify({
+      worldId: state.activeWorldId,
+      campaignId: activeCampaign()?.id || null,
+      view: campaignElements().playerMap?.value || null,
+    }));
+  } catch (_) { /* private storage may be unavailable */ }
+}
+
+function readSavedPlayerMode() {
+  try {
+    const raw = localStorage.getItem(PLAYER_MODE_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    return saved && saved.worldId ? saved : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function setCampaignPlayerUnavailable(reason) {
+  const panel = document.getElementById('campaign-player-unavailable');
+  const text = document.getElementById('campaign-unavailable-reason');
+  if (text && reason) text.textContent = reason;
+  panel?.classList.toggle('hidden', !reason);
+  document.body.classList.toggle('campaign-player-blocked', Boolean(reason));
+}
+
+function setCampaignPlayerMode(enabled, options = {}) {
   state.campaignPlayerMode = Boolean(enabled);
   document.body.classList.toggle('campaign-player-presenting', state.campaignPlayerMode);
   const el = campaignElements();
   el.workspace?.classList.toggle('campaign-player-mode', state.campaignPlayerMode);
   el.present?.classList.toggle('hidden', state.campaignPlayerMode);
   el.exitPresent?.classList.toggle('hidden', !state.campaignPlayerMode);
+  if (!state.campaignPlayerMode) setCampaignPlayerUnavailable('');
   renderCampaignMap();
   renderCampaignLinks(activeCampaign());
+  if (options.persist !== false) savePlayerMode();
+}
+
+// Restoring is deliberately separate from entering. Entering is an author
+// action on a campaign that is definitely loaded; restoring runs before
+// anything is certain and must never guess its way into the author view.
+function restorePlayerMode() {
+  const saved = readSavedPlayerMode();
+  if (!saved) return;
+  if (!state.activeWorldId || saved.worldId !== state.activeWorldId) {
+    // A different world is open. Stay out of player mode, but keep the saved
+    // state: the author may still reopen the world it belongs to.
+    return;
+  }
+  const data = state.campaignData;
+  const campaign = data?.campaigns?.find(row => row.id === saved.campaignId);
+  if (!campaign) {
+    setCampaignPlayerMode(true, { persist: false });
+    setCampaignPlayerUnavailable(
+      'The campaign this player view was built from is no longer in this world.');
+    return;
+  }
+  if (data.active_id !== campaign.id) data.active_id = campaign.id;
+  renderCampaignStudio();
+  const el = campaignElements();
+  const restorable = [...(el.playerMap?.options || [])]
+    .some(option => option.value === saved.view);
+  if (saved.view && restorable) el.playerMap.value = saved.view;
+  if (!el.playerMap?.options.length) {
+    setCampaignPlayerMode(true, { persist: false });
+    setCampaignPlayerUnavailable(
+      'This campaign has no player-visible map layer to show.');
+    return;
+  }
+  setCampaignPlayerMode(true, { persist: false });
 }
 
 async function saveCampaignProfile() {
@@ -5386,9 +5749,17 @@ function setupCampaignStudio() {
     try { await campaignCommand({ action: 'delete', campaign_id: campaign.id }); }
     catch (error) { setCampaignStatus(error.message, true); }
   });
-  el.playerMap?.addEventListener('change', () => renderCampaignMap());
+  el.playerMap?.addEventListener('change', () => {
+    renderCampaignMap();
+    // The chosen layer is part of the presentation, so it is saved with it.
+    if (state.campaignPlayerMode) savePlayerMode();
+  });
   el.present?.addEventListener('click', () => setCampaignPlayerMode(true));
+  // Only an explicit exit clears the saved state. Anything else — a reload, a
+  // crash, the desktop app restarting — must come back into player mode.
   el.exitPresent?.addEventListener('click', () => setCampaignPlayerMode(false));
+  document.getElementById('campaign-unavailable-exit')
+    ?.addEventListener('click', () => setCampaignPlayerMode(false));
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && state.campaignPlayerMode) setCampaignPlayerMode(false);
   });
@@ -5428,6 +5799,10 @@ function setupCampaignStudio() {
     if (open) {
       const region = campaign?.regions?.find(row => row.id === open.dataset.campaignOpenRegion);
       if (!region) return;
+      // Known regions are listed for the table to read, but opening one used
+      // to drop out of the presentation and into the author World workspace —
+      // handing the players the dashboard the mode exists to hide.
+      if (state.campaignPlayerMode) return;
       setCampaignPlayerMode(false);
       switchTab('studio');
       await loadRegionAt(region.lat, region.lon, region.radius_km, region.title);
@@ -5689,7 +6064,7 @@ function renderRegionalProjectStudio() {
   renderRegionalProjectMap(project);
   renderRegionalProjectLedger(project);
   const missing = project.missing_feature_ids?.length || 0;
-  setRegionalProjectStatus(`${project.inherited_features?.length || 0} parent features · ${project.pins?.length || 0} local pins · ${project.routes?.length || 0} routes${missing ? ` · ${missing} stale links` : ''}`);
+  setRegionalProjectStatus(`${project.inherited_features?.length || 0} parent features · ${project.pins?.length || 0} local pins · ${project.routes?.length || 0} routes${missing ? ` · ${missing} stale links` : ''}${skippedRecordNote(state.regionalProjectData)}`);
 }
 
 function setRegionalProjectTool(tool) {
@@ -6150,7 +6525,7 @@ function renderChronicle() {
   el.legend.innerHTML = (data.event_types || []).map(row =>
     `<span><i style="--event-colour:${escapeHtml(row.colour)}"></i>${escapeHtml(row.label)}</span>`).join('');
   renderChronicleMap();
-  setChronicleStatus(`${data.eras.length} eras · ${data.eras.reduce((sum, row) => sum + row.events.length, 0)} mapped or recorded events`);
+  setChronicleStatus(`${data.eras.length} eras · ${data.eras.reduce((sum, row) => sum + row.events.length, 0)} mapped or recorded events${skippedRecordNote(data)}`);
 }
 
 function stopChroniclePlayback() {

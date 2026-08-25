@@ -11,6 +11,7 @@ without touching the file:
 Fields are grouped in the order the simulation uses them.
 """
 
+import math
 import os
 from dataclasses import dataclass, fields, replace
 
@@ -158,7 +159,7 @@ class PlanetConfig:
     # this a long boundary floods end to end and saws its continent in half.
     rift_segment_share: float = 0.45           # fraction of rift length that is graben
     rift_segment_scale: float = 44.0           # segment length; higher = shorter
-    rift_sill_floor: float = 0.18
+    rift_sill_floor: float = 0.18            # how deep the trough is *at* a sill
     rift_sill_uplift_m: float = 420.0  # structural high between grabens
 
     # Narrow, near-waterline land is broken into chains: the simulation does
@@ -167,7 +168,7 @@ class PlanetConfig:
     land_break_scale: float = 130.0    # its wavelength (higher = finer)
     land_break_reach_km: float = 190.0 # how far inland counts as narrow
     land_break_relief_m: float = 420.0 # how far above the waterline counts as low
-    land_break_polar_cap: float = 3.2  # extra detail where the map stretches              # how deep the trough is *at* a sill
+    land_break_polar_cap: float = 3.2  # extra detail where the map stretches
 
     rift_flood_share: float = 0.34             # fraction of rift length that fails
     rift_flood_gain: float = 1.9               # extra depth on a failed segment
@@ -386,6 +387,12 @@ class PlanetConfig:
     # ================================================================
     # BIOMES
     # ================================================================
+    # 2 applies Köppen's real warm-half/cold-half rainfall test to the dry
+    # threshold. 1 reproduces the pre-fix classifier, which asked about
+    # seasonality rather than timing and assigned the cold-season constant to
+    # evenly-watered ground. Version 1 exists only so a world generated before
+    # the fix can be rebuilt from its own saved config and compared.
+    biome_model_version: int = 2
     biome_smoothing_passes: int = 1            # 0 raw; 1-3 remove isolated map-cell speckle
     treeline_base_m: float = 4300.0            # tree line at the equator
     treeline_fall_m_per_deg: float = 55.0      # how fast it falls with latitude
@@ -638,6 +645,7 @@ LIMITS = {
 
     # hydrology and biomes
     "erosion_passes": (0, 10),
+    "biome_model_version": (1, 2),
     "biome_smoothing_passes": (0, 3),
     "hydrology_model_version": (1, 2),
     "hydro_depression_epsilon_m": (0.0, 10.0),
@@ -705,7 +713,18 @@ LIMITS = {
 
 
 def clamp_field(name, value):
-    """A value forced into its field's allowed range, or unchanged if free."""
+    """A value forced into its field's allowed range, or unchanged if free.
+
+    NaN is rejected outright rather than clamped. Every comparison with NaN is
+    False, so ``min(max(nan, lo), hi)`` hands NaN straight back and the caller
+    is told it was "clamped" — which is how a NaN land fraction reached the sea
+    level solver, where ``frac > target`` is never true and the bisection ran
+    all the way down to the lowest point on the planet. The world came out
+    entirely land, with no error anywhere.
+    """
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError(
+            f"{name} must be a finite number, not {value!r}")
     bounds = LIMITS.get(name)
     if bounds is None or isinstance(value, bool) or not isinstance(value, (int, float)):
         return value, False
@@ -726,6 +745,8 @@ _HIDDEN_IN_STUDIO = {
     # tiers. Exposing raw grid and solver budgets let an old preview recipe
     # quietly degrade the next finished world's every map and numerical field.
     "width", "height", "moisture_iterations", "current_iterations",
+    # Provenance, not a knob: it records which classifier produced a world.
+    "biome_model_version",
     "sea_level_m", "rift_reach_km", "subduction_reach_km",
     "globe_size", "atlas_crop_to_land",
     "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",
@@ -833,7 +854,12 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
             elif isinstance(cur, int) and not isinstance(cur, bool):
                 val = int(raw)
             elif isinstance(cur, float):
+                # float() happily accepts "nan", "inf" and "-inf", and
+                # json.loads accepts the bare NaN and Infinity literals, so
+                # this is a reachable path and not a theoretical one.
                 val = float(raw)
+                if not math.isfinite(val):
+                    raise ValueError(f"{key} must be a finite number")
             elif isinstance(cur, tuple):
                 if isinstance(raw, (list, tuple)):
                     val = tuple(raw)
@@ -841,12 +867,17 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
                     val = tuple(x.strip() for x in str(raw).split(","))
             else:
                 val = raw
-        except (TypeError, ValueError):
+        except (TypeError, ValueError) as exc:
+            print(f"    note: ignoring {key}: {exc}", flush=True)
             continue
         # Last line of defence: the studio bounds its inputs, but the API is
         # reachable without it, and a value outside these ranges does not make
         # a strange world -- it makes a broken one.
-        val, clamped = clamp_field(key, val)
+        try:
+            val, clamped = clamp_field(key, val)
+        except ValueError as exc:
+            print(f"    note: ignoring {key}: {exc}", flush=True)
+            continue
         if clamped:
             print(f"    note: {key} was outside its allowed range and has been "
                   f"clamped to {val}.", flush=True)

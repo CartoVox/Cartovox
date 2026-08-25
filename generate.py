@@ -19,7 +19,7 @@ import time
 
 import numpy as np
 
-from world.config import CONFIG
+from world.config import CONFIG, clamp_field
 from world.sphere import Grid, best_seam_shift, recenter_fields
 from world.tectonics import Tectonics, BOUNDARY_NAMES
 from world.climate import Climate
@@ -68,6 +68,17 @@ def apply_overrides(cfg, assignments):
                 val = raw
         except ValueError:
             raise SystemExit(f"cannot read {raw!r} as {type(cur).__name__} for {key}")
+        # Same bounds the studio and the API apply. Without this the command
+        # line was the one way to put a non-finite value into the simulation,
+        # and `target_land_fraction=nan` silently produced a planet of nothing
+        # but land rather than an error.
+        try:
+            val, clamped = clamp_field(key, val)
+        except ValueError as exc:
+            raise SystemExit(str(exc))
+        if clamped:
+            print(f"    note: {key} was outside its allowed range and has been "
+                  f"clamped to {val}.", flush=True)
         cfg = dataclasses.replace(cfg, **{key: val})
     return cfg
 

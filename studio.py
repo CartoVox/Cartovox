@@ -18,6 +18,7 @@ import hmac
 import html
 import io
 import json
+import math
 import mimetypes
 import os
 import re
@@ -26,6 +27,7 @@ import socketserver
 import tempfile
 import threading
 import time
+import traceback
 import urllib.parse
 import uuid
 import zipfile
@@ -42,8 +44,8 @@ from world.search import search_candidates, controlled_variations
 from world.metrics import evaluate_brief_contract, story_affordances
 from world.manager import (list_worlds, get_world, register_world,
                            update_world, delete_world, create_world_identity,
-                           rebuild_index, migrate_legacy_world, WORLDS_DIR)
-from world.manifest import (ensure_manifest, load_manifest, read_json,
+                           rebuild_index, migrate_legacy_world, worlds_dir)
+from world.manifest import (ensure_manifest, json_safe, load_manifest, read_json,
                             record_revision, restore_revision_files,
                             atomic_write_json, update_manifest)
 from world.geologic_history import (
@@ -58,14 +60,41 @@ from generate import build_world
 
 BASE_DIR = str(resource_root())
 WEB_DIR = str(resource_path("web"))
-HISTORIES_DIR = os.path.join(WORLDS_DIR, ".geologic-history")
+def _histories_dir() -> str:
+    """Resolved per call, like every other Atlas data path."""
+    return os.path.join(worlds_dir(), ".geologic-history")
 SESSION_HEADER = "X-Atlas-Session"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+# A style key is interpolated into a filename, so bound it to the shape the
+# renderers actually produce rather than trusting the request path.
+STYLE_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
+# Every JSON request body except the .atlas upload, which streams to disk.
+MAX_JSON_BODY_BYTES = 36 * 1024 * 1024
 CLIENT_DISCONNECTS = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
 
 # In-memory generation jobs tracker
 JOBS: Dict[str, Dict[str, Any]] = {}
 JOBS_LOCK = threading.Lock()
+
+
+def _retire_finished_jobs(keep: int = 12) -> None:
+    """Drop the oldest finished jobs, keeping the log the studio still polls.
+
+    Every job held its whole transcript for the life of the process, and the
+    desktop shell is meant to stay open for days. Running jobs are never
+    touched, and the most recent finished ones stay so a client that reconnects
+    can still read how the last run ended.
+
+    Callers must already hold JOBS_LOCK.
+    """
+    finished = [(job.get("started_at") or 0.0, world_id)
+                for world_id, job in JOBS.items()
+                if job.get("status") != "running"]
+    if len(finished) <= keep:
+        return
+    finished.sort()
+    for _started, world_id in finished[:len(finished) - keep]:
+        JOBS.pop(world_id, None)
 
 
 def active_jobs_snapshot():
@@ -88,7 +117,7 @@ def _history_dir(history_id: str) -> str:
     clean = str(history_id or "")
     if not clean.startswith("history_") or not clean.replace("_", "").isalnum():
         raise ValueError("invalid geological history id")
-    return os.path.join(HISTORIES_DIR, clean)
+    return os.path.join(_histories_dir(), clean)
 
 
 def _history_response(history_id: str, manifest: Dict[str, Any]):
@@ -108,10 +137,10 @@ def _history_response(history_id: str, manifest: Dict[str, Any]):
 
 
 def _list_geologic_histories():
-    if not os.path.isdir(HISTORIES_DIR):
+    if not os.path.isdir(_histories_dir()):
         return []
     rows = []
-    for history_id in sorted(os.listdir(HISTORIES_DIR), reverse=True):
+    for history_id in sorted(os.listdir(_histories_dir()), reverse=True):
         try:
             history_dir = _history_dir(history_id)
         except ValueError:
@@ -251,7 +280,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         pass
 
     def _send_json(self, data: Any, status: int = 200):
-        body = json.dumps(data).encode("utf-8")
+        # json.dumps emits the bare tokens NaN and Infinity by default. They
+        # are not valid JSON and JSON.parse throws on them, so one stray
+        # non-finite float would make the whole response unreadable rather
+        # than degrading a single field. Replace them with null instead.
+        body = json.dumps(json_safe(data), allow_nan=False).encode("utf-8")
         return self._send_bytes(
             body, "application/json; charset=utf-8", status=status,
             # The browser must never reopen a world from a cached manifest
@@ -329,6 +362,97 @@ class StudioHandler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _number_field(self, source: Dict[str, Any], name: str, default,
+                      *, cast=int):
+        """Coerce one request field, or None after answering with a 400.
+
+        Returns a ``(value, ok)`` pair. Several endpoints called ``int()``
+        straight on a request field, which raised out of the handler and left
+        the client with a dropped connection instead of a reason.
+        """
+        raw = source.get(name, default)
+        if raw is None:
+            raw = default
+        try:
+            value = cast(raw)
+        except (TypeError, ValueError):
+            self._send_json(
+                {"error": f"{name} must be a number"}, 400)
+            return None, False
+        if cast is float and not math.isfinite(value):
+            self._send_json({"error": f"{name} must be a finite number"}, 400)
+            return None, False
+        return value, True
+
+    def _content_length(self) -> int | None:
+        """Parse Content-Length, or None after answering with a 400.
+
+        A header that is not a number used to raise straight out of the
+        handler, which drops the connection with no status line at all — the
+        client sees a transport failure instead of the reason it was refused.
+        """
+        raw = self.headers.get("Content-Length", "0")
+        try:
+            length = int(raw)
+        except (TypeError, ValueError):
+            self._send_json({"error": "Content-Length must be a number"}, 400)
+            return None
+        if length < 0:
+            self._send_json({"error": "Content-Length must not be negative"}, 400)
+            return None
+        return length
+
+    def _read_json_body(self, limit: int = MAX_JSON_BODY_BYTES):
+        """Read and parse a bounded JSON body, or None after sending an error.
+
+        Returns a ``(body, ok)`` pair so a legitimately empty body is still
+        distinguishable from a refusal.
+        """
+        content_len = self._content_length()
+        if content_len is None:
+            return None, False
+        if content_len > limit:
+            self._send_json(
+                {"error": f"Request body is larger than {limit // (1024 * 1024)} MB"},
+                413)
+            return None, False
+        if content_len == 0:
+            return {}, True
+        raw = self.rfile.read(content_len)
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            self._send_json({"error": "Request body is not valid JSON"}, 400)
+            return None, False
+        if not isinstance(body, dict):
+            self._send_json({"error": "Request body must be a JSON object"}, 400)
+            return None, False
+        return body, True
+
+    def _resolve_world_dir(self, world_id: str, *,
+                           must_exist: bool = True) -> str | None:
+        """Resolve a world id to a directory strictly inside the library.
+
+        Every endpoint that touches a world folder must go through this. A bare
+        ``os.path.join(worlds_dir(), world_id)`` accepts ``..`` and walks straight
+        out of the library: the file endpoint served the whole project tree that
+        way, and re-simulation would have written a world into it.
+
+        The world folder must be an immediate child of the library root, which
+        is the same rule ``manager.delete_world`` and ``manager.get_world``
+        already apply. Returns None *after* sending the error response, so a
+        caller can simply ``if world_dir is None: return``.
+        """
+        worlds_root = os.path.realpath(worlds_dir())
+        candidate = os.path.realpath(os.path.join(worlds_root, str(world_id)))
+        if os.path.dirname(candidate) != worlds_root:
+            self._send_json({"error": "Invalid world"}, 400)
+            return None
+        if must_exist and not os.path.isdir(candidate):
+            self._send_json({"error": "World not found"}, 404)
+            return None
+        return candidate
+
     def _send_index(self):
         """Serve the dashboard with this process's unguessable write token."""
         index_path = os.path.join(WEB_DIR, "index.html")
@@ -378,7 +502,38 @@ class StudioHandler(BaseHTTPRequestHandler):
         # not opt the local API into cross-origin requests from arbitrary sites.
         self.send_error(403, "Cross-origin requests are not supported")
 
+    # One guarded entry point per verb.
+    #
+    # A handler that raises leaves BaseHTTPRequestHandler with no status line
+    # to send, so the client sees a dropped connection rather than a reason.
+    # Several endpoints did exactly that on a non-numeric field. Anything
+    # unhandled becomes a 500 with a logged traceback instead.
+    def _guarded(self, dispatch):
+        try:
+            return dispatch()
+        except CLIENT_DISCONNECTS:
+            return None
+        except (TypeError, ValueError, KeyError) as exc:
+            return self._send_json({"error": str(exc)}, 400)
+        except Exception:
+            traceback.print_exc()
+            return self._send_json(
+                {"error": "The local Atlas server could not complete that request."},
+                500)
+
     def do_GET(self):
+        return self._guarded(self._dispatch_get)
+
+    def do_POST(self):
+        return self._guarded(self._dispatch_post)
+
+    def do_PATCH(self):
+        return self._guarded(self._dispatch_patch)
+
+    def do_DELETE(self):
+        return self._guarded(self._dispatch_delete)
+
+    def _dispatch_get(self):
         if not self._trusted_host():
             return self._send_json({"error": "Untrusted local request host"}, 403)
         parsed = urllib.parse.urlparse(self.path)
@@ -449,14 +604,24 @@ class StudioHandler(BaseHTTPRequestHandler):
         elif path == "/api/library/rebuild":
             return self._send_json(rebuild_index())
 
+        elif path == "/api/trash":
+            from world.trash import prune_trash, trash_state
+            # Expiry is applied when the author looks, not on a timer: a
+            # background sweep in a desktop app that may be closed for weeks
+            # would be the least predictable moment to destroy something.
+            expired = prune_trash()
+            state = trash_state()
+            state["expired_now"] = [
+                {key: row[key] for key in ("entry_id", "name", "size_bytes")}
+                for row in expired
+            ]
+            return self._send_json(state)
+
         elif path.startswith("/api/worlds/") and path.endswith("/travel/places"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 from world.travel import travel_places
                 return self._send_json(travel_places(world_dir))
@@ -467,12 +632,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/lore-map"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 from world.lore_map import build_lore_overlay
                 return self._send_json(build_lore_overlay(world_dir))
@@ -483,12 +645,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/regions"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 from world.regions import region_catalog
                 return self._send_json(region_catalog(world_dir))
@@ -499,12 +658,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/region/image"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 from world.regions import render_regional_image
                 body = render_regional_image(
@@ -522,12 +678,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/region"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 from world.regions import regional_brief
                 return self._send_json(regional_brief(
@@ -543,24 +696,18 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/cartographer-packs"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             from world.cartographer_packs import build_cartographer_packs
             return self._send_json(build_cartographer_packs(
                 build_map_catalog(world_id, world_dir)))
 
         elif path.startswith("/api/worlds/") and path.endswith("/health"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 from world.health import load_or_build_simulation_health
                 return self._send_json(load_or_build_simulation_health(world_dir))
@@ -571,12 +718,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/campaigns"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 from world.campaign import load_campaigns
                 return self._send_json(load_campaigns(world_dir))
@@ -585,12 +729,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/regional-projects"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 from world.regional_projects import load_regional_projects
                 return self._send_json(load_regional_projects(world_dir))
@@ -601,12 +742,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/historical-map"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 from world.historical_maps import load_historical_map
                 return self._send_json(load_historical_map(world_dir))
@@ -617,12 +755,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/cell"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 latitude = float(query.get("lat", [""])[0])
                 longitude = float(query.get("lon", [""])[0])
@@ -635,12 +770,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/rainfall-bands"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 from world.render import PRECIPITATION_BANDS_FILENAME
                 rainfall_path = os.path.join(
@@ -656,12 +788,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/dynamic-map"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             view_id = query.get("view", [""])[0]
             include_values = query.get("include")
             selected = None
@@ -693,12 +822,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/maps"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 return self._send_json(build_map_catalog(world_id, world_dir))
             except (EOFError, OSError, KeyError, TypeError, ValueError,
@@ -716,7 +842,13 @@ class StudioHandler(BaseHTTPRequestHandler):
             parts = path.split("/")
             world_id = parts[3]
             filename = "/".join(parts[5:]) if len(parts) > 5 else ""
-            world_dir = os.path.realpath(os.path.join(WORLDS_DIR, world_id))
+            # Two independent escapes to close, not one. The filename check
+            # below only ever bounded the path *within* whatever directory the
+            # id resolved to, so a `..` id simply moved the whole sandbox up a
+            # level and served the entire project tree from inside it.
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             file_path = os.path.realpath(os.path.join(world_dir, filename))
             # Stay inside the world folder: no .., no absolute escapes.
             if not file_path.startswith(world_dir + os.sep):
@@ -725,7 +857,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/plates"):
             world_id = path.split("/")[3]
-            world_dir = os.path.join(WORLDS_DIR, world_id)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             plates_dir = os.path.join(world_dir, "plates")
             plates = []
             if os.path.isdir(plates_dir):
@@ -762,13 +896,17 @@ class StudioHandler(BaseHTTPRequestHandler):
             parts = path.split("/")
             world_id = parts[3]
             style_key = parts[5] if len(parts) > 5 else "tolkien"
-            style_path = os.path.join(WORLDS_DIR, world_id, "styles", f"style_{style_key}.png")
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            if not STYLE_KEY_RE.fullmatch(style_key):
+                return self._send_json({"error": "Invalid style"}, 400)
+            style_path = os.path.join(world_dir, "styles", f"style_{style_key}.png")
             if style_key in {"ink", "political", "realms", "grimdark"}:
                 try:
                     from world.styles import (
                         render_saved_derived_style,
                         saved_derived_style_needs_refresh)
-                    world_dir = os.path.join(WORLDS_DIR, world_id)
                     if saved_derived_style_needs_refresh(world_dir, style_key):
                         style_path = render_saved_derived_style(
                             world_dir, style_key)
@@ -796,7 +934,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             if not relative_source:
                 return self._send_json({"error": "Unsupported Mercator source"}, 400)
 
-            worlds_root = os.path.realpath(WORLDS_DIR)
+            worlds_root = os.path.realpath(worlds_dir())
             world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
             if not world_dir.startswith(worlds_root + os.sep):
                 return self._send_json({"error": "Invalid world"}, 400)
@@ -843,7 +981,10 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/export/svg"):
             world_id = path.split("/")[3]
-            svg_path = os.path.join(WORLDS_DIR, world_id, "vectors", "world_map.svg")
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            svg_path = os.path.join(world_dir, "vectors", "world_map.svg")
             if os.path.exists(svg_path):
                 return self._send_file(
                     svg_path, download_name=f"{world_id}_world_map.svg",
@@ -852,7 +993,10 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/export/geojson"):
             world_id = path.split("/")[3]
-            geo_path = os.path.join(WORLDS_DIR, world_id, "world_features.geojson")
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            geo_path = os.path.join(world_dir, "world_features.geojson")
             if os.path.exists(geo_path):
                 return self._send_file(
                     geo_path, download_name=f"{world_id}_features.geojson",
@@ -861,7 +1005,10 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/export/vector_zip"):
             world_id = path.split("/")[3]
-            zip_path = os.path.join(WORLDS_DIR, world_id, "vectors_bundle.zip")
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            zip_path = os.path.join(world_dir, "vectors_bundle.zip")
             if os.path.exists(zip_path):
                 return self._send_file(
                     zip_path, download_name=f"{world_id}_vectors_bundle.zip",
@@ -870,11 +1017,13 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/export/project_backup"):
             world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             world = get_world(world_id)
             if not world or not world.get("ready"):
                 return self._send_json(
                     {"error": "Only a committed world can be backed up"}, 409)
-            world_dir = os.path.join(WORLDS_DIR, world_id)
             try:
                 from world.project_backup import export_project_backup
                 backup_path = export_project_backup(world_dir)
@@ -886,12 +1035,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/export/scientific_zip"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 from world.scientific_export import export_scientific_bundle
                 zip_path = export_scientific_bundle(world_dir)
@@ -906,7 +1052,10 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/handbooks/zip"):
             world_id = path.split("/")[3]
-            zip_path = os.path.join(WORLDS_DIR, world_id, "realm_handbooks.zip")
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            zip_path = os.path.join(world_dir, "realm_handbooks.zip")
             if os.path.exists(zip_path):
                 return self._send_file(
                     zip_path, download_name=f"{world_id}_realm_handbooks.zip",
@@ -915,7 +1064,10 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/codex/zip"):
             world_id = path.split("/")[3]
-            zip_path = os.path.join(WORLDS_DIR, world_id, "codex_vault.zip")
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            zip_path = os.path.join(world_dir, "codex_vault.zip")
             if os.path.exists(zip_path):
                 return self._send_file(
                     zip_path, download_name=f"{world_id}_obsidian_vault.zip",
@@ -924,17 +1076,17 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/lore_overrides"):
             world_id = path.split("/")[3]
-            world_dir = os.path.join(WORLDS_DIR, world_id)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             from world.lore_override import get_lore_overrides
             return self._send_json({"overrides": get_lore_overrides(world_dir)})
 
         elif path.startswith("/api/worlds/") and path.endswith("/names"):
             world_id = path.split("/")[3]
-            world_dir = os.path.join(WORLDS_DIR, world_id)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             from world.naming import load_name_choices
             return self._send_json({
                 "registry": read_json(os.path.join(world_dir, "name_registry.json"), {}),
@@ -998,21 +1150,23 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         self.send_error(404, "Page Not Found")
 
-    def do_POST(self):
+    def _dispatch_post(self):
         if not self._authorize_mutation():
             return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
-        content_len = int(self.headers.get("Content-Length", 0))
+        content_len = self._content_length()
+        if content_len is None:
+            return
         if path == "/api/project-backup/import":
             if content_len <= 0:
                 return self._send_json({"error": "Choose an .atlas project backup"}, 400)
             if content_len > 4 * 1024 * 1024 * 1024:
                 return self._send_json({"error": "Project backup is larger than 4 GB"}, 413)
-            os.makedirs(WORLDS_DIR, exist_ok=True)
+            os.makedirs(worlds_dir(), exist_ok=True)
             fd, upload_path = tempfile.mkstemp(
-                prefix=".upload-", suffix=".atlas", dir=WORLDS_DIR)
+                prefix=".upload-", suffix=".atlas", dir=worlds_dir())
             try:
                 remaining = content_len
                 with os.fdopen(fd, "wb") as output:
@@ -1023,7 +1177,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                         output.write(chunk)
                         remaining -= len(chunk)
                 from world.project_backup import import_project_backup
-                imported = import_project_backup(upload_path, WORLDS_DIR)
+                imported = import_project_backup(upload_path, worlds_dir())
                 rebuild_index()
                 world = get_world(imported["world_id"])
                 return self._send_json({"world": world, **imported}, 201)
@@ -1034,13 +1188,18 @@ class StudioHandler(BaseHTTPRequestHandler):
                     os.unlink(upload_path)
                 except OSError:
                     pass
-        if content_len > 36 * 1024 * 1024:
-            return self._send_json({"error": "Request body is larger than 36 MB"}, 413)
+        if content_len > MAX_JSON_BODY_BYTES:
+            return self._send_json(
+                {"error": "Request body is larger than 36 MB"}, 413)
         body_bytes = self.rfile.read(content_len) if content_len > 0 else b"{}"
         try:
             body = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
-        except Exception:
-            body = {}
+        except (UnicodeDecodeError, ValueError):
+            return self._send_json(
+                {"error": "Request body is not valid JSON"}, 400)
+        if not isinstance(body, dict):
+            return self._send_json(
+                {"error": "Request body must be a JSON object"}, 400)
 
         # -------------------------------------------------------------
         # API Scan Batch
@@ -1128,12 +1287,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if path.startswith("/api/worlds/") and path.endswith("/travel/route"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 from world.travel import solve_travel_route
                 result = solve_travel_route(
@@ -1143,13 +1299,38 @@ class StudioHandler(BaseHTTPRequestHandler):
                     mode=str(body.get("mode") or "foot"),
                     season=str(body.get("season") or "annual"),
                     profile=str(body.get("profile") or "balanced"),
-                    party_size=int(body.get("party_size") or 4),
+                    party_size=body.get("party_size") or 4,
                 )
                 return self._send_json(result)
             except FileNotFoundError as exc:
                 return self._send_json({"error": str(exc)}, 404)
             except (OSError, KeyError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
+
+        if path.startswith("/api/trash/"):
+            action = path[len("/api/trash/"):]
+            from world.trash import (delete_trash_entry, empty_trash,
+                                     restore_from_trash, trash_state)
+            entry_id = str(body.get("entry_id") or "")
+            try:
+                if action == "restore":
+                    result = restore_from_trash(entry_id)
+                    rebuild_index()
+                    return self._send_json({
+                        **result, "world": get_world(result["world_id"]),
+                        "trash": trash_state(),
+                    })
+                if action == "delete":
+                    delete_trash_entry(entry_id)
+                    return self._send_json({"trash": trash_state()})
+                if action == "empty":
+                    result = empty_trash()
+                    return self._send_json({**result, "trash": trash_state()})
+            except KeyError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            return self._send_json({"error": "Unknown trash action"}, 404)
 
         if path == "/api/generate/cancel":
             world_id = str(body.get("world_id") or "")
@@ -1174,9 +1355,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if path.startswith("/api/worlds/") and path.endswith("/atlas/render-deferred"):
             world_id = path.split("/")[3]
-            world_dir = os.path.join(WORLDS_DIR, world_id)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             manifest = load_manifest(world_dir) or {}
             seed = int(manifest.get("seed") or 60613)
             preset = str(manifest.get("preset") or "balanced")
@@ -1184,6 +1365,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 existing = JOBS.get(world_id)
                 if existing and existing.get("status") == "running":
                     return self._send_json({"error": "This world already has an active job"}, 409)
+                _retire_finished_jobs()
                 JOBS[world_id] = _new_job(
                     world_id, seed, preset,
                     f"[   0.0s] resuming deferred atlas plates for {world_id}",
@@ -1269,8 +1451,11 @@ class StudioHandler(BaseHTTPRequestHandler):
             ))
 
         elif path == "/api/variations":
+            parent_seed, ok = self._number_field(body, "parent_seed", 60613)
+            if not ok:
+                return
             return self._send_json(controlled_variations(
-                int(body.get("parent_seed", 60613)), body.get("brief"),
+                parent_seed, body.get("brief"),
                 count=body.get("count", 6),
                 width=body.get("width", 240),
                 height=body.get("height", 120),
@@ -1282,7 +1467,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         # API Single Preview
         # -------------------------------------------------------------
         elif path == "/api/preview":
-            seed = body.get("seed", 60613)
+            seed, ok = self._number_field(body, "seed", 60613)
+            if not ok:
+                return
             preset = body.get("preset", "balanced")
             width = body.get("width", 720)
             height = body.get("height", 360)
@@ -1314,7 +1501,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         # API Generate Full World (Background Thread)
         # -------------------------------------------------------------
         elif path == "/api/generate":
-            seed = int(body.get("seed", 60613))
+            seed, ok = self._number_field(body, "seed", 60613)
+            if not ok:
+                return
             preset = body.get("preset", "balanced")
             atlas = bool(body.get("atlas", True))
             raw_atlas_options = body.get("atlas_options") or {}
@@ -1393,7 +1582,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             # A seed is a recipe input, not a project identity. Every commit
             # gets an opaque folder, so repeating a seed/preset is always safe.
             world_id = create_world_identity()
-            out_dir = os.path.join(WORLDS_DIR, world_id)
+            out_dir = os.path.join(worlds_dir(), world_id)
             
             n_over = len(user_overrides)
             opening = (f"[   0.0s] starting seed {seed}, preset {preset}"
@@ -1404,6 +1593,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                        + (", quick" if quick else "")
                        + ((f", with {atlas_options['quality']} atlas") if atlas else ""))
             with JOBS_LOCK:
+                _retire_finished_jobs()
                 JOBS[world_id] = _new_job(world_id, seed, preset, opening,
                                           "Preparing the simulation…",
                                           cancellable=True)
@@ -1578,11 +1768,13 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/checkpoint"):
             world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             world = get_world(world_id)
             if not world or world.get("legacy"):
                 return self._send_json(
                     {"error": "Open or safely adopt this world before checkpointing"}, 404)
-            world_dir = os.path.join(WORLDS_DIR, world_id)
             manifest = load_manifest(world_dir) or {}
             label = str(body.get("label") or "Author checkpoint").strip()[:120]
             revision = record_revision(
@@ -1600,7 +1792,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             parts = path.split("/")
             world_id = parts[3]
             revision_id = parts[5] if len(parts) > 6 else ""
-            world_dir = os.path.join(WORLDS_DIR, world_id)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             manifest = load_manifest(world_dir)
             if not manifest:
                 return self._send_json({"error": "World not found"}, 404)
@@ -1610,6 +1804,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             seed = int(manifest.get("seed") or 60613)
             preset = manifest.get("preset") or "balanced"
             with JOBS_LOCK:
+                _retire_finished_jobs()
                 JOBS[world_id] = _new_job(
                     world_id, seed, preset,
                     f"[   0.0s] restoring {revision_id} into {world_id}",
@@ -1668,11 +1863,35 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/") and path.endswith("/resimulate"):
             world_id = path.split("/")[3]
-            seed = int(body.get("seed", 60613))
+            # This was the one world-mutating endpoint that checked nothing.
+            # An unvalidated id reached os.makedirs() inside the worker, so a
+            # `..` segment ran a whole simulation into the project root, and
+            # any unknown id silently created a phantom world.
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            try:
+                seed = int(body.get("seed", 60613))
+            except (TypeError, ValueError):
+                return self._send_json({"error": "Seed must be a whole number"}, 400)
             preset = body.get("preset", "balanced")
-            overrides = body.get("overrides", {})
+            overrides = body.get("overrides") or {}
+            if not isinstance(overrides, dict):
+                return self._send_json(
+                    {"error": "Sculpt overrides must be an object"}, 400)
 
+            # Two re-simulations of one world write the same directory. Refuse
+            # the second rather than letting them interleave.
             with JOBS_LOCK:
+                running = JOBS.get(world_id)
+                if running and running.get("status") == "running":
+                    return self._send_json({
+                        "error": ("This project already has a job running. "
+                                  "Wait for it to finish or cancel it first."),
+                        "world_id": world_id,
+                        "status": "generation_in_progress",
+                    }, 409)
+                _retire_finished_jobs()
                 JOBS[world_id] = _new_job(
                     world_id, seed, preset,
                     f"[   0.0s] re-simulating {world_id} with your edits",
@@ -1687,7 +1906,6 @@ class StudioHandler(BaseHTTPRequestHandler):
                                               log_callback=log_cb,
                                               progress_callback=progress_cb,
                                               cancel_callback=cancel_cb)
-                    world_dir = os.path.join(WORLDS_DIR, world_id)
                     manifest = load_manifest(world_dir) or {}
                     record_revision(
                         world_dir, kind="sculpt", label="Terrain sculpt",
@@ -1700,7 +1918,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     )
                     from world.diff import diff_world
                     try:
-                        report = diff_world(os.path.join(WORLDS_DIR, world_id))
+                        report = diff_world(world_dir)
                     except Exception:
                         report = ""
                     with JOBS_LOCK:
@@ -1734,23 +1952,24 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         self.send_error(404, "Unknown API endpoint")
 
-    def do_PATCH(self):
+    def _dispatch_patch(self):
         if not self._authorize_mutation():
             return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
-        content_len = int(self.headers.get("Content-Length", 0))
-        body_bytes = self.rfile.read(content_len) if content_len > 0 else b"{}"
-        body = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
+        # PATCH had neither the size cap nor the parse guard that POST has, so
+        # a malformed body killed the connection without any status line and an
+        # oversized one was read straight into memory. Every campaign,
+        # chronicle, regional-project and rename write arrives through here.
+        body, ok = self._read_json_body()
+        if not ok:
+            return
 
         if path.startswith("/api/worlds/") and path.endswith("/historical-map"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 from world.historical_maps import update_historical_map
                 return self._send_json(update_historical_map(world_dir, body))
@@ -1761,12 +1980,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if path.startswith("/api/worlds/") and path.endswith("/regional-projects"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 from world.regional_projects import update_regional_projects
                 return self._send_json(update_regional_projects(world_dir, body))
@@ -1777,12 +1993,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if path.startswith("/api/worlds/") and path.endswith("/campaigns"):
             world_id = path.split("/")[3]
-            worlds_root = os.path.realpath(WORLDS_DIR)
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             try:
                 from world.campaign import update_campaigns
                 return self._send_json(update_campaigns(world_dir, body))
@@ -1793,9 +2006,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if path.startswith("/api/worlds/") and path.endswith("/names/batch"):
             world_id = path.split("/")[3]
-            world_dir = os.path.join(WORLDS_DIR, world_id)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             selections = body.get("selections") or []
             if not isinstance(selections, list) or len(selections) > 120:
                 return self._send_json({"error": "Batch selections must be a list of at most 120 names"}, 400)
@@ -1831,9 +2044,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if path.startswith("/api/worlds/") and path.endswith("/names"):
             world_id = path.split("/")[3]
-            world_dir = os.path.join(WORLDS_DIR, world_id)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             entity_id = str(body.get("entity_id", ""))
             selected = str(body.get("selected", "")).strip()
             if ":" not in entity_id or not selected:
@@ -1869,9 +2082,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if path.startswith("/api/worlds/") and path.endswith("/lore_overrides"):
             world_id = path.split("/")[3]
-            world_dir = os.path.join(WORLDS_DIR, world_id)
-            if not os.path.isdir(world_dir):
-                return self._send_json({"error": "World not found"}, 404)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             from world.lore_override import (save_lore_overrides,
                                              reapply_to_world)
             overrides = body.get("overrides", body)
@@ -1894,7 +2107,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_json({"error": "World not found"}, 404)
         self.send_error(404)
 
-    def do_DELETE(self):
+    def _dispatch_delete(self):
         if not self._authorize_mutation():
             return
         parsed = urllib.parse.urlparse(self.path)

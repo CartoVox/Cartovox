@@ -10,25 +10,44 @@ from typing import Any, Dict, List, Optional
 from .manifest import (AUTHORITATIVE_FILES, atomic_write_json, ensure_manifest,
                        load_manifest, new_world_id, read_json,
                        record_revision, update_manifest)
-from .paths import data_root, worlds_root
+from . import paths
 
 
-BASE_DIR = str(data_root())
-WORLDS_DIR = str(worlds_root())
-INDEX_PATH = os.path.join(WORLDS_DIR, "index.json")
-TRASH_DIR = os.path.join(WORLDS_DIR, ".trash")
+def base_dir() -> str:
+    return str(paths.data_root())
+
+
+def worlds_dir() -> str:
+    """The library root, resolved on every call.
+
+    These were module constants captured at import. The desktop shell sets
+    ``ATLAS_STUDIO_DATA_DIR`` before importing anything, so it worked — but it
+    made the library's location a function of import order, and it left this
+    module disagreeing with ``world.trash``, which has always resolved per
+    call. Two modules deciding where worlds live by different rules is the
+    kind of thing that stays invisible until the day it isn't.
+    """
+    return str(paths.worlds_root())
+
+
+def index_path() -> str:
+    return os.path.join(worlds_dir(), "index.json")
+
+
+def trash_dir() -> str:
+    return os.path.join(worlds_dir(), ".trash")
 
 
 def _ensure_dir() -> None:
-    os.makedirs(WORLDS_DIR, exist_ok=True)
-    if not os.path.exists(INDEX_PATH):
-        atomic_write_json(INDEX_PATH, {"schema_version": 1, "worlds": []})
+    os.makedirs(worlds_dir(), exist_ok=True)
+    if not os.path.exists(index_path()):
+        atomic_write_json(index_path(), {"schema_version": 1, "worlds": []})
 
 
 def get_index() -> Dict[str, Any]:
     """Read the rebuildable library cache."""
     _ensure_dir()
-    data = read_json(INDEX_PATH, {"schema_version": 1, "worlds": []})
+    data = read_json(index_path(), {"schema_version": 1, "worlds": []})
     return data if isinstance(data, dict) else {"schema_version": 1, "worlds": []}
 
 
@@ -38,7 +57,7 @@ def save_index(data: Dict[str, Any]) -> None:
     data = dict(data or {})
     data.setdefault("schema_version", 1)
     data.setdefault("worlds", [])
-    atomic_write_json(INDEX_PATH, data)
+    atomic_write_json(index_path(), data)
 
 
 def create_world_identity() -> str:
@@ -46,7 +65,7 @@ def create_world_identity() -> str:
     _ensure_dir()
     while True:
         world_id = new_world_id()
-        if not os.path.exists(os.path.join(WORLDS_DIR, world_id)):
+        if not os.path.exists(os.path.join(worlds_dir(), world_id)):
             return world_id
 
 
@@ -87,7 +106,7 @@ def _summary_facts(world_dir: str) -> Dict[str, Any]:
 
 def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
                     include_summary: bool = False) -> Dict[str, Any]:
-    world_dir = os.path.join(WORLDS_DIR, world_id)
+    world_dir = os.path.join(worlds_dir(), world_id)
     cached = dict(cached or {})
     manifest = load_manifest(world_dir)
     facts = _summary_facts(world_dir)
@@ -146,10 +165,10 @@ def rebuild_index() -> Dict[str, Any]:
     _ensure_dir()
     previous = {item.get("id"): item for item in get_index().get("worlds", [])}
     entries = []
-    for name in sorted(os.listdir(WORLDS_DIR)):
+    for name in sorted(os.listdir(worlds_dir())):
         if name.startswith(".") or name == "index.json":
             continue
-        path = os.path.join(WORLDS_DIR, name)
+        path = os.path.join(worlds_dir(), name)
         if os.path.isdir(path):
             entries.append(_entry_from_dir(name, previous.get(name)))
     data = {"schema_version": 1, "rebuilt_at": int(time.time()), "worlds": entries}
@@ -167,8 +186,8 @@ def list_worlds() -> List[Dict[str, Any]]:
 
 
 def get_world(world_id: str) -> Optional[Dict[str, Any]]:
-    world_dir = os.path.realpath(os.path.join(WORLDS_DIR, world_id))
-    if os.path.dirname(world_dir) != os.path.realpath(WORLDS_DIR) or \
+    world_dir = os.path.realpath(os.path.join(worlds_dir(), world_id))
+    if os.path.dirname(world_dir) != os.path.realpath(worlds_dir()) or \
             not os.path.isdir(world_dir):
         return None
     cached = next((item for item in get_index().get("worlds", [])
@@ -214,7 +233,7 @@ def register_world(world_id: str, seed: int, name: str, preset: str,
                    brief: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Register/update a manifest, then rebuild the derived index."""
     _ensure_dir()
-    world_dir = os.path.join(WORLDS_DIR, world_id)
+    world_dir = os.path.join(worlds_dir(), world_id)
     manifest = ensure_manifest(
         world_dir, world_id=world_id, seed=seed, preset=preset,
         name=name or f"World {seed}", brief=brief,
@@ -227,7 +246,7 @@ def register_world(world_id: str, seed: int, name: str, preset: str,
 
 
 def update_world(world_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    world_dir = os.path.join(WORLDS_DIR, world_id)
+    world_dir = os.path.join(worlds_dir(), world_id)
     if not os.path.isdir(world_dir):
         return None
     allowed = {key: value for key, value in updates.items()
@@ -239,8 +258,8 @@ def update_world(world_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, A
 
 def migrate_legacy_world(world_id: str) -> Optional[Dict[str, Any]]:
     """Adopt a pre-manifest world without moving or rewriting its outputs."""
-    world_dir = os.path.realpath(os.path.join(WORLDS_DIR, world_id))
-    if os.path.dirname(world_dir) != os.path.realpath(WORLDS_DIR) or \
+    world_dir = os.path.realpath(os.path.join(worlds_dir(), world_id))
+    if os.path.dirname(world_dir) != os.path.realpath(worlds_dir()) or \
             not os.path.isdir(world_dir):
         return None
     if load_manifest(world_dir):
@@ -273,18 +292,21 @@ def migrate_legacy_world(world_id: str) -> Optional[Dict[str, Any]]:
 
 
 def delete_world(world_id: str) -> bool:
-    """Move a world to project-local trash instead of destroying it."""
-    world_dir = os.path.realpath(os.path.join(WORLDS_DIR, world_id))
-    if os.path.dirname(world_dir) != os.path.realpath(WORLDS_DIR):
+    """Move a world to project-local trash instead of destroying it.
+
+    The move now leaves a receipt so the entry can be listed, restored, and
+    aged out. Deletion used to be a one-way trip into a folder nothing ever
+    read again.
+    """
+    from .trash import move_to_trash
+
+    world_dir = os.path.realpath(os.path.join(worlds_dir(), world_id))
+    if os.path.dirname(world_dir) != os.path.realpath(worlds_dir()):
         return False
     if not os.path.isdir(world_dir):
         rebuild_index()
         return True
-    os.makedirs(TRASH_DIR, exist_ok=True)
-    destination = os.path.join(TRASH_DIR, f"{world_id}-{int(time.time())}")
-    try:
-        shutil.move(world_dir, destination)
-        rebuild_index()
-        return True
-    except OSError:
+    if move_to_trash(world_dir, world_id) is None:
         return False
+    rebuild_index()
+    return True
