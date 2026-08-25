@@ -861,6 +861,15 @@ a { color: inherit; text-decoration: none; }
   transition: transform .5s cubic-bezier(.2,.7,.3,1);
 }
 .world-card:hover .card-media img { transform: scale(1.035); }
+.world-card-pending:hover { transform: none; box-shadow: none; }
+.world-card-pending .card-media { cursor: default; }
+.world-card-progress {
+  min-height: 100%; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 8px; padding: 20px; text-align: center;
+  color: var(--ink-2); background: linear-gradient(135deg, var(--bg-sunken), var(--bg-active));
+}
+.world-card-progress strong { color: var(--ink); }
+.world-card-progress span:last-child { max-width: 32ch; font-size: 12px; }
 
 .card-fav {
   position: absolute; top: 8px; right: 8px;

@@ -564,8 +564,9 @@
                     <a href="#" id="btn-dl-health">Simulation health &amp; repair outcomes (JSON)</a>
                     <a href="#" id="btn-dl-svg">Scalable vector (SVG)</a>
                     <a href="#" id="btn-dl-geojson">GIS features (GeoJSON)</a>
-                    <a href="#" id="btn-dl-vector-zip">Complete bundle (.zip)</a>
+                    <a href="#" id="btn-dl-vector-zip">Vector bundle (.zip)</a>
                     <a href="#" id="btn-dl-scientific-zip">Scientific rasters + metadata (.zip)</a>
+                    <a href="#" id="btn-dl-project-backup">Complete project backup (.atlas)</a>
                   </div>
                 </div>
               </div>
@@ -1268,9 +1269,15 @@
       <section id="tab-archive" class="tab-view">
         <div class="page">
           <header class="page-head">
-            <h1>World Library</h1>
-            <p>Committed worlds with stable identities, revision history, canon,
-               atlas plates, and recoverable deletion.</p>
+            <div>
+              <h1>World Library</h1>
+              <p>Committed worlds with stable identities, revision history, canon,
+                 atlas plates, and recoverable deletion.</p>
+            </div>
+            <div class="btn-row">
+              <button id="btn-import-project" type="button" class="btn btn-ghost">Import project backup</button>
+              <input id="project-backup-file" class="hidden" type="file" accept=".atlas,.zip,application/zip">
+            </div>
           </header>
           <div id="archive-grid" class="card-grid"></div>
         </div>
@@ -1427,8 +1434,9 @@
                  generated lore timeline, add or edit eras, draw settlements, wars, borders,
                  migrations, routes and disasters as point, line or area events, and play them over
                  the world. Persistent consequences remain visible in later eras.</p>
-              <p>Exports include map images, SVG/GeoJSON/vector bundles, scientific rasters and
-                 metadata, markdown worldbooks, realm handbooks, and an Obsidian vault.</p>
+              <p>Exports include map images, SVG/GeoJSON vector bundles, scientific rasters and
+                 metadata, markdown worldbooks, realm handbooks, an Obsidian vault, and a complete
+                 <strong>.atlas project backup</strong> that can be imported into another installation.</p>
             </section>
           </div>
 

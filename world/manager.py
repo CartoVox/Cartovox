@@ -97,6 +97,20 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
     name = ((manifest or {}).get("name") or facts.get("name")
             if manifest else cached.get("name") or facts.get("name"))
     name = name or f"World {cached.get('seed', '')}".strip()
+    if manifest:
+        project_status = manifest.get("project_status")
+        if not project_status:
+            project_status = ("completed" if manifest.get("active_revision")
+                              else "incomplete")
+        elif project_status == "completed" and not manifest.get("active_revision"):
+            # A completed project is only usable after its first committed
+            # revision exists.  Treat interrupted/adopted manifests without
+            # one as incomplete so the Library cannot expose broken actions.
+            project_status = "incomplete"
+    else:
+        project_status = "legacy"
+    ready = project_status == "completed" and bool(
+        (manifest or {}).get("active_revision"))
     entry = {
         "id": world_id,
         "seed": (manifest or {}).get("seed", cached.get("seed")),
@@ -116,6 +130,8 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         "has_codex": os.path.isdir(os.path.join(world_dir, "codex")),
         "has_vault_zip": os.path.exists(os.path.join(world_dir, "codex_vault.zip")),
         "legacy": manifest is None,
+        "project_status": project_status,
+        "ready": ready,
     }
     if include_summary and facts.get("summary"):
         entry["summary"] = facts["summary"]

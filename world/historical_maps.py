@@ -37,6 +37,14 @@ def _text(value: Any, limit: int) -> str:
     return str(value or "").strip()[:limit]
 
 
+def _presentation_text(value: Any, limit: int) -> str:
+    """Convert Obsidian links to readable labels for Chronicle surfaces."""
+    text = str(value or "")
+    text = re.sub(r"\[\[([^\]|]+)\|([^\]]+)\]\]", r"\2", text)
+    text = re.sub(r"\[\[([^\]]+)\]\]", r"\1", text)
+    return text.strip()[:limit]
+
+
 def _point(value: Any) -> list[float] | None:
     if not isinstance(value, (list, tuple)) or len(value) < 2:
         return None
@@ -84,14 +92,14 @@ def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
         colour = EVENT_TYPES[event_type]["colour"]
     participants = []
     for participant in value.get("participants") or []:
-        clean = _text(participant, 100)
+        clean = _presentation_text(participant, 100)
         if clean and clean not in participants:
             participants.append(clean)
     return {
         "id": _text(value.get("id"), 100) or _id("event"),
         "type": event_type,
-        "title": _text(value.get("title") or value.get("event"), 180) or "Untitled event",
-        "description": _text(value.get("description"), 3000),
+        "title": _presentation_text(value.get("title") or value.get("event"), 180) or "Untitled event",
+        "description": _presentation_text(value.get("description"), 3000),
         "participants": participants[:40],
         "geometry": _geometry(value.get("geometry"), event_type),
         "colour": colour.lower(),
@@ -109,9 +117,9 @@ def _normalise_era(value: Mapping[str, Any], order: int) -> Dict[str, Any]:
             events.append(_normalise_event(row))
     return {
         "id": _text(value.get("id"), 100) or _id("era"),
-        "title": _text(value.get("title") or value.get("era"), 160) or f"Era {order + 1}",
-        "year_label": _text(value.get("year_label") or value.get("year"), 100) or "Undated",
-        "summary": _text(value.get("summary"), 3000),
+        "title": _presentation_text(value.get("title") or value.get("era"), 160) or f"Era {order + 1}",
+        "year_label": _presentation_text(value.get("year_label") or value.get("year"), 100) or "Undated",
+        "summary": _presentation_text(value.get("summary"), 3000),
         "order": max(0, int(value.get("order", order))),
         "events": events[:400],
         "created_at": int(value.get("created_at") or time.time()),

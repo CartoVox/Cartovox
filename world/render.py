@@ -297,15 +297,16 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
 
 
 def _visible_river_reaches(reaches, grid_width):
-    """Declutter world-scale Quick sheets without erasing major tributaries."""
+    """Apply a resolution-aware stream hierarchy to whole-world sheets."""
     reaches = list(reaches or [])
-    if int(grid_width) > 720 or len(reaches) < 12:
+    if len(reaches) < 12:
         return reaches
     discharge = np.asarray([
         max(float(reach.get("mean_discharge_m3s", 0.0)), 0.0)
         for reach in reaches
     ], dtype=float)
-    cutoff = float(np.percentile(discharge, 65.0)) if discharge.size else 0.0
+    percentile = 72.0 if int(grid_width) <= 720 else 58.0
+    cutoff = float(np.percentile(discharge, percentile)) if discharge.size else 0.0
     return [
         reach for reach in reaches
         if int(reach.get("stream_order", 1)) >= 2

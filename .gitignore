@@ -2,7 +2,6 @@
 worlds/
 out/
 outputs/
-tests/golden/
 *.md
 !/README.md
 

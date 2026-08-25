@@ -383,6 +383,134 @@ def _current_advantage(path: List[Tuple[int, int]], current_u: np.ndarray,
     }
 
 
+def _wind_advantage(path: List[Tuple[int, int]], wind_u: np.ndarray,
+                    wind_v: np.ndarray, mode: str,
+                    width: int) -> Dict[str, Any] | None:
+    """Summarise route-relative prevailing wind without claiming a sail plan."""
+    if mode != "ship" or len(path) < 2:
+        return None
+    alignments = []
+    speeds = []
+    for (row, col), (next_row, next_col) in zip(path, path[1:]):
+        dx = ((next_col - col + width // 2) % width) - width // 2
+        dy = next_row - row
+        travel_norm = math.hypot(dx, dy) or 1.0
+        u, v = float(wind_u[row, col]), float(wind_v[row, col])
+        speed = math.hypot(u, v)
+        if speed <= 1.0e-9:
+            continue
+        alignments.append((u * dx + v * (-dy)) / (speed * travel_norm))
+        speeds.append(speed)
+    mean = float(np.mean(alignments)) if alignments else 0.0
+    return {
+        "mean_alignment": round(mean, 3),
+        "estimated_speed_effect_pct": round(mean * 18.0, 1),
+        "helping_share": round(float(np.mean(np.asarray(alignments) > .2)), 3)
+        if alignments else 0.0,
+        "opposing_share": round(float(np.mean(np.asarray(alignments) < -.2)), 3)
+        if alignments else 0.0,
+        "mean_wind_speed": round(float(np.mean(speeds)), 2) if speeds else 0.0,
+        "interpretation": ("prevailing winds generally assist this passage" if mean > .12 else
+                           "prevailing winds generally oppose this passage" if mean < -.12 else
+                           "prevailing winds are mixed or mostly cross-route"),
+    }
+
+
+def _nautical_plan(path: List[Tuple[int, int]], grid: Grid,
+                   land_share: np.ndarray, temperature: np.ndarray,
+                   fantasy: np.ndarray, wind_u: np.ndarray, wind_v: np.ndarray,
+                   catalog: Mapping[str, Any], factor: int, party_size: int,
+                   travel_days: float, route_distance_km: float) -> Dict[str, Any]:
+    """Produce sea-specific logistics and exposure metrics for story planning."""
+    cumulative = [0.0]
+    for a, b in zip(path, path[1:]):
+        cumulative.append(cumulative[-1] + float(
+            grid.great_circle_km(grid.xyz[a], grid.xyz[b])))
+
+    open_threshold = .02
+    longest_open = current_open = 0.0
+    for index, (a, b) in enumerate(zip(path, path[1:])):
+        segment = cumulative[index + 1] - cumulative[index]
+        if float(land_share[b]) <= open_threshold:
+            current_open += segment
+            longest_open = max(longest_open, current_open)
+        else:
+            current_open = 0.0
+    open_share = float(np.mean([land_share[cell] <= open_threshold for cell in path]))
+
+    # Named ports within one coarse routing cell or roughly 180 km become
+    # plausible calls. Endpoints are always included as embarkation/arrival.
+    port_calls = []
+    for place in catalog.get("places") or []:
+        coast_distance = place.get("coast_distance_km")
+        near_coast = (coast_distance is not None
+                      and float(coast_distance) <= 80.0)
+        if not (place.get("port") or near_coast):
+            continue
+        row = int(np.clip(int(place["row"]) // factor, 0, grid.h - 1))
+        col = int(int(place["col"]) // factor) % grid.w
+        distances = np.asarray([
+            float(grid.great_circle_km(grid.xyz[row, col], grid.xyz[cell]))
+            for cell in path
+        ])
+        route_index = int(np.argmin(distances))
+        if float(distances[route_index]) <= 180.0:
+            port_calls.append({
+                "id": place["id"], "name": place["name"],
+                "distance_along_route_km": round(cumulative[route_index]),
+                "distance_from_route_km": round(float(distances[route_index])),
+            })
+    for endpoint, position in ((catalog.get("_start"), 0.0),
+                               (catalog.get("_end"), route_distance_km)):
+        if endpoint and not any(row["id"] == endpoint["id"] for row in port_calls):
+            port_calls.append({"id": endpoint["id"], "name": endpoint["name"],
+                               "distance_along_route_km": round(position),
+                               "distance_from_route_km": 0})
+    port_calls.sort(key=lambda row: (row["distance_along_route_km"], row["name"]))
+    deduped = []
+    for row in port_calls:
+        if not deduped or row["id"] != deduped[-1]["id"]:
+            deduped.append(row)
+    intervals = [b["distance_along_route_km"] - a["distance_along_route_km"]
+                 for a, b in zip(deduped, deduped[1:])]
+    longest_interval = max(intervals, default=route_distance_km)
+
+    winds = np.asarray([math.hypot(float(wind_u[cell]), float(wind_v[cell]))
+                        for cell in path])
+    cold_share = float(np.mean([temperature[cell] < -2.0 for cell in path]))
+    uncanny_share = float(np.mean([fantasy[cell] > .28 for cell in path]))
+    hazards = []
+    if cold_share >= .02:
+        hazards.append({"label": "sea ice and freezing spray", "share": round(cold_share, 3)})
+    if winds.size and float(np.percentile(winds, 85)) >= 12.0:
+        hazards.append({"label": "strong prevailing-wind exposure",
+                        "share": round(float(np.mean(winds >= 12.0)), 3)})
+    if uncanny_share >= .02:
+        hazards.append({"label": "supernatural waters", "share": round(uncanny_share, 3)})
+    if open_share >= .55:
+        hazards.append({"label": "long open-ocean exposure", "share": round(open_share, 3)})
+
+    displacement_t = max(35.0, party_size * 3.5)
+    cargo_t = displacement_t * .42
+    potable_l = max(party_size * 4.0 * 30.0, party_size * 120.0)
+    return {
+        "open_water_distance_km": round(route_distance_km * open_share),
+        "open_water_share": round(open_share, 3),
+        "longest_open_water_leg_km": round(longest_open),
+        "longest_open_water_leg_days": round(longest_open / MODES["ship"]["speed_km_day"], 1),
+        "longest_port_interval_km": round(longest_interval),
+        "longest_port_interval_days": round(longest_interval / MODES["ship"]["speed_km_day"], 1),
+        "port_calls": deduped[:20],
+        "estimated_displacement_tonnes": round(displacement_t),
+        "estimated_cargo_capacity_tonnes": round(cargo_t, 1),
+        "potable_water_capacity_l": round(potable_l),
+        "food_kg": round(travel_days * party_size * .72),
+        "daily_water_l": round(party_size * 4.0, 1),
+        "hazards": hazards,
+        "note": "Capacity assumes a modest sailing vessel and is an authoring estimate; weather, hull, crew and cargo choices remain yours.",
+    }
+
+
 def _supply_plan(path: List[Tuple[int, int]], grid: Grid, mode: str,
                  party_size: int, travel_days: float, biome: np.ndarray,
                  runoff: np.ndarray) -> Dict[str, Any]:
@@ -474,6 +602,10 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             if "current_u" in data else np.zeros(land.shape, dtype=float)
         current_v = _block_mean(np.asarray(data["current_v"]), factor) \
             if "current_v" in data else np.zeros(land.shape, dtype=float)
+        wind_u = _block_mean(np.asarray(data["wind_u"]), factor) \
+            if "wind_u" in data else np.zeros(land.shape, dtype=float)
+        wind_v = _block_mean(np.asarray(data["wind_v"]), factor) \
+            if "wind_v" in data else np.zeros(land.shape, dtype=float)
         temp_key = ("temp_coldest" if season == "midwinter" else
                     "temp_warmest" if season == "midsummer" else "temp_annual")
         temperature = _block_mean(np.asarray(data[temp_key]), factor)
@@ -564,9 +696,19 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     river_crossings = sum(bool(rivers[b]) and not bool(rivers[a])
                           for a, b in zip(path, path[1:])) if mode != "ship" else 0
 
-    elevation_profile = _elevation_profile(grid, path, elevation)
+    elevation_profile = (_elevation_profile(grid, path, elevation)
+                         if mode != "ship" else None)
     current_effect = _current_advantage(path, current_u, current_v, mode, w)
-    supplies = _supply_plan(path, grid, mode, party_size, days, biome, runoff)
+    wind_effect = _wind_advantage(path, wind_u, wind_v, mode, w)
+    supplies = (_supply_plan(path, grid, mode, party_size, days, biome, runoff)
+                if mode != "ship" else None)
+    nautical_catalog = {**catalog, "_start": start_place, "_end": end_place}
+    nautical = (_nautical_plan(
+        path, grid, land_share, temperature, fantasy, wind_u, wind_v,
+        nautical_catalog, factor, party_size, days, distance_km)
+        if mode == "ship" else None)
+    if nautical:
+        hazards = nautical["hazards"]
 
     resource_counts: Dict[int, int] = {}
     for cell in path:
@@ -651,7 +793,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                 compressed.append(realm_id)
         alternative_cells = set(alternate_path)
         shared = len(primary_cells & alternative_cells) / max(1, len(primary_cells | alternative_cells))
-        alternate_profile_elevation = _elevation_profile(grid, alternate_path, elevation)
+        alternate_profile_elevation = (_elevation_profile(grid, alternate_path, elevation)
+                                       if mode != "ship" else None)
         alternatives.append({
             "profile": alternate_profile,
             "profile_label": PROFILES[alternate_profile]["label"],
@@ -659,8 +802,10 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             "distance_km": round(_route_distance(grid, alternate_path), 1),
             "travel_days": round(alternate_cost_km / speed, 1),
             "border_crossings": max(0, len(compressed) - 1),
-            "road_share": round(float(np.mean([roads[cell] for cell in alternate_path])), 3),
-            "ascent_m": alternate_profile_elevation["ascent_m"],
+            "road_share": (round(float(np.mean([roads[cell] for cell in alternate_path])), 3)
+                           if mode != "ship" else None),
+            "ascent_m": (alternate_profile_elevation["ascent_m"]
+                         if alternate_profile_elevation else None),
             "route_difference_pct": round((1.0 - shared) * 100),
             "route": {"type": "LineString",
                       "coordinates": _display_coordinates(grid, alternate_path)},
@@ -681,13 +826,16 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "travel_days": round(days, 1),
         "border_crossings": int(border_crossings),
         "river_crossings": int(river_crossings),
-        "road_share": round(float(np.mean([roads[cell] for cell in path])), 3),
+        "road_share": (round(float(np.mean([roads[cell] for cell in path])), 3)
+                       if mode != "ship" else None),
         "hazards": hazards,
         "resources_encountered": [RESOURCE_NAMES[index] for index in path_resources],
         "elevation_profile": elevation_profile,
         "current_advantage": current_effect,
+        "wind_advantage": wind_effect,
+        "nautical": nautical,
         "supplies": supplies,
-        "tolls": tolls,
+        "tolls": tolls if mode != "ship" else None,
         "market_opportunities": market_opportunities[:6],
         "market_stops": market_stops[:10],
         "alternatives": alternatives,

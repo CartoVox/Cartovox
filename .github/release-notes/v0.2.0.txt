@@ -34,6 +34,14 @@ This is the largest Atlas Studio alpha update so far. It moves the project beyon
 
 ## Reliability and authoring fixes
 
+- City renames now use the correct stable `cities` override bucket and rebuild every dependent export.
+- In-progress and failed generations have explicit Library cards and cannot be opened as committed or legacy projects.
+- Selecting a Journey alternative now recalculates it as the active result used by metrics and Campaign saving.
+- Sailing routes use nautical analytics—wind/current effects, open-water legs, port intervals, sea hazards, cargo and water capacity—without seabed ascent, road share, dry-gap or pack-animal language.
+- New Campaign profiles reveal only relief by default; every lore category and additional map requires an intentional reveal.
+- Regional lenses omit internal hydrology IDs, Chronicle presents readable names instead of Obsidian brackets, checkpoint badges refresh immediately, and singular dashboard copy is grammatical.
+- Avoid rules now suppress contradictory maritime story suggestions, world-scale relief uses a stronger stream hierarchy, and Lore search returns bounded relevant context.
+- “Complete bundle” is now correctly named “Vector bundle.” A separate complete `.atlas` project backup preserves simulation, revisions and author state and imports under a safe fresh identity.
 - Lore renames are now token-aware and idempotent. Names no longer acquire duplicated suffixes, and regenerated worldbooks, handbooks, timelines, GeoJSON, SVG, vector bundles, and codex pages agree.
 - Native `prompt()` dialogs were replaced with Atlas modals so candidate notes, rejection reasons, and named checkpoints work in embedded desktop webviews.
 - Simulation warnings now describe the actual failing state instead of displaying the title of the passing condition.
@@ -63,6 +71,7 @@ Existing worlds remain readable. Campaigns, child maps, and Chronicles are creat
 ## Technical verification
 
 - The release includes persistence and API tests for Campaign profiles, spoiler settings, route tracks, regional child maps, inherited feature identity, Chronicle eras/events, stable lore imports, and expanded route analytics.
+- The approved reduced-atlas golden baseline is versioned with the repository, preventing stale ignored baselines from producing machine-specific failures.
 - It retains the deterministic reduced-world generation, Hydrology V2 topology, revision, export, desktop lifecycle, updater, installer, and responsive dashboard regressions from the 0.1 line.
 - The tagged workflow validates that `v0.2.0` matches desktop and installer metadata, runs the full suite on macOS Apple Silicon, macOS Intel, Windows, and Linux, builds all four platform artifacts, and publishes a SHA-256 manifest.
 

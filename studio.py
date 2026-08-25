@@ -23,10 +23,12 @@ import os
 import re
 import secrets
 import socketserver
+import tempfile
 import threading
 import time
 import urllib.parse
 import uuid
+import zipfile
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from typing import Dict, Any
 
@@ -43,7 +45,7 @@ from world.manager import (list_worlds, get_world, register_world,
                            rebuild_index, migrate_legacy_world, WORLDS_DIR)
 from world.manifest import (ensure_manifest, load_manifest, read_json,
                             record_revision, restore_revision_files,
-                            atomic_write_json)
+                            atomic_write_json, update_manifest)
 from world.geologic_history import (
     CycleConfig, GeologicCycle, load_initial_mask, save_history,
     select_saved_foundation, ensure_saved_history_frame)
@@ -851,6 +853,22 @@ class StudioHandler(BaseHTTPRequestHandler):
                     content_type="application/zip")
             return self._send_json({"error": "Vector bundle zip not found"}, 404)
 
+        elif path.startswith("/api/worlds/") and path.endswith("/export/project_backup"):
+            world_id = path.split("/")[3]
+            world = get_world(world_id)
+            if not world or not world.get("ready"):
+                return self._send_json(
+                    {"error": "Only a committed world can be backed up"}, 409)
+            world_dir = os.path.join(WORLDS_DIR, world_id)
+            try:
+                from world.project_backup import export_project_backup
+                backup_path = export_project_backup(world_dir)
+            except (OSError, ValueError, zipfile.BadZipFile) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            return self._send_file(
+                backup_path, download_name=f"{world_id}_project.atlas",
+                content_type="application/zip")
+
         elif path.startswith("/api/worlds/") and path.endswith("/export/scientific_zip"):
             world_id = path.split("/")[3]
             worlds_root = os.path.realpath(WORLDS_DIR)
@@ -972,6 +990,35 @@ class StudioHandler(BaseHTTPRequestHandler):
         path = parsed.path
 
         content_len = int(self.headers.get("Content-Length", 0))
+        if path == "/api/project-backup/import":
+            if content_len <= 0:
+                return self._send_json({"error": "Choose an .atlas project backup"}, 400)
+            if content_len > 4 * 1024 * 1024 * 1024:
+                return self._send_json({"error": "Project backup is larger than 4 GB"}, 413)
+            os.makedirs(WORLDS_DIR, exist_ok=True)
+            fd, upload_path = tempfile.mkstemp(
+                prefix=".upload-", suffix=".atlas", dir=WORLDS_DIR)
+            try:
+                remaining = content_len
+                with os.fdopen(fd, "wb") as output:
+                    while remaining:
+                        chunk = self.rfile.read(min(1024 * 1024, remaining))
+                        if not chunk:
+                            raise ValueError("Project backup upload ended early")
+                        output.write(chunk)
+                        remaining -= len(chunk)
+                from world.project_backup import import_project_backup
+                imported = import_project_backup(upload_path, WORLDS_DIR)
+                rebuild_index()
+                world = get_world(imported["world_id"])
+                return self._send_json({"world": world, **imported}, 201)
+            except (OSError, ValueError, zipfile.BadZipFile) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            finally:
+                try:
+                    os.unlink(upload_path)
+                except OSError:
+                    pass
         if content_len > 36 * 1024 * 1024:
             return self._send_json({"error": "Request body is larger than 36 MB"}, 413)
         body_bytes = self.rfile.read(content_len) if content_len > 0 else b"{}"
@@ -1396,7 +1443,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                 ensure_manifest(out_dir, world_id=world_id, seed=seed,
                                 preset=preset_name,
                                 name=world_name or f"World {seed}",
-                                brief=resolved_brief, resolved_config=cfg)
+                                brief=resolved_brief, resolved_config=cfg,
+                                project_status="generating")
+                rebuild_index()
                 if resolved_brief:
                     atomic_write_json(os.path.join(out_dir, "world_brief.json"),
                                       resolved_brief)
@@ -1458,6 +1507,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                                "geologic_history_id": foundation_history_id or None,
                                "terrain_import": terrain_filename or None},
                     )
+                    update_manifest(out_dir, {"project_status": "completed"})
+                    rebuild_index()
                     
                     with JOBS_LOCK:
                         JOBS[world_id]["status"] = "completed"
@@ -1485,6 +1536,12 @@ class StudioHandler(BaseHTTPRequestHandler):
                 except Exception as e:
                     import traceback
                     err_msg = traceback.format_exc()
+                    if os.path.isdir(out_dir):
+                        try:
+                            update_manifest(out_dir, {"project_status": "failed"})
+                            rebuild_index()
+                        except OSError:
+                            pass
                     with JOBS_LOCK:
                         JOBS[world_id]["status"] = "failed"
                         JOBS[world_id]["error"] = str(e)

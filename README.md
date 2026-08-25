@@ -36,8 +36,9 @@ editable atlas, naming system, history, and writing workspace.
   saved terrain, biomes, roads, realms, rivers, seasonal runoff, ocean currents,
   magical hazards, and geological resource provinces. Compare fast, safe,
   balanced, or trade-minded routes for walkers, riders, caravans, or sailing
-  ships; inspect elevation, current assistance, supplies, dry stretches,
-  markets, tolls, crossings, and travel time before saving a draggable route.
+  ships. Land journeys report elevation, roads, supplies, dry stretches,
+  markets and tolls; ships instead report wind/current assistance, open-water
+  legs, port intervals, sea hazards, cargo and potable-water capacity.
 - Turns any regional lens into a parent-linked child map. It keeps stable world
   coordinates and inherited place identities while gaining its own notes,
   local pins, and hand-drawn routes.
@@ -531,6 +532,7 @@ BIOMES (Köppen) → BEDROCK + SOIL PROFILES → RESOURCE PROSPECTIVITY
 | `hydrology_graph.json` | depression hierarchy, outlet-defined basins, lake water balances, and the directed reach graph |
 | `simulation_health.json` | scored, evidence-backed checks with locations, revision-to-revision changes, and honest model limits |
 | `scientific_data_bundle.zip` | numeric GeoTIFFs with TFW/PRJ georeferencing, data dictionary, provenance, GeoJSON, and native NPZ; created from Studio's Export menu |
+| `project_backup.atlas` | complete round-trip project backup containing simulation fields, rendered maps, revisions, lore, campaigns, Chronicle, and regional author state; import from World Library |
 | `terrain_import.json` | source checksum, height mapping and causal scope for imported terrain |
 | `tectonic_provenance.json` | plate Euler poles, primary ridge anchors, motion alignment, boundary response, and measured coastal-relief signals; identifies either the default snapshot model or the selected deep-time era |
 | `orbital_forcing.json` | exact orbit, seasonal distance/flux samples, atmosphere/ice response, tidal statistics, and model limitations |
@@ -907,6 +909,7 @@ Common levers:
 | `world/search.py` | constraint-scored, diversity-aware candidate search |
 | `world/metrics.py` | topology contracts, shape distance and story affordances |
 | `world/manifest.py` | atomic project identity and restorable revisions |
+| `world/project_backup.py` | safe complete-project `.atlas` backup and collision-free import |
 | `world/labels.py` | type placement: neat line, feature masks, curved setting |
 | `world/styles.py` | seven cartographic traditions rendered from the same world |
 | `world/projection.py` | spherical Web Mercator reprojection and export bundles |

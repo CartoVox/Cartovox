@@ -255,7 +255,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   const priorWorldId = localStorage.getItem('fantasymap.activeWorldId');
-  if (priorWorldId && state.savedWorlds.some(world => world.id === priorWorldId)) {
+  if (priorWorldId && state.savedWorlds.some(world =>
+    world.id === priorWorldId && (world.ready || world.legacy))) {
     await loadWorldIntoStudio(priorWorldId, { restoreTab: false });
   }
 });
@@ -291,6 +292,7 @@ function setupTabs() {
       if (tabId === 'settings') {
         loadSettingsSchema();
       }
+      if (tabId === 'archive') loadArchive();
     });
   });
 
@@ -1327,7 +1329,7 @@ function renderWorldDashboard(world) {
   const simulationHealth = world.simulation_health || summary.simulation_health || null;
   const thesis = (world.brief || manifest.brief || state.activeBrief || {}).thesis;
   const facts = preview.story_affordances || [
-    `${num((world.stats || {}).continent_count)} major continents shape the known world.`,
+    `${num((world.stats || {}).continent_count)} major ${Number((world.stats || {}).continent_count) === 1 ? 'continent shapes' : 'continents shape'} the known world.`,
     lore.realms?.length ? `${lore.realms.length} named polities occupy the simulated frontiers.` : null,
     audit.total ? `${audit.total} important names are tracked by stable identity.` : null,
   ].filter(Boolean);
@@ -1347,7 +1349,7 @@ function renderWorldDashboard(world) {
     ${renderSimulationHealth(simulationHealth, Boolean(state.activeWorldId))}
     <div class="dashboard-meta">
       <span>Seed ${num(world.seed)}</span>
-      <span>${world.revision_count ? `${world.revision_count} revisions` : 'preview only'}</span>
+      <span>${world.revision_count ? `${world.revision_count} revision${world.revision_count === 1 ? '' : 's'}` : 'preview only'}</span>
     </div>
     ${state.activeWorldId && !world.legacy ? `<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" onclick="createCheckpoint()">Create named checkpoint</button>` : ''}
     ${revisions.length ? `<details class="revision-picker">
@@ -1473,6 +1475,7 @@ window.createCheckpoint = async () => {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'checkpoint failed');
     state.activeWorldData = result.world;
+    updateActiveWorldBadge(result.world);
     renderWorldDashboard(result.world);
     await loadArchive();
   } catch (error) {
@@ -2359,6 +2362,38 @@ function setupLayerSwitcher() {
       window.open(`/api/worlds/${state.activeWorldId}/export/scientific_zip`, '_blank');
     });
   }
+
+  const btnDlProjectBackup = document.getElementById('btn-dl-project-backup');
+  btnDlProjectBackup?.addEventListener('click', (event) => {
+    event.preventDefault();
+    if (!state.activeWorldId) return alert('Open a committed world first!');
+    window.open(`/api/worlds/${state.activeWorldId}/export/project_backup`, '_blank');
+  });
+
+  const importButton = document.getElementById('btn-import-project');
+  const importInput = document.getElementById('project-backup-file');
+  importButton?.addEventListener('click', () => importInput?.click());
+  importInput?.addEventListener('change', async () => {
+    const file = importInput.files?.[0];
+    if (!file) return;
+    importButton.disabled = true;
+    importButton.textContent = 'Importing project…';
+    try {
+      const response = await fetch('/api/project-backup/import', {
+        method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: file,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Project import failed');
+      await loadArchive();
+      await loadWorldIntoStudio(result.world_id);
+    } catch (error) {
+      alert(`Could not import that project: ${error.message}`);
+    } finally {
+      importInput.value = '';
+      importButton.disabled = false;
+      importButton.textContent = 'Import project backup';
+    }
+  });
 }
 
 function applyStyle(styleKey) {
@@ -2614,7 +2649,7 @@ function renderRegionalBrief(region) {
   ).join('') + `<p class="region-narrative">${(region.narrative || []).map(escapeHtml).join('. ')}${region.narrative?.length ? '.' : ''}</p>`;
   const nearby = region.nearby_features || [];
   document.getElementById('region-nearby').innerHTML = nearby.length
-    ? `<strong>Nearby mapped lore</strong><div class="region-nearby-list">${nearby.slice(0, 18).map(feature =>
+    ? `<strong>Nearby named features</strong><div class="region-nearby-list">${nearby.slice(0, 18).map(feature =>
         `<button type="button" data-region-feature="${escapeHtml(feature.id)}">${escapeHtml(feature.name)} · ${Number(feature.distance_km).toLocaleString()} km</button>`
       ).join('')}</div>`
     : '<strong>No named feature lies inside this lens yet</strong>';
@@ -2787,6 +2822,32 @@ function parseWikiLinks(markdownText) {
   });
 }
 
+function searchMarkdownSnippets(markdownText, query) {
+  const lines = String(markdownText || '').split('\n');
+  const needle = String(query || '').toLowerCase();
+  const indexes = lines.map((line, index) => line.toLowerCase().includes(needle) ? index : -1)
+    .filter(index => index >= 0).slice(0, 24);
+  if (!indexes.length) return `No matches in this Lore section.`;
+  const selected = new Set();
+  for (const index of indexes) {
+    let section = index;
+    while (section >= 0 && !/^##?\s/.test(lines[section])) section -= 1;
+    if (section >= 0) selected.add(section);
+    for (let row = Math.max(0, index - 1); row <= Math.min(lines.length - 1, index + 2); row += 1) {
+      selected.add(row);
+    }
+  }
+  const ordered = [...selected].sort((a, b) => a - b);
+  const output = [];
+  let previous = -2;
+  ordered.forEach(index => {
+    if (index > previous + 1 && output.length) output.push('', '---', '');
+    output.push(lines[index]);
+    previous = index;
+  });
+  return output.join('\n');
+}
+
 function renderActiveCodexView() {
   const lore = (state.activeWorldData && state.activeWorldData.lore) || null;
   const dossier = (state.activeWorldData && state.activeWorldData.dossier_markdown) || null;
@@ -2827,9 +2888,8 @@ function renderActiveCodexView() {
 
   // Filter if search query active
   if (state.codexSearchQuery) {
-    const lines = mdContent.split('\n');
-    const matched = lines.filter(l => l.toLowerCase().includes(state.codexSearchQuery) || l.startsWith('#'));
-    mdContent = `# Search Results for "${state.codexSearchQuery}"\n\n` + matched.join('\n');
+    mdContent = `# Search results for "${state.codexSearchQuery}"\n\n`
+      + searchMarkdownSnippets(mdContent, state.codexSearchQuery);
   }
 
   // Parse WikiLinks then Markdown
@@ -3890,31 +3950,40 @@ function renderArchiveGrid(worlds) {
   elements.archiveGrid.innerHTML = worlds.map(w => {
     const s = w.stats || {};
     const thumbUrl = `/api/worlds/${w.id}/file/01_relief.png`;
+    const pending = ['generating', 'failed', 'incomplete'].includes(w.project_status);
+    const statusLabel = w.project_status === 'generating' ? 'Generation in progress'
+      : w.project_status === 'failed' ? 'Generation failed'
+      : w.project_status === 'incomplete' ? 'Incomplete project'
+      : w.legacy ? 'Migration ready' : escapeHtml(w.active_revision || 'Committed');
+    const continentLabel = Number(s.continent_count) === 1 ? 'Continent' : 'Continents';
+    const revisionLabel = Number(w.revision_count) === 1 ? 'Revision' : 'Revisions';
     return `
-      <article class="world-card">
-        <div class="card-media" onclick="loadWorldIntoStudio('${w.id}')">
-          <img src="${thumbUrl}" alt="${w.name}" onerror="this.src='/api/worlds/${w.id}/file/02_biomes.png'">
-          <button class="card-fav ${w.is_favorite ? 'starred' : ''}"
+      <article class="world-card${pending ? ' world-card-pending' : ''}">
+        <div class="card-media" ${pending ? '' : `onclick="loadWorldIntoStudio('${w.id}')"`}>
+          ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' ? '<span class="spinner"></span>' : ''}<strong>${statusLabel}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : 'This project did not reach a committed revision.'}</span></div>`
+            : `<img src="${thumbUrl}" alt="${escapeHtml(w.name)}" onerror="this.src='/api/worlds/${w.id}/file/02_biomes.png'">`}
+          ${pending ? '' : `<button class="card-fav ${w.is_favorite ? 'starred' : ''}"
                   title="${w.is_favorite ? 'Remove from favourites' : 'Add to favourites'}"
                   aria-label="${w.is_favorite ? 'Remove from favourites' : 'Add to favourites'}"
                   onclick="event.stopPropagation(); toggleFavorite('${w.id}', ${!w.is_favorite})">
             <svg class="icon"><use href="#i-star"/></svg>
-          </button>
+          </button>`}
         </div>
         <div class="card-body">
           <div class="card-title-row">
-            <h3 class="card-title">${w.name}</h3>
-            <span class="card-sub">#${w.seed}</span>
+            <h3 class="card-title">${escapeHtml(w.name)}</h3>
+            <span class="card-sub">#${escapeHtml(w.seed)}</span>
           </div>
           <div class="figures">
-            ${figure('Continents', num(s.continent_count))}
+            ${figure(continentLabel, num(s.continent_count))}
             ${figure('Land area', num(s.total_land_mkm2, 'M km²'))}
-            ${figure('Revisions', num(w.revision_count || (w.legacy ? 'legacy' : 0)))}
-            ${figure('Status', w.legacy ? 'migration ready' : escapeHtml(w.active_revision || 'draft'))}
+            ${figure(revisionLabel, num(w.revision_count || (w.legacy ? 'legacy' : 0)))}
+            ${figure('Status', statusLabel)}
           </div>
           <div class="card-actions">
-            <button class="btn btn-primary" onclick="loadWorldIntoStudio('${w.id}')">Open</button>
-            ${w.legacy ? `<button class="btn btn-ghost" onclick="migrateLegacyWorld('${w.id}')">Adopt safely</button>` : ''}
+            ${pending ? '<button class="btn btn-primary" disabled>Unavailable until committed</button>'
+              : `<button class="btn btn-primary" onclick="loadWorldIntoStudio('${w.id}')">Open</button>`}
+            ${w.legacy && !pending ? `<button class="btn btn-ghost" onclick="migrateLegacyWorld('${w.id}')">Adopt safely</button>` : ''}
             <button class="icon-btn" title="Delete world" aria-label="Delete ${w.name}"
                     onclick="deleteArchivedWorld('${w.id}')">
               <svg class="icon"><use href="#i-trash"/></svg>
@@ -3945,6 +4014,12 @@ window.loadWorldIntoStudio = async (worldId, options = {}) => {
   try {
     const res = await fetch(`/api/worlds/${worldId}`);
     const world = await res.json();
+    if (!res.ok) throw new Error(world.error || 'Could not open that world');
+    if (world.ready === false && !world.legacy) {
+      throw new Error(world.project_status === 'generating'
+        ? 'This world is still generating. It can be opened after its first revision is committed.'
+        : 'This world has no committed revision and cannot be opened safely.');
+    }
     const changedWorld = state.activeWorldId !== world.id;
     state.activeWorldId = world.id;
     state.activeSeed = world.seed;
@@ -3964,10 +4039,7 @@ window.loadWorldIntoStudio = async (worldId, options = {}) => {
     // generation (including preview-sized grids and solver budgets).
     await loadSettingsSchema({ reset: true });
     elements.activeWorldTitle.textContent = world.name;
-    elements.activeWorldBadge.textContent = world.active_revision
-      ? `${world.active_revision} · ${world.revision_count} revision${world.revision_count === 1 ? '' : 's'}`
-      : 'Legacy world';
-    elements.activeWorldBadge.style.color = 'var(--text-gold)';
+    updateActiveWorldBadge(world);
     if (changedWorld) {
       state.loreMapData = null;
       state.regionCatalog = null;
@@ -4002,6 +4074,14 @@ window.loadWorldIntoStudio = async (worldId, options = {}) => {
     console.error('Failed to load world into studio:', err);
   }
 };
+
+function updateActiveWorldBadge(world) {
+  if (!world || !elements.activeWorldBadge) return;
+  elements.activeWorldBadge.textContent = world.active_revision
+    ? `${world.active_revision} · ${world.revision_count} revision${world.revision_count === 1 ? '' : 's'}`
+    : 'Legacy world';
+  elements.activeWorldBadge.style.color = 'var(--text-gold)';
+}
 
 window.toggleFavorite = async (worldId, isFavorite) => {
   try {
@@ -4142,8 +4222,10 @@ function setupLoreEditor() {
     const nv = el('le-rename-new').value.trim();
     if (!target || !nv) return;
     state.loreOverrides.renames = state.loreOverrides.renames || {};
-    state.loreOverrides.renames[kind + 's'] = state.loreOverrides.renames[kind + 's'] || {};
-    state.loreOverrides.renames[kind + 's'][target] = nv;
+    const bucket = { city: 'cities', realm: 'realms', culture: 'cultures',
+      religion: 'religions', feature: 'features' }[kind] || `${kind}s`;
+    state.loreOverrides.renames[bucket] = state.loreOverrides.renames[bucket] || {};
+    state.loreOverrides.renames[bucket][target] = nv;
     saveLoreOverrides();
   });
 
@@ -4635,11 +4717,18 @@ function travelElevationChart(profile) {
   </svg>`;
 }
 
-function showTravelRouteChoice(index) {
+async function showTravelRouteChoice(index) {
   const result = state.travelResult;
   if (!result) return;
   const choice = index < 0 ? result : result.alternatives?.[index];
   if (!choice?.route) return;
+  if (index >= 0) {
+    const el = travelElements();
+    if (el.profile) el.profile.value = choice.profile;
+    if (el.note) el.note.textContent = `Recalculating ${choice.profile_label} as the active journey…`;
+    await solveTravelRoute();
+    return;
+  }
   state.travelDisplayedAlternative = index;
   const colours = ['#71bfd0', '#db8a73', '#a7c86f'];
   renderTravelRouteGeometry(choice.route, index < 0 ? null : colours[index % colours.length]);
@@ -4668,6 +4757,9 @@ function renderTravelRoute(result) {
     : '<span class="travel-chip muted">No dominant prospectivity province crossed</span>';
   const elevation = result.elevation_profile || {};
   const current = result.current_advantage;
+  const wind = result.wind_advantage;
+  const nautical = result.nautical || {};
+  const isShip = result.mode === 'ship';
   const supplies = result.supplies || {};
   const tolls = result.tolls || {};
   const markets = result.market_opportunities || [];
@@ -4683,27 +4775,38 @@ function renderTravelRoute(result) {
     : '<li><strong>No mapped realm frontier</strong><span>No formal border toll inferred</span></li>';
   const alternativesHtml = [
     `<button type="button" class="travel-alternative active" data-travel-choice="-1"><strong>${escapeHtml(result.profile_label || 'Balanced')}</strong><span>${result.travel_days} days · primary analysis</span></button>`,
-    ...(result.alternatives || []).map((row, index) => `<button type="button" class="travel-alternative" data-travel-choice="${index}"><strong>${escapeHtml(row.profile_label)}</strong><span>${row.travel_days} days · ${Math.round(row.road_share * 100)}% road · ${row.route_difference_pct}% different</span></button>`),
+    ...(result.alternatives || []).map((row, index) => `<button type="button" class="travel-alternative" data-travel-choice="${index}"><strong>${escapeHtml(row.profile_label)}</strong><span>${row.travel_days} days · ${isShip ? `${row.route_difference_pct}% different` : `${Math.round(row.road_share * 100)}% road · ${row.route_difference_pct}% different`}</span></button>`),
   ].join('');
-  el.results.innerHTML = `
-    <div class="travel-metrics">
-      <article><span>Distance</span><strong>${Math.round(result.distance_km).toLocaleString()} km</strong><small>great-circle path length</small></article>
-      <article><span>Estimated time</span><strong>${result.travel_days.toLocaleString()} days</strong><small>terrain and season adjusted</small></article>
+  const routeMetrics = isShip ? `
+      <article><span>Open water</span><strong>${Number(nautical.open_water_distance_km || 0).toLocaleString()} km</strong><small>${Math.round(Number(nautical.open_water_share || 0) * 100)}% beyond coastal cells</small></article>
+      <article><span>Longest sea leg</span><strong>${Number(nautical.longest_open_water_leg_km || 0).toLocaleString()} km</strong><small>${Number(nautical.longest_open_water_leg_days || 0).toLocaleString()} days without coastal shelter</small></article>
+      <article><span>Port interval</span><strong>${Number(nautical.longest_port_interval_km || 0).toLocaleString()} km</strong><small>longest gap between plausible calls</small></article>
+      <article><span>Current effect</span><strong>${current ? `${current.estimated_speed_effect_pct > 0 ? '+' : ''}${current.estimated_speed_effect_pct}%` : '—'}</strong><small>${escapeHtml(current?.interpretation || 'No current field saved')}</small></article>
+      <article><span>Wind effect</span><strong>${wind ? `${wind.estimated_speed_effect_pct > 0 ? '+' : ''}${wind.estimated_speed_effect_pct}%` : '—'}</strong><small>${escapeHtml(wind?.interpretation || 'No wind field saved')}</small></article>` : `
       <article><span>Total ascent</span><strong>${Number(elevation.ascent_m || 0).toLocaleString()} m</strong><small>${Number(elevation.highest_m || 0).toLocaleString()} m highest route point</small></article>
       <article><span>Realm borders</span><strong>${result.border_crossings}</strong><small>territory transitions</small></article>
-      <article><span>River crossings</span><strong>${result.river_crossings}</strong><small>${result.mode === 'ship' ? 'not applicable at sea' : 'mapped channel encounters'}</small></article>
+      <article><span>River crossings</span><strong>${result.river_crossings}</strong><small>mapped channel encounters</small></article>
       <article><span>Established road</span><strong>${Math.round(result.road_share * 100)}%</strong><small>share of solved route</small></article>
-      <article><span>${current ? 'Current effect' : 'Objective'}</span><strong>${current ? `${current.estimated_speed_effect_pct > 0 ? '+' : ''}${current.estimated_speed_effect_pct}%` : escapeHtml(result.profile_label || 'Balanced')}</strong><small>${current ? escapeHtml(current.interpretation) : escapeHtml(result.profile_description || '')}</small></article>
-    </div>
-    <div class="travel-route-choices"><span class="eyebrow">Map route</span><div>${alternativesHtml}</div></div>
+      <article><span>Objective</span><strong>${escapeHtml(result.profile_label || 'Balanced')}</strong><small>${escapeHtml(result.profile_description || '')}</small></article>`;
+  const profilePanel = isShip ? `
+    <div class="travel-elevation-panel">
+      <div><span class="eyebrow">Nautical exposure</span><strong>${Number(nautical.port_calls?.length || 0)} plausible port calls · ${Number(nautical.longest_port_interval_days || 0)} days longest interval</strong></div>
+      <p class="side-note">The sea model follows bathymetry only as navigable water; seabed depth is never counted as vessel ascent.</p>
+    </div>` : `
     <div class="travel-elevation-panel">
       <div><span class="eyebrow">Elevation profile</span><strong>${Number(elevation.ascent_m || 0).toLocaleString()} m up · ${Number(elevation.descent_m || 0).toLocaleString()} m down</strong></div>
       ${travelElevationChart(elevation)}
-    </div>
-    <div class="travel-analysis">
-      <article><span class="eyebrow">Journey pressures</span><ul>${hazardHtml}</ul></article>
-      <article><span class="eyebrow">Trade and extraction</span><div class="travel-chips">${resourceHtml}</div></article>
-    </div>
+    </div>`;
+  const logisticsPanel = isShip ? `
+    <div class="travel-analysis travel-logistics">
+      <article><span class="eyebrow">Vessel capacity · ${Number(result.party_size || 4)} travellers</span><ul>
+        <li><strong>Estimated displacement</strong><span>${Number(nautical.estimated_displacement_tonnes || 0).toLocaleString()} tonnes</span></li>
+        <li><strong>Working cargo</strong><span>${Number(nautical.estimated_cargo_capacity_tonnes || 0).toLocaleString()} tonnes</span></li>
+        <li><strong>Potable-water capacity</strong><span>${Number(nautical.potable_water_capacity_l || 0).toLocaleString()} L</span></li>
+        <li><strong>Voyage food</strong><span>${Number(nautical.food_kg || 0).toLocaleString()} kg</span></li>
+      </ul><p>${escapeHtml(nautical.note || '')}</p></article>
+      <article><span class="eyebrow">Ports and sea room</span><div class="travel-chips">${nautical.port_calls?.length ? nautical.port_calls.map(row => `<span class="travel-chip">${escapeHtml(row.name)} · ${Number(row.distance_along_route_km).toLocaleString()} km</span>`).join('') : '<span class="travel-chip muted">No intermediate named port near the route</span>'}</div></article>
+    </div>` : `
     <div class="travel-analysis travel-logistics">
       <article><span class="eyebrow">Provisioning · party of ${Number(supplies.party_size || result.party_size || 4)}</span><ul>
         <li><strong>Food plan</strong><span>${Number(supplies.food_kg || 0).toLocaleString()} kg</span></li>
@@ -4713,14 +4816,27 @@ function renderTravelRoute(result) {
         ${supplies.pack_animals ? `<li><strong>Pack animals</strong><span>${supplies.pack_animals} · ${supplies.fodder_kg_per_day} kg fodder/day</span></li>` : ''}
       </ul>${supplies.resupply_warning ? `<p class="travel-warning-copy">${escapeHtml(supplies.resupply_warning)}</p>` : ''}<p>${escapeHtml(supplies.note || '')}</p></article>
       <article><span class="eyebrow">Markets and resupply</span><ul>${marketHtml}</ul><div class="travel-chips">${stopHtml}</div></article>
+    </div>`;
+  el.results.innerHTML = `
+    <div class="travel-metrics">
+      <article><span>Distance</span><strong>${Math.round(result.distance_km).toLocaleString()} km</strong><small>great-circle path length</small></article>
+      <article><span>Estimated time</span><strong>${result.travel_days.toLocaleString()} days</strong><small>terrain and season adjusted</small></article>
+      ${routeMetrics}
     </div>
-    <div class="travel-analysis travel-logistics">
+    <div class="travel-route-choices"><span class="eyebrow">Map route</span><div>${alternativesHtml}</div></div>
+    ${profilePanel}
+    <div class="travel-analysis">
+      <article><span class="eyebrow">Journey pressures</span><ul>${hazardHtml}</ul></article>
+      <article><span class="eyebrow">Trade and extraction</span><div class="travel-chips">${resourceHtml}</div></article>
+    </div>
+    ${logisticsPanel}
+    ${isShip ? '' : `<div class="travel-analysis travel-logistics">
       <article><span class="eyebrow">Borders and toll pressure</span><ul>${borderHtml}</ul></article>
       <article><span class="eyebrow">Authoring budget</span><ul>
         <li><strong>Suggested toll burden</strong><span>${Number(tolls.suggested_trade_units || 0).toLocaleString()} trade units · ${escapeHtml(tolls.pressure || 'none')}</span></li>
         <li><strong>Likely border delay</strong><span>${Number(tolls.estimated_delay_days || 0).toLocaleString()} days</span></li>
       </ul><p>${escapeHtml(tolls.note || '')}</p></article>
-    </div>
+    </div>`}
     <p class="travel-grid-note">${escapeHtml(result.grid_note)}</p>`;
 }
 

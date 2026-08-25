@@ -150,6 +150,11 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
         coordinates = geometry.get("coordinates") or []
         if geometry.get("type") != "Point" or len(coordinates) < 2:
             continue
+        # Scientific lake nodes have stable machine IDs, but are not named
+        # lore and must not surface as lake_105 in regional authoring tools.
+        if (str(properties.get("type") or "").lower() == "lake node"
+                and not properties.get("name")):
+            continue
         try:
             lon, lat = float(coordinates[0]), float(coordinates[1])
         except (TypeError, ValueError):

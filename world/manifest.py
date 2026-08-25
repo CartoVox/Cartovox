@@ -107,14 +107,16 @@ def _normalise_config(config: Any) -> Optional[Dict[str, Any]]:
 def ensure_manifest(world_dir: str, *, world_id: Optional[str] = None,
                     seed: Optional[int] = None, preset: Optional[str] = None,
                     name: Optional[str] = None, brief: Optional[Dict[str, Any]] = None,
-                    resolved_config: Any = None) -> Dict[str, Any]:
+                    resolved_config: Any = None,
+                    project_status: Optional[str] = None) -> Dict[str, Any]:
     """Load a manifest or create a compatible one for a legacy/new world."""
     os.makedirs(world_dir, exist_ok=True)
     existing = load_manifest(world_dir)
     now = utc_timestamp()
     if existing:
         changed = False
-        for key, value in (("seed", seed), ("preset", preset), ("name", name)):
+        for key, value in (("seed", seed), ("preset", preset), ("name", name),
+                           ("project_status", project_status)):
             if value is not None and existing.get(key) != value:
                 existing[key] = value
                 changed = True
@@ -143,6 +145,7 @@ def ensure_manifest(world_dir: str, *, world_id: Optional[str] = None,
         "updated_at": now,
         "active_revision": None,
         "revisions": [],
+        "project_status": project_status or "completed",
         "brief": brief,
         "resolved_config": _normalise_config(resolved_config),
         "is_favorite": False,
@@ -279,7 +282,7 @@ def restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
 def update_manifest(world_dir: str, updates: Dict[str, Any]) -> Dict[str, Any]:
     manifest = ensure_manifest(world_dir)
     allowed = {"name", "is_favorite", "tags", "notes", "brief",
-               "resolved_config", "active_revision", "health"}
+               "resolved_config", "active_revision", "health", "project_status"}
     for key, value in updates.items():
         if key in allowed:
             manifest[key] = value

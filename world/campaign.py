@@ -20,8 +20,8 @@ from .manifest import atomic_write_json, read_json
 
 CAMPAIGN_FILE = "campaigns.json"
 SCHEMA_VERSION = 1
-DEFAULT_MAP_VIEWS = ["relief", "biomes", "style_political", "style_ink"]
-DEFAULT_LORE_CATEGORIES = ["capitals", "settlements", "ports", "story_pins"]
+DEFAULT_MAP_VIEWS = ["relief"]
+DEFAULT_LORE_CATEGORIES = []
 HEX_COLOUR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
