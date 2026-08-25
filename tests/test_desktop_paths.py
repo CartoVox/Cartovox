@@ -124,6 +124,20 @@ class DesktopPathTests(unittest.TestCase):
         )
         self.assertIn("headers.set('X-Atlas-Session'", app)
 
+    def test_json_api_disables_stale_browser_caching(self):
+        import studio
+
+        handler = studio.StudioHandler.__new__(studio.StudioHandler)
+        with mock.patch.object(handler, "_send_bytes") as send_bytes:
+            handler._send_json({"ok": True})
+
+        send_bytes.assert_called_once_with(
+            b'{"ok": true}',
+            "application/json; charset=utf-8",
+            status=200,
+            cache_control="no-store",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

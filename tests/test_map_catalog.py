@@ -74,6 +74,21 @@ class MapCatalogTests(unittest.TestCase):
                 view["group"] == "projections" and view["available"]
                 for view in catalog["views"]))
 
+    def test_corrupt_numeric_archive_does_not_hide_durable_png_maps(self):
+        for payload in (b"", b"PK\x03\x04incomplete"):
+            with self.subTest(payload=payload):
+                with tempfile.TemporaryDirectory() as world_dir:
+                    _png(os.path.join(world_dir, "01_relief.png"))
+                    with open(os.path.join(world_dir, "world_data.npz"), "wb") as handle:
+                        handle.write(payload)
+
+                    catalog = build_map_catalog("world_test", world_dir)
+                    views = {view["id"]: view for view in catalog["views"]}
+
+                    self.assertTrue(views["relief"]["available"])
+                    self.assertFalse(views["soils"]["available"])
+                    self.assertNotIn("dynamic", views["relief"])
+
     def test_studio_maps_route_returns_catalog_contract(self):
         import studio
 
@@ -98,6 +113,29 @@ class MapCatalogTests(unittest.TestCase):
             self.assertTrue(any(
                 view["id"] == "seasonal_temperature"
                 for view in captured["data"]["views"]))
+
+    def test_studio_maps_route_returns_json_service_error(self):
+        import studio
+
+        with tempfile.TemporaryDirectory() as root:
+            world_dir = os.path.join(root, "world_test")
+            os.makedirs(world_dir)
+            with patch.object(studio, "WORLDS_DIR", root), patch.object(
+                studio, "build_map_catalog", side_effect=EOFError("archive incomplete")
+            ):
+                handler = studio.StudioHandler.__new__(studio.StudioHandler)
+                handler.path = "/api/worlds/world_test/maps"
+                captured = {}
+                handler._send_json = lambda data, status=200: captured.update(
+                    data=data, status=status)
+                with patch.object(
+                    studio.StudioHandler, "_trusted_host", return_value=True
+                ):
+                    handler.do_GET()
+
+            self.assertEqual(captured["status"], 503)
+            self.assertEqual(captured["data"]["world_id"], "world_test")
+            self.assertIn("temporarily unavailable", captured["data"]["error"])
 
     def test_catalog_exposes_filterable_soil_bedrock_and_resource_views(self):
         from world.resources import RESOURCE_KEYS

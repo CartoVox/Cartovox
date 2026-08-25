@@ -13,6 +13,7 @@ from functools import lru_cache
 from io import BytesIO
 import json
 import os
+import zipfile
 from typing import Iterable
 
 import numpy as np
@@ -186,7 +187,12 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                 return None
             categories = _view_categories(world_dir, view_id, data)
             fields = set(data.files)
-    except (OSError, KeyError, ValueError):
+    # A catalogue request can arrive while a newly generated numeric archive
+    # is still being atomically promoted, or it can encounter a damaged legacy
+    # archive.  Dynamic controls are optional metadata; neither condition may
+    # take the durable PNG catalogue down with it.
+    except (EOFError, OSError, KeyError, TypeError, ValueError,
+            zipfile.BadZipFile):
         return None
 
     overlays = []

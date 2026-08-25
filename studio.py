@@ -254,7 +254,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         body = json.dumps(data).encode("utf-8")
         return self._send_bytes(
             body, "application/json; charset=utf-8", status=status,
-            cache_control=None)
+            # The browser must never reopen a world from a cached manifest
+            # after the local Atlas process has stopped.  Cached project JSON
+            # was the source of a convincing but false "maps unavailable"
+            # state: the dashboard survived while every live map request died.
+            cache_control="no-store")
 
     def _send_bytes(self, body: bytes, content_type: str,
                     status: int = 200, *, cache_control: str | None = "no-cache",
@@ -695,7 +699,18 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return self._send_json({"error": "Invalid world"}, 400)
             if not os.path.isdir(world_dir):
                 return self._send_json({"error": "World not found"}, 404)
-            return self._send_json(build_map_catalog(world_id, world_dir))
+            try:
+                return self._send_json(build_map_catalog(world_id, world_dir))
+            except (EOFError, OSError, KeyError, TypeError, ValueError,
+                    zipfile.BadZipFile) as exc:
+                # Keep this endpoint JSON-shaped even when an individual
+                # saved product is unreadable so the dashboard can retry and
+                # explain the problem instead of failing on an HTML error.
+                return self._send_json({
+                    "error": "The generated map catalogue is temporarily unavailable.",
+                    "detail": str(exc),
+                    "world_id": world_id,
+                }, 503)
 
         elif path.startswith("/api/worlds/") and "/file/" in path:
             parts = path.split("/")

@@ -116,6 +116,9 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     assert "open_feedback_page" in js
     assert "Atlas components are out of sync" in js
     assert "/maps" in js
+    assert "data-retry-map-catalog" in js
+    assert "cache: 'no-store'" in js
+    assert "state.activeWorldId !== worldId" in js
     assert "/rainfall-bands" in map_catalog
     assert "seasonal_temperature" in map_catalog
     assert 'id="btn-desktop-feedback"' in html

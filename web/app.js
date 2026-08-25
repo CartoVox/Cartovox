@@ -1900,7 +1900,7 @@ function setMapActionLink(link, href, downloadName = null) {
   if (downloadName) link.setAttribute('download', downloadName);
 }
 
-function clearMapCatalog(label = 'No world open') {
+function clearMapCatalog(label = 'No world open', options = {}) {
   state.mapCatalog = [];
   state.mapCatalogGroups = [];
   state.activeMapGroup = 'terrain';
@@ -1913,9 +1913,9 @@ function clearMapCatalog(label = 'No world open') {
   requestAnimationFrame(updateLayerScrollControls);
   if (elements.activeMapViewTitle) elements.activeMapViewTitle.textContent = label;
   if (elements.activeMapViewDescription) {
-    elements.activeMapViewDescription.textContent = state.activeWorldId
+    elements.activeMapViewDescription.textContent = options.message || (state.activeWorldId
       ? 'The generated map catalogue could not be loaded.'
-      : 'Generate or open a full world to browse every rendered map.';
+      : 'Generate or open a full world to browse every rendered map.');
   }
   if (elements.mapViewCount) elements.mapViewCount.textContent = label;
   if (elements.mapMouseCoords) {
@@ -1926,6 +1926,18 @@ function clearMapCatalog(label = 'No world open') {
   setMapActionLink(elements.btnOpenCurrentMap, null);
   setMapActionLink(elements.btnDownloadCurrentMap, null);
   renderMapLayerLegend(null);
+  if (elements.activeMapImg && state.activeWorldId) {
+    elements.activeMapImg.removeAttribute('src');
+    elements.activeMapImg.alt = '';
+  }
+  if (options.retry && elements.mapCategoryBar) {
+    elements.mapCategoryBar.innerHTML = `
+      <button type="button" class="btn btn-ghost btn-sm" data-retry-map-catalog>
+        Retry maps
+      </button>`;
+    elements.mapCategoryBar.querySelector('[data-retry-map-catalog]')
+      ?.addEventListener('click', () => loadMapCatalog());
+  }
 }
 
 function catalogViewsForGroup(groupId) {
@@ -2100,9 +2112,13 @@ function displayMapView(view) {
   img.onerror = () => {
     img.onerror = null;
     img.classList.remove('is-filtering');
-    view.available = false;
-    renderMapCatalog();
-    if (view.id !== 'relief') selectMapView('relief');
+    // A stopped/restarting local server is not evidence that this durable map
+    // disappeared.  Keep the catalogue intact so selecting the layer again
+    // retries it instead of progressively marking every saved view missing.
+    if (state.activeLayer === view.id && elements.activeMapViewDescription) {
+      elements.activeMapViewDescription.textContent =
+        'The map file could not be reached. Restart Atlas Studio if needed, then select this layer again.';
+    }
   };
   img.onload = () => img.classList.remove('is-filtering');
   img.src = activeUrl;
@@ -2152,30 +2168,57 @@ function selectMapView(viewId) {
 async function loadMapCatalog() {
   if (!state.activeWorldId) {
     clearMapCatalog('Preview only');
-    return;
+    return false;
   }
-  try {
-    const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/maps`);
-    const catalog = await response.json();
-    if (!response.ok) throw new Error(catalog.error || 'map catalogue request failed');
-    state.mapCatalog = Array.isArray(catalog.views) ? catalog.views : [];
-    state.mapCatalogGroups = Array.isArray(catalog.groups) ? catalog.groups : [];
-    const requested = state.mapCatalog.find(view =>
-      view.id === state.activeLayer && view.available);
-    const fallback = state.mapCatalog.find(view => view.id === 'relief' && view.available)
-      || state.mapCatalog.find(view => view.available);
-    const selected = requested || fallback;
-    if (!selected) {
+  const worldId = state.activeWorldId;
+  let lastError = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const response = await fetch(
+        `/api/worlds/${encodeURIComponent(worldId)}/maps`,
+        { cache: 'no-store' });
+      const text = await response.text();
+      let catalog = {};
+      try {
+        catalog = text ? JSON.parse(text) : {};
+      } catch (_parseError) {
+        throw new Error(`map service returned HTTP ${response.status}`);
+      }
+      if (!response.ok) {
+        throw new Error(catalog.error || `map catalogue request failed (${response.status})`);
+      }
+      // Opening worlds is asynchronous. Never let an older request replace
+      // the catalogue belonging to the world the author selected afterwards.
+      if (state.activeWorldId !== worldId) return false;
+      state.mapCatalog = Array.isArray(catalog.views) ? catalog.views : [];
+      state.mapCatalogGroups = Array.isArray(catalog.groups) ? catalog.groups : [];
+      const requested = state.mapCatalog.find(view =>
+        view.id === state.activeLayer && view.available);
+      const fallback = state.mapCatalog.find(view => view.id === 'relief' && view.available)
+        || state.mapCatalog.find(view => view.available);
+      const selected = requested || fallback;
+      if (!selected) {
+        renderMapCatalog();
+        return true;
+      }
+      state.activeMapGroup = selected.group;
       renderMapCatalog();
-      return;
+      selectMapView(selected.id);
+      return true;
+    } catch (error) {
+      lastError = error;
+      if (state.activeWorldId !== worldId) return false;
+      if (attempt < 2) {
+        await new Promise(resolve => window.setTimeout(resolve, 350 * (attempt + 1)));
+      }
     }
-    state.activeMapGroup = selected.group;
-    renderMapCatalog();
-    selectMapView(selected.id);
-  } catch (error) {
-    console.error('Failed to load generated map catalogue:', error);
-    clearMapCatalog('Maps unavailable');
   }
+  console.error('Failed to load generated map catalogue:', lastError);
+  clearMapCatalog('Connection interrupted', {
+    message: 'The saved maps are still on disk, but the local Atlas service could not be reached. Restart Atlas Studio if needed, then retry.',
+    retry: true,
+  });
+  return false;
 }
 
 function setupLayerSwitcher() {
