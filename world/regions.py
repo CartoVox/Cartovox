@@ -286,7 +286,10 @@ def _source_path(world_dir: str, view: str) -> str:
     if view not in REGION_VIEWS:
         raise ValueError("unsupported regional map view")
     for relative in REGION_VIEWS[view][1:]:
-        path = os.path.join(world_dir, relative)
+        # Catalogue entries use forward slashes so they are stable in saved
+        # data. Join each component separately to return a native path on
+        # Windows instead of a mixed ``styles/style_realms.png`` suffix.
+        path = os.path.join(world_dir, *relative.split("/"))
         if os.path.isfile(path):
             return path
     if view in {"relief", "biomes"}:
