@@ -1886,7 +1886,22 @@ class StudioHandler(BaseHTTPRequestHandler):
         path = parsed.path
         if path.startswith("/api/worlds/"):
             world_id = path.split("/")[3]
-            success = delete_world(world_id)
+            # Keep the job-state check and recoverable move inside the same
+            # lock. Otherwise a deletion request can race a worker that still
+            # owns and writes to the project directory.
+            with JOBS_LOCK:
+                job = JOBS.get(world_id)
+                active = bool(job and job.get("status") == "running")
+                success = False if active else delete_world(world_id)
+            if active:
+                return self._send_json({
+                    "error": (
+                        "This project has an active job. Cancel it and wait "
+                        "for termination before removing the project."
+                    ),
+                    "world_id": world_id,
+                    "status": "generation_in_progress",
+                }, 409)
             return self._send_json({"success": success})
         self.send_error(404)
 

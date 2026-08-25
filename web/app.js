@@ -3984,10 +3984,14 @@ function renderArchiveGrid(worlds) {
             ${pending ? '<button class="btn btn-primary" disabled>Unavailable until committed</button>'
               : `<button class="btn btn-primary" onclick="loadWorldIntoStudio('${w.id}')">Open</button>`}
             ${w.legacy && !pending ? `<button class="btn btn-ghost" onclick="migrateLegacyWorld('${w.id}')">Adopt safely</button>` : ''}
-            <button class="icon-btn" title="Delete world" aria-label="Delete ${w.name}"
+            ${w.project_status === 'generating'
+              ? `<button class="icon-btn" title="Cancel generation before removing this project" aria-label="Delete unavailable while ${escapeHtml(w.name)} is generating" disabled>
+                  <svg class="icon"><use href="#i-trash"/></svg>
+                </button>`
+              : `<button class="icon-btn" title="Delete world" aria-label="Delete ${escapeHtml(w.name)}"
                     onclick="deleteArchivedWorld('${w.id}')">
-              <svg class="icon"><use href="#i-trash"/></svg>
-            </button>
+                  <svg class="icon"><use href="#i-trash"/></svg>
+                </button>`}
           </div>
         </div>
       </article>
@@ -4099,7 +4103,11 @@ window.toggleFavorite = async (worldId, isFavorite) => {
 window.deleteArchivedWorld = async (worldId) => {
   if (!confirm(`Move '${worldId}' to the project's recoverable trash?`)) return;
   try {
-    await fetch(`/api/worlds/${worldId}`, { method: 'DELETE' });
+    const response = await fetch(`/api/worlds/${worldId}`, { method: 'DELETE' });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || 'The project could not be moved to trash');
+    }
     if (state.activeWorldId === worldId) {
       state.activeWorldId = null;
       state.activeWorldData = null;
@@ -4109,6 +4117,7 @@ window.deleteArchivedWorld = async (worldId) => {
     await loadArchive();
   } catch (err) {
     console.error('Failed to delete world:', err);
+    alert(`Could not remove that project: ${err.message}`);
   }
 };
 

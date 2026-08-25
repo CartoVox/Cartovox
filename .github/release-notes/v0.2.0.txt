@@ -36,6 +36,7 @@ This is the largest Atlas Studio alpha update so far. It moves the project beyon
 
 - City renames now use the correct stable `cities` override bucket and rebuild every dependent export.
 - In-progress and failed generations have explicit Library cards and cannot be opened as committed or legacy projects.
+- Active generations cannot be removed from the Library, and the server rejects stale or direct deletion requests with HTTP 409 until the worker has terminated.
 - Selecting a Journey alternative now recalculates it as the active result used by metrics and Campaign saving.
 - Sailing routes use nautical analytics—wind/current effects, open-water legs, port intervals, sea hazards, cargo and water capacity—without seabed ascent, road share, dry-gap or pack-animal language.
 - New Campaign profiles reveal only relief by default; every lore category and additional map requires an intentional reveal.

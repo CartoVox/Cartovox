@@ -2,8 +2,10 @@ import json
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
+import studio
 
 from world.biomes import BIOME_INDEX
 from world.campaign import update_campaigns
@@ -47,11 +49,42 @@ class V020ReleaseBlockerTests(unittest.TestCase):
             ensure_manifest(
                 world_dir, world_id="world_interrupted", seed=5,
                 project_status="completed")
-            from unittest.mock import patch
             with patch("world.manager.WORLDS_DIR", root):
                 entry = _entry_from_dir("world_interrupted")
             self.assertEqual(entry["project_status"], "incomplete")
             self.assertFalse(entry["ready"])
+
+    def test_active_generation_cannot_be_deleted_until_worker_terminates(self):
+        world_id = "world_delete_race"
+        handler = studio.StudioHandler.__new__(studio.StudioHandler)
+        handler.path = f"/api/worlds/{world_id}"
+        studio.JOBS[world_id] = studio._new_job(
+            world_id, 11, "balanced", "starting", "starting",
+            cancellable=True)
+        try:
+            with patch.object(handler, "_authorize_mutation", return_value=True), \
+                    patch.object(handler, "_send_json") as send_json, \
+                    patch.object(studio, "delete_world", return_value=True) as move_world:
+                handler.do_DELETE()
+                move_world.assert_not_called()
+                payload, status = send_json.call_args.args
+                self.assertEqual(status, 409)
+                self.assertEqual(payload["status"], "generation_in_progress")
+
+                studio.JOBS[world_id]["status"] = "cancelled"
+                send_json.reset_mock()
+                handler.do_DELETE()
+                move_world.assert_called_once_with(world_id)
+                send_json.assert_called_once_with({"success": True})
+        finally:
+            studio.JOBS.pop(world_id, None)
+
+    def test_library_disables_delete_for_active_generation(self):
+        script = open("web/app.js", encoding="utf-8").read()
+        self.assertRegex(
+            script,
+            r"w\.project_status === 'generating'[\s\S]{0,500}aria-label=\"Delete unavailable[\s\S]{0,200}disabled",
+        )
 
     def test_chronicle_strips_obsidian_markup(self):
         with tempfile.TemporaryDirectory() as world_dir:
