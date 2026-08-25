@@ -957,6 +957,10 @@ a { color: inherit; text-decoration: none; }
   height: 100%;
   min-height: 0;
 }
+.studio-layout.world-panel-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.studio-layout.world-panel-collapsed .globe-panel { display: none; }
 
 .panel-head {
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
@@ -990,9 +994,16 @@ a { color: inherit; text-decoration: none; }
 .globe-panel {
   display: flex; flex-direction: column;
   min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   background: var(--bg-raised);
   border-right: 1px solid var(--line);
 }
+.globe-panel > .world-dashboard,
+.globe-panel > .panel-head,
+.globe-panel > .globe-viewport,
+.globe-panel > .measurements { flex-shrink: 0; }
 /* A sphere in a tall narrow column gets clipped at the sides, so the stage is
    kept square and the column's remaining height goes to the figures. */
 .globe-viewport {
@@ -1024,6 +1035,10 @@ a { color: inherit; text-decoration: none; }
 
 .map-panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .map-head { flex-wrap: wrap; }
+.world-panel-toggle { flex: none; gap: 6px; }
+.world-panel-toggle .icon { transition: transform .15s ease; }
+.world-panel-collapsed .world-panel-toggle .icon { transform: scaleX(-1); }
+.world-panel-toggle-label { font-size: 10.5px; }
 
 .select {
   height: 30px;
@@ -1705,9 +1720,9 @@ input[type=range]::-moz-range-thumb {
 
 /* --- measurements: a figure list, two across -------------------------- */
 .measurements {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  flex: none;
+  min-height: max-content;
+  overflow: visible;
   padding: 16px;
   border-top: 1px solid var(--line);
 }
@@ -3668,6 +3683,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 
 @media (max-width: 1280px) {
   .tab-btn span:not(.tab-count) { display: none; }
+  .world-panel-toggle-label { display: none; }
 }
 
 /* Collapse decorative header chrome before any action can be clipped. */

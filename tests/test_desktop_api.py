@@ -119,6 +119,9 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     assert "data-retry-map-catalog" in js
     assert "cache: 'no-store'" in js
     assert "state.activeWorldId !== worldId" in js
+    assert 'id="btn-toggle-world-panel"' in html
+    assert "setupWorldPanel()" in js
+    assert "WORLD_PANEL_COLLAPSE_KEY" in js
     assert "/rainfall-bands" in map_catalog
     assert "seasonal_temperature" in map_catalog
     assert 'id="btn-desktop-feedback"' in html

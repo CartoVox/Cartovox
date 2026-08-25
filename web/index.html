@@ -52,6 +52,7 @@
     <symbol id="i-sculpt" viewBox="0 0 24 24"><path d="M3 20h18M6 20l5-9 3 5 2-3 4 7"/><circle cx="8.5" cy="6" r="2"/></symbol>
     <symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.3"/><circle cx="19" cy="6" r="2.3"/><path d="M7.2 18h2.3c4.5 0 2.5-7 7-7H19M5 15.7V9.5c0-2 1.5-3.5 3.5-3.5H11"/></symbol>
     <symbol id="i-chronicle" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="19" r="2"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M9 4v16M6.2 9.2 8.8 12l-2.6 2.8"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 5 7 7-7 7"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
   </svg>
@@ -510,7 +511,7 @@
       <section id="tab-studio" class="tab-view">
         <div class="studio-layout">
 
-          <aside class="globe-panel">
+          <aside id="world-context-panel" class="globe-panel">
             <div id="world-dashboard" class="world-dashboard">
               <span class="eyebrow">Active world</span>
               <h2>No world committed</h2>
@@ -546,6 +547,12 @@
           <div class="map-panel">
             <div class="panel-head map-head">
               <div class="title-group">
+                <button id="btn-toggle-world-panel" class="btn btn-ghost btn-sm world-panel-toggle"
+                        type="button" aria-controls="world-context-panel" aria-expanded="true"
+                        title="Hide world details and globe">
+                  <svg class="icon"><use href="#i-panel"/></svg>
+                  <span class="world-panel-toggle-label">Hide panel</span>
+                </button>
                 <h2 id="active-world-title">World map</h2>
                 <span id="active-world-badge" class="badge">Preview</span>
               </div>

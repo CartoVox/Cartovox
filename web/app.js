@@ -3,6 +3,7 @@
  */
 
 const SIMULATION_HEALTH_SCHEMA_VERSION = 2;
+const WORLD_PANEL_COLLAPSE_KEY = 'atlasStudio.worldPanelCollapsed';
 const ATLAS_SESSION_TOKEN = document
   .querySelector('meta[name="atlas-session-token"]')
   ?.getAttribute('content') || '';
@@ -95,6 +96,7 @@ const state = {
   desktopUpdate: null,
   desktopUpdateDownloaded: false,
   desktopUpdateBusy: false,
+  worldPanelCollapsed: false,
   
   // Codex State
   activeCodexView: 'overview',
@@ -128,6 +130,8 @@ const elements = {
   seedScanStatus: document.getElementById('seed-scan-status'),
   scanStatusText: document.getElementById('scan-status-text'),
   activeMapImg: document.getElementById('active-map-img'),
+  studioLayout: document.querySelector('.studio-layout'),
+  btnToggleWorldPanel: document.getElementById('btn-toggle-world-panel'),
   mapContainer: document.getElementById('map-container'),
   mapLoadingState: document.getElementById('map-loading-state'),
   mapMouseCoords: document.getElementById('map-mouse-coords'),
@@ -218,6 +222,7 @@ const elements = {
 document.addEventListener('DOMContentLoaded', async () => {
   restoreCandidateWorkspace();
   restoreGenerationPreferences();
+  setupWorldPanel();
   setupTabs();
   setupTravelLab();
   setupCampaignStudio();
@@ -264,6 +269,40 @@ document.addEventListener('DOMContentLoaded', async () => {
 // ==========================================================================
 // Navigation & Tabs
 // ==========================================================================
+function setWorldPanelCollapsed(collapsed, options = {}) {
+  const isCollapsed = Boolean(collapsed);
+  state.worldPanelCollapsed = isCollapsed;
+  elements.studioLayout?.classList.toggle('world-panel-collapsed', isCollapsed);
+  if (elements.btnToggleWorldPanel) {
+    const label = isCollapsed ? 'Show panel' : 'Hide panel';
+    elements.btnToggleWorldPanel.setAttribute('aria-expanded', String(!isCollapsed));
+    elements.btnToggleWorldPanel.setAttribute(
+      'aria-label', `${label}: world details and globe`);
+    elements.btnToggleWorldPanel.title = `${label}: world details and globe`;
+    const visibleLabel = elements.btnToggleWorldPanel.querySelector('.world-panel-toggle-label');
+    if (visibleLabel) visibleLabel.textContent = label;
+  }
+  if (options.persist !== false) {
+    try {
+      localStorage.setItem(WORLD_PANEL_COLLAPSE_KEY, String(isCollapsed));
+    } catch (_error) { /* private browser modes may disable storage */ }
+  }
+  window.requestAnimationFrame(() => {
+    window.planetGlobe?.onResize();
+  });
+}
+
+function setupWorldPanel() {
+  let collapsed = false;
+  try {
+    collapsed = localStorage.getItem(WORLD_PANEL_COLLAPSE_KEY) === 'true';
+  } catch (_error) { /* use the visible default */ }
+  setWorldPanelCollapsed(collapsed, { persist: false });
+  elements.btnToggleWorldPanel?.addEventListener('click', () => {
+    setWorldPanelCollapsed(!state.worldPanelCollapsed);
+  });
+}
+
 function setupTabs() {
   elements.tabs.forEach(btn => {
     btn.addEventListener('click', () => {

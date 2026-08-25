@@ -124,6 +124,19 @@ class DesktopPathTests(unittest.TestCase):
         )
         self.assertIn("headers.set('X-Atlas-Session'", app)
 
+    def test_world_workspace_sidebar_is_scrollable_and_collapsible(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / "web" / "index.html").read_text(encoding="utf-8")
+        css = (root / "web" / "styles.css").read_text(encoding="utf-8")
+        app = (root / "web" / "app.js").read_text(encoding="utf-8")
+
+        self.assertIn('id="world-context-panel"', html)
+        self.assertIn('aria-controls="world-context-panel"', html)
+        self.assertIn(".studio-layout.world-panel-collapsed", css)
+        self.assertIn("overflow-y: auto", css)
+        self.assertIn("setWorldPanelCollapsed", app)
+        self.assertIn("aria-expanded", app)
+
     def test_json_api_disables_stale_browser_caching(self):
         import studio
 
