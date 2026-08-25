@@ -1,4 +1,4 @@
-Atlas Studio 0.2.0 — campaign cartography update
+Atlas Studio 0.2.0 — the worldbuilding workspace upgrade
 
 This is the largest Atlas Studio alpha update so far. It moves the project beyond generating a finished world and turns that world into a place an author can explore, revise, present, and use across a long-running story or campaign.
 
@@ -9,6 +9,13 @@ This is the largest Atlas Studio alpha update so far. It moves the project beyon
 - Open a focused presentation mode that hides the author dashboard and presents only the permitted map, places, regions, and journeys.
 - Save journey routes and regional lenses to a campaign. Route handles can be moved directly on the map without altering the physical simulation.
 - Campaign data is stored locally beside the world and is included in revision/checkpoint preservation.
+
+## Explore the generated world in Studio
+
+- Turn on a filterable Lore overlay for capitals, settlements, ports, passes, places of power, and author story pins. Selecting a marker opens its generated context and author canon without searching output folders.
+- Click anywhere—or choose a named atlas region—to open a wrap-aware Regional Lens with a high-resolution crop, several physical views, measured terrain and climate, resources, water features, and nearby named lore.
+- Use six curated cartographer desks for royal surveying, blue-water navigation, field naturalism, court history, monastic copying, and forbidden lore. Each desk honestly marks views that were not generated.
+- Lore search now returns bounded, relevant excerpts around each match instead of retaining large unrelated sections.
 
 ## Parent-linked regional maps
 
@@ -31,6 +38,19 @@ This is the largest Atlas Studio alpha update so far. It moves the project beyon
 - Add settlements, political events, wars, disasters, migrations, borders, and routes as point, line, or area geometry on the world map.
 - Play eras in order, select different base maps, and keep persistent consequences visible after the era in which they began.
 - Imported events retain stable links to their source lore entries, while authored events remain independently editable.
+
+## Deep Time, diagnostics and guided repair
+
+- Deep Time histories now have play/pause, multiple playback speeds, looping, a clear era counter, and a concise account of each era's dominant tectonic events. Promoting an era into a world remains an explicit author decision.
+- Simulation-health findings can jump to the relevant layer and cell, prepare a conservative sculpt operation where appropriate, or focus the exact Advanced setting responsible for a configurable condition.
+- Repair revisions record whether the original finding resolved, improved, persisted, or worsened instead of treating regeneration as an unmeasured success.
+
+## Better candidate search and generation UX
+
+- Changing the starting topology keeps the author's thesis, Must have, Avoid, and non-topology choices instead of silently replacing the brief.
+- Candidate scoring distinguishes measured checks from constraints that still require author review; previews are clearly labelled approximate and no longer claim a universal 100% match.
+- Preview cards show a building state, explain that cell inspection begins after commitment, clarify comparison scales, use “Remove from comparison,” and keep atlas/completion copy aligned with what was actually generated or skipped.
+- Responsive navigation, mobile map sizing, map-category transitions, progress controls, and completed-dialog accessibility received a full polish pass.
 
 ## Reliability and authoring fixes
 
