@@ -2,6 +2,7 @@
 
 import dataclasses
 import re
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -185,27 +186,27 @@ class DataRootResolutionTests(unittest.TestCase):
         import world.manager as manager
         import world.trash as trash
 
-        with mock.patch("world.paths.worlds_root",
-                        lambda: Path("/tmp/atlas-seam-one")):
-            self.assertEqual(manager.worlds_dir(), "/tmp/atlas-seam-one")
-            self.assertEqual(manager.trash_dir(), "/tmp/atlas-seam-one/.trash")
-            self.assertEqual(trash.trash_root(), "/tmp/atlas-seam-one/.trash")
+        first = Path(tempfile.gettempdir()) / "atlas-seam-one"
+        with mock.patch("world.paths.worlds_root", lambda: first):
+            self.assertEqual(manager.worlds_dir(), str(first))
+            self.assertEqual(manager.trash_dir(), str(first / ".trash"))
+            self.assertEqual(trash.trash_root(), str(first / ".trash"))
         # And again, to a different root: the answer has to follow.
-        with mock.patch("world.paths.worlds_root",
-                        lambda: Path("/tmp/atlas-seam-two")):
-            self.assertEqual(manager.worlds_dir(), "/tmp/atlas-seam-two")
-            self.assertEqual(trash.trash_root(), "/tmp/atlas-seam-two/.trash")
+        second = Path(tempfile.gettempdir()) / "atlas-seam-two"
+        with mock.patch("world.paths.worlds_root", lambda: second):
+            self.assertEqual(manager.worlds_dir(), str(second))
+            self.assertEqual(trash.trash_root(), str(second / ".trash"))
 
     def test_the_http_layer_follows_the_same_seam(self):
         from unittest import mock
 
         import studio
 
-        with mock.patch("world.paths.worlds_root",
-                        lambda: Path("/tmp/atlas-seam-http")):
-            self.assertEqual(studio.worlds_dir(), "/tmp/atlas-seam-http")
+        root = Path(tempfile.gettempdir()) / "atlas-seam-http"
+        with mock.patch("world.paths.worlds_root", lambda: root):
+            self.assertEqual(studio.worlds_dir(), str(root))
             self.assertEqual(studio._histories_dir(),
-                             "/tmp/atlas-seam-http/.geologic-history")
+                             str(root / ".geologic-history"))
 
 
 class PlayerModePersistenceTests(unittest.TestCase):
