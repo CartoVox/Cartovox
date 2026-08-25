@@ -63,6 +63,28 @@ WEB_DIR = str(resource_path("web"))
 def _histories_dir() -> str:
     """Resolved per call, like every other Atlas data path."""
     return os.path.join(worlds_dir(), ".geologic-history")
+
+
+def _config_migration_note(world_dir: str) -> dict:
+    """What re-simulating this world would have to fill in from defaults.
+
+    Old configs have always loaded; the fields Atlas has gained since were
+    filled silently. Reporting it here means an author sees the difference
+    before asking for a re-simulation, not only afterwards in the run log.
+
+    Takes an already-resolved directory: a world id must reach the library
+    root through _resolve_world_dir, never through a bare join.
+    """
+    from world.config import describe_config_migration, load_saved_config
+    try:
+        saved = read_json(os.path.join(world_dir, "world_config.json"), {})
+    except OSError:
+        return {"is_current": True}
+    if not isinstance(saved, dict) or not saved:
+        return {"is_current": True, "no_saved_config": True}
+    _cfg, report = load_saved_config(saved)
+    report["summary"] = describe_config_migration(report)
+    return report
 SESSION_HEADER = "X-Atlas-Session"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 # A style key is interpolated into a filename, so bound it to the shape the
@@ -361,6 +383,17 @@ class StudioHandler(BaseHTTPRequestHandler):
             )
             return False
         return True
+
+    @staticmethod
+    def _error_text(exc: BaseException) -> str:
+        """The message an exception carries, without Python's punctuation.
+
+        ``str()`` on a KeyError returns the repr of its argument, so every
+        "not found" answer reached the author wrapped in stray quotes.
+        """
+        if isinstance(exc, KeyError) and exc.args:
+            return str(exc.args[0])
+        return str(exc)
 
     def _number_field(self, source: Dict[str, Any], name: str, default,
                       *, cast=int):
@@ -727,6 +760,24 @@ class StudioHandler(BaseHTTPRequestHandler):
             except (OSError, KeyError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
 
+        elif path.startswith("/api/worlds/") and \
+                path.endswith("/campaigns/snapshot-diff"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            try:
+                from world.campaign import compare_snapshots
+                return self._send_json(compare_snapshots(
+                    world_dir,
+                    (query.get("campaign_id") or [""])[0],
+                    (query.get("before") or [""])[0],
+                    (query.get("after") or [""])[0] or None))
+            except KeyError as exc:
+                return self._send_json({"error": self._error_text(exc)}, 404)
+            except (OSError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
         elif path.startswith("/api/worlds/") and path.endswith("/regional-projects"):
             world_id = path.split("/")[3]
             world_dir = self._resolve_world_dir(world_id)
@@ -985,6 +1036,16 @@ class StudioHandler(BaseHTTPRequestHandler):
             if world_dir is None:
                 return
             svg_path = os.path.join(world_dir, "vectors", "world_map.svg")
+            # A world generated before the exporter traced real coastlines has
+            # an SVG made of one rectangle per land cell, which zooms to
+            # squares. Rebuild it from the saved fields rather than serving a
+            # vector file that is not really vector.
+            try:
+                from world.upsample import render_saved_svg, svg_needs_rebuild
+                if svg_needs_rebuild(world_dir):
+                    svg_path = render_saved_svg(world_dir)
+            except (FileNotFoundError, OSError, ValueError, KeyError):
+                pass
             if os.path.exists(svg_path):
                 return self._send_file(
                     svg_path, download_name=f"{world_id}_world_map.svg",
@@ -1097,6 +1158,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             world_id = path.split("/")[3]
             world = get_world(world_id)
             if world:
+                world_dir = self._resolve_world_dir(world_id)
+                if world_dir is None:
+                    return
+                # So the author is told what re-simulating would fill in
+                # *before* they ask for it, not only in the run log.
+                world["config_migration"] = _config_migration_note(world_dir)
                 return self._send_json(world)
             return self._send_json({"error": "World not found"}, 404)
 
@@ -1327,7 +1394,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     result = empty_trash()
                     return self._send_json({**result, "trash": trash_state()})
             except KeyError as exc:
-                return self._send_json({"error": str(exc)}, 404)
+                return self._send_json({"error": self._error_text(exc)}, 404)
             except (OSError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
             return self._send_json({"error": "Unknown trash action"}, 404)
@@ -1974,7 +2041,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 from world.historical_maps import update_historical_map
                 return self._send_json(update_historical_map(world_dir, body))
             except KeyError as exc:
-                return self._send_json({"error": str(exc)}, 404)
+                return self._send_json({"error": self._error_text(exc)}, 404)
             except (OSError, TypeError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
 
@@ -1987,7 +2054,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 from world.regional_projects import update_regional_projects
                 return self._send_json(update_regional_projects(world_dir, body))
             except KeyError as exc:
-                return self._send_json({"error": str(exc)}, 404)
+                return self._send_json({"error": self._error_text(exc)}, 404)
             except (OSError, TypeError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
 
@@ -2000,7 +2067,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 from world.campaign import update_campaigns
                 return self._send_json(update_campaigns(world_dir, body))
             except KeyError as exc:
-                return self._send_json({"error": str(exc)}, 404)
+                return self._send_json({"error": self._error_text(exc)}, 404)
             except (OSError, TypeError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
 

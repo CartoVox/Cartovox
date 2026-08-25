@@ -228,7 +228,39 @@ def regional_brief(world_dir: str, lat: float, lon: float,
         "stats": stats,
         "nearby_features": nearby[:40],
         "narrative": _regional_narrative(stats, nearby),
+        "resolution": _lens_resolution(world_dir, planet_radius, radius_km),
         "model_note": "Regional values summarize saved grid cells inside a great-circle lens; they do not run a second simulation.",
+    }
+
+
+def _lens_resolution(world_dir: str, planet_radius_km: float,
+                     radius_km: float) -> Dict[str, Any]:
+    """What the lens can actually resolve, stated plainly.
+
+    The image is enlarged to a usable display size, which is a presentation
+    choice and not a claim about detail. Reporting the real cell size and how
+    many cells the window contains is what keeps the two apart: a 500 km lens
+    on a 1440-wide grid holds about nineteen cells however many pixels it is
+    drawn with.
+    """
+    data_path = os.path.join(world_dir, "world_data.npz")
+    try:
+        with np.load(data_path, allow_pickle=False) as data:
+            height, width = np.asarray(data["elevation"]).shape
+    except (OSError, ValueError, KeyError):
+        return {"available": False}
+    km_per_cell = math.pi * float(planet_radius_km) / max(int(height), 1)
+    cells_across = max(1, round(2.0 * float(radius_km) / max(km_per_cell, 1e-6)))
+    return {
+        "available": True,
+        "grid": [int(width), int(height)],
+        "km_per_cell": round(km_per_cell, 1),
+        "cells_across_lens": int(cells_across),
+        "note": (
+            f"About {cells_across} simulated cells span this lens, each roughly "
+            f"{km_per_cell:.0f} km across. The image is enlarged for display; "
+            "no detail below that size is simulated."
+        ),
     }
 
 
@@ -269,6 +301,52 @@ def _source_path(world_dir: str, view: str) -> str:
     raise FileNotFoundError("regional source map is not available")
 
 
+REGIONAL_TARGET_WIDTH = 1800
+
+
+def _scaled_source_path(world_dir: str, view: str, span_deg: float) -> str:
+    """The smallest re-rendered source that covers this window without enlarging.
+
+    The lens used to crop the 1x sheet and LANCZOS-enlarge the result, which is
+    an upscaler by any name: at 1440 px for 360 degrees, a 24-degree window is
+    96 pixels wide before it is stretched to 1800. Re-rendering the same saved
+    fields at 2x-4x gives the crop real pixels instead, with nothing invented —
+    see `world.upsample` for why elevation may be interpolated and biome may
+    not.
+
+    Only relief and biomes have a numeric re-render path. Everything else falls
+    back to the 1x sheet, which is honest but still soft.
+    """
+    from .upsample import MAX_SCALE, render_scaled_source
+
+    if view not in {"relief", "biomes"}:
+        return _source_path(world_dir, view)
+
+    try:
+        base_path = _source_path(world_dir, view)
+        with Image.open(base_path) as base:
+            base_width = int(base.size[0])
+    except (FileNotFoundError, OSError, ValueError, KeyError):
+        return _source_path(world_dir, view)
+
+    # Read the sheet's real width rather than assuming the default grid. A
+    # world generated at another resolution would otherwise be given the wrong
+    # scale — too little for a fine grid, wasted work for a coarse one.
+    span = max(0.5, min(360.0, float(span_deg)))
+    scale = MAX_SCALE
+    for candidate in range(1, MAX_SCALE + 1):
+        if base_width * candidate * span / 360.0 >= REGIONAL_TARGET_WIDTH:
+            scale = candidate
+            break
+    if scale <= 1:
+        return base_path
+    try:
+        return render_scaled_source(world_dir, view, scale)
+    except (FileNotFoundError, OSError, ValueError, KeyError):
+        # A legacy world with no numeric archive still gets its old view.
+        return base_path
+
+
 def render_regional_image(world_dir: str, lat: float, lon: float,
                           radius_km: float = 1200.0,
                           view: str = "relief") -> bytes:
@@ -276,7 +354,7 @@ def render_regional_image(world_dir: str, lat: float, lon: float,
     lat, lon = _clamp_center(lat, lon)
     radius_km = _radius(radius_km)
     south, north, west, east = _bounds(lat, lon, radius_km)
-    path = _source_path(world_dir, view)
+    path = _scaled_source_path(world_dir, view, east - west)
     with Image.open(path) as source:
         image = source.convert("RGB")
         width, height = image.size
@@ -290,9 +368,15 @@ def render_regional_image(world_dir: str, lat: float, lon: float,
         columns = (np.arange(out_width, dtype=np.int64) + start) % width
         array = np.asarray(image)[top:bottom, :, :][:, columns, :]
         crop = Image.fromarray(array, "RGB")
-        target_width = min(1800, max(900, crop.width))
+        # The window is still enlarged to a usable display size, because the
+        # browser would otherwise do exactly the same thing with CSS. What
+        # changed is where it starts from: a 1,400 km lens used to be a 117 px
+        # crop stretched 15x, and is now a 466 px crop stretched 4x. The
+        # region payload reports the true ground resolution so the enlargement
+        # is never mistaken for detail.
+        target_width = min(REGIONAL_TARGET_WIDTH, max(900, crop.width))
         if crop.width != target_width:
-            target_height = max(300, round(crop.height * target_width / crop.width))
+            target_height = max(1, round(crop.height * target_width / crop.width))
             crop = crop.resize((target_width, target_height), Image.Resampling.LANCZOS)
         output = io.BytesIO()
         crop.save(output, format="PNG", optimize=True)

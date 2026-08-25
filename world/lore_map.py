@@ -8,9 +8,10 @@ into one small, migration-safe overlay contract for the dashboard.
 from __future__ import annotations
 
 import json
-import math
 import os
 from typing import Any, Dict, Iterable, Mapping
+
+from . import annotations as anno
 
 
 LORE_OVERLAY_SCHEMA_VERSION = 1
@@ -35,14 +36,22 @@ def _json(path: str, default):
 
 
 def _point(value: Mapping[str, Any]) -> tuple[float, float] | None:
+    """A generated feature's coordinate, in latitude-first order.
+
+    Lore features are read from four different saved files, so a missing or
+    unparsable coordinate is expected rather than exceptional and drops the
+    one feature instead of the overlay.
+    """
     try:
-        lat = float(value.get("lat"))
-        lon = float(value.get("lon"))
-    except (TypeError, ValueError):
+        return (anno.latitude(value.get("lat")),
+                anno.longitude(value.get("lon")))
+    except ValueError:
         return None
-    if not math.isfinite(lat) or not math.isfinite(lon):
-        return None
-    return max(-90.0, min(90.0, lat)), ((lon + 180.0) % 360.0) - 180.0
+
+
+def feature_shape(feature: Mapping[str, Any]) -> Dict[str, Any]:
+    """A generated lore feature in the shared geometry vocabulary."""
+    return anno.point_shape(feature)
 
 
 def _category(properties: Mapping[str, Any]) -> str:

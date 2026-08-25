@@ -107,6 +107,8 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "resource_hydrocarbons": {"title": "Hydrocarbon prospectivity", "units": "0 to 1"},
     "resource_coal": {"title": "Coal prospectivity", "units": "0 to 1"},
     "resource_iron": {"title": "Iron prospectivity", "units": "0 to 1"},
+    "resource_banded_iron": {"title": "Banded iron formation prospectivity",
+                             "units": "0 to 1"},
     "resource_copper": {"title": "Copper and base-metal prospectivity", "units": "0 to 1"},
     "resource_precious": {"title": "Precious-metal prospectivity", "units": "0 to 1"},
     "resource_evaporites": {"title": "Salt and evaporite prospectivity", "units": "0 to 1"},

@@ -1,0 +1,164 @@
+"""Loading a config written by an older Atlas, and saying what changed.
+
+Atlas has always tolerated an old `world_config.json`: missing fields kept
+today's defaults and unknown ones were skipped. What it never did was report
+it, so an author re-simulating a world built three releases ago got a
+different planet with no indication that new settings had been filled in
+behind them. `biome_model_version` was the one-field precedent; this is the
+general mechanism.
+"""
+
+import dataclasses
+import json
+import os
+import tempfile
+import unittest
+
+from world.config import (CONFIG, CONFIG_SCHEMA_VERSION, SCHEMA_VERSION_FIELD,
+                          describe_config_migration, load_saved_config)
+
+
+def full_config() -> dict:
+    saved = {field.name: getattr(CONFIG, field.name)
+             for field in dataclasses.fields(CONFIG)}
+    saved[SCHEMA_VERSION_FIELD] = CONFIG_SCHEMA_VERSION
+    return saved
+
+
+class LoadSavedConfigTests(unittest.TestCase):
+    def test_a_current_config_reports_nothing_to_do(self):
+        cfg, report = load_saved_config(full_config())
+        self.assertTrue(report["is_current"])
+        self.assertEqual(report["saved_version"], CONFIG_SCHEMA_VERSION)
+        self.assertEqual(report["filled_defaults"], {})
+        self.assertEqual(report["unknown_fields"], [])
+        self.assertEqual(describe_config_migration(report), "")
+        for field in dataclasses.fields(CONFIG):
+            self.assertEqual(getattr(cfg, field.name),
+                             getattr(CONFIG, field.name), field.name)
+
+    def test_a_missing_field_is_filled_from_the_current_default_and_named(self):
+        saved = full_config()
+        removed = saved.pop("climate_samples_per_year")
+        cfg, report = load_saved_config(saved)
+        self.assertFalse(report["is_current"])
+        self.assertIn("climate_samples_per_year", report["filled_defaults"])
+        self.assertEqual(report["filled_defaults"]["climate_samples_per_year"],
+                         removed)
+        self.assertEqual(cfg.climate_samples_per_year, removed)
+
+    def test_a_field_atlas_no_longer_has_is_reported_not_crashed_on(self):
+        saved = full_config()
+        saved["an_ancient_removed_knob"] = 7
+        cfg, report = load_saved_config(saved)
+        self.assertEqual(report["unknown_fields"], ["an_ancient_removed_knob"])
+        self.assertFalse(hasattr(cfg, "an_ancient_removed_knob"))
+
+    def test_the_schema_version_field_is_not_mistaken_for_a_setting(self):
+        _cfg, report = load_saved_config(full_config())
+        self.assertNotIn(SCHEMA_VERSION_FIELD, report["unknown_fields"])
+
+    def test_a_value_outside_todays_bounds_is_clamped_and_named(self):
+        # axial_tilt_deg is bounded in LIMITS; relief_scale is not, so a
+        # clamp test has to pick a field that actually declares a range.
+        saved = full_config()
+        saved["axial_tilt_deg"] = 400.0
+        cfg, report = load_saved_config(saved)
+        self.assertIn("axial_tilt_deg", report["clamped"])
+        self.assertEqual(report["clamped"]["axial_tilt_deg"]["from"], 400.0)
+        self.assertEqual(cfg.axial_tilt_deg,
+                         report["clamped"]["axial_tilt_deg"]["to"])
+        self.assertLess(cfg.axial_tilt_deg, 400.0)
+
+    def test_an_unusable_value_is_rejected_rather_than_silently_kept(self):
+        # NaN is rejected whether or not the field declares bounds.
+        for name in ("relief_scale", "axial_tilt_deg"):
+            saved = full_config()
+            saved[name] = float("nan")
+            cfg, report = load_saved_config(saved)
+            self.assertIn(name, report["rejected"])
+            self.assertEqual(getattr(cfg, name), getattr(CONFIG, name))
+
+    def test_a_config_written_before_versions_existed_is_recognised(self):
+        saved = full_config()
+        saved.pop(SCHEMA_VERSION_FIELD)
+        _cfg, report = load_saved_config(saved)
+        self.assertIsNone(report["saved_version"])
+        self.assertEqual(report["current_version"], CONFIG_SCHEMA_VERSION)
+
+    def test_a_missing_or_unusable_snapshot_returns_the_current_defaults(self):
+        for bad in (None, {}, [], "not a config"):
+            cfg, report = load_saved_config(bad)
+            self.assertEqual(cfg.seed, CONFIG.seed)
+            self.assertEqual(len(report["filled_defaults"]),
+                             len(dataclasses.fields(CONFIG)))
+
+    def test_saved_values_still_win_over_current_defaults(self):
+        # The whole point of a saved config is that it rebuilds *that* planet.
+        saved = full_config()
+        saved["seed"] = 4242
+        saved["relief_scale"] = CONFIG.relief_scale * 0.5
+        cfg, _report = load_saved_config(saved)
+        self.assertEqual(cfg.seed, 4242)
+        self.assertEqual(cfg.relief_scale, CONFIG.relief_scale * 0.5)
+
+
+class DescribeMigrationTests(unittest.TestCase):
+    def test_an_unchanged_config_produces_no_message(self):
+        self.assertEqual(describe_config_migration({"is_current": True}), "")
+        self.assertEqual(describe_config_migration({}), "")
+
+    def test_the_message_names_every_kind_of_difference(self):
+        note = describe_config_migration({
+            "is_current": False, "saved_version": 1,
+            "filled_defaults": {"a": 1, "b": 2},
+            "unknown_fields": ["c"],
+            "clamped": {"d": {"from": 9, "to": 1}},
+            "rejected": {"e": "not finite"}})
+        self.assertIn("config schema v1", note)
+        self.assertIn("2 new settings", note)
+        self.assertIn("1 setting no longer used", note)
+        self.assertIn("1 value outside", note)
+        self.assertIn("1 unusable value", note)
+
+    def test_singular_and_plural_both_read_correctly(self):
+        one = describe_config_migration({"is_current": False,
+                                         "filled_defaults": {"a": 1}})
+        self.assertIn("1 new setting filled", one)
+        self.assertNotIn("1 new settings", one)
+
+    def test_an_unversioned_config_says_so_plainly(self):
+        note = describe_config_migration({"is_current": False,
+                                          "saved_version": None,
+                                          "filled_defaults": {"a": 1}})
+        self.assertIn("before configs recorded a version", note)
+
+
+class GeneratedWorldTests(unittest.TestCase):
+    """Worlds written from now on record the version they were built with."""
+
+    def test_generate_writes_the_schema_version(self):
+        from pathlib import Path
+        source = (Path(__file__).resolve().parent.parent
+                  / "generate.py").read_text(encoding="utf-8")
+        self.assertIn("SCHEMA_VERSION_FIELD] = CONFIG_SCHEMA_VERSION", source)
+
+    def test_a_world_saved_today_reloads_with_nothing_to_migrate(self):
+        with tempfile.TemporaryDirectory() as world:
+            path = os.path.join(world, "world_config.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(full_config(), handle)
+            with open(path, encoding="utf-8") as handle:
+                _cfg, report = load_saved_config(json.load(handle))
+            self.assertTrue(report["is_current"], report)
+
+    def test_the_resimulate_path_reports_the_migration(self):
+        from pathlib import Path
+        source = (Path(__file__).resolve().parent.parent / "world"
+                  / "override.py").read_text(encoding="utf-8")
+        self.assertIn("describe_config_migration", source)
+        self.assertIn("load_saved_config", source)
+
+
+if __name__ == "__main__":
+    unittest.main()

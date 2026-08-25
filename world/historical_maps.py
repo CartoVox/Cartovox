@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import copy
-import math
 import os
-import re
 import time
-import uuid
-from typing import Any, Dict, Iterable, Mapping
+from typing import Any, Dict, Mapping
 
+from . import annotations as anno
 from .lore_map import build_lore_overlay
 from .manifest import atomic_write_json, read_json
 
@@ -26,59 +24,41 @@ EVENT_TYPES = {
     "politics": {"label": "Political event", "geometry": "point", "colour": "#c5bca9"},
     "other": {"label": "Other event", "geometry": "point", "colour": "#e4b85f"},
 }
-HEX_COLOUR = re.compile(r"^#[0-9a-fA-F]{6}$")
+#: Chronicle events are the one system that already stored geometry in a
+#: tagged form, so its vocabulary is the one the shared module adopted.
+EVENT_KINDS = (anno.POINT, anno.LINE, anno.AREA)
 
+MAX_EVENTS = 400
+MAX_ERAS = 120
 
-def _id(prefix: str) -> str:
-    return f"{prefix}_{uuid.uuid4().hex[:12]}"
-
-
-def _text(value: Any, limit: int) -> str:
-    return str(value or "").strip()[:limit]
-
-
-def _presentation_text(value: Any, limit: int) -> str:
-    """Convert Obsidian links to readable labels for Chronicle surfaces."""
-    text = str(value or "")
-    text = re.sub(r"\[\[([^\]|]+)\|([^\]]+)\]\]", r"\2", text)
-    text = re.sub(r"\[\[([^\]]+)\]\]", r"\1", text)
-    return text.strip()[:limit]
-
-
-def _point(value: Any) -> list[float] | None:
-    if not isinstance(value, (list, tuple)) or len(value) < 2:
-        return None
-    try:
-        lon, lat = float(value[0]), float(value[1])
-    except (TypeError, ValueError):
-        return None
-    if not math.isfinite(lon) or not math.isfinite(lat):
-        return None
-    return [round(((lon + 180.0) % 360.0) - 180.0, 6),
-            round(max(-90.0, min(90.0, lat)), 6)]
+_id = anno.identifier
+_text = anno.text
+_presentation_text = anno.presentation_text
+_point = anno.vertex
 
 
 def _geometry(value: Mapping[str, Any] | None,
               event_type: str) -> Dict[str, Any]:
+    """Normalise an event's stored `{type, coordinates}` pair.
+
+    An event whose geometry is unusable keeps its type and loses its
+    coordinates rather than being rejected: an undated war with no drawn
+    front is still a real entry in the chronicle, it just does not appear
+    on the map.
+    """
     value = value or {}
     expected = EVENT_TYPES[event_type]["geometry"]
     kind = str(value.get("type") or expected)
-    if kind not in {"point", "line", "area"}:
+    if kind not in EVENT_KINDS:
         kind = expected
     raw = value.get("coordinates") or []
-    points = []
-    if kind == "point":
-        point = _point(raw)
-        points = point or []
+    if kind == anno.POINT:
+        points = _point(raw) or []
     else:
-        for item in raw if isinstance(raw, (list, tuple)) else []:
-            point = _point(item)
-            if point:
-                points.append(point)
-            if len(points) >= 500:
-                break
-        minimum = 2 if kind == "line" else 3
-        if len(points) < minimum:
+        try:
+            points = anno.vertices(raw, minimum=anno.MINIMUM_POINTS[kind],
+                                   label=f"{event_type} {kind}")
+        except ValueError:
             points = []
     return {"type": kind, "coordinates": points}
 
@@ -87,43 +67,36 @@ def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
     event_type = str(value.get("type") or "other")
     if event_type not in EVENT_TYPES:
         event_type = "other"
-    colour = str(value.get("colour") or EVENT_TYPES[event_type]["colour"])
-    if not HEX_COLOUR.fullmatch(colour):
-        colour = EVENT_TYPES[event_type]["colour"]
-    participants = []
-    for participant in value.get("participants") or []:
-        clean = _presentation_text(participant, 100)
-        if clean and clean not in participants:
-            participants.append(clean)
+    fallback = EVENT_TYPES[event_type]["colour"]
+    participants = anno.unique_strings(value.get("participants"), limit=40,
+                                       width=100, clean=_presentation_text)
     return {
         "id": _text(value.get("id"), 100) or _id("event"),
         "type": event_type,
         "title": _presentation_text(value.get("title") or value.get("event"), 180) or "Untitled event",
         "description": _presentation_text(value.get("description"), 3000),
-        "participants": participants[:40],
+        "participants": participants,
         "geometry": _geometry(value.get("geometry"), event_type),
-        "colour": colour.lower(),
+        "colour": anno.colour(value.get("colour"), fallback),
         "persistent": bool(value.get("persistent", False)),
         "source_event_id": _text(value.get("source_event_id"), 120) or None,
         "canon_status": _text(value.get("canon_status"), 60) or "author_canon",
-        "updated_at": int(value.get("updated_at") or time.time()),
+        "updated_at": anno.timestamp(value.get("updated_at")),
     }
 
 
 def _normalise_era(value: Mapping[str, Any], order: int) -> Dict[str, Any]:
-    events = []
-    for row in value.get("events") or []:
-        if isinstance(row, Mapping):
-            events.append(_normalise_event(row))
+    events = anno.normalise_children(value.get("events"), _normalise_event,
+                                     MAX_EVENTS)
     return {
         "id": _text(value.get("id"), 100) or _id("era"),
         "title": _presentation_text(value.get("title") or value.get("era"), 160) or f"Era {order + 1}",
         "year_label": _presentation_text(value.get("year_label") or value.get("year"), 100) or "Undated",
         "summary": _presentation_text(value.get("summary"), 3000),
         "order": max(0, int(value.get("order", order))),
-        "events": events[:400],
-        "created_at": int(value.get("created_at") or time.time()),
-        "updated_at": int(value.get("updated_at") or time.time()),
+        "events": events,
+        "created_at": anno.timestamp(value.get("created_at")),
+        "updated_at": anno.timestamp(value.get("updated_at")),
     }
 
 
@@ -218,23 +191,13 @@ def _payload(world_dir: str, eras: list[dict], active_id: str | None,
     }
 
 
-def _normalise_all(rows: Any) -> tuple[list[Dict[str, Any]], int]:
-    """Normalise every era it can, and count the ones it could not.
+def event_shape(event: Mapping[str, Any]) -> Dict[str, Any]:
+    """A chronicle event in the shared geometry vocabulary."""
+    return anno.tagged_shape(event)
 
-    A single bad `order` value used to raise out of the comprehension and
-    take the entire chronicle with it — every other era included.
-    """
-    eras: list[Dict[str, Any]] = []
-    skipped = 0
-    for index, row in enumerate(rows or []):
-        if not isinstance(row, Mapping):
-            skipped += 1
-            continue
-        try:
-            eras.append(_normalise_era(row, index))
-        except (TypeError, ValueError):
-            skipped += 1
-    return eras, skipped
+
+def _normalise_all(rows: Any) -> tuple[list[Dict[str, Any]], int]:
+    return anno.normalise_all(rows, _normalise_era, indexed=True)
 
 
 def load_historical_map(world_dir: str) -> Dict[str, Any]:

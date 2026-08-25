@@ -191,9 +191,61 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     return out_path
 
 
+def _contour_paths(field: np.ndarray, level: float, sx: float, sy: float,
+                   *, min_points: int = 4) -> list[str]:
+    """Trace `field` at `level` and return SVG path data, one per closed run.
+
+    Marching squares interpolates *between* cell centres, so the line lands
+    where the field genuinely crosses the level rather than on a cell edge.
+    Given real elevation and level 0 that is the coastline the simulation
+    solved for; given a binary mask and level 0.5 it is the midpoint between
+    wet and dry cells, which is the best estimate a mask supports.
+
+    Matplotlib is already a dependency and its contour generator is the same
+    marching-squares implementation the relief renderer relies on, so this
+    introduces nothing new to install.
+    """
+    import matplotlib
+    matplotlib.use("Agg", force=False)
+    import matplotlib.pyplot as plt
+
+    figure = plt.figure()
+    try:
+        axes = figure.add_subplot()
+        contours = axes.contour(np.asarray(field, dtype=float), levels=[level])
+        segments = [np.asarray(segment) for segment in contours.allsegs[0]]
+    finally:
+        plt.close(figure)
+
+    paths = []
+    for segment in segments:
+        if len(segment) < min_points:
+            continue
+        # Contour coordinates are (column, row) in cell units.
+        points = np.column_stack(
+            [segment[:, 0] * sx, segment[:, 1] * sy])
+        # A shape smaller than a single output pixel carries no information
+        # and costs as many bytes as a continent's worth of coastline. At a
+        # 720-wide grid the contour tracer emits thousands of these.
+        span = points.max(axis=0) - points.min(axis=0)
+        if span[0] < 1.0 and span[1] < 1.0:
+            continue
+        closed = (abs(points[0][0] - points[-1][0]) < 1e-6
+                  and abs(points[0][1] - points[-1][1]) < 1e-6)
+        # One decimal place. The sheet is 1920 px wide, so a tenth of a pixel
+        # is already past anything a renderer can show, and the second decimal
+        # was a fifth of the file.
+        body = " ".join(
+            f'{"M" if index == 0 else "L"} {x:.1f} {y:.1f}'
+            for index, (x, y) in enumerate(points))
+        paths.append(body + (" Z" if closed else ""))
+    return paths
+
+
 def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                civ: Any, fantasy: Any, settle: Any, names: Dict[str, Any],
-               width: int = 1920, height: int = 960) -> str:
+               width: int = 1920, height: int = 960,
+               elevation: np.ndarray | None = None) -> str:
     """Generate a layered SVG map with clean grouped vectors."""
     vectors_dir = os.path.join(out_dir, "vectors")
     os.makedirs(vectors_dir, exist_ok=True)
@@ -207,7 +259,8 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
         f'  <defs>',
         f'    <style>',
         f'      .ocean {{ fill: #d8e5e8; }}',
-        f'      .land {{ fill: #f3efe6; stroke: #3a2e22; stroke-width: 1.5; }}',
+        f'      .land {{ fill: #f3efe6; stroke: #3a2e22; stroke-width: 1.5; stroke-linejoin: round; fill-rule: evenodd; }}',
+        f'      .lake {{ fill: #cfe0ea; stroke: #547e98; stroke-width: 1; }}',
         f'      .river {{ fill: none; stroke: #547e98; stroke-width: 1.5; stroke-linecap: round; }}',
         f'      .road {{ fill: none; stroke: #995533; stroke-width: 1.2; stroke-dasharray: 4,3; }}',
         f'      .city-dot {{ fill: #c9a658; stroke: #2b1f14; stroke-width: 2; }}',
@@ -229,29 +282,27 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     sx = width / w
     sy = height / h
 
-    # Build land polygons
-    for y in range(0, h, 2):
-        row = land[y]
-        in_run = False
-        start_x = 0
-        for x in range(w):
-            if row[x] and not in_run:
-                in_run = True
-                start_x = x
-            elif not row[x] and in_run:
-                in_run = False
-                px0 = start_x * sx
-                px1 = x * sx
-                py0 = y * sy
-                py1 = py0 + sy * 2
-                svg.append(f'    <rect x="{px0:.1f}" y="{py0:.1f}" width="{(px1-px0):.1f}" height="{(py1-py0):.1f}" class="land"/>')
-        if in_run:
-            px0 = start_x * sx
-            px1 = w * sx
-            py0 = y * sy
-            py1 = py0 + sy * 2
-            svg.append(f'    <rect x="{px0:.1f}" y="{py0:.1f}" width="{(px1-px0):.1f}" height="{(py1-py0):.1f}" class="land"/>')
+    # Build land polygons.
+    #
+    # This used to emit one <rect> per run of land cells, sampling every other
+    # row — 4,146 rectangles for a 1440x720 world. That is the raster restated
+    # in SVG, not a vector map: zooming in gave crisp *squares* and a stroke
+    # drawn around every one of them, which is worse than the smooth raster it
+    # was meant to improve on. A file whose entire purpose is to stay sharp at
+    # any magnification has to carry the actual coastline.
+    for path_data in _contour_paths(
+            elevation if elevation is not None else land.astype(float),
+            0.0 if elevation is not None else 0.5, sx, sy):
+        svg.append(f'    <path d="{path_data}" class="land"/>')
 
+    svg.append('  </g>')
+
+    svg.append('  <!-- Layer 2b: Inland water -->')
+    svg.append('  <g id="layer-lakes">')
+    lake = np.asarray(getattr(hydro, "lake", np.zeros(land.shape)), dtype=float)
+    if lake.any():
+        for path_data in _contour_paths(lake, 0.5, sx, sy):
+            svg.append(f'    <path d="{path_data}" class="lake"/>')
     svg.append('  </g>')
 
     # Layer 3: Roads
@@ -334,9 +385,11 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
 
 
 def export_vector_bundle(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
-                         civ: Any, fantasy: Any, settle: Any, names: Dict[str, Any]) -> str:
+                         civ: Any, fantasy: Any, settle: Any, names: Dict[str, Any],
+                         elevation: np.ndarray | None = None) -> str:
     """Generate both SVG and GeoJSON and package them into vectors_bundle.zip."""
-    svg_path = export_svg(out_dir, grid, land, hydro, civ, fantasy, settle, names)
+    svg_path = export_svg(out_dir, grid, land, hydro, civ, fantasy, settle, names,
+                          elevation=elevation)
     geojson_path = export_geojson(out_dir, grid, land, hydro, civ, fantasy, settle, names)
 
     zip_path = os.path.join(out_dir, "vectors_bundle.zip")

@@ -221,3 +221,28 @@ class CorruptAuthorDataTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ErrorMessageTests(unittest.TestCase):
+    """A "not found" answer should read as prose, not as a Python repr."""
+
+    def test_a_key_error_loses_pythons_punctuation(self):
+        handler = studio.StudioHandler
+        self.assertEqual(
+            handler._error_text(KeyError("Campaign not found")),
+            "Campaign not found")
+
+    def test_other_exceptions_are_reported_unchanged(self):
+        handler = studio.StudioHandler
+        self.assertEqual(handler._error_text(ValueError("Pick a location")),
+                         "Pick a location")
+        self.assertEqual(handler._error_text(KeyError()), "")
+
+    def test_every_key_error_handler_uses_it(self):
+        source = Path(studio.__file__).read_text(encoding="utf-8")
+        lines = source.splitlines()
+        for index, line in enumerate(lines):
+            if "except KeyError as exc" in line:
+                following = "\n".join(lines[index + 1:index + 3])
+                self.assertIn("_error_text(exc)", following,
+                              f"studio.py:{index + 1} still reprs its message")

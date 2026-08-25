@@ -1,0 +1,345 @@
+"""Higher-resolution rendering that adds pixels without adding claims.
+
+The data maps were written at exactly one pixel per simulation cell, and the
+Regional Lens cropped that and LANCZOS-enlarged the result — an upscaler in all
+but name. These tests pin the rule that replaced it: resample the saved fields
+by kind, and never let a resample invent a class the simulation never produced.
+"""
+
+import io
+import json
+import os
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from world.upsample import (MAX_SCALE, scale_bounds, upsample_categorical,
+                            upsample_continuous, upsample_mask)
+
+
+class ResamplingRuleTests(unittest.TestCase):
+    def test_continuous_fields_are_smoothed_between_cell_centres(self):
+        field = np.zeros((8, 16))
+        field[4, 8] = 100.0
+        grown = upsample_continuous(field, 4)
+        self.assertEqual(grown.shape, (32, 64))
+        # The peak spreads into its neighbourhood instead of becoming a block.
+        block = grown[14:20, 30:36]
+        self.assertGreater(block.max(), 0.0)
+        self.assertLess(len(np.unique(np.round(block, 3))), block.size)
+
+    def test_continuous_resampling_wraps_at_the_map_seam(self):
+        # A feature straddling the antimeridian must not develop an edge.
+        field = np.zeros((8, 16))
+        field[4, 0] = field[4, 15] = 100.0
+        grown = upsample_continuous(field, 4)
+        left, right = grown[16:20, 0], grown[16:20, -1]
+        self.assertGreater(float(left.max()), 1.0)
+        self.assertGreater(float(right.max()), 1.0)
+
+    def test_class_indices_are_never_blended(self):
+        # Biome 9 beside biome 10 must not produce 9.5.
+        field = np.array([[9, 10], [9, 10]], dtype=np.int64)
+        grown = upsample_categorical(field, 4)
+        self.assertEqual(grown.shape, (8, 8))
+        self.assertEqual(set(np.unique(grown).tolist()), {9, 10})
+
+    def test_a_binary_mask_keeps_both_classes_while_smoothing_its_edge(self):
+        mask = np.zeros((16, 16), dtype=bool)
+        mask[6:10, 6:10] = True
+        grown = upsample_mask(mask, 4)
+        self.assertEqual(grown.dtype, np.dtype(bool))
+        self.assertEqual(set(np.unique(grown).tolist()), {False, True})
+        # Area is broadly preserved — the boundary moves, the body does not.
+        self.assertAlmostEqual(grown.mean(), mask.mean(), delta=0.05)
+
+    def test_a_smoothed_mask_is_rounder_than_a_repeated_one(self):
+        mask = np.zeros((32, 32), dtype=bool)
+        yy, xx = np.mgrid[0:32, 0:32]
+        mask[(yy - 16) ** 2 + (xx - 16) ** 2 < 25] = True
+
+        def compactness(grid):
+            # Perimeter squared over area: minimal for a circle, larger for a
+            # staircase enclosing the same region.
+            inner = grid[1:-1, 1:-1]
+            edge = inner & ~(grid[:-2, 1:-1] & grid[2:, 1:-1]
+                             & grid[1:-1, :-2] & grid[1:-1, 2:])
+            area = float(grid.sum())
+            return (float(edge.sum()) ** 2) / max(area, 1.0)
+
+        smoothed = compactness(upsample_mask(mask, 4))
+        repeated = compactness(upsample_categorical(mask, 4))
+        self.assertLess(smoothed, repeated)
+
+    def test_scale_is_bounded_and_survives_nonsense(self):
+        self.assertEqual(scale_bounds(0), 1)
+        self.assertEqual(scale_bounds(-3), 1)
+        self.assertEqual(scale_bounds(99), MAX_SCALE)
+        self.assertEqual(scale_bounds("not a number"), 1)
+        self.assertEqual(scale_bounds(3), 3)
+
+    def test_scale_one_is_an_identity(self):
+        field = np.arange(48, dtype=float).reshape(6, 8)
+        self.assertTrue(np.array_equal(upsample_continuous(field, 1), field))
+        self.assertTrue(np.array_equal(upsample_categorical(field, 1), field))
+
+
+class SavedWorldRenderTests(unittest.TestCase):
+    """Round-trip through a minimal saved world."""
+
+    def setUp(self):
+        self._temporary = tempfile.TemporaryDirectory()
+        self.world = self._temporary.name
+        height, width = 40, 80
+        yy, xx = np.mgrid[0:height, 0:width]
+        elevation = 900.0 * np.exp(
+            -(((yy - 20) / 7.0) ** 2 + ((xx - 40) / 12.0) ** 2)) - 300.0
+        land = elevation > 0.0
+        lake = np.zeros((height, width), dtype=bool)
+        lake[19:22, 38:42] = True
+        np.savez_compressed(
+            os.path.join(self.world, "world_data.npz"),
+            elevation=elevation.astype(np.float32),
+            land=land,
+            drainage_km2=np.full((height, width), 500.0, dtype=np.float32),
+            is_river=np.zeros((height, width), dtype=bool),
+            lake=lake,
+            salt_pan=np.zeros((height, width), dtype=bool),
+            biome_id=np.full((height, width), 12, dtype=np.int16),
+            canopy=np.zeros((height, width), dtype=np.float32),
+        )
+        with open(os.path.join(self.world, "world_config.json"), "w",
+                  encoding="utf-8") as handle:
+            json.dump({"radius_km": 6100.0, "width": width, "height": height},
+                      handle)
+        with open(os.path.join(self.world, "world_summary.json"), "w",
+                  encoding="utf-8") as handle:
+            json.dump({"names": {}, "planet": {}, "landmasses": []}, handle)
+
+    def tearDown(self):
+        self._temporary.cleanup()
+
+    def test_land_is_recomputed_from_elevation_not_resampled(self):
+        from world.upsample import load_scaled_world
+
+        _grid, _cfg, elevation, land, _hydro, _b, _c = load_scaled_world(
+            self.world, 4)
+        # This is the simulation's own definition, so the coastline and the
+        # terrain under it can never disagree.
+        self.assertTrue(np.array_equal(land, elevation > 0.0))
+
+    def test_a_scaled_render_has_scaled_pixels_and_is_cached(self):
+        from world.upsample import render_scaled_source
+
+        first = render_scaled_source(self.world, "relief", 1)
+        with Image.open(first) as image:
+            base = image.size
+
+        third = render_scaled_source(self.world, "relief", 3)
+        with Image.open(third) as image:
+            scaled = image.size
+        self.assertEqual(scaled, (base[0] * 3, base[1] * 3))
+        self.assertNotEqual(first, third)
+
+        # Second call must reuse the cached file rather than re-render.
+        stamp = os.path.getmtime(third)
+        self.assertEqual(render_scaled_source(self.world, "relief", 3), third)
+        self.assertEqual(os.path.getmtime(third), stamp)
+
+    def test_an_out_of_range_scale_is_clamped_not_rejected(self):
+        from world.upsample import render_scaled_source
+
+        path = render_scaled_source(self.world, "relief", 99)
+        self.assertIn(f"@{MAX_SCALE}x", path)
+
+    def test_a_world_without_a_numeric_archive_says_so(self):
+        from world.upsample import load_scaled_world
+
+        with tempfile.TemporaryDirectory() as empty:
+            with self.assertRaises(FileNotFoundError):
+                load_scaled_world(empty, 2)
+
+
+class RegionalLensTests(SavedWorldRenderTests):
+    """The lens must spend resolution, not manufacture it."""
+
+    def test_the_lens_no_longer_starts_from_the_one_to_one_sheet(self):
+        from world.regions import _scaled_source_path
+
+        def chosen_scale(span):
+            name = os.path.basename(
+                _scaled_source_path(self.world, "relief", span_deg=span))
+            return int(name.split("@")[1].split("x")[0]) if "@" in name else 1
+
+        # A narrow window needs the most enlargement, so it must never pick a
+        # smaller source than a wide one does.
+        self.assertGreaterEqual(chosen_scale(8.0), chosen_scale(340.0))
+        self.assertGreater(chosen_scale(8.0), 1)
+
+    def test_views_without_a_numeric_rebuild_fall_back_quietly(self):
+        from world.regions import _scaled_source_path, _source_path
+
+        # realms and precipitation have no scaled path; the lens must still
+        # work rather than raising at the author.
+        for view in ("realms", "precipitation"):
+            try:
+                expected = _source_path(self.world, view)
+            except (FileNotFoundError, ValueError, OSError, KeyError):
+                continue
+            self.assertEqual(_scaled_source_path(self.world, view, 20.0),
+                             expected)
+
+    def test_the_lens_reports_its_true_ground_resolution(self):
+        from world.regions import regional_brief
+
+        brief = regional_brief(self.world, 0.0, 0.0, 900.0)
+        resolution = brief["resolution"]
+        self.assertTrue(resolution["available"])
+        self.assertGreater(resolution["km_per_cell"], 0.0)
+        self.assertGreater(resolution["cells_across_lens"], 0)
+        # The wording has to keep the enlargement and the data apart.
+        self.assertIn("enlarged for display", resolution["note"])
+
+    def test_a_wider_lens_covers_more_cells_at_the_same_cell_size(self):
+        from world.regions import regional_brief
+
+        narrow = regional_brief(self.world, 0.0, 0.0, 500.0)["resolution"]
+        wide = regional_brief(self.world, 0.0, 0.0, 3500.0)["resolution"]
+        self.assertEqual(narrow["km_per_cell"], wide["km_per_cell"])
+        self.assertGreater(wide["cells_across_lens"],
+                           narrow["cells_across_lens"])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class VectorSheetTests(SavedWorldRenderTests):
+    """The SVG has to actually be vector, or it is worse than the raster."""
+
+    def test_the_coastline_is_traced_not_restated_as_rectangles(self):
+        from types import SimpleNamespace
+
+        from world.export import export_svg
+        from world.upsample import load_scaled_world
+
+        grid, _cfg, elevation, land, hydro, _b, _c = load_scaled_world(
+            self.world, 1)
+        path = export_svg(self.world, grid, land, hydro,
+                          SimpleNamespace(cradles=[]), None,
+                          SimpleNamespace(roads=[]), {}, elevation=elevation)
+        markup = Path(path).read_text(encoding="utf-8")
+        # Exactly one rect: the ocean background. The old exporter emitted one
+        # per run of land cells, which zooms to squares.
+        self.assertEqual(markup.count("<rect"), 1)
+        self.assertIn('class="ocean"', markup)
+        # The fixture is a single island, so one land path — but it must be a
+        # path, never a rect.
+        self.assertGreaterEqual(markup.count('<path d='), 1)
+        self.assertIn('class="land"', markup)
+        self.assertNotIn('<rect', markup.split('id="layer-landmasses"')[1])
+
+    def test_a_stale_rectangle_sheet_is_detected_and_a_traced_one_is_not(self):
+        from world.upsample import render_saved_svg, svg_needs_rebuild
+
+        vectors = Path(self.world) / "vectors"
+        vectors.mkdir(exist_ok=True)
+        stale = vectors / "world_map.svg"
+        stale.write_text(
+            '<svg>' + '<rect class="land"/>' * 400 + '</svg>', encoding="utf-8")
+        self.assertTrue(svg_needs_rebuild(self.world))
+
+        render_saved_svg(self.world)
+        self.assertFalse(svg_needs_rebuild(self.world))
+
+    def test_a_missing_sheet_counts_as_needing_a_rebuild(self):
+        from world.upsample import svg_needs_rebuild
+
+        self.assertTrue(svg_needs_rebuild(self.world))
+
+    def test_contours_close_their_loops(self):
+        from world.export import _contour_paths
+
+        field = np.zeros((24, 24))
+        field[8:16, 8:16] = 1.0
+        paths = _contour_paths(field, 0.5, 1.0, 1.0)
+        self.assertTrue(paths)
+        self.assertTrue(any(item.strip().endswith("Z") for item in paths))
+
+    def test_the_vector_sheet_is_offered_as_a_map_view(self):
+        from world.map_catalog import build_map_catalog
+
+        catalog = build_map_catalog("world_test", self.world)
+        view = next(row for row in catalog["views"]
+                    if row["id"] == "vector_sheet")
+        self.assertTrue(view["available"])
+        self.assertEqual(view["group"], "cartography")
+        self.assertFalse(view["inspectable"])
+        self.assertIn("export/svg", view["url"])
+
+
+class RebuiltSheetCompletenessTests(unittest.TestCase):
+    """A rebuilt sheet must not be a worse map than the one it replaced."""
+
+    def test_reaches_are_reconstructed_from_the_persisted_graph(self):
+        import json
+        import tempfile
+
+        from world.sphere import Grid
+        from world.upsample import saved_river_reaches
+
+        with tempfile.TemporaryDirectory() as world:
+            Path(world, "hydrology_graph.json").write_text(json.dumps({
+                "river_reaches": [
+                    {"id": 1, "stream_order": 3,
+                     "start": {"row": 10, "column": 20},
+                     "end": {"row": 11, "column": 22}},
+                    # A degenerate reach has nothing to draw.
+                    {"id": 2, "stream_order": 1,
+                     "start": {"row": 5, "column": 5},
+                     "end": {"row": 5, "column": 5}},
+                    # A malformed one must be skipped, not crash the rebuild.
+                    {"id": 3, "start": 7, "end": 9},
+                ],
+            }), encoding="utf-8")
+            reaches = saved_river_reaches(world, Grid(64, 32, 6100.0))
+
+        self.assertEqual(len(reaches), 1)
+        self.assertEqual(reaches[0]["stream_order"], 3)
+        self.assertEqual(reaches[0]["geometry_xy"], [[20.0, 10.0], [22.0, 11.0]])
+
+    def test_a_world_without_a_hydrology_graph_rebuilds_without_rivers(self):
+        import tempfile
+
+        from world.sphere import Grid
+        from world.upsample import saved_river_reaches
+
+        with tempfile.TemporaryDirectory() as world:
+            self.assertEqual(saved_river_reaches(world, Grid(64, 32, 6100.0)), [])
+
+
+class ContourTrimTests(unittest.TestCase):
+    """Sub-pixel shapes cost bytes and carry nothing."""
+
+    def test_a_shape_smaller_than_one_output_pixel_is_dropped(self):
+        from world.export import _contour_paths
+
+        field = np.zeros((64, 64))
+        field[30:34, 30:34] = 1.0      # visible at scale 1
+        field[10, 10] = 1.0            # a single cell, invisible when shrunk
+        big = _contour_paths(field, 0.5, 1.0, 1.0)
+        tiny = _contour_paths(field, 0.5, 0.05, 0.05)
+        self.assertGreater(len(big), len(tiny))
+
+    def test_coordinates_are_written_to_one_decimal(self):
+        from world.export import _contour_paths
+
+        field = np.zeros((32, 32))
+        field[8:24, 8:24] = 1.0
+        path = _contour_paths(field, 0.5, 3.0, 3.0)[0]
+        for number in re.findall(r"-?\d+\.(\d+)", path):
+            self.assertLessEqual(len(number), 1)

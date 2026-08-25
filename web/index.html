@@ -1010,6 +1010,19 @@
                 <summary>Secret pins and wonders</summary>
                 <div id="campaign-feature-reveals" class="campaign-reveal-list"></div>
               </details>
+              <details class="campaign-disclosure" id="campaign-snapshots-panel">
+                <summary>Discovery snapshots</summary>
+                <p class="side-note">Save what the party knows right now, so you
+                  can put the board back later.</p>
+                <div class="campaign-snapshot-capture">
+                  <input id="campaign-snapshot-label" maxlength="120"
+                         placeholder="Session 12">
+                  <button type="button" id="campaign-snapshot-capture"
+                          class="btn btn-ghost btn-sm">Capture</button>
+                </div>
+                <div id="campaign-snapshots" class="campaign-snapshot-list"></div>
+                <div id="campaign-snapshot-diff" class="campaign-snapshot-diff hidden"></div>
+              </details>
               <div class="campaign-editor-actions">
                 <button type="button" id="campaign-save" class="btn btn-primary btn-block">Save campaign profile</button>
                 <button type="button" id="campaign-delete" class="btn btn-ghost btn-sm">Delete profile</button>

@@ -426,6 +426,10 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         "name_apostrophe_policy": cfg.name_apostrophe_policy,
     }
     stats["surface_geology"] = surface.summary
+    stats["igneous_provinces"] = [
+        {key: value for key, value in province.items() if key != "xyz"}
+        for province in getattr(tec, "igneous_provinces", [])
+    ]
     stats["glacial_history"] = glacial.summary
     stats["geological_resources"] = resources.summary
     from world.tectonic_provenance import write_tectonic_provenance
@@ -496,7 +500,8 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         except Exception as e:
             print(f"Warning: Failed to render style {skey}: {e}")
     try:
-        export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named)
+        export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,
+                             elevation=elev)
     except Exception as e:
         print(f"Warning: Failed to export vector bundle: {e}")
     from world.hydrology_export import write_hydrology_graph
@@ -558,6 +563,9 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             soil_drainage=surface.drainage.astype(np.float32),
             soil_organic_carbon=surface.organic_carbon.astype(np.float32),
             surface_crust_age_myr=surface.crust_age_myr.astype(np.float32),
+            igneous_province_intensity=np.asarray(
+                getattr(tec, 'igneous_province_intensity',
+                        np.zeros_like(elev)), dtype=np.float32),
             glacial_intensity=glacial.intensity.astype(np.float32),
             glacial_maximum_ice_thickness_m=(
                 glacial.maximum_ice_thickness_m.astype(np.float32)),
@@ -575,6 +583,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             resource_hydrocarbons=resources.hydrocarbons_potential.astype(np.float32),
             resource_coal=resources.coal_potential.astype(np.float32),
             resource_iron=resources.iron_potential.astype(np.float32),
+            resource_banded_iron=resources.banded_iron_potential.astype(np.float32),
             resource_copper=resources.copper_potential.astype(np.float32),
             resource_precious=resources.precious_potential.astype(np.float32),
             resource_evaporites=resources.evaporites_potential.astype(np.float32),
@@ -596,7 +605,10 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     # or the settings had produced them -- neither the shipped preset nor the
     # commit before it rebuilt that coastline, and the answer was simply lost.
     from world.manifest import atomic_write_json
+    from world.config import CONFIG_SCHEMA_VERSION, SCHEMA_VERSION_FIELD
     saved_config = {f.name: getattr(cfg, f.name) for f in dataclasses.fields(cfg)}
+    # So a later Atlas can say exactly which settings it had to fill in.
+    saved_config[SCHEMA_VERSION_FIELD] = CONFIG_SCHEMA_VERSION
     if foundation_manifest is not None:
         saved_config["geologic_foundation_path"] = "geologic_foundation.json"
     if terrain_import is not None:

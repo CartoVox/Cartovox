@@ -25,6 +25,9 @@ RESOURCES = [
      "Productive lowland organic burial preserved in sedimentary ground."),
     ("iron", "Iron province", (165, 72, 55),
      "Ancient shield or strongly weathered iron-rich parent material."),
+    ("banded_iron", "Banded iron formation", (122, 46, 62),
+     "Chemical marine sediment laid down as the early ocean first oxygenated; "
+     "the largest iron deposits a world can have."),
     ("copper", "Copper and base-metal belt", (67, 143, 125),
      "Arc, rift or hydrothermal systems that concentrate base metals."),
     ("precious", "Precious-metal province", (205, 167, 65),
@@ -176,6 +179,35 @@ class GeologicalResources:
             * self._texture(47.0, 6.2)
         )
 
+        # Banded iron formation.
+        #
+        # These were folded into the shield term above, which loses what makes
+        # them different: they are not weathered rock and not a magmatic
+        # concentration. They are a chemical *sediment*, precipitated out of an
+        # anoxic iron-rich ocean during the interval when free oxygen first
+        # appeared — and they stop, permanently, once it has. Every world-class
+        # iron district on Earth is one: Hamersley, Transvaal, Minas Gerais,
+        # Krivoy Rog, the Mesabi Range.
+        #
+        # So the gate is *age*, not climate. The window is a genuine
+        # geochemical event rather than a preference, which is why it reads
+        # from an explicit configured age rather than a tuned constant. A world
+        # whose crust is all young simply has none, and that is the right
+        # answer for it.
+        oxidation = np.exp(-(
+            ((age - float(self.cfg.banded_iron_peak_age_myr))
+             / max(float(self.cfg.banded_iron_window_myr), 1.0)) ** 2))
+        # Marine chemical sediment, so it accumulates on the drowned margins
+        # and shallow interiors of a craton rather than its uplifted core.
+        cratonic_shelf = np.clip(
+            0.72 * shield + 0.46 * sedimentary + 0.38 * palaeo_basin, 0.0, 1.0)
+        banded_iron = (
+            oxidation * cratonic_shelf
+            * (0.55 + 0.45 * stable_basin)
+            * smoothstep(2600.0, 300.0, self.elevation)
+            * self._texture(59.0, 5.4)
+        )
+
         copper = (
             np.clip(0.88 * hydrothermal + 0.62 * volcanic + 0.50 * rift,
                     0.0, 1.0)
@@ -227,6 +259,7 @@ class GeologicalResources:
             "hydrocarbons": hydrocarbons,
             "coal": coal,
             "iron": iron,
+            "banded_iron": banded_iron,
             "copper": copper,
             "precious": precious,
             "evaporites": evaporites,

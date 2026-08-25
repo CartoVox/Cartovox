@@ -195,6 +195,14 @@ class PlanetConfig:
     interior_basin_aspect_max: float = 2.80    # longest preferred structural axis
     interior_basin_lobes: int = 3              # overlapping sub-basins per system
 
+    # A hotspot chain is a plume *tail*. The head arrives first and far
+    # larger, and leaves flood basalt rather than a volcano: the Deccan and
+    # Siberian Traps, hundreds of thousands of square kilometres erupted in a
+    # geological instant. Placed at the oldest end of an existing chain, so a
+    # province and its island track are one event.
+    n_igneous_provinces: int = 2
+    igneous_province_km: float = 820.0         # radius of the basalt plateau
+    igneous_province_height_m: float = 620.0   # stacked flow thickness
     n_hotspots: int = 9
     hotspot_chain_length: int = 7              # islands per mature chain
     hotspot_island_km: float = 62.0            # radius of one shield volcano
@@ -270,6 +278,14 @@ class PlanetConfig:
     # ================================================================
     # CLIMATE — rainfall
     # ================================================================
+    # Rainfall is solved at this many points around the orbit and then
+    # aggregated back into the four named seasons. Four is one sample per
+    # season and is what every world so far was built with. Twelve resolves
+    # the ITCZ's migration far better — monsoon edges and rain shadows stop
+    # snapping between quadrants — at approximately three times the moisture
+    # transport cost, which is the single most expensive phase in the run.
+    # Must divide into four equal groups, so 4, 8 or 12.
+    climate_samples_per_year: int = 4
     moisture_iterations: int = 260
     evaporation_rate: float = 0.050
     orographic_gain: float = 2.9               # rain on windward slopes
@@ -382,6 +398,12 @@ class PlanetConfig:
     # tonnages. Tectonics and basin history decide what can plausibly occur.
     resource_model_enabled: bool = True
     resource_abundance: float = 1.0            # scales all deposit-family potentials
+    # Banded iron formations are a dated event, not a preference: they record
+    # the interval when a world's ocean first carried free oxygen, and they
+    # stop once it does. Earth's peak is about 2,500 Myr ago. A world whose
+    # crust is all younger than the window simply has none.
+    banded_iron_peak_age_myr: float = 2500.0
+    banded_iron_window_myr: float = 620.0
     resource_min_prospectivity: float = 0.30   # threshold for a mapped primary province
 
     # ================================================================
@@ -604,6 +626,9 @@ LIMITS = {
     "n_cratons": (1, 200),
     "n_assemblies": (1, 60),
     "n_microcontinents": (0, 200),
+    "n_igneous_provinces": (0, 12),
+    "igneous_province_km": (150.0, 3000.0),
+    "igneous_province_height_m": (0.0, 4000.0),
     "n_hotspots": (0, 200),
     "hotspot_chain_length": (1, 60),
     "continental_crust_fraction": (0.02, 0.95),
@@ -636,6 +661,7 @@ LIMITS = {
     "interior_basin_lobes": (1, 7),
 
     # climate -- iteration counts, and shares
+    "climate_samples_per_year": (4, 12),
     "moisture_iterations": (1, 4000),
     "current_iterations": (1, 8000),
     "heat_transport_passes": (0, 200),
@@ -685,6 +711,8 @@ LIMITS = {
     "glacial_max_deposition_m": (0.0, 400.0),
     "glacial_lake_density": (0.0, 3.0),
     "resource_abundance": (0.1, 3.0),
+    "banded_iron_peak_age_myr": (0.0, 4500.0),
+    "banded_iron_window_myr": (50.0, 3000.0),
     "resource_min_prospectivity": (0.0, 1.0),
     "atlas_lake_shore_detail": (0.0, 0.6),
 
@@ -883,3 +911,106 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
                   f"clamped to {val}.", flush=True)
         updates[key] = val
     return replace(cfg, **updates) if updates else cfg
+
+
+# ---------------------------------------------------------------------------
+# Loading a config saved by an older version
+# ---------------------------------------------------------------------------
+
+#: Bumped whenever a field is added to, removed from, or renamed in
+#: PlanetConfig. A saved world records the version it was written with, so a
+#: later Atlas can say precisely what it had to fill in.
+#:
+#: 1  every world written before the version was recorded at all
+#: 2  adds biome_model_version, climate_samples_per_year, the igneous province
+#:    fields and the banded iron window
+CONFIG_SCHEMA_VERSION = 2
+
+SCHEMA_VERSION_FIELD = "config_schema_version"
+
+#: Keys `world_config.json` carries that are not simulation fields.
+_NON_FIELD_KEYS = {SCHEMA_VERSION_FIELD}
+
+
+def load_saved_config(saved: dict, *, base: "PlanetConfig" = None):
+    """Rebuild a config from a saved snapshot, and report what changed.
+
+    Atlas has always tolerated an old `world_config.json` — missing fields
+    simply kept their current defaults, and unknown ones were skipped. What it
+    never did was *say so*. An author re-simulating a world built three
+    releases ago got a different planet with no indication that eight new
+    fields had been filled in behind them.
+
+    Returns a ``(config, report)`` pair. The report is the whole point:
+
+        saved_version      the schema version the file was written with
+        current_version    the version this build understands
+        filled_defaults    fields the model has now and the file did not
+        unknown_fields     fields the file has and the model no longer does
+        clamped            fields whose saved value is outside today's bounds
+        rejected           fields whose saved value could not be used at all
+        is_current         True when nothing had to be filled or dropped
+    """
+    base = CONFIG if base is None else base
+    saved = saved if isinstance(saved, dict) else {}
+    known = {f.name for f in fields(base)}
+
+    report = {
+        "saved_version": saved.get(SCHEMA_VERSION_FIELD),
+        "current_version": CONFIG_SCHEMA_VERSION,
+        "filled_defaults": {},
+        "unknown_fields": sorted(
+            key for key in saved
+            if key not in known and key not in _NON_FIELD_KEYS),
+        "clamped": {},
+        "rejected": {},
+    }
+
+    for name in sorted(known):
+        if name not in saved:
+            report["filled_defaults"][name] = getattr(base, name)
+
+    overrides = {}
+    for key, value in saved.items():
+        if key not in known:
+            continue
+        try:
+            clamped_value, was_clamped = clamp_field(key, value)
+        except ValueError as exc:
+            report["rejected"][key] = str(exc)
+            continue
+        if was_clamped:
+            report["clamped"][key] = {"from": value, "to": clamped_value}
+        overrides[key] = value
+
+    cfg = apply_dict_overrides(base, overrides)
+    report["is_current"] = not (report["filled_defaults"]
+                                or report["unknown_fields"]
+                                or report["clamped"] or report["rejected"])
+    return cfg, report
+
+
+def describe_config_migration(report: dict) -> str:
+    """One human sentence for a migration report, or "" when nothing moved."""
+    if not report or report.get("is_current"):
+        return ""
+    parts = []
+    filled = len(report.get("filled_defaults") or {})
+    unknown = len(report.get("unknown_fields") or [])
+    clamped = len(report.get("clamped") or {})
+    rejected = len(report.get("rejected") or {})
+    if filled:
+        parts.append(f"{filled} new setting{'' if filled == 1 else 's'} "
+                     "filled from current defaults")
+    if unknown:
+        parts.append(f"{unknown} setting{'' if unknown == 1 else 's'} "
+                     "no longer used")
+    if clamped:
+        parts.append(f"{clamped} value{'' if clamped == 1 else 's'} "
+                     "outside today's range")
+    if rejected:
+        parts.append(f"{rejected} unusable value{'' if rejected == 1 else 's'}")
+    saved_version = report.get("saved_version")
+    origin = (f"Saved with config schema v{saved_version}"
+              if saved_version else "Saved before configs recorded a version")
+    return f"{origin}: " + ", ".join(parts) + "."

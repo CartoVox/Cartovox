@@ -1,0 +1,312 @@
+"""Render saved worlds at higher pixel density without inventing terrain.
+
+The data maps were written at exactly one pixel per simulation cell, so
+`01_relief.png` is 1440x720 for a 1440x720 grid. There was no headroom at all,
+and the Regional Lens made that visible by cropping the grid-resolution raster
+and then LANCZOS-enlarging the crop — a literal upscale of 26 km pixels.
+
+This module resamples the *saved fields* instead, then hands them to the
+existing renderers at a larger grid. Nothing is invented:
+
+* Continuous fields — elevation, drainage, canopy — are genuinely smooth
+  between cell centres, so bicubic interpolation is a statement about the
+  field the simulation already solved.
+* Categorical fields — biome, realm, bedrock, soil — are resampled
+  nearest-neighbour. Interpolating a class index would blend "taiga" (9) and
+  "cold steppe" (10) into a biome that does not exist.
+* Land is *recomputed* as ``elevation > 0`` rather than resampled, because
+  that is precisely how the simulation defines it (`Tectonics.run`). The
+  coastline therefore gains real sub-cell shape that is exactly consistent
+  with the interpolated elevation, rather than a smoothed mask that disagrees
+  with the terrain under it.
+
+What this does not do is give the simulation more to say inside one cell. A
+26 km cell is still a 26 km cell; this makes the *drawing* honest at the size
+it is displayed.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from types import SimpleNamespace
+
+import numpy as np
+from PIL import Image
+
+from .sphere import Grid
+
+
+# Enlarging beyond this stops buying visible detail and starts costing real
+# memory: a 4x relief sheet is 5760x2880 before the river overlay's own
+# supersampling multiplies it again.
+MAX_SCALE = 4
+
+# Fields the relief and biome sheets read, and how each may be resampled.
+CONTINUOUS_FIELDS = ("elevation", "drainage_km2", "canopy")
+CATEGORICAL_FIELDS = ("biome_id",)
+BINARY_MASK_FIELDS = ("lake", "salt_pan", "is_river")
+
+
+def _wrap_pad(field: np.ndarray, pad: int) -> np.ndarray:
+    """Pad longitudinally by wrapping and latitudinally by edge replication."""
+    wrapped = np.concatenate(
+        [field[:, -pad:], field, field[:, :pad]], axis=1)
+    return np.concatenate(
+        [wrapped[:1].repeat(pad, axis=0), wrapped,
+         wrapped[-1:].repeat(pad, axis=0)], axis=0)
+
+
+def upsample_continuous(field: np.ndarray, scale: int) -> np.ndarray:
+    """Bicubic resample, wrapping in longitude so the seam stays invisible."""
+    scale = int(scale)
+    if scale <= 1:
+        return np.asarray(field, dtype=np.float64)
+    source = np.asarray(field, dtype=np.float32)
+    pad = 2
+    padded = _wrap_pad(source, pad)
+    height, width = padded.shape
+    image = Image.fromarray(padded, mode="F").resize(
+        (width * scale, height * scale), Image.Resampling.BICUBIC)
+    grown = np.asarray(image, dtype=np.float64)
+    edge = pad * scale
+    return grown[edge:-edge, edge:-edge]
+
+
+def upsample_categorical(field: np.ndarray, scale: int) -> np.ndarray:
+    """Nearest-neighbour repeat. A class index must never be interpolated.
+
+    Blending biome 9 (taiga) and biome 10 (cold steppe) yields 9.5, which is
+    not a classification the simulation ever produced.
+    """
+    scale = int(scale)
+    source = np.asarray(field)
+    if scale <= 1:
+        return source
+    return np.repeat(np.repeat(source, scale, axis=0), scale, axis=1)
+
+
+def upsample_mask(field: np.ndarray, scale: int, threshold: float = 0.5) -> np.ndarray:
+    """Refine a *binary* mask's boundary by interpolating, then thresholding.
+
+    This is allowed where `upsample_categorical` is not, and the difference is
+    the number of classes. Interpolating a multi-class index invents classes
+    that never existed. Interpolating a two-class mask cannot: every output
+    value is still one of the two, and all that moves is where the boundary
+    between adjacent cells is drawn — from a staircase along cell edges to a
+    curve through them, which is a better guess about the same data.
+
+    Without this, a nearest-neighbour lake beside a bicubic-smooth hillshade
+    reads as a bug: the terrain flows and the water is built from 4x4 blocks.
+    """
+    scale = int(scale)
+    source = np.asarray(field, dtype=bool)
+    if scale <= 1:
+        return source
+    return upsample_continuous(source.astype(np.float32), scale) >= threshold
+
+
+def scale_bounds(scale) -> int:
+    try:
+        value = int(scale)
+    except (TypeError, ValueError):
+        return 1
+    return max(1, min(MAX_SCALE, value))
+
+
+def load_saved_config(world_dir: str):
+    from .config import CONFIG, apply_dict_overrides
+
+    path = os.path.join(world_dir, "world_config.json")
+    saved = {}
+    if os.path.isfile(path):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                saved = json.load(handle) or {}
+        except (OSError, ValueError):
+            saved = {}
+    return apply_dict_overrides(CONFIG, saved), saved
+
+
+def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = False):
+    """Return (grid, cfg, elevation, land, hydro, biome_id, canopy) at `scale`.
+
+    Raises FileNotFoundError when the world has no saved numeric archive, which
+    is the only honest answer for a legacy or partial project.
+    """
+    scale = scale_bounds(scale)
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError(
+            "world_data.npz is required to re-render this world")
+
+    cfg, saved = load_saved_config(world_dir)
+    with np.load(data_path, allow_pickle=False) as data:
+        def field(name, default=None):
+            if name in data.files:
+                return np.asarray(data[name])
+            return default
+
+        elevation = upsample_continuous(
+            np.asarray(data["elevation"], dtype=float), scale)
+        height, width = elevation.shape
+        blank_f = np.zeros((height, width), dtype=float)
+        blank_b = np.zeros((height, width), dtype=bool)
+
+        # Land is defined by the simulation as elevation above the datum, so
+        # recomputing it keeps the coastline exactly consistent with the
+        # terrain that was just interpolated.
+        land = elevation > 0.0
+
+        drainage = field("drainage_km2")
+        hydro = SimpleNamespace(
+            drainage_km2=(upsample_continuous(drainage.astype(float), scale)
+                          if drainage is not None else blank_f),
+            is_river=(upsample_mask(field("is_river").astype(bool), scale)
+                      if field("is_river") is not None else blank_b),
+            lake=(upsample_mask(field("lake").astype(bool), scale)
+                  if field("lake") is not None else blank_b),
+            salt_pan=(upsample_mask(field("salt_pan").astype(bool), scale)
+                      if field("salt_pan") is not None else blank_b),
+            land=land,
+            rivers=[],
+        )
+
+        biome_id = canopy = None
+        if need_biomes:
+            raw_biome = field("biome_id")
+            biome_id = (upsample_categorical(raw_biome.astype(np.int64), scale)
+                        if raw_biome is not None else np.zeros(elevation.shape, np.int64))
+            raw_canopy = field("canopy")
+            canopy = (upsample_continuous(raw_canopy.astype(float), scale)
+                      if raw_canopy is not None else blank_f)
+
+    grid = Grid(width, height, float(saved.get("radius_km", cfg.radius_km)))
+    return grid, cfg, elevation, land, hydro, biome_id, canopy
+
+
+def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str:
+    """Re-render `relief` or `biomes` from saved fields at `scale`, and cache it.
+
+    The output lives beside the 1x sheet in ``projection_sources/`` so the
+    Regional Lens, the Mercator export and anything else that wants a clean
+    uncaptioned base can share one cache.
+    """
+    if source_key not in {"relief", "biomes"}:
+        raise ValueError(f"unsupported source: {source_key}")
+    scale = scale_bounds(scale)
+
+    source_dir = os.path.join(world_dir, "projection_sources")
+    filename = "01_relief.png" if source_key == "relief" else "02_biomes.png"
+    if scale > 1:
+        stem, extension = os.path.splitext(filename)
+        filename = f"{stem}@{scale}x{extension}"
+    output_path = os.path.join(source_dir, filename)
+
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if os.path.isfile(output_path) and os.path.isfile(data_path):
+        # Cheap staleness check: a re-simulation rewrites the archive.
+        if os.path.getmtime(output_path) >= os.path.getmtime(data_path):
+            return output_path
+
+    grid, cfg, elevation, land, hydro, biome_id, canopy = load_scaled_world(
+        world_dir, scale, need_biomes=(source_key == "biomes"))
+
+    # A graticule drawn at 1x line weight looks like hairline noise once the
+    # sheet is four times larger, and the lens crops it anyway.
+    import dataclasses
+    cfg = dataclasses.replace(cfg, draw_graticule=cfg.draw_graticule and scale == 1)
+
+    from .render import render_biomes, render_relief
+
+    os.makedirs(source_dir, exist_ok=True)
+    if source_key == "relief":
+        render_relief(grid, cfg, elevation, land, hydro, output_path)
+    else:
+        render_biomes(grid, cfg, elevation, land, hydro, biome_id, canopy,
+                      output_path)
+    return output_path
+
+
+def saved_river_reaches(world_dir: str, grid) -> list:
+    """Rebuild drawable river reaches from the persisted hydrology graph.
+
+    `hydrology_graph.json` keeps the directed network — every reach's endpoints
+    and stream order — but not the sub-cell cubic curve, which lives only in
+    the live simulation. Straight segments between endpoints therefore lose a
+    reach's wander while keeping the network exactly where it belongs, and
+    reaches are short enough that the difference is slight.
+
+    Without this a rebuilt vector sheet would carry coastlines and lakes but no
+    rivers at all, which is a worse map than the one it replaced.
+    """
+    from .manifest import read_json
+
+    graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
+    reaches = graph.get("river_reaches") or []
+    rebuilt = []
+    for reach in reaches:
+        start, end = reach.get("start"), reach.get("end")
+        if not isinstance(start, dict) or not isinstance(end, dict):
+            continue
+        try:
+            first = (float(start["column"]), float(start["row"]))
+            last = (float(end["column"]), float(end["row"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if first == last:
+            continue
+        rebuilt.append({
+            "id": int(reach.get("id", len(rebuilt))),
+            "stream_order": int(reach.get("stream_order", 1)),
+            "geometry_xy": [list(first), list(last)],
+        })
+    return rebuilt
+
+
+def render_saved_svg(world_dir: str) -> str:
+    """Rebuild `vectors/world_map.svg` from the saved fields.
+
+    Worlds generated before the vector export traced real coastlines carry an
+    SVG built from one rectangle per land cell — the raster restated, which
+    zooms to crisp squares. Rebuilding from the numeric archive gives them the
+    same contour-traced coastline a new world gets, without re-simulating.
+    """
+    from types import SimpleNamespace
+
+    from .export import export_svg
+
+    grid, _cfg, elevation, land, hydro, _biome, _canopy = load_scaled_world(
+        world_dir, 1)
+    hydro.river_reaches = saved_river_reaches(world_dir, grid)
+    return export_svg(
+        world_dir, grid, land, hydro,
+        SimpleNamespace(cradles=[]), None, SimpleNamespace(roads=[]),
+        _saved_names(world_dir), elevation=elevation)
+
+
+def _saved_names(world_dir: str) -> dict:
+    from .manifest import read_json
+
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    names = summary.get("names")
+    return names if isinstance(names, dict) else {}
+
+
+def svg_needs_rebuild(world_dir: str) -> bool:
+    """True when the stored SVG predates the contour-traced exporter.
+
+    Detected by content rather than a version stamp: the old exporter emitted
+    one <rect> per run of land cells, so a stale file has thousands of them
+    where a traced one has exactly one — the ocean background. No world needs
+    to have been marked in advance for this to work.
+    """
+    path = os.path.join(world_dir, "vectors", "world_map.svg")
+    if not os.path.isfile(path):
+        return True
+    try:
+        with open(path, encoding="utf-8") as handle:
+            head = handle.read(400_000)
+    except OSError:
+        return True
+    return head.count("<rect") > 8

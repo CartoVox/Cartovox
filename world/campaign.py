@@ -8,13 +8,12 @@ does not erase what a table has discovered.
 from __future__ import annotations
 
 import copy
-import math
 import os
-import re
 import time
-import uuid
-from typing import Any, Dict, Iterable, Mapping
+from typing import Any, Dict, Mapping
 
+from . import annotations as anno
+from . import discovery
 from .manifest import atomic_write_json, read_json
 
 
@@ -22,48 +21,18 @@ CAMPAIGN_FILE = "campaigns.json"
 SCHEMA_VERSION = 1
 DEFAULT_MAP_VIEWS = ["relief"]
 DEFAULT_LORE_CATEGORIES = []
-HEX_COLOUR = re.compile(r"^#[0-9a-fA-F]{6}$")
+#: Geometry each campaign annotation contributes to the shared vocabulary.
+TRACK_KIND = anno.LINE
+REGION_KIND = anno.CIRCLE
 
+#: Safety rails, not policy. Both lists were previously unbounded, which is
+#: the one place a client loop could grow campaigns.json without limit. The
+#: ceilings sit far above any hand-authored campaign.
+MAX_TRACKS = 400
+MAX_REGIONS = 400
 
-def _text(value: Any, limit: int) -> str:
-    return str(value or "").strip()[:limit]
-
-
-def _identifier(prefix: str) -> str:
-    return f"{prefix}_{uuid.uuid4().hex[:12]}"
-
-
-def _unique_strings(values: Iterable[Any], limit: int = 160) -> list[str]:
-    output = []
-    for value in values or []:
-        item = _text(value, 120)
-        if item and item not in output:
-            output.append(item)
-        if len(output) >= limit:
-            break
-    return output
-
-
-def _coordinates(values: Iterable[Any], limit: int = 500) -> list[list[float]]:
-    output = []
-    for point in values or []:
-        if not isinstance(point, (list, tuple)) or len(point) < 2:
-            continue
-        try:
-            lon, lat = float(point[0]), float(point[1])
-        except (TypeError, ValueError):
-            continue
-        if not math.isfinite(lon) or not math.isfinite(lat):
-            continue
-        output.append([
-            round(((lon + 180.0) % 360.0) - 180.0, 6),
-            round(max(-90.0, min(90.0, lat)), 6),
-        ])
-        if len(output) >= limit:
-            break
-    if len(output) < 2:
-        raise ValueError("A campaign track needs at least two valid coordinates")
-    return output
+_text = anno.text
+_identifier = anno.identifier
 
 
 def _new_campaign(name: str = "First campaign") -> Dict[str, Any]:
@@ -79,6 +48,7 @@ def _new_campaign(name: str = "First campaign") -> Dict[str, Any]:
         "revealed_feature_ids": [],
         "tracks": [],
         "regions": [],
+        "snapshots": [],
         "created_at": now,
         "updated_at": now,
     }
@@ -90,95 +60,74 @@ def _normalise_campaign(value: Mapping[str, Any]) -> Dict[str, Any]:
     for key, limit in (("name", 80), ("player_title", 120),
                        ("player_summary", 1200)):
         campaign[key] = _text(value.get(key), limit) or campaign[key]
-    campaign["visible_map_views"] = _unique_strings(
+    campaign["visible_map_views"] = anno.unique_strings(
         value["visible_map_views"]
         if "visible_map_views" in value else DEFAULT_MAP_VIEWS)
-    campaign["visible_lore_categories"] = _unique_strings(
+    campaign["visible_lore_categories"] = anno.unique_strings(
         value["visible_lore_categories"]
         if "visible_lore_categories" in value else DEFAULT_LORE_CATEGORIES)
-    campaign["revealed_feature_ids"] = _unique_strings(
+    campaign["revealed_feature_ids"] = anno.unique_strings(
         value.get("revealed_feature_ids") or [])
     base = _text(value.get("base_map_view"), 120)
     campaign["base_map_view"] = (
         base if base in campaign["visible_map_views"]
         else campaign["visible_map_views"][0] if campaign["visible_map_views"]
         else "relief")
-    campaign["tracks"] = []
-    for track in value.get("tracks") or []:
-        if not isinstance(track, Mapping):
-            continue
-        try:
-            campaign["tracks"].append(_normalise_track(track))
-        except ValueError:
-            continue
-    campaign["regions"] = []
-    for region in value.get("regions") or []:
-        if isinstance(region, Mapping):
-            try:
-                campaign["regions"].append(_normalise_region(region))
-            except ValueError:
-                continue
+    campaign["tracks"] = anno.normalise_children(
+        value.get("tracks"), _normalise_track, MAX_TRACKS)
+    campaign["regions"] = anno.normalise_children(
+        value.get("regions"), _normalise_region, MAX_REGIONS)
+    # Campaigns saved before discovery snapshots existed simply have none.
+    campaign["snapshots"], _dropped = discovery.prune(
+        anno.normalise_children(value.get("snapshots"), discovery.normalise,
+                                discovery.MAX_SNAPSHOTS + 1))
     campaign["created_at"] = int(value.get("created_at") or campaign["created_at"])
     campaign["updated_at"] = int(value.get("updated_at") or campaign["updated_at"])
     return campaign
 
 
 def _normalise_track(value: Mapping[str, Any]) -> Dict[str, Any]:
-    colour = str(value.get("colour") or "#e4b85f")
-    if not HEX_COLOUR.fullmatch(colour):
-        colour = "#e4b85f"
     return {
         "id": _text(value.get("id"), 80) or _identifier("track"),
         "title": _text(value.get("title"), 120) or "Untitled journey",
         "notes": _text(value.get("notes"), 1200),
-        "coordinates": _coordinates(value.get("coordinates") or []),
-        "colour": colour.lower(),
+        "coordinates": anno.vertices(value.get("coordinates"),
+                                     label="campaign track"),
+        "colour": anno.colour(value.get("colour")),
         "player_visible": bool(value.get("player_visible", True)),
         "source": _text(value.get("source"), 40) or "authored",
-        "updated_at": int(value.get("updated_at") or time.time()),
+        "updated_at": anno.timestamp(value.get("updated_at")),
     }
 
 
 def _normalise_region(value: Mapping[str, Any]) -> Dict[str, Any]:
-    try:
-        lat, lon = float(value.get("lat")), float(value.get("lon"))
-        radius = float(value.get("radius_km") or 900.0)
-    except (TypeError, ValueError):
-        raise ValueError("A campaign region needs valid coordinates")
-    if not all(math.isfinite(item) for item in (lat, lon, radius)):
-        raise ValueError("A campaign region needs finite coordinates")
     return {
         "id": _text(value.get("id"), 80) or _identifier("region"),
         "title": _text(value.get("title"), 120) or "Campaign region",
-        "lat": round(max(-89.5, min(89.5, lat)), 6),
-        "lon": round(((lon + 180.0) % 360.0) - 180.0, 6),
-        "radius_km": round(max(250.0, min(5000.0, radius))),
+        # A disc centred exactly on a pole degenerates when projected.
+        "lat": anno.latitude(value.get("lat"), limit=89.5),
+        "lon": anno.longitude(value.get("lon")),
+        "radius_km": round(anno.number(value.get("radius_km") or 900.0,
+                                       250.0, 5000.0, "radius")),
         "view": _text(value.get("view"), 80) or "relief",
         "player_visible": bool(value.get("player_visible", True)),
         "notes": _text(value.get("notes"), 800),
-        "updated_at": int(value.get("updated_at") or time.time()),
+        "updated_at": anno.timestamp(value.get("updated_at")),
     }
 
 
-def _normalise_all(rows: Any) -> tuple[list[Dict[str, Any]], int]:
-    """Normalise every campaign it can, and count the ones it could not.
+def track_shape(track: Mapping[str, Any]) -> Dict[str, Any]:
+    """A campaign track in the shared geometry vocabulary."""
+    return anno.line_shape(track)
 
-    A single bad field used to raise out of the list comprehension and take
-    the whole file with it, so one unparsable campaign lost every other
-    campaign in the world and left the Campaign tab showing a raw Python
-    message. The inner track and region loops were already written this way.
-    """
-    campaigns: list[Dict[str, Any]] = []
-    skipped = 0
-    for row in rows or []:
-        if not isinstance(row, Mapping):
-            skipped += 1
-            continue
-        try:
-            campaigns.append(_normalise_campaign(row))
-        except (TypeError, ValueError):
-            skipped += 1
-    return campaigns, skipped
+
+def region_shape(region: Mapping[str, Any]) -> Dict[str, Any]:
+    """A campaign region in the shared geometry vocabulary."""
+    return anno.circle_shape(region)
+
+
+def _normalise_all(rows: Any) -> tuple[list[Dict[str, Any]], int]:
+    return anno.normalise_all(rows, _normalise_campaign)
 
 
 def load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, Any]:
@@ -187,9 +136,7 @@ def load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, An
     campaigns, skipped = _normalise_all(raw.get("campaigns"))
     if create_default and not campaigns:
         campaigns = [_new_campaign()]
-    active = _text(raw.get("active_id"), 80)
-    if not any(row["id"] == active for row in campaigns):
-        active = campaigns[0]["id"] if campaigns else None
+    active = anno.resolve_active(campaigns, raw.get("active_id"))
     result = {
         "schema_version": SCHEMA_VERSION,
         "active_id": active,
@@ -204,9 +151,7 @@ def load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, An
 def save_campaigns(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
     campaigns, skipped = _normalise_all(data.get("campaigns"))
     campaigns = campaigns[:24]
-    active = _text(data.get("active_id"), 80)
-    if not any(row["id"] == active for row in campaigns):
-        active = campaigns[0]["id"] if campaigns else None
+    active = anno.resolve_active(campaigns, data.get("active_id"))
     result = {"schema_version": SCHEMA_VERSION,
               "active_id": active, "campaigns": campaigns}
     atomic_write_json(os.path.join(world_dir, CAMPAIGN_FILE), result)
@@ -224,6 +169,7 @@ def _find(data: Dict[str, Any], campaign_id: str) -> Dict[str, Any]:
 def update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, Any]:
     data = load_campaigns(world_dir, create_default=False)
     action = str(command.get("action") or "update")
+    report = None
     if action == "create":
         campaign = _new_campaign(command.get("name") or "New campaign")
         data["campaigns"].append(campaign)
@@ -275,7 +221,66 @@ def update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, An
             region_id = str(command.get("region_id") or "")
             campaign["regions"] = [row for row in campaign["regions"]
                                     if row["id"] != region_id]
+        elif action == "capture_snapshot":
+            snapshot = discovery.capture(campaign,
+                                         command.get("label") or "",
+                                         command.get("notes") or "")
+            campaign["snapshots"].append(snapshot)
+            campaign["snapshots"], dropped = discovery.prune(
+                campaign["snapshots"])
+            report = discovery.summarise(snapshot)
+            report["dropped_oldest"] = dropped
+        elif action == "restore_snapshot":
+            report = discovery.restore(
+                campaign, _find_snapshot(campaign,
+                                         command.get("snapshot_id")))
+        elif action == "rename_snapshot":
+            snapshot = _find_snapshot(campaign, command.get("snapshot_id"))
+            snapshot["label"] = (_text(command.get("label"),
+                                       discovery.MAX_LABEL)
+                                 or snapshot["label"])
+            snapshot["notes"] = _text(command.get("notes"),
+                                      discovery.MAX_NOTES)
+        elif action == "delete_snapshot":
+            snapshot_id = str(command.get("snapshot_id") or "")
+            _find_snapshot(campaign, snapshot_id)
+            campaign["snapshots"] = [row for row in campaign["snapshots"]
+                                     if row["id"] != snapshot_id]
         else:
             raise ValueError("Unknown campaign action")
         campaign["updated_at"] = int(time.time())
-    return save_campaigns(world_dir, data)
+    result = save_campaigns(world_dir, data)
+    if report is not None:
+        result["snapshot_report"] = report
+    return result
+
+
+def _find_snapshot(campaign: Dict[str, Any],
+                   snapshot_id: Any) -> Dict[str, Any]:
+    wanted = _text(snapshot_id, 80)
+    snapshot = next((row for row in campaign.get("snapshots") or []
+                     if row["id"] == wanted), None)
+    if snapshot is None:
+        raise KeyError("Discovery snapshot not found")
+    return snapshot
+
+
+def compare_snapshots(world_dir: str, campaign_id: Any,
+                      before_id: Any, after_id: Any = None) -> Dict[str, Any]:
+    """Diff two snapshots, or one snapshot against the live campaign.
+
+    Omitting `after_id` answers the question an author actually asks: what
+    has the party learned since this point.
+    """
+    data = load_campaigns(world_dir)
+    campaign = _find(data, _text(campaign_id, 80)
+                     or _text(data.get("active_id"), 80))
+    before = _find_snapshot(campaign, before_id)
+    after = (_find_snapshot(campaign, after_id) if after_id else campaign)
+    return {
+        "campaign_id": campaign["id"],
+        "before": discovery.summarise(before),
+        "after": (discovery.summarise(after) if after_id
+                  else {"id": None, "label": "Now"}),
+        "changes": discovery.compare(before, after),
+    }

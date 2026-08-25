@@ -1257,7 +1257,81 @@ class Tectonics:
 
             self.hotspots.append({"root": p, "plate": plate.id, "chain": chain})
 
-        return contrib * ocean.astype(float) + contrib * 0.35 * (~ocean)
+        contrib = contrib * ocean.astype(float) + contrib * 0.35 * (~ocean)
+        return contrib + self._igneous_provinces()
+
+    def _province_rng(self):
+        """Own stream, so adding provinces does not renumber other draws."""
+        return np.random.default_rng(self.cfg.seed * 15485863 + 2750159)
+
+    def _igneous_provinces(self):
+        """Flood basalt from a plume head, at the far end of a hotspot track.
+
+        A hotspot chain is the *tail* of a mantle plume. The head arrives
+        first and much larger, and what it leaves is not a volcano but a
+        province: hundreds of thousands of square kilometres of stacked basalt,
+        broad and low, erupted in a geological instant. On Earth these are the
+        Deccan and Siberian Traps, and they are the most narratively loaded
+        geology there is — every one of them sits near a mass extinction.
+
+        Placed at the oldest link of an existing chain, because that is where
+        the plate was when the head arrived. This makes them causal rather
+        than scattered: a province and its island chain are one story.
+        """
+        g, cfg = self.grid, self.cfg
+        out = np.zeros(g.xyz.shape[:2], np.float64)
+        self.igneous_provinces = []
+        wanted = int(getattr(cfg, "n_igneous_provinces", 0))
+        if wanted <= 0 or not getattr(self, "hotspots", None):
+            return out
+
+        rng = self._province_rng()
+        # Two traps stacked on the same ground read as one blob and waste the
+        # second event. Separated by roughly three province radii, falling back
+        # to the best available spacing if the planet cannot offer that many.
+        minimum_separation = np.deg2rad(
+            min(70.0, 3.0 * np.rad2deg(
+                float(cfg.igneous_province_km) / g.radius_km)))
+        chosen: list[np.ndarray] = []
+        for index in rng.permutation(len(self.hotspots)):
+            if len(chosen) >= wanted:
+                break
+            hotspot = self.hotspots[int(index)]
+            chain = hotspot.get("chain") or []
+            if not chain:
+                continue
+            centre = np.asarray(chain[-1][0], dtype=float)
+            if any(np.arccos(np.clip(np.dot(centre, prior), -1.0, 1.0))
+                   < minimum_separation for prior in chosen):
+                continue
+            chosen.append(centre)
+            radius = float(cfg.igneous_province_km) * float(
+                rng.uniform(0.72, 1.55))
+            thickness = float(cfg.igneous_province_height_m) * float(
+                rng.uniform(0.65, 1.4)) * float(cfg.volcanism)
+
+            distance = np.arccos(np.clip(
+                np.einsum("ijk,k->ij", g.xyz, centre), -1, 1)) * g.radius_km
+            # Traps are plateaus with an escarpment, not domes: flat across
+            # the interior, then a fall at the margin.
+            profile = smoothstep(radius * 1.12, radius * 0.55, distance)
+            # A little coherent relief so the surface is not glassy flat.
+            texture = 0.86 + 0.14 * self.noise.fbm(
+                g.xyz, 3, 9.0, 2.0, 0.5, offset=1301.0 + 29.0 * float(index))
+            out += profile * texture * thickness
+
+            self.igneous_provinces.append({
+                "xyz": centre,
+                "lat": float(np.rad2deg(np.arcsin(np.clip(centre[2], -1, 1)))),
+                "lon": float(np.rad2deg(np.arctan2(centre[1], centre[0]))),
+                "radius_km": radius,
+                "thickness_m": thickness,
+                "hotspot_plate": int(hotspot.get("plate", -1)),
+            })
+
+        self.igneous_province_intensity = np.clip(
+            out / max(float(cfg.igneous_province_height_m), 1e-6), 0.0, 2.0)
+        return out
 
     # -- 4. sea level -----------------------------------------------------
 

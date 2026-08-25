@@ -316,6 +316,23 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             "download_name": f"style_{key}.png",
         })
 
+    # The vector sheet is the one view that never blurs at any zoom, because
+    # it carries traced coastlines rather than pixels. It belongs beside the
+    # cartographic styles rather than buried in the export menu.
+    if has_numeric_world or os.path.isfile(
+            os.path.join(world_dir, "vectors", "world_map.svg")):
+        views.append({
+            "id": "vector_sheet",
+            "group": "cartography",
+            "title": "Vector sheet (zooms without blurring)",
+            "description": "Traced coastlines, lakes, rivers and roads as scalable vectors. Sharp at any magnification, and the same file opens in Illustrator or Inkscape.",
+            "available": True,
+            "inspectable": False,
+            "layout": "world-map",
+            "url": f"/api/worlds/{quote(world_id, safe='')}/export/svg",
+            "download_name": f"{world_id}_world_map.svg",
+        })
+
     plates_dir = os.path.join(world_dir, "plates")
     found_world_plate = False
     if os.path.isdir(plates_dir):

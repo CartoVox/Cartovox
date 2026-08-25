@@ -266,6 +266,16 @@ class Climate:
         weight = np.where(self.land, 1.0, 0.28) * smoothstep(78.0, 45.0, np.abs(lat))
         p = p - cfg.thermal_pressure_gain * anom * weight
 
+        # These band amplitudes are hPa departures calibrated against a
+        # one-bar atmosphere. A quarter-bar planet cannot sustain a ten-hPa
+        # trough — its whole column is a quarter of the mass — so the
+        # departures scale with the surface pressure they sit in. Without
+        # this the anomalies stayed Earth-sized while `winds` divided by a
+        # quarter of the air density, and a thin atmosphere produced winds
+        # nearly four times Earth's. Exactly 1.0 at one bar, so no existing
+        # world moves.
+        p = p * float(cfg.surface_pressure_bar)
+
         return g.smooth(p, passes=6, weight=0.5)
 
     def winds(self, pressure):
@@ -278,8 +288,18 @@ class Climate:
 
         # Coriolis cannot be inverted at the equator; floor it and hand the
         # low latitudes over to direct down-gradient flow instead.
+        #
+        # The floor has to be absolute as well as latitudinal. Scaling it with
+        # the planet's own rotation keeps it at 7 degrees of latitude, which is
+        # the right shape but no protection at all against a long day: halve
+        # the rotation and every 1/f in this function doubles. Holding it at
+        # the value a 48-hour day would give leaves Earth-like worlds exactly
+        # as they were and stops a slow rotator amplifying itself.
         lat = g.lat2d_deg
-        f_floor = 2.0 * (2.0 * np.pi / (self.cfg.day_length_hours * 3600.0)) * np.sin(np.deg2rad(7.0))
+        rotation_floor = 2.0 * (2.0 * np.pi / (self.cfg.day_length_hours * 3600.0)) \
+            * np.sin(np.deg2rad(7.0))
+        absolute_floor = 2.0 * (2.0 * np.pi / (48.0 * 3600.0)) * np.sin(np.deg2rad(7.0))
+        f_floor = max(rotation_floor, absolute_floor)
         f_eff = np.where(np.abs(self.f) < f_floor, np.sign(lat + 1e-9) * f_floor, self.f)
 
         # Geostrophic: v = (z_hat x grad p) / (rho f)
@@ -294,6 +314,18 @@ class Climate:
         # frictional/down-gradient because f vanishes there.
         k = np.where(self.land, 0.36, 0.22)
         k = np.clip(k + smoothstep(18.0, 4.0, np.abs(lat)) * 0.55, 0.0, 0.95)
+
+        # Geostrophic balance assumes rotation dominates the flow. It does not
+        # on a slow rotator: the Rossby number grows, the balance stops
+        # applying, and air moves closer to straight down the pressure
+        # gradient. The 1/f term above has no such limit — the floor scales
+        # with the planet's own rotation, so it never protects against a long
+        # day. A 760-hour rotator came out with mean winds of 17 m/s against
+        # Earth-like 4.6, and *more* strongly zonal, which is backwards.
+        #
+        # Zero below 48 hours, so no Earth-like world moves at all.
+        slow = smoothstep(48.0, 480.0, float(self.cfg.day_length_hours))
+        k = np.clip(k + slow * 0.62, 0.0, 0.97)
 
         u = ug * (1.0 - k) + ua * k
         v = vg * (1.0 - k) + va * k
@@ -688,32 +720,63 @@ class Climate:
         # mild well past the shoreline and continental interiors are not.
         coastal_reach = smoothstep(900.0, 0.0, self.dist_to_sea)
 
-        # Pass 2: the real seasons
-        for si, (name, ph) in enumerate(zip(cfg.seasons, phases)):
-            decl = self.declination(ph)
-            t = self.base_temperature(decl, ph)
-            t = t + self.sst_anomaly * np.where(self.ocean, 1.0, coastal_reach * 0.75)
-            t = g.smooth(t, passes=2, weight=0.4)
+        # Pass 2: the real seasons.
+        #
+        # Rainfall may be solved at more points around the orbit than there are
+        # named seasons. The ITCZ crosses the tropics twice a year, and at one
+        # sample per season its migration snaps between quadrants — monsoon
+        # edges and rain shadows land on a coarser grid than the terrain that
+        # causes them. Extra samples are aggregated back into the same four
+        # named seasons, weighted by orbital residence time, so everything
+        # downstream sees the contract it always saw.
+        per_season = max(1, int(cfg.climate_samples_per_year) // len(cfg.seasons))
+        self.samples_per_season = per_season
+        sample_count = per_season * len(cfg.seasons)
+        sample_phases = np.linspace(0.0, 1.0, sample_count, endpoint=False)
+        # Centre each season's group on its own phase rather than starting
+        # there, so "midwinter" straddles the solstice instead of trailing it.
+        sample_phases = (sample_phases - (per_season // 2) / sample_count) % 1.0
+        sample_weights = np.asarray(
+            orbital_time_weights(self.orbit, sample_phases), dtype=float)
 
-            p = self.pressure_field(t, decl)
-            uu, vv = self.winds(p)
-            # Land is 0, not NaN: `precipitation` clips this into magnus_qsat,
-            # and a NaN there would propagate into the evaporation term for
-            # every cell the wind touches.
-            sst = np.where(self.ocean, t, 0.0)
-            pr = self.precipitation(uu, vv, t, sst)
-
-            self.seasons[name] = {
-                "declination_deg": float(np.rad2deg(decl)),
-                "orbital_distance_au": float(orbital_distance_au(
-                    self.orbit, ph)),
-                "stellar_flux_wm2": float(stellar_flux_wm2(self.orbit, ph)),
-                "temperature": t,
-                "pressure": p,
-                "wind_u": uu,
-                "wind_v": vv,
-                "precip_raw": pr,
-            }
+        for si, name in enumerate(cfg.seasons):
+            group = range(si * per_season, (si + 1) * per_season)
+            weights = np.array([sample_weights[i] for i in group], dtype=float)
+            weights = weights / max(weights.sum(), 1e-12)
+            rainfall = None
+            middle = si * per_season + per_season // 2
+            for offset, index in enumerate(group):
+                ph = float(sample_phases[index])
+                decl = self.declination(ph)
+                t = self.base_temperature(decl, ph)
+                t = t + self.sst_anomaly * np.where(
+                    self.ocean, 1.0, coastal_reach * 0.75)
+                t = g.smooth(t, passes=2, weight=0.4)
+                p = self.pressure_field(t, decl)
+                uu, vv = self.winds(p)
+                # Land is 0, not NaN: `precipitation` clips this into
+                # magnus_qsat, and a NaN there would propagate into the
+                # evaporation term for every cell the wind touches.
+                sst = np.where(self.ocean, t, 0.0)
+                pr = self.precipitation(uu, vv, t, sst)
+                rainfall = (pr * weights[offset] if rainfall is None
+                            else rainfall + pr * weights[offset])
+                # The season's reported state is its central sample, so the
+                # published wind and temperature fields stay a real solved
+                # moment rather than an average of three different ones.
+                if index == middle:
+                    self.seasons[name] = {
+                        "declination_deg": float(np.rad2deg(decl)),
+                        "orbital_distance_au": float(orbital_distance_au(
+                            self.orbit, ph)),
+                        "stellar_flux_wm2": float(stellar_flux_wm2(
+                            self.orbit, ph)),
+                        "temperature": t,
+                        "pressure": p,
+                        "wind_u": uu,
+                        "wind_v": vv,
+                    }
+            self.seasons[name]["precip_raw"] = rainfall
             beat(6 + si)
 
         # Calibrate to a global mean rather than to a percentile: pinning the

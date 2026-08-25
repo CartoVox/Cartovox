@@ -269,6 +269,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "soil_organic_carbon", row, col, shape), 3),
                 "surface_crust_age_myr": _round(_cell(
                     data, "surface_crust_age_myr", row, col, shape), 1),
+                "flood_basalt_intensity": _round(_cell(
+                    data, "igneous_province_intensity", row, col, shape), 3),
             },
             "glacial_history": {
                 "legacy_intensity": _round(_cell(
@@ -303,6 +305,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
                         data, "resource_coal", row, col, shape), 3),
                     "iron": _round(_cell(
                         data, "resource_iron", row, col, shape), 3),
+                    "banded_iron": _round(_cell(
+                        data, "resource_banded_iron", row, col, shape), 3),
                     "copper": _round(_cell(
                         data, "resource_copper", row, col, shape), 3),
                     "precious_metals": _round(_cell(

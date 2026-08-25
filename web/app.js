@@ -1378,6 +1378,13 @@ function renderWorldDashboard(world) {
   const revisions = (manifest.revisions || []).slice().reverse().slice(0, 5);
   if (world.legacy) warnings.push('Legacy project: no revision manifest yet.');
   if (projectHealth.maps_stale) warnings.push(projectHealth.reason || 'Some derived maps are stale.');
+  // A world saved by an older Atlas re-simulates with today's defaults for
+  // any setting it predates. That has always been true and never said out
+  // loud, so the planet could change under the author without a word.
+  if (world.config_migration && !world.config_migration.is_current
+      && world.config_migration.summary) {
+    warnings.push(`${world.config_migration.summary} Re-simulating would use them.`);
+  }
   if (audit.high_conflicts || audit.local_high_conflicts) {
     warnings.push(`Name review: ${audit.high_conflicts || 0} major and ${audit.local_high_conflicts || 0} local high-conflict names.`);
   }
@@ -2496,9 +2503,12 @@ const MAP_LAYER_LEGENDS = {
     ['#675231', 'Alluvial'], ['#494340', 'Volcanic ash'],
     ['#444a34', 'Peat'], ['#b9c4c6', 'Permafrost'],
   ],
+  // Mirrors world/resources.py RESOURCES. tests/test_resources.py fails if the
+  // two drift, because a legend that disagrees with the map is worse than none.
   resources: [
     ['#4c453a', 'Hydrocarbons'], ['#6a5b48', 'Coal'],
-    ['#a54837', 'Iron'], ['#438f7d', 'Copper / base metals'],
+    ['#a54837', 'Iron'], ['#7a2e3e', 'Banded iron formation'],
+    ['#438f7d', 'Copper / base metals'],
     ['#cda741', 'Precious metals'], ['#dfcdaa', 'Salt / evaporites'],
     ['#755997', 'Strategic minerals'], ['#d2469d', 'Geothermal'],
   ],
@@ -5268,7 +5278,93 @@ function campaignElements() {
     empty: document.getElementById('campaign-empty'),
     regions: document.getElementById('campaign-regions'),
     tracks: document.getElementById('campaign-tracks'),
+    snapshotLabel: document.getElementById('campaign-snapshot-label'),
+    snapshotCapture: document.getElementById('campaign-snapshot-capture'),
+    snapshots: document.getElementById('campaign-snapshots'),
+    snapshotDiff: document.getElementById('campaign-snapshot-diff'),
   };
+}
+
+// Discovery snapshots — named point-in-time reveal states.
+//
+// The author needs to be able to reveal a secret and take it back, and to
+// show the table the map as it stood at session twelve. A snapshot stores
+// the whole reveal state, so restoring one is exact rather than a
+// reconstruction from memory.
+function snapshotStamp(seconds) {
+  const value = Number(seconds || 0);
+  if (!value) return 'Unknown date';
+  return new Date(value * 1000).toLocaleDateString(undefined,
+    { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function renderCampaignSnapshots(campaign) {
+  const el = campaignElements();
+  if (!el.snapshots) return;
+  const rows = campaign?.snapshots || [];
+  if (!rows.length) {
+    el.snapshots.innerHTML =
+      '<p class="side-note">No snapshots yet.</p>';
+    el.snapshotDiff?.classList.add('hidden');
+    return;
+  }
+  // Newest first for reading; storage keeps them oldest-first.
+  el.snapshots.innerHTML = rows.slice().reverse().map(row => {
+    const hidden = Object.values(row.state?.visibility?.tracks || {})
+      .concat(Object.values(row.state?.visibility?.regions || {}))
+      .filter(flag => !flag).length;
+    const revealed = (row.state?.revealed_feature_ids || []).length;
+    return `<div class="campaign-snapshot">
+      <div class="campaign-snapshot-head">
+        <strong>${escapeHtml(row.label || 'Untitled snapshot')}</strong>
+        <span class="side-note">${escapeHtml(snapshotStamp(row.captured_at))}</span>
+      </div>
+      <p class="side-note">${revealed} revealed · ${hidden} hidden annotation${hidden === 1 ? '' : 's'}</p>
+      <div class="campaign-snapshot-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-snapshot-diff="${escapeHtml(row.id)}">Changes since</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-snapshot-restore="${escapeHtml(row.id)}">Restore</button>
+        <button type="button" class="icon-btn" data-snapshot-delete="${escapeHtml(row.id)}" aria-label="Delete ${escapeHtml(row.label || 'snapshot')}">×</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderSnapshotDiff(payload) {
+  const el = campaignElements();
+  if (!el.snapshotDiff) return;
+  const changes = payload?.changes;
+  if (!changes) { el.snapshotDiff.classList.add('hidden'); return; }
+  el.snapshotDiff.classList.remove('hidden');
+  if (!changes.total_changes) {
+    el.snapshotDiff.innerHTML =
+      `<p class="side-note">Nothing has changed since ${escapeHtml(payload.before?.label || 'that snapshot')}.</p>`;
+    return;
+  }
+  const learned = changes.revealed_feature_ids?.added || [];
+  const unlearned = changes.revealed_feature_ids?.removed || [];
+  const shown = changes.visibility?.shown || [];
+  const hidden = changes.visibility?.hidden || [];
+  const line = (label, count) => count
+    ? `<li>${escapeHtml(label)}: <strong>${count}</strong></li>` : '';
+  el.snapshotDiff.innerHTML =
+    `<p class="side-note">Since ${escapeHtml(payload.before?.label || 'that snapshot')}:</p><ul>`
+    + line('revealed', learned.length)
+    + line('un-revealed', unlearned.length)
+    + line('annotations shown', shown.length)
+    + line('annotations hidden', hidden.length)
+    + '</ul>';
+}
+
+async function loadSnapshotDiff(snapshotId) {
+  const campaign = activeCampaign();
+  if (!campaign || !state.activeWorldId) return;
+  const url = `/api/worlds/${encodeURIComponent(state.activeWorldId)}`
+    + `/campaigns/snapshot-diff?campaign_id=${encodeURIComponent(campaign.id)}`
+    + `&before=${encodeURIComponent(snapshotId)}`;
+  const response = await fetch(url);
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error || 'Could not compare snapshots');
+  renderSnapshotDiff(payload);
 }
 
 // A record the server could not parse is dropped rather than taking its whole
@@ -5531,6 +5627,7 @@ function renderCampaignStudio() {
   el.present.disabled = !visibleViews.length;
   renderCampaignMap(campaign);
   renderCampaignLinks(campaign);
+  renderCampaignSnapshots(campaign);
   setCampaignStatus(`${campaign.revealed_feature_ids?.length || 0} secrets revealed · ${campaign.tracks?.length || 0} journeys · ${campaign.regions?.length || 0} regions${skippedRecordNote(state.campaignData)}`);
 }
 
@@ -5743,6 +5840,50 @@ function setupCampaignStudio() {
   });
   el.create?.addEventListener('click', createCampaignProfile);
   el.save?.addEventListener('click', saveCampaignProfile);
+  el.snapshotCapture?.addEventListener('click', async () => {
+    const campaign = activeCampaign();
+    if (!campaign) return;
+    try {
+      const result = await campaignCommand({
+        action: 'capture_snapshot', campaign_id: campaign.id,
+        label: el.snapshotLabel?.value || '',
+      });
+      if (el.snapshotLabel) el.snapshotLabel.value = '';
+      const dropped = Number(result.snapshot_report?.dropped_oldest || 0);
+      setCampaignStatus(dropped
+        ? `Snapshot saved. The oldest ${dropped} was dropped at the ceiling.`
+        : 'Snapshot saved.');
+    } catch (error) { setCampaignStatus(error.message, true); }
+  });
+  el.snapshots?.addEventListener('click', async event => {
+    const button = event.target.closest('[data-snapshot-restore],'
+      + '[data-snapshot-delete],[data-snapshot-diff]');
+    if (!button) return;
+    const campaign = activeCampaign();
+    if (!campaign) return;
+    try {
+      if (button.dataset.snapshotDiff) {
+        await loadSnapshotDiff(button.dataset.snapshotDiff);
+        return;
+      }
+      if (button.dataset.snapshotDelete) {
+        if (!confirm('Delete this discovery snapshot? The campaign itself is not changed.')) return;
+        await campaignCommand({ action: 'delete_snapshot',
+          campaign_id: campaign.id,
+          snapshot_id: button.dataset.snapshotDelete });
+        setCampaignStatus('Snapshot deleted.');
+        return;
+      }
+      const result = await campaignCommand({ action: 'restore_snapshot',
+        campaign_id: campaign.id,
+        snapshot_id: button.dataset.snapshotRestore });
+      const report = result.snapshot_report || {};
+      const newer = Number(report.records_newer_than_snapshot || 0);
+      setCampaignStatus(`Restored '${report.label}'. `
+        + `${report.revealed_features} revealed`
+        + (newer ? ` · ${newer} newer annotation${newer === 1 ? '' : 's'} left as they are.` : '.'));
+    } catch (error) { setCampaignStatus(error.message, true); }
+  });
   el.remove?.addEventListener('click', async () => {
     const campaign = activeCampaign();
     if (!campaign || !confirm(`Delete the '${campaign.name}' campaign profile? The simulated world will not be changed.`)) return;

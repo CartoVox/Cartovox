@@ -37,6 +37,8 @@ BEDROCKS = [
      "Mafic rock emplaced along an active continental rift."),
     ("carbonate_platform", "Carbonate platform", (210, 205, 174),
      "Warm, low coastal platform dominated by carbonate sediment."),
+    ("flood_basalt", "Flood basalt province", (78, 66, 74),
+     "Stacked plateau basalt from a plume head; deep, fertile, mineral-rich."),
 ]
 
 SOILS = [
@@ -164,21 +166,47 @@ class SurfaceGeology:
         )
         bedrock[basin] = BEDROCK_INDEX["sedimentary_basin"]
 
+        # Carbonate platforms are built, not deposited.
+        #
+        # Limestone on a warm shelf is the accumulated skeletons of the reef
+        # that grew there — the reef builds the rim and the platform fills in
+        # behind it. Atlas already classifies reef water in `biomes`, from the
+        # same shelf depth and sea temperature, and then this rule ignored it
+        # and re-derived a warm coast from scratch, gated on a noise field.
+        # Two independent answers to one question, and the noise gate meant
+        # the platform could land where no reef ever could.
+        #
+        # Asking the reef layer directly makes the limestone a consequence of
+        # the ecology that produces it, and drops a magic number.
+        reef = np.asarray(self.biome_id) == BIOME_INDEX["reef"]
+        reef_reach = self._distance(reef) if reef.any() else np.full(
+            L.shape, np.inf)
         warm_coast = (
             L & (self.elevation < 420.0)
             & (np.asarray(self.climate.temp_annual) > 17.0)
             & (self._distance(~L) < 230.0)
             & (slope < 0.014)
             & (active_distance > 380.0)
-            & (age_noise > 0.50)
+            & (reef_reach < 260.0)
         )
         bedrock[warm_coast] = BEDROCK_INDEX["carbonate_platform"]
+        self.reef_distance_km = reef_reach
 
         orogen = L & (collide_distance < 420.0) & (
             (self.elevation > 850.0) | (slope > 0.025))
         bedrock[orogen] = BEDROCK_INDEX["young_orogen"]
         bedrock[L & (rift_distance < 165.0)] = BEDROCK_INDEX["rift_basalt"]
         bedrock[L & (volcanic_distance < 220.0)] = BEDROCK_INDEX["volcanic_arc"]
+
+        # A flood basalt province buries whatever it lands on — that is the
+        # whole point of a trap — so it is assigned last and overrides the
+        # settings above rather than competing with them.
+        province = np.asarray(
+            getattr(self.tectonics, "igneous_province_intensity",
+                    np.zeros(L.shape)), dtype=float)
+        if province.shape == L.shape:
+            bedrock[L & (province > 0.30)] = BEDROCK_INDEX["flood_basalt"]
+        self.igneous_province_intensity = province
 
         self.active_boundary_distance_km = active_distance
         self.volcanic_distance_km = volcanic_distance
@@ -280,9 +308,25 @@ class SurfaceGeology:
             0.0, 1.0)
         organic = np.where(L, organic, 0.0)
 
-        parent = np.choose(self.bedrock_id, np.array([
-            0.0, 0.24, 0.58, 0.45, 0.50, 0.78, 0.68, 0.56,
-        ]))
+        # Nutrient richness of the parent rock, indexed by BEDROCKS. Basalt
+        # weathers to some of the most fertile ground on Earth — the Deccan's
+        # black cotton soil grows a third of India's cotton — so a trap scores
+        # above the arc volcanics it is chemically related to.
+        #
+        # Built from BEDROCK_INDEX rather than a bare positional list: the
+        # previous literal had exactly as many entries as there were classes,
+        # so adding one turned a lookup into a crash. Loudly, thankfully.
+        parent_richness = np.zeros(len(BEDROCKS), dtype=float)
+        for key, value in (
+            ("water", 0.0), ("ancient_shield", 0.24),
+            ("sedimentary_basin", 0.58), ("continental", 0.45),
+            ("young_orogen", 0.50), ("volcanic_arc", 0.78),
+            ("rift_basalt", 0.68), ("carbonate_platform", 0.56),
+            ("flood_basalt", 0.82),
+        ):
+            parent_richness[BEDROCK_INDEX[key]] = value
+        parent = parent_richness[np.clip(
+            self.bedrock_id, 0, len(BEDROCKS) - 1)]
         leaching = (
             smoothstep(1300.0, 3000.0, precipitation)
             * smoothstep(18.0, 28.0, temperature)

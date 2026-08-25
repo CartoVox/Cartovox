@@ -13,7 +13,8 @@ import time
 from typing import Dict, Any, List, Mapping, Optional
 import numpy as np
 
-from .config import CONFIG, PlanetConfig, apply_dict_overrides
+from .config import (CONFIG, PlanetConfig, apply_dict_overrides,
+                     describe_config_migration)
 from .sphere import Grid, Noise3D, best_seam_shift, recenter_fields
 from .tectonics import Tectonics
 from .climate import Climate
@@ -79,20 +80,31 @@ def save_world_overrides(world_dir: str, data: Dict[str, Any]):
     atomic_write_json(path, data)
 
 
-def _resolved_config_for_world(world_dir: str, seed: int, preset: str) -> PlanetConfig:
+def _resolved_config_for_world(world_dir: str, seed: int, preset: str,
+                               report: Dict[str, Any] = None) -> PlanetConfig:
     """Load the exact configuration that produced a world.
 
     Legacy worlds without ``world_config.json`` fall back to their preset.  A
     saved config always wins, including Studio overrides and quick-run grid
     settings, so a local sculpt cannot silently rebuild a different planet.
+
+    A config written by an older Atlas has always been tolerated — missing
+    fields kept today's defaults — but never reported. Pass a dict as
+    ``report`` to receive what had to be filled in, so re-simulating a world
+    built three releases ago is not a silent change of planet.
     """
     from .presets import get_preset_config
+    from .config import load_saved_config
 
     saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     if isinstance(saved, dict) and saved:
-        cfg = apply_dict_overrides(CONFIG, saved)
+        cfg, migration = load_saved_config(saved)
+        if report is not None:
+            report.update(migration)
     else:
         cfg = get_preset_config(preset)
+        if report is not None:
+            report.update({"is_current": True, "no_saved_config": True})
     return dataclasses.replace(cfg, seed=seed, out_dir=world_dir)
 
 
@@ -245,7 +257,11 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
 
     step(f"Re-simulating {world_id} with author edits & story seeds...")
 
-    cfg = _resolved_config_for_world(out_dir, seed, preset)
+    migration: Dict[str, Any] = {}
+    cfg = _resolved_config_for_world(out_dir, seed, preset, migration)
+    note = describe_config_migration(migration)
+    if note:
+        step(note)
 
     grid = Grid(cfg.width, cfg.height, cfg.radius_km)
     rng = np.random.default_rng(seed)
@@ -535,7 +551,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         sim.save(os.path.join(styles_dir, f"style_{skey}.png"))
 
     # Render Vector & GIS Bundle
-    export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named)
+    export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,
+                         elevation=elev)
     write_hydrology_graph(o, hyd)
 
     # Save the raw data alongside the maps so downstream tooling sees the
@@ -613,6 +630,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             resource_hydrocarbons=resources.hydrocarbons_potential.astype(np.float32),
             resource_coal=resources.coal_potential.astype(np.float32),
             resource_iron=resources.iron_potential.astype(np.float32),
+            resource_banded_iron=resources.banded_iron_potential.astype(np.float32),
             resource_copper=resources.copper_potential.astype(np.float32),
             resource_precious=resources.precious_potential.astype(np.float32),
             resource_evaporites=resources.evaporites_potential.astype(np.float32),
