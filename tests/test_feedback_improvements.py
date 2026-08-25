@@ -113,6 +113,22 @@ class FeedbackImprovementTests(unittest.TestCase):
         self.assertIn("village_label_density", script)
         self.assertIn("Render remaining plates", script)
 
+    def test_generation_composer_is_scoped_to_create_not_global_header(self):
+        with open("web/index.html", "r", encoding="utf-8") as handle:
+            markup = handle.read()
+        with open("web/styles.css", "r", encoding="utf-8") as handle:
+            styles = handle.read()
+        header = markup.split('<header class="app-header">', 1)[1].split("</header>", 1)[0]
+        create = markup.split('<section id="tab-explorer"', 1)[1].split("</section>", 1)[0]
+        self.assertNotIn('id="header-preset-select"', header)
+        self.assertNotIn('id="header-seed-input"', header)
+        self.assertIn('class="create-toolbar"', create)
+        self.assertIn('id="header-preset-select"', create)
+        self.assertIn('id="header-seed-input"', create)
+        self.assertLess(create.index('class="create-toolbar"'),
+                        create.index('class="foundry-layout"'))
+        self.assertRegex(styles, r"\.nav-tabs\s*\{[^}]*overflow-x:\s*auto")
+
     def test_expected_client_disconnect_does_not_escape_safe_write(self):
         from studio import StudioHandler
 

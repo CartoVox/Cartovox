@@ -127,9 +127,8 @@ a { color: inherit; text-decoration: none; }
 
 .app-header {
   display: grid;
-  /* The navigation is the only track allowed to shrink. Keeping the composer
-     in an intrinsic track prevents long seeds from pushing Preview/Generate
-     outside the viewport. */
+  /* Generation settings live in Create. The global row only has to balance
+     identity, navigation, and the two primary actions. */
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: clamp(10px, 1.65vw, 24px);
@@ -178,7 +177,11 @@ a { color: inherit; text-decoration: none; }
   justify-content: center;
   min-width: 0;
   gap: 2px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
 }
+.nav-tabs::-webkit-scrollbar { display: none; }
 
 .tab-btn {
   position: relative;
@@ -221,7 +224,7 @@ a { color: inherit; text-decoration: none; }
 }
 .tab-btn.active .tab-count { background: var(--accent-dim); color: var(--accent-hi); }
 
-/* --- composer --------------------------------------------------------- */
+/* --- Create composer -------------------------------------------------- */
 .header-actions {
   display: flex; align-items: center; justify-content: flex-end; min-width: 0; gap: 8px;
 }
@@ -2550,10 +2553,43 @@ input[type=range]::-moz-range-thumb {
 
 /* ========================================================== world foundry == */
 
+.create-workspace {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.create-toolbar {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-width: 0;
+  padding: 10px 22px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg-raised) 92%, var(--accent-dim));
+}
+.create-toolbar-title { min-width: 0; }
+.create-toolbar-title strong {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.create-toolbar .composer { flex: 0 1 auto; min-width: 0; }
+.create-toolbar .composer-field select { width: clamp(150px, 16vw, 230px); max-width: 230px; }
+.create-toolbar .composer-seed input { width: 104px; }
+.create-toolbar .popover { z-index: 80; }
+
 .foundry-layout {
   display: grid;
   grid-template-columns: minmax(320px, 370px) minmax(0, 1fr);
-  height: 100%;
+  height: auto;
   min-height: 0;
 }
 
@@ -3622,10 +3658,8 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 
 /* =========================================================== responsive == */
 
-/* At ordinary 13–15 inch desktop widths the complete navigation
-   is wider than its flexible grid track. Preserve the active section's label
-   for orientation and collapse only inactive labels before they can overflow
-   into the Shape composer. */
+/* At ordinary 13–15 inch desktop widths preserve the active section's label
+   and collapse inactive labels before the navigation needs to scroll. */
 @media (max-width: 1520px) {
   .brand-sub { display: none; }
   .tab-btn:not(.active) span:not(.tab-count) { display: none; }
@@ -3636,15 +3670,12 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .tab-btn span:not(.tab-count) { display: none; }
 }
 
-/* The desktop composer is still useful at compact laptop widths. Collapse
-   decorative chrome before any actionable control can be clipped. */
+/* Collapse decorative header chrome before any action can be clipped. */
 @media (max-width: 940px) and (min-width: 761px) {
   .app-header { padding-inline: 12px; }
   .brand-text { display: none; }
   .tab-btn { padding-inline: 8px; }
   .tab-count { display: none; }
-  .composer-field select { width: 84px; max-width: 84px; }
-  .composer-seed input { width: 76px; }
   #btn-quick-preview { width: 34px; min-width: 34px; padding: 0; font-size: 0; }
   #btn-quick-preview::before { content: '↻'; font-size: 16px; }
   #btn-generate-full { padding-inline: 11px; }
@@ -3652,9 +3683,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 
 @media (max-width: 1080px) {
   .app-header { grid-template-columns: auto 1fr auto; gap: 12px; }
-  .composer-field span { display: none; }
-  .composer-field select { max-width: 96px; }
-  .composer-seed input { width: 76px; }
+  .create-toolbar { padding-inline: 16px; }
   .studio-layout, .atlas-layout, .travel-layout, .campaign-layout, .regional-project-layout, .chronicle-layout, .settings-layout, .dossier-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: auto;
@@ -3735,14 +3764,22 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .tab-btn.active::after { left: 8px; right: 8px; top: -4px; bottom: auto; }
   .tab-count { position: absolute; top: 2px; right: 5px; line-height: 14px; min-width: 15px; font-size: 9px; }
   .header-actions { min-width: 0; gap: 5px; }
-  .composer { max-width: 190px; }
-  .composer-field { padding-inline: 6px; }
-  .composer-field select { width: 80px; max-width: 80px; }
-  .composer-seed input { width: 62px; }
-  .composer-options { display: none; }
   .header-actions .btn { width: 34px; min-width: 34px; padding: 0; overflow: hidden; }
   #btn-generate-full { font-size: 0; }
   #btn-generate-full::before { content: 'Go'; font-size: 12px; }
+  .create-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 14px 12px;
+  }
+  .create-toolbar-title strong { white-space: normal; }
+  .create-toolbar .composer { width: 100%; max-width: none; }
+  .create-toolbar .composer-field:first-child { flex: 1 1 auto; }
+  .create-toolbar .composer-field select { width: 100%; max-width: none; }
+  .create-toolbar .composer-seed input { width: 82px; }
+  .create-toolbar .composer-options { display: flex; }
+  .create-toolbar .popover { width: min(296px, calc(100vw - 28px)); }
   .page { padding: 22px 14px 72px; }
   .page-head { margin-bottom: 20px; }
   .page-head h1 { font-size: 22px; }
@@ -3863,7 +3900,21 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .brand-mark { width: 27px; height: 27px; }
   .brand-text { display: none; }
   #btn-quick-preview { display: none; }
-  .composer { max-width: none; }
+  .create-toolbar .composer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 32px;
+    height: auto;
+  }
+  .create-toolbar .composer-field { min-height: 34px; padding-left: 7px; }
+  .create-toolbar .composer-field:first-child {
+    grid-column: 1 / -1;
+    border-bottom: 1px solid var(--line);
+  }
+  .create-toolbar .composer-field > span { font-size: 9px; }
+  .create-toolbar .composer-sep { display: none; }
+  .create-toolbar .composer-seed { grid-column: 1; grid-row: 2; }
+  .create-toolbar .composer-seed input { flex: 1 1 auto; width: auto; text-align: right; }
+  .create-toolbar .composer-options { grid-column: 2; grid-row: 2; }
   .world-stats-strip { grid-template-columns: minmax(0, 1fr); }
   .compact-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .candidate-card .card-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
