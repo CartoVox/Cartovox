@@ -92,6 +92,29 @@ class FeedbackImprovementTests(unittest.TestCase):
         self.assertIn("campaignFeatureIsVisible", script)
         self.assertIn("data-campaign-track", script)
 
+    def test_regional_lens_scroll_is_not_intercepted_by_map_zoom(self):
+        with open("web/app.js", "r", encoding="utf-8") as handle:
+            script = handle.read()
+        with open("web/styles.css", "r", encoding="utf-8") as handle:
+            styles = handle.read()
+
+        wheel_handler = script.split("viewport.addEventListener('wheel'", 1)[1]
+        wheel_handler = wheel_handler.split("}, { passive: false });", 1)[0]
+        self.assertIn(".region-explorer", wheel_handler)
+        self.assertLess(wheel_handler.index(".region-explorer"),
+                        wheel_handler.index("e.preventDefault()"))
+        region_rule = re.search(
+            r"\.region-explorer\s*\{\s*z-index:\s*9;(?P<body>.*?)\}",
+            styles,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(region_rule)
+        region_styles = region_rule.group("body")
+        self.assertIn("overflow-y: auto", region_styles)
+        self.assertIn("overscroll-behavior: contain", region_styles)
+        self.assertIn("scrollbar-gutter: stable", region_styles)
+        self.assertIn(".region-explorer .explorer-panel-head", styles)
+
     def test_embedded_browser_inputs_use_application_modal(self):
         with open("web/app.js", "r", encoding="utf-8") as handle:
             script = handle.read()

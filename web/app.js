@@ -1628,6 +1628,10 @@ function setupPanZoom() {
   // whatever you were looking at out from under the cursor, which is what
   // makes it feel like it is not tracking.
   viewport.addEventListener('wheel', (e) => {
+    // Floating explorer surfaces belong to the interface, not the map. Let
+    // their own overflow containers consume the wheel gesture instead of
+    // preventing it here and turning it into map zoom.
+    if (e.target.closest?.('.cell-inspector, .lore-overlay-panel, .lore-feature-card, .region-explorer, .map-hud')) return;
     e.preventDefault();
     const rect = viewport.getBoundingClientRect();
     const cx = e.clientX - rect.left - rect.width / 2;
