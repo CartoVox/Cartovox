@@ -554,6 +554,11 @@ class PlanetConfig:
     plate_width_world: int = 4800
     plate_width_continent: int = 4200
     plate_width_region: int = 3600
+    # A plate's height follows its crop, so a tall continent turns a nominal
+    # 4200 px width into a taller sheet than that. This bounds the long edge.
+    plate_max_dimension: int = 12000           # longest delivered edge of any plate
+    atlas_memory_guard: bool = True            # size each plate to fit the machine
+    atlas_memory_headroom: float = 0.70        # share of free memory one plate may use
     atlas_village_label_density: float = 0.55  # share of minor settlement labels offered to the placer
 
     atlas_margin: bool = True                  # legend and scale on paper, not on the map
@@ -768,6 +773,8 @@ LIMITS = {
     "plate_width_world": (600, 12000),
     "plate_width_continent": (600, 12000),
     "plate_width_region": (600, 12000),
+    "plate_max_dimension": (1200, 20000),
+    "atlas_memory_headroom": (0.1, 0.95),
     "atlas_village_label_density": (0.0, 1.0),
     "plate_max_continents": (0, 40),
     "plate_max_regions": (0, 40),

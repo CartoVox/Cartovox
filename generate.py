@@ -504,12 +504,21 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         requested_plate_count = len(plates)
 
         pdir = reset_plate_dir(os.path.join(o, "plates"))
+
+        # What the atlas will cost, said before the stage rather than after a
+        # plate dies in the middle of it. A tester lost a complete 1440x720
+        # world this way: forty-three minutes in, the second continent plate
+        # asked for 1.89 GiB it could not have and took the run with it.
+        atlas_memory = atlas_memory_report(grid, cfg, plates)
+        for line in atlas_memory["lines"]:
+            step(f"  {line}")
+
         step(f"rendering {len(plates)} plates")
         for i, pl in enumerate(plates):
             if atlas_stop_callback is not None and atlas_stop_callback():
-                deferred_plates = plates[i:]
-                step(f"  atlas paused with {len(deferred_plates)} plate"
-                     f"{'s' if len(deferred_plates) != 1 else ''} remaining")
+                deferred_plates.extend(deferred_plate(p) for p in plates[i:])
+                step(f"  atlas paused with {len(plates) - i} plate"
+                     f"{'s' if len(plates) - i != 1 else ''} remaining")
                 break
             # Announce the plate before drawing it, not after: each one takes
             # a minute or more, and a bar that only moves on completion looks
@@ -517,11 +526,21 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             prog.sub(i, len(plates),
                      f"plate {i + 1} of {len(plates)}, {pl['file'][3:]}")
             path = os.path.join(pdir, pl["file"] + ".png")
-            atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
-                               path, civ=civ, fantasy=fant, settle=settle,
-                               tec=tec, names=named, region=pl["region"],
-                               width_px=pl["width_px"], title=pl["title"],
-                               mode=pl["mode"], seed=cfg.seed)
+            try:
+                atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
+                                   path, civ=civ, fantasy=fant, settle=settle,
+                                   tec=tec, names=named, region=pl["region"],
+                                   width_px=pl["width_px"], title=pl["title"],
+                                   mode=pl["mode"], seed=cfg.seed)
+            except MemoryError as exc:
+                # One plate, not the whole generation. The world is finished
+                # and saved; this sheet is marked for a later, smaller retry.
+                note = out_of_memory_note(exc)
+                step(f"  {pl['kind']:<9} {pl['file']} deferred — {note}")
+                deferred_plates.append(deferred_plate(pl, note))
+                prog.sub(i + 1, len(plates),
+                         f"deferred plate {i + 1} of {len(plates)}: {pl['file'][3:]}")
+                continue
             rec = dict(pl)
             rec["path"] = os.path.relpath(path, o)
             plates_meta.append(rec)
@@ -530,9 +549,9 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                      f"completed plate {i + 1} of {len(plates)}: {pl['file'][3:]}")
             if (atlas_stop_callback is not None and atlas_stop_callback()
                     and i + 1 < len(plates)):
-                deferred_plates = plates[i + 1:]
-                step(f"  atlas paused with {len(deferred_plates)} plate"
-                     f"{'s' if len(deferred_plates) != 1 else ''} remaining")
+                deferred_plates.extend(deferred_plate(p) for p in plates[i + 1:])
+                step(f"  atlas paused with {len(plates) - i - 1} plate"
+                     f"{'s' if len(plates) - i - 1 != 1 else ''} remaining")
                 break
 
     # ---- 7. dossier, lore + data --------------------------------------

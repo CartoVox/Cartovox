@@ -80,14 +80,17 @@ class MapEditor {
       img.addEventListener('click', (e) => {
         if (this.activeTool === 'view') return;
 
-        const rect = img.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
-        const nx = Math.max(0, Math.min(1, x / rect.width));
-        const ny = Math.max(0, Math.min(1, y / rect.height));
-
-        const lon = parseFloat((nx * 360.0 - 180.0).toFixed(2));
-        const lat = parseFloat(((1.0 - ny) * 180.0 - 90.0).toFixed(2));
+        // The same rectangle the cell inspector and the lore overlay use:
+        // object-fit letterboxing inside the element, then the plate inside
+        // the sheet. Reading the raw element box put every sculpted stroke
+        // off the place that was clicked.
+        const frame = window.atlasCurrentGeoFrame ? window.atlasCurrentGeoFrame() : null;
+        const point = window.AtlasMapGeometry.pointToLatLon(
+          window.AtlasMapGeometry.geoRectForImage(img, frame),
+          e.clientX, e.clientY, { clamp: true });
+        if (!point) return;
+        const lon = parseFloat(point.lon.toFixed(2));
+        const lat = parseFloat(point.lat.toFixed(2));
 
         if (this.activeTool === 'mountain') {
           this.addElevationNudge(lat, lon, this.brushRadiusKm, this.brushIntensityM);

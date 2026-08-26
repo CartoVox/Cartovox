@@ -10,6 +10,13 @@
   <link rel="apple-touch-icon" href="app-icon-180.png">
   <link rel="manifest" href="app.webmanifest">
   <link rel="stylesheet" href="styles.css">
+  <!-- The "what does this change?" panel on Advanced Settings. Additive: the
+       sheet renders correctly without this file, only unexplained. -->
+  <link rel="stylesheet" href="settings-help.css">
+  <!-- The dashboard shell is deliberately separate from feature styling.
+       New workspaces, tutorials and map surfaces can opt into the shell with
+       data attributes without coupling themselves to the simulation UI. -->
+  <link rel="stylesheet" href="dashboard-shell.css">
   <!-- No remote stylesheet, and no webfont request.
        Atlas used to fetch Cinzel, Inter and Newsreader from Google on every
        launch, which contradicted "runs locally and does not require an
@@ -48,7 +55,7 @@
     })();
   </script>
 </head>
-<body class="dark-theme">
+<body class="dark-theme" data-active-workspace="home">
 
   <!-- Icon sprite. Line icons at a single 1.5px stroke weight, so the chrome
        reads as one drawing instead of as a bag of emoji from six vendors. -->
@@ -74,13 +81,15 @@
     <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M9 4v16M6.2 9.2 8.8 12l-2.6 2.8"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 5 7 7-7 7"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
+    <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></symbol>
   </svg>
 
   <div id="app">
 
     <!-- ===================================================== Header ==== -->
     <header class="app-header">
-      <a class="brand" href="#" title="Return to Create" data-return-create>
+      <a class="brand" href="#" title="Return to Home" data-open-workspace="home">
         <span class="brand-mark" aria-hidden="true">
           <img src="app-icon.svg" alt="">
         </span>
@@ -90,46 +99,74 @@
         </span>
       </a>
 
-      <nav class="nav-tabs" aria-label="Sections">
-        <button class="tab-btn active" data-tab="explorer" aria-label="Create" title="Create">
+      <nav class="workspace-nav" aria-label="Main workspaces">
+        <button class="workspace-btn active" type="button" data-workspace="home"
+                data-default-tab="archive" aria-current="page">
+          <svg class="icon"><use href="#i-library"/></svg><span>Home</span>
+        </button>
+        <button class="workspace-btn" type="button" data-workspace="create"
+                data-default-tab="explorer">
           <svg class="icon"><use href="#i-generate"/></svg><span>Create</span>
         </button>
-        <button class="tab-btn" data-tab="history" aria-label="Deep Time" title="Deep Time">
+        <button class="workspace-btn" type="button" data-workspace="world"
+                data-default-tab="studio">
+          <svg class="icon"><use href="#i-globe"/></svg><span>World</span>
+        </button>
+        <button class="workspace-btn" type="button" data-workspace="write"
+                data-default-tab="dossier">
+          <svg class="icon"><use href="#i-lore"/></svg><span>Write</span>
+        </button>
+        <button class="workspace-btn" type="button" data-workspace="play"
+                data-default-tab="travel">
+          <svg class="icon"><use href="#i-target"/></svg><span>Play</span>
+        </button>
+      </nav>
+
+      <div class="header-actions" data-extension-slot="header-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-open-manual>
+          Help &amp; learn
+        </button>
+      </div>
+    </header>
+
+    <div class="context-nav-row" aria-label="Current workspace tools">
+      <span id="workspace-context-label" class="workspace-context-label">Home</span>
+      <nav class="nav-tabs" aria-label="Workspace sections">
+        <button class="tab-btn" data-workspace="create" data-tab="explorer" aria-label="Start" title="Start creating">
+          <svg class="icon"><use href="#i-generate"/></svg><span>Create</span>
+        </button>
+        <button class="tab-btn" data-workspace="create" data-tab="history" aria-label="Deep Time" title="Deep Time">
           <svg class="icon"><use href="#i-rotate"/></svg><span>Deep Time</span>
         </button>
-        <button class="tab-btn" data-tab="compare" aria-label="Compare" title="Compare">
+        <button class="tab-btn" data-workspace="create" data-tab="compare" aria-label="Compare" title="Compare">
           <svg class="icon"><use href="#i-shuffle"/></svg><span>Compare</span>
           <span class="tab-count" id="compare-count">0</span>
         </button>
-        <button class="tab-btn" data-tab="studio" aria-label="World" title="World">
+        <button class="tab-btn" data-workspace="world" data-tab="studio" aria-label="Map" title="Explore the active world">
           <svg class="icon"><use href="#i-globe"/></svg><span>World</span>
         </button>
-        <button class="tab-btn" data-tab="atlas" aria-label="Atlas" title="Atlas">
+        <button class="tab-btn" data-workspace="world" data-tab="atlas" aria-label="Atlas" title="Atlas">
           <svg class="icon"><use href="#i-atlas"/></svg><span>Atlas</span>
         </button>
-        <button class="tab-btn" data-tab="travel" aria-label="Travel" title="Travel routes">
+        <button class="tab-btn" data-workspace="play" data-tab="travel" aria-label="Travel" title="Travel routes">
           <svg class="icon"><use href="#i-route"/></svg><span>Travel</span>
         </button>
-        <button class="tab-btn" data-tab="campaign" aria-label="Campaign" title="Campaign and player view">
+        <button class="tab-btn" data-workspace="play" data-tab="campaign" aria-label="Campaign" title="Campaign and player view">
           <svg class="icon"><use href="#i-target"/></svg><span>Campaign</span>
         </button>
-        <button class="tab-btn" data-tab="chronicle" aria-label="Chronicle" title="Historical map playback">
-          <svg class="icon"><use href="#i-chronicle"/></svg><span>Chronicle</span>
+        <button class="tab-btn" data-workspace="write" data-tab="chronicle" aria-label="History" title="Historical map playback">
+          <svg class="icon"><use href="#i-chronicle"/></svg><span>History</span>
         </button>
-        <button class="tab-btn" data-tab="dossier" aria-label="Lore" title="Lore">
-          <svg class="icon"><use href="#i-lore"/></svg><span>Lore</span>
+        <button class="tab-btn" data-workspace="write" data-tab="dossier" aria-label="Codex" title="Lore and writing">
+          <svg class="icon"><use href="#i-lore"/></svg><span>Codex</span>
         </button>
-        <button class="tab-btn" data-tab="archive" aria-label="Library" title="Library">
+        <button class="tab-btn active" data-workspace="home" data-tab="archive" aria-label="Library" title="Library">
           <svg class="icon"><use href="#i-library"/></svg><span>Library</span>
           <span class="tab-count" id="archive-count">0</span>
         </button>
       </nav>
-
-      <div class="header-actions">
-        <button id="btn-quick-preview" class="btn btn-ghost">Preview</button>
-        <button id="btn-generate-full" class="btn btn-primary">Generate</button>
-      </div>
-    </header>
+      <div class="context-nav-slot" data-extension-slot="workspace-tools"></div>
+    </div>
 
     <aside id="desktop-update-notice" class="update-notice hidden"
            aria-live="polite" aria-labelledby="desktop-update-notice-title">
@@ -148,7 +185,7 @@
     <main class="main-content">
 
       <!-- -------------------------------------------------- Create ---- -->
-      <section id="tab-explorer" class="tab-view active">
+      <section id="tab-explorer" class="tab-view">
         <!-- The routing layer. Create used to open straight on the seed
              search, which assumed the author already wanted it; people who
              had seen Atlas kept asking whether it could import a map or
@@ -250,10 +287,14 @@
                 </div>
               </details>
             </div>
+            <div class="create-primary-actions" aria-label="Generation actions">
+              <button id="btn-quick-preview" class="btn btn-ghost">Preview seed</button>
+              <button id="btn-generate-full" class="btn btn-primary">Generate world</button>
+            </div>
           </div>
 
           <div class="foundry-layout">
-          <aside class="brief-panel">
+          <aside class="brief-panel" data-collapsible data-collapse-label="World brief">
             <div class="side-head">
               <span class="eyebrow">World brief</span>
               <h1>Describe the world worth keeping</h1>
@@ -284,7 +325,8 @@
                 <option value="exploration">Exploration</option>
               </select>
             </label>
-            <div class="brief-grid">
+            <div class="brief-grid" data-collapsible data-collapse-default="true"
+                 data-collapse-label="Detailed world constraints">
               <label class="brief-field"><span>Geological age</span>
                 <select id="brief-geology-age"><option value="young">Young and violent</option><option value="mature" selected>Mature and varied</option><option value="old">Old and eroded</option></select>
               </label>
@@ -389,22 +431,27 @@
                 <select id="brief-budget"><option value="18">Quick</option><option value="36" selected>Thorough</option><option value="72">Deep</option></select>
               </div>
             </header>
-            <!-- Two decisions, not one growing preset name: what kind of
-                 planet this is, and how its land is arranged. -->
-            <div class="archetypes">
-              <span class="field-label" title="The planetary conditions: orbit, atmosphere, body">Planet type</span>
-              <div id="planet-pills" class="pill-group"></div>
+            <div class="create-tuning" data-collapsible data-collapse-default="true"
+                 data-collapse-label="Starting conditions">
+              <!-- Two decisions, not one growing preset name: what kind of
+                   planet this is, and how its land is arranged. -->
+              <div class="archetypes">
+                <span class="field-label" title="The planetary conditions: orbit, atmosphere, body">Planet type</span>
+                <div id="planet-pills" class="pill-group"></div>
+              </div>
+              <div class="archetypes">
+                <span class="field-label" title="Changes the topology starter while preserving your written brief">Geography · keeps your brief</span>
+                <div id="preset-pills" class="pill-group"></div>
+              </div>
+              <div id="planet-class-card" class="planet-class-card"></div>
             </div>
-            <div class="archetypes">
-              <span class="field-label" title="Changes the topology starter while preserving your written brief">Geography · keeps your brief</span>
-              <div id="preset-pills" class="pill-group"></div>
-            </div>
-            <div id="planet-class-card" class="planet-class-card"></div>
             <div class="roll-actions">
               <button id="btn-roll-similar" class="btn btn-ghost"><svg class="icon"><use href="#i-shuffle"/></svg> Controlled variations</button>
               <span id="candidate-search-summary" class="side-note"></span>
             </div>
-            <div class="candidate-controls" aria-label="Shortlist controls">
+            <div class="candidate-controls" aria-label="Shortlist controls"
+                 data-collapsible data-collapse-default="true"
+                 data-collapse-label="Shortlist filters">
               <label><span>Show</span>
                 <select id="candidate-filter">
                   <option value="all">All candidates</option>
@@ -437,12 +484,18 @@
           </div>
           </div>
         </div>
+        <aside id="shortlist-tray" class="shortlist-tray hidden" aria-live="polite"
+               aria-label="Candidate shortlist">
+          <div id="shortlist-tray-items" class="shortlist-tray-items"></div>
+          <button type="button" id="shortlist-tray-compare" class="btn btn-primary btn-sm"
+                  data-open-tab="compare">Compare candidates</button>
+        </aside>
       </section>
 
       <!-- ----------------------------------------------- Deep Time ---- -->
       <section id="tab-history" class="tab-view">
         <div class="history-layout">
-          <aside class="history-controls">
+          <aside class="history-controls" data-collapsible data-collapse-label="Deep Time controls">
             <div class="side-head">
               <span class="eyebrow">Geological foundry</span>
               <h1>Begin before the world had a name</h1>
@@ -537,7 +590,7 @@
             </div>
 
             <div id="history-result" class="history-result hidden">
-              <div class="history-frame-shell">
+              <div class="history-frame-shell" data-map-surface data-map-label="Deep Time map">
                 <img id="history-frame" alt="Selected geological era">
                 <div class="history-frame-caption">
                   <strong id="history-age">0 Myr</strong>
@@ -587,8 +640,14 @@
       <section id="tab-compare" class="tab-view">
         <div class="page compare-page">
           <header class="page-head">
-            <h1>Compare the shortlist</h1>
-            <p>View the same facts side by side. Add two to six candidates from Create.</p>
+            <div>
+              <h1>Compare the shortlist</h1>
+              <p>View the same facts side by side. Add two to six candidates from Create.</p>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-ghost" data-open-tab="explorer">Back to Create</button>
+              <button type="button" class="btn btn-ghost" data-ui-action="clear-comparison">Clear comparison</button>
+            </div>
           </header>
           <div id="compare-grid" class="compare-grid">
             <div class="empty-state"><p>Select candidates using “Compare” on their cards.</p></div>
@@ -600,7 +659,8 @@
       <section id="tab-studio" class="tab-view">
         <div class="studio-layout">
 
-          <aside id="world-context-panel" class="globe-panel">
+          <aside id="world-context-panel" class="globe-panel" data-collapsible
+                 data-collapse-label="World details">
             <div id="world-dashboard" class="world-dashboard">
               <span class="eyebrow">Active world</span>
               <h2>No world committed</h2>
@@ -677,7 +737,26 @@
               </div>
             </div>
 
-            <section class="map-browser" aria-label="Generated map library">
+            <div id="candidate-preview-context" class="candidate-preview-context hidden"
+                 role="status" aria-live="polite">
+              <div>
+                <span class="eyebrow">Temporary preview</span>
+                <strong id="candidate-preview-title">Candidate · not saved</strong>
+                <span>World editing, diagnostics and saved-world data are unavailable in this view.</span>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-ghost btn-sm" data-open-tab="explorer">
+                  Back to shortlist
+                </button>
+                <button type="button" id="candidate-preview-generate"
+                        class="btn btn-primary btn-sm" data-ui-action="candidate-generate">
+                  Generate this world
+                </button>
+              </div>
+            </div>
+
+            <section class="map-browser" aria-label="Generated map library"
+                     data-collapsible data-collapse-label="Map library">
               <div class="map-browser-summary">
                 <div class="map-view-copy">
                   <span class="eyebrow">Generated views</span>
@@ -817,7 +896,8 @@
               </div>
             </details>
 
-            <div class="map-viewport" id="map-viewport">
+            <div class="map-viewport" id="map-viewport" data-map-surface
+                 data-map-label="World map">
               <div class="map-canvas-container" id="map-container">
                 <img id="active-map-img" src="" alt="Active world map">
                 <svg id="lore-map-overlay" class="lore-map-overlay hidden"
@@ -1004,7 +1084,8 @@
       <!-- ------------------------------------------ Regional project ---- -->
       <section id="tab-region-project" class="tab-view">
         <div class="regional-project-layout">
-          <aside class="side-panel regional-project-controls">
+          <aside class="side-panel regional-project-controls" data-collapsible
+                 data-collapse-label="Regional map controls">
             <button type="button" id="region-project-back" class="btn btn-ghost btn-sm btn-block">← Back to World</button>
             <div class="side-head">
               <span class="eyebrow">Child map</span>
@@ -1058,7 +1139,8 @@
                 <a id="region-project-open-base" class="btn btn-ghost btn-sm disabled" href="#" target="_blank" rel="noopener" aria-disabled="true">Open base PNG</a>
               </div>
             </header>
-            <div id="region-project-map" class="regional-project-map">
+            <div id="region-project-map" class="regional-project-map" data-map-surface
+                 data-map-label="Regional map">
               <img id="region-project-image" alt="Editable regional child map">
               <svg id="region-project-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
                    role="img" aria-label="Parent features, authored pins and regional routes"></svg>
@@ -1076,7 +1158,7 @@
       <!-- --------------------------------------------------- Atlas ---- -->
       <section id="tab-atlas" class="tab-view">
         <div class="atlas-layout">
-          <aside class="side-panel">
+          <aside class="side-panel" data-collapsible data-collapse-label="Atlas plates">
             <div class="side-head">
               <span class="eyebrow">Cartographer packs</span>
               <h2>Choose a reading desk</h2>
@@ -1121,7 +1203,8 @@
                 </a>
               </div>
             </div>
-            <div class="atlas-viewport" id="atlas-viewport">
+            <div class="atlas-viewport" id="atlas-viewport" data-map-surface
+                 data-map-label="Atlas plate">
               <div class="atlas-zoom-wrap" id="atlas-zoom-wrap">
                 <img id="atlas-plate-img" alt="Atlas plate">
               </div>
@@ -1133,7 +1216,8 @@
       <!-- -------------------------------------------------- Travel ---- -->
       <section id="tab-travel" class="tab-view">
         <div class="travel-layout">
-          <aside class="side-panel travel-controls">
+          <aside class="side-panel travel-controls" data-collapsible
+                 data-collapse-label="Journey controls">
             <div class="side-head">
               <span class="eyebrow">Journey laboratory</span>
               <h2>What does the road demand?</h2>
@@ -1175,7 +1259,8 @@
                 <p id="travel-subtitle">Choose two places to compare the physical cost of reaching them.</p>
               </div>
             </header>
-            <div id="travel-map" class="travel-map">
+            <div id="travel-map" class="travel-map" data-map-surface
+                 data-map-label="Journey map">
               <img id="travel-map-image" alt="Physical map beneath the travel route">
               <svg id="travel-route-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
                    role="img" aria-label="Calculated travel route"></svg>
@@ -1191,7 +1276,8 @@
       <!-- ------------------------------------------------ Campaign ---- -->
       <section id="tab-campaign" class="tab-view">
         <div id="campaign-workspace" class="campaign-layout">
-          <aside class="side-panel campaign-author-tools">
+          <aside class="side-panel campaign-author-tools" data-collapsible
+                 data-collapse-label="Campaign controls">
             <div class="side-head">
               <span class="eyebrow">Campaign desk</span>
               <h2>Control what the table knows</h2>
@@ -1274,7 +1360,8 @@
                 <button type="button" id="campaign-exit-present" class="btn btn-ghost hidden">Exit player view</button>
               </div>
             </header>
-            <div id="campaign-map" class="campaign-map">
+            <div id="campaign-map" class="campaign-map" data-map-surface
+                 data-map-label="Campaign map">
               <img id="campaign-map-image" alt="Spoiler-safe campaign map">
               <svg id="campaign-map-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
                    role="img" aria-label="Revealed places and campaign journeys"></svg>
@@ -1300,7 +1387,8 @@
       <!-- ---------------------------------------------- Chronicle ---- -->
       <section id="tab-chronicle" class="tab-view">
         <div class="chronicle-layout">
-          <aside class="side-panel chronicle-controls">
+          <aside class="side-panel chronicle-controls" data-collapsible
+                 data-collapse-label="History controls">
             <div class="side-head">
               <span class="eyebrow">Human history on the map</span>
               <h2>Turn eras into visible change</h2>
@@ -1354,7 +1442,8 @@
                 <label><input id="chronicle-cumulative" type="checkbox" checked> Persistent consequences</label>
               </div>
             </header>
-            <div id="chronicle-map" class="chronicle-map">
+            <div id="chronicle-map" class="chronicle-map" data-map-surface
+                 data-map-label="Historical map">
               <img id="chronicle-map-image" alt="Historical map for the active era">
               <svg id="chronicle-map-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none" role="img" aria-label="Historical events and authored boundaries"></svg>
               <div id="chronicle-map-empty" class="travel-map-empty">Initialize the historical atlas to begin.</div>
@@ -1384,7 +1473,7 @@
           <button type="button" class="text-btn" data-open-manual>Manual</button>
         </div>
         <div class="settings-layout">
-          <aside class="side-panel">
+          <aside class="side-panel" data-collapsible data-collapse-label="Advanced settings">
             <div class="side-head">
               <h2>World settings</h2>
               <p>These override the Python defaults for the next generate. They
@@ -1419,6 +1508,9 @@
               <div id="import-workshop" class="import-workshop hidden"></div>
             </div>
             <div id="settings-override-count" class="side-note">No overrides — using preset defaults.</div>
+            <!-- What the preset supplied versus what you changed, and how far
+                 those changes reach. Filled from /api/settings-help. -->
+            <div id="settings-resolved" class="settings-resolved"></div>
             <nav id="settings-group-nav" class="settings-group-nav"></nav>
           </aside>
           <div class="settings-body" id="settings-body">
@@ -1430,7 +1522,7 @@
       <!-- ---------------------------------------------------- Lore ---- -->
       <section id="tab-dossier" class="tab-view">
         <div class="dossier-layout">
-          <aside class="side-panel">
+          <aside class="side-panel" data-collapsible data-collapse-label="Codex navigation">
             <div class="side-head">
               <h2>Codex</h2>
             </div>
@@ -1562,10 +1654,33 @@
       </section>
 
       <!-- ------------------------------------------------- Library ---- -->
-      <section id="tab-archive" class="tab-view">
+      <section id="tab-archive" class="tab-view active">
         <div class="page">
+          <section class="home-hero" aria-labelledby="home-heading">
+            <div>
+              <span class="eyebrow">Your worldbuilding desk</span>
+              <h1 id="home-heading">Pick up where you left off—or begin a new world.</h1>
+              <p>Recent projects stay one click away. Start from a generated seed,
+                 an existing map, or a geological history.</p>
+            </div>
+            <div class="home-start-actions" data-extension-slot="home-start-actions">
+              <button type="button" class="home-start-card" data-open-tab="explorer">
+                <svg class="icon"><use href="#i-generate"/></svg>
+                <span><strong>Generate a world</strong><small>Brief, shortlist, then build</small></span>
+              </button>
+              <button type="button" class="home-start-card" data-open-import>
+                <svg class="icon"><use href="#i-open"/></svg>
+                <span><strong>Import a map</strong><small>Keep its coasts; simulate the rest</small></span>
+              </button>
+              <button type="button" class="home-start-card" data-open-tab="history">
+                <svg class="icon"><use href="#i-rotate"/></svg>
+                <span><strong>Begin with Deep Time</strong><small>Build a geological history first</small></span>
+              </button>
+            </div>
+          </section>
           <header class="page-head">
             <div>
+              <span class="eyebrow">Recent and saved</span>
               <h1>World Library</h1>
               <p>Committed worlds with stable identities, revision history, canon,
                  atlas plates, and recoverable deletion.</p>
@@ -1722,6 +1837,15 @@
              candidates to discover a geography first; spend the long build only on a seed
              whose story possibilities you already like.</p>
 
+          <section class="manual-workspace-tour" data-extension-slot="tutorial-catalog"
+                   aria-label="Workspace tour">
+            <article><strong>Home</strong><span>Resume saved worlds or choose a starting path.</span></article>
+            <article><strong>Create</strong><span>Brief, shortlist, compare, and generate.</span></article>
+            <article><strong>World</strong><span>Explore maps, inspect systems, edit, and export.</span></article>
+            <article><strong>Write</strong><span>Develop the Codex and historical atlas.</span></article>
+            <article><strong>Play</strong><span>Plan journeys and prepare player-safe campaigns.</span></article>
+          </section>
+
           <ol class="manual-workflow" aria-label="Recommended workflow">
             <li><span>1</span><strong>Write a brief</strong><small>Set the mood, must-haves, and things to avoid.</small></li>
             <li><span>2</span><strong>Find candidates</strong><small>Search 18–72 seeds without creating full projects.</small></li>
@@ -1872,8 +1996,12 @@
 
   </div>
 
+  <!-- One shared answer to "where is the world on screen", used by the lore
+       overlay, the cell inspector and the terrain editor alike. -->
+  <script src="map-geometry.js"></script>
   <script src="globe.js"></script>
   <script src="editor.js"></script>
+  <script src="dashboard-shell.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

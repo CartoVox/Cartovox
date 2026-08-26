@@ -1519,14 +1519,15 @@ input[type=range]::-moz-range-thumb {
   display: block;
   filter: drop-shadow(0 8px 24px rgba(0,0,0,.55));
 }
+/* Positioned and sized by syncLoreOverlay onto the measured plate — not
+   stretched across the stage, which only lined up when the sheet happened to
+   be a bare 2:1 raster. These are first-paint defaults only. */
 .lore-map-overlay {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  left: 0;
+  top: 0;
   overflow: visible;
   pointer-events: none;
-  transform-origin: center center;
   filter: drop-shadow(0 3px 7px rgba(0,0,0,.72));
 }
 .lore-marker { pointer-events: auto; cursor: pointer; outline: none; }
@@ -2642,6 +2643,11 @@ input[type=range]::-moz-range-thumb {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* Only engages when the banners are taller than the window — on a phone the
+     routing card alone is ~650px. Without it the workspace would be squeezed
+     to nothing instead of being scrolled to. */
+  overflow-y: auto;
+  scroll-padding-block-end: 72px;
 }
 #tab-explorer > .create-start,
 #tab-explorer > .create-route { flex: 0 0 auto; }
@@ -2651,7 +2657,7 @@ input[type=range]::-moz-range-thumb {
   grid-template-rows: auto minmax(0, 1fr);
   flex: 1 1 auto;
   height: auto;
-  min-height: 0;
+  min-height: min(420px, 100%);
 }
 
 .create-toolbar {
@@ -3832,14 +3838,14 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .atlas-stage, .travel-stage, .campaign-stage, .regional-project-stage, .chronicle-stage, .settings-body, .dossier-content { order: 1; }
   .atlas-viewport { min-height: 52vh; }
   .dossier-content { padding: 28px 20px 64px; }
-  /* Stacked, the two columns become one document and the grid itself is the
-     only scroller — so the trailing headroom and the focus scroll-padding
-     move onto it. */
+  /* Stacked, the two columns become one document, so let the tab scroll it as
+     a single page rather than nesting a short inner scroller inside a window
+     that the routing banner may already have overflowed. */
+  .create-workspace { flex: 0 0 auto; min-height: 0; }
   .foundry-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: min-content;
-    overflow-y: auto;
-    scroll-padding-block-end: 72px;
+    overflow-y: visible;
   }
   .brief-panel {
     overflow: visible;

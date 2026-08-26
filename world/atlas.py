@@ -874,82 +874,98 @@ def _mask_edge(mask, width=2):
     return mask & (er == 0)
 
 
-_MEM_WARNED = set()
+def plate_window(grid, region):
+    """The cell window a plate's region crops to, as ``(r0, r1, c0, c1)``.
 
-# Bytes of resident memory per supersampled pixel, measured rather than guessed:
-# a 4200 px continent plate at a factor of 3 is 103 M supersampled pixels and
-# peaks near 24 GB. The renderer holds a dozen full-size float planes at once,
-# which is what that number is.
-_BYTES_PER_SUPERSAMPLED_PX = 250
-
-
-def _machine_memory_bytes():
-    try:
-        import subprocess
-        return int(subprocess.run(["sysctl", "-n", "hw.memsize"],
-                                  capture_output=True, text=True).stdout.strip())
-    except Exception:
-        pass
-    try:
-        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
-    except (ValueError, OSError, AttributeError):
-        return 0
-
-
-def _warn_if_tight(Wp, Hp, W, SS):
+    Shared with the memory preflight so the announcement made before the atlas
+    stage describes the same plates the renderer will actually build.
     """
-    Say so up front when a plate will not fit, instead of dying in the middle.
+    if region is None:
+        return 0, grid.h, 0, grid.w
+    lat_min, lat_max, lon_min, lon_max = region
+    r0 = int(np.clip((90 - lat_max) / 180 * grid.h, 0, grid.h - 2))
+    r1 = int(np.clip((90 - lat_min) / 180 * grid.h, r0 + 2, grid.h))
+    c0 = int(np.clip((lon_min + 180) / 360 * grid.w, 0, grid.w - 2))
+    c1 = int(np.clip((lon_max + 180) / 360 * grid.w, c0 + 2, grid.w))
+    return r0, r1, c0, c1
 
-    Plate size and supersampling both cost memory quadratically, and the failure
-    mode without this is an opaque MemoryError -- or worse, an hour of swapping
-    -- twenty minutes into a run.
+
+def plan_plates(grid, cfg, plates):
+    """Preflight every plate at once, for the report shown before the stage.
+
+    The author is told what the atlas will cost and what it will give up
+    *before* forty minutes of rendering, rather than after a plate dies.
     """
-    need = Wp * Hp * _BYTES_PER_SUPERSAMPLED_PX
-    have = _machine_memory_bytes()
-    if not have or need < have * 0.55:
-        return
-    key = (W, SS)
-    if key in _MEM_WARNED:
-        return
-    _MEM_WARNED.add(key)
-    print(f"    note: a {W} px plate at supersample {SS} needs roughly "
-          f"{need / 1e9:.0f} GB and this machine has {have / 1e9:.0f} GB.\n"
-          f"          If it swaps or dies, lower one of:\n"
-          f"            --set atlas_supersample=2      (half the memory, "
-          f"slightly softer edges)\n"
-          f"            --set plate_width_continent=3000", flush=True)
+    planned = []
+    for plate in plates:
+        r0, r1, c0, c1 = plate_window(grid, plate.get("region"))
+        planned.append((plate, _preflight(cfg, plate.get("width_px") or 2600,
+                                          r1 - r0, c1 - c0, report=lambda _p: None)))
+    return planned
+
+
+def _preflight(cfg, width_px, nrow, ncol, report=None):
+    """Decide what this plate will actually be, before anything is allocated.
+
+    The old guard only *warned*, only knew how to read Unix memory, and warned
+    once per (width, factor) pair -- so on Windows it said nothing at all, and
+    the run died in the middle of the second continent plate with the world
+    already forty-three minutes old. This one measures the machine on every
+    supported platform and returns a plate that fits.
+    """
+    from .plate_memory import memory_budget_bytes, plan_plate
+
+    supersample = max(1, int(getattr(cfg, "atlas_supersample", 3)))
+    if not bool(getattr(cfg, "atlas_memory_guard", True)):
+        from .plate_memory import PlatePlan, estimate_peak_bytes, plate_height
+        peak = estimate_peak_bytes(width_px, nrow, ncol, supersample)
+        return PlatePlan(int(width_px), supersample,
+                         plate_height(width_px, nrow, ncol), peak,
+                         int(width_px), supersample, peak, 0, ())
+
+    plan = plan_plate(
+        width_px, nrow, ncol, supersample,
+        budget_bytes=memory_budget_bytes(
+            float(getattr(cfg, "atlas_memory_headroom", 0.70))),
+        max_dimension=int(getattr(cfg, "plate_max_dimension", 12000)),
+    )
+    if report is not None:
+        report(plan)
+    elif plan.reduced:
+        print(f"    note: {plan.describe()}", flush=True)
+    return plan
 
 
 def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                  civ=None, fantasy=None, settle=None, tec=None, names=None,
-                 region=None, width_px=2600, title=None, seed=0, mode=None):
+                 region=None, width_px=2600, title=None, seed=0, mode=None,
+                 memory_report=None):
     """
     region: (lat_min, lat_max, lon_min, lon_max), or None for the whole world.
 
     A regional crop is where this style belongs -- stamped symbols need room to
     read, and at whole-planet scale a mountain glyph would be smaller than the
     range it stands for.
+
+    memory_report: called with the PlatePlan once the preflight has run, before
+    any supersampled plane is allocated. Returns that plan, so a caller can
+    record what was actually drawn.
     """
     from .fantasy import FANTASY_COLOR, FANTASY_INDEX
     rng = np.random.default_rng(seed + 991)
     _use_palette(getattr(cfg, "palette", "atlas"))
 
     # ---- window -------------------------------------------------------
-    if region is None:
-        r0, r1, c0, c1 = 0, grid.h, 0, grid.w
-    else:
-        lat_min, lat_max, lon_min, lon_max = region
-        r0 = int(np.clip((90 - lat_max) / 180 * grid.h, 0, grid.h - 2))
-        r1 = int(np.clip((90 - lat_min) / 180 * grid.h, r0 + 2, grid.h))
-        c0 = int(np.clip((lon_min + 180) / 360 * grid.w, 0, grid.w - 2))
-        c1 = int(np.clip((lon_max + 180) / 360 * grid.w, c0 + 2, grid.w))
+    r0, r1, c0, c1 = plate_window(grid, region)
 
     nrow, ncol = r1 - r0, c1 - c0
-    W = int(width_px)
-    H = int(W * nrow / ncol)
-    SS = max(1, int(getattr(cfg, "atlas_supersample", 3)))
+    # Everything below allocates against W, H and SS, so the preflight has to
+    # come first and its answer has to be the one that is used.
+    plan = _preflight(cfg, width_px, nrow, ncol, report=memory_report)
+    W = plan.width_px
+    H = plan.height_px
+    SS = plan.supersample
     Wp, Hp = W * SS, H * SS
-    _warn_if_tight(Wp, Hp, W, SS)
 
     def crop(a):
         return a[r0:r1, c0:c1]

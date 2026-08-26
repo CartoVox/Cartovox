@@ -1,0 +1,284 @@
+/* What each setting changes — the UX2 help pattern.
+ *
+ * Kept in its own sheet rather than appended to styles.css: everything here
+ * belongs to one panel, it is additive (the settings sheet renders correctly
+ * with this file absent, just without the explanations), and it can be read
+ * or removed as a unit.
+ *
+ * The row itself is untouched. `.setting-row` is still the two-column grid it
+ * always was; the explanation is a third grid item spanning both columns, so
+ * the existing layout — including the single-column mobile rule — keeps
+ * working with no change to it. */
+
+/* The row used to be one <label>, which is where its pointer cursor came
+   from. It is a plain container now — the label moved onto the text, so that
+   is what should look clickable. */
+.setting-row { cursor: default; }
+.setting-meta { cursor: pointer; }
+
+.setting-help {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+}
+
+.setting-help > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+  padding: 2px 0;
+  user-select: none;
+}
+.setting-help > summary::-webkit-details-marker { display: none; }
+
+.setting-help-toggle {
+  font-size: 11px;
+  color: var(--ink-3);
+  border-bottom: 1px dotted transparent;
+}
+.setting-help > summary:hover .setting-help-toggle {
+  color: var(--ink-2);
+  border-bottom-color: var(--line-strong);
+}
+.setting-help[open] > summary .setting-help-toggle { color: var(--ink-2); }
+
+/* --- the cost badge ------------------------------------------------------
+   The one-glance answer. Colour carries meaning here, so each badge also
+   carries its words: a reader who cannot separate the hues still gets it.
+
+   Emphasis is inverted from the obvious. Two hundred and twenty of the two
+   hundred and eighty-eight settings reach the physical simulation, so "the
+   whole world" is the *ordinary* case and shouting it two hundred times would
+   train the eye to skip it. The exceptions are what an author needs to spot:
+   the setting that only redraws a map, and the one that does nothing at all. */
+.setting-cost {
+  font-size: 10px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.setting-cost-deep {
+  color: var(--ink-3);
+  border-color: var(--line);
+  background: transparent;
+}
+.setting-cost-late {
+  color: var(--ink-2);
+  border-color: var(--line-strong);
+  background: var(--bg-raised);
+}
+.setting-cost-presentation,
+.setting-cost-narrative {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--accent-dim);
+}
+/* No exposed setting is inspection-only today. Styled anyway, because the
+   cost exists in the model and an unstyled badge is how a new one would
+   arrive looking like a bug. */
+.setting-cost-tooling {
+  color: var(--ink-2);
+  border-color: var(--line-strong);
+  background: var(--bg-raised);
+}
+.setting-cost-none {
+  color: var(--danger);
+  border-color: rgba(217, 112, 102, .45);
+  background: rgba(217, 112, 102, .10);
+}
+
+.setting-help-body {
+  padding: 8px 0 6px 2px;
+  border-left: 2px solid var(--line);
+  padding-left: 12px;
+  margin: 4px 0 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.help-cost {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+/* --- affects / does not affect ------------------------------------------ */
+.help-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.help-label {
+  font-size: 10px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-right: 3px;
+}
+.affect-chip {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--bg-active);
+  color: var(--ink-2);
+  border: 1px solid transparent;
+  cursor: help;
+}
+/* Kind is what the item is really about: whether the thing being touched is
+   the planet or the story told about it. */
+.affect-chip.kind-physical  { border-color: var(--accent-line); color: var(--accent-hi); }
+.affect-chip.kind-biosphere { border-color: rgba(116, 185, 138, .40); color: var(--ok); }
+.affect-chip.kind-society   { border-color: var(--line-strong); color: var(--ink); }
+.affect-chip.kind-narrative,
+.affect-chip.kind-presentation,
+.affect-chip.kind-tooling   { border-color: var(--line); color: var(--ink-3); }
+
+.affect-chip.chip-off {
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+  color: var(--ink-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--line-strong);
+  cursor: default;
+}
+.help-negative .help-label { color: var(--ink-3); }
+
+/* --- warnings ------------------------------------------------------------ */
+.help-warning {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  padding: 5px 9px;
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  border-left: 2px solid var(--line-strong);
+}
+.help-warning.warn-inert,
+.help-warning.warn-ignored {
+  border-left-color: var(--danger);
+  color: var(--ink);
+}
+.help-warning.warn-expensive,
+.help-warning.warn-surprise { border-left-color: var(--accent); }
+.help-warning.warn-gate,
+.help-warning.warn-gated { border-left-color: var(--line-strong); }
+
+.help-prov {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.help-prov strong { color: var(--ink-2); font-weight: 600; }
+
+/* --- the cheap demonstration --------------------------------------------
+   Offered only where the answer is a closed form the simulation itself
+   evaluates. Both curves share one vertical scale, so a small change looks
+   small — separately-normalised lines would make every setting look decisive. */
+.setting-demo { margin-top: 2px; }
+.demo-btn { font-size: 11px; }
+
+.setting-chart {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+}
+.setting-chart figcaption {
+  font-size: 11px;
+  color: var(--ink-2);
+  margin-bottom: 6px;
+}
+.setting-chart svg {
+  width: 100%;
+  height: 92px;
+  display: block;
+  overflow: visible;
+}
+.demo-line { stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.demo-line.demo-current { stroke: var(--ink-3); stroke-dasharray: 3 3; }
+.demo-line.demo-proposed { stroke: var(--accent); }
+
+.demo-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9.5px;
+  color: var(--ink-3);
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.demo-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 10.5px;
+  font-family: var(--mono);
+}
+.demo-key { display: inline-flex; align-items: center; gap: 5px; }
+.demo-key::before {
+  content: '';
+  width: 14px;
+  height: 0;
+  border-top: 2px solid currentColor;
+}
+.demo-key.demo-current { color: var(--ink-3); }
+.demo-key.demo-current::before { border-top-style: dashed; }
+.demo-key.demo-proposed { color: var(--accent); }
+
+.demo-source {
+  margin: 6px 0 0;
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+.demo-caveat { color: var(--ink-3); font-style: italic; }
+
+/* A control that does nothing should look like one before it is opened. */
+.setting-row.cost-none .setting-name { color: var(--ink-3); text-decoration: line-through; }
+
+/* --- the resolved-setting summary --------------------------------------- */
+.settings-resolved:empty { display: none; }
+.settings-resolved {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+}
+.settings-resolved h4 {
+  margin: 0 0 6px;
+  font-size: 10px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+.settings-resolved ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.settings-resolved li {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.settings-resolved strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.settings-resolved .resolved-deep strong { color: var(--accent-hi); }
+.settings-resolved .resolved-warn { color: var(--ink); }
+.settings-resolved .resolved-warn strong { color: var(--danger); }

@@ -1,0 +1,329 @@
+"""What an atlas plate will cost, and what to do when the machine cannot pay it.
+
+A publication continent plate is a large allocation.  At the default 4,200 px
+delivered width and a supersampling factor of 3, a crop only slightly taller
+than it is wide produces a 12,600 x 13,422 working surface -- 169 million
+supersampled pixels, and the renderer holds a dozen full-size float planes over
+it at once.  That is roughly 42 GB.  A tester's Windows run died on exactly
+that, after the complete simulation and forty-three minutes of work, with
+
+    Unable to allocate 1.89 GiB for an array with shape (13422, 12600, 3)
+
+and lost the whole generation.
+
+Three things were missing and are supplied here:
+
+* a memory reading that works on Windows, not only on Unix;
+* a *preflight*, run before the first supersampled plane is allocated, that
+  says what the plate will cost and what to do about it;
+* a bound on the delivered dimensions, so an extreme crop cannot ask for a
+  surface no machine would have.
+
+**Why the plate is made smaller rather than rendered in tiles.**  Tiling is the
+better answer in general and the register asks for it first, but this renderer
+cannot be tiled without being rewritten: the wash, the brush texture and the
+paper tooth are noise fields generated over the whole plate, the coastline,
+rivers and every symbol are measured off distance fields flooded across the
+whole plate, and label placement solves for the whole sheet at once.  Cutting
+it into tiles would change the picture, not just the memory profile.  Reducing
+the working surface leaves the same drawing, slightly softer, and the register
+accepts that as the fallback provided it is reported -- so it is reported, in
+the generation log, in ``world_summary.json`` and on the plate's own record.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import os
+import re
+import subprocess
+import sys
+
+
+# Bytes of resident memory per supersampled pixel, measured rather than
+# guessed: a 4,200 px continent plate at a factor of 3 is 103 M supersampled
+# pixels and peaks near 24 GB. The renderer holds about a dozen full-size
+# float planes at once, which is what this number is.
+BYTES_PER_SUPERSAMPLED_PX = 250
+
+# One float RGB plane, which is the allocation that actually raised the
+# tester's MemoryError. Reported alongside the peak so a log line can be
+# checked against a traceback.
+BYTES_PER_SUPERSAMPLED_PX_RGB = 12
+
+# Never reduce a plate below this: past it the sheet stops being a deliverable
+# and the author is better served by an honest failure.
+MIN_PLATE_WIDTH = 1200
+
+# Delivered widths step in hundreds so that a re-run on a machine with a
+# slightly different amount of memory free lands on the same number.
+WIDTH_STEP = 100
+
+
+# The fields that describe a plate well enough to render it later. Kept here
+# because both the pause path and the out-of-memory path record the same shape.
+PLATE_RECORD_KEYS = ("kind", "file", "title", "mode", "region", "width_px",
+                     "why", "deferred_reason")
+
+
+def deferred_plate(plate: dict, reason: str = "") -> dict:
+    """A plate reduced to the record that can rebuild it later."""
+    record = {key: value for key, value in plate.items()
+              if key in PLATE_RECORD_KEYS}
+    if reason:
+        record["deferred_reason"] = reason
+    return record
+
+
+def out_of_memory_note(error: BaseException) -> str:
+    """One line an author can act on, from an allocation failure.
+
+    NumPy raises ``_ArrayMemoryError``, which subclasses ``MemoryError`` and
+    carries the shape it could not allocate; a bare ``MemoryError`` carries
+    nothing. Either way the answer is the same, so say it either way.
+    """
+    detail = str(error).strip()
+    return ("not enough memory for this plate"
+            + (f" ({detail})" if detail else "")
+            + " — it was left for later and can be retried at Draft quality")
+
+
+def _windows_memory() -> tuple[int, int]:
+    import ctypes
+
+    class _Status(ctypes.Structure):
+        _fields_ = [
+            ("dwLength", ctypes.c_ulong),
+            ("dwMemoryLoad", ctypes.c_ulong),
+            ("ullTotalPhys", ctypes.c_ulonglong),
+            ("ullAvailPhys", ctypes.c_ulonglong),
+            ("ullTotalPageFile", ctypes.c_ulonglong),
+            ("ullAvailPageFile", ctypes.c_ulonglong),
+            ("ullTotalVirtual", ctypes.c_ulonglong),
+            ("ullAvailVirtual", ctypes.c_ulonglong),
+            ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+        ]
+
+    status = _Status()
+    status.dwLength = ctypes.sizeof(_Status)
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        return 0, 0
+    return int(status.ullAvailPhys), int(status.ullTotalPhys)
+
+
+def _linux_memory() -> tuple[int, int]:
+    fields = {}
+    with open("/proc/meminfo", "r", encoding="ascii", errors="replace") as handle:
+        for line in handle:
+            name, _, rest = line.partition(":")
+            match = re.search(r"(\d+)", rest)
+            if match:
+                fields[name.strip()] = int(match.group(1)) * 1024
+    total = fields.get("MemTotal", 0)
+    # MemAvailable is the kernel's own estimate of what a new allocation can
+    # actually get, which is the question being asked. MemFree is not: it
+    # excludes reclaimable page cache and reads far too pessimistically.
+    available = fields.get("MemAvailable", fields.get("MemFree", 0))
+    return available, total
+
+
+def _macos_memory() -> tuple[int, int]:
+    total = 0
+    try:
+        total = int(subprocess.run(
+            ["sysctl", "-n", "hw.memsize"], capture_output=True, text=True,
+            timeout=5).stdout.strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        try:
+            total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+        except (ValueError, OSError, AttributeError):
+            total = 0
+    try:
+        out = subprocess.run(["vm_stat"], capture_output=True, text=True,
+                             timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return 0, total
+    page = 4096
+    header = re.search(r"page size of (\d+) bytes", out)
+    if header:
+        page = int(header.group(1))
+    counts = {}
+    for line in out.splitlines():
+        name, _, rest = line.partition(":")
+        match = re.search(r"(\d+)", rest)
+        if match:
+            counts[name.strip().lower()] = int(match.group(1))
+    # Free, inactive, speculative and purgeable pages are all obtainable by a
+    # large new allocation on Darwin; wired and active pages are not.
+    available = page * sum(counts.get(key, 0) for key in (
+        "pages free", "pages inactive", "pages speculative", "pages purgeable"))
+    return available, total
+
+
+def machine_memory() -> tuple[int, int]:
+    """Return ``(available, total)`` bytes of physical memory, or ``(0, 0)``.
+
+    Zero means "could not tell", and every caller treats that as "do not
+    guess": the plate is bounded by its dimensions only.
+    """
+    try:
+        if sys.platform.startswith("win"):
+            return _windows_memory()
+        if sys.platform.startswith("linux"):
+            return _linux_memory()
+        if sys.platform == "darwin":
+            return _macos_memory()
+        return _linux_memory()
+    except Exception:
+        return 0, 0
+
+
+def memory_budget_bytes(headroom: float = 0.70) -> int:
+    """How much of the machine a single plate may use, or 0 if unknown.
+
+    Measured against what is *free*, not what is installed: the simulation
+    itself is still resident when the atlas runs, and so is everything else
+    the author has open.
+    """
+    available, total = machine_memory()
+    if available <= 0 and total <= 0:
+        return 0
+    headroom = max(0.1, min(0.95, float(headroom)))
+    if available <= 0:
+        available = int(total * 0.55)
+    return int(available * headroom)
+
+
+def estimate_peak_bytes(width_px: int, rows: int, cols: int,
+                        supersample: int) -> int:
+    """Deterministic estimate of the renderer's peak for one plate."""
+    width_px = max(1, int(width_px))
+    supersample = max(1, int(supersample))
+    height_px = plate_height(width_px, rows, cols)
+    return width_px * supersample * height_px * supersample * BYTES_PER_SUPERSAMPLED_PX
+
+
+def plate_height(width_px: int, rows: int, cols: int) -> int:
+    """The delivered height that a crop of ``rows x cols`` cells implies."""
+    return max(1, int(int(width_px) * max(1, int(rows)) / max(1, int(cols))))
+
+
+@dataclasses.dataclass(frozen=True)
+class PlatePlan:
+    """What will actually be rendered, and why it differs from the request."""
+
+    width_px: int
+    supersample: int
+    height_px: int
+    peak_bytes: int
+    requested_width_px: int
+    requested_supersample: int
+    requested_peak_bytes: int
+    budget_bytes: int
+    reasons: tuple[str, ...] = ()
+
+    @property
+    def reduced(self) -> bool:
+        return bool(self.reasons)
+
+    def as_dict(self) -> dict:
+        return {
+            "width_px": self.width_px,
+            "height_px": self.height_px,
+            "supersample": self.supersample,
+            "estimated_peak_bytes": self.peak_bytes,
+            "estimated_peak_gb": round(self.peak_bytes / 1e9, 2),
+            "requested_width_px": self.requested_width_px,
+            "requested_supersample": self.requested_supersample,
+            "requested_peak_gb": round(self.requested_peak_bytes / 1e9, 2),
+            "budget_bytes": self.budget_bytes,
+            "budget_gb": round(self.budget_bytes / 1e9, 2) if self.budget_bytes else None,
+            "reduced": self.reduced,
+            "reasons": list(self.reasons),
+        }
+
+    def describe(self) -> str:
+        line = (f"atlas plate {self.width_px}x{self.height_px} at supersample "
+                f"{self.supersample} needs about "
+                f"{self.peak_bytes / 1e9:.1f} GB")
+        if self.budget_bytes:
+            line += f" of the {self.budget_bytes / 1e9:.1f} GB budgeted for it"
+        if self.reasons:
+            line += " — reduced: " + "; ".join(self.reasons)
+        return line
+
+
+def plan_plate(width_px: int, rows: int, cols: int, supersample: int,
+               budget_bytes: int = 0, max_dimension: int = 12000,
+               min_width: int = MIN_PLATE_WIDTH) -> PlatePlan:
+    """Choose a plate size that will fit, and say what was given up.
+
+    Deterministic in its arguments: the same request against the same budget
+    always produces the same plate, so a re-run is reproducible and a reduced
+    plate can be re-rendered later at exactly the size it was rendered at.
+
+    With an ample budget this returns the request untouched, so a world whose
+    plates already fit renders byte for byte as before.
+    """
+    requested_width = max(1, int(width_px))
+    requested_ss = max(1, int(supersample))
+    budget = max(0, int(budget_bytes))
+    reasons: list[str] = []
+
+    width, ss = requested_width, requested_ss
+    requested_peak = estimate_peak_bytes(requested_width, rows, cols, requested_ss)
+
+    # 1. Bound the delivered sheet. A tall crop turns a nominal 4,200 px width
+    #    into a taller sheet than that, and nothing in the pipeline capped it.
+    #    Scaling the width down keeps the whole mapped landmass and its aspect;
+    #    it only draws it smaller.
+    max_dimension = max(min_width, int(max_dimension))
+    height = plate_height(width, rows, cols)
+    if max(width, height) > max_dimension:
+        scale = max_dimension / float(max(width, height))
+        capped = max(min_width, int(width * scale) // WIDTH_STEP * WIDTH_STEP)
+        if capped < width:
+            reasons.append(
+                f"delivered size bounded to {max_dimension} px on the long edge "
+                f"(width {width} -> {capped})")
+            width = capped
+
+    if budget <= 0:
+        height = plate_height(width, rows, cols)
+        return PlatePlan(width, ss, height,
+                         estimate_peak_bytes(width, rows, cols, ss),
+                         requested_width, requested_ss, requested_peak,
+                         budget, tuple(reasons))
+
+    # 2. Supersampling costs quadratically and only affects edge cleanliness,
+    #    so it is the first thing to give up.
+    while ss > 1 and estimate_peak_bytes(width, rows, cols, ss) > budget:
+        ss -= 1
+    if ss != requested_ss:
+        reasons.append(f"supersample {requested_ss} -> {ss}")
+
+    # 3. Then the plate itself, in one step computed from the overshoot rather
+    #    than by looping down from the request, so the answer does not depend
+    #    on how far over budget the machine happened to be.
+    peak = estimate_peak_bytes(width, rows, cols, ss)
+    if peak > budget and width > min_width:
+        shrink = (budget / float(peak)) ** 0.5
+        target = max(min_width, int(width * shrink) // WIDTH_STEP * WIDTH_STEP)
+        # Integer flooring of the height can leave the estimate a hair over.
+        while (target > min_width
+               and estimate_peak_bytes(target, rows, cols, ss) > budget):
+            target -= WIDTH_STEP
+        target = max(min_width, target)
+        if target < width:
+            reasons.append(f"plate width {width} -> {target} px")
+            width = target
+
+    height = plate_height(width, rows, cols)
+    peak = estimate_peak_bytes(width, rows, cols, ss)
+    if peak > budget:
+        # Everything that could be given up has been. Say so rather than
+        # letting the allocation fail with no explanation.
+        reasons.append(
+            f"still needs {peak / 1e9:.1f} GB at the smallest usable size")
+    return PlatePlan(width, ss, height, peak, requested_width, requested_ss,
+                     requested_peak, budget, tuple(reasons))

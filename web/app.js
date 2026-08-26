@@ -112,6 +112,7 @@ const state = {
   panStart: { x: 0, y: 0 },
   panPointerStart: { x: 0, y: 0 },
   mapWasDragged: false,
+  previewReturnWorldId: null,
 };
 
 // The sculptor is intentionally a separate controller.  Share the live state
@@ -294,6 +295,9 @@ function setWorldPanelCollapsed(collapsed, options = {}) {
   }
   window.requestAnimationFrame(() => {
     window.planetGlobe?.onResize();
+    // Collapsing the panel widens the map stage without touching the window,
+    // so the marker plane has to be re-registered on the plate's new place.
+    syncLoreOverlay();
   });
 }
 
@@ -337,6 +341,11 @@ function setupTabs() {
         loadSettingsSchema();
       }
       if (tabId === 'archive') loadArchive();
+      if (tabId !== 'studio' && state.previewReturnWorldId) {
+        const returnWorldId = state.previewReturnWorldId;
+        state.previewReturnWorldId = null;
+        loadWorldIntoStudio(returnWorldId, { restoreTab: false });
+      }
     });
   });
 
@@ -692,6 +701,13 @@ function setupDelegatedActions() {
         break;
       case 'candidate-compare':
         window.toggleCompare(control.dataset.seed);
+        break;
+      case 'clear-comparison':
+        state.compareSeeds.clear();
+        if (elements.compareCount) elements.compareCount.textContent = '0';
+        saveCandidateWorkspace();
+        renderSeedGrid(state.candidateWorlds);
+        renderCompareGrid();
         break;
       case 'candidate-curate':
         window.curateCandidate(control.dataset.seed, control.dataset.curationAction);
@@ -1230,11 +1246,13 @@ function candidateCardMarkup(w) {
       ? Number(s.continent_count) : 0;
     return `
       <article class="world-card candidate-card ${checked ? 'selected-compare' : ''} ${decision.rejected ? 'candidate-rejected' : ''}" data-seed="${seed}">
-        <div class="card-media" role="button" tabindex="0"
-             data-ui-action="candidate-inspect" data-seed="${seed}">
-          ${w.thumbnail ? `<img src="${thumbnail}" alt="Candidate world ${seed}">` : `<div class="candidate-image-missing">Preview image expired<br><small>Inspect to rebuild it</small></div>`}
-          <span class="contract-badge ${escapeHtml(contract.status || 'near')}">${escapeHtml(contractBadgeText(contract))}</span>
-          <span class="candidate-preview-note">Approximate structural preview</span>
+        <div class="card-media">
+          <button class="card-media-open" type="button" aria-label="Preview candidate #${seed}"
+                  data-ui-action="candidate-inspect" data-seed="${seed}">
+            ${w.thumbnail ? `<img src="${thumbnail}" alt="">` : `<span class="candidate-image-missing">Preview image expired<br><small>Preview to rebuild it</small></span>`}
+            <span class="contract-badge ${escapeHtml(contract.status || 'near')}">${escapeHtml(contractBadgeText(contract))}</span>
+            <span class="candidate-preview-note">Approximate structural preview</span>
+          </button>
           <button class="card-fav ${decision.favorite ? 'starred' : ''}" type="button" aria-label="${decision.favorite ? 'Remove favourite' : 'Favourite candidate'}" title="${decision.favorite ? 'Remove favourite' : 'Favourite candidate'}" data-ui-action="candidate-curate" data-seed="${seed}" data-curation-action="favorite"><svg class="icon"><use href="#i-star"/></svg></button>
         </div>
         <div class="card-body">
@@ -1253,11 +1271,20 @@ function candidateCardMarkup(w) {
             ${figure('Inner seas', rounded(m.inland_sea_area_mkm2, 2, 'M km²'))}
           </div>
           <div class="card-actions">
-            <button class="btn btn-primary candidate-generate" data-ui-action="candidate-generate" data-seed="${seed}" data-preset="${preset}">Generate this world</button>
-            <button class="btn btn-ghost" data-ui-action="candidate-inspect" data-seed="${seed}">Inspect</button>
-            <button class="btn btn-ghost compare-toggle" data-ui-action="candidate-compare" data-seed="${seed}">${checked ? 'Remove from comparison' : 'Compare'}</button>
-            <button class="btn btn-ghost" data-ui-action="candidate-curate" data-seed="${seed}" data-curation-action="note">Note</button>
-            <button class="btn btn-ghost ${decision.rejected ? 'danger-soft' : ''}" data-ui-action="candidate-curate" data-seed="${seed}" data-curation-action="reject">${decision.rejected ? 'Restore' : 'Reject'}</button>
+            <button class="btn btn-primary" data-ui-action="candidate-inspect" data-seed="${seed}">Preview</button>
+            <button class="btn btn-ghost candidate-generate" data-ui-action="candidate-generate" data-seed="${seed}" data-preset="${preset}">Generate</button>
+            <label class="compare-choice">
+              <input type="checkbox" ${checked ? 'checked' : ''}
+                     data-ui-action="candidate-compare" data-seed="${seed}">
+              <span>Compare</span>
+            </label>
+            <details class="candidate-more">
+              <summary>More</summary>
+              <div>
+                <button class="btn btn-ghost" data-ui-action="candidate-curate" data-seed="${seed}" data-curation-action="note">Add note</button>
+                <button class="btn btn-ghost ${decision.rejected ? 'danger-soft' : ''}" data-ui-action="candidate-curate" data-seed="${seed}" data-curation-action="reject">${decision.rejected ? 'Restore candidate' : 'Reject candidate'}</button>
+              </div>
+            </details>
           </div>
         </div>
       </article>
@@ -1351,6 +1378,7 @@ window.curateCandidate = async (seed, action) => {
 };
 
 function renderCompareGrid() {
+  renderShortlistTray();
   const container = document.getElementById('compare-grid');
   if (!container) return;
   const selected = state.candidateWorlds.filter(item => state.compareSeeds.has(Number(item.seed)));
@@ -1369,6 +1397,12 @@ function renderCompareGrid() {
       ${item.thumbnail ? `<img src="${thumbnail}" alt="Candidate ${seed}">` : `<div class="candidate-image-missing">Preview image expired</div>`}
       <div class="compare-column-body">
         <div class="card-title-row"><h2>#${seed}</h2><span class="contract-badge ${escapeHtml(c.status || 'near')}">${escapeHtml(contractBadgeText(c))}</span></div>
+        <button type="button" class="text-btn compare-remove"
+                data-ui-action="candidate-compare" data-seed="${seed}">Remove from comparison</button>
+        <div class="card-actions compare-primary-actions">
+          <button class="btn btn-primary" data-ui-action="candidate-inspect" data-seed="${seed}">Preview</button>
+          <button class="btn btn-ghost" data-ui-action="candidate-generate" data-seed="${seed}" data-preset="${preset}">Generate</button>
+        </div>
         <dl class="compare-facts">
           <dt>Major continents</dt><dd>${escapeHtml(num(m.major_continent_count))}</dd>
           <dt>Largest landmass</dt><dd>${escapeHtml(num(Math.round((Number(m.largest_land_share) || 0) * 100), '%'))}</dd>
@@ -1380,10 +1414,28 @@ function renderCompareGrid() {
         <h3>Why it may be worth writing</h3>
         <ul class="story-affordances">${(item.story_affordances || []).map(v => `<li>${escapeHtml(v)}</li>`).join('')}</ul>
         ${decision.note ? `<p class="candidate-note"><strong>Author note:</strong> ${escapeHtml(decision.note)}</p>` : ''}
-        <div class="card-actions"><button class="btn btn-ghost" data-ui-action="candidate-inspect" data-seed="${seed}">Inspect</button><button class="btn btn-primary" data-ui-action="candidate-generate" data-seed="${seed}" data-preset="${preset}">Generate this world</button></div>
       </div>
     </article>`;
   }).join('');
+}
+
+function renderShortlistTray() {
+  const tray = document.getElementById('shortlist-tray');
+  const items = document.getElementById('shortlist-tray-items');
+  const compare = document.getElementById('shortlist-tray-compare');
+  if (!tray || !items || !compare) return;
+  const seeds = Array.from(state.compareSeeds);
+  tray.classList.toggle('hidden', seeds.length === 0);
+  items.innerHTML = seeds.map(seed => `
+    <span class="shortlist-tray-chip">
+      Candidate #${escapeHtml(seed)}
+      <button type="button" data-ui-action="candidate-compare" data-seed="${escapeHtml(seed)}"
+              aria-label="Remove candidate #${escapeHtml(seed)} from comparison">×</button>
+    </span>`).join('');
+  compare.disabled = seeds.length < 2;
+  compare.textContent = seeds.length < 2
+    ? 'Choose one more to compare'
+    : `Compare ${seeds.length} candidates`;
 }
 
 window.selectAndInspectWorld = (seed) => {
@@ -1406,13 +1458,32 @@ async function previewSeed(seed, preset) {
     elements.mapMouseCoords.textContent = 'Preview only · cell inspection requires a generated world';
   }
   try {
+    if (state.activeWorldId) state.previewReturnWorldId = state.activeWorldId;
     state.activeWorldId = null;
     resetTravelLab();
     clearMapCatalog('Fast preview');
     window.mapEditor?.activateWorld(null);
+    closeLoreFeature();
+    elements.cellInspector?.classList.add('hidden');
+    elements.regionExplorer?.classList.add('hidden');
+    elements.loreOverlayPanel?.classList.add('hidden');
+    document.getElementById('climate-lab-panel')?.classList.add('hidden');
+    document.getElementById('director-audit-panel')?.classList.add('hidden');
+    document.getElementById('erosion-lab-panel')?.classList.add('hidden');
     elements.activeWorldTitle.textContent = `World #${seed}`;
     elements.activeWorldBadge.textContent = 'Approximate Preview';
     elements.activeWorldBadge.style.color = 'var(--text-gold)';
+    renderWorldDashboard({ name: `Candidate #${seed}`, seed, preset,
+      summary: null, manifest: null, preview: {} });
+    const previewContext = document.getElementById('candidate-preview-context');
+    const previewTitle = document.getElementById('candidate-preview-title');
+    const previewGenerate = document.getElementById('candidate-preview-generate');
+    if (previewTitle) previewTitle.textContent = `Candidate #${seed} · not saved`;
+    if (previewGenerate) {
+      previewGenerate.dataset.seed = String(seed);
+      previewGenerate.dataset.preset = String(preset);
+    }
+    previewContext?.classList.remove('hidden');
     
     const res = await fetch('/api/preview', {
       method: 'POST',
@@ -1722,10 +1793,28 @@ function currentMapIsInspectable() {
   return Boolean(state.activeWorldId && view && view.inspectable !== false);
 }
 
+// Where -180..180 by 90..-90 actually sits inside the sheet on screen. A bare
+// plate has no frame and fills its letterboxed pixels; an analytical sheet
+// reports the axes box the server measured in the raster.
+function currentGeoFrame() {
+  return currentMapView()?.geo_frame || null;
+}
+
+// In client coordinates, so it already carries the pan and zoom transform.
+function currentGeoRect() {
+  return window.AtlasMapGeometry
+    ? window.AtlasMapGeometry.geoRectForImage(elements.activeMapImg, currentGeoFrame())
+    : null;
+}
+
+// editor.js loads first and has no view of the map catalogue.
+window.atlasCurrentGeoFrame = currentGeoFrame;
+
 // Controls floating over the map own their pointer and wheel gestures. Keep
 // this list in one place so adding a new lab cannot accidentally make its
 // selects, sliders, or scroll area pan and zoom the map underneath it.
 const MAP_INTERFACE_SELECTOR = [
+  '.map-fullscreen-toggle',
   '.cell-inspector',
   '.lore-marker',
   '.lore-overlay-panel',
@@ -1762,6 +1851,21 @@ function setupPanZoom() {
   };
   img.addEventListener('load', syncMobileMapAspect);
   window.addEventListener('resize', syncMobileMapAspect, { passive: true });
+
+  // Keep the marker plane registered on the plate. Pan and zoom do not need a
+  // resync — they are one transform on the shared stage — but a new sheet, a
+  // collapsed side panel or a resized window all move the plate itself.
+  //
+  // Both triggers, not one: the observer is what catches a panel collapsing or
+  // a layout change the window knows nothing about, and the resize listener is
+  // what still fires when the observer is throttled because the window was in
+  // the background while it was resized.
+  img.addEventListener('load', syncLoreOverlay);
+  window.addEventListener('resize', syncLoreOverlay, { passive: true });
+  document.addEventListener('visibilitychange', syncLoreOverlay);
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => syncLoreOverlay()).observe(img);
+  }
 
   viewport.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
@@ -1829,24 +1933,15 @@ function setupPanZoom() {
     updateMapTransform();
   });
 
-  // Coordinate HUD and saved-cell query. Account for object-fit letterboxing:
-  // the image element fills the stage, but the pixels may not.
+  // Coordinate HUD and saved-cell query, read from the one shared rectangle:
+  // object-fit letterboxing inside the element, then the axes box inside the
+  // raster. On an analytical sheet the second step is worth up to forty
+  // degrees of longitude, which is how far a reported cell used to be from
+  // the one under the cursor.
   const mapPoint = (event) => {
-    if (!img.naturalWidth || !img.naturalHeight) return null;
-    const rect = img.getBoundingClientRect();
-    const aspect = img.naturalWidth / img.naturalHeight;
-    let contentWidth = rect.width;
-    let contentHeight = contentWidth / aspect;
-    if (contentHeight > rect.height) {
-      contentHeight = rect.height;
-      contentWidth = contentHeight * aspect;
-    }
-    const left = rect.left + (rect.width - contentWidth) / 2;
-    const top = rect.top + (rect.height - contentHeight) / 2;
-    const nx = (event.clientX - left) / contentWidth;
-    const ny = (event.clientY - top) / contentHeight;
-    if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return null;
-    return { lon: nx * 360.0 - 180.0, lat: 90.0 - ny * 180.0 };
+    const rect = currentGeoRect();
+    return window.AtlasMapGeometry.pointToLatLon(
+      rect, event.clientX, event.clientY, { slack: 1 });
   };
 
   img.addEventListener('mousemove', (e) => {
@@ -2134,21 +2229,28 @@ function clampPan() {
   const img = elements.activeMapImg;
   if (!viewport || !img || !img.naturalWidth) return;
   const vr = viewport.getBoundingClientRect();
-  // The rendered size before panning: object-fit: contain inside the viewport,
-  // then scaled.
-  const fit = Math.min(vr.width / img.naturalWidth, vr.height / img.naturalHeight);
-  const w = img.naturalWidth * fit * state.mapZoom;
-  const h = img.naturalHeight * fit * state.mapZoom;
+  // Measured on the plate rather than on the sheet, so the rule keeps the
+  // mapped world in view instead of the page it is printed on.
+  const plate = window.AtlasMapGeometry.geoRectInLayout(img, currentGeoFrame());
+  if (!plate) return;
+  const w = plate.width * state.mapZoom;
+  const h = plate.height * state.mapZoom;
   const limX = Math.max(0, (w - vr.width) / 2) + vr.width * MAP_KEEP_VISIBLE;
   const limY = Math.max(0, (h - vr.height) / 2) + vr.height * MAP_KEEP_VISIBLE;
   state.mapPan.x = Math.max(-limX, Math.min(limX, state.mapPan.x));
   state.mapPan.y = Math.max(-limY, Math.min(limY, state.mapPan.y));
 }
 
+// Pan and zoom move the stage, not the image and the overlay separately.
+// Transformed apart, each one span about its own centre — and once the overlay
+// is sized to the plate rather than to the whole element those centres are no
+// longer the same point, so the markers slid off the map as it was zoomed.
 function updateMapTransform() {
   const transform = `translate(${state.mapPan.x}px, ${state.mapPan.y}px) scale(${state.mapZoom})`;
-  elements.activeMapImg.style.transform = transform;
-  if (elements.loreMapOverlay) elements.loreMapOverlay.style.transform = transform;
+  const stage = elements.mapContainer || document.getElementById('map-container');
+  if (stage) stage.style.transform = transform;
+  elements.activeMapImg.style.transform = '';
+  if (elements.loreMapOverlay) elements.loreMapOverlay.style.transform = '';
 }
 
 function focusWorldMapCoordinate(latitude, longitude, layer = 'relief',
@@ -2161,21 +2263,18 @@ function focusWorldMapCoordinate(latitude, longitude, layer = 'relief',
   selectMapView(targetLayer);
 
   const focus = () => {
-    const viewport = document.getElementById('map-viewport');
+    const stage = elements.mapContainer || document.getElementById('map-container');
     const img = elements.activeMapImg;
-    if (!viewport || !img.naturalWidth || !img.naturalHeight) return;
-    const bounds = viewport.getBoundingClientRect();
-    const fit = Math.min(
-      bounds.width / img.naturalWidth,
-      bounds.height / img.naturalHeight,
-    );
-    const contentWidth = img.naturalWidth * fit;
-    const contentHeight = img.naturalHeight * fit;
-    const nx = (Number(longitude) + 180.0) / 360.0;
-    const ny = (90.0 - Number(latitude)) / 180.0;
+    if (!stage || !img.naturalWidth || !img.naturalHeight) return;
+    // The stage is transformed about its own centre, so the pan that brings a
+    // place to the middle of the viewport is however far that place sits from
+    // the centre, scaled and negated.
+    const plate = window.AtlasMapGeometry.geoRectInLayout(img, currentGeoFrame());
+    const point = window.AtlasMapGeometry.latLonToPoint(plate, latitude, longitude);
+    if (!point) return;
     state.mapZoom = Math.max(state.mapZoom, 2.5);
-    state.mapPan.x = -(nx - 0.5) * contentWidth * state.mapZoom;
-    state.mapPan.y = -(ny - 0.5) * contentHeight * state.mapZoom;
+    state.mapPan.x = -(point.x - stage.clientWidth / 2) * state.mapZoom;
+    state.mapPan.y = -(point.y - stage.clientHeight / 2) * state.mapZoom;
     clampPan();
     updateMapTransform();
     if (inspectCell) inspectMapCell(Number(latitude), Number(longitude));
@@ -2908,6 +3007,9 @@ function restoreLoreOverlayChoices(data) {
 
 function refreshLoreOverlayVisibility() {
   const view = currentMapView();
+  // Re-selecting the layer that is already shown fires neither a load event
+  // nor a resize, so register the plate here as well.
+  syncLoreOverlay();
   const canPlace = Boolean(view && view.layout === 'world-map' && view.inspectable !== false);
   const visible = state.loreOverlayEnabled && canPlace && state.loreMapData;
   elements.loreMapOverlay?.classList.toggle('hidden', !visible);
@@ -2938,22 +3040,51 @@ function renderLoreOverlay() {
     </label>`).join('');
   const visible = (data.features || []).filter(feature =>
     state.loreOverlayCategories.has(feature.category));
+  // Each marker carries its own coordinates and is placed by syncLoreOverlay,
+  // which is the only code that knows where the plate is. The saved lore
+  // coordinates are used exactly as stored — nothing here migrates them.
   svg.innerHTML = visible.map(feature => {
-    const x = (Number(feature.lon) + 180) / 360 * 1000;
-    const y = (90 - Number(feature.lat)) / 180 * 500;
     const radius = feature.category === 'capitals' || feature.category === 'wonders' ? 6.2 : 4.6;
     return `<g class="lore-marker" tabindex="0" role="button"
                aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
-               transform="translate(${x.toFixed(3)} ${y.toFixed(3)})"
+               data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}"
                style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#e4b85f')}">
               <circle class="lore-marker-ring" r="${radius}"></circle>
               <circle class="lore-marker-core" r="1.65"></circle>
               <title>${escapeHtml(feature.name)}</title>
             </g>`;
   }).join('');
+  syncLoreOverlay();
   const note = document.getElementById('lore-overlay-note');
   if (note) note.textContent = data.note || '';
   refreshLoreOverlayVisibility();
+}
+
+// Lay the marker plane exactly over the plate.
+//
+// The overlay used to be stretched across the whole stage and left to fit
+// itself with preserveAspectRatio, which only agreed with the image when the
+// sheet happened to be exactly 2:1 and carried no margins. Sizing the SVG to
+// the measured plate instead makes one marker unit one CSS pixel, and pan and
+// zoom then come free from the shared stage transform.
+function syncLoreOverlay() {
+  const svg = elements.loreMapOverlay;
+  const img = elements.activeMapImg;
+  if (!svg || !img) return;
+  const plate = window.AtlasMapGeometry.geoRectInLayout(img, currentGeoFrame());
+  if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
+  svg.style.left = `${plate.left}px`;
+  svg.style.top = `${plate.top}px`;
+  svg.style.width = `${plate.width}px`;
+  svg.style.height = `${plate.height}px`;
+  svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.querySelectorAll('.lore-marker').forEach(marker => {
+    const fraction = window.AtlasMapGeometry.latLonToFraction(
+      Number(marker.dataset.lat), Number(marker.dataset.lon));
+    marker.setAttribute('transform', `translate(${(fraction.x * plate.width).toFixed(3)} `
+      + `${(fraction.y * plate.height).toFixed(3)})`);
+  });
 }
 
 function closeLoreFeature() {
@@ -4920,9 +5051,13 @@ function renderArchiveGrid(worlds) {
     const revisionLabel = Number(w.revision_count) === 1 ? 'Revision' : 'Revisions';
     return `
       <article class="world-card${pending ? ' world-card-pending' : ''}">
-        <div class="card-media" ${pending ? '' : `role="button" tabindex="0" data-ui-action="open-world" data-world-id="${worldId}"`}>
+        <div class="card-media">
           ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : 'This project did not reach a committed revision.'}</span></div>`
-            : `<img src="${thumbUrl}" alt="${escapeHtml(w.name)}" data-thumb-fallback="${fallbackUrl}">`}
+            : `<button class="card-media-open" type="button"
+                       aria-label="Open ${escapeHtml(w.name)}"
+                       data-ui-action="open-world" data-world-id="${worldId}">
+                 <img src="${thumbUrl}" alt="" data-thumb-fallback="${fallbackUrl}">
+               </button>`}
           ${pending ? '' : `<button class="card-fav ${w.is_favorite ? 'starred' : ''}"
                   title="${w.is_favorite ? 'Remove from favourites' : 'Add to favourites'}"
                   aria-label="${w.is_favorite ? 'Remove from favourites' : 'Add to favourites'}"
@@ -5009,6 +5144,8 @@ window.loadWorldIntoStudio = async (worldId, options = {}) => {
     state.activeWorldId = world.id;
     state.activeSeed = world.seed;
     state.activeWorldData = world;
+    state.previewReturnWorldId = null;
+    document.getElementById('candidate-preview-context')?.classList.add('hidden');
     localStorage.setItem('fantasymap.activeWorldId', world.id);
     window.mapEditor?.activateWorld(world.id);
     
@@ -7541,6 +7678,17 @@ state.settingsSchema = [];
 state.settingsValues = {};
 state.settingsBaseline = {};
 state.settingsPreset = null;
+// What each control actually changes. Measured server-side by reading the
+// source of every pipeline module, so this is a lookup, not a copy of the
+// knowledge — the client never decides what a setting affects.
+state.settingsHelp = {};
+state.settingsHelpMeta = null;
+state.settingsHelpOpen = new Set();
+state.settingsGroupOpen = new Set();
+try {
+  state.settingsGroupOpen = new Set(JSON.parse(
+    localStorage.getItem('atlasStudio.openSettingsGroups') || '[]'));
+} catch (_error) { /* Use the compact default when storage is unavailable. */ }
 
 function collectSettingsOverrides() {
   const out = {};
@@ -7574,8 +7722,38 @@ async function loadSettingsSchema(options = {}) {
     }
     state.settingsPreset = preset;
     renderSettings();
+    // Help is a second, larger request. Fetching it after the sheet is on
+    // screen means a slow answer delays the explanation, not the controls.
+    loadSettingsHelp();
   } catch (err) {
     if (body) body.innerHTML = `<div class="empty-state"><p>Could not load settings: ${err}</p></div>`;
+  }
+}
+
+// The settings the studio hides are hidden because the studio owns them; the
+// help endpoint describes exactly the fields the sheet shows, so the two
+// always agree without the client filtering anything.
+async function loadSettingsHelp(options = {}) {
+  const preset = state.settingsPreset || 'balanced';
+  try {
+    const res = await fetch('/api/settings-help', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ preset, values: state.settingsValues || {} }),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const byField = {};
+    (data.groups || []).forEach(g => (g.fields || []).forEach(f => {
+      byField[f.field] = f;
+    }));
+    state.settingsHelp = byField;
+    state.settingsHelpMeta = data;
+    if (options.inPlace) refreshSettingHelpBlocks();
+    else renderSettings();
+    updateOverrideCount();
+  } catch (err) {
+    // An unexplained sheet is the status quo, not a failure worth a banner.
   }
 }
 
@@ -7590,16 +7768,46 @@ function renderSettings() {
     ).join('');
   }
   body.innerHTML = groups.map(g => `
-    <section class="settings-group" id="sg-${cssId(g.id)}">
-      <h3>${g.name}</h3>
+    <details class="settings-group" id="sg-${cssId(g.id)}"
+             data-settings-group="${escapeHtml(g.id)}"
+             ${state.settingsGroupOpen.has(g.id) ? 'open' : ''}>
+      <summary><h3>${g.name}</h3><span class="settings-group-count">${g.fields.length} options</span></summary>
       <div class="settings-fields">
         ${g.fields.map(renderSettingField).join('')}
       </div>
-    </section>
+    </details>
   `).join('');
   body.querySelectorAll('[data-setting]').forEach(el => {
     el.addEventListener('change', onSettingChange);
     el.addEventListener('input', onSettingChange);
+  });
+  // Which explanations are open survives a re-render, so opening one and then
+  // changing a gate elsewhere does not close it again.
+  body.querySelectorAll('[data-help]').forEach(el => {
+    el.addEventListener('toggle', () => {
+      if (el.open) state.settingsHelpOpen.add(el.dataset.help);
+      else state.settingsHelpOpen.delete(el.dataset.help);
+    });
+  });
+  body.querySelectorAll('[data-demo-for]').forEach(el => {
+    el.addEventListener('click', () => showSettingDemo(el.dataset.demoFor));
+  });
+  body.querySelectorAll('[data-settings-group]').forEach(el => {
+    el.addEventListener('toggle', () => {
+      const id = el.dataset.settingsGroup;
+      if (el.open) state.settingsGroupOpen.add(id);
+      else state.settingsGroupOpen.delete(id);
+      try {
+        localStorage.setItem('atlasStudio.openSettingsGroups',
+          JSON.stringify(Array.from(state.settingsGroupOpen)));
+      } catch (_error) { /* Persistence is optional. */ }
+    });
+  });
+  nav?.querySelectorAll('.settings-nav-link').forEach(link => {
+    link.addEventListener('click', () => {
+      const group = document.querySelector(link.getAttribute('href'));
+      if (group?.tagName === 'DETAILS') group.open = true;
+    });
   });
   updateOverrideCount();
 }
@@ -7612,27 +7820,204 @@ function renderSettingField(f) {
   const val = state.settingsValues[f.name];
   const dirty = String(val) !== String(state.settingsBaseline[f.name]);
   const hasRange = f.min !== null && f.min !== undefined;
+  // The row used to be one <label>. It now also carries an explanation, and a
+  // <details> inside a label would toggle the control every time somebody
+  // opened it — so the label moved onto the text and points at the input by id.
+  const id = `set-${cssId(f.name)}`;
   let control = '';
   if (f.type === 'bool') {
-    control = `<input type="checkbox" data-setting="${f.name}" data-type="bool" ${val ? 'checked' : ''}>`;
+    control = `<input type="checkbox" id="${id}" data-setting="${f.name}" data-type="bool" ${val ? 'checked' : ''}>`;
   } else if (f.type === 'int' || f.type === 'float') {
     // Bounded where a value outside the range would break the world rather
     // than merely make a strange one. Fields with no range are unbounded.
     const range = hasRange ? ` min="${f.min}" max="${f.max}"` : '';
-    control = `<input type="number" data-setting="${f.name}" data-type="${f.type}"` +
+    control = `<input type="number" id="${id}" data-setting="${f.name}" data-type="${f.type}"` +
               ` value="${val}" step="${f.type === 'int' ? '1' : 'any'}"${range}>`;
   } else {
-    control = `<input type="text" data-setting="${f.name}" data-type="${f.type}" value="${val == null ? '' : val}">`;
+    control = `<input type="text" id="${id}" data-setting="${f.name}" data-type="${f.type}" value="${val == null ? '' : val}">`;
   }
   const limit = hasRange ? `<span class="setting-range">${f.min} – ${f.max}</span>` : '';
+  const help = state.settingsHelp[f.name];
+  // The note stays where it always was when there is no help yet, so the
+  // sheet is never worse than it was before this loaded.
+  const summary = (help && help.definition) || f.note || '';
   return `
-    <label class="setting-row ${dirty ? 'dirty' : ''}">
-      <div class="setting-meta">
+    <div class="setting-row ${dirty ? 'dirty' : ''} ${help ? `cost-${help.cost.id}` : ''}"
+         data-setting-row="${f.name}">
+      <label class="setting-meta" for="${id}">
         <span class="setting-name">${f.name}${limit}</span>
-        ${f.note ? `<span class="setting-note">${f.note}</span>` : ''}
-      </div>
+        ${summary ? `<span class="setting-note">${escapeHtml(summary)}</span>` : ''}
+      </label>
       ${control}
-    </label>`;
+      ${renderSettingHelp(f, help)}
+    </div>`;
+}
+
+// The badge is the one-glance answer: an author scanning three hundred rows
+// wants to know which of them can move a mountain before they read a word.
+function renderSettingCostBadge(help) {
+  if (!help) return '';
+  return `<span class="setting-cost setting-cost-${help.cost.id}"
+                title="${escapeHtml(help.cost.detail)}">${escapeHtml(help.cost.label)}</span>`;
+}
+
+function renderSettingHelp(field, help) {
+  if (!help) return '';
+  const open = state.settingsHelpOpen.has(field.name);
+  const chips = help.affects.map(a =>
+    `<span class="affect-chip kind-${a.kind}" title="${escapeHtml(a.detail)}">${escapeHtml(a.name)}</span>`
+  ).join('');
+  const negative = help.does_not_affect.length
+    ? `<div class="help-line help-negative"><span class="help-label">Does not affect</span>
+         ${help.does_not_affect.map(a =>
+           `<span class="affect-chip chip-off">${escapeHtml(a.name)}</span>`).join('')}</div>`
+    : '';
+  const warnings = renderSettingWarnings(help);
+  const prov = renderSettingProvenance(help);
+  return `
+    <details class="setting-help" data-help="${field.name}" ${open ? 'open' : ''}>
+      <summary>
+        ${renderSettingCostBadge(help)}
+        <span class="setting-help-toggle">What does this change?</span>
+      </summary>
+      <div class="setting-help-body">
+        <p class="help-cost">${escapeHtml(help.cost.detail)}</p>
+        ${chips ? `<div class="help-line"><span class="help-label">Affects</span>${chips}</div>`
+                : `<div class="help-line"><span class="help-label">Affects</span>
+                     <span class="affect-chip chip-off">nothing</span></div>`}
+        ${negative}
+        <div class="setting-warnings" data-warnings="${field.name}">${warnings}</div>
+        ${prov}
+        ${renderSettingDemoSlot(field)}
+      </div>
+    </details>`;
+}
+
+// A demonstration is offered only where one can be computed by calling the
+// simulation's own code. Everywhere else the server explains why not and
+// points at Preview — which is what the item asked for instead of an
+// instant result that would have been made up.
+function renderSettingDemoSlot(field) {
+  const previewable = (state.settingsHelpMeta || {}).previewable || [];
+  if (!previewable.includes(field.name)) return '';
+  return `<div class="setting-demo" data-demo="${field.name}">
+            <button type="button" class="text-btn demo-btn"
+                    data-demo-for="${field.name}">Show me what this does</button>
+          </div>`;
+}
+
+async function showSettingDemo(name) {
+  const slot = document.querySelector(`[data-demo="${name}"]`);
+  if (!slot) return;
+  slot.innerHTML = '<p class="help-prov">Working it out…</p>';
+  const value = state.settingsValues[name];
+  const params = new URLSearchParams({
+    field: name,
+    preset: state.settingsPreset || 'balanced',
+  });
+  if (value !== undefined && value !== null) params.set('value', String(value));
+  try {
+    const res = await fetch(`/api/setting-preview?${params}`);
+    const data = await res.json();
+    slot.innerHTML = data.available
+      ? renderSettingChart(data)
+      : `<p class="help-prov">${escapeHtml(data.why_not || '')}</p>`;
+  } catch (err) {
+    slot.innerHTML = `<p class="help-prov">Could not work that out: ${escapeHtml(String(err))}</p>`;
+  }
+}
+
+// Drawn as an SVG rather than a bitmap so it stays crisp, and plotted on one
+// shared vertical scale so the two curves can actually be compared — two
+// separately-normalised lines would make every change look the same size.
+function renderSettingChart(data) {
+  const w = 300;
+  const h = 92;
+  const pad = 4;
+  const all = data.series.flatMap(s => s.y);
+  const lo = Math.min(...all);
+  const hi = Math.max(...all);
+  const span = (hi - lo) || 1;
+  const n = data.x.length;
+  const path = ys => ys.map((y, i) => {
+    const px = pad + (i / (n - 1)) * (w - 2 * pad);
+    const py = h - pad - ((y - lo) / span) * (h - 2 * pad);
+    return `${i ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`;
+  }).join('');
+  const lines = data.series.map(s =>
+    `<path d="${path(s.y)}" class="demo-line demo-${s.role}" fill="none"/>`).join('');
+  const legend = data.series.map(s =>
+    `<span class="demo-key demo-${s.role}">${escapeHtml(s.label)}</span>`).join('');
+  const axis = `${escapeHtml(data.x[0])} → ${escapeHtml(data.x[n - 1])} ${escapeHtml(data.x_label)}`;
+  return `
+    <figure class="setting-chart">
+      <figcaption>${escapeHtml(data.title)}</figcaption>
+      <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img"
+           aria-label="${escapeHtml(data.title)}">${lines}</svg>
+      <div class="demo-scale">
+        <span>top ${escapeHtml(hi.toFixed(1))} ${escapeHtml(data.y_label)}</span>
+        <span>${escapeHtml(axis)}</span>
+        <span>bottom ${escapeHtml(lo.toFixed(1))}</span>
+      </div>
+      <div class="demo-legend">${legend}</div>
+      <p class="demo-source">${escapeHtml(data.source || '')}</p>
+      ${data.caveat ? `<p class="demo-source demo-caveat">${escapeHtml(data.caveat)}</p>` : ''}
+    </figure>`;
+}
+
+function renderSettingWarnings(help) {
+  if (!help || !help.warnings.length) return '';
+  return help.warnings.map(w =>
+    `<p class="help-warning warn-${w.kind}">${escapeHtml(w.text)}</p>`).join('');
+}
+
+// Three-way, because "not the default" and "not what the preset asked for" are
+// different facts and only one of them is the author's own doing.
+//
+// The two reference values — the built-in default and what the preset asked
+// for — come from the server. Which of the three cases applies is decided here
+// against what is in the box right now, because the alternative is a sentence
+// that goes stale the moment somebody types: the panel said "this is the
+// built-in default" over a field the author had just changed to 45.
+function renderSettingProvenance(help) {
+  const p = help.provenance;
+  if (!p) return '';
+  return `<p class="help-prov" data-prov="${help.field}">${settingProvenanceText(help)}</p>`;
+}
+
+function settingProvenanceText(help) {
+  const p = help.provenance;
+  const live = state.settingsValues[help.field];
+  const changed = live !== undefined
+    && String(live) !== String(p.preset);
+  if (changed) {
+    return `You changed this to <strong>${escapeHtml(String(live))}</strong>. `
+      + (p.from_preset
+        ? `The preset asked for ${escapeHtml(String(p.preset))}.`
+        : `The default is ${escapeHtml(String(p.default))}.`);
+  }
+  if (p.from_preset) {
+    return `The preset set this to <strong>${escapeHtml(String(p.preset))}</strong>; `
+      + `the built-in default is ${escapeHtml(String(p.default))}.`;
+  }
+  return 'This is the built-in default.';
+}
+
+// Updated in place rather than by re-rendering the sheet. Re-rendering while
+// somebody is typing in a number field takes the caret with it.
+function refreshSettingHelpBlocks() {
+  const body = document.getElementById('settings-body');
+  if (!body) return;
+  body.querySelectorAll('[data-warnings]').forEach(node => {
+    const help = state.settingsHelp[node.dataset.warnings];
+    node.innerHTML = renderSettingWarnings(help);
+  });
+  body.querySelectorAll('[data-setting-row]').forEach(node => {
+    const help = state.settingsHelp[node.dataset.settingRow];
+    if (!help) return;
+    node.className = node.className.replace(/\bcost-\S+/g, '').trim()
+      + ` cost-${help.cost.id}`;
+  });
 }
 
 // Clamp as the author types, and say so, rather than accepting a number that
@@ -7666,7 +8051,41 @@ function onSettingChange(e) {
   state.settingsValues[name] = val;
   el.closest('.setting-row').classList.toggle('dirty',
     String(val) !== String(state.settingsBaseline[name]));
+  refreshSettingRowHelp(name);
   updateOverrideCount();
+  // A gate is the one change that alters what *other* rows say about
+  // themselves, so it is the only one worth asking the server about again.
+  if (state.settingsHelpMeta && isSettingsGate(name)) scheduleSettingsHelpRefresh();
+}
+
+// Anything in one row's own panel that depends on that row's value. Kept to
+// the one row, and to text nodes only, so typing is never interrupted.
+function refreshSettingRowHelp(name) {
+  const help = state.settingsHelp[name];
+  if (!help) return;
+  const prov = document.querySelector(`[data-prov="${CSS.escape(name)}"]`);
+  if (prov) prov.innerHTML = settingProvenanceText(help);
+  // A chart drawn for the old value is no longer about what is in the box, so
+  // it goes back to being an offer rather than quietly describing a number the
+  // author has moved on from.
+  const demo = document.querySelector(`[data-demo="${CSS.escape(name)}"]`);
+  if (demo && demo.querySelector('svg')) {
+    demo.innerHTML = `<button type="button" class="text-btn demo-btn"
+                        data-demo-for="${name}">Show me what this does</button>`;
+    demo.querySelector('button').addEventListener(
+      'click', () => showSettingDemo(name));
+  }
+}
+
+function isSettingsGate(name) {
+  const help = state.settingsHelp[name];
+  return !!(help && help.warnings.some(w => w.kind === 'gate'));
+}
+
+let settingsHelpTimer = null;
+function scheduleSettingsHelpRefresh() {
+  clearTimeout(settingsHelpTimer);
+  settingsHelpTimer = setTimeout(() => loadSettingsHelp({ inPlace: true }), 200);
 }
 
 function updateOverrideCount() {
@@ -7679,6 +8098,59 @@ function updateOverrideCount() {
       ? `${n} override${n === 1 ? '' : 's'} will apply to the next generate.`
       : 'No overrides — using preset defaults.';
   }
+  renderResolvedSettings();
+}
+
+// The resolved-setting summary: what the preset supplied, what you changed,
+// and — the part that decides whether this costs forty minutes — how deep the
+// changes reach. Counting is done over the server's own answer rather than
+// re-derived here, so the sidebar and the rows cannot disagree.
+function renderResolvedSettings() {
+  const el = document.getElementById('settings-resolved');
+  if (!el) return;
+  const help = state.settingsHelp || {};
+  if (!Object.keys(help).length) { el.innerHTML = ''; return; }
+  const overrides = collectSettingsOverrides();
+  const names = Object.keys(overrides);
+  const fromPreset = Object.values(help)
+    .filter(f => f.provenance && f.provenance.from_preset && !names.includes(f.field));
+  const costs = {};
+  names.forEach(name => {
+    const record = help[name];
+    if (!record) return;
+    costs[record.cost.id] = (costs[record.cost.id] || 0) + 1;
+  });
+  const inert = names.filter(name =>
+    (help[name] || {}).cost && help[name].cost.id === 'none');
+  const ignored = names.filter(name =>
+    (help[name] || {}).warnings && help[name].warnings.some(w => w.kind === 'ignored'));
+
+  const rows = [];
+  rows.push(`<li><strong>${fromPreset.length}</strong> set by the
+             ${escapeHtml(state.settingsPreset || 'balanced')} preset</li>`);
+  rows.push(`<li><strong>${names.length}</strong> changed by you</li>`);
+  if (costs.deep) {
+    rows.push(`<li class="resolved-deep"><strong>${costs.deep}</strong> of yours
+               reach the physical simulation — a full rebuild</li>`);
+  }
+  if (costs.late) {
+    rows.push(`<li><strong>${costs.late}</strong> move people and places only</li>`);
+  }
+  if (costs.presentation || costs.narrative) {
+    rows.push(`<li><strong>${(costs.presentation || 0) + (costs.narrative || 0)}</strong>
+               change only how the world is drawn or written</li>`);
+  }
+  if (ignored.length) {
+    rows.push(`<li class="resolved-warn"><strong>${ignored.length}</strong> of yours
+               ${ignored.length === 1 ? 'is' : 'are'} switched off by another
+               setting: ${ignored.map(escapeHtml).join(', ')}</li>`);
+  }
+  if (inert.length) {
+    rows.push(`<li class="resolved-warn"><strong>${inert.length}</strong> of yours
+               ${inert.length === 1 ? 'does' : 'do'} nothing at all:
+               ${inert.map(escapeHtml).join(', ')}</li>`);
+  }
+  el.innerHTML = `<h4>Resolved settings</h4><ul>${rows.join('')}</ul>`;
 }
 
 document.addEventListener('DOMContentLoaded', () => {

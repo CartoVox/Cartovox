@@ -13,9 +13,14 @@ import re
 from urllib.parse import quote
 
 from .dynamic_maps import dynamic_map_spec
+from .map_frame import plate_frame
 
 
-MAP_CATALOG_SCHEMA_VERSION = 3
+# 4 adds `geo_frame`: where the world sits inside a rendered sheet that is not
+# a bare edge-to-edge plate.
+MAP_CATALOG_SCHEMA_VERSION = 4
+
+PRECIPITATION_BANDS_FILE = "07_precipitation_bands_v1.png"
 
 MAP_GROUPS = (
     {
@@ -69,7 +74,7 @@ STATIC_MAP_VIEWS = (
     },
     {
         "id": "tectonics", "group": "terrain", "title": "Tectonic plates",
-        "filename": "04_tectonics.png", "inspectable": True,
+        "filename": "04_tectonics.png", "inspectable": True, "framed": True,
         "description": "Plate mosaic, motion vectors, and divergent, convergent, and transform boundaries.",
     },
     {
@@ -84,7 +89,7 @@ STATIC_MAP_VIEWS = (
     },
     {
         "id": "glacial", "group": "terrain", "title": "Glacial legacy",
-        "filename": "18_glacial_legacy.png", "inspectable": True,
+        "filename": "18_glacial_legacy.png", "inspectable": True, "framed": True,
         "description": "Maximum reconstructed cold-phase ice influence and inherited terrain signal.",
     },
     {
@@ -94,23 +99,23 @@ STATIC_MAP_VIEWS = (
     },
     {
         "id": "temperature", "group": "climate", "title": "Annual temperature",
-        "filename": "06_temperature_annual.png", "inspectable": True,
+        "filename": "06_temperature_annual.png", "inspectable": True, "framed": True,
         "description": "Mean annual surface temperature in degrees Celsius.",
     },
     {
         "id": "precipitation", "group": "climate", "title": "Annual rainfall",
         "filenames": ("07_precipitation_bands_v1.png", "07_precipitation_annual.png"),
-        "inspectable": True, "legend": "precipitation",
+        "inspectable": True, "legend": "precipitation", "framed": True,
         "description": "Fixed physical rainfall bands that make wet zones and rain shadows easy to compare.",
     },
     {
         "id": "seasonal_range", "group": "climate", "title": "Seasonal range",
-        "filename": "08_seasonal_range.png", "inspectable": True,
+        "filename": "08_seasonal_range.png", "inspectable": True, "framed": True,
         "description": "Temperature difference between the locally coldest and warmest seasons.",
     },
     {
         "id": "aridity", "group": "climate", "title": "Aridity",
-        "filename": "09_aridity.png", "inspectable": True,
+        "filename": "09_aridity.png", "inspectable": True, "framed": True,
         "description": "Precipitation relative to the Köppen dryness threshold; values below one are dry.",
     },
     {
@@ -127,7 +132,7 @@ STATIC_MAP_VIEWS = (
     },
     {
         "id": "drainage", "group": "water_air", "title": "Drainage area",
-        "filename": "10_drainage.png", "inspectable": True,
+        "filename": "10_drainage.png", "inspectable": True, "framed": True,
         "description": "Log-scaled upstream catchment area revealing basins and river hierarchy.",
     },
     {
@@ -156,32 +161,32 @@ STATIC_MAP_VIEWS = (
     },
     {
         "id": "currents", "group": "water_air", "title": "Ocean currents",
-        "filename": "11_ocean_currents.png", "inspectable": True,
+        "filename": "11_ocean_currents.png", "inspectable": True, "framed": True,
         "description": "Ocean gyres, current direction, and sea-surface temperature anomalies.",
     },
     {
         "id": "tides", "group": "water_air", "title": "Coastal tides",
-        "filename": "16_tidal_range.png", "inspectable": True,
+        "filename": "16_tidal_range.png", "inspectable": True, "framed": True,
         "description": "Typical low-to-high tidal range after astronomical and coastal amplification.",
     },
     {
         "id": "wind_midwinter", "group": "water_air", "title": "Midwinter winds",
-        "filename": "15_winds_1_midwinter.png",
+        "filename": "15_winds_1_midwinter.png", "framed": True,
         "description": "Midwinter pressure field and prevailing surface winds.",
     },
     {
         "id": "wind_spring", "group": "water_air", "title": "Spring winds",
-        "filename": "15_winds_2_spring.png",
+        "filename": "15_winds_2_spring.png", "framed": True,
         "description": "Spring pressure field and prevailing surface winds.",
     },
     {
         "id": "wind_midsummer", "group": "water_air", "title": "Midsummer winds",
-        "filename": "15_winds_3_midsummer.png",
+        "filename": "15_winds_3_midsummer.png", "framed": True,
         "description": "Midsummer pressure field and prevailing surface winds.",
     },
     {
         "id": "wind_autumn", "group": "water_air", "title": "Autumn winds",
-        "filename": "15_winds_4_autumn.png",
+        "filename": "15_winds_4_autumn.png", "framed": True,
         "description": "Autumn pressure field and prevailing surface winds.",
     },
     {
@@ -196,12 +201,12 @@ STATIC_MAP_VIEWS = (
     },
     {
         "id": "biome_key", "group": "life_society", "title": "Biome key",
-        "filename": "05_biome_key.png", "layout": "legend-sheet",
+        "filename": "05_biome_key.png", "layout": "legend-sheet", "framed": True,
         "description": "The complete biome classification sheet and colour key.",
     },
     {
         "id": "civilization", "group": "life_society", "title": "Settlement",
-        "filename": "12_civilisation.png", "inspectable": True,
+        "filename": "12_civilisation.png", "inspectable": True, "framed": True,
         "description": "Settlement suitability, civilisation cradles, and secondary centres.",
     },
 )
@@ -248,10 +253,13 @@ def _first_existing(world_dir: str, filenames) -> str | None:
 
 def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
     row = {key: value for key, value in definition.items()
-           if key not in {"filename", "filenames"}}
+           if key not in {"filename", "filenames", "framed"}}
     candidates = definition.get("filenames") or (definition["filename"],)
     filename = _first_existing(world_dir, candidates)
     available = filename is not None
+    # The file the dashboard will actually display, which is what its
+    # geographic frame has to be measured from.
+    served_file = filename
 
     # The banded annual-rainfall product can be rebuilt from a saved numeric
     # world, so it is available even when an older world lacks the new PNG.
@@ -259,7 +267,9 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
             os.path.join(world_dir, "world_data.npz")):
         available = True
         row["url"] = f"/api/worlds/{quote(world_id, safe='')}/rainfall-bands"
-        row["download_name"] = "07_precipitation_bands_v1.png"
+        row["download_name"] = PRECIPITATION_BANDS_FILE
+        if os.path.isfile(os.path.join(world_dir, PRECIPITATION_BANDS_FILE)):
+            served_file = PRECIPITATION_BANDS_FILE
     elif filename:
         row["url"] = _file_url(world_id, filename)
         row["download_name"] = os.path.basename(filename)
@@ -275,6 +285,18 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
         row["url"] = endpoint
         row["download_name"] = f"{definition['id']}_filtered.png"
         available = True
+        # A filtered view is painted straight from the saved fields, so it is
+        # a bare plate whatever the static sheet behind it looked like.
+        served_file = None
+
+    # An analytical sheet draws the world into an axes box inset in a page
+    # that also carries a title, tick labels and a colour bar. Saying where
+    # that box is stops the dashboard from spreading longitude across the
+    # margins. Absent means "the whole raster", which is what a plate wants.
+    if definition.get("framed") and served_file:
+        frame = plate_frame(world_dir, served_file)
+        if frame:
+            row["geo_frame"] = frame
 
     row["available"] = available
     row.setdefault("inspectable", False)
