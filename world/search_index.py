@@ -185,15 +185,44 @@ def build_world_records(world_dir: str, world_id: str,
             reference="culture")
     for religion in _rows(lore.get("religions")):
         add("lore", religion.get("name"),
-            _text(religion.get("summary") or religion.get("doctrine"), 500),
+            " ".join(filter(None, [
+                _text(religion.get("author_question"), 400),
+                _text(religion.get("focus_suggestion"), 500),
+                _text(" ".join(
+                    str(row.get("value") or "")
+                    for row in _rows(religion.get("measured_basis"))), 500),
+                # Compatibility with authored and pre-policy worlds.
+                _text(religion.get("summary") or religion.get("doctrine"), 500),
+            ])),
             reference="religion")
     for hook in _rows(lore.get("story_hooks")):
-        add("lore", hook.get("title"), _text(hook.get("synopsis"), 500),
+        chain = " ".join(
+            " ".join(filter(None, [str(step.get("label") or ""),
+                                    str(step.get("detail") or "")]))
+            for step in _rows(hook.get("causal_chain")))
+        add("lore", hook.get("title"), " ".join(filter(None, [
+            _text(hook.get("synopsis"), 500),
+            _text(chain, 400),
+            _text(hook.get("author_question"), 300),
+        ])),
             reference="story-hook")
     for entry in _rows(lore.get("timeline")):
         add("era", entry.get("era") or entry.get("title"),
             _text(entry.get("summary") or entry.get("event"), 600),
             reference="lore-timeline")
+        for event in _rows(entry.get("events")):
+            evidence = " ".join(
+                str(row.get("value") or "")
+                for row in _rows(event.get("measured_evidence")))
+            add("era", event.get("event") or event.get("title"),
+                " ".join(filter(None, [
+                    _text(event.get("cause"), 400),
+                    _text(event.get("result"), 400),
+                    _text(event.get("author_question"), 400),
+                    _text(evidence, 500),
+                    _text(event.get("canon_status"), 80),
+                ])),
+                reference="lore-timeline")
 
     # Named natural features from the world's own measurements.
     for key, kind in (("mountain_ranges", "region"), ("deserts", "region"),

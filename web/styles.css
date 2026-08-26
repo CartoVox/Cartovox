@@ -2203,6 +2203,65 @@ input[type=range]::-moz-range-thumb {
 .kv + .kv { margin-top: -12px; }
 .dossier-content img { max-width: 100%; border-radius: var(--r); }
 
+.author-question-card {
+  margin: 0 auto 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: linear-gradient(135deg, rgba(216,177,99,.065), rgba(255,255,255,.018));
+}
+.dossier-content .author-question-card h3 {
+  margin: 0 0 7px;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.dossier-content .author-question-card p {
+  margin-bottom: 11px;
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.author-question-card.is-compact { padding: 13px 15px; }
+.author-question-evidence {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 7px;
+  margin: 11px 0;
+}
+.author-question-evidence span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 11.5px;
+}
+.author-question-evidence strong {
+  color: var(--ink-3);
+  font-size: 9px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.author-question-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dossier-content .author-question-action {
+  padding: 5px 9px;
+  border: 1px solid var(--accent-dim);
+  border-radius: var(--r-pill);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.dossier-content .author-question-action:hover {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
 /* ================================================================ modal == */
 
 .modal {
@@ -2573,10 +2632,25 @@ input[type=range]::-moz-range-thumb {
 
 /* ========================================================== world foundry == */
 
+/* Create stacks two optional routing banners above the workspace, so the
+   workspace has to take the height those banners leave rather than claim a
+   full one of its own. It used to be `height: 100%` of the tab, which pushed
+   its own bottom edge past `.main-content`'s clip by exactly the banner
+   height — both foundry columns then scrolled inside a box whose lower part
+   was off-screen, and their last controls could not be reached at all. */
+#tab-explorer.active {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#tab-explorer > .create-start,
+#tab-explorer > .create-route { flex: 0 0 auto; }
+
 .create-workspace {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  height: 100%;
+  flex: 1 1 auto;
+  height: auto;
   min-height: 0;
 }
 
@@ -2613,10 +2687,15 @@ input[type=range]::-moz-range-thumb {
   min-height: 0;
 }
 
+/* The trailing padding is deliberate headroom, not decoration: it keeps a
+   full control height of empty space below the last row so the final button
+   never sits flush against the clip. `scroll-padding` makes keyboard focus
+   honour the same headroom when the browser scrolls a control into view. */
 .brief-panel {
   min-height: 0;
   overflow-y: auto;
-  padding: 28px 24px 72px;
+  padding: 28px 24px calc(72px + env(safe-area-inset-bottom, 0px));
+  scroll-padding-block-end: 72px;
   background: var(--bg-raised);
   border-right: 1px solid var(--line);
 }
@@ -2697,7 +2776,12 @@ input[type=range]::-moz-range-thumb {
 }
 .brief-message.warning, .brief-message.error { color: #edb58c; }
 
-.candidate-stage { min-height: 0; overflow-y: auto; padding: 28px 30px 72px; }
+.candidate-stage {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 28px 30px calc(72px + env(safe-area-inset-bottom, 0px));
+  scroll-padding-block-end: 72px;
+}
 .page-head.compact {
   display: flex;
   align-items: flex-end;
@@ -3402,6 +3486,21 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 .chronicle-event-list small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chronicle-event-list strong { font-size: 11px; }
 .chronicle-event-list small { margin-top: 3px; color: var(--ink-3); font-size: 9px; }
+.chronicle-event-list .chronicle-accept {
+  flex: none;
+  padding: 4px 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: var(--r-sm);
+  background: rgba(217, 183, 101, .08);
+  color: var(--accent);
+  font: inherit;
+  font-size: 8.5px;
+  cursor: pointer;
+}
+.chronicle-event-list .chronicle-accept:hover {
+  background: rgba(217, 183, 101, .17);
+  color: var(--ink);
+}
 .chronicle-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .chronicle-legend span { display: flex; align-items: center; gap: 5px; color: var(--ink-3); font-size: 10px; }
 
@@ -3733,13 +3832,23 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .atlas-stage, .travel-stage, .campaign-stage, .regional-project-stage, .chronicle-stage, .settings-body, .dossier-content { order: 1; }
   .atlas-viewport { min-height: 52vh; }
   .dossier-content { padding: 28px 20px 64px; }
+  /* Stacked, the two columns become one document and the grid itself is the
+     only scroller — so the trailing headroom and the focus scroll-padding
+     move onto it. */
   .foundry-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: min-content;
     overflow-y: auto;
+    scroll-padding-block-end: 72px;
   }
-  .brief-panel { overflow: visible; border-right: 0; border-bottom: 1px solid var(--line); padding-bottom: 28px; }
-  .candidate-stage { overflow: visible; }
+  .brief-panel {
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 28px;
+    scroll-padding-block-end: 0;
+  }
+  .candidate-stage { overflow: visible; scroll-padding-block-end: 0; }
   .history-layout { grid-template-columns: minmax(300px, 350px) minmax(0, 1fr); }
   .history-stage { padding-inline: 22px; }
 }
@@ -3809,7 +3918,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .brief-grid { grid-template-columns: minmax(0, 1fr); }
   .brief-actions { flex-direction: column; }
   .brief-actions .btn { width: 100%; min-height: 44px; }
-  .candidate-stage { padding: 22px 14px 72px; }
+  .candidate-stage { padding: 22px 14px calc(72px + env(safe-area-inset-bottom, 0px)); }
   .page-head.compact { align-items: flex-start; flex-direction: column; gap: 12px; }
   .search-budget { width: 100%; justify-content: space-between; }
   .candidate-grid, .card-grid { grid-template-columns: minmax(0, 1fr); }

@@ -63,6 +63,26 @@ def _geometry(value: Mapping[str, Any] | None,
     return {"type": kind, "coordinates": points}
 
 
+def _measured_evidence(value: Any) -> list[Dict[str, str]]:
+    """Keep a small, presentation-safe evidence bundle with a proposal."""
+    output = []
+    for row in value if isinstance(value, list) else []:
+        if not isinstance(row, Mapping):
+            continue
+        label = _presentation_text(row.get("label"), 120)
+        measured = _presentation_text(row.get("value"), 500)
+        if not measured:
+            continue
+        output.append({
+            "label": label or "Evidence",
+            "value": measured,
+            "source": _text(row.get("source"), 180),
+        })
+        if len(output) >= 12:
+            break
+    return output
+
+
 def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
     event_type = str(value.get("type") or "other")
     if event_type not in EVENT_TYPES:
@@ -81,6 +101,10 @@ def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
         "persistent": bool(value.get("persistent", False)),
         "source_event_id": _text(value.get("source_event_id"), 120) or None,
         "canon_status": _text(value.get("canon_status"), 60) or "author_canon",
+        "author_question": _presentation_text(
+            value.get("author_question"), 1000),
+        "measured_evidence": _measured_evidence(
+            value.get("measured_evidence")),
         "updated_at": anno.timestamp(value.get("updated_at")),
     }
 
@@ -148,12 +172,21 @@ def _lore_eras(world_dir: str) -> list[dict]:
             text = str(source.get("event") or "Untitled event")
             event_type = _event_type(" ".join((text, str(source.get("result") or ""))))
             coordinates = _find_location(source, features, lore)
+            canon_status = source.get("canon_status") or "generated_suggestion"
+            description_parts = []
+            if canon_status == "generated_proposal":
+                description_parts.append(
+                    "Proposal awaiting author acceptance; this is not canon.")
+            description_parts.extend(part for part in (
+                source.get("cause"), source.get("result"),
+                source.get("persistent_consequence")) if part)
+            if source.get("author_question"):
+                description_parts.append(
+                    f"Author decision: {source['author_question']}")
             events.append(_normalise_event({
                 "id": f"history_{source.get('id') or _id('source')}",
                 "title": text,
-                "description": " ".join(part for part in (
-                    source.get("cause"), source.get("result"),
-                    source.get("persistent_consequence")) if part),
+                "description": " ".join(description_parts),
                 "participants": source.get("participants") or [],
                 "type": event_type,
                 # Generated prose usually supplies one named location, not a
@@ -162,7 +195,9 @@ def _lore_eras(world_dir: str) -> list[dict]:
                 "geometry": {"type": "point", "coordinates": coordinates},
                 "persistent": bool(source.get("persistent_consequence")),
                 "source_event_id": source.get("id"),
-                "canon_status": source.get("canon_status") or "generated_suggestion",
+                "canon_status": canon_status,
+                "author_question": source.get("author_question"),
+                "measured_evidence": source.get("measured_evidence") or [],
             }))
         eras.append(_normalise_era({
             "id": f"era_lore_{order + 1}",
@@ -275,6 +310,26 @@ def update_historical_map(world_dir: str,
         elif action == "delete_event":
             event_id = _text(command.get("event_id"), 100)
             era["events"] = [row for row in era["events"] if row["id"] != event_id]
+        elif action == "accept_proposal":
+            event_id = _text(command.get("event_id"), 100)
+            event = next((row for row in era["events"]
+                          if row["id"] == event_id), None)
+            if event is None:
+                raise KeyError("Historical event not found")
+            if event.get("canon_status") != "generated_proposal":
+                raise ValueError("Only a pending proposal can be accepted")
+            event["canon_status"] = "author_canon"
+            title = str(event.get("title") or "")
+            if title.lower().startswith("proposal:"):
+                event["title"] = title.split(":", 1)[1].strip()
+            disclaimer = (
+                "Proposal awaiting author acceptance; this is not canon.")
+            description = str(event.get("description") or "")
+            if description.startswith(disclaimer):
+                event["description"] = (
+                    "Accepted by the author from a measured proposal."
+                    + description[len(disclaimer):])
+            event["updated_at"] = int(time.time())
         else:
             raise ValueError("Unknown historical map action")
         era["updated_at"] = int(time.time())

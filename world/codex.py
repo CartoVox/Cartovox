@@ -11,7 +11,9 @@ import shutil
 import zipfile
 from typing import Dict, Any
 
+from .lore_status import ensure_lore_field_status, lore_value
 from .names import resolve_hearth_display_names
+from .political_presentation import resolve_political_presentation
 
 
 def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any]) -> str:
@@ -25,6 +27,8 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
 
     Returns the path to the generated zip bundle.
     """
+    lore = ensure_lore_field_status(lore)
+    presentation = resolve_political_presentation(out_dir, lore, stats)
     codex_dir = os.path.join(out_dir, "codex")
     os.makedirs(codex_dir, exist_ok=True)
     generated_dir = os.path.join(codex_dir, "_generated")
@@ -49,47 +53,56 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     culture_pages = _culture_page_targets(lore.get("cultures", []))
 
     # 1. Overview.md
-    _write_overview(generated_dir, world_name, lore, stats, culture_pages)
+    _write_overview(
+        generated_dir, world_name, lore, stats, culture_pages, presentation)
+    if presentation["compact_realms"]:
+        _write_other_polities(
+            generated_dir, world_name, presentation["compact_realms"],
+            culture_pages)
 
-    # 2. Timeline.md
+    # 2. Author_Questions.md — measured decisions, never generated answers.
+    _write_author_questions(
+        generated_dir, world_name, lore.get("author_questions", []))
+
+    # 3. Timeline.md
     _write_timeline(generated_dir, world_name, lore.get("timeline", []))
 
-    # 3. Religions.md
+    # 4. Religions.md
     _write_religions(generated_dir, world_name, lore.get("religions", []))
 
-    # 4. Trade_and_Economy.md
+    # 5. Trade_and_Economy.md
     _write_trade(generated_dir, world_name, lore.get("trade", {}))
 
-    # 5. Story_Hooks.md
+    # 6. Story_Hooks.md
     _write_story_hooks(generated_dir, world_name, lore.get("story_hooks", []))
 
-    # 6. Realms files
-    for r in lore.get("realms", []):
+    # 7. Realms files
+    for r in presentation["detailed_realms"]:
         _write_realm_file(realms_dir, r, lore, culture_pages)
 
-    # 7. Cultures files
+    # 8. Cultures files
     for index, c in enumerate(lore.get("cultures", [])):
         _write_culture_file(cultures_dir, c, culture_pages["by_index"][index])
 
-    # 8. Places of Power files
+    # 9. Places of Power files
     for p in lore.get("places_of_power", []):
         _write_poi_file(poi_dir, p)
 
-    # 9. Geography files
+    # 10. Geography files
     _write_geography_files(geo_dir, stats, lore)
 
-    # 9b. Tongues — what the names on the map are built from.
+    # 10b. Tongues — what the names on the map are built from.
     _write_tongues_file(generated_dir, world_name, stats)
 
-    # 10. City stubs — one page per settlement, so every [[Capital]] link
+    # 11. City stubs — one page per settlement, so every [[Capital]] link
     #     in the vault resolves to a place you can write.
     _write_city_files(cities_dir, lore, stats, culture_pages)
 
-    # 11. Author's own notes, if the override layer carries any.
+    # 12. Author's own notes, if the override layer carries any.
     if lore.get("author_notes"):
         _write_author_notes(generated_dir, lore["author_notes"])
 
-    # 12. Novel scaffold — a starting point for the book series.
+    # 13. Novel scaffold — a starting point for the book series.
     _write_novel_scaffold(novels_dir, world_name, lore)
 
     # 10. Save JSON database
@@ -168,70 +181,192 @@ def _fmt_number(value: Any) -> str:
 
 
 def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
-                    stats: Dict[str, Any], culture_pages: Dict[str, Any]):
+                    stats: Dict[str, Any], culture_pages: Dict[str, Any],
+                    presentation: Dict[str, Any] | None = None):
+    presentation = presentation or {
+        "mode": "all_realms",
+        "detailed_realms": list(lore.get("realms") or []),
+        "compact_realms": [],
+    }
+    detailed_realms = presentation["detailed_realms"]
+    compact_realms = presentation["compact_realms"]
+    realm_label = "Promoted realms" if compact_realms else "Realms & Empires"
     lines = [
         f"# {world_name} — World Codex",
         "",
         "> Welcome to the official worldbuilding codex and atlas documentation.",
         "",
-        "## 🧭 Codex Navigation",
-        f"- 🏛️ **[[Timeline]]**: Chronological history across "
+        "## Codex Navigation",
+        f"- **[[Author_Questions]]**: {len(lore.get('author_questions', []))} "
+        "measured decisions awaiting the author.",
+        f"- **[[Timeline]]**: Chronological history across "
         f"{len(lore.get('timeline', []))} world eras.",
-        "- 👑 **Realms & Empires**:",
+        f"- **{realm_label}**:",
     ]
     if lore.get("author_notes"):
-        lines.append("- 📝 **[[Author_Notes]]**: the author's private pages.")
-    for r in lore.get("realms", []):
+        lines.append("- **[[Author_Notes]]**: the author's private pages.")
+    for r in detailed_realms:
         lines.append(f"  - [[{r['name']}]] — Capital: *{r['capital']}* ({r['government_type']})")
+    if compact_realms:
+        lines.append(
+            f"- **[[Other_Polities|Other polities]]**: {len(compact_realms)} "
+            "secondary political regions in a compact index.")
 
     lines.extend([
-        "- 🌿 **Cultures**:",
+        "- **Cultures**:",
     ])
     for index, c in enumerate(lore.get("cultures", [])):
         link = _culture_link(c.get("name"), culture_pages["by_index"][index])
         lines.append(f"  - {link} — *{c['archetype']}* ({c['environment']})")
 
     lines.extend([
-        "- ⚡ **[[Places of Power]]** & Magical Anomalies",
-        "- ⚖️ **[[Religions]]** & Deities of the Pantheon",
-        "- 🪙 **[[Trade_and_Economy]]**: Caravan roads, currencies, and strategic resources",
-        f"- 🗡️ **[[Story_Hooks]]**: {len(lore.get('story_hooks', []))} hooks that name places on the map",
-        f"- 🏙️ **Cities & Settlements**: {len(stats.get('cradles', []))} capitals and "
+        "- **[[Places of Power]]** & Magical Anomalies",
+        "- **[[Religions]]**: faith questions and constrained suggestions",
+        "- **[[Trade_and_Economy]]**: Caravan roads, currencies, and strategic resources",
+        f"- **[[Story_Hooks]]**: {len(lore.get('story_hooks', []))} hooks that name places on the map",
+        f"- **Cities & Settlements**: {len(stats.get('cradles', []))} capitals and "
         f"{len(stats.get('secondary_centres', []))} secondary centres, one page each.",
-        "- ✍️ **[[Novel_Series_Bible]]**: series premise, canon rules and the writing workflow.",
-        f"- 🗣️ **[[Tongues]]**: the {len((stats.get('names') or {}).get('tongues') or {})} "
+        "- **[[Novel_Series_Bible]]**: series premise, canon rules and the writing workflow.",
+        f"- **[[Tongues]]**: the {len((stats.get('names') or {}).get('tongues') or {})} "
         "languages that named this map, and what every name on it means.",
         "",
+        "> Promoted realms receive long-form pages. Secondary political regions "
+        "remain in structured data and are collected in [[Other_Polities|Other polities]]."
+        if compact_realms else
         "> All place names in this vault are links: every capital, culture, realm "
         "and place of power has its own page.",
         "",
-        "## 🌍 Planetary Summary",
+        "## Planetary Summary",
         f"- **Equatorial Circumference**: "
         f"{_fmt_number(stats.get('planet', {}).get('circumference_km'))} km",
         f"- **Continents**: {len([lm for lm in stats.get('landmasses', []) if lm.get('area_km2', 0) >= 2.0e6])} "
         f"(plus {len([lm for lm in stats.get('landmasses', []) if lm.get('area_km2', 0) < 2.0e6])} islands)",
-        f"- **Primary Civilizations**: {len(lore.get('realms', []))} named realms",
+        f"- **Promoted Realms**: {len(detailed_realms)}",
+        f"- **Other Simulated Polities**: {len(compact_realms)}",
+        f"- **Political Regions in Data**: {len(lore.get('realms', []))}",
         "",
         "---",
-        "*Generated by Chronicles of the Realm — Obsidian-Ready Codex Engine.*"
+        "*Generated by Atlas Studio — Obsidian-ready world Codex.*"
     ])
     with open(os.path.join(codex_dir, "Overview.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
+
+
+def _write_other_polities(codex_dir: str, world_name: str, realms: list,
+                          culture_pages: Dict[str, Any]) -> None:
+    """Keep secondary polities discoverable without giving each a dossier."""
+    culture_targets = culture_pages.get("by_id") or {}
+    lines = [
+        f"# Other Polities of {world_name}",
+        "",
+        ("> These are complete simulated political regions shown on political "
+         "maps and retained in `world_lore.json`. They are summarized here so "
+         "the default Codex stays focused. Promote one in the Lore editor to "
+         "give it a long-form page and handbook."),
+        "",
+        "| Polity | Capital | Culture | Government suggestion | Measured pressure |",
+        "|---|---|---|---|---|",
+    ]
+    for realm in realms:
+        name = str(realm.get("name") or "Unnamed polity")
+        capital = str(realm.get("capital") or "Unrecorded capital")
+        culture = str(realm.get("culture_name") or "Unrecorded culture")
+        culture_target = culture_targets.get(str(realm.get("culture_id") or ""),
+                                             culture)
+        culture_link = _culture_link(culture, culture_target)
+        government = str(realm.get("government_type") or "Open")
+        pressure = str(realm.get("strategic_vulnerability") or
+                       realm.get("strategic_strength") or "Measured frontier")
+        cells = [name, f"[[{capital}]]", culture_link, government, pressure]
+        cells = [cell.replace("|", "\\|").replace("\n", " ") for cell in cells]
+        lines.append("| " + " | ".join(cells) + " |")
+    lines.extend(["", "[[Overview]] | [[Timeline]] | [[Trade_and_Economy]]"])
+    with open(os.path.join(codex_dir, "Other_Polities.md"), "w",
+              encoding="utf-8") as handle:
+        handle.write("\n".join(lines))
+
+
+def _write_author_questions(codex_dir: str, world_name: str,
+                            questions: list) -> None:
+    """Write an author-facing decision queue without suggesting answers."""
+    lines = [
+        f"# Questions {world_name} Raises",
+        "",
+        ("> These are decisions for the author. The evidence comes from the "
+         "saved map; none of the questions establishes canon."),
+        "",
+    ]
+    if not questions:
+        lines.append("No measured author questions are available for this legacy world.")
+    grouped: Dict[str, list] = {}
+    for question in questions:
+        realm = str(question.get("realm_name") or "World-wide decisions")
+        grouped.setdefault(realm, []).append(question)
+    for realm_name, realm_questions in grouped.items():
+        lines.extend([f"## [[{realm_name}]]", ""])
+        for index, question in enumerate(realm_questions, 1):
+            lines.append(f"### {index}. {question.get('question') or 'What remains undecided?'}")
+            lines.append("")
+            why_now = str(question.get("why_now") or "").strip()
+            if why_now:
+                lines.append(why_now)
+                lines.append("")
+            evidence = question.get("measured_evidence") or []
+            if evidence:
+                lines.append("**Measured evidence**")
+                for item in evidence:
+                    if not isinstance(item, dict):
+                        continue
+                    label = item.get("label") or "Evidence"
+                    value = item.get("value") or ""
+                    lines.append(f"- **{label}:** {value}")
+                lines.append("")
+            focus = question.get("map_focus") or {}
+            if focus.get("name"):
+                lines.append(f"- **Map focus:** [[{focus['name']}]]")
+            target = question.get("override_target") or {}
+            if target.get("note_slug"):
+                lines.append(
+                    f"- **Answer note:** [[Author_Notes#{target['note_slug']}]]")
+            lines.append("")
+    with open(os.path.join(codex_dir, "Author_Questions.md"), "w",
+              encoding="utf-8") as handle:
+        handle.write("\n".join(lines).rstrip() + "\n")
 
 
 def _write_timeline(codex_dir: str, world_name: str, timeline: list):
     lines = [
         f"# Historical Timeline of {world_name}",
         "",
-        f"A chronicle of {len(timeline)} eras of civilization, cataclysms, and wars.",
+        (f"A chronicle of {len(timeline)} eras. Measured foundations are facts; "
+         "proposals remain outside canon until the author accepts them."),
         ""
     ]
     for era in timeline:
-        lines.append(f"## {era['era']}")
-        lines.append(f"*{era['summary']}*")
+        lines.append(f"## {era.get('era', 'Untitled era')}")
+        if era.get("summary"):
+            lines.append(f"*{era['summary']}*")
         lines.append("")
-        for ev in era["events"]:
-            lines.append(f"- **{ev['year']}**: {ev['event']}")
+        for ev in era.get("events", []):
+            status = str(ev.get("canon_status") or "legacy")
+            label = {
+                "generated_proposal": "Proposal · awaiting author acceptance",
+                "generated_suggestion": "Suggestion · not canon",
+                "measured_foundation": "Measured foundation",
+                "author_canon": "Author canon",
+            }.get(status)
+            status_text = f" · {label}" if label else ""
+            lines.append(
+                f"- **{ev.get('year', 'Undated')}{status_text}**: "
+                f"{ev.get('event', 'Untitled event')}")
+            evidence = [row for row in ev.get("measured_evidence", [])
+                        if isinstance(row, dict) and row.get("value")]
+            for row in evidence:
+                lines.append(
+                    f"  - **{row.get('label', 'Evidence')}**: {row['value']}")
+            if ev.get("author_question"):
+                lines.append(
+                    f"  - **Author decision:** {ev['author_question']}")
         lines.append("")
     with open(os.path.join(codex_dir, "Timeline.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
@@ -239,44 +374,97 @@ def _write_timeline(codex_dir: str, world_name: str, timeline: list):
 
 def _write_religions(codex_dir: str, world_name: str, religions: list):
     lines = [
-        f"# Religions and the Divine Pantheon",
+        "# Faith Questions and Constrained Suggestions",
         "",
-        f"The major faiths and divine orders worshipped across the nations of {world_name}.",
+        (f"Nothing on this page asserts a religion, clergy, doctrine, or sacred "
+         f"law for {world_name}. Each entry is an author decision constrained "
+         "by the saved brief and map."),
         ""
     ]
     for rel in religions:
-        lines.append(f"## {rel['name']}")
-        lines.append(f"- **Divine Domain**: {rel['domain']}")
-        lines.append(f"- **Holy Symbol**: {rel['holy_symbol']}")
-        lines.append(f"- **Priesthood Order**: {rel['clergy_title']}")
-        lines.append(f"- **Core Doctrine**: {rel['primary_doctrine']}")
-        lines.append(f"- **Sacred Law**: *\"{rel['commandment']}\"*")
+        lines.append(f"## {rel.get('name', 'Unsettled faith question')}")
+        if rel.get("author_question"):
+            lines.extend([
+                "> **Author decision — awaiting acceptance:** "
+                f"{rel['author_question']}",
+                "",
+            ])
+        if rel.get("focus_suggestion"):
+            lines.extend([
+                f"- **Constrained focus suggestion:** {rel['focus_suggestion']}",
+            ])
+        basis = [row for row in rel.get("measured_basis", [])
+                 if isinstance(row, dict) and row.get("value")]
+        if basis:
+            lines.append("- **Brief and map evidence:**")
+            for row in basis:
+                lines.append(
+                    f"  - {row.get('label', 'Evidence')}: {row['value']}")
+        for label, field in (
+            ("Divine Domain", "domain"),
+            ("Holy Symbol", "holy_symbol"),
+            ("Priesthood Order", "clergy_title"),
+            ("Core Doctrine", "primary_doctrine"),
+        ):
+            value = lore_value(rel, field)
+            if value is not None:
+                lines.append(f"- **{label}**: {value}")
+        commandment = lore_value(rel, "commandment")
+        if commandment is not None:
+            lines.append(f"- **Sacred Law**: *\"{commandment}\"*")
+        suggestions = [row for row in rel.get("symbol_suggestions", [])
+                       if isinstance(row, dict) and row.get("suggestion")]
+        if lore_value(rel, "holy_symbol") is None and suggestions:
+            lines.append("- **Symbol suggestions — not canon:**")
+            for row in suggestions:
+                lines.append(f"  - {row['suggestion']} — {row.get('basis', '')}")
+        elif (lore_value(rel, "holy_symbol") is None and commandment is None
+              and not rel.get("author_question")):
+            lines.append(
+                "> **Author prompt:** What symbol and binding practice make "
+                "this faith recognisable?")
         lines.append("")
     with open(os.path.join(codex_dir, "Religions.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
 
 def _write_trade(codex_dir: str, world_name: str, trade: dict):
-    lines = [
-        f"# Trade, Resources, and Economy",
-        "",
-        f"**Currency**: {trade.get('currency_system', 'Standard Coinage')}",
-        "",
-        "## Strategic & Luxury Resources",
-        "| Resource | Category | Location | Primary Use |",
-        "|---|---|---|---|",
-    ]
-    for r in trade.get("resources", []):
-        lines.append(f"| **{r['name']}** | {r['category']} | {r['location']} | {r['use']} |")
+    lines = [f"# Trade, Resources, and Economy", ""]
+    currency = lore_value(trade, "currency_system")
+    if currency is not None:
+        lines.extend([f"**Currency**: {currency}", ""])
+    else:
+        lines.extend([
+            "> **Author prompt:** What medium of exchange fits these measured "
+            "routes and resources?",
+            "",
+        ])
 
-    lines.extend([
-        "",
-        "## Major Continental Trade Routes",
-        "| Trade Route | Origin | Destination | Cargo Traded | Perils & Hazards |",
-        "|---|---|---|---|---|",
-    ])
-    for route in trade.get("routes", []):
-        lines.append(f"| **{route['name']}** | [[{route['origin']}]] | [[{route['destination']}]] | {route['goods_traded']} | {route['major_hazard']} |")
+    resources = trade.get("resources", [])
+    if resources:
+        lines.extend([
+            "## Strategic & Luxury Resources",
+            "| Resource | Category | Location | Primary Use |",
+            "|---|---|---|---|",
+        ])
+        for resource in resources:
+            lines.append(
+                f"| **{resource['name']}** | {resource['category']} | "
+                f"{resource['location']} | {resource['use']} |")
+
+    routes = trade.get("routes", [])
+    if routes:
+        lines.extend([
+            "",
+            "## Major Continental Trade Routes",
+            "| Trade Route | Origin | Destination | Cargo Traded | Perils & Hazards |",
+            "|---|---|---|---|---|",
+        ])
+        for route in routes:
+            lines.append(
+                f"| **{route['name']}** | [[{route['origin']}]] | "
+                f"[[{route['destination']}]] | {route['goods_traded']} | "
+                f"{route['major_hazard']} |")
 
     with open(os.path.join(codex_dir, "Trade_and_Economy.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
@@ -290,13 +478,35 @@ def _write_story_hooks(codex_dir: str, world_name: str, hooks: list):
         ""
     ]
     for h in hooks:
-        lines.append(f"## 🗡️ {h.get('title', 'Untitled')}")
-        lines.append(f"**Category**: `{h.get('category', 'Misc')}`  ")
-        lines.append(f"**Primary Factions**: {h.get('factions_involved', '—')}  ")
-        lines.append(f"**Key Epicenter**: [[{h.get('key_location', '—')}]]  ")
+        lines.append(f"## {h.get('title', 'Untitled')}")
+        category = lore_value(h, "category")
+        factions = lore_value(h, "factions_involved")
+        location = lore_value(h, "key_location")
+        if category is not None:
+            lines.append(f"**Category**: `{category}`  ")
+        if factions is not None:
+            lines.append(f"**Primary Factions**: {factions}  ")
+        if location is not None:
+            lines.append(f"**Key Epicenter**: [[{location}]]  ")
         lines.append("")
         lines.append(f"> {h.get('synopsis', '')}")
         lines.append("")
+        chain = [step for step in h.get("causal_chain", [])
+                 if isinstance(step, dict) and
+                 (step.get("label") or step.get("detail"))]
+        if chain:
+            lines.append("**Measured causal chain**")
+            lines.append("")
+            for index, step in enumerate(chain, 1):
+                label = step.get("label") or f"Step {index}"
+                detail = step.get("detail") or ""
+                source = step.get("source")
+                source_text = f" _(evidence: `{source}`)_" if source else ""
+                lines.append(f"{index}. **{label}** — {detail}{source_text}")
+            lines.append("")
+        if h.get("author_question"):
+            lines.append(f"**Author question:** {h['author_question']}")
+            lines.append("")
         lines.append("---")
         lines.append("")
     with open(os.path.join(codex_dir, "Story_Hooks.md"), "w", encoding="utf-8") as f:
@@ -308,25 +518,55 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
     culture_name = realm.get("culture_name", "")
     culture_target = culture_pages["by_id"].get(
         str(realm.get("culture_id") or ""), culture_name)
-    lines = [
-        f"# {realm['name']}",
-        "",
-        f"**Government**: {realm['government_type']} — *{realm['government_desc']}*  ",
+    government = lore_value(realm, "government_type")
+    government_desc = lore_value(realm, "government_desc")
+    lines = [f"# {realm['name']}", ""]
+    if government is not None:
+        suffix = f" — *{government_desc}*" if government_desc is not None else ""
+        lines.append(f"**Government**: {government}{suffix}  ")
+    lines.extend([
         f"**Capital City**: [[{realm['capital']}]]  ",
         f"**Culture**: {_culture_link(culture_name, culture_target)}  ",
-        f"**House Motto**: *{realm['motto']}*  ",
-        "",
-        "## Sovereign & Court",
-        f"- **Reigning Monarch**: **{realm['ruler']['name']}**",
-        f"- **Demeanor**: {realm['ruler']['personality']}",
-        f"- **Secret Motive**: {realm['ruler']['secret_motive']}",
+    ])
+    motto = lore_value(realm, "motto")
+    if motto is not None:
+        lines.append(f"**House Motto**: *{motto}*  ")
+    lines.extend(["", "## Sovereign & Court"])
+    ruler = realm.get("ruler") or {}
+    ruler_name = lore_value(ruler, "name")
+    personality = lore_value(ruler, "personality")
+    motive = lore_value(ruler, "secret_motive")
+    if ruler_name is not None:
+        lines.append(f"- **Ruler**: **{ruler_name}**")
+    if personality is not None:
+        lines.append(f"- **Demeanor**: {personality}")
+    if motive is not None:
+        lines.append(f"- **Secret Motive**: {motive}")
+    if personality is None and motive is None:
+        lines.append(
+            "> **Author prompt:** What demeanor and private aim should this "
+            "ruler carry?")
+    alternatives = [option for option in realm.get("government_alternatives", [])
+                    if isinstance(option, dict) and option.get("type")]
+    if alternatives:
+        lines.extend(["", "## Government Alternatives", "",
+                      ("> Suggestions, not destiny. Each option combines more "
+                       "than one measured pressure.")])
+        for option in alternatives:
+            lines.append(
+                f"- **{option['type']}** — {option.get('description', '')}")
+            evidence = [item.get("fact") for item in option.get("evidence", [])
+                        if isinstance(item, dict) and item.get("fact")]
+            if evidence:
+                lines.append(f"  - **Evidence:** {'; '.join(evidence)}")
+    lines.extend([
         "",
         "## Military & Strategic Posture",
         f"- **Strength**: {realm['strategic_strength']}",
         f"- **Vulnerability**: {realm['strategic_vulnerability']}",
         "",
         "## Foreign Relations & Diplomacy",
-    ]
+    ])
     if realm.get("allies"):
         lines.append(f"- **Allied Powers**: {', '.join('[[' + a + ']]' for a in realm['allies'])}")
     if realm.get("rivals"):
@@ -357,19 +597,29 @@ def _write_culture_file(cultures_dir: str, culture: dict, page_target: str):
         "## Philosophy & Worldview",
         f"> {culture['philosophy']}",
         "",
-        "## Society & Daily Life",
-        f"- **Architecture**: {culture['architecture']}",
-        f"- **Traditional Attire**: {culture['attire']}",
-        f"- **Staple Diet & Drink**: {culture['diet']}",
-        f"- **Taboos & Sacred Laws**: {culture['taboos']}",
-        "",
-        "## Martial & Mortuary Traditions",
-        f"- **Military Doctrine**: {culture['military']}",
-        f"- **Funeral Rites**: {culture['burial']}",
-        "",
-        "---",
-        "[[Overview]] | [[Religions]]"
     ]
+    society_fields = (
+        ("Architecture", "architecture"),
+        ("Traditional Attire", "attire"),
+        ("Staple Diet & Drink", "diet"),
+        ("Taboos & Sacred Laws", "taboos"),
+        ("Military Doctrine", "military"),
+        ("Funeral Rites", "burial"),
+    )
+    authored_society = [
+        (label, lore_value(culture, field))
+        for label, field in society_fields
+        if lore_value(culture, field) is not None
+    ]
+    lines.append("## Society & Practices")
+    if authored_society:
+        lines.extend(f"- **{label}**: {value}"
+                     for label, value in authored_society)
+    else:
+        lines.append(
+            "> **Author prompt:** How do this culture's measured climate and "
+            "terrain shape daily life, warfare, and burial?")
+    lines.extend(["", "---", "[[Overview]] | [[Religions]]"])
     filename = f"{_slug(page_target)}.md"
     with open(os.path.join(cultures_dir, filename), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
@@ -388,13 +638,16 @@ def _write_poi_file(poi_dir: str, poi: dict):
         "",
         "## Supernatural Anomalies",
         f"{poi['supernatural_phenomenon']}",
-        "",
-        "## Rumored Relic",
-        f"- **Artifact**: **{poi['rumored_relic']}**",
-        "",
-        "---",
-        "[[Overview]] | [[Timeline]] | [[Story_Hooks]]"
     ]
+    relic = lore_value(poi, "rumored_relic")
+    if relic is not None:
+        lines.extend(["", "## Rumored Relic", f"- **Artifact**: **{relic}**"])
+    else:
+        lines.extend([
+            "",
+            "> **Author prompt:** What, if anything, can be recovered from this place?",
+        ])
+    lines.extend(["", "---", "[[Overview]] | [[Timeline]] | [[Story_Hooks]]"])
     filename = f"{_slug(poi['name'])}.md"
     with open(os.path.join(poi_dir, filename), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))

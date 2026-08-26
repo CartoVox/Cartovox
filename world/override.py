@@ -108,6 +108,24 @@ def _resolved_config_for_world(world_dir: str, seed: int, preset: str,
     return dataclasses.replace(cfg, seed=seed, out_dir=world_dir)
 
 
+def _carry_nation_brief_presentation(
+        world_dir: str, stats: Dict[str, Any],
+        previous_summary: Mapping[str, Any]) -> None:
+    """Keep author-described realms promoted across a terrain re-simulation."""
+    from .nation_brief import load_brief
+
+    nation_brief = load_brief(world_dir)
+    if not nation_brief.get("realms"):
+        return
+    previous_brief = (
+        previous_summary.get("nation_brief") or {}
+        if isinstance(previous_summary, Mapping) else {})
+    stats["nation_brief"] = {
+        **previous_brief,
+        "realms_described": len(nation_brief["realms"]),
+    }
+
+
 def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, Any]]) -> np.ndarray:
     """Apply non-destructive spherical terrain operations.
 
@@ -219,6 +237,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     t_start = time.time()
     out_dir = os.path.join(worlds_dir(), world_id)
     os.makedirs(out_dir, exist_ok=True)
+    previous_summary = read_json(
+        os.path.join(out_dir, "world_summary.json"), {}) or {}
     previous_health = read_json(
         os.path.join(out_dir, "simulation_health.json"), {}) or {}
     submitted_edits = (
@@ -399,6 +419,11 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     stats["surface_geology"] = surface.summary
     stats["glacial_history"] = glacial.summary
     stats["geological_resources"] = resources.summary
+    # Nation Briefs are author input, not a one-shot generation option.  The
+    # terrain cascade currently rebuilds their placements, but LoreForge also
+    # needs the described-realm count so those deliberately specified realms
+    # keep their long-form presentation after a sculpt/re-simulation.
+    _carry_nation_brief_presentation(out_dir, stats, previous_summary)
     from .tectonic_provenance import write_tectonic_provenance
     stats["tectonic_provenance"] = write_tectonic_provenance(
         out_dir, grid, tec, elev, land)

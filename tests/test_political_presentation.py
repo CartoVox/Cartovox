@@ -1,0 +1,268 @@
+"""Phase 2.5 regressions for focused political presentation."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+import zipfile
+
+from world.codex import build_codex_vault
+from world.handbook import build_handbooks
+from world.lore import LoreForge
+from world.lore_override import apply_lore_overrides
+from world.nation_brief import save_brief
+from world.override import _carry_nation_brief_presentation
+from world.political_presentation import resolve_political_presentation
+
+
+def _realm(index: int, tier: str) -> dict:
+    return {
+        "id": f"realm_{index}",
+        "name": f"Realm {index}",
+        "capital": f"Capital {index}",
+        "culture_id": f"culture_{index}",
+        "culture_name": f"Culture {index}",
+        "government_type": "Council",
+        "government_desc": "A measured suggestion.",
+        "government_alternatives": [],
+        "presentation_tier": tier,
+        "promotion_sources": (["primary_cradle"] if tier == "promoted" else []),
+        "pressures": {
+            "coast_distance_km": 150 + index * 40,
+            "nearby_features": [],
+        },
+        "provenance": {"realm_owner_id": index - 1},
+        "ruler": {"name": f"Speaker {index}", "title": "Speaker",
+                  "personality": None, "secret_motive": None},
+        "motto": None,
+        "territory_share_pct": float(index),
+        "strategic_strength": "Holds measured ground.",
+        "strategic_vulnerability": "Its open frontier has no single barrier.",
+        "allies": [], "rivals": [], "disputes": [],
+    }
+
+
+def _lore() -> dict:
+    realms = [_realm(1, "promoted"), _realm(2, "promoted"),
+              _realm(3, "secondary"), _realm(4, "secondary")]
+    cultures = [{
+        "id": f"culture_{index}", "name": f"Culture {index}",
+        "demonym": f"Culture {index}", "environment": "open country",
+        "archetype": "measured settlers", "philosophy": "The land matters.",
+        "architecture": None, "attire": None, "diet": None,
+        "taboos": None, "military": None, "burial": None,
+        "primary_hearth": f"Capital {index}",
+    } for index in range(1, 5)]
+    return {
+        "schema_version": 3,
+        "world_name": "Narrowworld",
+        "realms": realms,
+        "cultures": cultures,
+        "religions": [], "places_of_power": [],
+        "timeline": [{"era": "Present", "summary": "Now.", "events": []}],
+        "story_hooks": [], "author_questions": [],
+        "interpretation_alternatives": [],
+        "trade": {"resources": [], "routes": [], "currency_system": None},
+    }
+
+
+def _stats() -> dict:
+    return {
+        "names": {
+            "world": "Narrowworld",
+            "cities": {f"C{index}": f"Capital {index}"
+                       for index in range(1, 5)},
+        },
+        "planet": {"map_scale_km_per_px_equator": 20.0},
+        "cradles": [{"lat": 0, "lon": index, "kind": "open country",
+                     "biome": "grassland", "temp_annual_c": 18,
+                     "precip_mm": 700, "drainage_km2": 5000,
+                     "coast_distance_km": 200}
+                    for index in range(4)],
+        "secondary_centres": [], "landmasses": [],
+        "realm_geography": {
+            f"C{index}": {"biomes": [], "rivers": [], "ranges": [],
+                          "deserts": [], "lakes": 0, "powers": []}
+            for index in range(1, 5)
+        },
+    }
+
+
+def _realm_pages(root: Path) -> set[str]:
+    return {path.stem for path in (root / "codex" / "_generated" / "realms")
+            .glob("*.md")}
+
+
+def _handbook_pages(root: Path) -> set[str]:
+    return {path.stem for path in (root / "handbooks").glob("*.md")
+            if path.stem not in {"README", "Other_Polities"}}
+
+
+def test_fresh_world_keeps_all_realms_but_only_expands_promoted_realms(
+        tmp_path: Path):
+    lore = _lore()
+    stats = _stats()
+
+    build_codex_vault(str(tmp_path), lore, stats)
+    zip_path = Path(build_handbooks(str(tmp_path), lore, stats))
+
+    assert len(lore["realms"]) == 4
+    assert stats["lore_presentation"]["mode"] == "promoted_only"
+    assert stats["lore_presentation"]["source"] == "default"
+    assert _realm_pages(tmp_path) == {"Realm 1", "Realm 2"}
+    assert _handbook_pages(tmp_path) == {"Realm 1", "Realm 2"}
+
+    codex_other = (tmp_path / "codex" / "_generated" /
+                   "Other_Polities.md").read_text(encoding="utf-8")
+    handbook_other = (tmp_path / "handbooks" /
+                      "Other_Polities.md").read_text(encoding="utf-8")
+    for name in ("Realm 3", "Realm 4"):
+        assert name in codex_other
+        assert name in handbook_other
+    with zipfile.ZipFile(zip_path) as archive:
+        files = set(archive.namelist())
+    assert "handbooks/Other_Polities.md" in files
+    assert "handbooks/Realm 3.md" not in files
+
+
+def test_author_can_promote_one_polity_or_restore_all_detail(tmp_path: Path):
+    promoted = apply_lore_overrides(_lore(), {
+        "realms": {"realm_3": {"presentation_tier": "promoted"}},
+    })
+    stats = _stats()
+    build_codex_vault(str(tmp_path), promoted, stats)
+    build_handbooks(str(tmp_path), promoted, stats)
+
+    assert _realm_pages(tmp_path) == {"Realm 1", "Realm 2", "Realm 3"}
+    assert "Realm 4" in (tmp_path / "handbooks" /
+                          "Other_Polities.md").read_text(encoding="utf-8")
+
+    all_detail = apply_lore_overrides(promoted, {
+        "presentation": {"political_detail": "all_realms"},
+    })
+    build_codex_vault(str(tmp_path), all_detail, stats)
+    build_handbooks(str(tmp_path), all_detail, stats)
+
+    assert stats["lore_presentation"]["mode"] == "all_realms"
+    assert stats["lore_presentation"]["source"] == "author"
+    assert _realm_pages(tmp_path) == {
+        "Realm 1", "Realm 2", "Realm 3", "Realm 4"}
+    assert not (tmp_path / "codex" / "_generated" /
+                "Other_Polities.md").exists()
+
+
+def test_existing_minor_polity_page_enables_compatibility_mode(tmp_path: Path):
+    old_realms = tmp_path / "codex" / "_generated" / "realms"
+    old_realms.mkdir(parents=True)
+    (old_realms / "Realm 3.md").write_text(
+        "# Existing full minor-polity page", encoding="utf-8")
+    stats = _stats()
+
+    build_codex_vault(str(tmp_path), _lore(), stats)
+
+    assert stats["lore_presentation"]["mode"] == "all_realms"
+    assert stats["lore_presentation"]["source"] == "compatibility"
+    assert _realm_pages(tmp_path) == {
+        "Realm 1", "Realm 2", "Realm 3", "Realm 4"}
+
+
+def test_legacy_realms_without_tiers_keep_their_full_pages(tmp_path: Path):
+    lore = _lore()
+    for realm in lore["realms"]:
+        realm.pop("presentation_tier")
+    stats = _stats()
+
+    policy = resolve_political_presentation(str(tmp_path), lore, stats)
+
+    assert policy["mode"] == "all_realms"
+    assert policy["source"] == "legacy"
+    assert len(policy["detailed_realms"]) == len(lore["realms"])
+
+
+def test_nation_brief_promotes_described_realms_beyond_cradle_count():
+    forge = LoreForge(
+        7, {}, SimpleNamespace(), SimpleNamespace(), None, SimpleNamespace(),
+        {"nation_brief": {"realms_described": 3}})
+
+    assert forge._realm_presentation(1, 2) == (
+        "promoted", ["primary_cradle", "nation_brief"])
+    assert forge._realm_presentation(2, 2) == (
+        "promoted", ["nation_brief"])
+    assert forge._realm_presentation(3, 2) == ("secondary", [])
+
+
+def test_resimulation_carries_saved_nation_brief_promotion_count(
+        tmp_path: Path):
+    save_brief(str(tmp_path), {
+        "realms": [{"id": "north", "name": "North"},
+                   {"id": "south", "name": "South"},
+                   {"id": "isles", "name": "The Isles"}],
+    })
+    stats = {}
+
+    _carry_nation_brief_presentation(
+        str(tmp_path), stats,
+        {"nation_brief": {"counts": {"satisfied": 2}, "settled": True}})
+
+    assert stats["nation_brief"] == {
+        "counts": {"satisfied": 2},
+        "settled": True,
+        "realms_described": 3,
+    }
+
+
+def test_government_alternatives_cite_all_five_measured_dimensions():
+    forge = LoreForge(9, {}, SimpleNamespace(), SimpleNamespace(), None,
+                      SimpleNamespace(), {})
+    realm = _realm(1, "promoted")
+    realm["capital"] = "Fordhaven"
+    realm["pressures"] = {
+        "coast_distance_km": 180,
+        "nearby_features": [
+            {"id": "R1", "name": "Aster River", "distance_km": 60},
+            {"id": "M1", "name": "Gate Range", "distance_km": 240},
+        ],
+    }
+    realm["strategic_vulnerability"] = (
+        "Movement toward Gate Range depends on a small number of passes.")
+    trade = {
+        "resources": [{
+            "realm_id": "realm_1", "name": "ore and highland wool",
+            "category": "Materials",
+        }],
+        "routes": [{"origin": "Fordhaven", "destination": "Elsewhere"}],
+    }
+
+    forge._enrich_government_alternatives([realm], trade)
+
+    alternatives = realm["government_alternatives"]
+    dimensions = {
+        evidence["dimension"]
+        for option in alternatives
+        for evidence in option["evidence"]
+    }
+    assert len(alternatives) >= 3
+    assert all(len(option["evidence"]) >= 2 for option in alternatives)
+    assert {
+        "coastline", "river_control", "frontier_geometry",
+        "trade_connectivity", "resource_dependence",
+    } <= dimensions
+    rendered = json.dumps(alternatives)
+    for fact in ("180", "Aster River", "Gate Range",
+                 "1 recorded route touches Fordhaven",
+                 "ore and highland wool"):
+        assert fact in rendered
+    assert "account for movement through the limited passes toward Gate Range" \
+        in rendered
+
+
+def test_dashboard_and_lore_editor_share_the_presentation_contract():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    html = Path("web/index.html").read_text(encoding="utf-8")
+
+    assert "function politicalPresentation(lore)" in app
+    assert "function governmentAlternativesMarkdown(realm)" in app
+    assert "Other polities" in app
+    assert "le-realm-presentation" in html
+    assert "le-political-detail" in html

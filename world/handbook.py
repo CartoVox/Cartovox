@@ -19,6 +19,8 @@ from typing import Any, Dict, List
 import numpy as np
 
 from .biomes import BIOME_NAMES, BIOME_INDEX
+from .lore_status import lore_value
+from .political_presentation import resolve_political_presentation
 
 
 # ---------------------------------------------------------------------------
@@ -151,6 +153,7 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
     Write one handbook per realm into <out_dir>/handbooks/ and package them as
     realm_handbooks.zip. Returns the zip path.
     """
+    presentation = resolve_political_presentation(out_dir, lore, stats)
     hb_dir = os.path.join(out_dir, "handbooks")
     if os.path.isdir(hb_dir):
         import shutil
@@ -159,7 +162,9 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
 
     world_name = lore.get("world_name", "The Realm")
     cell_km2 = (stats.get("planet") or {}).get("map_scale_km_per_px_equator", 26.6) ** 2
-    realms = lore.get("realms", [])
+    all_realms = list(lore.get("realms") or [])
+    realms = presentation["detailed_realms"]
+    compact_realms = presentation["compact_realms"]
     cultures = {c.get("id"): c for c in lore.get("cultures", [])}
     geo = stats.get("realm_geography") or {}
     cradles = stats.get("cradles") or []
@@ -169,16 +174,25 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
     all_events = [ev for era in timeline for ev in era.get("events", [])]
 
     index = [f"# {world_name} — Realm Handbooks", "",
-             "> One compiled handbook per realm, for writing novels set in it. "
-             "Everything below is measured from the simulation and linked to "
-             "the Obsidian vault.", ""]
+             ("> One compiled handbook per promoted realm, for writing novels "
+              "set in it. Secondary political regions remain in structured "
+              "data and the compact [[Other_Polities|Other polities]] index."
+              if compact_realms else
+              "> One compiled handbook per realm, for writing novels set in it. "
+              "Everything below is measured from the simulation and linked to "
+              "the Obsidian vault."), ""]
 
     for i, r in enumerate(realms):
         name = r.get("name", f"Realm {i + 1}")
-        capital = r.get("capital", "—")
-        cid = f"C{i + 1}"
+        capital = lore_value(r, "capital", "Capital not recorded")
+        try:
+            realm_index = int((r.get("provenance") or {}).get(
+                "realm_owner_id", all_realms.index(r)))
+        except (TypeError, ValueError):
+            realm_index = all_realms.index(r)
+        cid = f"C{realm_index + 1}"
         g = geo.get(cid, {})
-        cradle = cradles[i] if i < len(cradles) else {}
+        cradle = cradles[realm_index] if realm_index < len(cradles) else {}
         culture = cultures.get(r.get("culture_id"), {})
 
         lines = [
@@ -188,23 +202,57 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
             "linked pages live in the Obsidian vault (codex/).*",
             "",
             "## The realm",
-            f"- **Government**: {r.get('government_type', '—')} — "
-            f"{r.get('government_desc', '')}",
-            f"- **Motto**: *{r.get('motto', '—')}*",
-            f"- **Ruler**: {r.get('ruler', {}).get('name', '—')} "
-            f"({r.get('ruler', {}).get('personality', '')})",
-            f"- **Secret motive**: {r.get('ruler', {}).get('secret_motive', '—')}",
-            f"- **Culture**: {culture.get('name', '—')} — "
-            f"archetype *{culture.get('archetype', '—')}*",
-            f"- **Territory**: {r.get('territory_share_pct', '—')}% of the planet's land",
-            "",
-            f"## Capital — {capital}",
         ]
+        government = lore_value(r, "government_type")
+        government_desc = lore_value(r, "government_desc")
+        if government is not None:
+            suffix = f" — {government_desc}" if government_desc is not None else ""
+            lines.append(f"- **Government**: {government}{suffix}")
+        motto = lore_value(r, "motto")
+        if motto is not None:
+            lines.append(f"- **Motto**: *{motto}*")
+        ruler = r.get("ruler") or {}
+        ruler_name = lore_value(ruler, "name")
+        personality = lore_value(ruler, "personality")
+        motive = lore_value(ruler, "secret_motive")
+        if ruler_name is not None:
+            demeanor = f" ({personality})" if personality is not None else ""
+            lines.append(f"- **Ruler**: {ruler_name}{demeanor}")
+        if motive is not None:
+            lines.append(f"- **Secret motive**: {motive}")
+        if personality is None and motive is None:
+            lines.append(
+                "> **Author prompt:** What demeanor and private aim should this "
+                "ruler carry?")
+        culture_name = lore_value(culture, "name")
+        archetype = lore_value(culture, "archetype")
+        if culture_name is not None:
+            suffix = f" — archetype *{archetype}*" if archetype is not None else ""
+            lines.append(f"- **Culture**: {culture_name}{suffix}")
+        territory = lore_value(r, "territory_share_pct")
+        if territory is not None:
+            lines.append(
+                f"- **Territory**: {territory}% of the planet's land")
+        alternatives = [option for option in r.get("government_alternatives", [])
+                        if isinstance(option, dict) and option.get("type")]
+        if alternatives:
+            lines.extend(["", "### Government alternatives",
+                          ("> Suggestions grounded in several measured "
+                           "pressures; none is inevitable.")])
+            for option in alternatives:
+                lines.append(
+                    f"- **{option['type']}**: {option.get('description', '')}")
+                evidence = [item.get("fact")
+                            for item in option.get("evidence", [])
+                            if isinstance(item, dict) and item.get("fact")]
+                if evidence:
+                    lines.append(f"  - Evidence: {'; '.join(evidence)}")
+        lines.extend(["", f"## Capital — {capital}"])
         if cradle:
             lines += [
                 f"- **Position**: `{_fmt_coord(cradle.get('lat', 0), cradle.get('lon', 0))}`",
-                f"- **Character**: {cradle.get('kind', '—')}",
-                f"- **Biome**: {cradle.get('biome', '—')}",
+                f"- **Character**: {cradle.get('kind', 'not classified')}",
+                f"- **Biome**: {cradle.get('biome', 'not classified')}",
                 f"- **Climate**: {cradle.get('temp_annual_c', 0):.1f} °C mean, "
                 f"{cradle.get('precip_mm', 0):,.0f} mm/yr",
                 f"- **River basin**: {cradle.get('drainage_km2', 0)/1e3:,.0f} k km² · "
@@ -214,15 +262,21 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
 
         lines.append("## Geography inside the realm")
         biomes = ", ".join(f"{b['biome']} ({b['share_pct']}%)" for b in g.get("biomes", []))
-        lines.append(f"- **Biomes**: {biomes or '—'}")
-        lines.append(f"- **Rivers**: {', '.join(g.get('rivers', [])) or '—'}")
-        lines.append(f"- **Mountain ranges**: {', '.join(g.get('ranges', [])) or '—'}")
-        lines.append(f"- **Deserts**: {', '.join(g.get('deserts', [])) or '—'}")
+        if biomes:
+            lines.append(f"- **Biomes**: {biomes}")
+        for label, values in (
+            ("Rivers", g.get("rivers", [])),
+            ("Mountain ranges", g.get("ranges", [])),
+            ("Deserts", g.get("deserts", [])),
+        ):
+            if values:
+                lines.append(f"- **{label}**: {', '.join(values)}")
         lakes = g.get("lakes", 0)
         lines.append(f"- **Lakes**: {lakes} cells of standing water "
                      f"(~{lakes * cell_km2:,.0f} km²)")
         realm_powers = g.get("powers", [])
-        lines.append(f"- **Places of power**: {', '.join(realm_powers) or '—'}")
+        if realm_powers:
+            lines.append(f"- **Places of power**: {', '.join(realm_powers)}")
         lines.append("")
 
         lines.append("## Foreign relations")
@@ -237,9 +291,11 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
                   if rt.get("origin") == capital or rt.get("destination") == capital]
         if routes:
             for rt in routes:
+                hazard = lore_value(rt, "major_hazard")
+                hazard_text = f" (hazard: {hazard})" if hazard is not None else ""
                 lines.append(f"- **{rt.get('name', 'route')}**: "
                              f"[[{rt.get('origin')}]] ⇄ [[{rt.get('destination')}]] — "
-                             f"{rt.get('goods_traded', '')} (hazard: {rt.get('major_hazard', '—')})")
+                             f"{rt.get('goods_traded', '')}{hazard_text}")
         else:
             lines.append("- *No recorded routes touch the capital.*")
         lines.append("")
@@ -248,7 +304,27 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
         evs = [ev for ev in all_events if _mentions(ev.get("event"), [name, capital])]
         if evs:
             for ev in evs:
-                lines.append(f"- **{ev.get('year', '—')}**: {ev.get('event')}")
+                year = lore_value(ev, "year")
+                prefix = f"**{year}**: " if year is not None else ""
+                status = str(ev.get("canon_status") or "legacy")
+                status_label = {
+                    "generated_proposal": "Proposal - awaiting author acceptance",
+                    "generated_suggestion": "Suggestion - not canon",
+                    "measured_foundation": "Measured foundation",
+                    "author_canon": "Author canon",
+                }.get(status)
+                label = f"**{status_label}** - " if status_label else ""
+                lines.append(f"- {label}{prefix}{ev.get('event')}")
+                evidence = [
+                    row for row in ev.get("measured_evidence", [])
+                    if isinstance(row, dict) and row.get("value")
+                ]
+                for row in evidence:
+                    lines.append(
+                        f"  - **{row.get('label', 'Evidence')}**: {row['value']}")
+                if ev.get("author_question"):
+                    lines.append(
+                        f"  - **Author decision:** {ev['author_question']}")
         else:
             lines.append("- *The chronicle is silent on this realm — an open page.*")
         lines.append("")
@@ -261,6 +337,15 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
             for h in hs:
                 lines.append(f"- **{h.get('title', 'hook')}** ({h.get('category', '')}): "
                              f"{h.get('synopsis', '')}")
+                chain = [step for step in h.get("causal_chain", [])
+                         if isinstance(step, dict) and step.get("detail")]
+                if chain:
+                    lines.append("  - **Causal chain**: " + " → ".join(
+                        f"{step.get('label', 'cause')} — {step['detail']}"
+                        for step in chain))
+                if h.get("author_question"):
+                    lines.append(
+                        f"  - **Author question**: {h['author_question']}")
         else:
             lines.append("- *No hook names this realm yet — see Story_Hooks.md for seeds to claim.*")
         lines.append("")
@@ -279,6 +364,39 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
             f.write("\n".join(lines))
         index.append(f"- **[[{name}]]** — {r.get('government_type', '')}, "
                      f"capital {capital}")
+
+    if compact_realms:
+        other_lines = [
+            f"# Other Polities of {world_name}",
+            "",
+            ("> These secondary regions remain in the political raster and "
+             "`world_lore.json`. Promote one in the Lore editor to include a "
+             "full handbook on the next rebuild."),
+            "",
+            "| Polity | Capital | Government suggestion | Territory | Frontier pressure |",
+            "|---|---|---|---:|---|",
+        ]
+        for realm in compact_realms:
+            values = [
+                str(realm.get("name") or "Unnamed polity"),
+                f"[[{realm.get('capital') or 'Unrecorded capital'}]]",
+                str(realm.get("government_type") or "Open"),
+                f"{float(realm.get('territory_share_pct') or 0):.1f}%",
+                str(realm.get("strategic_vulnerability") or "Measured frontier"),
+            ]
+            values = [value.replace("|", "\\|").replace("\n", " ")
+                      for value in values]
+            other_lines.append("| " + " | ".join(values) + " |")
+        other_lines.extend(["", "[[README]] | [[Overview]]"])
+        with open(os.path.join(hb_dir, "Other_Polities.md"), "w",
+                  encoding="utf-8") as handle:
+            handle.write("\n".join(other_lines))
+        index.extend([
+            "",
+            f"## Other polities ({len(compact_realms)})",
+            "",
+            "- [[Other_Polities|Open the compact secondary-polity index]]",
+        ])
 
     with open(os.path.join(hb_dir, "README.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(index))

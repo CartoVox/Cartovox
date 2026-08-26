@@ -23,6 +23,8 @@ import re
 import zipfile
 from typing import Any, Dict, List, Optional
 
+from .lore_status import (FIELD_STATUS_KEY, ensure_lore_field_status,
+                          mark_author_fields)
 from .manifest import atomic_write_json, read_json
 
 
@@ -34,6 +36,11 @@ EMPTY_OVERRIDES: Dict[str, Any] = {
     "realms": {},     # {id-or-name: {field: value}} merged into the realm entry
     "cultures": {},   # {id-or-name: {field: value}} merged into the culture entry
     "religions": {},  # {name: {field: value}} merged into the religion entry
+    "trade": {},      # {currency_system, resources, routes}
+    "places_of_power": {},  # {id-or-name: {field: value}}
+    "presentation": {       # author-facing detail, never political-map data
+        "political_detail": None,
+    },
     "timeline": {"append": [], "eras": {}},
     "story_hooks": {"append": []},
     "notes": {},      # {slug: markdown} — the author's own articles
@@ -122,7 +129,7 @@ def load_generated_lore(world_dir: str) -> Dict[str, Any]:
 def _merge_defaults(data: Dict[str, Any]) -> Dict[str, Any]:
     out = copy.deepcopy(EMPTY_OVERRIDES)
     for key, value in (data or {}).items():
-        if key in ("timeline", "story_hooks") and isinstance(value, dict) \
+        if key in ("timeline", "story_hooks", "presentation") and isinstance(value, dict) \
                 and isinstance(out[key], dict):
             for sub, subval in value.items():
                 out[key][sub] = subval
@@ -417,7 +424,7 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
                          rename_source_names: Optional[Dict[str, Any]] = None,
                          ) -> Dict[str, Any]:
     """Return a copy of the lore with the author's overrides applied."""
-    out = copy.deepcopy(lore or {})
+    out = ensure_lore_field_status(copy.deepcopy(lore or {}))
     ov = _merge_defaults(overrides or {})
     renames = ov.get("renames") or {}
 
@@ -448,21 +455,100 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
             r = out["realms"][idx] if idx is not None else None
         if r is not None and isinstance(fields, dict):
             for field, value in fields.items():
+                if field == FIELD_STATUS_KEY:
+                    continue
                 if field == "ruler" and isinstance(value, dict) \
                         and isinstance(r.get("ruler"), dict):
-                    r["ruler"].update(value)
+                    for ruler_field, ruler_value in value.items():
+                        if ruler_field == FIELD_STATUS_KEY:
+                            continue
+                        r["ruler"][ruler_field] = ruler_value
+                        mark_author_fields(r["ruler"], [ruler_field])
                 elif field in ("allies", "rivals", "disputes") and isinstance(value, list):
                     r[field] = value
+                    mark_author_fields(r, [field])
                 else:
                     r[field] = value
+                    mark_author_fields(r, [field])
     for key, fields in (ov.get("cultures") or {}).items():
         c = _find(out.get("cultures", []), key)
         if c is not None and isinstance(fields, dict):
-            c.update(fields)
+            for field, value in fields.items():
+                if field == FIELD_STATUS_KEY:
+                    continue
+                c[field] = value
+                mark_author_fields(c, [field])
     for key, fields in (ov.get("religions") or {}).items():
         rel = _find(out.get("religions", []), key)
         if rel is not None and isinstance(fields, dict):
-            rel.update(fields)
+            for field, value in fields.items():
+                if field == FIELD_STATUS_KEY:
+                    continue
+                rel[field] = value
+                mark_author_fields(rel, [field])
+    trade_fields = ov.get("trade") or {}
+    trade = out.setdefault("trade", {})
+    if isinstance(trade_fields, dict):
+        for field, value in trade_fields.items():
+            if field == FIELD_STATUS_KEY:
+                continue
+            trade[field] = value
+            mark_author_fields(trade, [field])
+    for key, fields in (ov.get("places_of_power") or {}).items():
+        place = _find(out.get("places_of_power", []), key)
+        if place is None and str(key).startswith("P"):
+            place = _find(out.get("places_of_power", []),
+                          "poi_" + str(key)[1:])
+        if place is None or not isinstance(fields, dict):
+            continue
+        for field, value in fields.items():
+            if field == FIELD_STATUS_KEY:
+                continue
+            if field == "system" and isinstance(value, dict) \
+                    and isinstance(place.get("system"), dict):
+                for system_field, system_value in value.items():
+                    if system_field == FIELD_STATUS_KEY:
+                        continue
+                    place["system"][system_field] = system_value
+                    mark_author_fields(place["system"], [system_field])
+            else:
+                place[field] = value
+                mark_author_fields(place, [field])
+
+    political_detail = (ov.get("presentation") or {}).get("political_detail")
+    if political_detail in ("promoted_only", "all_realms"):
+        out["presentation"] = {
+            "political_detail": political_detail,
+            "source": "author",
+        }
+
+    # Renames are authored fields too. Mark their stable targets before the
+    # global substitution rewrites the display strings and cross-references.
+    if renames.get("world"):
+        mark_author_fields(out, ["world_name"])
+    for key in (renames.get("realms") or {}):
+        realm = _find(out.get("realms", []), key)
+        if realm is not None:
+            mark_author_fields(realm, ["name"])
+    for key in (renames.get("cities") or {}):
+        index = _index_of_realm(out.get("realms", []), str(key))
+        if index is not None:
+            mark_author_fields(out["realms"][index], ["capital"])
+    for key in (renames.get("cultures") or {}):
+        index = _index_of_culture(out.get("cultures", []), str(key))
+        if index is not None:
+            mark_author_fields(out["cultures"][index], ["name", "demonym"])
+    for key in (renames.get("religions") or {}):
+        religion = _find(out.get("religions", []), key)
+        if religion is not None:
+            mark_author_fields(religion, ["name"])
+    for key in (renames.get("powers") or {}):
+        place = _find(out.get("places_of_power", []), key)
+        if place is None and str(key).startswith("P"):
+            place = _find(out.get("places_of_power", []),
+                          "poi_" + str(key)[1:])
+        if place is not None:
+            mark_author_fields(place, ["name"])
 
     # Reapply paths can supply the immutable generated registry as the source
     # of old geographic labels while still updating the current canonical
@@ -486,8 +572,10 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
             timeline.append(era)
         if "summary" in edit:
             era["summary"] = edit["summary"]
+            mark_author_fields(era, ["summary"])
         if "events" in edit:
             era["events"] = list(edit["events"])
+            mark_author_fields(era, ["events"])
     for item in (ov.get("timeline") or {}).get("append") or []:
         if not isinstance(item, dict):
             continue
@@ -504,7 +592,7 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
             target_era = {"era": "Author history", "summary": "Author timeline extension.",
                           "events": []}
             timeline.append(target_era)
-        target_era.setdefault("events", []).append({
+        event = {
                 "id": item.get(
                     "id", f"author_event_{len(target_era.get('events', [])) + 1}"),
                 "year": item.get("year", "—"),
@@ -515,14 +603,31 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
                 "result": item.get("result", "Unresolved by author"),
                 "persistent_consequence": item.get(
                     "persistent_consequence", "Unresolved by author"),
+                "author_question": item.get("author_question"),
+                "measured_evidence": list(item.get("measured_evidence") or []),
                 "canon_status": "author_canon",
-        })
+        }
+        mark_author_fields(event, [
+            "year", "event", "participants", "location", "cause", "result",
+            "persistent_consequence", "author_question", "measured_evidence",
+            "canon_status",
+        ])
+        target_era.setdefault("events", []).append(event)
+        mark_author_fields(target_era, ["events"])
 
     # --- story hooks ---------------------------------------------------
     hooks = out.setdefault("story_hooks", [])
     for h in (ov.get("story_hooks") or {}).get("append") or []:
         if isinstance(h, dict) and h.get("title"):
-            hooks.append(h)
+            hook = copy.deepcopy(h)
+            mark_author_fields(hook, [
+                field for field in (
+                    "title", "category", "synopsis", "factions_involved",
+                    "key_location", "causal_chain", "author_question",
+                    "canon_status",
+                ) if field in hook
+            ])
+            hooks.append(hook)
 
     # --- author notes ---------------------------------------------------
     if ov.get("notes"):
@@ -561,7 +666,7 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     else:
         out.pop("culture_name_conflicts", None)
 
-    return out
+    return ensure_lore_field_status(out)
 
 
 def reapply_to_world(world_dir: str) -> Dict[str, Any]:

@@ -53,10 +53,16 @@ def test_updated_review_seed_runs_the_compact_current_pipeline(tmp_path):
         (tmp_path / "world_summary.json").read_text(encoding="utf-8"))
     health = json.loads(
         (tmp_path / "simulation_health.json").read_text(encoding="utf-8"))
+    lore = json.loads(
+        (tmp_path / "world_lore.json").read_text(encoding="utf-8"))
     with np.load(tmp_path / "world_data.npz", allow_pickle=False) as saved:
         assert saved["elevation"].shape == (spec["height"], spec["width"])
         assert np.isfinite(saved["elevation"]).all()
         assert np.isfinite(saved["temp_annual"]).all()
+        political_owner_ids = {
+            int(value) for value in np.unique(saved["realm"])
+            if int(value) >= 0
+        }
 
     assert saved_config["seed"] == 20260826
     assert summary["names"]["world"]
@@ -69,6 +75,131 @@ def test_updated_review_seed_runs_the_compact_current_pipeline(tmp_path):
                        for value in tongue["hearth_names"])
     assert health["score"] >= 0
     assert not (tmp_path / "plates").exists()
+    assert lore["schema_version"] >= 3
+    assert lore["field_status_schema_version"] == 1
+    assert lore["cultures"][0]["field_status"]["architecture"] == "unset"
+    assert lore["realms"][0]["ruler"]["field_status"]["personality"] == "unset"
+    assert lore["trade"]["field_status"]["currency_system"] == "unset"
+    forbidden_hook_words = re.compile(
+        r"\b(?:simulation|generator|model|algorithm)\b", re.I)
+    for hook in lore["story_hooks"]:
+        assert hook.get("causal_chain"), hook
+        assert hook.get("author_question", "").endswith("?"), hook
+        assert not forbidden_hook_words.search(
+            json.dumps(hook, ensure_ascii=False)), hook
+    religions = lore["religions"]
+    assert religions
+    assert len(religions) <= 3
+    for religion in religions:
+        assert religion["name"].startswith("Faith question for ")
+        assert not religion["name"].endswith(" Rite")
+        assert religion["canon_status"] == "generated_suggestion"
+        assert religion["author_question"].endswith("?")
+        assert religion["focus_suggestion"]
+        assert len(religion["symbol_suggestions"]) == 2
+        assert religion["measured_basis"]
+        assert religion["magic_frame"]["source"] == saved_config["magic_source"]
+        assert religion["magic_frame"]["cost"] == saved_config["magic_cost"]
+        assert all(religion[field] is None for field in (
+            "domain", "holy_symbol", "clergy_title", "primary_doctrine",
+            "commandment"))
+    early_events = lore["timeline"][1]["events"]
+    assert 1 <= len(early_events) <= 2
+    assert all(event["canon_status"] == "generated_proposal"
+               for event in early_events)
+    assert all(event["event"].startswith("Proposal:")
+               for event in early_events)
+    assert all(event["author_question"].endswith("?")
+               for event in early_events)
+    assert all(len(event["measured_evidence"]) >= 2
+               for event in early_events)
+    allowed_event_statuses = {
+        "measured_foundation", "generated_proposal",
+        "generated_suggestion", "author_canon",
+    }
+    assert all(event.get("canon_status") in allowed_event_statuses
+               for era in lore["timeline"] for event in era["events"])
+    promoted_ids = {
+        realm["id"] for realm in lore["realms"]
+        if realm.get("presentation_tier") == "promoted"
+    }
+    secondary_realms = [
+        realm for realm in lore["realms"]
+        if realm.get("presentation_tier") == "secondary"
+    ]
+    lore_owner_ids = {
+        int(realm["provenance"]["realm_owner_id"])
+        for realm in lore["realms"]
+    }
+    assert political_owner_ids == lore_owner_ids
+    assert len(promoted_ids) == len(summary["cradles"])
+    assert secondary_realms
+    assert summary["lore_presentation"]["mode"] == "promoted_only"
+    assert set(summary["lore_presentation"]["detailed_realm_ids"]) == promoted_ids
+    assert set(summary["lore_presentation"]["compact_realm_ids"]) == {
+        realm["id"] for realm in secondary_realms
+    }
+    assert len(list((tmp_path / "codex" / "_generated" / "realms")
+                    .glob("*.md"))) == len(promoted_ids)
+    assert len([
+        path for path in (tmp_path / "handbooks").glob("*.md")
+        if path.stem not in {"README", "Other_Polities"}
+    ]) == len(promoted_ids)
+    other_polities = (tmp_path / "codex" / "_generated" /
+                      "Other_Polities.md").read_text(encoding="utf-8")
+    assert all(realm["name"] in other_polities for realm in secondary_realms)
+    required_dimensions = {
+        "coastline", "river_control", "frontier_geometry",
+        "trade_connectivity", "resource_dependence",
+    }
+    for realm in lore["realms"]:
+        assert required_dimensions <= set(
+            realm["government_alternative_dimensions"])
+        assert len(realm["government_alternatives"]) >= 3
+        assert all(len(option["evidence"]) >= 2
+                   for option in realm["government_alternatives"])
+    questions_by_realm = {
+        realm_id: [question for question in lore["author_questions"]
+                   if question.get("realm_id") == realm_id]
+        for realm_id in promoted_ids
+    }
+    assert promoted_ids
+    assert all(3 <= len(questions) <= 5
+               for questions in questions_by_realm.values())
+    for questions in questions_by_realm.values():
+        dimensions = {
+            dimension for question in questions
+            for dimension in question.get("dimensions", [])
+        }
+        assert {"climate", "water", "borders", "resources", "travel"} <= dimensions
+        assert all(question.get("measured_evidence") for question in questions)
+        assert all(question.get("map_focus") for question in questions)
+        assert all(question.get("override_target", {}).get("note_slug")
+                   for question in questions)
+    author_questions = tmp_path / "codex" / "_generated" / "Author_Questions.md"
+    assert author_questions.is_file()
+    assert "[[Author_Questions]]" in (
+        tmp_path / "codex" / "_generated" / "Overview.md").read_text(
+            encoding="utf-8")
+
+    generated_codex = tmp_path / "codex" / "_generated"
+    codex_markdown = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in sorted(generated_codex.rglob("*.md")))
+    assert "Generated by Atlas Studio" in codex_markdown
+    assert "chronicles of the realm" not in codex_markdown.lower()
+    assert not re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]",
+                         codex_markdown)
+    religions_doc = (generated_codex / "Religions.md").read_text(
+        encoding="utf-8")
+    timeline_doc = (generated_codex / "Timeline.md").read_text(
+        encoding="utf-8")
+    assert "Faith Questions and Constrained Suggestions" in religions_doc
+    assert "awaiting acceptance" in religions_doc
+    assert "Symbol suggestions — not canon" in religions_doc
+    assert "Holy Symbol**: —" not in religions_doc
+    assert "Proposal · awaiting author acceptance" in timeline_doc
+    assert "Author decision:" in timeline_doc
 
     # Scan every Markdown artifact produced by the real pipeline, rather than
     # checking only the two currently known renderers. That keeps a future
@@ -76,6 +207,8 @@ def test_updated_review_seed_runs_the_compact_current_pipeline(tmp_path):
     for path in tmp_path.rglob("*.md"):
         visible = re.sub(r"[*_`]", "", path.read_text(encoding="utf-8"))
         assert not re.search(r"\bSpoken at:\s*C\d+\b", visible), path
+        assert "Not generated — write this in the override layer." not in visible, path
+        assert not re.search(r"\bunspecified\b", visible, flags=re.I), path
 
 
 def test_60613_remains_the_deterministic_golden_anchor():

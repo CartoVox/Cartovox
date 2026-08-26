@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Chronicles of the Realm — Fantasy Worldbuilding Studio Server
+Atlas Studio — Local Worldbuilding Workspace Server
 
 Launches a local interactive web server for visual seed shopping, 
 3D planet globe inspection, 2D deep-zoom cartography, and world management.
@@ -3038,8 +3038,8 @@ def run_server(port=8080, host="127.0.0.1"):
     httpd, actual_port = create_server(port, host)
 
     print("-" * 72)
-    print(" 🧭 CHRONICLES OF THE REALM — Fantasy Worldbuilding Studio")
-    print(f" 🌍 Open your browser at: http://localhost:{actual_port}")
+    print(" ATLAS STUDIO — Local Worldbuilding Workspace")
+    print(f" Open your browser at: http://localhost:{actual_port}")
     print("    Press Ctrl+C to stop the server.")
     print("-" * 72)
 
@@ -3052,7 +3052,7 @@ def run_server(port=8080, host="127.0.0.1"):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Launch Fantasy Worldbuilding Studio")
+    parser = argparse.ArgumentParser(description="Launch Atlas Studio")
     parser.add_argument("--port", type=int, default=8080, help="Port to listen on (default 8080)")
     parser.add_argument("--host", default="127.0.0.1",
                         help="Interface to bind (default: local computer only)")

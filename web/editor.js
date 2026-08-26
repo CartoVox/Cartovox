@@ -1,5 +1,5 @@
 /**
- * Chronicles of the Realm — Map Editor & Story-Seeding Controller
+ * Atlas Studio — Map Editor & Story-Seeding Controller
  */
 
 class MapEditor {

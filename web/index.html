@@ -1443,10 +1443,11 @@
               <span class="side-label">Sections</span>
               <ul class="toc-list" id="codex-category-list">
                 <li><a href="#" class="codex-nav-link active" data-view="overview">Overview</a></li>
+                <li><a href="#" class="codex-nav-link" data-view="questions">Questions this world raises</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="realms">Realms &amp; geopolitics</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="cultures">Cultures</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="timeline">History</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="religions">Pantheon</a></li>
+                <li><a href="#" class="codex-nav-link" data-view="religions">Faith questions</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="trade">Trade &amp; economy</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="places_of_power">Places of power</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="story_hooks">Story hooks</a></li>
@@ -1500,9 +1501,24 @@
                 <div class="le-group">
                   <label>Realm quick edit</label>
                   <select id="le-realm-select"></select>
+                  <select id="le-realm-presentation">
+                    <option value="">Keep current presentation</option>
+                    <option value="promoted">Full Codex page &amp; handbook</option>
+                    <option value="secondary">Compact index only</option>
+                  </select>
                   <input id="le-realm-motto" type="text" placeholder="Motto">
                   <input id="le-realm-ruler" type="text" placeholder="Ruler name">
                   <button id="le-apply-realm" class="btn btn-primary btn-sm">Apply</button>
+                </div>
+
+                <div class="le-group">
+                  <label>Political detail</label>
+                  <select id="le-political-detail">
+                    <option value="">Automatic · preserve this world's mode</option>
+                    <option value="promoted_only">Focused · promoted realms only</option>
+                    <option value="all_realms">Compatibility · every polity</option>
+                  </select>
+                  <button id="le-apply-political-detail" class="btn btn-ghost btn-sm">Save scope</button>
                 </div>
 
                 <div class="le-group">
