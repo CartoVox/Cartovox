@@ -45,7 +45,7 @@ This is the current invited technical-alpha build. It consolidates the Wave 3 an
 - Linux releases now include both the existing Debian/Ubuntu x64 `.deb` and a relocatable x64 portable archive built on the glibc 2.28 compatibility baseline.
 - The portable archive is intended for Slackware 15.0 and other non-Debian glibc distributions. Extract it anywhere, run `./check-runtime.sh`, then start it with `./atlas-studio`.
 - It does not replace the system glibc, install into `/usr`, or require a private copy of glibc under `/opt`.
-- CI scans every ELF file and rejects the bundle if any component requires a glibc newer than 2.28, checks the bundled Qt/XCB plugin dependencies, and smoke-tests graphical startup under Xvfb.
+- CI scans every ELF file and rejects the bundle if any component requires a glibc newer than 2.28, checks the bundled Qt/XCB plugin dependencies, and runs the real packaged Qt WebEngine lifecycle through its deterministic offscreen backend.
 - Slackware users may still need the distribution's normal X11/XCB, OpenGL/EGL, D-Bus, fontconfig, FreeType, and libxkbcommon packages. The included runtime checker reports missing shared libraries by filename.
 
 ## Compatibility and verification
