@@ -91,6 +91,16 @@
     }, 0);
   }
 
+  function resetWorkspaceScroll(workspaceId) {
+    if (workspaceId !== 'home') return;
+    window.setTimeout(() => {
+      const home = document.getElementById('tab-archive');
+      const page = home?.querySelector('.page');
+      if (page) page.scrollTop = 0;
+      if (home) home.scrollTop = 0;
+    }, 0);
+  }
+
   function setupNavigation() {
     document.addEventListener('click', event => {
       const workspaceControl = event.target.closest('[data-open-workspace], .workspace-btn');
@@ -99,6 +109,7 @@
         const id = workspaceControl.dataset.openWorkspace || workspaceControl.dataset.workspace;
         const tab = workspaceControl.dataset.defaultTab || WORKSPACES[id]?.defaultTab;
         if (tab) openTab(tab);
+        resetWorkspaceScroll(id);
         return;
       }
       const tabControl = event.target.closest('[data-open-tab]');
@@ -321,6 +332,10 @@
         list.appendChild(suggestion);
       });
       input.disabled = select.disabled;
+      input.placeholder = select.disabled ? 'Open a world first' : 'Type a place name…';
+      hint.textContent = select.disabled
+        ? 'Choose or generate a world to search its places.'
+        : 'Search by name, or use the suggestions.';
       if (chosen && document.activeElement !== input) input.value = optionLabel(select);
       if (!chosen && document.activeElement !== input) input.value = '';
     };

@@ -134,6 +134,7 @@ const elements = {
   seedScanStatus: document.getElementById('seed-scan-status'),
   scanStatusText: document.getElementById('scan-status-text'),
   activeMapImg: document.getElementById('active-map-img'),
+  worldDashboard: document.getElementById('world-dashboard'),
   studioLayout: document.querySelector('.studio-layout'),
   btnToggleWorldPanel: document.getElementById('btn-toggle-world-panel'),
   mapContainer: document.getElementById('map-container'),
@@ -220,10 +221,45 @@ const elements = {
   btnPromoteEra: document.getElementById('btn-promote-era'),
 };
 
+function setWorldUIState(mode) {
+  const next = ['empty', 'preview', 'saved'].includes(mode) ? mode : 'empty';
+  document.body.dataset.worldState = next;
+  const hasSavedWorld = next === 'saved';
+  [
+    elements.btnExportMarkdown,
+    elements.btnExportObsidianZip,
+    document.getElementById('btn-export-handbooks-zip'),
+  ].forEach(control => {
+    if (!control) return;
+    control.disabled = !hasSavedWorld;
+    control.setAttribute('aria-disabled', String(!hasSavedWorld));
+  });
+
+  if (next !== 'empty') return;
+  elements.activeWorldTitle.textContent = 'World map';
+  elements.activeWorldBadge.textContent = 'No world';
+  elements.activeWorldBadge.style.color = 'var(--ink-3)';
+  document.getElementById('candidate-preview-context')?.classList.add('hidden');
+  if (elements.worldDashboard) {
+    elements.worldDashboard.innerHTML = `
+      <span class="eyebrow">World workspace</span>
+      <h2>No world open</h2>
+      <p>Choose a saved project from Home, or begin in Create.</p>`;
+  }
+  elements.activeMapImg?.removeAttribute('src');
+  elements.cellInspector?.classList.add('hidden');
+  elements.regionExplorer?.classList.add('hidden');
+  elements.loreOverlayPanel?.classList.add('hidden');
+  document.getElementById('climate-lab-panel')?.classList.add('hidden');
+  document.getElementById('director-audit-panel')?.classList.add('hidden');
+  document.getElementById('erosion-lab-panel')?.classList.add('hidden');
+}
+
 // ==========================================================================
 // Initialization
 // ==========================================================================
 document.addEventListener('DOMContentLoaded', async () => {
+  setWorldUIState('empty');
   restoreCandidateWorkspace();
   restoreGenerationPreferences();
   setupDelegatedActions();
@@ -260,8 +296,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   } else if (elements.seedGrid) {
     elements.seedGrid.innerHTML = `
       <div class="empty-state">
-        <p>Roll a batch of candidate worlds, or type a seed in the composer and
-           hit Preview.</p>
+        <p>Choose your starting conditions, then find six strong matches—or
+           preview one exact seed from Generation setup.</p>
       </div>`;
   }
 
@@ -1460,6 +1496,7 @@ async function previewSeed(seed, preset) {
   try {
     if (state.activeWorldId) state.previewReturnWorldId = state.activeWorldId;
     state.activeWorldId = null;
+    setWorldUIState('preview');
     resetTravelLab();
     clearMapCatalog('Fast preview');
     window.mapEditor?.activateWorld(null);
@@ -3518,7 +3555,7 @@ function renderActiveCodexView() {
   if (!lore && !dossier) {
     elements.dossierContent.innerHTML = `
       <div class="empty-state">
-        <p>Generate a full world or select one from the archive to explore its rich World Codex & Lore.</p>
+        <p>Open a world from Home, or build one in Create, to begin writing its codex.</p>
       </div>
     `;
     return;
@@ -5029,7 +5066,7 @@ function renderArchiveGrid(worlds) {
   if (!worlds || worlds.length === 0) {
     elements.archiveGrid.innerHTML = `
       <div class="empty-state">
-        <p>Nothing here yet. Roll a few candidates on the Generate tab, then
+        <p>Nothing here yet. Find a few candidates in Create, then
            build one — finished worlds are kept here with all their plates.</p>
       </div>
     `;
@@ -5142,6 +5179,7 @@ window.loadWorldIntoStudio = async (worldId, options = {}) => {
     }
     const changedWorld = state.activeWorldId !== world.id;
     state.activeWorldId = world.id;
+    setWorldUIState('saved');
     state.activeSeed = world.seed;
     state.activeWorldData = world;
     state.previewReturnWorldId = null;
@@ -5234,6 +5272,10 @@ window.deleteArchivedWorld = async (worldId) => {
       state.activeWorldData = null;
       localStorage.removeItem('fantasymap.activeWorldId');
       window.mapEditor?.activateWorld(null);
+      setWorldUIState('empty');
+      resetTravelLab();
+      clearMapCatalog('No world open');
+      renderActiveCodexView();
     }
     await loadArchive();
   } catch (err) {
@@ -5748,17 +5790,22 @@ function resetTravelLab() {
   const el = travelElements();
   if (el.start) el.start.innerHTML = '<option value="">Open a world first</option>';
   if (el.end) el.end.innerHTML = '<option value="">Open a world first</option>';
-  if (el.mode) el.mode.innerHTML = '';
-  if (el.season) el.season.innerHTML = '';
-  if (el.profile) el.profile.innerHTML = '';
+  if (el.mode) el.mode.innerHTML = '<option value="">Open a world first</option>';
+  if (el.season) el.season.innerHTML = '<option value="">Open a world first</option>';
+  if (el.profile) el.profile.innerHTML = '<option value="">Open a world first</option>';
+  [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.swap]
+    .forEach(control => { if (control) control.disabled = true; });
   if (el.solve) el.solve.disabled = true;
   if (el.saveCampaign) el.saveCampaign.disabled = true;
   if (el.note) el.note.textContent = 'Commit or open a generated world to begin.';
-  if (el.title) el.title.textContent = 'No journey selected';
-  if (el.subtitle) el.subtitle.textContent = 'Choose two places to compare the physical cost of reaching them.';
+  if (el.title) el.title.textContent = 'Open a world to plan a journey';
+  if (el.subtitle) el.subtitle.textContent = 'Travel uses the saved terrain, settlements, roads and seasons of a committed world.';
   if (el.image) el.image.removeAttribute('src');
   if (el.overlay) el.overlay.innerHTML = '';
-  el.empty?.classList.remove('hidden');
+  if (el.empty) {
+    el.empty.textContent = 'Open a world from Home, or build one in Create, to calculate a journey.';
+    el.empty.classList.remove('hidden');
+  }
   if (el.results) el.results.innerHTML = '<div class="empty-state"><p>Journey distance, travel time, crossings, hazards and useful resources will appear here.</p></div>';
 }
 
@@ -5800,6 +5847,8 @@ async function loadTravelLab(options = {}) {
     catalog.worldId = state.activeWorldId;
     state.travelCatalog = catalog;
     state.travelResult = null;
+    [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.swap]
+      .forEach(control => { if (control) control.disabled = false; });
     const optionsHtml = catalog.places.map(placeOption).join('');
     el.start.innerHTML = optionsHtml;
     el.end.innerHTML = optionsHtml;
@@ -8458,8 +8507,8 @@ function renderSkippedRoute() {
   el.route?.classList.remove('hidden');
   if (el.title) el.title.textContent = 'Set up by hand';
   if (el.detail) {
-    el.detail.textContent = 'No defaults were applied. Everything is in '
-      + 'Generation setup below and in Advanced Settings.';
+    el.detail.textContent = 'No defaults were applied. Review Generation setup, '
+      + 'Advanced Settings, and the current illustrated-atlas option before building.';
   }
   if (el.steps) el.steps.innerHTML = '';
 }

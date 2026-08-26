@@ -55,7 +55,7 @@
     })();
   </script>
 </head>
-<body class="dark-theme" data-active-workspace="home">
+<body class="dark-theme" data-active-workspace="home" data-world-state="empty">
 
   <!-- Icon sprite. Line icons at a single 1.5px stroke weight, so the chrome
        reads as one drawing instead of as a bag of emoji from six vendors. -->
@@ -132,8 +132,8 @@
     <div class="context-nav-row" aria-label="Current workspace tools">
       <span id="workspace-context-label" class="workspace-context-label">Home</span>
       <nav class="nav-tabs" aria-label="Workspace sections">
-        <button class="tab-btn" data-workspace="create" data-tab="explorer" aria-label="Start" title="Start creating">
-          <svg class="icon"><use href="#i-generate"/></svg><span>Create</span>
+        <button class="tab-btn" data-workspace="create" data-tab="explorer" aria-label="Brief" title="Describe and shortlist a world">
+          <svg class="icon"><use href="#i-generate"/></svg><span>Brief</span>
         </button>
         <button class="tab-btn" data-workspace="create" data-tab="history" aria-label="Deep Time" title="Deep Time">
           <svg class="icon"><use href="#i-rotate"/></svg><span>Deep Time</span>
@@ -143,7 +143,7 @@
           <span class="tab-count" id="compare-count">0</span>
         </button>
         <button class="tab-btn" data-workspace="world" data-tab="studio" aria-label="Map" title="Explore the active world">
-          <svg class="icon"><use href="#i-globe"/></svg><span>World</span>
+          <svg class="icon"><use href="#i-globe"/></svg><span>Map</span>
         </button>
         <button class="tab-btn" data-workspace="world" data-tab="atlas" aria-label="Atlas" title="Atlas">
           <svg class="icon"><use href="#i-atlas"/></svg><span>Atlas</span>
@@ -414,7 +414,6 @@
             </details>
 
             <div class="brief-actions">
-              <button id="btn-roll-batch" class="btn btn-primary"><svg class="icon"><use href="#i-dice"/></svg> Find 6 strong matches</button>
               <button id="btn-advanced-settings" class="btn btn-ghost">Advanced settings</button>
             </div>
             <div id="brief-messages" class="brief-messages" aria-live="polite"></div>
@@ -426,12 +425,17 @@
                 <span class="eyebrow">Candidate search</span>
                 <h2>Distinct worlds, measured against your brief</h2>
               </div>
-              <div class="search-budget">
-                <label for="brief-budget">Search depth</label>
-                <select id="brief-budget"><option value="18">Quick</option><option value="36" selected>Thorough</option><option value="72">Deep</option></select>
+              <div class="candidate-search-actions">
+                <div class="search-budget">
+                  <label for="brief-budget">Search depth</label>
+                  <select id="brief-budget"><option value="18">Quick</option><option value="36" selected>Thorough</option><option value="72">Deep</option></select>
+                </div>
+                <button id="btn-roll-batch" class="btn btn-primary">
+                  <svg class="icon"><use href="#i-dice"/></svg> Find 6 strong matches
+                </button>
               </div>
             </header>
-            <div class="create-tuning" data-collapsible data-collapse-default="true"
+            <div class="create-tuning" data-collapsible
                  data-collapse-label="Starting conditions">
               <!-- Two decisions, not one growing preset name: what kind of
                    planet this is, and how its land is arranged. -->
@@ -703,7 +707,7 @@
                   <span class="world-panel-toggle-label">Hide panel</span>
                 </button>
                 <h2 id="active-world-title">World map</h2>
-                <span id="active-world-badge" class="badge">Preview</span>
+                <span id="active-world-badge" class="badge">No world</span>
               </div>
               <div class="btn-row">
                 <select id="map-style-select" class="select" aria-label="Cartographic style">
@@ -736,6 +740,21 @@
                 </div>
               </div>
             </div>
+
+            <section id="world-empty-state" class="workspace-empty-state" aria-labelledby="world-empty-title">
+              <span class="workspace-empty-icon" aria-hidden="true">
+                <svg class="icon"><use href="#i-globe"/></svg>
+              </span>
+              <div>
+                <span class="eyebrow">World workspace</span>
+                <h1 id="world-empty-title">Open a world before inspecting it</h1>
+                <p>Return to a saved project from Home, or build a new world from a brief. Map tools appear when there is something real to inspect.</p>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary" data-open-workspace="home">Open World Library</button>
+                <button type="button" class="btn btn-ghost" data-open-workspace="create">Create a world</button>
+              </div>
+            </section>
 
             <div id="candidate-preview-context" class="candidate-preview-context hidden"
                  role="status" aria-live="polite">
@@ -1225,26 +1244,26 @@
                  biomes, roads, realms, rivers, currents and seasons.</p>
             </div>
             <label class="travel-field"><span>From</span>
-              <select id="travel-start"><option value="">Open a world first</option></select>
+              <select id="travel-start" disabled><option value="">Open a world first</option></select>
             </label>
             <button type="button" id="travel-swap" class="btn btn-ghost btn-sm travel-swap">⇅ Swap endpoints</button>
             <label class="travel-field"><span>To</span>
-              <select id="travel-end"><option value="">Open a world first</option></select>
+              <select id="travel-end" disabled><option value="">Open a world first</option></select>
             </label>
             <div class="travel-pair">
               <label class="travel-field"><span>Mode</span>
-                <select id="travel-mode"></select>
+                <select id="travel-mode" disabled><option value="">Open a world first</option></select>
               </label>
               <label class="travel-field"><span>Season</span>
-                <select id="travel-season"></select>
+                <select id="travel-season" disabled><option value="">Open a world first</option></select>
               </label>
             </div>
             <div class="travel-pair">
               <label class="travel-field"><span>Objective</span>
-                <select id="travel-profile"></select>
+                <select id="travel-profile" disabled><option value="">Open a world first</option></select>
               </label>
               <label class="travel-field"><span>Party size</span>
-                <input id="travel-party-size" type="number" min="1" max="50" step="1" value="4">
+                <input id="travel-party-size" type="number" min="1" max="50" step="1" value="4" disabled>
               </label>
             </div>
             <button type="button" id="travel-solve" class="btn btn-primary btn-block" disabled>Calculate journey</button>
@@ -1548,7 +1567,7 @@
               </ul>
             </nav>
 
-            <div class="side-actions">
+            <div class="side-actions codex-export-actions">
               <button id="btn-export-obsidian-zip" class="btn btn-primary btn-block">
                 <svg class="icon"><use href="#i-download"/></svg> Obsidian vault (.zip)
               </button>

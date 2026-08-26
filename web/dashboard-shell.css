@@ -23,6 +23,13 @@ body { min-width: 280px; }
   grid-template-rows: var(--header-h) var(--context-nav-h) minmax(0, 1fr);
 }
 
+/* Home has one destination today. Do not charge it a permanent row merely to
+   repeat "Library"; the row can return when a real second tool opts in. */
+body[data-active-workspace="home"] #app {
+  grid-template-rows: var(--header-h) minmax(0, 1fr);
+}
+body[data-active-workspace="home"] .context-nav-row { display: none; }
+
 .main-content,
 .tab-view,
 .tab-view > * { min-width: 0; }
@@ -109,6 +116,84 @@ body[data-active-workspace="play"] .tab-btn:not([data-workspace="play"]) {
 }
 .create-primary-actions .btn { min-height: 36px; }
 #tab-explorer:has(#create-start:not(.hidden)) .create-workspace { display: none; }
+.candidate-search-actions {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.candidate-search-actions .btn { min-height: 34px; }
+
+/* The World room has three honest states. An empty room offers a next step;
+   a disposable preview keeps map navigation but hides saved-world tools. */
+.workspace-empty-state { display: none; }
+body[data-world-state="empty"] #tab-studio .studio-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+body[data-world-state="empty"] #tab-studio .globe-panel { display: none; }
+body[data-world-state="empty"] #tab-studio .map-head .btn-row,
+body[data-world-state="empty"] #tab-studio .world-panel-toggle { display: none; }
+body[data-world-state="empty"] #tab-studio .map-panel > :not(.map-head):not(.workspace-empty-state) {
+  display: none !important;
+}
+body[data-world-state="empty"] #tab-studio .workspace-empty-state {
+  display: grid;
+  flex: 1 1 auto;
+  place-content: center;
+  justify-items: center;
+  gap: 20px;
+  min-height: 0;
+  padding: clamp(28px, 7vw, 88px);
+  background:
+    radial-gradient(circle at 50% 35%, rgba(216, 177, 99, .08), transparent 34%),
+    var(--bg);
+  text-align: center;
+}
+.workspace-empty-state > div { max-width: 580px; }
+.workspace-empty-state h1 {
+  margin-top: 7px;
+  font-family: var(--display);
+  font-size: clamp(25px, 3.5vw, 40px);
+  font-weight: 500;
+  line-height: 1.08;
+}
+.workspace-empty-state p {
+  margin-top: 12px;
+  color: var(--ink-3);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.workspace-empty-icon {
+  display: grid;
+  width: 58px;
+  height: 58px;
+  place-items: center;
+  border: 1px solid var(--accent-line);
+  border-radius: 50%;
+  background: var(--accent-dim);
+  color: var(--accent-hi);
+}
+.workspace-empty-icon .icon { width: 25px; height: 25px; }
+body[data-world-state="preview"] #tab-studio :is(.map-browser, #editor-toolbar, #render-studio) {
+  display: none;
+}
+body[data-world-state="preview"] #tab-studio .map-head > .btn-row,
+body[data-world-state="preview"] #tab-studio .map-hud-tools > .hud-action {
+  display: none;
+}
+body[data-world-state="empty"] :is(#tab-studio, #tab-atlas, #tab-travel, #tab-campaign, #tab-chronicle) .map-fullscreen-toggle {
+  display: none;
+}
+body[data-world-state="empty"] #tab-travel .travel-pair { grid-template-columns: minmax(0, 1fr); }
+#travel-map-image:not([src]) { display: none; }
+body[data-world-state="empty"] .codex-export-actions,
+body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
+.travel-field :is(select, input):disabled {
+  color: var(--ink-3);
+  cursor: not-allowed;
+  opacity: .72;
+}
 
 .candidate-preview-context {
   display: flex;
@@ -591,6 +676,9 @@ body.has-map-surface-fallback { overflow: hidden; }
   .context-nav-slot { display: none; }
   .create-primary-actions { width: 100%; }
   .create-primary-actions .btn { flex: 1 1 0; min-height: 42px; }
+  .candidate-search-actions { width: 100%; align-items: stretch; flex-direction: column; }
+  .candidate-search-actions .search-budget { width: 100%; justify-content: space-between; }
+  .candidate-search-actions .btn { width: 100%; min-height: 42px; }
   .candidate-preview-context { align-items: stretch; flex-direction: column; gap: 9px; }
   .candidate-preview-context .btn-row { width: 100%; }
   .candidate-preview-context .btn { flex: 1 1 0; }
@@ -645,6 +733,8 @@ body.has-map-surface-fallback { overflow: hidden; }
     flex: 0 0 auto;
   }
   .home-hero h1 { font-size: 25px; }
+  .workspace-empty-state .btn-row { width: 100%; align-items: stretch; flex-direction: column; }
+  .workspace-empty-state .btn { width: 100%; }
 }
 
 @media (max-height: 720px) and (min-width: 821px) {

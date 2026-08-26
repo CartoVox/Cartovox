@@ -3802,8 +3802,6 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .brand-text { display: none; }
   .tab-btn { padding-inline: 8px; }
   .tab-count { display: none; }
-  #btn-quick-preview { width: 34px; min-width: 34px; padding: 0; font-size: 0; }
-  #btn-quick-preview::before { content: '↻'; font-size: 16px; }
   #btn-generate-full { padding-inline: 11px; }
 }
 
@@ -3901,8 +3899,6 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .tab-count { position: absolute; top: 2px; right: 5px; line-height: 14px; min-width: 15px; font-size: 9px; }
   .header-actions { min-width: 0; gap: 5px; }
   .header-actions .btn { width: 34px; min-width: 34px; padding: 0; overflow: hidden; }
-  #btn-generate-full { font-size: 0; }
-  #btn-generate-full::before { content: 'Go'; font-size: 12px; }
   .create-toolbar {
     align-items: stretch;
     flex-direction: column;
@@ -4035,7 +4031,6 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 @media (max-width: 420px) {
   .brand-mark { width: 27px; height: 27px; }
   .brand-text { display: none; }
-  #btn-quick-preview { display: none; }
   .create-toolbar .composer {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 32px;
