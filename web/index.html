@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__">
   <title>Atlas Studio</title>
+  <meta name="theme-color" content="#131417">
+  <link rel="icon" href="app-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="app-icon-180.png">
+  <link rel="manifest" href="app.webmanifest">
   <link rel="stylesheet" href="styles.css">
   <!-- No remote stylesheet, and no webfont request.
        Atlas used to fetch Cinzel, Inter and Newsreader from Google on every
@@ -78,7 +82,7 @@
     <header class="app-header">
       <a class="brand" href="#" title="Return to Create" data-return-create>
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="13"/><path d="M16 4.5c3 4.2 4.5 8 4.5 11.5S19 23.3 16 27.5c-3-4.2-4.5-8-4.5-11.5S13 8.7 16 4.5zM3 16h26"/></svg>
+          <img src="app-icon.svg" alt="">
         </span>
         <span class="brand-text">
           <span class="brand-name">Atlas Studio</span>
@@ -145,6 +149,35 @@
 
       <!-- -------------------------------------------------- Create ---- -->
       <section id="tab-explorer" class="tab-view active">
+        <!-- The routing layer. Create used to open straight on the seed
+             search, which assumed the author already wanted it; people who
+             had seen Atlas kept asking whether it could import a map or
+             explain its winds, because they could not find either. -->
+        <div id="create-start" class="create-start hidden" aria-live="polite">
+          <div class="create-start-head">
+            <span class="eyebrow">Start a world</span>
+            <h2 id="create-start-question">How do you want to begin?</h2>
+            <p id="create-start-note" class="side-note"></p>
+          </div>
+          <div id="create-start-choices" class="create-start-choices"></div>
+          <div class="create-start-foot">
+            <button type="button" id="create-start-back"
+                    class="btn btn-ghost btn-sm hidden">Back</button>
+            <button type="button" id="create-start-skip"
+                    class="btn btn-ghost btn-sm">Skip — I know what I want</button>
+          </div>
+        </div>
+
+        <div id="create-route" class="create-route hidden">
+          <div class="create-route-summary">
+            <strong id="create-route-title"></strong>
+            <span id="create-route-detail" class="side-note"></span>
+          </div>
+          <div id="create-route-steps" class="create-route-steps"></div>
+          <button type="button" id="create-route-change"
+                  class="btn btn-ghost btn-sm">Change</button>
+        </div>
+
         <div class="create-workspace">
           <div class="create-toolbar" aria-label="World generation setup">
             <div class="create-toolbar-title">
@@ -304,6 +337,40 @@
             <label class="brief-field"><span>Avoid</span>
               <input id="brief-avoid" type="text" placeholder="one round blob, too much polar land">
             </label>
+            <!-- Author canon, entered before the generator invents over it.
+                 Each request is answered with a verdict against the measured
+                 ground rather than treated as a wish. -->
+            <!-- Tectonic Director: constrain the causes, not the result.
+                 Nothing here paints terrain; it sets what the tectonic solver
+                 starts from, and the conflict report says what came of it. -->
+            <details class="director-panel" id="director-panel">
+              <summary><strong>Tectonic Director</strong>
+                <span id="director-count" class="side-note">nothing pinned</span>
+              </summary>
+              <p class="side-note" id="director-note"></p>
+              <div id="director-stages" class="director-stages"></div>
+              <div class="brief-actions">
+                <button type="button" id="btn-director-check" class="btn btn-ghost btn-sm">Check before building</button>
+                <button type="button" id="btn-director-clear" class="btn btn-ghost btn-sm">Clear</button>
+              </div>
+              <div id="director-problems" class="director-problems" aria-live="polite"></div>
+            </details>
+
+            <details class="nation-brief-panel" id="nation-brief-panel">
+              <summary><strong>Nations and cultures</strong>
+                <span id="nation-brief-count" class="side-note">none described</span>
+              </summary>
+              <p class="side-note">Name realms before they are invented. Each
+                one is checked against the ground: a seafaring people in the
+                middle of a continent is reported, not quietly given a coast.</p>
+              <div id="nation-brief-realms" class="nation-brief-realms"></div>
+              <div class="brief-actions">
+                <button type="button" id="btn-add-realm" class="btn btn-ghost btn-sm">Add a realm</button>
+                <button type="button" id="btn-check-realms" class="btn btn-ghost btn-sm">Check against this world</button>
+              </div>
+              <div id="nation-brief-verdicts" class="nation-brief-verdicts" aria-live="polite"></div>
+            </details>
+
             <div class="brief-actions">
               <button id="btn-roll-batch" class="btn btn-primary"><svg class="icon"><use href="#i-dice"/></svg> Find 6 strong matches</button>
               <button id="btn-advanced-settings" class="btn btn-ghost">Advanced settings</button>
@@ -322,10 +389,17 @@
                 <select id="brief-budget"><option value="18">Quick</option><option value="36" selected>Thorough</option><option value="72">Deep</option></select>
               </div>
             </header>
+            <!-- Two decisions, not one growing preset name: what kind of
+                 planet this is, and how its land is arranged. -->
             <div class="archetypes">
-              <span class="field-label" title="Changes the topology starter while preserving your written brief">Starting topology · keeps your brief</span>
+              <span class="field-label" title="The planetary conditions: orbit, atmosphere, body">Planet type</span>
+              <div id="planet-pills" class="pill-group"></div>
+            </div>
+            <div class="archetypes">
+              <span class="field-label" title="Changes the topology starter while preserving your written brief">Geography · keeps your brief</span>
               <div id="preset-pills" class="pill-group"></div>
             </div>
+            <div id="planet-class-card" class="planet-class-card"></div>
             <div class="roll-actions">
               <button id="btn-roll-similar" class="btn btn-ghost"><svg class="icon"><use href="#i-shuffle"/></svg> Controlled variations</button>
               <span id="candidate-search-summary" class="side-note"></span>
@@ -696,6 +770,53 @@
               </div>
             </details>
 
+            <!-- Render Studio: composition, not simulation. Everything here
+                 changes how the world is drawn and nothing about what it is,
+                 which is why the panel states both resolutions at all times. -->
+            <details class="render-studio" id="render-studio">
+              <summary>
+                <svg class="icon"><use href="#i-download"/></svg>
+                <span>Render Studio</span>
+                <span id="render-studio-badge" class="badge">large layered output</span>
+              </summary>
+              <div class="render-studio-body">
+                <p id="render-honesty" class="render-honesty" aria-live="polite">
+                  Open a world to see what a render would know.
+                </p>
+
+                <div class="render-row">
+                  <label>Size
+                    <select id="render-resolution"></select>
+                  </label>
+                  <label>Base
+                    <select id="render-base"></select>
+                  </label>
+                  <label>Decorative detail
+                    <input type="range" id="render-detail" min="0" max="1" step="0.05" value="0">
+                    <output id="render-detail-val">off</output>
+                  </label>
+                </div>
+                <p id="render-base-note" class="side-note"></p>
+
+                <h5>Layers</h5>
+                <div id="render-layers" class="render-layers"></div>
+
+                <h5>Textures</h5>
+                <div id="render-textures" class="render-textures"></div>
+
+                <div id="render-warnings" class="render-warnings" aria-live="polite"></div>
+
+                <div class="btn-row">
+                  <button type="button" id="btn-render-preview" class="btn btn-ghost btn-sm">Preview</button>
+                  <button type="button" id="btn-render-bundle" class="btn btn-primary btn-sm">Render bundle</button>
+                  <span id="render-estimate" class="side-note"></span>
+                </div>
+                <div id="render-progress" class="render-progress" aria-live="polite"></div>
+                <img id="render-preview-img" class="render-preview-img hidden" alt="Render preview">
+                <div id="render-list" class="render-list"></div>
+              </div>
+            </details>
+
             <div class="map-viewport" id="map-viewport">
               <div class="map-canvas-container" id="map-container">
                 <img id="active-map-img" src="" alt="Active world map">
@@ -715,13 +836,102 @@
                     <span class="eyebrow">Map cell</span>
                     <strong id="cell-inspector-title">Inspecting…</strong>
                   </div>
-                  <button id="btn-close-cell-inspector" class="icon-btn" type="button"
-                          aria-label="Close cell inspector">×</button>
+                  <div class="cell-inspector-actions">
+                    <button id="btn-report-this-place" class="btn btn-ghost btn-sm"
+                            type="button" title="Report this place to the developers">
+                      Report this place
+                    </button>
+                    <button id="btn-close-cell-inspector" class="icon-btn" type="button"
+                            aria-label="Close cell inspector">×</button>
+                  </div>
                 </div>
                 <div id="cell-inspector-body" class="cell-inspector-body">
                   <p>Reading the saved simulation fields…</p>
                 </div>
               </aside>
+              <!-- The Climate Lab. The maps show values; these three answer
+                   questions about the model that produced them. -->
+              <!-- The Erosion Lab. Non-destructive: it re-runs the same
+                   kernel on a coarser copy and writes nothing until accepted. -->
+              <section id="erosion-lab-panel" class="erosion-lab-panel hidden"
+                       aria-label="Erosion Lab">
+                <div class="explorer-panel-head">
+                  <strong>Erosion Lab</strong>
+                  <button type="button" id="btn-close-erosion-lab" class="icon-btn"
+                          aria-label="Close">×</button>
+                </div>
+                <p id="erosion-note" class="side-note"></p>
+                <div id="erosion-controls" class="erosion-controls"></div>
+                <div class="erosion-row">
+                  <label>Preview detail
+                    <select id="erosion-divisor"></select>
+                  </label>
+                  <button type="button" id="btn-erosion-run" class="btn btn-ghost btn-sm">Run the bench</button>
+                </div>
+                <p id="erosion-resolution" class="erosion-caveat" aria-live="polite"></p>
+                <div id="erosion-compare" class="erosion-compare"></div>
+                <h5>What moved</h5>
+                <div id="erosion-moved" class="erosion-moved"></div>
+                <h5>Overlays</h5>
+                <div id="erosion-overlays" class="erosion-overlays"></div>
+                <p id="erosion-overlay-scale" class="side-note"></p>
+                <h5>What this is not</h5>
+                <p id="erosion-balance" class="erosion-balance" aria-live="polite"></p>
+                <div id="erosion-approximation" class="erosion-approximation"></div>
+                <div class="brief-actions">
+                  <button type="button" id="btn-erosion-accept" class="btn btn-primary btn-sm">Accept and re-simulate</button>
+                </div>
+                <p id="erosion-status" class="side-note" aria-live="polite"></p>
+              </section>
+              <!-- Stage six: what the finished world made of the intent. -->
+              <section id="director-audit-panel" class="director-audit-panel hidden"
+                       aria-label="Tectonic conflict report">
+                <div class="explorer-panel-head">
+                  <strong>Conflict report</strong>
+                  <button type="button" id="btn-close-director-audit" class="icon-btn"
+                          aria-label="Close">×</button>
+                </div>
+                <p id="director-audit-summary" class="side-note" aria-live="polite"></p>
+                <div id="director-audit-findings" class="director-findings"></div>
+              </section>
+              <section id="climate-lab-panel" class="climate-lab-panel hidden"
+                       aria-label="Climate Lab">
+                <div class="explorer-panel-head">
+                  <div><span class="eyebrow">Climate Lab</span>
+                    <strong>Inspect the model</strong></div>
+                  <button id="btn-close-climate-lab" class="icon-btn" type="button"
+                          aria-label="Close the Climate Lab">×</button>
+                </div>
+                <div class="climate-lab-body">
+                  <h5>The year</h5>
+                  <div class="climate-lab-row">
+                    <select id="climate-lab-layer"></select>
+                    <input id="climate-lab-season" type="range" min="0" max="3"
+                           step="1" value="0" aria-label="Season">
+                  </div>
+                  <div id="climate-lab-season-readout" class="side-note"></div>
+
+                  <h5>Change one thing</h5>
+                  <div class="climate-lab-row">
+                    <select id="climate-lab-parameter"></select>
+                    <input id="climate-lab-value" type="number" step="0.5"
+                           placeholder="new value">
+                    <button type="button" id="btn-climate-compare"
+                            class="btn btn-ghost btn-sm">Compare</button>
+                  </div>
+                  <div id="climate-lab-compare" class="climate-lab-compare"
+                       aria-live="polite"></div>
+
+                  <h5>Review bundle</h5>
+                  <p class="side-note">Seed, resolved configuration, the fitted
+                    response and every located check, written beside this world.
+                    Nothing is sent anywhere.</p>
+                  <button type="button" id="btn-climate-review"
+                          class="btn btn-ghost btn-sm">Write the bundle</button>
+                  <div id="climate-lab-review" class="side-note" aria-live="polite"></div>
+                </div>
+              </section>
+
               <section id="lore-overlay-panel" class="lore-overlay-panel hidden"
                        aria-label="Lore overlay filters">
                 <div class="explorer-panel-head">
@@ -769,6 +979,15 @@
                           aria-pressed="false">Lore</button>
                   <button id="btn-region-lens" class="hud-action" type="button"
                           aria-pressed="false">Regional lens</button>
+                  <button id="btn-climate-lab" class="hud-action" type="button"
+                          aria-pressed="false">Climate Lab</button>
+                  <button id="btn-director-audit" class="hud-action" type="button"
+                          title="Which tectonic constraints this world met">Tectonics</button>
+                  <button id="btn-erosion-lab" class="hud-action" type="button"
+                          aria-pressed="false"
+                          title="See what erosion moved, and what it approximates">Erosion Lab</button>
+                  <button id="btn-report-map" class="hud-action" type="button"
+                          title="Report something wrong with this map">Report</button>
                   <div class="zoom-controls">
                     <button id="btn-zoom-out" title="Zoom out">−</button>
                     <button id="btn-zoom-reset" title="Actual size">1:1</button>
@@ -1185,13 +1404,19 @@
                  land. Climate, rivers, biomes, settlements and lore are then simulated.</p>
               <p>For imports, coastline share comes from this image rather than
                  the normal target land fraction.</p>
-              <label class="btn btn-ghost btn-sm heightfield-file-label">
-                Choose PNG, JPEG or TIFF
+              <label class="btn btn-ghost btn-sm heightfield-file-label"
+                     id="heightfield-drop">
+                Choose PNG, JPEG or TIFF — or drop one here
                 <input id="terrain-heightfield-file" type="file"
                        accept="image/png,image/jpeg,image/tiff" hidden>
               </label>
               <div id="terrain-heightfield-status" class="heightfield-status">Generated terrain will be used.</div>
               <button id="btn-clear-heightfield" class="text-btn hidden" type="button">Remove imported map</button>
+              <!-- The bench between choosing a file and getting a planet.
+                   Without it a coastline read the wrong way round only
+                   surfaced minutes later, in a world the author had not
+                   drawn. -->
+              <div id="import-workshop" class="import-workshop hidden"></div>
             </div>
             <div id="settings-override-count" class="side-note">No overrides — using preset defaults.</div>
             <nav id="settings-group-nav" class="settings-group-nav"></nav>
@@ -1405,6 +1630,64 @@
           <button type="submit" id="text-input-submit" class="btn btn-primary">Save</button>
         </div>
       </form>
+    </div>
+
+    <!-- ============================================== Tester report ==== -->
+    <!-- Feedback in minutes: the tester points at the place, says what they
+         expected, and everything reproducible is collected for them. Nothing
+         is sent anywhere — the report is written beside the world. -->
+    <div id="report-modal" class="modal hidden" role="dialog" aria-modal="true"
+         aria-labelledby="report-title" aria-hidden="true">
+      <div class="modal-content report-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">Tester report</span>
+            <h2 id="report-title">Report this place</h2>
+          </div>
+          <button type="button" class="close-modal" id="btn-close-report"
+                  aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body report-body">
+          <p id="report-place" class="report-place"></p>
+
+          <label for="report-expected">What did you expect?</label>
+          <textarea id="report-expected" rows="2"
+                    placeholder="Rain on the windward slope of the range"></textarea>
+
+          <label for="report-observed">What did you see instead?</label>
+          <textarea id="report-observed" rows="2"
+                    placeholder="Desert right up to the ridgeline, on both sides"></textarea>
+
+          <label for="report-steps">How did you get there? <span class="side-note">optional</span></label>
+          <textarea id="report-steps" rows="2"
+                    placeholder="1. Opened the world&#10;2. Switched to 07 precipitation"></textarea>
+
+          <label for="report-checklist">Checklist <span class="side-note">optional</span></label>
+          <select id="report-checklist"></select>
+          <p id="report-checklist-note" class="side-note"></p>
+          <div id="report-checklist-items" class="report-checklist"></div>
+
+          <h5>What this report will carry</h5>
+          <div id="report-sections" class="report-sections"></div>
+
+          <div id="report-shot" class="report-shot hidden">
+            <div class="report-shot-tools">
+              <button type="button" id="btn-report-shot-capture" class="btn btn-ghost btn-sm">Capture the map</button>
+              <button type="button" id="btn-report-shot-clear" class="btn btn-ghost btn-sm">Clear marks</button>
+              <span class="side-note">Drag on the image to circle what is wrong.</span>
+            </div>
+            <canvas id="report-shot-canvas" class="report-shot-canvas"></canvas>
+          </div>
+
+          <p id="report-privacy" class="report-privacy"></p>
+          <pre id="report-preview" class="report-preview hidden"></pre>
+          <p id="report-status" class="report-status" aria-live="polite"></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="btn-report-preview" class="btn btn-ghost">Show me what it collected</button>
+          <button type="button" id="btn-report-write" class="btn btn-primary">Save this report</button>
+        </div>
+      </div>
     </div>
 
     <!-- ===================================================== Manual ==== -->

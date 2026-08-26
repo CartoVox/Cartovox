@@ -36,7 +36,7 @@ from __future__ import annotations
 import json
 import math
 import os
-from typing import Any, Dict, Mapping
+from typing import Any, Dict, Mapping, Sequence
 
 import numpy as np
 
@@ -58,6 +58,39 @@ MAX_CRATON_RADIUS_KM = 6000.0
 #: Multiplier on the plate speed drawn for an unconstrained plate.
 MIN_SPEED_SCALE = 0.1
 MAX_SPEED_SCALE = 4.0
+
+MAX_MARGINS = 64
+MAX_HOTSPOTS = 32
+
+#: What an author can ask a margin between two plates to be, and which
+#: boundary classes the existing solver would have to produce to satisfy it.
+#: Atlas does not place boundaries; it classifies them from plate motion. So a
+#: margin request is a request about *motion*, and whether it was granted is
+#: something only the finished world can answer.
+MARGIN_KINDS: Dict[str, Dict[str, Any]] = {
+    "converge": {
+        "label": "Converge",
+        "note": "The two plates drive into each other: collision, subduction "
+                "or an island arc, depending on what crust each carries.",
+        "boundaries": ("collide", "subduct", "arc"),
+    },
+    "diverge": {
+        "label": "Diverge",
+        "note": "The two plates pull apart: a continental rift, or a "
+                "spreading ridge once there is ocean between them.",
+        "boundaries": ("rift", "ridge"),
+    },
+    "transform": {
+        "label": "Slide past",
+        "note": "The two plates move along the margin in opposite senses.",
+        "boundaries": ("transform",),
+    },
+}
+
+#: Beyond this, a plate's resolved drift is far enough from what one of its
+#: margins asked for that the request should be called unmet rather than
+#: approximated.
+MARGIN_TOLERANCE_DEG = 45.0
 
 
 def seed_xyz(lat_deg: float, lon_deg: float) -> np.ndarray:
@@ -93,6 +126,62 @@ def bearing_vector(lat_deg: float, lon_deg: float,
     return tangent / max(norm, 1e-12)
 
 
+def initial_bearing(lat_a: float, lon_a: float,
+                    lat_b: float, lon_b: float) -> float:
+    """The compass bearing at A of the great circle running to B.
+
+    Zero is north, ninety is east. Great-circle bearings change along the
+    route, so this is the bearing *at A* — which is exactly what a plate seed
+    at A needs in order to set off towards B.
+    """
+    phi_a, phi_b = math.radians(float(lat_a)), math.radians(float(lat_b))
+    delta = math.radians(float(lon_b) - float(lon_a))
+    y = math.sin(delta) * math.cos(phi_b)
+    x = (math.cos(phi_a) * math.sin(phi_b)
+         - math.sin(phi_a) * math.cos(phi_b) * math.cos(delta))
+    if abs(y) < 1e-12 and abs(x) < 1e-12:
+        return 0.0
+    return math.degrees(math.atan2(y, x)) % 360.0
+
+
+def _bearing_delta(a: float, b: float) -> float:
+    """Smallest angle between two bearings, in degrees."""
+    return abs((float(a) - float(b) + 180.0) % 360.0 - 180.0)
+
+
+def _normalise_margin(value: Mapping[str, Any]) -> Dict[str, Any]:
+    between = value.get("between")
+    if not isinstance(between, (list, tuple)) or len(between) != 2:
+        raise ValueError("a margin names exactly two plates")
+    first = anno.text(between[0], 80)
+    second = anno.text(between[1], 80)
+    if not first or not second or first == second:
+        raise ValueError("a margin needs two different plates")
+    kind = str(value.get("kind") or "").strip().lower()
+    if kind not in MARGIN_KINDS:
+        raise ValueError(f"unknown margin kind: {value.get('kind')!r}")
+    return {
+        "id": anno.text(value.get("id"), 80) or anno.identifier("margin"),
+        "name": anno.text(value.get("name"), 80),
+        "between": [first, second],
+        "kind": kind,
+    }
+
+
+def _normalise_hotspot(value: Mapping[str, Any]) -> Dict[str, Any]:
+    hotspot = {
+        "id": anno.text(value.get("id"), 80) or anno.identifier("hotspot"),
+        "name": anno.text(value.get("name"), 80),
+        "lat": anno.latitude(value.get("lat")),
+        "lon": anno.longitude(value.get("lon")),
+        "chain_length": None,
+    }
+    if value.get("chain_length") is not None:
+        hotspot["chain_length"] = int(anno.number(
+            value["chain_length"], 1, 24, "hotspot chain length"))
+    return hotspot
+
+
 def _normalise_plate(value: Mapping[str, Any]) -> Dict[str, Any]:
     plate = {
         "id": anno.text(value.get("id"), 80) or anno.identifier("plate"),
@@ -102,6 +191,10 @@ def _normalise_plate(value: Mapping[str, Any]) -> Dict[str, Any]:
         "continental": None,
         "drift_bearing_deg": None,
         "speed_scale": 1.0,
+        # An author who set the bearing themselves has said it outright, and
+        # a margin request must not quietly overrule them.
+        "bearing_is_authored": False,
+        "locked": bool(value.get("locked", False)),
     }
     if value.get("continental") is not None:
         plate["continental"] = bool(value.get("continental"))
@@ -109,11 +202,117 @@ def _normalise_plate(value: Mapping[str, Any]) -> Dict[str, Any]:
         plate["drift_bearing_deg"] = round(
             anno.number(value["drift_bearing_deg"], -1.0e6, 1.0e6,
                         "drift bearing") % 360.0, 3)
+        plate["bearing_is_authored"] = True
     if value.get("speed_scale") is not None:
         plate["speed_scale"] = round(
             anno.number(value["speed_scale"], MIN_SPEED_SCALE,
                         MAX_SPEED_SCALE, "speed scale"), 4)
     return plate
+
+
+def resolve_margins(plates: Sequence[Mapping[str, Any]],
+                    margins: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """Turn requested margins into drift bearings, and say where they clash.
+
+    This is arithmetic on a sphere, not a constraint solver. For each margin,
+    the bearing from one seed towards the other is what "converge" means, its
+    reverse is "diverge", and its perpendicular is "slide past". A plate named
+    in several margins gets the *sum* of what they asked for, and every margin
+    is then told how far the answer sits from its own request.
+
+    Summing rather than choosing is the honest resolution: an author who asks
+    one plate to converge east and diverge west has asked for two things, and
+    picking one silently would hide that. The residual angle is reported per
+    margin so the disagreement is visible before the world is built.
+    """
+    by_id = {plate["id"]: plate for plate in plates}
+    wanted: Dict[str, list] = {}
+    requests: list = []
+    problems: list = []
+
+    for margin in margins:
+        first, second = margin["between"]
+        if first not in by_id or second not in by_id:
+            missing = [name for name in (first, second) if name not in by_id]
+            problems.append({
+                "margin": margin["id"], "kind": margin["kind"],
+                "severity": "impossible",
+                "message": (f"{margin.get('name') or margin['id']} names "
+                            f"{' and '.join(missing)}, which "
+                            f"{'is' if len(missing) == 1 else 'are'} not a "
+                            "plate in this intent."),
+                "remedy": "Place that plate seed, or remove the margin.",
+            })
+            continue
+        a, b = by_id[first], by_id[second]
+        towards = initial_bearing(a["lat"], a["lon"], b["lat"], b["lon"])
+        back = initial_bearing(b["lat"], b["lon"], a["lat"], a["lon"])
+        if margin["kind"] == "converge":
+            pair = (towards, back)
+        elif margin["kind"] == "diverge":
+            pair = ((towards + 180.0) % 360.0, (back + 180.0) % 360.0)
+        else:
+            # Along the margin, in opposite senses. The margin runs across the
+            # line joining the seeds, so both plates turn ninety degrees from
+            # it — which sends them in opposite directions along it.
+            pair = ((towards + 90.0) % 360.0, (back + 90.0) % 360.0)
+        label = margin.get("name") or margin["id"]
+        for plate_id, bearing in zip((first, second), pair):
+            wanted.setdefault(plate_id, []).append(bearing)
+            requests.append({"margin": margin["id"], "margin_name": label,
+                             "plate": plate_id, "kind": margin["kind"],
+                             "bearing": bearing})
+
+    resolved: Dict[str, float] = {}
+    for plate_id, bearings in wanted.items():
+        plate = by_id[plate_id]
+        if plate.get("bearing_is_authored"):
+            resolved[plate_id] = float(plate["drift_bearing_deg"])
+            continue
+        east = sum(math.sin(math.radians(value)) for value in bearings)
+        north = sum(math.cos(math.radians(value)) for value in bearings)
+        if abs(east) < 1e-9 and abs(north) < 1e-9:
+            # Exactly opposed requests cancel; there is no direction that
+            # answers both, and inventing one would be a fiction.
+            problems.append({
+                "margin": "", "plate": plate_id, "severity": "impossible",
+                "message": (f"The margins on {plate.get('name') or plate_id} "
+                            "ask it to drift in exactly opposite directions, "
+                            "which cancels to no motion at all."),
+                "remedy": "Drop one of them, or set that plate's bearing by hand.",
+            })
+            continue
+        resolved[plate_id] = math.degrees(math.atan2(east, north)) % 360.0
+
+    for request in requests:
+        answer = resolved.get(request["plate"])
+        if answer is None:
+            continue
+        delta = _bearing_delta(request["bearing"], answer)
+        request["resolved_bearing"] = round(answer, 3)
+        request["off_by_deg"] = round(delta, 1)
+        if delta > MARGIN_TOLERANCE_DEG:
+            plate = by_id[request["plate"]]
+            reason = ("that plate's bearing was set by hand"
+                      if plate.get("bearing_is_authored")
+                      else "its other margins pull it elsewhere")
+            problems.append({
+                "margin": request["margin"], "plate": request["plate"],
+                "kind": request["kind"], "severity": "compromised",
+                "off_by_deg": round(delta, 1),
+                # Named, not "this margin": an author with two clashing
+                # margins would otherwise read the same sentence twice and
+                # have no way to tell which one either line was about.
+                "message": (f"{request['margin_name']}: "
+                            f"{plate.get('name') or request['plate']} ends up "
+                            f"{delta:.0f}° from what this margin asked for, "
+                            f"because {reason}."),
+                "remedy": ("Move one of the seeds, change the margin, or "
+                           "accept the compromise."),
+            })
+
+    return {"bearings": {key: round(value, 3) for key, value in resolved.items()},
+            "requests": requests, "problems": problems}
 
 
 def _normalise_craton(value: Mapping[str, Any]) -> Dict[str, Any]:
@@ -126,6 +325,7 @@ def _normalise_craton(value: Mapping[str, Any]) -> Dict[str, Any]:
             value.get("radius_km") if value.get("radius_km") is not None
             else 1400.0,
             MIN_CRATON_RADIUS_KM, MAX_CRATON_RADIUS_KM, "craton radius"), 1),
+        "locked": bool(value.get("locked", False)),
     }
 
 
@@ -140,6 +340,23 @@ def normalise(document: Any) -> Dict[str, Any]:
         document.get("plates"), _normalise_plate)
     cratons, skipped_cratons = anno.normalise_all(
         document.get("cratons"), _normalise_craton)
+    margins, skipped_margins = anno.normalise_all(
+        document.get("margins"), _normalise_margin)
+    hotspots, skipped_hotspots = anno.normalise_all(
+        document.get("hotspots"), _normalise_hotspot)
+    plates = plates[:MAX_PLATES]
+    margins = margins[:MAX_MARGINS]
+
+    # Derived here rather than in the solver, so every path that reads an
+    # intent — the studio's check, the run, the audit afterwards — sees the
+    # same bearings and the same disagreements.
+    margin_report = resolve_margins(plates, margins)
+    for plate in plates:
+        derived = margin_report["bearings"].get(plate["id"])
+        if derived is not None and not plate["bearing_is_authored"]:
+            plate["drift_bearing_deg"] = derived
+            plate["bearing_from_margins"] = True
+
     return {
         "schema_version": SCHEMA_VERSION,
         "name": anno.text(document.get("name"), 120),
@@ -150,9 +367,13 @@ def normalise(document: Any) -> Dict[str, Any]:
         # hand. An intent therefore holds the author's frame by default, and
         # an author who would rather have a tidy seam can opt back in.
         "recenter_seam": bool(document.get("recenter_seam", False)),
-        "plates": plates[:MAX_PLATES],
+        "plates": plates,
         "cratons": cratons[:MAX_CRATONS],
-        "skipped_records": skipped_plates + skipped_cratons,
+        "margins": margins,
+        "hotspots": hotspots[:MAX_HOTSPOTS],
+        "margin_report": margin_report,
+        "skipped_records": (skipped_plates + skipped_cratons
+                            + skipped_margins + skipped_hotspots),
     }
 
 
@@ -186,7 +407,8 @@ def is_empty(intent: Mapping[str, Any] | None) -> bool:
     """True when an intent asks for nothing and generation is unaffected."""
     if not intent:
         return True
-    return not (intent.get("plates") or intent.get("cratons"))
+    return not (intent.get("plates") or intent.get("cratons")
+                or intent.get("hotspots"))
 
 
 def describe(intent: Mapping[str, Any] | None) -> str:
@@ -205,8 +427,20 @@ def describe(intent: Mapping[str, Any] | None) -> str:
     if cratons:
         parts.append(f"{len(cratons)} craton nucle"
                      f"{'us' if len(cratons) == 1 else 'i'}")
+    margins = intent.get("margins") or []
+    if margins:
+        parts.append(f"{len(margins)} margin"
+                     f"{'' if len(margins) == 1 else 's'}")
+    hotspots = intent.get("hotspots") or []
+    if hotspots:
+        parts.append(f"{len(hotspots)} hotspot"
+                     f"{'' if len(hotspots) == 1 else 's'}")
+    problems = (intent.get("margin_report") or {}).get("problems") or []
+    clash = (f"; {len(problems)} request"
+             f"{'' if len(problems) == 1 else 's'} could not be met as asked"
+             ) if problems else ""
     skipped = int(intent.get("skipped_records") or 0)
     tail = (f"; {skipped} unreadable record"
             f"{'' if skipped == 1 else 's'} skipped") if skipped else ""
     label = intent.get("name") or "Author tectonic intent"
-    return f"{label}: {', '.join(parts)} pinned{tail}."
+    return f"{label}: {', '.join(parts)} pinned{clash}{tail}."

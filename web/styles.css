@@ -141,15 +141,12 @@ a { color: inherit; text-decoration: none; }
 
 .brand-mark {
   width: 30px; height: 30px;
-  display: grid; place-items: center;
-  border-radius: var(--r-sm);
-  background: var(--accent-dim);
-  color: var(--accent);
+  display: block;
+  flex: none;
 }
-.brand-mark svg {
-  width: 19px; height: 19px;
-  fill: none; stroke: currentColor; stroke-width: 1.6;
-  stroke-linecap: round; stroke-linejoin: round;
+.brand-mark img {
+  display: block;
+  width: 30px; height: 30px;
 }
 
 .brand-text { display: flex; flex-direction: column; min-width: 0; }
@@ -4056,3 +4053,393 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 }
 .campaign-snapshot-diff ul { margin: 4px 0 0; padding-left: 18px; }
 .campaign-snapshot-diff li { font-size: 0.85rem; }
+
+/* The Create routing layer: which way in, and what the world is for. */
+.create-start {
+  border: 1px solid var(--line); border-radius: 12px;
+  padding: 20px 22px 16px; margin: 0 0 18px;
+  background: var(--panel-2, rgba(255,255,255,0.02));
+}
+.create-start-head h2 { margin: 4px 0 6px; font-size: 1.25rem; }
+.create-start-choices {
+  display: grid; gap: 12px; margin: 14px 0 12px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+.create-choice {
+  text-align: left; padding: 14px 16px; border-radius: 10px;
+  border: 1px solid var(--line); background: transparent;
+  color: inherit; cursor: pointer; display: block; width: 100%;
+  transition: border-color .12s ease, background .12s ease;
+}
+.create-choice:hover, .create-choice:focus-visible {
+  border-color: var(--accent, #e4b85f);
+  background: rgba(228,184,95,0.06);
+}
+.create-choice strong { display: block; margin-bottom: 4px; font-size: 0.98rem; }
+.create-choice span { display: block; font-size: 0.85rem; opacity: 0.78; }
+.create-choice em {
+  display: block; margin-top: 8px; font-size: 0.8rem;
+  opacity: 0.62; font-style: normal;
+}
+.create-start-foot { display: flex; gap: 8px; justify-content: flex-end; }
+
+.create-route {
+  display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap;
+  border: 1px solid var(--line); border-left: 3px solid var(--accent, #e4b85f);
+  border-radius: 10px; padding: 12px 14px; margin: 0 0 16px;
+}
+.create-route-summary { flex: 1 1 260px; min-width: 0; }
+.create-route-summary strong { display: block; margin-bottom: 2px; }
+.create-route-steps { display: flex; gap: 6px; flex-wrap: wrap; }
+/* Brief marker so the eye lands on the control a route step leads to. */
+.route-highlight {
+  outline: 2px solid var(--accent, #e4b85f);
+  outline-offset: 3px; border-radius: 6px;
+  transition: outline-color .3s ease;
+}
+
+/* "Why is the climate here?" — attribution, with its residual shown. */
+.cell-why-block { margin: 8px 0 12px; }
+.cell-why-head strong { font-size: 1rem; }
+.cell-why-base, .cell-why-residual { opacity: 0.72; }
+.cell-why-residual {
+  border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px;
+  font-style: italic;
+}
+
+/* The import workshop: what Atlas read, before it builds on it. */
+.import-workshop {
+  margin-top: 10px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 8px;
+  border-left: 3px solid var(--accent, #e4b85f);
+}
+.import-workshop h5 { margin: 0 0 6px; font-size: 0.9rem; }
+.import-workshop .cell-reading { padding: 2px 0; }
+.import-workshop ul { margin: 4px 0 8px; padding-left: 18px; }
+.import-workshop li { font-size: 0.82rem; opacity: 0.82; }
+.import-workshop .workshop-warn { color: #e8a87c; }
+.heightfield-file-label.dropping {
+  outline: 2px dashed var(--accent, #e4b85f); outline-offset: 3px;
+}
+
+/* Nations and cultures: author canon, with the ground's answer beside it. */
+.nation-brief-panel { display: block; margin: 12px 0; }
+.nation-brief-panel > summary {
+  list-style: none; cursor: pointer;
+  padding: 6px 0; color: var(--ink-2);
+}
+.nation-brief-panel > summary::-webkit-details-marker { display: none; }
+.nation-brief-panel > summary strong { display: block; color: var(--ink); }
+.nation-brief-panel > summary .side-note { display: block; margin-top: 2px; }
+.nation-brief-panel[open] > summary { color: var(--ink); }
+.nation-brief-realms { display: grid; gap: 10px; margin: 10px 0; }
+.nation-realm {
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+}
+.nation-realm-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.nation-realm-row input, .nation-realm-row select {
+  /* Two fields per line in the ~320px Create sidebar; more when there is room. */
+  flex: 1 1 calc(50% - 20px); min-width: 0;
+}
+.nation-realm-row .icon-btn { flex: 0 0 auto; }
+/* The row carrying the remove button keeps its two fields on the same line. */
+.nation-realm-row:has(.icon-btn) input,
+.nation-realm-row:has(.icon-btn) select { flex-basis: calc(50% - 21px); }
+.nation-brief-verdicts { display: grid; gap: 4px; margin-top: 8px; }
+.verdict {
+  display: flex; gap: 8px; align-items: baseline;
+  font-size: 0.82rem; padding: 4px 6px; border-radius: 6px;
+}
+.verdict-tag {
+  flex: 0 0 auto; font-size: 0.7rem; text-transform: uppercase;
+  letter-spacing: 0.04em; opacity: 0.9;
+}
+.verdict-satisfied { background: rgba(120,190,120,0.10); }
+.verdict-compromised { background: rgba(228,184,95,0.10); }
+.verdict-impossible { background: rgba(230,120,100,0.12); }
+.verdict-remedy { display: block; opacity: 0.75; margin-top: 2px; }
+
+/* The Climate Lab, floating over the map like the lore overlay. */
+.climate-lab-panel {
+  position: absolute; right: 14px; top: 60px; width: 330px; max-width: 46vw;
+  max-height: 74%; overflow-y: auto; z-index: 6;
+  background: var(--panel, rgba(18,20,26,0.96));
+  border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+}
+.climate-lab-body h5 { margin: 12px 0 6px; font-size: 0.86rem; }
+.climate-lab-row {
+  display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+}
+.climate-lab-row select, .climate-lab-row input { flex: 1 1 96px; min-width: 0; }
+.climate-lab-row input[type="range"] { flex: 1 1 140px; }
+.climate-lab-compare { margin-top: 6px; }
+.climate-lab-compare .cell-reading { padding: 2px 0; font-size: 0.82rem; }
+
+/* ---- Render Studio -------------------------------------------------------
+   A composition surface, so it reads as a panel of controls rather than as a
+   map. The honesty line is first and full width because it is the one thing
+   an author must not scroll past. */
+.render-studio {
+  margin: 10px 0 14px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg-panel, rgba(18,20,26,0.6));
+}
+.render-studio > summary {
+  list-style: none; cursor: pointer;
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 14px; font-weight: 600;
+}
+.render-studio > summary::-webkit-details-marker { display: none; }
+.render-studio-body { padding: 0 14px 14px; }
+.render-honesty {
+  margin: 0 0 12px; padding: 8px 10px;
+  border-left: 3px solid var(--accent, #e4b85f);
+  background: rgba(228,184,95,0.07);
+  font-size: 0.85rem; line-height: 1.45;
+}
+.render-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; }
+.render-row label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; }
+.render-row select { min-width: 150px; }
+.render-row input[type="range"] { width: 150px; }
+.render-studio h5 { margin: 14px 0 6px; font-size: 0.85rem; }
+.render-layers { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.render-layer { display: flex; align-items: center; gap: 5px; font-size: 0.82rem; }
+.render-textures { display: grid; gap: 6px; }
+.render-texture-row { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; }
+.render-texture-row label { min-width: 70px; text-transform: capitalize; }
+.render-texture-row select { flex: 1 1 160px; min-width: 0; }
+.render-warnings { display: grid; gap: 3px; margin: 10px 0; }
+.render-note { margin: 0; font-size: 0.8rem; padding: 3px 6px; border-radius: 5px; }
+.render-note-info { opacity: 0.78; }
+.render-note-warn { background: rgba(228,184,95,0.12); }
+.render-progress { margin: 8px 0; font-size: 0.82rem; min-height: 1.2em; }
+.render-preview-img {
+  display: block; width: 100%; max-width: 760px; margin: 8px 0;
+  border: 1px solid var(--line); border-radius: 6px;
+}
+.render-list { display: grid; gap: 6px; margin-top: 10px; }
+.render-list-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px;
+  font-size: 0.82rem;
+}
+.render-list-row small { opacity: 0.7; }
+.render-texture-row input[type="range"] { flex: 0 0 110px; }
+.render-texture-strength {
+  flex: 0 0 80px; text-align: right; font-size: 0.76rem; opacity: 0.75;
+}
+
+/* ---- Tester report -------------------------------------------------------
+   The privacy claim is the feature, so the sharing controls are part of the
+   form rather than buried in a settings page, and the sensitive ones look
+   different from the rest. */
+.cell-inspector-actions { display: flex; align-items: center; gap: 6px; }
+.report-content { width: min(780px, 94vw); }
+/* Not a grid: a scrollable grid container lets its rows shrink below their
+   content, which flattened every textarea in this form to six pixels. */
+.report-body { display: block; max-height: 70vh; overflow-y: auto; }
+.report-body > * + * { margin-top: 6px; }
+.report-body label { display: block; font-size: 0.82rem; margin-top: 12px; }
+.report-body textarea,
+.report-body select,
+.report-body input[type="text"] {
+  width: 100%; box-sizing: border-box;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg-deep);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.45;
+  outline: none;
+}
+.report-body textarea { min-height: 58px; padding: 8px 10px; resize: vertical; }
+.report-body select { height: 36px; padding: 0 10px; }
+.report-body input[type="text"] { height: 32px; padding: 0 10px; }
+.report-body textarea:focus,
+.report-body select:focus,
+.report-body input[type="text"]:focus {
+  border-color: var(--accent); box-shadow: 0 0 0 3px rgba(208,170,94,.12);
+}
+.report-place {
+  margin: 0 0 6px; padding: 8px 10px; font-size: 0.84rem; line-height: 1.45;
+  border-left: 3px solid var(--accent, #e4b85f);
+  background: rgba(228,184,95,0.07);
+}
+.report-body h5 { margin: 14px 0 4px; font-size: 0.85rem; }
+.report-sections { display: grid; gap: 4px; }
+.report-section {
+  display: flex; gap: 8px; align-items: flex-start;
+  padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+  font-size: 0.82rem; margin: 0;
+}
+.report-section small { opacity: 0.7; }
+.report-section-sensitive { border-color: rgba(228,184,95,0.45); }
+.report-checklist { display: grid; gap: 6px; }
+.report-check {
+  display: grid; gap: 5px; padding: 7px 9px;
+  border: 1px solid var(--line); border-radius: 6px; font-size: 0.82rem;
+}
+.report-check-prompt small { opacity: 0.65; }
+.report-check-answers { display: flex; gap: 5px; }
+.report-answer {
+  padding: 2px 10px; border-radius: 12px; font-size: 0.76rem; cursor: pointer;
+  border: 1px solid var(--line); background: transparent; color: inherit;
+  text-transform: capitalize;
+}
+.report-answer.active {
+  border-color: var(--accent, #e4b85f); color: var(--accent, #e4b85f);
+  background: rgba(228,184,95,0.12);
+}
+.report-shot { margin-top: 8px; display: grid; gap: 6px; }
+.report-shot-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.report-shot-canvas {
+  width: 100%; border: 1px solid var(--line); border-radius: 6px;
+  cursor: crosshair; touch-action: none; background: rgba(0,0,0,0.2);
+}
+.report-privacy {
+  margin: 10px 0 0; font-size: 0.78rem; opacity: 0.8; line-height: 1.5;
+}
+.report-preview {
+  max-height: 260px; overflow: auto; font-size: 0.72rem; line-height: 1.5;
+  padding: 10px; border: 1px solid var(--line); border-radius: 6px;
+  white-space: pre-wrap; word-break: break-word;
+}
+.report-status { margin: 6px 0 0; font-size: 0.8rem; min-height: 1.2em; }
+
+/* ---- Tectonic Director ---------------------------------------------------
+   Six stages, each stating its own limit. The limit line is styled like a
+   caveat rather than like help text because it is one: "place a craton"
+   without "cratons are placed, not sized" is a promise Atlas does not keep. */
+.director-panel { display: block; margin: 12px 0; }
+.director-panel > summary {
+  list-style: none; cursor: pointer; padding: 6px 0; color: var(--ink-2);
+}
+.director-panel > summary::-webkit-details-marker { display: none; }
+.director-panel > summary strong { display: block; color: var(--ink); }
+.director-panel > summary .side-note { display: block; margin-top: 2px; }
+.director-stages { display: grid; gap: 14px; margin: 10px 0; }
+.director-stage {
+  border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px;
+}
+.director-stage h5 {
+  margin: 0 0 3px; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;
+}
+.director-step {
+  display: inline-grid; place-items: center; width: 18px; height: 18px;
+  border-radius: 50%; font-size: 0.68rem;
+  background: rgba(228,184,95,0.18); color: var(--accent, #e4b85f);
+}
+.director-stage .side-note { margin: 0 0 4px; }
+.director-limit {
+  margin: 0 0 8px; font-size: 0.75rem; line-height: 1.45; opacity: 0.72;
+  padding-left: 8px; border-left: 2px solid var(--line);
+}
+.director-rows { display: grid; gap: 6px; margin-bottom: 6px; }
+.director-row { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+.director-row input, .director-row select {
+  flex: 1 1 calc(50% - 21px); min-width: 0;
+}
+.director-row .icon-btn { flex: 0 0 auto; }
+.director-problems { display: grid; gap: 3px; margin-top: 8px; }
+
+/* The conflict report, floating over the map like the Climate Lab. */
+.director-audit-panel {
+  position: absolute; right: 14px; top: 60px; width: 340px; max-width: 48vw;
+  max-height: 74%; overflow-y: auto; z-index: 6;
+  background: var(--panel, rgba(18,20,26,0.96));
+  border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+}
+.director-findings { display: grid; gap: 4px; margin-top: 8px; }
+
+/* ---- Erosion Lab ---------------------------------------------------------
+   The last section is "What this is not" on purpose: the item asks the lab to
+   make the approximation clearer, and a measured imbalance is harder to skim
+   past than an adjective. */
+.erosion-lab-panel {
+  position: absolute; left: 14px; top: 60px; width: 370px; max-width: 52vw;
+  max-height: 80%; overflow-y: auto; z-index: 6;
+  background: var(--panel, rgba(18,20,26,0.96));
+  border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+}
+.erosion-lab-panel h5 { margin: 14px 0 6px; font-size: 0.85rem; }
+.erosion-controls { display: grid; gap: 10px; margin: 10px 0; }
+.erosion-control {
+  padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px;
+}
+.erosion-control-deferred { border-style: dashed; opacity: 0.85; }
+.erosion-control-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 0.82rem; font-weight: 600;
+}
+.erosion-value { font-weight: 400; opacity: 0.8; font-size: 0.78rem; }
+.erosion-control input[type="range"] { width: 100%; margin: 4px 0; }
+.erosion-control .side-note { margin: 2px 0; font-size: 0.76rem; }
+.erosion-limit {
+  margin: 4px 0 0; font-size: 0.73rem; line-height: 1.45; opacity: 0.72;
+  padding-left: 7px; border-left: 2px solid var(--line);
+}
+.erosion-badge {
+  display: inline-block; margin-top: 5px; padding: 1px 7px; border-radius: 9px;
+  font-size: 0.68rem; background: rgba(228,184,95,0.14);
+  color: var(--accent, #e4b85f);
+}
+.erosion-row { display: flex; gap: 10px; align-items: flex-end; margin: 8px 0; }
+.erosion-row label { display: flex; flex-direction: column; gap: 3px; font-size: 0.78rem; }
+.erosion-caveat { margin: 6px 0; font-size: 0.75rem; opacity: 0.75; line-height: 1.45; }
+.erosion-compare, .erosion-moved { display: grid; gap: 3px; }
+.erosion-figure {
+  display: flex; justify-content: space-between; gap: 8px;
+  font-size: 0.8rem; padding: 3px 0;
+}
+.erosion-figure em { opacity: 0.5; font-style: normal; }
+.erosion-figure b { margin-left: 6px; font-weight: 600; }
+.erosion-figure .erosion-down { color: #7fb98a; }
+.erosion-figure .erosion-up { color: #e0a86a; }
+.erosion-overlays { display: flex; flex-wrap: wrap; gap: 5px; }
+.erosion-overlay-btn {
+  padding: 3px 10px; border-radius: 12px; font-size: 0.76rem; cursor: pointer;
+  border: 1px solid var(--line); background: transparent; color: inherit;
+}
+.erosion-overlay-btn.active {
+  border-color: var(--accent, #e4b85f); color: var(--accent, #e4b85f);
+  background: rgba(228,184,95,0.12);
+}
+.erosion-overlay-img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: fill; pointer-events: none; z-index: 3;
+}
+.erosion-balance {
+  margin: 6px 0; padding: 8px 10px; font-size: 0.79rem; line-height: 1.5;
+  border-left: 3px solid var(--accent, #e4b85f);
+  background: rgba(228,184,95,0.07);
+}
+.erosion-approximation ul { margin: 4px 0 0; padding-left: 18px; }
+.erosion-approximation li { font-size: 0.77rem; line-height: 1.45; margin-bottom: 4px; }
+
+/* ---- Planet classification (PF1) -----------------------------------------
+   The card exists to state what Atlas will *not* simulate about a class. That
+   is the whole reason the taxonomy was built before more presets. */
+.planet-class-card {
+  margin: 10px 0 4px; padding: 9px 11px;
+  border: 1px solid var(--line); border-radius: 8px;
+  font-size: 0.82rem;
+}
+.planet-class-head { display: flex; align-items: center; gap: 8px; }
+.planet-code {
+  display: inline-grid; place-items: center; min-width: 26px; height: 22px;
+  padding: 0 6px; border-radius: 6px; font-size: 0.74rem; font-weight: 700;
+  background: rgba(228,184,95,0.16); color: var(--accent, #e4b85f);
+}
+.planet-class-card .side-note { margin: 4px 0; }
+.planet-disabled, .planet-overridden {
+  margin: 6px 0 0; padding-left: 18px; font-size: 0.78rem; line-height: 1.5;
+}
+.planet-disabled li { margin-bottom: 3px; }
+.planet-overridden { opacity: 0.82; }
+.planet-limits { margin-top: 8px; }
+.planet-limits > summary { cursor: pointer; font-size: 0.78rem; opacity: 0.8; }
+.planet-limits ul { margin: 6px 0 0; padding-left: 18px; }
+.planet-limits li { font-size: 0.76rem; line-height: 1.5; margin-bottom: 4px; }

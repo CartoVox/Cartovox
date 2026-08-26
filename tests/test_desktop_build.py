@@ -34,6 +34,25 @@ def test_platform_icon_files_are_generated_without_sdk_tools(tmp_path):
     assert linux_icon.suffix == ".png" and linux_icon.stat().st_size > 0
 
 
+def test_web_shell_uses_the_shared_app_icon_assets():
+    root = Path(__file__).resolve().parents[1]
+    index = (root / "web" / "index.html").read_text(encoding="utf-8")
+    manifest = (root / "web" / "app.webmanifest").read_text(encoding="utf-8")
+    assert 'rel="icon" href="app-icon.svg"' in index
+    assert 'rel="apple-touch-icon" href="app-icon-180.png"' in index
+    assert 'rel="manifest" href="app.webmanifest"' in index
+    assert '<img src="app-icon.svg" alt="">' in index
+    for asset in (
+        "app-icon.svg",
+        "app-icon-180.png",
+        "app-icon-192.png",
+        "app-icon-512.png",
+    ):
+        assert (root / "web" / asset).is_file()
+    assert '"src": "app-icon-192.png"' in manifest
+    assert '"src": "app-icon-512.png"' in manifest
+
+
 def test_release_metadata_is_installer_safe():
     assert APP_DISPLAY_NAME == "Atlas Studio"
     assert APP_BUNDLE_ID == "io.github.harsit14.atlas-studio"
@@ -56,6 +75,8 @@ def test_windows_installer_fallback_matches_central_version():
         encoding="utf-8"
     )
     assert f'!define APP_VERSION "{APP_VERSION}"' in script
+    assert 'Icon "${ICON_FILE}"' in script
+    assert 'UninstallIcon "${ICON_FILE}"' in script
     assert 'FindWindow $0 "" "Atlas Studio"' in script
     assert "fully close Atlas Studio" in script
 

@@ -338,6 +338,25 @@ class Tectonics:
         self._note_intent("plates_dropped", len(rows) - len(kept))
         return kept
 
+    def _pinned_hotspots(self, slots):
+        """Author hotspot roots, capped to the number of plumes this world has.
+
+        A hotspot is already a fixed point that plates slide over; pinning one
+        is therefore the purest case of author-supplied input to existing
+        machinery. The track's direction and age still come from the plate
+        motion above it, which is the thing the author constrains elsewhere.
+        """
+        from .tectonic_intent import seed_xyz
+        if self.intent is None:
+            return []
+        rows = list(self.intent.get("hotspots") or [])
+        kept = rows[:max(0, int(slots))]
+        for row in kept:
+            row["seed_xyz"] = seed_xyz(row["lat"], row["lon"])
+        self._note_intent("hotspots_pinned", len(kept))
+        self._note_intent("hotspots_dropped", len(rows) - len(kept))
+        return kept
+
     def _note_intent(self, key, value):
         if self.intent_report is None:
             self.intent_report = {"schema_version": 1}
@@ -1307,9 +1326,14 @@ class Tectonics:
         contrib = np.zeros(elev.shape)
         self.hotspots = []
 
+        pinned_hotspots = self._pinned_hotspots(cfg.n_hotspots)
         for k in range(cfg.n_hotspots):
+            # The draw happens either way, so a world with no intent consumes
+            # exactly the random stream it always did.
             p = rng.normal(size=3)
             p /= np.linalg.norm(p)
+            if k < len(pinned_hotspots):
+                p = pinned_hotspots[k]["seed_xyz"]
             # Which plate is currently over the plume?
             dots = np.array([np.dot(p, pl.seed_xyz) for pl in self.plates])
             plate = self.plates[int(np.argmax(dots))]
@@ -1324,13 +1348,17 @@ class Tectonics:
             v /= vn
 
             chain = []
-            for j in range(cfg.hotspot_chain_length):
+            links = cfg.hotspot_chain_length
+            if k < len(pinned_hotspots):
+                links = (pinned_hotspots[k].get("chain_length")
+                         or cfg.hotspot_chain_length)
+            for j in range(links):
                 # Angular step ~ 2.1 deg per link (about 225 km), jittered, so
                 # neighbouring edifices sit in deep water rather than touching.
                 ang = np.deg2rad(2.1 * j + rng.uniform(-0.45, 0.45))
                 pos = p * np.cos(ang) + v * np.sin(ang)
                 pos /= np.linalg.norm(pos)
-                age_frac = j / max(cfg.hotspot_chain_length - 1, 1)
+                age_frac = j / max(links - 1, 1)
                 chain.append((pos, age_frac))
 
             # The swell is a property of the *chain*, not of each island in it.
@@ -1353,7 +1381,11 @@ class Tectonics:
                 swell = np.maximum(swell, np.exp(-((d / 520.0) ** 2)))
             contrib += cfg.hotspot_swell_m * swell
 
-            self.hotspots.append({"root": p, "plate": plate.id, "chain": chain})
+            entry = {"root": p, "plate": plate.id, "chain": chain}
+            if k < len(pinned_hotspots):
+                entry["intent_id"] = pinned_hotspots[k]["id"]
+                entry["intent_name"] = pinned_hotspots[k]["name"]
+            self.hotspots.append(entry)
 
         contrib = contrib * ocean.astype(float) + contrib * 0.35 * (~ocean)
         return contrib + self._igneous_provinces()

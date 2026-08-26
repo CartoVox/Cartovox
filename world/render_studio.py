@@ -1,0 +1,1827 @@
+"""Render Studio: large, layered output from a world that is not any larger.
+
+The distinction this module exists to keep
+------------------------------------------
+
+**Render resolution is not simulation resolution.** A 16K sheet of a 1440-cell
+world is a 16K *drawing* of 26.6 km cells. The pixels are real pixels and the
+coastline genuinely gains sub-cell shape — because land is `elevation > 0` and
+the elevation between cell centres is a field the simulation solved, not a
+guess — but nothing below one cell was ever computed.
+
+Every product this module writes therefore carries the two numbers side by
+side, in the manifest, in the PNG metadata and in the sentence the UI shows
+before the render starts. An 8K export that is presented as 8K knowledge is a
+lie told in a very large font, and it is the specific failure U1 and U4 already
+corrected in the zoom and upscale paths.
+
+What follows from that
+----------------------
+
+* **Continuous fields are resampled smoothly; categorical fields are not.**
+  Elevation, drainage and canopy are interpolated. Biome, realm and bedrock are
+  nearest-neighbour, because a value halfway between taiga (9) and cold steppe
+  (10) is not a classification the simulation ever produced. This is the Part 2b
+  rule, applied to an arbitrary render window rather than an integer multiple.
+* **Decorative detail is labelled decorative.** The optional sub-cell texture is
+  deterministic — one seeded noise field for the whole world, sampled per tile —
+  so tiles agree along their edges and two runs agree with each other. It is
+  reported by wavelength in kilometres, with the word "invented".
+* **Tiles are windows on one continuous resampling, not separate renders.** A
+  tile's source box is computed from its pixel range, so adjacent tiles sample
+  the same function and the join is exact.
+
+The bundle
+----------
+
+A folder of transparent PNG layers in a documented compositing order, a world
+file per layer so GIS reads them georeferenced, and a manifest. That is what
+Krita, Photoshop, Affinity and QGIS all accept without a proprietary writer.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+from .paths import data_root
+
+
+# ---------------------------------------------------------------------------
+# Sizes
+# ---------------------------------------------------------------------------
+
+#: Named render widths. Height is always half the width: the sheets are
+#: equirectangular, and a plate carrée that is not 2:1 is a stretched planet.
+RESOLUTIONS: Tuple[Dict[str, Any], ...] = (
+    {"id": "1k", "width": 1024, "label": "1K preview"},
+    {"id": "2k", "width": 2048, "label": "2K"},
+    {"id": "4k", "width": 4096, "label": "4K"},
+    {"id": "8k", "width": 8192, "label": "8K"},
+    {"id": "16k", "width": 16384, "label": "16K"},
+)
+
+RESOLUTION_IDS = tuple(entry["id"] for entry in RESOLUTIONS)
+
+#: Above this, a single-image layer stops being something most editors will
+#: open comfortably: 16384x8192 RGBA is 512 MB in memory before any editor
+#: adds its own copy. Larger sheets are written as tiles only.
+SINGLE_IMAGE_MAX_WIDTH = 8192
+
+#: Tile edge in pixels. 2048 keeps one tile under 17 MB of float working set
+#: per channel and matches what most texture pipelines expect.
+TILE_SIZE = 2048
+
+
+def resolution_width(resolution: Any) -> int:
+    """Accept either a named resolution or a raw pixel width."""
+    for entry in RESOLUTIONS:
+        if entry["id"] == resolution:
+            return int(entry["width"])
+    try:
+        width = int(resolution)
+    except (TypeError, ValueError):
+        raise ValueError(f"unknown render resolution: {resolution!r}") from None
+    if width < 256 or width > 32768:
+        raise ValueError("render width must be between 256 and 32768 pixels")
+    # Even widths only: an odd width cannot be exactly 2:1.
+    return width - (width % 2)
+
+
+# ---------------------------------------------------------------------------
+# Layers
+# ---------------------------------------------------------------------------
+
+#: Compositing order is bottom-first, exactly as written here. An editor that
+#: imports the bundle in this order and leaves every layer at Normal blending
+#: reproduces the flattened sheet.
+LAYERS: Tuple[Dict[str, Any], ...] = (
+    {"id": "ocean", "label": "Ocean", "kind": "fill",
+     "note": "Bathymetric tint. Opaque; the only layer that is."},
+    {"id": "land", "label": "Land", "kind": "fill",
+     "note": "Hypsometric tint, transparent over water."},
+    {"id": "biomes", "label": "Biomes", "kind": "fill",
+     "note": "Categorical land cover, transparent over water. "
+             "Nearest-neighbour: a class index is never interpolated."},
+    {"id": "relief", "label": "Relief shading", "kind": "shade",
+     "blend": "multiply",
+     "note": "Grey hillshade with alpha. Multiply it over the fills."},
+    {"id": "lakes", "label": "Lakes and salt pans", "kind": "fill",
+     "note": "Inland water, transparent elsewhere."},
+    {"id": "rivers", "label": "Rivers", "kind": "ink",
+     "note": "Traced from the saved hydrology graph, width by stream order."},
+    {"id": "coastline", "label": "Coastline", "kind": "ink",
+     "note": "Marching-squares contour of elevation at the datum."},
+    {"id": "borders", "label": "Realm borders", "kind": "ink",
+     "note": "Contours between realm territories."},
+    {"id": "graticule", "label": "Graticule", "kind": "ink",
+     "note": "Parallels and meridians."},
+    {"id": "labels", "label": "Labels", "kind": "ink",
+     "note": "Place names from the world's own registry."},
+)
+
+LAYER_IDS = tuple(entry["id"] for entry in LAYERS)
+
+#: Layers whose colour a texture may replace.
+TEXTURE_SLOTS = ("land", "ocean", "biomes")
+
+
+# ---------------------------------------------------------------------------
+# Bases
+# ---------------------------------------------------------------------------
+
+#: A base decides what the fill layers *mean*, not merely their palette. The
+#: monochrome and coastline bases are the two artists ask for by name: one to
+#: paint over, one to trace.
+BASES: Tuple[Dict[str, Any], ...] = (
+    {"id": "full", "label": "Full colour",
+     "layers": ("ocean", "land", "relief", "lakes", "rivers", "coastline"),
+     "note": "Hypsometric land over bathymetric sea, shaded."},
+    {"id": "mono", "label": "High-contrast monochrome",
+     "layers": ("ocean", "land", "coastline"),
+     "note": "Land solid, sea solid, no shading. For tracing, masking and "
+             "print separations."},
+    {"id": "coastline", "label": "Coastline only",
+     "layers": ("coastline",),
+     "note": "A transparent sheet carrying the shoreline and nothing else."},
+)
+
+BASE_IDS = tuple(entry["id"] for entry in BASES)
+
+MONO_LAND = (255, 255, 255)
+MONO_SEA = (0, 0, 0)
+INK = (14, 16, 20)
+
+
+# ---------------------------------------------------------------------------
+# Textures
+# ---------------------------------------------------------------------------
+
+TEXTURES_DIRNAME = "textures"
+
+#: Textures are pictures, but a path from a browser is still a path. Only a
+#: bare filename inside `<data root>/textures/` is accepted, so no request can
+#: name a file elsewhere on the machine — the same discipline the extension
+#: loader applies to code, for the same reason.
+TEXTURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff")
+
+
+def textures_root(root: Optional[str] = None) -> str:
+    return os.path.join(str(root or data_root()), TEXTURES_DIRNAME)
+
+
+def list_textures(root: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Every usable texture in the library, or an empty list if there is none."""
+    directory = textures_root(root)
+    found: List[Dict[str, Any]] = []
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        return found
+    for name in names:
+        if not name.lower().endswith(TEXTURE_SUFFIXES):
+            continue
+        path = os.path.join(directory, name)
+        if not os.path.isfile(path):
+            continue
+        entry: Dict[str, Any] = {"name": name}
+        try:
+            with Image.open(path) as image:
+                entry["width"], entry["height"] = image.size
+        except Exception:
+            continue
+        found.append(entry)
+    return found
+
+
+def resolve_texture(name: str, root: Optional[str] = None) -> str:
+    """Return the path of a named texture, refusing anything that is not one."""
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("texture name is required")
+    cleaned = name.strip()
+    if os.path.basename(cleaned) != cleaned or cleaned in {".", ".."}:
+        raise ValueError("a texture is named by filename, not by path")
+    if not cleaned.lower().endswith(TEXTURE_SUFFIXES):
+        raise ValueError(f"unsupported texture format: {cleaned}")
+    directory = textures_root(root)
+    path = os.path.join(directory, cleaned)
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"no texture named {cleaned}")
+    # Belt and braces: a symlink inside the library must not escape it.
+    if os.path.commonpath([os.path.realpath(directory),
+                           os.path.realpath(path)]) != os.path.realpath(directory):
+        raise ValueError("texture resolved outside the texture library")
+    return path
+
+
+def _load_texture(path: str) -> np.ndarray:
+    with Image.open(path) as image:
+        return np.asarray(image.convert("RGB"), dtype=np.float32)
+
+
+def _tile_texture(texture: np.ndarray, origin: Tuple[int, int],
+                  size: Tuple[int, int], scale: float) -> np.ndarray:
+    """Sample a repeating texture in absolute output-pixel space.
+
+    Indexing by absolute pixel means two adjacent tiles continue the same
+    pattern rather than each restarting it, which is the whole reason tiles are
+    allowed to be rendered independently.
+    """
+    height, width = texture.shape[:2]
+    scale = max(float(scale), 0.05)
+    x0, y0 = origin
+    columns = (((np.arange(size[0]) + x0) / scale).astype(np.int64)) % width
+    rows = (((np.arange(size[1]) + y0) / scale).astype(np.int64)) % height
+    return texture[np.ix_(rows, columns)]
+
+
+# ---------------------------------------------------------------------------
+# Resampling
+# ---------------------------------------------------------------------------
+
+def sample_continuous(field: np.ndarray, box: Sequence[float],
+                      size: Tuple[int, int]) -> np.ndarray:
+    """Bicubic resample of `box` (in cell units) onto a `size` pixel window.
+
+    Longitude wraps, latitude replicates its edge rows. The padding is sized
+    from the resampling ratio so a downsampled preview cannot reach past it and
+    pick up the seam.
+    """
+    source = np.asarray(field, dtype=np.float32)
+    height, width = source.shape
+    x0, y0, x1, y1 = (float(v) for v in box)
+    ratio = max((x1 - x0) / max(size[0], 1), (y1 - y0) / max(size[1], 1), 1.0)
+    # A tile is sampled with a halo, so the box can reach outside the field.
+    # The padding has to cover that overhang as well as the kernel's reach,
+    # or PIL clamps the box and the halo silently repeats the edge column.
+    overhang = max(0.0, -x0, x1 - width, -y0, y1 - height)
+    pad = max(3, int(math.ceil(ratio * 3)), int(math.ceil(overhang)) + 2)
+    pad = min(pad, width, height)
+
+    padded = np.concatenate([source[:, -pad:], source, source[:, :pad]], axis=1)
+    padded = np.concatenate(
+        [padded[:1].repeat(pad, axis=0), padded, padded[-1:].repeat(pad, axis=0)],
+        axis=0)
+    image = Image.fromarray(padded, mode="F")
+    grown = image.resize((int(size[0]), int(size[1])), Image.Resampling.BICUBIC,
+                         box=(x0 + pad, y0 + pad, x1 + pad, y1 + pad))
+    return np.asarray(grown, dtype=np.float64)
+
+
+def sample_categorical(field: np.ndarray, box: Sequence[float],
+                       size: Tuple[int, int]) -> np.ndarray:
+    """Nearest-neighbour resample, in the field's own dtype.
+
+    Deliberately not PIL: this must work for int16 and int32 class maps, and it
+    must be exact. Every output value is a value that was in the input.
+    """
+    source = np.asarray(field)
+    height, width = source.shape
+    x0, y0, x1, y1 = (float(v) for v in box)
+    columns = np.floor(
+        x0 + (np.arange(int(size[0])) + 0.5) * (x1 - x0) / max(size[0], 1)
+    ).astype(np.int64) % width
+    rows = np.clip(np.floor(
+        y0 + (np.arange(int(size[1])) + 0.5) * (y1 - y0) / max(size[1], 1)
+    ).astype(np.int64), 0, height - 1)
+    return source[np.ix_(rows, columns)]
+
+
+def sample_mask(field: np.ndarray, box: Sequence[float],
+                size: Tuple[int, int], threshold: float = 0.5) -> np.ndarray:
+    """Interpolate a two-class mask, then threshold it.
+
+    Allowed where `sample_categorical` is not, and the difference is the number
+    of classes: interpolating a many-class index invents classes, interpolating
+    a two-class mask cannot. All that moves is where the boundary between two
+    adjacent cells is drawn.
+    """
+    smooth = sample_continuous(np.asarray(field, dtype=bool).astype(np.float32),
+                               box, size)
+    return smooth >= threshold
+
+
+#: What each field is allowed to do, stated once so the manifest and the code
+#: cannot drift apart.
+RESAMPLING_RULES: Dict[str, str] = {
+    "elevation": "bicubic — continuous field, smooth between cell centres",
+    "drainage_km2": "bicubic — continuous field",
+    "canopy": "bicubic — continuous field",
+    "biome_id": "nearest — categorical, an index must not be interpolated",
+    "realm": "nearest — categorical",
+    "lake": "interpolated then thresholded — two classes, so no class is invented",
+    "salt_pan": "interpolated then thresholded — two classes",
+    "land": "recomputed as elevation > 0, exactly as the simulation defines it",
+}
+
+
+# ---------------------------------------------------------------------------
+# Decorative detail
+# ---------------------------------------------------------------------------
+
+#: The decorative field is built once at this multiple of the simulation grid
+#: and then sampled per tile. Building it once is what makes the tiles agree;
+#: building it small is what keeps a 16K render from paying for a 16K noise
+#: array it would only blur back down.
+DETAIL_BASE_SCALE = 4
+
+#: Coarsest octave of the decorative noise, in pixels of that array. Three
+#: pixels is the practical floor for value noise; below it the field is
+#: aliasing rather than texture.
+DETAIL_COARSEST_PIXELS = 3.0
+
+#: Octaves, each half the wavelength of the last.
+DETAIL_OCTAVES = 2
+
+#: Wavelength of the decorative noise's strongest component, in simulation
+#: cells. **This must stay below one.** The grain exists to decorate what the
+#: simulation could not resolve; put its dominant energy above a cell and it
+#: is no longer decoration but a second, invented terrain arguing with the
+#: real one at a scale where the model has something to say. The first version
+#: of this had it at 1.6 cells — 43 km on a 26.6 km grid — while the manifest
+#: described it as sub-cell.
+DETAIL_WAVELENGTH_CELLS = DETAIL_COARSEST_PIXELS / DETAIL_BASE_SCALE
+
+
+def detail_field(seed: int, shape: Tuple[int, int], stream: int = 0) -> np.ndarray:
+    """A deterministic, seam-safe noise field in [-1, 1]."""
+    from .subcell import detail_rng, value_noise
+
+    rng = detail_rng(int(seed), int(stream))
+    noise = value_noise(rng, shape, DETAIL_COARSEST_PIXELS, DETAIL_OCTAVES)
+    return np.asarray(noise, dtype=np.float32)
+
+
+# ---------------------------------------------------------------------------
+# Honesty
+# ---------------------------------------------------------------------------
+
+def honesty(columns: int, rows: int, radius_km: float, width: int,
+            *, detail: float = 0.0) -> Dict[str, Any]:
+    """The two resolutions, side by side, with the sentence that says so."""
+    columns = max(int(columns), 1)
+    rows = max(int(rows), 1)
+    width = max(int(width), 1)
+    height = width // 2
+    circumference_km = 2.0 * math.pi * float(radius_km)
+    km_per_cell = circumference_km / columns
+    km_per_pixel = circumference_km / width
+    pixels_per_cell = width / columns
+
+    if pixels_per_cell >= 1.0:
+        shape = (f"Each simulation cell covers about "
+                 f"{pixels_per_cell:.1f} x {pixels_per_cell:.1f} pixels.")
+    else:
+        shape = (f"Each pixel averages about {1.0 / pixels_per_cell:.1f} "
+                 f"simulation cells; this render is smaller than the model.")
+
+    sentence = (
+        f"Rendered at {width} x {height} pixels from a "
+        f"{columns} x {rows} cell simulation. "
+        f"One pixel is {km_per_pixel:.1f} km; one simulated cell is "
+        f"{km_per_cell:.1f} km. {shape} "
+        "Nothing below one cell was simulated.")
+
+    invented = None
+    if detail > 0.0:
+        coarsest_km = DETAIL_WAVELENGTH_CELLS * km_per_cell
+        finest_km = coarsest_km * (0.5 ** (DETAIL_OCTAVES - 1))
+        invented = {
+            "kind": "decorative sub-cell texture",
+            "amount": round(float(detail), 3),
+            "wavelength_km": round(coarsest_km, 1),
+            "finest_wavelength_km": round(finest_km, 1),
+            "note": (
+                f"Deterministic noise between {finest_km:.0f} and "
+                f"{coarsest_km:.0f} km — entirely below the "
+                f"{km_per_cell:.0f} km cell — seeded from the world's own "
+                "seed. It is invented, it carries no information about the "
+                "planet, and it is reproducible."),
+        }
+        sentence += (
+            f" Decorative detail is switched on at {detail:.2f}: the grain "
+            "below one cell is invented, not measured.")
+
+    return {
+        "simulation": {
+            "columns": columns, "rows": rows,
+            "km_per_cell": round(km_per_cell, 2),
+            "radius_km": round(float(radius_km), 1),
+        },
+        "render": {
+            "width": width, "height": height,
+            "km_per_pixel": round(km_per_pixel, 3),
+            "pixels_per_cell": round(pixels_per_cell, 3),
+        },
+        "invented_detail": invented,
+        "statement": sentence,
+    }
+
+
+# ---------------------------------------------------------------------------
+# The world, loaded once
+# ---------------------------------------------------------------------------
+
+class Source:
+    """The saved fields a render reads, loaded once and sampled per tile."""
+
+    def __init__(self, world_dir: str):
+        from .manifest import read_json
+
+        self.world_dir = str(world_dir)
+        data_path = os.path.join(self.world_dir, "world_data.npz")
+        if not os.path.isfile(data_path):
+            raise FileNotFoundError(
+                "world_data.npz is required to render this world")
+
+        with np.load(data_path, allow_pickle=False) as data:
+            def field(name, default=None):
+                return np.asarray(data[name]) if name in data.files else default
+
+            self.elevation = np.asarray(data["elevation"], dtype=np.float32)
+            shape = self.elevation.shape
+            self.drainage = field("drainage_km2")
+            self.is_river = field("is_river")
+            self.flow_receiver = field("flow_receiver_a")
+            self.canopy = field("canopy")
+            self.biome_id = field("biome_id")
+            self.realm = field("realm")
+            self.lake = field("lake")
+            self.salt_pan = field("salt_pan")
+
+        self.rows, self.columns = shape
+        if self.canopy is None:
+            self.canopy = np.zeros(shape, dtype=np.float32)
+        if self.drainage is None:
+            self.drainage = np.zeros(shape, dtype=np.float32)
+        if self.is_river is None:
+            self.is_river = np.zeros(shape, dtype=bool)
+        if self.biome_id is None:
+            self.biome_id = np.zeros(shape, dtype=np.int16)
+        if self.realm is None:
+            self.realm = np.zeros(shape, dtype=np.int16)
+        if self.lake is None:
+            self.lake = np.zeros(shape, dtype=bool)
+        if self.salt_pan is None:
+            self.salt_pan = np.zeros(shape, dtype=bool)
+
+        from .upsample import load_saved_config
+        self.cfg, self.saved_config = load_saved_config(self.world_dir)
+        self.radius_km = float(self.saved_config.get(
+            "radius_km", getattr(self.cfg, "radius_km", 6100.0)))
+        self.seed = int(self.saved_config.get(
+            "seed", getattr(self.cfg, "seed", 0)) or 0)
+        self.summary = read_json(
+            os.path.join(self.world_dir, "world_summary.json"), {}) or {}
+
+    # -- geometry ---------------------------------------------------------
+
+    def latitudes(self, y0: float, y1: float, count: int) -> np.ndarray:
+        """Latitudes, in degrees, of `count` pixel-centre rows spanning a box."""
+        rows = y0 + (np.arange(int(count)) + 0.5) * (y1 - y0) / max(count, 1)
+        return 90.0 - (rows + 0.5) * 180.0 / self.rows
+
+
+# ---------------------------------------------------------------------------
+# Tiles
+# ---------------------------------------------------------------------------
+
+def tile_grid(width: int, tile: int = TILE_SIZE) -> List[Dict[str, Any]]:
+    """Every tile of an equirectangular sheet, with pixel and degree bounds."""
+    width = int(width)
+    height = width // 2
+    tile = max(int(tile), 64)
+    tiles: List[Dict[str, Any]] = []
+    for row, y0 in enumerate(range(0, height, tile)):
+        for column, x0 in enumerate(range(0, width, tile)):
+            x1, y1 = min(x0 + tile, width), min(y0 + tile, height)
+            tiles.append({
+                "row": row, "column": column,
+                "x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0,
+                "west_deg": round(x0 / width * 360.0 - 180.0, 6),
+                "east_deg": round(x1 / width * 360.0 - 180.0, 6),
+                "north_deg": round(90.0 - y0 / height * 180.0, 6),
+                "south_deg": round(90.0 - y1 / height * 180.0, 6),
+            })
+    return tiles
+
+
+# ---------------------------------------------------------------------------
+# The plan
+# ---------------------------------------------------------------------------
+
+def _clean_layers(requested: Optional[Iterable[str]], base_id: str) -> List[str]:
+    base = next(entry for entry in BASES if entry["id"] == base_id)
+    if requested is None:
+        chosen = list(base["layers"])
+    else:
+        wanted = {str(item) for item in requested}
+        unknown = wanted - set(LAYER_IDS)
+        if unknown:
+            raise ValueError(f"unknown layers: {', '.join(sorted(unknown))}")
+        chosen = [layer for layer in LAYER_IDS if layer in wanted]
+    if base_id == "coastline":
+        # The point of a coastline base is that nothing else is on the sheet.
+        # Silently rendering a hypsometric fill under it would make the option
+        # a lie, so the fills are refused rather than quietly dropped.
+        forbidden = [layer for layer in chosen
+                     if layer in {"ocean", "land", "biomes", "relief", "lakes"}]
+        if forbidden:
+            raise ValueError(
+                "the coastline base carries no fills; remove "
+                + ", ".join(forbidden))
+    if base_id == "mono" and "relief" in chosen:
+        raise ValueError(
+            "the monochrome base has no shading to draw; remove relief")
+    if not chosen:
+        raise ValueError("a render needs at least one layer")
+    return chosen
+
+
+def _clean_textures(textures: Optional[Dict[str, Any]],
+                    root: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
+    cleaned: Dict[str, Dict[str, Any]] = {}
+    for slot, value in (textures or {}).items():
+        slot = str(slot)
+        stem = slot.split(":", 1)[0]
+        if stem not in TEXTURE_SLOTS:
+            raise ValueError(f"no texture slot named {slot}")
+        if isinstance(value, dict):
+            name = value.get("name")
+            scale = float(value.get("scale", 1.0) or 1.0)
+            strength = float(value.get("strength", 1.0) or 1.0)
+        else:
+            name, scale, strength = value, 1.0, 1.0
+        if not name:
+            continue
+        path = resolve_texture(str(name), root)
+        cleaned[slot] = {
+            "name": str(name), "path": path,
+            "scale": max(min(scale, 64.0), 0.05),
+            "strength": max(min(strength, 1.0), 0.0),
+        }
+    return cleaned
+
+
+def availability(source: Source, width: int = 4096) -> Dict[str, Dict[str, Any]]:
+    """What each layer will actually find in this world.
+
+    A bundle that promises a Rivers layer and delivers a blank transparent
+    sheet has told the author nothing went wrong. This is checked before the
+    render, not discovered after it.
+    """
+    from .manifest import read_json
+
+    report: Dict[str, Dict[str, Any]] = {}
+    for layer in LAYER_IDS:
+        report[layer] = {"available": True, "reason": "", "source": ""}
+
+    chains = trace_channels(source)
+    if chains:
+        kept, dropped = visible_channels(chains, int(width) / float(source.columns))
+        report["rivers"]["source"] = (
+            f"{len(kept)} of {len(chains)} channels traced cell by cell down "
+            "the saved flow routing")
+        if dropped:
+            report["rivers"]["source"] += (
+                f"; {dropped} minor channels left off — at this size their "
+                "strokes would be wider than the land between them")
+    elif bool(np.any(source.is_river)) or float(np.max(source.drainage)) > 0.0:
+        report["rivers"]["source"] = (
+            "the saved drainage field — this world predates the saved flow "
+            "routing, so channels are drawn as a raster from drainage area "
+            "rather than traced")
+    else:
+        report["rivers"].update(
+            available=False, reason="this world has no saved hydrology")
+
+    realms = np.unique(np.asarray(source.realm)[source.elevation > 0.0])
+    realm_count = int((realms > 0).sum())
+    if realm_count >= 2:
+        report["borders"]["source"] = f"{realm_count} realms"
+    else:
+        report["borders"].update(
+            available=False,
+            reason=("this world has no realm territories to divide"
+                    if realm_count == 0 else
+                    "one realm covers all settled land, so there is no border"))
+
+    labels, dropped = _label_records(source, label_town_limit(width))
+    if labels:
+        placed, collided = place_labels(
+            labels, {}, columns=source.columns, rows=source.rows,
+            sheet_width=int(width), sheet_height=int(width) // 2)
+        report["labels"]["source"] = f"{len(placed)} named places"
+        left_off = dropped + collided
+        if left_off:
+            report["labels"]["source"] += (
+                f"; {left_off} left off — {collided} could not be lettered "
+                f"without overlapping a more important name"
+                + (f" and {dropped} minor towns exceed what a sheet this size "
+                   "can carry" if dropped else ""))
+    else:
+        report["labels"].update(
+            available=False,
+            reason="this world's summary records no named place with a position")
+
+    if not bool(np.any(np.asarray(source.biome_id))):
+        report["biomes"].update(
+            available=False, reason="no biome classification was saved")
+    if not bool(np.any(source.lake)) and not bool(np.any(source.salt_pan)):
+        report["lakes"].update(
+            available=False, reason="this world has no lakes or salt pans")
+    return report
+
+
+def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
+         layers: Optional[Iterable[str]] = None,
+         textures: Optional[Dict[str, Any]] = None,
+         detail: float = 0.0, tile: int = TILE_SIZE,
+         texture_root: Optional[str] = None) -> Dict[str, Any]:
+    """Everything about a render except the pixels.
+
+    Separated from `render` so the UI can show the honesty statement, the tile
+    count and the size on disk *before* an author commits to a 16K sheet.
+    """
+    base = str(base)
+    if base not in BASE_IDS:
+        raise ValueError(f"unknown base: {base}")
+    width = resolution_width(resolution)
+    height = width // 2
+    chosen = _clean_layers(layers, base)
+    detail = max(min(float(detail or 0.0), 1.0), 0.0)
+    resolved_textures = _clean_textures(textures, texture_root)
+
+    source = Source(world_dir)
+    tiles = tile_grid(width, tile)
+    single = width <= SINGLE_IMAGE_MAX_WIDTH
+    have = availability(source, width)
+    empty = [entry["label"] for entry in LAYERS
+             if entry["id"] in chosen and not have[entry["id"]]["available"]]
+
+    # Uncompressed RGBA is the honest upper bound; PNG will beat it, often by
+    # a great deal on the ink layers, and never by a predictable factor.
+    layer_bytes = width * height * 4
+    estimate = layer_bytes * len(chosen)
+
+    return {
+        "world_dir": source.world_dir,
+        "base": base,
+        "resolution": {"width": width, "height": height},
+        "layers": [
+            dict(entry, textured=any(
+                key == entry["id"] or key.startswith(entry["id"] + ":")
+                for key in resolved_textures), **have[entry["id"]])
+            for entry in LAYERS if entry["id"] in chosen
+        ],
+        "empty_layers": empty,
+        "layer_ids": chosen,
+        "textures": {key: {"name": value["name"], "scale": value["scale"],
+                           "strength": value["strength"]}
+                     for key, value in resolved_textures.items()},
+        "detail": detail,
+        "tile_size": int(tile),
+        "tiles": len(tiles),
+        "tile_columns": max(t["column"] for t in tiles) + 1,
+        "tile_rows": max(t["row"] for t in tiles) + 1,
+        "writes_single_images": single,
+        "single_image_note": (
+            "" if single else
+            f"Above {SINGLE_IMAGE_MAX_WIDTH} px wide, layers are written as "
+            "tiles only. One 16K RGBA layer is 512 MB in memory, which is more "
+            "than most editors will open in one piece."),
+        "uncompressed_bytes": int(estimate),
+        "resampling": {
+            key: value for key, value in RESAMPLING_RULES.items()
+        },
+        "honesty": honesty(source.columns, source.rows, source.radius_km,
+                           width, detail=detail),
+        "_resolved_textures": resolved_textures,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Layer drawing
+# ---------------------------------------------------------------------------
+
+class _Window:
+    """One tile's worth of resampled fields."""
+
+    def __init__(self, source: Source, plan_data: Dict[str, Any],
+                 tile: Dict[str, Any], noise: Optional[np.ndarray],
+                 halo: int = 0):
+        self.source = source
+        self.plan = plan_data
+        self.tile = tile
+        width = plan_data["resolution"]["width"]
+        height = plan_data["resolution"]["height"]
+
+        # Every layer is drawn onto a slightly larger canvas and cropped back.
+        # Without it a tile's hillshade reads its own opposite edge where it
+        # should read its neighbour's, and a river stroke that crosses the
+        # boundary is clipped on one tile and not on the other — a visible
+        # join that no amount of care in the sampling would remove.
+        self.halo = max(int(halo), 0)
+        self.size = (int(tile["width"]) + 2 * self.halo,
+                     int(tile["height"]) + 2 * self.halo)
+        self.origin = (int(tile["x"]) - self.halo, int(tile["y"]) - self.halo)
+
+        sx = source.columns / float(width)
+        sy = source.rows / float(height)
+        self.box = (self.origin[0] * sx, self.origin[1] * sy,
+                    (self.origin[0] + self.size[0]) * sx,
+                    (self.origin[1] + self.size[1]) * sy)
+
+        self.elevation = sample_continuous(source.elevation, self.box, self.size)
+        self.land = self.elevation > 0.0
+        self.lake = sample_mask(source.lake, self.box, self.size)
+        self.salt_pan = sample_mask(source.salt_pan, self.box, self.size)
+        self._biome = None
+        self._canopy = None
+        self._realm = None
+
+        self.km_per_pixel_y = (
+            math.pi * source.radius_km / max(height, 1))
+        latitudes = np.deg2rad(source.latitudes(self.box[1], self.box[3],
+                                                self.size[1]))
+        self.km_per_pixel_x = np.maximum(
+            2.0 * math.pi * source.radius_km / max(width, 1)
+            * np.cos(latitudes)[:, None], 1e-6)
+
+        self.noise = None
+        if noise is not None:
+            detail_columns = source.columns * DETAIL_BASE_SCALE
+            detail_rows = source.rows * DETAIL_BASE_SCALE
+            scale = DETAIL_BASE_SCALE
+            self.noise = sample_continuous(
+                noise,
+                (self.box[0] * scale, self.box[1] * scale,
+                 self.box[2] * scale, self.box[3] * scale),
+                self.size)
+
+    @property
+    def biome(self) -> np.ndarray:
+        if self._biome is None:
+            self._biome = sample_categorical(
+                np.asarray(self.source.biome_id, dtype=np.int64),
+                self.box, self.size)
+        return self._biome
+
+    @property
+    def canopy(self) -> np.ndarray:
+        if self._canopy is None:
+            self._canopy = np.clip(
+                sample_continuous(self.source.canopy, self.box, self.size),
+                0.0, 1.0)
+        return self._canopy
+
+    @property
+    def realm(self) -> np.ndarray:
+        if self._realm is None:
+            self._realm = sample_categorical(
+                np.asarray(self.source.realm, dtype=np.int64),
+                self.box, self.size)
+        return self._realm
+
+    def hillshade(self, exaggeration: float = 5.0, azimuth_deg: float = 315.0,
+                  altitude_deg: float = 42.0) -> np.ndarray:
+        """Hillshade at render resolution, in real metres per real kilometre.
+
+        Computed from the resampled elevation and the *pixel's* ground size, so
+        a larger render does not silently steepen every slope — which is what
+        happens if a grid-resolution shader is applied to a finer raster.
+        """
+        elevation = self.elevation
+        dzdx = (np.roll(elevation, -1, 1) - np.roll(elevation, 1, 1)) / (
+            2.0 * self.km_per_pixel_x * 1000.0)
+        dzdy = (np.roll(elevation, -1, 0) - np.roll(elevation, 1, 0)) / (
+            2.0 * self.km_per_pixel_y * 1000.0)
+        dzdx = dzdx * exaggeration
+        dzdy = dzdy * exaggeration
+        slope = np.arctan(np.hypot(dzdx, dzdy))
+        aspect = np.arctan2(dzdy, -dzdx)
+        azimuth = np.deg2rad(360.0 - azimuth_deg + 90.0)
+        altitude = np.deg2rad(altitude_deg)
+        shade = (np.sin(altitude) * np.cos(slope)
+                 + np.cos(altitude) * np.sin(slope)
+                 * np.cos(azimuth - aspect))
+        return np.clip(shade, 0.0, 1.0)
+
+    def texture(self, slot: str) -> Optional[Dict[str, Any]]:
+        return self.plan["_resolved_textures"].get(slot)
+
+    def paint_texture(self, rgb: np.ndarray, slot: str,
+                      mask: Optional[np.ndarray] = None) -> np.ndarray:
+        """Blend a library texture into a fill, honouring absolute position."""
+        entry = self.texture(slot)
+        if not entry:
+            return rgb
+        texture = _load_texture(entry["path"])
+        pixels = _tile_texture(
+            texture, self.origin, self.size,
+            entry["scale"] * max(self.plan["resolution"]["width"] / 2048.0, 0.05))
+        strength = entry["strength"]
+        blended = rgb * (1.0 - strength) + pixels.astype(np.float64) * strength
+        if mask is not None:
+            blended = np.where(mask[..., None], blended, rgb)
+        return blended
+
+
+def _rgba(rgb: np.ndarray, alpha: np.ndarray) -> np.ndarray:
+    out = np.zeros(rgb.shape[:2] + (4,), dtype=np.uint8)
+    out[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
+    out[..., 3] = np.clip(np.asarray(alpha, dtype=np.float64) * 255.0,
+                          0, 255).astype(np.uint8)
+    return out
+
+
+def _layer_ocean(window: _Window) -> np.ndarray:
+    base = window.plan["base"]
+    if base == "mono":
+        rgb = np.broadcast_to(np.asarray(MONO_SEA, dtype=np.float64),
+                              window.size[::-1] + (3,)).copy()
+    else:
+        from .render import SEA_RAMP
+        rgb = SEA_RAMP(np.minimum(window.elevation, 0.0))
+        shelf = window.elevation > -260.0
+        rgb = np.where(shelf[..., None],
+                       rgb * 0.85 + np.array([110, 168, 190]) * 0.15, rgb)
+        rgb = window.paint_texture(rgb, "ocean")
+    # Opaque everywhere: this is the sheet's backing, and a hole in it would
+    # show whatever the editor happens to have underneath.
+    return _rgba(rgb, np.ones(window.size[::-1]))
+
+
+def _layer_land(window: _Window) -> np.ndarray:
+    base = window.plan["base"]
+    if base == "mono":
+        rgb = np.broadcast_to(np.asarray(MONO_LAND, dtype=np.float64),
+                              window.size[::-1] + (3,)).copy()
+    else:
+        from .render import LAND_RAMP
+        rgb = LAND_RAMP(np.maximum(window.elevation, 0.0))
+        if window.noise is not None:
+            grain = 1.0 + 0.16 * window.plan["detail"] * window.noise[..., None]
+            rgb = rgb * grain
+        rgb = window.paint_texture(rgb, "land")
+    return _rgba(rgb, window.land.astype(np.float64))
+
+
+def _layer_biomes(window: _Window) -> np.ndarray:
+    from .biomes import BIOME_COLORS
+
+    rgb = BIOME_COLORS[np.clip(window.biome, 0, len(BIOME_COLORS) - 1)]
+    rgb = np.asarray(rgb, dtype=np.float64)
+    canopy = window.canopy[..., None]
+    rgb = rgb * (1.0 - 0.35 * canopy) + rgb * 0.72 * (0.35 * canopy)
+
+    # A per-biome texture is keyed "biomes:<id>"; a bare "biomes" covers all.
+    rgb = window.paint_texture(rgb, "biomes")
+    for slot in window.plan["_resolved_textures"]:
+        if not slot.startswith("biomes:"):
+            continue
+        try:
+            wanted = int(slot.split(":", 1)[1])
+        except ValueError:
+            continue
+        rgb = window.paint_texture(rgb, slot, mask=(window.biome == wanted))
+    return _rgba(rgb, window.land.astype(np.float64))
+
+
+def _layer_relief(window: _Window) -> np.ndarray:
+    cfg = window.source.cfg
+    shade = window.hillshade(
+        float(getattr(cfg, "hillshade_exaggeration", 5.0)),
+        float(getattr(cfg, "hillshade_azimuth_deg", 315.0)))
+    # Grey with alpha, meant to be multiplied: 0.5 grey is neutral, so the
+    # layer darkens slopes facing away and lightens those facing the light
+    # without carrying any colour of its own.
+    value = np.clip(0.5 + 0.5 * (shade - 0.5) * 1.6, 0.0, 1.0) * 255.0
+    rgb = np.repeat(value[..., None], 3, axis=-1)
+    alpha = np.where(window.land, 0.85, 0.35)
+    return _rgba(rgb, alpha)
+
+
+def _layer_lakes(window: _Window) -> np.ndarray:
+    rgb = np.zeros(window.size[::-1] + (3,), dtype=np.float64)
+    rgb[...] = np.array([64, 118, 176], dtype=np.float64)
+    rgb = np.where(window.salt_pan[..., None],
+                   np.array([226, 222, 208], dtype=np.float64), rgb)
+    alpha = (window.lake | window.salt_pan).astype(np.float64)
+    return _rgba(rgb, alpha)
+
+
+def _layer_graticule(window: _Window) -> np.ndarray:
+    step = float(getattr(window.source.cfg, "graticule_step_deg", 30) or 30)
+    width = window.plan["resolution"]["width"]
+    height = window.plan["resolution"]["height"]
+    image = Image.new("RGBA", window.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image, "RGBA")
+    ox, oy = window.origin
+    weight = max(1, int(round(stroke_weight(width))))
+    longitude = -180.0
+    while longitude <= 180.0 + 1e-6:
+        x = (longitude + 180.0) / 360.0 * width - ox
+        if -weight <= x <= window.size[0] + weight:
+            draw.line([(x, 0), (x, window.size[1])],
+                      fill=INK + (70,), width=weight)
+        longitude += step
+    latitude = -90.0
+    while latitude <= 90.0 + 1e-6:
+        y = (90.0 - latitude) / 180.0 * height - oy
+        if -weight <= y <= window.size[1] + weight:
+            emphasis = 130 if abs(latitude) < 1e-6 else 70
+            draw.line([(0, y), (window.size[0], y)],
+                      fill=INK + (emphasis,),
+                      width=weight * (2 if abs(latitude) < 1e-6 else 1))
+        latitude += step
+    return np.asarray(image)
+
+
+# -- ink layers traced from vectors ----------------------------------------
+
+def stroke_weight(width: int) -> float:
+    """Ink weight for a sheet of this width, in pixels.
+
+    Deliberately sub-linear. A river's real bankfull width is tens of metres
+    against a 4.7 km pixel at 8K, so every drawn line is a cartographic symbol
+    rather than a measurement — and a symbol that doubles with the sheet turns
+    a headwater rill into a 37 km ribbon. Weights grow enough to stay visible
+    and not enough to swamp the ground.
+    """
+    return max(1.0, (float(width) / 2048.0) ** 0.7)
+
+
+def contour_polylines(field: np.ndarray, level: float) -> List[np.ndarray]:
+    """Marching-squares contours of `field`, in (column, row) cell units.
+
+    The line lands where the field genuinely crosses the level rather than on
+    a cell edge, which is why a coastline traced this way curves through cells
+    instead of stepping around them.
+    """
+    import matplotlib
+    matplotlib.use("Agg", force=False)
+    import matplotlib.pyplot as plt
+
+    figure = plt.figure()
+    try:
+        axes = figure.add_subplot()
+        contours = axes.contour(np.asarray(field, dtype=float), levels=[level])
+        return [np.asarray(segment) for segment in contours.allsegs[0]
+                if len(segment) >= 3]
+    finally:
+        plt.close(figure)
+
+
+def _draw_polylines(window: _Window, polylines: Iterable[np.ndarray],
+                    colour: Tuple[int, int, int, int], width_px: float,
+                    *, cell_units: bool = True) -> Image.Image:
+    """Ink polylines onto a tile, splitting anything that crosses the seam."""
+    image = Image.new("RGBA", window.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image, "RGBA")
+    sheet_width = window.plan["resolution"]["width"]
+    sheet_height = window.plan["resolution"]["height"]
+    ox, oy = window.origin
+    if cell_units:
+        fx = sheet_width / float(window.source.columns)
+        fy = sheet_height / float(window.source.rows)
+    else:
+        fx = fy = 1.0
+    stroke = max(1, int(round(width_px)))
+    # A polyline is drawn if any part of it could touch this tile; the margin
+    # covers the stroke's own half-width plus a pixel of antialias.
+    margin = stroke + 2
+
+    for points in polylines:
+        points = np.asarray(points, dtype=np.float64)
+        if len(points) < 2:
+            continue
+        xs = points[:, 0] * fx
+        ys = points[:, 1] * fy
+        # Split where the path jumps more than half the sheet: that is the
+        # antimeridian, not a real segment.
+        breaks = np.nonzero(np.abs(np.diff(xs)) > sheet_width * 0.5)[0]
+        pieces = np.split(np.column_stack([xs, ys]), breaks + 1)
+        for piece in pieces:
+            if len(piece) < 2:
+                continue
+            # Three copies so a stroke that runs off one edge arrives on the
+            # other; only the copy that overlaps this tile costs anything.
+            for shift in (-sheet_width, 0.0, sheet_width):
+                local = piece.copy()
+                local[:, 0] += shift - ox
+                local[:, 1] -= oy
+                if (local[:, 0].max() < -margin
+                        or local[:, 0].min() > window.size[0] + margin
+                        or local[:, 1].max() < -margin
+                        or local[:, 1].min() > window.size[1] + margin):
+                    continue
+                draw.line([tuple(p) for p in local], fill=colour,
+                          width=stroke, joint="curve")
+    return image
+
+
+def _layer_coastline(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
+    polylines = cache.get("coast")
+    if polylines is None:
+        polylines = contour_polylines(window.source.elevation, 0.0)
+        cache["coast"] = polylines
+    weight = stroke_weight(window.plan["resolution"]["width"])
+    colour = INK + (255,) if window.plan["base"] != "mono" else (0, 0, 0, 255)
+    image = _draw_polylines(window, polylines, colour, weight * 1.4)
+    return np.asarray(image)
+
+
+def _split_on_mask(points: np.ndarray, keep: np.ndarray) -> List[np.ndarray]:
+    """Break a contour wherever it leaves the region it is allowed to be in."""
+    rows = np.clip(np.rint(points[:, 1]).astype(np.int64), 0, keep.shape[0] - 1)
+    columns = np.rint(points[:, 0]).astype(np.int64) % keep.shape[1]
+    allowed = keep[rows, columns]
+    pieces: List[np.ndarray] = []
+    start = None
+    for index, ok in enumerate(allowed):
+        if ok and start is None:
+            start = index
+        elif not ok and start is not None:
+            if index - start >= 2:
+                pieces.append(points[start:index])
+            start = None
+    if start is not None and len(allowed) - start >= 2:
+        pieces.append(points[start:])
+    return pieces
+
+
+def _layer_borders(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
+    polylines = cache.get("borders")
+    if polylines is None:
+        from .render import _chaikin
+
+        realm = np.asarray(window.source.realm, dtype=np.int64)
+        land = window.source.elevation > 0.0
+        # A realm's outline runs partly along its coast, and a coast is not a
+        # border — drawing it there claims a frontier between a country and
+        # the sea. Only the stretches with land and a different realm on the
+        # far side survive.
+        interior = land.copy()
+        for shift, axis in ((1, 0), (-1, 0), (1, 1), (-1, 1)):
+            interior &= np.roll(land, shift, axis=axis)
+        polylines = []
+        for identifier in np.unique(realm[land]):
+            if identifier <= 0:
+                continue
+            mask = (realm == identifier) & land
+            if mask.sum() < 4:
+                continue
+            for segment in contour_polylines(mask.astype(float), 0.5):
+                for piece in _split_on_mask(segment, interior):
+                    if len(piece) < 4:
+                        continue
+                    # Marching squares on a two-class field steps between cell
+                    # centres. Chaikin rounds the staircase without moving the
+                    # line more than half a cell, which is the same tolerance
+                    # the boundary itself carries.
+                    polylines.append(_chaikin(piece, rounds=2))
+        cache["borders"] = polylines
+    weight = stroke_weight(window.plan["resolution"]["width"])
+    image = _draw_polylines(window, polylines, (168, 74, 62, 220), weight * 1.2)
+    return np.asarray(image)
+
+
+def _river_raster(window: _Window) -> np.ndarray:
+    """Rivers drawn from the saved drainage field, for worlds with no graph.
+
+    Drainage area is a continuous field, so interpolating it is legitimate and
+    the channel it traces curves through cells rather than stepping around
+    them. The threshold is the same one the simulation used to call a cell a
+    river, so the network drawn here is the network the model found — only its
+    edges are finer than the cells it was found on.
+    """
+    cfg = window.source.cfg
+    threshold = float(getattr(cfg, "river_threshold_km2", 20000.0) or 20000.0)
+    drainage = np.maximum(
+        sample_continuous(window.source.drainage, window.box, window.size), 1.0)
+    reach = np.log10(drainage) - math.log10(max(threshold, 1.0))
+    # A cell the simulation itself marked as river keeps the network connected
+    # where interpolation alone would pinch it off at a headwater.
+    marked = sample_mask(window.source.is_river, window.box, window.size)
+    wet = (reach >= 0.0) | marked
+    wet &= window.land
+    strength = np.clip(reach / 2.2, 0.0, 1.0)
+    rgb = np.zeros(window.size[::-1] + (3,), dtype=np.float64)
+    rgb[...] = np.array([70, 143, 204], dtype=np.float64)
+    alpha = np.where(wet, np.clip(0.55 + 0.45 * strength, 0.0, 1.0), 0.0)
+    return _rgba(rgb, alpha)
+
+
+def trace_channels(source: Source) -> List[Dict[str, Any]]:
+    """Channel paths traced cell by cell down the saved flow receivers.
+
+    The hydrology graph records only each reach's two endpoints, so a reach
+    that wandered through ten cells comes back as one straight line. At a
+    preview size that hardly shows; at 8K it turns a river system into a
+    starburst of needles, which is both ugly and wrong about where the water
+    went.
+
+    The receiver field is the routing the simulation actually solved, so
+    walking it recovers the real path at cell resolution. Each chain runs from
+    a headwater to wherever it meets water already drawn, so every channel is
+    inked exactly once and confluences join rather than overlap.
+    """
+    receiver = source.flow_receiver
+    if receiver is None:
+        return []
+    rows, columns = source.elevation.shape
+    land = source.elevation > 0.0
+    # A river cell inside a lake is the lake's own routing, not a channel. The
+    # relief renderer excludes them for the same reason: inking a stream across
+    # open water draws a river on top of the body it flows into.
+    standing = (np.asarray(source.lake, dtype=bool)
+                | np.asarray(source.salt_pan, dtype=bool))
+    river = np.asarray(source.is_river, dtype=bool) & land & ~standing
+    if not river.any():
+        return []
+
+    flat_receiver = np.asarray(receiver, dtype=np.int64).reshape(-1)
+    flat_river = river.reshape(-1)
+    flat_drainage = np.asarray(source.drainage, dtype=np.float64).reshape(-1)
+    total = flat_river.size
+
+    indegree = np.zeros(total, dtype=np.int32)
+    sources = np.nonzero(flat_river)[0]
+    targets = flat_receiver[sources]
+    valid = (targets >= 0) & (targets < total)
+    np.add.at(indegree, targets[valid], 1)
+
+    visited = np.zeros(total, dtype=bool)
+    chains: List[Dict[str, Any]] = []
+
+    def walk(start: int) -> None:
+        cell = start
+        path: List[Tuple[float, float]] = []
+        flows: List[float] = []
+        while True:
+            path.append((float(cell % columns), float(cell // columns)))
+            flows.append(flat_drainage[cell])
+            visited[cell] = True
+            nxt = int(flat_receiver[cell])
+            if nxt < 0 or nxt >= total:
+                break
+            if not flat_river[nxt]:
+                # One step past the last river cell so the channel reaches the
+                # water it drains into rather than stopping a cell short.
+                path.append((float(nxt % columns), float(nxt // columns)))
+                flows.append(flat_drainage[nxt])
+                break
+            if visited[nxt]:
+                path.append((float(nxt % columns), float(nxt // columns)))
+                flows.append(flat_drainage[nxt])
+                break
+            cell = nxt
+        if len(path) >= 2:
+            chains.append({"points": np.asarray(path, dtype=np.float64),
+                           "drainage": np.asarray(flows, dtype=np.float64)})
+
+    headwaters = np.nonzero(flat_river & (indegree == 0))[0]
+    for cell in headwaters:
+        walk(int(cell))
+    # Anything left is inside a routing loop; it is still real water, so it is
+    # drawn rather than dropped.
+    for cell in np.nonzero(flat_river & ~visited)[0]:
+        walk(int(cell))
+    return chains
+
+
+def visible_channels(chains: Sequence[Dict[str, Any]], pixels_per_cell: float
+                     ) -> Tuple[List[Dict[str, Any]], int]:
+    """Thin the network to what a sheet of this density can show.
+
+    Every headwater rill inked onto a 2K sheet is not a river network, it is a
+    blue wash: the strokes are wider than the land between them. The cut moves
+    with resolution, so a 16K sheet keeps everything and a preview keeps the
+    trunks. The number dropped is returned, because a map that quietly omits
+    nine tenths of its rivers is making a claim about the planet.
+    """
+    chains = list(chains or [])
+    if len(chains) < 24:
+        return chains, 0
+    percentile = float(np.clip(
+        76.0 - 24.0 * math.log2(max(pixels_per_cell, 0.05)), 0.0, 90.0))
+    if percentile <= 0.0:
+        return chains, 0
+    peak = np.asarray([float(chain["drainage"].max()) for chain in chains])
+    cutoff = float(np.percentile(peak, percentile))
+    kept = [chain for chain, flow in zip(chains, peak) if flow >= cutoff]
+    return kept, len(chains) - len(kept)
+
+
+def _channel_runs(chain: Dict[str, Any], threshold_km2: float, weight: float
+                  ) -> List[Tuple[int, np.ndarray]]:
+    """Split a chain where its drawn width changes, so rivers taper."""
+    from .render import _chaikin
+
+    strength = np.clip(
+        (np.log10(np.maximum(chain["drainage"], 1.0))
+         - math.log10(max(threshold_km2, 1.0))) / 2.2, 0.06, 1.0)
+    widths = np.maximum(1, np.rint(weight * (0.55 + 3.0 * strength)).astype(int))
+    points = chain["points"]
+    runs: List[Tuple[int, np.ndarray]] = []
+    start = 0
+    for index in range(1, len(widths) + 1):
+        if index == len(widths) or widths[index] != widths[start]:
+            # Overlap by one vertex so consecutive runs meet without a gap.
+            piece = points[start:min(index + 1, len(points))]
+            if len(piece) >= 2:
+                runs.append((int(widths[start]),
+                             _chaikin(piece, rounds=2) if len(piece) >= 3 else piece))
+            start = index
+    return runs
+
+
+def _layer_rivers(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
+    buckets = cache.get("river_buckets")
+    if buckets is None:
+        chains, _dropped = visible_channels(
+            trace_channels(window.source),
+            window.plan["resolution"]["width"] / float(window.source.columns))
+        weight = stroke_weight(window.plan["resolution"]["width"])
+        threshold = float(getattr(
+            window.source.cfg, "river_threshold_km2", 20000.0) or 20000.0)
+        buckets = {}
+        for chain in chains:
+            for width_px, piece in _channel_runs(chain, threshold, weight):
+                buckets.setdefault(width_px, []).append(piece)
+        cache["river_buckets"] = buckets
+    if not buckets:
+        return _river_raster(window)
+
+    weight = stroke_weight(window.plan["resolution"]["width"])
+    # Two passes over the whole network, not two images per channel: a world
+    # carries thousands of them, and allocating a tile-sized RGBA buffer for
+    # each turns a one-second layer into a several-minute one. Casings first
+    # so a tributary's bank does not cut across the trunk it joins.
+    image = Image.new("RGBA", window.size, (0, 0, 0, 0))
+    casing = max(1, int(round(weight)))
+    for stroke in sorted(buckets):
+        image = Image.alpha_composite(image, _draw_polylines(
+            window, buckets[stroke], (20, 49, 78, 190), stroke + casing))
+    for stroke in sorted(buckets):
+        image = Image.alpha_composite(image, _draw_polylines(
+            window, buckets[stroke], (70, 143, 204, 255), stroke))
+    return np.asarray(image)
+
+
+#: Settlement groups, their name-registry prefix and their label rank. The
+#: prefix and the 1-based position in the summary's own list are how a name is
+#: joined to a place everywhere in Atlas; a cell index will not find one.
+SETTLEMENT_GROUPS = (
+    ("cradles", "C", 0),
+    ("secondary_centres", "s", 1),
+    ("towns", "t", 2),
+)
+
+
+def _label_records(source: Source, town_limit: Optional[int] = None
+                   ) -> Tuple[List[Dict[str, Any]], int]:
+    """Named places with a position, and how many towns were left off.
+
+    Only places whose row and column the summary actually records are drawn: a
+    label at a guessed position is worse than an absent one. A world can carry
+    four hundred towns, which is more than any sheet can letter legibly, so the
+    minor ones are ranked by suitability and the number dropped is returned
+    rather than quietly swallowed.
+    """
+    records: List[Dict[str, Any]] = []
+    summary = source.summary
+    names = summary.get("names") or {}
+    cities = names.get("cities") if isinstance(names.get("cities"), dict) else {}
+    dropped = 0
+
+    for group, prefix, rank in SETTLEMENT_GROUPS:
+        rows = list(summary.get(group) or [])
+        # Number first, then trim: a town's identity is its position in the
+        # full list, so ranking before numbering would rename every town.
+        numbered = [(f"{prefix}{index}", entry)
+                    for index, entry in enumerate(rows, start=1)]
+        if group == "towns" and town_limit is not None and len(numbered) > town_limit:
+            numbered.sort(key=lambda item: float(
+                item[1].get("suitability") or 0.0), reverse=True)
+            dropped = len(numbered) - town_limit
+            numbered = numbered[:town_limit]
+        for feature_id, entry in numbered:
+            if "row" not in entry or "col" not in entry:
+                continue
+            name = cities.get(feature_id) or entry.get("name")
+            if not name:
+                continue
+            records.append({
+                "name": str(name), "row": float(entry["row"]),
+                "column": float(entry["col"]), "rank": rank,
+                "port": bool(entry.get("port")),
+            })
+
+    for key, rank in (("ocean_sites", 1), ("water_sites", 1), ("lake_sites", 2)):
+        for entry in names.get(key) or []:
+            if "row" not in entry or "col" not in entry:
+                continue
+            name = entry.get("name")
+            if not name:
+                continue
+            records.append({
+                "name": str(name), "row": float(entry["row"]),
+                "column": float(entry["col"]), "rank": rank, "water": True,
+            })
+    return records, dropped
+
+
+def label_town_limit(width: int) -> int:
+    """How many minor towns a sheet of this width can letter legibly."""
+    return max(24, int(width) // 40)
+
+
+def _font_for(cache: Dict[str, Any], size: int):
+    fonts = cache.setdefault("fonts", {})
+    size = max(int(size), 8)
+    if size not in fonts:
+        for candidate in (
+                "/System/Library/Fonts/Supplemental/Times New Roman.ttf",
+                "/System/Library/Fonts/Supplemental/Georgia.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf"):
+            try:
+                fonts[size] = ImageFont.truetype(candidate, size)
+                break
+            except Exception:
+                continue
+        else:
+            fonts[size] = ImageFont.load_default()
+    return fonts[size]
+
+
+def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
+                 *, columns: int, rows: int, sheet_width: int, sheet_height: int
+                 ) -> Tuple[List[Dict[str, Any]], int]:
+    """Lay the labels out once, in sheet pixels, dropping any that collide.
+
+    Placement must happen for the whole sheet rather than per tile: two tiles
+    solving the problem independently would each keep a different label from a
+    colliding pair, and the join would show one name twice and another not at
+    all. Important places are placed first, so what falls out is always the
+    least important of a clash.
+    """
+    fx = sheet_width / float(columns)
+    fy = sheet_height / float(rows)
+    base_size = max(9.0, sheet_width / 150.0)
+    measure = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
+
+    ordered = sorted(records, key=lambda item: (
+        int(item.get("rank", 2)), 0 if item.get("water") else 1,
+        str(item.get("name", ""))))
+
+    placed: List[Dict[str, Any]] = []
+    boxes: List[Tuple[float, float, float, float]] = []
+    dropped = 0
+    for record in ordered:
+        rank = int(record.get("rank", 2))
+        size = int(base_size * (1.0 if rank == 0 else 0.78 if rank == 1 else 0.62))
+        font = _font_for(cache, size)
+        x = record["column"] * fx
+        y = record["row"] * fy
+        left, top, right, bottom = measure.textbbox(
+            (x + base_size * 0.35, y - size * 0.6), str(record["name"]), font=font)
+        pad = size * 0.18
+        box = (left - pad, top - pad, right + pad, bottom + pad)
+        clash = False
+        for other in boxes:
+            # Compare across the seam too: a label near 180 deg overlaps things
+            # at -180 deg, which are the same place on a sphere.
+            for shift in (-sheet_width, 0.0, sheet_width):
+                if (box[0] + shift < other[2] and box[2] + shift > other[0]
+                        and box[1] < other[3] and box[3] > other[1]):
+                    clash = True
+                    break
+            if clash:
+                break
+        if clash:
+            dropped += 1
+            continue
+        boxes.append(box)
+        placed.append({**record, "x": x, "y": y, "size": size, "box": box})
+    return placed, dropped
+
+
+def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
+    placed = cache.get("placed_labels")
+    sheet_width = window.plan["resolution"]["width"]
+    sheet_height = window.plan["resolution"]["height"]
+    if placed is None:
+        records, _dropped = _label_records(
+            window.source, label_town_limit(sheet_width))
+        placed, _collided = place_labels(
+            records, cache, columns=window.source.columns,
+            rows=window.source.rows, sheet_width=sheet_width,
+            sheet_height=sheet_height)
+        cache["placed_labels"] = placed
+
+    ox, oy = window.origin
+    image = Image.new("RGBA", window.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image, "RGBA")
+    base_size = max(9.0, sheet_width / 150.0)
+
+    for record in placed:
+        left, top, right, bottom = record["box"]
+        for shift in (-sheet_width, 0.0, sheet_width):
+            if (right + shift < ox or left + shift > ox + window.size[0]
+                    or bottom < oy or top > oy + window.size[1]):
+                continue
+            px = record["x"] + shift - ox
+            py = record["y"] - oy
+            font = _font_for(cache, record["size"])
+            colour = (36, 62, 96, 255) if record.get("water") else INK + (255,)
+            draw.text((px + base_size * 0.35, py - record["size"] * 0.6),
+                      record["name"], font=font, fill=colour,
+                      stroke_width=max(1, int(record["size"] / 9)),
+                      stroke_fill=(255, 255, 255, 190))
+            if not record.get("water"):
+                radius = max(1.5, base_size * 0.14)
+                draw.ellipse([px - radius, py - radius, px + radius, py + radius],
+                             fill=INK + (255,),
+                             outline=(255, 255, 255, 210), width=1)
+    return np.asarray(image)
+
+
+_SIMPLE_LAYERS: Dict[str, Callable[[_Window], np.ndarray]] = {
+    "ocean": _layer_ocean,
+    "land": _layer_land,
+    "biomes": _layer_biomes,
+    "relief": _layer_relief,
+    "lakes": _layer_lakes,
+    "graticule": _layer_graticule,
+}
+
+_CACHED_LAYERS: Dict[str, Callable[[_Window, Dict[str, Any]], np.ndarray]] = {
+    "coastline": _layer_coastline,
+    "borders": _layer_borders,
+    "rivers": _layer_rivers,
+    "labels": _layer_labels,
+}
+
+
+def tile_halo(width: int) -> int:
+    """Overdraw margin in pixels, sized for the widest stroke the sheet uses."""
+    return max(8, int(round(width / 2048.0 * 24)))
+
+
+def render_tile(source: Source, plan_data: Dict[str, Any], layer_id: str,
+                tile: Dict[str, Any], *, noise: Optional[np.ndarray] = None,
+                cache: Optional[Dict[str, Any]] = None) -> np.ndarray:
+    """One layer of one tile, as an RGBA array of exactly the tile's size."""
+    halo = tile_halo(plan_data["resolution"]["width"])
+    window = _Window(source, plan_data, tile, noise, halo=halo)
+    if layer_id in _SIMPLE_LAYERS:
+        pixels = _SIMPLE_LAYERS[layer_id](window)
+    elif layer_id in _CACHED_LAYERS:
+        pixels = _CACHED_LAYERS[layer_id](
+            window, cache if cache is not None else {})
+    else:
+        raise ValueError(f"unknown layer: {layer_id}")
+    if halo:
+        pixels = pixels[halo:halo + int(tile["height"]),
+                        halo:halo + int(tile["width"])]
+    return np.ascontiguousarray(pixels)
+
+
+# ---------------------------------------------------------------------------
+# Writing the bundle
+# ---------------------------------------------------------------------------
+
+def world_file_text(width: int, height: int) -> str:
+    """An ESRI world file for an equirectangular sheet, in degrees.
+
+    Six lines: x pixel size, rotation, rotation, y pixel size, and the centre
+    of the top-left pixel. Written beside each PNG so QGIS opens the layer in
+    the right place instead of at the origin.
+    """
+    x_size = 360.0 / float(width)
+    y_size = -180.0 / float(height)
+    return "\n".join([
+        f"{x_size:.12f}", "0.0", "0.0", f"{y_size:.12f}",
+        f"{-180.0 + x_size / 2.0:.12f}", f"{90.0 + y_size / 2.0:.12f}", "",
+    ])
+
+
+def _png_metadata(plan_data: Dict[str, Any], layer_id: str):
+    from PIL import PngImagePlugin
+
+    info = PngImagePlugin.PngInfo()
+    statement = plan_data["honesty"]["statement"]
+    info.add_text("Software", "Atlas Studio Render Studio")
+    info.add_text("Title", f"{layer_id} layer")
+    info.add_text("Description", statement)
+    info.add_text("Comment", json.dumps({
+        "layer": layer_id,
+        "simulation": plan_data["honesty"]["simulation"],
+        "render": plan_data["honesty"]["render"],
+        "invented_detail": plan_data["honesty"]["invented_detail"],
+    }))
+    return info
+
+
+def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
+           **options) -> Dict[str, Any]:
+    """Render the bundle and return its manifest.
+
+    `progress(done, total, message)` is called between tiles so a long render
+    can be watched rather than waited on.
+    """
+    plan_data = options.pop("plan", None)
+    if plan_data is None:
+        plan_data = plan(world_dir, **options)
+    source = Source(plan_data["world_dir"])
+
+    width = plan_data["resolution"]["width"]
+    height = plan_data["resolution"]["height"]
+    tiles = tile_grid(width, plan_data["tile_size"])
+    layer_ids = plan_data["layer_ids"]
+    single = plan_data["writes_single_images"]
+
+    noise = None
+    if plan_data["detail"] > 0.0:
+        noise = detail_field(
+            source.seed,
+            (source.rows * DETAIL_BASE_SCALE, source.columns * DETAIL_BASE_SCALE))
+
+    os.makedirs(out_dir, exist_ok=True)
+    layers_dir = os.path.join(out_dir, "layers")
+    tiles_dir = os.path.join(out_dir, "tiles")
+    os.makedirs(layers_dir, exist_ok=True)
+    if not single:
+        os.makedirs(tiles_dir, exist_ok=True)
+
+    cache: Dict[str, Any] = {}
+    total = len(layer_ids) * len(tiles)
+    done = 0
+    written: List[Dict[str, Any]] = []
+
+    for index, layer_id in enumerate(layer_ids):
+        sheet = None
+        if single:
+            sheet = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+        tile_files: List[str] = []
+        layer_tiles_dir = os.path.join(tiles_dir, layer_id)
+        if not single:
+            os.makedirs(layer_tiles_dir, exist_ok=True)
+
+        for tile in tiles:
+            pixels = render_tile(source, plan_data, layer_id, tile,
+                                 noise=noise, cache=cache)
+            image = Image.fromarray(pixels, mode="RGBA")
+            if single:
+                sheet.paste(image, (tile["x"], tile["y"]))
+            else:
+                name = f"r{tile['row']:02d}c{tile['column']:02d}.png"
+                image.save(os.path.join(layer_tiles_dir, name),
+                           pnginfo=_png_metadata(plan_data, layer_id))
+                tile_files.append(f"tiles/{layer_id}/{name}")
+            done += 1
+            if progress is not None:
+                progress(done, total, f"{layer_id} tile {done}/{total}")
+
+        entry: Dict[str, Any] = {"id": layer_id, "order": index}
+        if single:
+            filename = f"{index:02d}_{layer_id}.png"
+            sheet.save(os.path.join(layers_dir, filename),
+                       pnginfo=_png_metadata(plan_data, layer_id))
+            entry["file"] = f"layers/{filename}"
+            with open(os.path.join(layers_dir, filename[:-4] + ".pgw"),
+                      "w", encoding="utf-8") as handle:
+                handle.write(world_file_text(width, height))
+            entry["world_file"] = f"layers/{filename[:-4]}.pgw"
+        else:
+            entry["tiles"] = tile_files
+        written.append(entry)
+
+    manifest = {
+        "format": "atlas-render-bundle",
+        "version": 1,
+        "base": plan_data["base"],
+        "resolution": plan_data["resolution"],
+        "tile_size": plan_data["tile_size"],
+        "tiled": not single,
+        "composite_order": layer_ids,
+        "layers": [
+            dict(spec, **next(item for item in written if item["id"] == spec["id"]))
+            for spec in plan_data["layers"]
+        ],
+        "textures": plan_data["textures"],
+        "detail": plan_data["detail"],
+        "resampling": plan_data["resampling"],
+        "honesty": plan_data["honesty"],
+        "tiles": tiles if not single else [],
+        "georeferencing": {
+            "projection": "equirectangular (plate carree), WGS84 degrees",
+            "west_deg": -180.0, "east_deg": 180.0,
+            "north_deg": 90.0, "south_deg": -90.0,
+            "note": "Each single-image layer has an ESRI world file beside it.",
+        },
+    }
+
+    from .manifest import atomic_write_json
+    atomic_write_json(os.path.join(out_dir, "render_manifest.json"), manifest)
+    with open(os.path.join(out_dir, "README.txt"), "w", encoding="utf-8") as handle:
+        handle.write(readme(manifest))
+    return manifest
+
+
+def readme(manifest: Dict[str, Any]) -> str:
+    """The sheet of paper that goes in the box."""
+    lines = [
+        "Atlas Studio render bundle",
+        "=" * 26,
+        "",
+        manifest["honesty"]["statement"],
+        "",
+        "Compositing order, bottom first. Import in this order, leave every",
+        "layer at Normal blending, and the result is the flattened sheet.",
+        "",
+    ]
+    for index, layer in enumerate(manifest["layers"], start=1):
+        target = layer.get("file") or f"{len(layer.get('tiles', []))} tiles"
+        lines.append(f"{index:>2}. {layer['label']:<22} {target}")
+        lines.append(f"    {layer['note']}")
+    lines += [
+        "",
+        "Relief shading is a neutral grey with alpha: set it to Multiply if",
+        "your editor supports it, or leave it at Normal for a flatter sheet.",
+        "",
+        "How each field was resampled",
+        "-" * 28,
+    ]
+    for key, rule in sorted(manifest["resampling"].items()):
+        lines.append(f"  {key:<16} {rule}")
+    if manifest["honesty"]["invented_detail"]:
+        lines += ["", "Invented detail", "-" * 15,
+                  "  " + manifest["honesty"]["invented_detail"]["note"]]
+    lines += [
+        "",
+        "Georeferencing",
+        "-" * 14,
+        "  " + manifest["georeferencing"]["projection"],
+        "  " + manifest["georeferencing"]["note"],
+        "",
+    ]
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Flattening, previewing and packing
+# ---------------------------------------------------------------------------
+
+def flatten(manifest: Dict[str, Any], bundle_dir: str) -> Image.Image:
+    """Composite a bundle's single-image layers into one sheet.
+
+    This is the reference implementation of the README's instructions, so if
+    an editor follows them it gets exactly this. It is also what the preview
+    shows, which means the preview cannot drift from the bundle.
+    """
+    if manifest.get("tiled"):
+        raise ValueError("a tiled bundle has no single-image layers to flatten")
+    composite: Optional[np.ndarray] = None
+    for layer in manifest["layers"]:
+        with Image.open(os.path.join(bundle_dir, layer["file"])) as handle:
+            pixels = np.asarray(handle.convert("RGBA"), dtype=np.float32)
+        if composite is None:
+            composite = pixels.copy()
+            continue
+        alpha = pixels[..., 3:4] / 255.0
+        if layer.get("blend") == "multiply":
+            tinted = composite[..., :3] * (pixels[..., :3] / 255.0)
+        else:
+            tinted = pixels[..., :3]
+        composite[..., :3] = composite[..., :3] * (1.0 - alpha) + tinted * alpha
+        composite[..., 3:4] = np.maximum(composite[..., 3:4], pixels[..., 3:4])
+    if composite is None:
+        raise ValueError("this bundle has no layers")
+    return Image.fromarray(np.clip(composite, 0, 255).astype(np.uint8), "RGBA")
+
+
+def preview(world_dir: str, out_path: str, *, width: int = 1024,
+            **options) -> Dict[str, Any]:
+    """A small flattened sheet of exactly the render that was asked for.
+
+    Rendered through the same code at a smaller size rather than by shrinking
+    a finished sheet, so what an author approves is the composition they will
+    get — a downscaled 16K sheet would show line weights and label density that
+    the real output does not have.
+    """
+    import tempfile
+
+    options.pop("resolution", None)
+    options.pop("plan", None)
+    preview_plan = plan(world_dir, resolution=int(width), **options)
+    with tempfile.TemporaryDirectory() as scratch:
+        manifest = render(world_dir, scratch, plan=preview_plan)
+        sheet = flatten(manifest, scratch)
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".", exist_ok=True)
+    sheet.convert("RGB").save(out_path)
+    return {"path": out_path, "width": preview_plan["resolution"]["width"],
+            "height": preview_plan["resolution"]["height"],
+            "honesty": preview_plan["honesty"],
+            "layers": preview_plan["layers"],
+            "empty_layers": preview_plan["empty_layers"]}
+
+
+def archive(bundle_dir: str, zip_path: str) -> str:
+    """Pack a bundle for handing to somebody else, manifest and all."""
+    import zipfile
+
+    root = os.path.abspath(bundle_dir)
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as bundle:
+        for base, _dirs, files in os.walk(root):
+            for name in sorted(files):
+                full = os.path.join(base, name)
+                bundle.write(full, os.path.relpath(full, root))
+    return zip_path
+
+
+RENDERS_DIRNAME = "renders"
+_NAME_SAFE = "abcdefghijklmnopqrstuvwxyz0123456789-_"
+
+
+def render_dirname(base: str, width: int, suffix: str = "") -> str:
+    """A predictable, filesystem-safe folder name for one render."""
+    stem = f"{base}-{int(width)}px"
+    if suffix:
+        stem += "-" + suffix
+    return "".join(
+        character if character in _NAME_SAFE else "-"
+        for character in stem.lower().strip())[:64] or "render"
+
+
+def renders_dir(world_dir: str) -> str:
+    return os.path.join(world_dir, RENDERS_DIRNAME)
+
+
+def resolve_render(world_dir: str, name: str) -> str:
+    """Resolve a render folder without letting a name walk out of the world."""
+    root = os.path.realpath(renders_dir(world_dir))
+    candidate = os.path.realpath(os.path.join(root, str(name)))
+    if os.path.dirname(candidate) != root:
+        raise ValueError("invalid render name")
+    return candidate
+
+
+def list_renders(world_dir: str) -> List[Dict[str, Any]]:
+    """Every finished render beside this world, newest first."""
+    root = renders_dir(world_dir)
+    found: List[Dict[str, Any]] = []
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return found
+    for name in names:
+        manifest_path = os.path.join(root, name, "render_manifest.json")
+        if not os.path.isfile(manifest_path):
+            continue
+        try:
+            with open(manifest_path, encoding="utf-8") as handle:
+                manifest = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        total = 0
+        for base, _dirs, files in os.walk(os.path.join(root, name)):
+            for filename in files:
+                try:
+                    total += os.path.getsize(os.path.join(base, filename))
+                except OSError:
+                    pass
+        found.append({
+            "name": name,
+            "base": manifest.get("base"),
+            "resolution": manifest.get("resolution"),
+            "tiled": bool(manifest.get("tiled")),
+            "layers": [entry["id"] for entry in manifest.get("layers", [])],
+            "statement": (manifest.get("honesty") or {}).get("statement", ""),
+            "bytes": total,
+            "modified": os.path.getmtime(manifest_path),
+        })
+    found.sort(key=lambda entry: entry["modified"], reverse=True)
+    return found
+
+
+def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
+    """Everything the UI needs to offer a render, with nothing world-specific."""
+    return {
+        "resolutions": [dict(entry) for entry in RESOLUTIONS],
+        "bases": [dict(entry) for entry in BASES],
+        "layers": [dict(entry) for entry in LAYERS],
+        "texture_slots": list(TEXTURE_SLOTS),
+        "textures": list_textures(texture_root),
+        "textures_dir": textures_root(texture_root),
+        "tile_size": TILE_SIZE,
+        "single_image_max_width": SINGLE_IMAGE_MAX_WIDTH,
+    }

@@ -283,7 +283,19 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         "model": "not calculated",
     }
     planet["tides"] = tide_stats
+
+    # What kind of planet this is, and what Atlas did not simulate about it.
+    # Derived from the configuration rather than stored as an input, so a
+    # world built before the taxonomy existed is classified by reading what it
+    # actually is, and nothing in the run changes.
+    import dataclasses as _dataclasses
+
+    from world.planet_classes import classify_planet as _classify_planet
+    classification = _classify_planet(
+        {f.name: getattr(cfg, f.name) for f in _dataclasses.fields(cfg)})
+    planet["classification"] = classification
     stats["planet"] = planet
+    stats["classification"] = classification
     stats["tides"] = tide_stats
     orbit = clim.orbital_state
     s.append(_table(
@@ -342,8 +354,24 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
             f"Ice cover emerged from the temperature and salinity fields at "
             f"{clim.realized_ice_fraction:.1%} of the planet.\n"))
 
+    s.append("\n### What kind of planet this is\n")
+    s.append(f"**{classification['name']} ({classification['code']})** — "
+             f"{classification['summary']}")
+    s.append(f"\nClassified on {classification['matched_on']}; confidence "
+             f"{classification['confidence']}.")
+    _disabled = [row for row in classification["capabilities"]["stages"]
+                 if row["state"] == "inapplicable"]
+    if _disabled:
+        s.append("\nStages that do not apply to this class:\n")
+        for row in _disabled:
+            s.append(f"- **{row['label']}** — {row['reason']}")
+    s.append("\nWhat this model does *not* do:\n")
+    for _limit in classification["limits"]:
+        s.append(f"- {_limit}")
+    s.append(f"\n_{classification['ontology_note']}_\n")
+
     # ---- tectonics ----------------------------------------------------
-    s.append("## 2. Tectonics — the layer everything else obeys\n")
+    s.append("\n## 2. Tectonics — the layer everything else obeys\n")
     imported_terrain = getattr(tec, "terrain_import", None)
     if imported_terrain:
         s.append(

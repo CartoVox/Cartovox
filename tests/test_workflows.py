@@ -1,0 +1,215 @@
+"""The routing layer: which way into Atlas, and what the world is for.
+
+Create opened on "choose a recipe and reproducible seed", which assumes the
+author already wanted the candidate search. That assumption is why people who
+had seen the project kept asking whether Atlas can import a map or explain its
+winds — it can, and they could not find it.
+
+These tests hold the two things that make a routing layer trustworthy: every
+destination it offers exists, and it never sets anything without saying so.
+"""
+
+import dataclasses
+import re
+import unittest
+from pathlib import Path
+
+from world import workflows as wf
+from world.config import CONFIG
+
+WEB = Path(__file__).resolve().parent.parent / "web"
+
+
+class CatalogueTests(unittest.TestCase):
+    def test_the_catalogue_validates(self):
+        self.assertEqual(wf.validate(), [])
+
+    def test_all_three_starting_paths_are_offered(self):
+        self.assertEqual({row["id"] for row in wf.PATHS},
+                         {"generate", "import", "deep_time"})
+
+    def test_every_purpose_the_feedback_named_is_present(self):
+        self.assertEqual({row["id"] for row in wf.PURPOSES},
+                         {"campaign", "climate", "atlas", "texture_base",
+                          "writing"})
+
+    def test_every_path_and_purpose_reads_as_prose(self):
+        for row in list(wf.PATHS) + list(wf.PURPOSES):
+            self.assertTrue(row["name"], row["id"])
+            self.assertGreater(len(row["summary"]), 20, row["id"])
+            self.assertGreater(len(row["detail"]), 40, row["id"])
+
+    def test_identifiers_are_unique(self):
+        for group in (wf.PATHS, wf.PURPOSES):
+            ids = [row["id"] for row in group]
+            self.assertEqual(len(ids), len(set(ids)))
+
+
+class DestinationTests(unittest.TestCase):
+    """Every route has to lead somewhere that exists."""
+
+    def test_every_named_tab_exists_in_the_client(self):
+        markup = (WEB / "index.html").read_text(encoding="utf-8")
+        present = set(re.findall(r'id="tab-([a-z]+)"', markup))
+        for tab in wf.TABS:
+            self.assertIn(tab, present, f"no #tab-{tab} in the client")
+
+    def test_every_action_element_exists_where_it_claims_to(self):
+        # An action promising "Choose a heightfield" must point at a control
+        # that is really there, or it is a sentence describing where a
+        # control is hidden — the thing this layer exists to replace.
+        markup = (WEB / "index.html").read_text(encoding="utf-8")
+        for row in wf.PATHS:
+            element = row["first_action"].get("element")
+            if element:
+                self.assertIn(f'id="{element}"', markup,
+                              f"{row['id']} points at missing #{element}")
+
+    def test_every_action_names_a_real_tab(self):
+        for step in wf.resolve("import", "climate")["steps"]:
+            self.assertIn(step["tab"], wf.TABS)
+
+
+class ConfigTests(unittest.TestCase):
+    """A purpose may only set settings that exist."""
+
+    def test_every_override_is_a_real_config_field(self):
+        fields = {field.name for field in dataclasses.fields(CONFIG)}
+        for row in wf.PURPOSES:
+            for name in row["config"]:
+                self.assertIn(name, fields,
+                              f"purpose {row['id']} sets unknown field {name}")
+
+    def test_every_override_is_inside_its_documented_bounds(self):
+        from world.config import LIMITS
+        for row in wf.PURPOSES:
+            for name, value in row["config"].items():
+                bounds = LIMITS.get(name)
+                if bounds is None or isinstance(value, bool):
+                    continue
+                self.assertGreaterEqual(value, bounds[0], f"{row['id']}.{name}")
+                self.assertLessEqual(value, bounds[1], f"{row['id']}.{name}")
+
+    def test_a_purpose_may_only_set_what_the_studio_exposes(self):
+        # Settings hidden from the studio are dropped silently by the client,
+        # so declaring one meant the explanation announced something that had
+        # not happened.
+        from world.config import _HIDDEN_IN_STUDIO
+        for row in wf.PURPOSES:
+            for name in row["config"]:
+                self.assertNotIn(name, _HIDDEN_IN_STUDIO,
+                                 f"purpose {row['id']} sets hidden {name}")
+
+    def test_a_purpose_never_announces_a_setting_that_changes_nothing(self):
+        # Setting a field to its own default does nothing, and saying so is
+        # worse than staying quiet.
+        for row in wf.PURPOSES:
+            for name, value in row["config"].items():
+                self.assertNotEqual(
+                    getattr(CONFIG, name), value,
+                    f"purpose {row['id']} sets {name} to its own default")
+
+    def test_the_climate_purpose_turns_on_the_finer_sampling(self):
+        # G1 built the twelve-sample tier; this is what makes it findable.
+        resolved = wf.resolve("generate", "climate")
+        self.assertEqual(resolved["overrides"]["climate_samples_per_year"], 12)
+
+    def test_the_texture_purpose_produces_an_unlabelled_base(self):
+        overrides = wf.resolve("generate", "texture_base")["overrides"]
+        self.assertFalse(overrides["draw_titles"])
+        self.assertFalse(overrides["draw_graticule"])
+        self.assertGreater(overrides["data_map_detail_scale"], 1)
+
+    def test_only_the_atlas_purpose_asks_for_the_slowest_stage(self):
+        for row in wf.PURPOSES:
+            self.assertEqual(row["atlas"], row["id"] == "atlas", row["id"])
+
+
+class ResolveTests(unittest.TestCase):
+    def test_a_resolution_explains_everything_it_set(self):
+        # Nothing may be configured silently.
+        resolved = wf.resolve("generate", "texture_base")
+        joined = " ".join(resolved["explanation"])
+        for name in resolved["overrides"]:
+            self.assertIn(name, joined, f"{name} was set without saying so")
+
+    def test_the_explanation_always_states_the_atlas_decision(self):
+        for purpose in wf.PURPOSE_INDEX:
+            joined = " ".join(wf.resolve("generate", purpose)["explanation"])
+            self.assertIn("atlas", joined.lower(), purpose)
+
+    def test_each_path_contributes_its_own_first_step(self):
+        for path_id in wf.PATH_INDEX:
+            steps = wf.resolve(path_id, "campaign")["steps"]
+            self.assertEqual(steps[0]["label"],
+                             wf.PATH_INDEX[path_id]["first_action"]["label"])
+
+    def test_import_and_deep_time_add_a_review_step_before_the_purpose(self):
+        for path_id, expected in (("import", "coastline"),
+                                  ("deep_time", "era")):
+            labels = " ".join(step["label"].lower()
+                              for step in wf.resolve(path_id, "campaign")["steps"])
+            self.assertIn(expected, labels, path_id)
+
+    def test_unknown_answers_fall_back_rather_than_raising(self):
+        # A stale bookmark or an older client should still open Create.
+        for bad in ("", "nonsense", None):
+            resolved = wf.resolve(bad, bad)
+            self.assertEqual(resolved["path"]["id"], wf.DEFAULT_PATH)
+            self.assertEqual(resolved["purpose"]["id"], wf.DEFAULT_PURPOSE)
+
+    def test_the_catalogue_is_json_safe(self):
+        import json
+        json.dumps(wf.catalog())
+        json.dumps(wf.resolve("import", "atlas"))
+
+    def test_it_says_it_is_not_a_replacement_for_advanced_settings(self):
+        self.assertIn("Advanced Settings", wf.catalog()["note"])
+
+
+class ClientTests(unittest.TestCase):
+    """Client behaviour the Python side cannot exercise directly."""
+
+    def setUp(self):
+        self.source = (WEB / "app.js").read_text(encoding="utf-8")
+
+    def _code_of(self, name):
+        """One function's body with its comments stripped.
+
+        Asserting on the raw text matched the word `requestAnimationFrame`
+        inside the comment explaining why it is *not* used.
+        """
+        body = self.source[self.source.index(f"function {name}"):]
+        body = body[:body.index("function setupCreateRoute")]
+        return "\n".join(line for line in body.splitlines()
+                          if not line.strip().startswith("//"))
+
+    def test_declining_the_questions_configures_nothing(self):
+        # Resolving a skip fell back to the default purpose, so an author who
+        # declined came back to a bar telling them they had chosen "Running a
+        # game" — and to an atlas toggle flipped without them.
+        self.assertIn("renderSkippedRoute", self.source)
+        self.assertIn("SKIPPED", self.source)
+        self.assertIn("No defaults were applied", self.source)
+
+    def test_a_route_step_waits_for_layout_without_needing_a_visible_window(self):
+        # requestAnimationFrame does not run while the window is hidden, so a
+        # step in a minimised shell would have done nothing until the author
+        # came back.
+        code = self._code_of("revealControl")
+        self.assertIn("setTimeout(", code)
+        self.assertNotIn("requestAnimationFrame(", code)
+
+    def test_a_route_step_reveals_the_control_not_just_the_tab(self):
+        code = self._code_of("revealControl")
+        # Opens collapsed disclosures and walks out to something with a box.
+        self.assertIn("DETAILS", code)
+        self.assertIn("getBoundingClientRect", code)
+
+    def test_the_purpose_pre_fills_advanced_settings_rather_than_bypassing_it(self):
+        self.assertIn("loadSettingsSchema({ values: resolved.overrides })",
+                      self.source)
+
+
+if __name__ == "__main__":
+    unittest.main()

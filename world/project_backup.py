@@ -22,10 +22,19 @@ MAX_UNCOMPRESSED_BYTES = 8 * 1024 * 1024 * 1024
 REQUIRED = {"world.json", "world_summary.json", "world_data.npz"}
 
 
+#: Render Studio bundles are derived output, not project state. A single 16K
+#: bundle is hundreds of megabytes across three hundred files, and its manifest
+#: records exactly what produced it, so the render can be rebuilt from the
+#: world rather than carried around with it.
+DERIVED_DIRS = {"renders"}
+
+
 def _world_files(world_dir: str):
     for root, directories, files in os.walk(world_dir):
-        directories[:] = sorted(name for name in directories
-                                if not name.startswith(".tmp"))
+        directories[:] = sorted(
+            name for name in directories
+            if not name.startswith(".tmp")
+            and not (root == world_dir and name in DERIVED_DIRS))
         for filename in sorted(files):
             if filename == BACKUP_FILENAME or filename.startswith(".tmp-"):
                 continue

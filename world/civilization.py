@@ -31,7 +31,8 @@ CRADLE_TYPES = [
 
 class Civilization:
     def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy,
-                 aridity, surface=None, resources=None, farming=None):
+                 aridity, surface=None, resources=None, farming=None,
+                 anchors=None):
         self.g = grid
         self.cfg = cfg
         self.elev = elev
@@ -47,6 +48,10 @@ class Civilization:
         # `use_domestication_hearths` is set, because letting it decide by
         # default would move the cities of every world already made.
         self.farming = farming
+        # Cells an author pinned in the nation brief. These are taken before
+        # selection begins; everything else is chosen exactly as before, so a
+        # world with no brief is untouched.
+        self.anchors = list(anchors or [])
 
     # ------------------------------------------------------------------
 
@@ -243,6 +248,15 @@ class Civilization:
             blk[sel] = np.where(dd < min_sep_km, 0.0, blk[sel])
 
         placed = []
+        # Author anchors first. They are not scored against each other or
+        # against the map: an author who pinned a homeland has already made
+        # the decision that selection would otherwise make.
+        anchored = []
+        for anchor in self.anchors:
+            index = int(anchor.get("index", -1))
+            if 0 <= index < base.size:
+                anchored.append(index)
+        placed.extend(anchored)
 
         def take(n, min_sep_km, diversify_types=False):
             work = base.copy()
@@ -316,9 +330,13 @@ class Civilization:
             placed.extend(out)
             return out
 
+        # An anchored realm fills a cradle slot rather than adding one. The
+        # author pinned where a founding hearth goes, not that the world
+        # should have one more of them; the brief's own realm count is the
+        # place to ask for more.
         cradle_idx = take(
-            cfg.n_cradles, cfg.cradle_min_separation_km,
-            diversify_types=True)
+            max(0, cfg.n_cradles - len(anchored)),
+            cfg.cradle_min_separation_km, diversify_types=True)
 
         sec_sep = cfg.cradle_min_separation_km * 0.42
         seeded = seed_unclaimed_landmasses(sec_sep, cfg.settled_landmass_min_km2)
@@ -328,6 +346,9 @@ class Civilization:
         # never appear on a world sheet -- there they would be a rash of specks.
         town_idx = take(cfg.n_towns, cfg.town_min_separation_km)
 
+        # Anchored sites lead the cradle list, so a briefed realm is a
+        # founding hearth rather than an afterthought.
+        cradle_idx = anchored + [i for i in cradle_idx if i not in anchored]
         self.cradles = [self._describe(i, True) for i in cradle_idx]
         self.secondary = [self._describe(i, False) for i in second_idx]
         # A landmass seat is the only city on its continent, so it has to

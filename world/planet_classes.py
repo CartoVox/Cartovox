@@ -1,0 +1,683 @@
+"""A planetary classification, and an honest account of what Atlas can build.
+
+Why a taxonomy before more presets
+----------------------------------
+
+Atlas has fourteen presets, seven of which vary the planet rather than its
+continental arrangement, and the configuration already exposes radius, gravity,
+rotation, year length, obliquity, eccentricity, stellar luminosity, pressure,
+greenhouse forcing, salinity and tides. That is a strong *terrestrial*
+foundation. It is not a universal planet engine, and the difference matters
+because the failure mode is specific and seductive: turn a few sliders to their
+limits, call the result an alien world, and quietly imply a simulation that was
+never run.
+
+So this module builds the classification and the **capability boundaries**
+first, and adds no physics at all. It records:
+
+* which classes Atlas has a model for, and which are documented concepts with
+  no Generate button;
+* for each class, which pipeline stages are required, optional or simply
+  inapplicable, with a plain reason for each exclusion; and
+* the standing limits of the terrestrial model, stated in the class rather
+  than in a footnote nobody reads.
+
+What this taxonomy is
+---------------------
+
+**A scientifically informed worldbuilding ontology, not an official
+astrophysical standard.** Nothing here is an IAU or exoplanet-survey
+classification. It exists so an author and a collaborator can name what kind
+of planet they mean, and so Atlas can say plainly what it will and will not
+simulate about it.
+
+The split the author sees
+-------------------------
+
+`planet profile + geography preset + seed + advanced overrides`
+
+Two decisions that were always separate: what kind of world this is, and how
+its land is arranged. Encoding both into one growing preset name is what made
+"Thin Air / Cold Desert World" impossible to combine with "Shattered
+Archipelago" — which is a perfectly coherent planet.
+
+Stability
+---------
+
+Existing preset ids remain compatibility aliases, and at this stage the
+classification is **derived**, never a simulation input: it is read from a
+world's own resolved configuration. No saved world changes, and nothing needs
+a config migration until these identities start driving the pipeline.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+CLASSIFICATION_SCHEMA_VERSION = 1
+
+ONTOLOGY_NOTE = (
+    "A scientifically informed worldbuilding ontology, not an official "
+    "astrophysical standard. It names what kind of planet you mean and what "
+    "Atlas will and will not simulate about it.")
+
+
+# ---------------------------------------------------------------------------
+# Capabilities: the pipeline stages a class may or may not need
+# ---------------------------------------------------------------------------
+
+CAPABILITIES: Tuple[Dict[str, str], ...] = (
+    {"id": "tectonics", "label": "Tectonics and terrain",
+     "note": "Plates, orogeny, a solid surface with elevation."},
+    {"id": "orbit", "label": "Orbit and seasons",
+     "note": "Obliquity, eccentricity, stellar forcing, a diurnal cycle."},
+    {"id": "atmosphere", "label": "Atmosphere and climate",
+     "note": "Circulation, temperature, precipitation. A compact pressure "
+             "response — not composition, chemistry or radiative transfer."},
+    {"id": "hydrosphere", "label": "Water and rivers",
+     "note": "Oceans, drainage, lakes. Water specifically: the solvent is "
+             "not a parameter."},
+    {"id": "glaciation", "label": "Glacial history",
+     "note": "A bounded cold-phase reconstruction."},
+    {"id": "tides", "label": "Tides",
+     "note": "Equilibrium forcing from a satellite, amplified by shelf shape."},
+    {"id": "ecology", "label": "Biomes",
+     "note": "A fixed Earth/Köppen vocabulary, consumed by settlement, "
+             "resources, travel and rendering."},
+    {"id": "settlement", "label": "Peoples and settlement",
+     "note": "Habitability, cradles, realms, routes, names, lore."},
+)
+
+CAPABILITY_IDS = tuple(entry["id"] for entry in CAPABILITIES)
+
+
+#: Limits that hold for every world Atlas builds, whatever its class. These are
+#: the specific things the model does not do, listed where an author reads the
+#: classification rather than buried in a design note.
+STANDING_LIMITS: Tuple[str, ...] = (
+    "Atmospheric pressure is a compact response, not composition, chemistry "
+    "or radiative transfer.",
+    "Gravity has limited downstream influence: it does not yet consistently "
+    "affect climate, erosion and terrain limits.",
+    "Hydrology assumes water, and biomes use a fixed Earth/Köppen vocabulary.",
+    "Stellar luminosity is modelled; spectrum is not, so albedo and "
+    "photosynthetic energy do not respond to the colour of the star.",
+    "Volatile inventory is not represented — requested land share stands in "
+    "for the whole hydrosphere.",
+)
+
+
+# ---------------------------------------------------------------------------
+# The classes
+# ---------------------------------------------------------------------------
+
+def _range(low: Optional[float], high: Optional[float]) -> Dict[str, Any]:
+    return {"min": low, "max": high}
+
+
+#: Stable machine identities. The compact code is for display and for talking
+#: to a collaborator; it is deliberately *not* the only identity, so the
+#: letters can be revised without silently changing what a saved world is.
+CLASSES: Tuple[Dict[str, Any], ...] = (
+    {
+        "class_id": "terrestrial_habitable",
+        "code": "T",
+        "name": "Habitable terrestrial",
+        "familiar": "Earth-like",
+        "summary": "A rocky world with a substantial atmosphere and standing "
+                   "liquid water. The regime Atlas was built for.",
+        "supported": True,
+        "model_profile_id": "atlas.terrestrial.v1",
+        "model_profile_version": 1,
+        "ranges": {
+            "surface_pressure_bar": _range(0.4, 5.0),
+            "gravity": _range(3.0, 20.0),
+            "day_length_hours": _range(4.0, 2000.0),
+            "star_luminosity_solar": _range(0.2, 3.0),
+            "target_land_fraction": _range(0.02, 0.95),
+        },
+        "capabilities": {
+            "required": ("tectonics", "orbit", "atmosphere", "hydrosphere",
+                         "ecology", "settlement"),
+            "optional": ("glaciation", "tides"),
+            "inapplicable": {},
+        },
+        "limits": (
+            "Two worlds in this class may still resolve oceanic, arid, "
+            "glaciated or mixed — the class sets the regime, not the map.",
+        ),
+        "confidence": "high",
+        "references": ("Köppen–Geiger climate classification",
+                       "Standard plate-tectonic and stream-power terrain models"),
+    },
+    {
+        "class_id": "terrestrial_greenhouse",
+        "code": "Tg",
+        "name": "Greenhouse terrestrial",
+        "familiar": "Hothouse ocean world",
+        "summary": "A warm, ice-free, ocean-dominated rocky world under a "
+                   "thicker atmosphere.",
+        "supported": True,
+        "model_profile_id": "atlas.terrestrial.v1",
+        "model_profile_version": 1,
+        "ranges": {
+            "surface_pressure_bar": _range(1.2, 8.0),
+            "atmospheric_greenhouse_c": _range(3.0, 30.0),
+            "target_land_fraction": _range(0.02, 0.35),
+        },
+        "capabilities": {
+            "required": ("tectonics", "orbit", "atmosphere", "hydrosphere",
+                         "ecology", "settlement"),
+            "optional": ("tides",),
+            "inapplicable": {
+                "glaciation": "There is no persistent ice to reconstruct a "
+                              "cold phase from.",
+            },
+        },
+        "limits": (
+            "The greenhouse effect is an explicit temperature offset rather "
+            "than a radiative balance, so it cannot run away or recover on "
+            "its own.",
+        ),
+        "confidence": "medium",
+        "references": ("Palaeocene–Eocene thermal maximum as a loose analogue",),
+    },
+    {
+        "class_id": "terrestrial_marginal",
+        "code": "Tm",
+        "name": "Marginal terrestrial",
+        "familiar": "Cold desert world",
+        "summary": "A small rocky world holding a thin atmosphere, with water "
+                   "present but scarce.",
+        "supported": True,
+        "model_profile_id": "atlas.terrestrial.v1",
+        "model_profile_version": 1,
+        "ranges": {
+            "surface_pressure_bar": _range(0.1, 0.6),
+            "radius_km": _range(2000.0, 5200.0),
+            "gravity": _range(2.5, 8.0),
+        },
+        "capabilities": {
+            "required": ("tectonics", "orbit", "atmosphere", "hydrosphere",
+                         "ecology", "settlement"),
+            "optional": ("glaciation", "tides"),
+            "inapplicable": {},
+        },
+        "limits": (
+            "Atlas still gives this world rivers, biomes and cities. Whether "
+            "0.26 bar could sustain them is a question the model does not ask.",
+            "Low gravity does not thin the atmosphere or steepen the terrain "
+            "limits here; it is carried as a number, not as a cause.",
+        ),
+        "confidence": "low",
+        "references": ("Mars as a loose analogue for pressure and radius",),
+    },
+    # ---- documented concepts, with no Generate button ----
+    {
+        "class_id": "tidally_locked_terrestrial",
+        "code": "Tl",
+        "name": "Tidally locked terrestrial",
+        "familiar": "Eyeball world",
+        "summary": "A rocky world with one face permanently lit: a substellar "
+                   "ocean or desert, a terminator ring, a frozen night side.",
+        "supported": False,
+        "unsupported_reason": (
+            "Atlas's climate assumes a diurnal cycle and solves seasons "
+            "around it. A permanent day and night side is a different "
+            "circulation problem, not a very long day."),
+        "model_profile_id": None,
+        "ranges": {"day_length_hours": _range(None, None)},
+        "capabilities": {
+            "required": ("tectonics", "hydrosphere"),
+            "optional": (),
+            "inapplicable": {
+                "orbit": "There are no seasons to resolve; illumination is "
+                         "fixed in longitude.",
+                "atmosphere": "The circulation is substellar-to-antistellar, "
+                              "not zonal, so the existing solver does not "
+                              "apply.",
+            },
+        },
+        "limits": (),
+        "confidence": "concept",
+        "references": ("Proxima Centauri b as the familiar example",),
+    },
+    {
+        "class_id": "airless_body",
+        "code": "A",
+        "name": "Airless body",
+        "familiar": "Moon or large asteroid",
+        "summary": "A rocky or icy surface with no meaningful atmosphere.",
+        "supported": False,
+        "unsupported_reason": (
+            "With no atmosphere there are no winds, no rain, no rivers and no "
+            "biomes. Almost every stage after tectonics would have to be "
+            "switched off rather than parameterised."),
+        "model_profile_id": None,
+        "ranges": {"surface_pressure_bar": _range(0.0, 0.01)},
+        "capabilities": {
+            "required": ("tectonics",),
+            "optional": ("tides",),
+            "inapplicable": {
+                "atmosphere": "There is no atmosphere to circulate.",
+                "hydrosphere": "No liquid is stable at the surface.",
+                "glaciation": "Ice does not flow without an atmosphere to "
+                              "deliver it.",
+                "ecology": "The biome vocabulary describes a wet, lit "
+                           "biosphere.",
+                "settlement": "Habitability is scored from climate and water.",
+            },
+        },
+        "limits": (),
+        "confidence": "concept",
+        "references": (),
+    },
+    {
+        "class_id": "subsurface_ocean",
+        "code": "So",
+        "name": "Subsurface ocean world",
+        "familiar": "Europa-like",
+        "summary": "A global ocean beneath an ice shell, with no exposed "
+                   "coastline at all.",
+        "supported": False,
+        "unsupported_reason": (
+            "The interesting surface is the ice shell — ridges, chaos "
+            "terrain, cryovolcanism — and the interesting water is under it. "
+            "Atlas draws coastlines between land and sea, which this world "
+            "does not have."),
+        "model_profile_id": None,
+        "ranges": {},
+        "capabilities": {
+            "required": (),
+            "optional": ("tides",),
+            "inapplicable": {
+                "tectonics": "An ice shell fractures; it does not subduct "
+                             "into orogens.",
+                "atmosphere": "There is no substantial atmosphere.",
+                "hydrosphere": "The ocean has no shore and no drainage "
+                               "network.",
+                "ecology": "Any biosphere would be chemosynthetic and "
+                           "unlit.",
+                "settlement": "Nothing in the settlement model applies under "
+                              "ten kilometres of ice.",
+            },
+        },
+        "limits": (),
+        "confidence": "concept",
+        "references": ("Europa and Enceladus as the familiar examples",),
+    },
+    {
+        "class_id": "gas_giant",
+        "code": "G",
+        "name": "Gas giant",
+        "familiar": "Jupiter-like",
+        "summary": "A deep hydrogen–helium envelope with no solid surface.",
+        "supported": False,
+        "unsupported_reason": (
+            "There is no surface to put terrain on. Bands, storms and "
+            "vertical structure are a different model family, not unusual "
+            "values passed through the terrestrial pipeline."),
+        "model_profile_id": None,
+        "ranges": {"radius_km": _range(24000.0, None)},
+        "capabilities": {
+            "required": (),
+            "optional": (),
+            "inapplicable": {
+                "tectonics": "There is no solid surface.",
+                "hydrosphere": "There is no surface for liquid to stand on.",
+                "glaciation": "There is no surface to scour.",
+                "ecology": "There is no surface biosphere to classify.",
+                "settlement": "There is nowhere to settle.",
+                "atmosphere": "The circulation is banded and deep; the "
+                              "surface-climate solver does not describe it.",
+            },
+        },
+        "limits": (),
+        "confidence": "concept",
+        "references": (),
+    },
+    {
+        "class_id": "non_aqueous",
+        "code": "X",
+        "name": "Non-aqueous surface liquid",
+        "familiar": "Titan-like",
+        "summary": "Rivers, lakes and rain of something other than water.",
+        "supported": False,
+        "unsupported_reason": (
+            "Hydrology assumes water throughout — its phase diagram, its "
+            "density, its erosive behaviour — and the biome vocabulary "
+            "describes a water-based biosphere. The solvent is not a "
+            "parameter."),
+        "model_profile_id": None,
+        "ranges": {},
+        "capabilities": {
+            "required": ("tectonics", "orbit"),
+            "optional": ("tides",),
+            "inapplicable": {
+                "hydrosphere": "The solvent is not a parameter of this "
+                               "model.",
+                "ecology": "Köppen classes describe water-based climate and "
+                           "life.",
+                "settlement": "Habitability is scored for water-based life.",
+            },
+        },
+        "limits": (),
+        "confidence": "concept",
+        "references": ("Titan's methane hydrology as the familiar example",),
+    },
+)
+
+CLASS_IDS = tuple(entry["class_id"] for entry in CLASSES)
+SUPPORTED_CLASS_IDS = tuple(entry["class_id"] for entry in CLASSES
+                            if entry["supported"])
+
+
+def planet_class(class_id: str) -> Dict[str, Any]:
+    for entry in CLASSES:
+        if entry["class_id"] == class_id:
+            return entry
+    raise ValueError(f"no planet class named {class_id}")
+
+
+# ---------------------------------------------------------------------------
+# Profiles and geographies: the two decisions, separated
+# ---------------------------------------------------------------------------
+
+#: Which existing presets describe the *planet*. Each names its class and its
+#: subclass, and keeps the preset id as a compatibility alias so every saved
+#: world and every shared link still resolves.
+PLANET_PROFILES: Tuple[Dict[str, Any], ...] = (
+    {"profile_id": "earthlike", "preset": None,
+     "class_id": "terrestrial_habitable", "subclass_id": "temperate",
+     "name": "Earth-like", "summary": "Nothing unusual about the planet."},
+    {"profile_id": "glaciated", "preset": "ice_age",
+     "class_id": "terrestrial_habitable", "subclass_id": "glaciated",
+     "name": "Ice age", "summary": "A cold phase with wide ice sheets."},
+    {"profile_id": "tropical", "preset": "tropical",
+     "class_id": "terrestrial_habitable", "subclass_id": "tropical",
+     "name": "Lush and warm", "summary": "Low tilt, wet, forested."},
+    {"profile_id": "high_obliquity", "preset": "high_obliquity",
+     "class_id": "terrestrial_habitable", "subclass_id": "high_obliquity",
+     "name": "Tilted world", "summary": "Obliquity past 60°: the poles are "
+                                        "the warm places in summer."},
+    {"profile_id": "slow_rotator", "preset": "slow_rotator",
+     "class_id": "terrestrial_habitable", "subclass_id": "slow_rotator",
+     "name": "The long day", "summary": "A month-long day and weak Coriolis."},
+    {"profile_id": "eccentric", "preset": "eccentric_orbit",
+     "class_id": "terrestrial_habitable", "subclass_id": "eccentric",
+     "name": "The long winter", "summary": "A strongly elliptical orbit."},
+    {"profile_id": "macrotidal", "preset": "great_moon",
+     "class_id": "terrestrial_habitable", "subclass_id": "macrotidal",
+     "name": "Great moon", "summary": "A heavy satellite and enormous tides."},
+    {"profile_id": "young_violent", "preset": "young_violent",
+     "class_id": "terrestrial_habitable", "subclass_id": "young",
+     "name": "Young and violent", "summary": "Fast plates, high relief, "
+                                             "abundant volcanism."},
+    {"profile_id": "greenhouse", "preset": "greenhouse_ocean",
+     "class_id": "terrestrial_greenhouse", "subclass_id": "hothouse_ocean",
+     "name": "Greenhouse ocean", "summary": "Ice-free and ocean-dominated."},
+    {"profile_id": "thin_cold", "preset": "thin_cold",
+     "class_id": "terrestrial_marginal", "subclass_id": "cold_desert",
+     "name": "Thin air, cold desert", "summary": "A small world holding a "
+                                                 "thin atmosphere."},
+)
+
+PROFILE_IDS = tuple(entry["profile_id"] for entry in PLANET_PROFILES)
+
+#: Which existing presets describe the *land*, and nothing about the planet.
+GEOGRAPHY_PRESETS: Tuple[str, ...] = (
+    "balanced", "pangaea", "archipelago", "inland_sea", "twin_hemispheres",
+)
+
+
+def planet_profile(profile_id: str) -> Dict[str, Any]:
+    for entry in PLANET_PROFILES:
+        if entry["profile_id"] == profile_id:
+            return entry
+    raise ValueError(f"no planet profile named {profile_id}")
+
+
+def alias_for(preset_id: str) -> Optional[Dict[str, str]]:
+    """The profile or geography an existing preset id now means.
+
+    Every preset id keeps working: a saved world, a shared link and the CLI
+    all name presets, and a taxonomy that broke them would be a migration
+    pretending to be a classification.
+    """
+    for entry in PLANET_PROFILES:
+        if entry["preset"] == preset_id:
+            return {"kind": "planet_profile", "id": entry["profile_id"],
+                    "class_id": entry["class_id"]}
+    if preset_id in GEOGRAPHY_PRESETS:
+        return {"kind": "geography", "id": preset_id,
+                "class_id": "terrestrial_habitable"}
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Composing the two decisions
+# ---------------------------------------------------------------------------
+
+def resolve(profile_id: str = "earthlike", geography_id: str = "balanced"
+            ) -> Dict[str, Any]:
+    """Merge a planet profile with a geography, and report where they disagree.
+
+    Both are ordinary config dictionaries, so a field either of them sets is
+    simply applied. Where *both* set the same field the planet wins — the
+    planet is the stronger claim, an ice age is an ice age however the land
+    is arranged — and every such override is reported rather than silently
+    resolved.
+    """
+    from .presets import PRESETS
+
+    if geography_id not in GEOGRAPHY_PRESETS:
+        raise ValueError(f"no geography preset named {geography_id}")
+    profile = planet_profile(profile_id)
+    entry = planet_class(profile["class_id"])
+    if not entry["supported"]:
+        raise ValueError(
+            f"{entry['name']} is a documented concept, not a buildable class: "
+            f"{entry['unsupported_reason']}")
+
+    geography = dict(PRESETS[geography_id]["config"])
+    planetary = dict(PRESETS[profile["preset"]]["config"]) if profile["preset"] else {}
+
+    overridden = []
+    merged = dict(geography)
+    for field, value in planetary.items():
+        if field in geography and geography[field] != value:
+            overridden.append({
+                "field": field,
+                "geography_wanted": geography[field],
+                "planet_set": value,
+                # The field is named. "asked for 0.23; sets 0.52" is two
+                # numbers about nothing, and an author cannot judge whether
+                # they mind losing a value they cannot identify.
+                "note": (f"{field}: {PRESETS[geography_id]['name']} asked for "
+                         f"{geography[field]}, {profile['name']} sets "
+                         f"{value}. The planet wins."),
+            })
+        merged[field] = value
+
+    return {
+        "schema_version": CLASSIFICATION_SCHEMA_VERSION,
+        "planet_profile": profile["profile_id"],
+        "geography": geography_id,
+        "class_id": profile["class_id"],
+        "subclass_id": profile["subclass_id"],
+        "code": entry["code"],
+        "model_profile_id": entry["model_profile_id"],
+        "model_profile_version": entry["model_profile_version"],
+        "config": merged,
+        # The planet's own contribution, separately: the studio sends the
+        # geography as a preset and this as overrides, which is the pipeline's
+        # existing composition mechanism rather than a new one.
+        "planet_config": planetary,
+        "geography_config": geography,
+        "overridden": overridden,
+        "capabilities": capability_report(profile["class_id"]),
+        "limits": list(entry["limits"]) + list(STANDING_LIMITS),
+        "ontology_note": ONTOLOGY_NOTE,
+    }
+
+
+def capability_report(class_id: str) -> Dict[str, Any]:
+    """Which pipeline stages this class needs, and which do not apply to it."""
+    entry = planet_class(class_id)
+    capabilities = entry["capabilities"]
+    inapplicable = dict(capabilities["inapplicable"])
+    rows = []
+    for capability in CAPABILITIES:
+        key = capability["id"]
+        if key in inapplicable:
+            state, reason = "inapplicable", inapplicable[key]
+        elif key in capabilities["required"]:
+            state, reason = "required", ""
+        elif key in capabilities["optional"]:
+            state, reason = "optional", ""
+        else:
+            state, reason = "not used", ""
+        rows.append({**capability, "state": state, "reason": reason})
+    return {"stages": rows,
+            "disabled": [row["id"] for row in rows
+                         if row["state"] == "inapplicable"]}
+
+
+# ---------------------------------------------------------------------------
+# Reading a class back off a finished world
+# ---------------------------------------------------------------------------
+
+def _in_range(value: Optional[float], bounds: Mapping[str, Any]) -> bool:
+    if value is None:
+        return False
+    low, high = bounds.get("min"), bounds.get("max")
+    if low is not None and value < low:
+        return False
+    if high is not None and value > high:
+        return False
+    return True
+
+
+def classify_planet(config: Mapping[str, Any]) -> Dict[str, Any]:
+    """Which class a saved world's own configuration puts it in.
+
+    Named `classify_planet` rather than `classify` because Atlas already has a
+    classifier — `biomes.classify` — which must *never* run on a read path,
+    and a test guards that by name. Two different classifiers in one codebase
+    is reason enough for the longer name; sharing it would either weaken that
+    guard or make this function look like a violation of it.
+
+    Derived, never stored as an input: a world built before this taxonomy
+    existed is classified by reading what it actually is. That is what keeps
+    every existing world reproducible — the classification cannot change a
+    single number in a run.
+
+    Marginal and greenhouse are tested before habitable, because their ranges
+    sit inside the habitable class's wider bounds and the more specific answer
+    is the useful one.
+    """
+    config = config or {}
+    order = ("terrestrial_marginal", "terrestrial_greenhouse",
+             "terrestrial_habitable")
+    matched: List[Tuple[str, int, int]] = []
+    for class_id in order:
+        entry = planet_class(class_id)
+        ranges = entry["ranges"]
+        if not ranges:
+            continue
+        hits = sum(1 for field, bounds in ranges.items()
+                   if _in_range(_number(config.get(field)), bounds))
+        matched.append((class_id, hits, len(ranges)))
+        if hits == len(ranges):
+            return _classification(entry, config, "every defining range",
+                                   "high")
+
+    # Nothing matched completely. Report the closest, and say it is a guess.
+    matched.sort(key=lambda row: (row[1] / max(row[2], 1), row[1]), reverse=True)
+    best, hits, total = matched[0] if matched else ("terrestrial_habitable", 0, 1)
+    entry = planet_class(best)
+    return _classification(
+        entry, config, f"{hits} of {total} defining ranges",
+        "high" if hits == total else ("medium" if hits else "low"))
+
+
+def _number(value: Any) -> Optional[float]:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _classification(entry: Mapping[str, Any], config: Mapping[str, Any],
+                    basis: str, confidence: str) -> Dict[str, Any]:
+    measured = {field: _number(config.get(field))
+                for field in entry["ranges"]}
+    return {
+        "schema_version": CLASSIFICATION_SCHEMA_VERSION,
+        "class_id": entry["class_id"],
+        "code": entry["code"],
+        "name": entry["name"],
+        "familiar": entry["familiar"],
+        "summary": entry["summary"],
+        "model_profile_id": entry["model_profile_id"],
+        "model_profile_version": entry.get("model_profile_version"),
+        "matched_on": basis,
+        "confidence": confidence,
+        "measured": measured,
+        "ranges": {field: dict(bounds) for field, bounds in entry["ranges"].items()},
+        "capabilities": capability_report(entry["class_id"]),
+        "limits": list(entry["limits"]) + list(STANDING_LIMITS),
+        "ontology_note": ONTOLOGY_NOTE,
+    }
+
+
+def describe(classification: Mapping[str, Any]) -> str:
+    """One line for the dossier and the run log."""
+    if not classification:
+        return ""
+    return (f"{classification['name']} ({classification['code']}) — "
+            f"{classification['summary']} Classified on "
+            f"{classification['matched_on']}; confidence "
+            f"{classification['confidence']}. {ONTOLOGY_NOTE}")
+
+
+# ---------------------------------------------------------------------------
+# The catalogue, for the UI and the export
+# ---------------------------------------------------------------------------
+
+def catalog() -> Dict[str, Any]:
+    """Everything an author can choose, and everything they cannot yet."""
+    from .presets import PRESETS
+
+    return {
+        "schema_version": CLASSIFICATION_SCHEMA_VERSION,
+        "ontology_note": ONTOLOGY_NOTE,
+        "capabilities": [dict(entry) for entry in CAPABILITIES],
+        "standing_limits": list(STANDING_LIMITS),
+        "classes": [
+            {**{key: value for key, value in entry.items()
+                if key != "capabilities"},
+             "ranges": {field: dict(bounds)
+                        for field, bounds in entry["ranges"].items()},
+             "limits": list(entry["limits"]),
+             "references": list(entry["references"]),
+             "capabilities": capability_report(entry["class_id"]),
+             # The one thing the interface must honour: a documented concept
+             # is shown and explained, and cannot be generated.
+             "can_generate": bool(entry["supported"]),
+             }
+            for entry in CLASSES
+        ],
+        "planet_profiles": [
+            {**entry, "class_code": planet_class(entry["class_id"])["code"],
+             "can_generate": planet_class(entry["class_id"])["supported"]}
+            for entry in PLANET_PROFILES
+        ],
+        "geographies": [
+            {"id": key, "name": PRESETS[key]["name"],
+             "description": PRESETS[key]["description"]}
+            for key in GEOGRAPHY_PRESETS
+        ],
+    }

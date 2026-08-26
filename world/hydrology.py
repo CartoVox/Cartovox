@@ -46,6 +46,67 @@ LAKE_REGIME_NAMES = {
 }
 
 
+
+# ---------------------------------------------------------------------------
+# The erosion kernel, shared with the Erosion Lab
+# ---------------------------------------------------------------------------
+
+#: A single pass cannot punch through a mountain.
+MAX_INCISION_PER_PASS_M = 260.0
+
+#: Floodplain build-up where a large river has run out of gradient.
+FLOODPLAIN_DEPOSITION_M = 12.0
+FLOODPLAIN_MAX_SLOPE = 0.004
+FLOODPLAIN_MIN_DRAINAGE_KM2 = 20000.0
+
+
+def erosion_increment(grid, elevation, land, drainage_km2, max_slope, cfg, *,
+                      strength=1.0, area_scale=1.0):
+    """One erosion pass, and what each of its three terms moved.
+
+    E = K * A^m * S^n for the channel, Laplacian smoothing for the slope, and
+    a flat build-up where a big river has lost its gradient. Returned as parts
+    rather than only as a new surface, because the Erosion Lab's whole job is
+    to show which of the three did what — and because the parts are what make
+    the mass imbalance measurable instead of merely admitted.
+    """
+    z = np.asarray(elevation, dtype=float)
+    A = np.maximum(drainage_km2, 1.0)
+    S = np.maximum(max_slope, 0.0)
+
+    # The coefficient historically absorbed max_slope's accidental m/km
+    # units. Raise it by the inverse conversion so stream incision retains
+    # its calibrated magnitude while hillslope and threshold logic now see
+    # the correct dimensionless grade.
+    K = (2.6e-2 * strength * cfg.erosion_strength
+         * getattr(cfg, "fluvial_erosion_scale", 1.0))
+    incision = K * (A ** 0.45) * (S ** 1.0)
+    incision = np.where(land, incision, 0.0)
+    incision = np.minimum(incision, MAX_INCISION_PER_PASS_M)
+
+    # Hillslope diffusion moves material off steep faces into the valleys.
+    diff = (grid.smooth(z, passes=1, weight=1.0) - z)
+    diff = np.where(land, diff * 0.22 * np.clip(S * 40.0, 0.0, 1.0), 0.0)
+    diff = diff * getattr(cfg, "hillslope_diffusion_scale", 1.0)
+
+    # `area_scale` exists for the Erosion Lab, which runs this kernel on a
+    # coarsened copy of a world. The floodplain test is an absolute catchment
+    # area, so on cells sixteen times larger it fires almost everywhere and
+    # the bench builds four million cubic kilometres of floodplain that the
+    # real run never would. Scaling the threshold by the cell-area ratio makes
+    # the bench a scale model rather than a different model. The simulation
+    # itself passes 1.0 and is untouched.
+    floodplain_minimum = FLOODPLAIN_MIN_DRAINAGE_KM2 * float(area_scale)
+    deposition = np.where(
+        land & (S < FLOODPLAIN_MAX_SLOPE) & (A > floodplain_minimum),
+        FLOODPLAIN_DEPOSITION_M, 0.0)
+
+    out = z - incision + diff + deposition
+    out = np.maximum(out, np.where(land, 1.0, out))
+    return {"elevation": out, "incision": incision, "diffusion": diff,
+            "deposition": deposition}
+
+
 class Hydrology:
     def __init__(self, grid: Grid, cfg, elevation, land, precip_mm, temp_c,
                  climate=None, glaciation=None, tectonics=None):
@@ -1605,39 +1666,15 @@ class Hydrology:
     # ------------------------------------------------------------------
 
     def erode(self, strength=1.0):
+        """One round of stream-power incision plus hillslope diffusion.
+
+        The arithmetic lives in `erosion_increment` so the Erosion Lab can
+        preview exactly what a run would do rather than an approximation of
+        it. A lab that models the model is worse than no lab.
         """
-        Stream-power incision plus hillslope diffusion.
-
-        E = K * A^m * S^n. Running one round of this after the first flow
-        solution is what turns smooth fractal slopes into terrain that looks
-        like water has actually been running over it: valleys widen downstream,
-        divides sharpen, and floodplains appear where the gradient dies.
-        """
-        g = self.g
-        z = self.elev
-        A = np.maximum(self.drainage_km2, 1.0)
-        S = np.maximum(self.max_slope, 0.0)
-
-        # The coefficient historically absorbed max_slope's accidental m/km
-        # units. Raise it by the inverse conversion so stream incision retains
-        # its calibrated magnitude while hillslope and threshold logic now see
-        # the correct dimensionless grade.
-        K = 2.6e-2 * strength * self.cfg.erosion_strength
-        incision = K * (A ** 0.45) * (S ** 1.0)
-        incision = np.where(self.land, incision, 0.0)
-        # Cap so a single pass cannot punch through a mountain
-        incision = np.minimum(incision, 260.0)
-
-        # Hillslope diffusion moves material off steep faces into the valleys.
-        diff = (g.smooth(z, passes=1, weight=1.0) - z)
-        diff = np.where(self.land, diff * 0.22 * np.clip(S * 40.0, 0.0, 1.0), 0.0)
-
-        z = z - incision + diff
-        # Deposition: where discharge is high and slope low, build floodplain.
-        depo = np.where(self.land & (S < 0.004) & (A > 20000.0), 12.0, 0.0)
-        z = z + depo
-
-        self.elev = np.maximum(z, np.where(self.land, 1.0, z))
+        self.elev = erosion_increment(
+            self.g, self.elev, self.land, self.drainage_km2, self.max_slope,
+            self.cfg, strength=strength)["elevation"]
         return self.elev
 
     # ------------------------------------------------------------------

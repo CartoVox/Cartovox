@@ -185,11 +185,15 @@ def _windows_installer() -> Path:
         raise RuntimeError("NSIS makensis is required to build the Windows installer")
     INSTALLER_DIST.mkdir(parents=True, exist_ok=True)
     destination = INSTALLER_DIST / f"Atlas-Studio-{APP_VERSION}-Windows-Setup.exe"
+    icon = BUILD_ROOT / "icons" / "AtlasStudio.ico"
+    if not icon.is_file():
+        raise FileNotFoundError(f"Generate the application icon first: {icon}")
     run([
         makensis,
         f"/DAPP_VERSION={APP_VERSION}",
         f"/DSOURCE_DIR={source}",
         f"/DOUTPUT_FILE={destination}",
+        f"/DICON_FILE={icon}",
         str(NSIS_SCRIPT),
     ])
     return destination

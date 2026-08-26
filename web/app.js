@@ -92,6 +92,8 @@ const state = {
   generationAtlasPhase: false,
   historyMaskDirty: false,
   terrainImportUpload: null,
+  climatePlausibility: null,
+  nationBriefReport: null,
   desktopInfo: null,
   desktopWelcomePending: false,
   desktopUpdate: null,
@@ -733,7 +735,10 @@ window.requestTextInput = requestTextInput;
 function syncPresetUI(preset) {
   state.activePreset = preset || 'balanced';
   if (elements.headerPresetSelect) elements.headerPresetSelect.value = state.activePreset;
-  document.querySelectorAll('.pill-btn').forEach(pill => {
+  // Scoped to the geography row. A bare `.pill-btn` also matched the
+  // planet-type pills, which carry no `data-preset`, so every geography
+  // change cleared the planet row's selection marker.
+  (elements.presetPills || document).querySelectorAll('.pill-btn').forEach(pill => {
     pill.classList.toggle('active', pill.dataset.preset === state.activePreset);
   });
 }
@@ -753,16 +758,37 @@ async function loadPresets() {
     ).join('');
     
     // Populate Explorer pills
-    elements.presetPills.innerHTML = state.presets.map(p => 
+    // The taxonomy decides which presets belong on this row, so it has to be
+    // loaded before the row is drawn — otherwise the filter silently falls
+    // back to "everything" and the split never appears.
+    await loadPlanetTaxonomy().catch(() => null);
+    // Only geographies here now; the planet is chosen on its own row. A
+    // preset id that is a *planet* (from a saved world or a shared link) is
+    // mapped onto the pair rather than dropped, which is what makes every
+    // existing id a compatibility alias rather than a broken link.
+    const geographies = planetTaxonomy.catalog
+      ? new Set(planetTaxonomy.catalog.geographies.map(g => g.id))
+      : null;
+    const shown = geographies
+      ? state.presets.filter(p => geographies.has(p.id))
+      : state.presets;
+    elements.presetPills.innerHTML = shown.map(p =>
       `<button class="pill-btn ${p.id === state.activePreset ? 'active' : ''}" data-preset="${p.id}">${p.name}</button>`
     ).join('');
     
-    // Bind pill events
-    document.querySelectorAll('.pill-btn').forEach(pill => {
+    // Bind pill events.
+    //
+    // Scoped to this row on purpose. The selector used to be a bare
+    // `.pill-btn`, which was harmless while there was one pill group and
+    // wrong the moment there were two: the planet-type row inherited the
+    // geography handler, and choosing a planet silently reset the geography
+    // to Balanced because a planet pill carries no `data-preset`.
+    elements.presetPills.querySelectorAll('.pill-btn').forEach(pill => {
       pill.addEventListener('click', () => {
         syncPresetUI(pill.dataset.preset);
         applyStarterBrief(state.activePreset, false);
         loadSettingsSchema({ reset: true });
+        resolvePlanetComposition();
       });
     });
     
@@ -1385,6 +1411,30 @@ function renderWorldDashboard(world) {
       && world.config_migration.summary) {
     warnings.push(`${world.config_migration.summary} Re-simulating would use them.`);
   }
+  // Nation-brief verdicts. An impossible request must reach the author with
+  // its remedy: reporting a conflict without offering the choice back is
+  // only half the job the brief exists to do.
+  const briefReport = state.nationBriefReport;
+  if (briefReport && !briefReport.settled) {
+    const impossible = [
+      ...(briefReport.realms || []).flatMap(r =>
+        (r.findings || []).filter(f => f.verdict === 'impossible')
+          .map(f => ({ ...f, realm: r.realm }))),
+      ...(briefReport.brief_findings || []).filter(f => f.verdict === 'impossible'),
+    ];
+    for (const finding of impossible.slice(0, 4)) {
+      warnings.push(`Nation brief${finding.realm ? ` — ${finding.realm}` : ''}: `
+        + `${finding.detail}${finding.remedy ? ` ${finding.remedy}` : ''}`);
+    }
+  }
+
+  // Climate plausibility, which unlike the health score names coordinates.
+  for (const check of state.climatePlausibility?.checks || []) {
+    if (check.status === 'pass' || !check.locations?.length) continue;
+    const place = check.locations[0];
+    warnings.push(`${check.title}: ${check.summary} First at `
+      + `${place.latitude_deg.toFixed(1)}°, ${place.longitude_deg.toFixed(1)}°.`);
+  }
   if (audit.high_conflicts || audit.local_high_conflicts) {
     warnings.push(`Name review: ${audit.high_conflicts || 0} major and ${audit.local_high_conflicts || 0} local high-conflict names.`);
   }
@@ -1483,6 +1533,14 @@ function renderSimulationHealth(report, canLoad) {
 
 async function loadSimulationHealth(world) {
   if (!world?.id) return;
+  // Climate plausibility rides along with the health pass: it answers the
+  // same "is this world sane" question, but with places instead of a score.
+  Promise.all([
+    loadClimatePlausibility(world.id),
+    loadNationBriefReport(world.id),
+  ]).then(() => {
+    if (state.activeWorldId === world.id) renderWorldDashboard(world);
+  });
   const embedded = world.simulation_health || world.summary?.simulation_health;
   if (Number(embedded?.schema_version || 0) >= SIMULATION_HEALTH_SCHEMA_VERSION) return;
   try {
@@ -1738,6 +1796,10 @@ function cellRows(rows) {
 
 async function inspectMapCell(lat, lon) {
   if (!state.activeWorldId || !elements.cellInspector) return;
+  // Remembered so "Report this place" reports the cell being looked at,
+  // rather than asking the tester to type the coordinates back in.
+  state.reportPlace = { latitude: lat, longitude: lon,
+                        layer: state.activeLayer || 'relief' };
   elements.cellInspector.classList.remove('hidden');
   elements.cellInspectorTitle.textContent = `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'} · ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
   elements.cellInspectorBody.innerHTML = '<p class="cell-loading">Reading saved simulation fields…</p>';
@@ -1833,9 +1895,124 @@ async function inspectMapCell(lat, lon) {
         ['Settlement fit', cellValue(civ.settlement_suitability == null ? null : civ.settlement_suitability * 100, '%', 0)],
         ['Fantasy intensity', cellValue(f.intensity == null ? null : f.intensity * 100, '%', 0)],
       ])}</section>
+      <section id="cell-why" class="cell-why">
+        <h4>Why is the climate here?</h4>
+        <button type="button" id="cell-why-run" class="btn btn-ghost btn-sm">Explain this cell</button>
+      </section>
       <p class="cell-grid-note">Grid cell ${data.coordinates.row + 1}, ${data.coordinates.column + 1} · centre ${Math.abs(data.coordinates.cell_center_latitude).toFixed(2)}°${data.coordinates.cell_center_latitude >= 0 ? 'N' : 'S'}, ${Math.abs(data.coordinates.cell_center_longitude).toFixed(2)}°${data.coordinates.cell_center_longitude >= 0 ? 'E' : 'W'}</p>`;
+    // Asked on demand: fitting the world's climate response reads the whole
+    // planet, which is not worth doing for every idle click on the map.
+    document.getElementById('cell-why-run')?.addEventListener(
+      'click', () => explainCellClimate(lat, lon));
   } catch (error) {
     elements.cellInspectorBody.innerHTML = `<p class="cell-error">Could not inspect this cell: ${escapeHtml(error.message)}</p>`;
+  }
+}
+
+// "Why is the climate here?" — the decomposition, rendered.
+//
+// A map shows a value; this question is about a cause. The server answers by
+// attributing the cell's departure from its own latitude average to named
+// causes, and by reporting what it cannot account for. Both halves are shown:
+// an attribution that hid its residual would be a story rather than a
+// measurement.
+function renderClimateWhy(target, data) {
+  const block = key => {
+    const b = data[key];
+    if (!b) return '';
+    const terms = (b.attribution || []).map(term => `
+      <div class="cell-reading" title="${escapeHtml(term.note || '')}">
+        <span>${escapeHtml(term.cause)}</span>
+        <strong>${term.effect >= 0 ? '+' : ''}${term.effect} ${escapeHtml(b.unit)}</strong>
+      </div>`).join('');
+    const fit = b.fit || {};
+    const percent = Math.round((fit.r_squared || 0) * 100);
+    return `
+      <div class="cell-why-block">
+        <div class="cell-reading cell-why-head">
+          <span>${escapeHtml(b.label)}</span>
+          <strong>${b.value} ${escapeHtml(b.unit)}</strong>
+        </div>
+        <div class="cell-reading cell-why-base">
+          <span>average for this latitude</span>
+          <strong>${b.latitude_average} ${escapeHtml(b.unit)}</strong>
+        </div>
+        ${terms}
+        <div class="cell-reading cell-why-residual">
+          <span>unexplained</span>
+          <strong>${b.unexplained >= 0 ? '+' : ''}${b.unexplained} ${escapeHtml(b.unit)}</strong>
+        </div>
+        <p class="cell-grid-note">These causes account for ${percent}% of the
+          variation across this world's land.${percent < 40
+            ? ' Most of it lies elsewhere — treat the figures above as partial.'
+            : ''}</p>
+      </div>`;
+  };
+  target.innerHTML = `<h4>Why is the climate here?</h4>`
+    + block('temperature') + block('precipitation') + block('seasonality')
+    + `<div id="cell-why-extra"></div>`
+    + `<p class="cell-grid-note">${escapeHtml(data.method || '')}</p>`;
+}
+
+// Where the air came from, and what this band's own terrain says the lapse
+// rate is. Both are per-cell, so they belong beside the attribution rather
+// than in a separate surface.
+function renderClimateContext(target, path, profile) {
+  if (!target) return;
+  const rows = [];
+  if (path && path.available) {
+    rows.push(`<div class="cell-reading"><span>air arrives from</span>
+      <strong>${Math.round(path.from_bearing_deg)}° at ${path.wind_speed_ms} m/s</strong></div>`);
+    rows.push(`<div class="cell-reading"><span>crossed water</span>
+      <strong>${Math.round((path.ocean_fetch_share || 0) * 100)}% of the way</strong></div>`);
+    if (path.shortfall_mm != null && path.shortfall_mm > 1) {
+      rows.push(`<div class="cell-reading"><span>rain it gave up on the way</span>
+        <strong>${path.shortfall_mm} mm</strong></div>`);
+    }
+    if (path.barrier_above_m > 1) {
+      rows.push(`<div class="cell-reading"><span>highest ground crossed</span>
+        <strong>${Math.round(path.barrier_above_m)} m above here</strong></div>`);
+    }
+  }
+  const byHeight = profile && profile.by_elevation;
+  if (byHeight && byHeight.measured_lapse_c_per_km != null) {
+    rows.push(`<div class="cell-reading"
+      title="${escapeHtml(byHeight.lapse_method || '')}">
+      <span>lapse rate measured here</span>
+      <strong>${byHeight.measured_lapse_c_per_km} C/km</strong></div>`);
+    rows.push(`<div class="cell-reading"><span>lapse rate configured</span>
+      <strong>${byHeight.configured_lapse_c_per_km} C/km</strong></div>`);
+  }
+  if (!rows.length) return;
+  target.innerHTML = `<div class="cell-why-block">
+    <div class="cell-reading cell-why-head"><span>Where the air came from</span></div>
+    ${rows.join('')}
+  </div>`;
+}
+
+async function explainCellClimate(lat, lon) {
+  const target = document.getElementById('cell-why');
+  if (!target || !state.activeWorldId) return;
+  target.innerHTML = '<h4>Why is the climate here?</h4>'
+    + '<p class="cell-loading">Fitting this world\'s climate response…</p>';
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/climate-why`
+      + `?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'could not explain this cell');
+    renderClimateWhy(target, data);
+    // Fetched after the attribution so the main answer appears at once.
+    const base = `/api/worlds/${encodeURIComponent(state.activeWorldId)}`;
+    const query = `?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`;
+    const [path, profile] = await Promise.all([
+      fetch(`${base}/climate-moisture-path${query}`).then(r => r.json()).catch(() => null),
+      fetch(`${base}/climate-profiles${query}`).then(r => r.json()).catch(() => null),
+    ]);
+    renderClimateContext(document.getElementById('cell-why-extra'), path, profile);
+  } catch (error) {
+    target.innerHTML = '<h4>Why is the climate here?</h4>'
+      + `<p class="cell-error">${escapeHtml(error.message)}</p>`;
   }
 }
 
@@ -3930,7 +4107,10 @@ window.triggerFullGeneration = async (seed, preset, options) => {
   elements.headerSeedInput.value = String(seed);
   syncPresetUI(preset);
 
-  const overrides = collectSettingsOverrides();
+  // The planet's conditions ride as overrides on top of the geography preset,
+  // which is the composition the pipeline already performs. An explicit
+  // setting the author typed still wins over the planet profile.
+  const overrides = { ...planetOverrides(), ...collectSettingsOverrides() };
   const nOver = Object.keys(overrides).length;
   const atlas = !!(document.getElementById('header-atlas') || { checked: true }).checked;
   const atlasOptions = collectAtlasOptions();
@@ -3960,6 +4140,11 @@ window.triggerFullGeneration = async (seed, preset, options) => {
         seed, preset, atlas, atlas_options: atlasOptions, quick, overrides, brief,
         foundation_history_id: options.foundationHistoryId || null,
         terrain_import: state.terrainImportUpload,
+        // Author canon, written into the new world before the run.
+        nation_brief: nationBriefPayload(),
+        // Tectonic constraints, which have to reach the solver rather than
+        // the finished world: they are what it starts from.
+        tectonic_intent: directorPayload() ? directorDocument() : null,
       })
     });
 
@@ -7069,3 +7254,2309 @@ function clearTerrainImport() {
   button?.classList.add('hidden');
   updateOverrideCount();
 }
+
+// ---------------------------------------------------------------------------
+// The Create routing layer
+//
+// Create used to open on "choose a recipe and reproducible seed", which
+// assumes the author already wanted the candidate search. People who had seen
+// Atlas kept asking whether it could import a map, simulate erosion or explain
+// its winds — it does all three, and they could not find any of them.
+//
+// So Create now asks two questions first: how do you want to begin, and what
+// is the world for. The answer pre-fills Advanced Settings rather than
+// bypassing it, so every value it sets is visible where it always lived and
+// can still be changed.
+// ---------------------------------------------------------------------------
+
+const CREATE_ROUTE_KEY = 'atlas.createRoute';
+
+//: Stored when the author declines the questions. Not a purpose — nothing is
+//: configured and nothing is claimed on their behalf.
+const SKIPPED = 'skipped';
+
+const createRoute = {
+  catalog: null,
+  stage: 'path',      // 'path' | 'purpose'
+  path: null,
+  purpose: null,
+};
+
+function createRouteElements() {
+  return {
+    start: document.getElementById('create-start'),
+    question: document.getElementById('create-start-question'),
+    note: document.getElementById('create-start-note'),
+    choices: document.getElementById('create-start-choices'),
+    back: document.getElementById('create-start-back'),
+    skip: document.getElementById('create-start-skip'),
+    route: document.getElementById('create-route'),
+    title: document.getElementById('create-route-title'),
+    detail: document.getElementById('create-route-detail'),
+    steps: document.getElementById('create-route-steps'),
+    change: document.getElementById('create-route-change'),
+  };
+}
+
+function readSavedRoute() {
+  try {
+    const raw = localStorage.getItem(CREATE_ROUTE_KEY);
+    const saved = raw ? JSON.parse(raw) : null;
+    return saved && saved.path ? saved : null;
+  } catch (error) { return null; }
+}
+
+function saveRoute(value) {
+  try {
+    if (value) localStorage.setItem(CREATE_ROUTE_KEY, JSON.stringify(value));
+    else localStorage.removeItem(CREATE_ROUTE_KEY);
+  } catch (error) { /* private browsing: the route is a convenience */ }
+}
+
+// Climate plausibility for the open world. Unlike the health score, every
+// finding carries coordinates, which is the whole reason it exists: a number
+// for a planet is not something an author can act on.
+// The reconciliation written when this world was last simulated.
+async function loadNationBriefReport(worldId) {
+  if (!worldId) { state.nationBriefReport = null; return; }
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(worldId)}/nation-brief`);
+    const data = await response.json();
+    state.nationBriefReport = response.ok ? data.report : null;
+  } catch (error) {
+    state.nationBriefReport = null;
+  }
+}
+
+async function loadClimatePlausibility(worldId) {
+  if (!worldId) { state.climatePlausibility = null; return; }
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(worldId)}/climate-plausibility`);
+    const data = await response.json();
+    state.climatePlausibility = response.ok ? data : null;
+  } catch (error) {
+    state.climatePlausibility = null;
+  }
+}
+
+async function loadCreateRoute() {
+  const el = createRouteElements();
+  if (!el.start) return;
+  try {
+    const response = await fetch('/api/workflows');
+    createRoute.catalog = await response.json();
+  } catch (error) {
+    // The routing layer is a convenience; Create still works without it.
+    el.start.classList.add('hidden');
+    return;
+  }
+  const saved = readSavedRoute();
+  if (saved && saved.purpose === SKIPPED) {
+    // Declining to answer is an answer. Resolving it anyway fell back to the
+    // default purpose, so an author who skipped came back to a bar telling
+    // them they had chosen "Running a game" — and to an atlas toggle that
+    // had been flipped without them.
+    renderSkippedRoute();
+  } else if (saved) {
+    createRoute.path = saved.path;
+    createRoute.purpose = saved.purpose;
+    await applyCreateRoute({ silent: true });
+  } else {
+    createRoute.stage = 'path';
+    renderCreateRoute();
+  }
+}
+
+function renderCreateRoute() {
+  const el = createRouteElements();
+  if (!el.start || !createRoute.catalog) return;
+  const asking = createRoute.stage === 'purpose';
+  const rows = asking ? createRoute.catalog.purposes : createRoute.catalog.paths;
+
+  el.start.classList.remove('hidden');
+  el.route?.classList.add('hidden');
+  el.question.textContent = asking
+    ? 'What is this world for?'
+    : 'How do you want to begin?';
+  el.note.textContent = asking
+    ? 'This sets sensible defaults and surfaces the tools that suit it. '
+      + createRoute.catalog.note
+    : 'Three genuinely different ways in — not three presets.';
+  el.back.classList.toggle('hidden', !asking);
+
+  el.choices.innerHTML = rows.map(row => `
+    <button type="button" class="create-choice" data-route-choice="${escapeHtml(row.id)}">
+      <strong>${escapeHtml(row.name)}</strong>
+      <span>${escapeHtml(row.summary)}</span>
+      <em>${escapeHtml(row.detail)}</em>
+    </button>`).join('');
+}
+
+async function applyCreateRoute(options = {}) {
+  const el = createRouteElements();
+  const params = new URLSearchParams({
+    path: createRoute.path || '',
+    purpose: createRoute.purpose || '',
+  });
+  let resolved = null;
+  try {
+    const response = await fetch(`/api/workflows?${params}`);
+    resolved = (await response.json()).resolved;
+  } catch (error) { return; }
+  if (!resolved) return;
+
+  saveRoute({ path: createRoute.path, purpose: createRoute.purpose });
+
+  // The illustrated atlas is the slowest stage by far, so the purpose owns
+  // that switch — visibly, in the control that always held it.
+  const atlasToggle = document.getElementById('header-atlas');
+  if (atlasToggle && atlasToggle.checked !== resolved.atlas) {
+    atlasToggle.checked = resolved.atlas;
+    atlasToggle.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  // Everything else lands in Advanced Settings, where it can be seen.
+  if (Object.keys(resolved.overrides || {}).length) {
+    await loadSettingsSchema({ values: resolved.overrides });
+  }
+
+  el.start?.classList.add('hidden');
+  el.route?.classList.remove('hidden');
+  el.title.textContent = `${resolved.path.name} · ${resolved.purpose.name}`;
+  el.detail.textContent = resolved.explanation.join(' ');
+  el.steps.innerHTML = (resolved.steps || []).map(step => `
+    <button type="button" class="btn btn-ghost btn-sm"
+            data-route-step="${escapeHtml(step.tab)}"
+            data-route-element="${escapeHtml(step.element || '')}"
+            title="${escapeHtml(step.detail || '')}">${escapeHtml(step.label)}</button>`
+  ).join('');
+  // The route summary is itself the confirmation; there is no global status
+  // line in this client, and `setStatus?.()` would have thrown on an
+  // undeclared name rather than doing nothing.
+  el.route?.setAttribute('data-just-set', options.silent ? 'false' : 'true');
+}
+
+// Take the author to a control, not to the tab that contains it.
+//
+// Two things get in the way. A styled file picker hides its real `<input>`
+// behind a label, so scrolling to the input scrolls to something with no box
+// at all; and a control may sit inside a closed disclosure, so it is present
+// and invisible. Both end with the author on the right tab still hunting —
+// which is the failure this whole layer exists to remove.
+function revealControl(elementId) {
+  if (!elementId) return;
+  // Deferred: the tab has only just been switched, so nothing in it has been
+  // laid out yet and every box would measure zero — which sent the walk below
+  // all the way up to the section and scrolled nowhere useful.
+  //
+  // A timeout rather than requestAnimationFrame, because rAF does not run at
+  // all while the window is hidden. In a minimised desktop shell or a
+  // background tab the step would have done nothing until the author came
+  // back, which is worse than doing it a millisecond late.
+  window.setTimeout(() => {
+    const target = document.getElementById(elementId);
+    if (!target) return;
+
+    // Open every collapsed disclosure between here and the page.
+    for (let node = target.parentElement; node; node = node.parentElement) {
+      if (node.tagName === 'DETAILS' && !node.open) node.open = true;
+      if (node.tagName === 'MAIN' || node.id === 'app') break;
+    }
+
+    // Walk out to the first ancestor that actually occupies space.
+    let visible = target;
+    while (visible && visible.getBoundingClientRect().height === 0
+           && visible.parentElement && visible.tagName !== 'SECTION') {
+      visible = visible.parentElement;
+    }
+    if (!visible || visible.tagName === 'SECTION') return;
+
+    visible.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    visible.classList.add('route-highlight');
+    setTimeout(() => visible.classList.remove('route-highlight'), 2200);
+    const focusable = (typeof target.focus === 'function'
+                       && target.getBoundingClientRect().height > 0)
+      ? target
+      : visible.querySelector('input:not([type=file]), select, textarea, button')
+        || visible;
+    if (focusable && typeof focusable.focus === 'function') {
+      focusable.focus({ preventScroll: true });
+    }
+  }, 0);
+}
+
+// The author declined the questions. Say only that, configure nothing, and
+// keep a way back — hiding the bar entirely would leave no route to it.
+function renderSkippedRoute() {
+  const el = createRouteElements();
+  el.start?.classList.add('hidden');
+  el.route?.classList.remove('hidden');
+  if (el.title) el.title.textContent = 'Set up by hand';
+  if (el.detail) {
+    el.detail.textContent = 'No defaults were applied. Everything is in '
+      + 'Generation setup below and in Advanced Settings.';
+  }
+  if (el.steps) el.steps.innerHTML = '';
+}
+
+function setupCreateRoute() {
+  const el = createRouteElements();
+  if (!el.start) return;
+
+  el.choices?.addEventListener('click', async event => {
+    const button = event.target.closest('[data-route-choice]');
+    if (!button) return;
+    const choice = button.dataset.routeChoice;
+    if (createRoute.stage === 'path') {
+      createRoute.path = choice;
+      createRoute.stage = 'purpose';
+      renderCreateRoute();
+      return;
+    }
+    createRoute.purpose = choice;
+    await applyCreateRoute();
+  });
+
+  el.back?.addEventListener('click', () => {
+    createRoute.stage = 'path';
+    renderCreateRoute();
+  });
+
+  el.skip?.addEventListener('click', () => {
+    // Skipping is remembered like any other answer, so Create does not ask
+    // again every time it opens — but nothing is configured by it.
+    saveRoute({ path: 'generate', purpose: SKIPPED });
+    renderSkippedRoute();
+  });
+
+  el.change?.addEventListener('click', () => {
+    saveRoute(null);
+    createRoute.stage = 'path';
+    createRoute.purpose = null;
+    renderCreateRoute();
+  });
+
+  el.steps?.addEventListener('click', event => {
+    const button = event.target.closest('[data-route-step]');
+    if (!button) return;
+    switchTab(button.dataset.routeStep);
+    revealControl(button.dataset.routeElement);
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  setupCreateRoute();
+  loadCreateRoute();
+});
+
+// ---------------------------------------------------------------------------
+// The import workshop
+//
+// Choosing a file used to lead straight to a finished planet, so a coastline
+// read the wrong way round — or label ink taken for mountains — only showed up
+// minutes later in the shape of a world the author had not drawn. This asks
+// the server what it read, and says what it cannot carry.
+// ---------------------------------------------------------------------------
+
+// Cleanup the author can actually reach. These were only available through
+// the endpoint, so a map with label ink or a scatter of specks could be
+// diagnosed in the panel and not fixed from it.
+const importCleanup = { invert: false, remove_ink: false, despeckle: false,
+                        sea_level: null };
+
+function importOperations() {
+  const operations = [];
+  if (importCleanup.invert) operations.push({ op: 'invert' });
+  if (importCleanup.remove_ink) operations.push({ op: 'remove_ink' });
+  if (importCleanup.despeckle) {
+    operations.push({ op: 'despeckle', min_cells: 8 });
+  }
+  return operations;
+}
+
+async function inspectImportSource() {
+  const panel = document.getElementById('import-workshop');
+  const upload = state.terrainImportUpload;
+  if (!panel) return;
+  if (!upload) { panel.classList.add('hidden'); panel.innerHTML = ''; return; }
+
+  panel.classList.remove('hidden');
+  panel.innerHTML = '<h5>Reading your map…</h5>';
+  try {
+    const seaLevel = importCleanup.sea_level != null
+      ? importCleanup.sea_level
+      : Number(state.settingsValues?.terrain_sea_level_fraction ?? 0.5);
+    const response = await fetch('/api/import-workshop/inspect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        data_url: upload.data_url,
+        filename: upload.name,
+        operations: importOperations(),
+        sea_level: seaLevel,
+        intents: ['coastline', 'elevation'],
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'could not read that file');
+    renderImportWorkshop(panel, data);
+  } catch (error) {
+    panel.innerHTML = `<h5>Reading your map</h5>`
+      + `<p class="cell-error">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+function renderImportWorkshop(panel, data) {
+  const after = data.after || {};
+  const drainage = data.drainage || {};
+  const reading = (label, value) =>
+    `<div class="cell-reading"><span>${escapeHtml(label)}</span>`
+    + `<strong>${escapeHtml(String(value))}</strong></div>`;
+
+  // A land share at either extreme usually means the sea level is wrong or
+  // the image is inverted — worth saying, without claiming to know which.
+  const share = Number(after.land_share || 0);
+  const extreme = share < 0.02 || share > 0.95;
+
+  const seaLevel = importCleanup.sea_level != null
+    ? importCleanup.sea_level
+    : Number(state.settingsValues?.terrain_sea_level_fraction ?? 0.5);
+  panel.innerHTML = `
+    <h5>What Atlas reads from this file</h5>
+    ${reading('read as', `${data.detected?.kind || '—'} (${Math.round((data.detected?.confidence || 0) * 100)}% sure)`)}
+    <p class="side-note">${escapeHtml(data.detected?.reason || '')}</p>
+    ${reading('land', `${(share * 100).toFixed(1)}%`)}
+    ${reading('separate landmasses', after.landmasses ?? '—')}
+    ${drainage.available
+        ? reading('cells carrying a river', drainage.channel_cells)
+        : ''}
+    ${extreme ? `<p class="workshop-warn">Almost all of this file reads as
+        ${share > 0.5 ? 'land' : 'water'}. Check the sea level, and whether the
+        image needs inverting.</p>` : ''}
+    <p class="side-note">${escapeHtml(drainage.note || '')}</p>
+    <h5>Kept from your file</h5>
+    <ul>${(data.plan?.kept || []).map(k => `<li>${escapeHtml(k)}</li>`).join('')}</ul>
+    <h5>Rebuilt by Atlas (${(data.plan?.rebuilt || []).length} stages)</h5>
+    <ul>${(data.plan?.rebuilt || []).slice(0, 5).map(r =>
+        `<li>${escapeHtml(r.detail)}</li>`).join('')}
+      <li>…and ${Math.max(0, (data.plan?.rebuilt || []).length - 5)} more</li></ul>
+    ${(data.intents?.unavailable || []).length ? `<h5>This file cannot carry</h5>
+      <ul>${data.intents.unavailable.map(i =>
+        `<li>${escapeHtml(i.label)} — ${escapeHtml(i.note)}</li>`).join('')}</ul>` : ''}
+    <h5>Clean it up</h5>
+    <label class="switch"><input type="checkbox" data-import-op="invert"
+      ${importCleanup.invert ? 'checked' : ''}>
+      <span class="switch-text"><strong>Invert</strong>
+        <em>If your land came out as sea.</em></span></label>
+    <label class="switch"><input type="checkbox" data-import-op="remove_ink"
+      ${importCleanup.remove_ink ? 'checked' : ''}>
+      <span class="switch-text"><strong>Lift label ink</strong>
+        <em>So captions and borders do not become terrain.</em></span></label>
+    <label class="switch"><input type="checkbox" data-import-op="despeckle"
+      ${importCleanup.despeckle ? 'checked' : ''}>
+      <span class="switch-text"><strong>Drop specks</strong>
+        <em>Remove stray islands and pinholes under eight cells.</em></span></label>
+    <label class="composer-field"><span>Sea level</span>
+      <input type="range" min="0.05" max="0.95" step="0.01"
+             data-import-sea value="${seaLevel}"></label>
+    ${(data.applied || []).length
+        ? `<p class="side-note">Applied: ${data.applied.map(a =>
+             escapeHtml(a.op)).join(', ')}.</p>` : ''}`;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const drop = document.getElementById('heightfield-drop');
+  const input = document.getElementById('terrain-heightfield-file');
+  if (!drop || !input) return;
+
+  // Drag and drop, routed through the same handler as the picker so there is
+  // one path for a chosen file rather than two that can drift apart.
+  ['dragenter', 'dragover'].forEach(name => drop.addEventListener(name, event => {
+    event.preventDefault();
+    drop.classList.add('dropping');
+  }));
+  ['dragleave', 'drop'].forEach(name => drop.addEventListener(name, event => {
+    event.preventDefault();
+    drop.classList.remove('dropping');
+  }));
+  drop.addEventListener('drop', event => {
+    const file = event.dataTransfer?.files?.[0];
+    if (!file) return;
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+  // Inspect once the existing handler has read the file into state.
+  input.addEventListener('change', () => {
+    window.setTimeout(inspectImportSource, 350);
+  });
+  document.getElementById('btn-clear-heightfield')
+    ?.addEventListener('click', () => window.setTimeout(inspectImportSource, 0));
+
+  // Re-inspect when a cleanup is toggled, so the numbers shown always
+  // describe the file as it would actually be imported.
+  const panel = document.getElementById('import-workshop');
+  panel?.addEventListener('change', event => {
+    const op = event.target.dataset.importOp;
+    if (op) {
+      importCleanup[op] = event.target.checked;
+      inspectImportSource();
+    }
+  });
+  let seaTimer = null;
+  panel?.addEventListener('input', event => {
+    if (event.target.dataset.importSea === undefined) return;
+    importCleanup.sea_level = Number(event.target.value);
+    window.clearTimeout(seaTimer);
+    seaTimer = window.setTimeout(inspectImportSource, 250);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Nations and cultures: the brief editor
+//
+// The point of a nation brief is that a request is *answered*. So the editor
+// keeps the verdicts beside the fields: an impossible request shows its reason
+// and its remedy where the author is still typing, rather than surfacing after
+// a world has been built on top of it.
+// ---------------------------------------------------------------------------
+
+const NATION_BRIEF_KEY = 'atlas.nationBrief';
+
+const nationBrief = { realms: [], identities: [] };
+
+function readSavedNationBrief() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(NATION_BRIEF_KEY) || '{}');
+    return Array.isArray(saved.realms) ? saved.realms : [];
+  } catch (error) { return []; }
+}
+
+function saveNationBrief() {
+  try {
+    localStorage.setItem(NATION_BRIEF_KEY,
+                         JSON.stringify({ realms: nationBrief.realms }));
+  } catch (error) { /* private browsing: the brief is still in memory */ }
+}
+
+// Handed to /api/generate, which writes it into the new world before the run.
+//
+// The editor keeps the homeland flat because that is how three number inputs
+// behave; the brief nests it. Sending the flat shape meant every homeland was
+// silently ignored and every realm reported as unplaced.
+function nationBriefPayload() {
+  const realms = nationBrief.realms
+    .filter(r => (r.name || '').trim())
+    .map(realm => {
+      const out = { name: realm.name, capital: realm.capital || '',
+                    identity: realm.identity || '' };
+      if (Number.isFinite(realm.lat) && Number.isFinite(realm.lon)) {
+        out.homeland = { lat: realm.lat, lon: realm.lon };
+        if (Number.isFinite(realm.radius_km)) {
+          out.homeland.radius_km = realm.radius_km;
+        }
+      }
+      return out;
+    });
+  return realms.length ? { realms } : null;
+}
+
+function renderNationBriefRealms() {
+  const host = document.getElementById('nation-brief-realms');
+  const count = document.getElementById('nation-brief-count');
+  if (!host) return;
+  if (count) {
+    const n = nationBrief.realms.filter(r => (r.name || '').trim()).length;
+    count.textContent = n ? `${n} described` : 'none described';
+  }
+  host.innerHTML = nationBrief.realms.map((realm, index) => `
+    <div class="nation-realm" data-realm-index="${index}">
+      <div class="nation-realm-row">
+        <input data-realm-field="name" placeholder="Realm name"
+               value="${escapeHtml(realm.name || '')}" maxlength="120">
+        <input data-realm-field="capital" placeholder="Capital"
+               value="${escapeHtml(realm.capital || '')}" maxlength="120">
+        <button type="button" class="icon-btn" data-realm-remove
+                aria-label="Remove this realm">×</button>
+      </div>
+      <div class="nation-realm-row">
+        <select data-realm-field="identity">
+          <option value="">No particular identity</option>
+          ${nationBrief.identities.map(row => `
+            <option value="${escapeHtml(row.id)}"
+              ${realm.identity === row.id ? 'selected' : ''}
+              title="${escapeHtml(row.needs || '')}">${escapeHtml(row.label)}</option>`).join('')}
+        </select>
+        <input data-realm-field="lat" type="number" step="0.1"
+               placeholder="homeland lat" value="${realm.lat ?? ''}">
+        <input data-realm-field="lon" type="number" step="0.1"
+               placeholder="lon" value="${realm.lon ?? ''}">
+        <input data-realm-field="radius_km" type="number" step="50"
+               placeholder="radius km" value="${realm.radius_km ?? ''}">
+      </div>
+    </div>`).join('') || '<p class="side-note">No realms yet.</p>';
+}
+
+function renderNationVerdicts(report) {
+  const host = document.getElementById('nation-brief-verdicts');
+  if (!host) return;
+  if (!report) { host.innerHTML = ''; return; }
+  const rows = [
+    ...(report.realms || []).flatMap(r =>
+      (r.findings || []).map(f => ({ ...f, realm: r.realm }))),
+    ...(report.brief_findings || []),
+  ];
+  if (!rows.length) { host.innerHTML = '<p class="side-note">Nothing to check yet.</p>'; return; }
+  // Impossible first: it is the verdict that needs a decision.
+  const order = { impossible: 0, compromised: 1, satisfied: 2 };
+  rows.sort((a, b) => (order[a.verdict] ?? 3) - (order[b.verdict] ?? 3));
+  host.innerHTML = rows.map(row => `
+    <div class="verdict verdict-${escapeHtml(row.verdict)}">
+      <span class="verdict-tag">${escapeHtml(row.verdict)}</span>
+      <span>${row.realm ? `<strong>${escapeHtml(row.realm)}</strong> — ` : ''}
+        ${escapeHtml(row.detail)}
+        ${row.remedy ? `<em class="verdict-remedy">${escapeHtml(row.remedy)}</em>` : ''}
+      </span>
+    </div>`).join('');
+}
+
+async function checkNationBrief() {
+  const host = document.getElementById('nation-brief-verdicts');
+  const payload = nationBriefPayload();
+  if (!payload) {
+    if (host) host.innerHTML = '<p class="side-note">Describe a realm first.</p>';
+    return;
+  }
+  if (!state.activeWorldId) {
+    if (host) {
+      host.innerHTML = '<p class="side-note">Open a world to check these '
+        + 'against real ground. The brief is still carried into the next '
+        + 'world you generate.</p>';
+    }
+    return;
+  }
+  if (host) host.innerHTML = '<p class="side-note">Checking against the ground…</p>';
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/nation-brief/check`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brief: payload }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'could not check the brief');
+    renderNationVerdicts(data.report);
+  } catch (error) {
+    if (host) host.innerHTML = `<p class="cell-error">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+function setupNationBrief() {
+  const host = document.getElementById('nation-brief-realms');
+  if (!host) return;
+  nationBrief.realms = readSavedNationBrief();
+
+  fetch('/api/workflows').catch(() => null);   // warm the session
+  if (state.activeWorldId) {
+    fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/nation-brief`)
+      .then(r => r.json())
+      .then(data => { nationBrief.identities = data.identities || []; })
+      .catch(() => null)
+      .finally(renderNationBriefRealms);
+  }
+  // Identities are a fixed vocabulary, so a world is not required to list
+  // them; the per-world fetch above only refreshes the labels.
+  if (!nationBrief.identities.length) {
+    nationBrief.identities = [
+      { id: 'maritime', label: 'Maritime' }, { id: 'agrarian', label: 'Agrarian' },
+      { id: 'pastoral', label: 'Pastoral' }, { id: 'mercantile', label: 'Mercantile' },
+      { id: 'industrial', label: 'Industrial' }, { id: 'magical', label: 'Magical' },
+    ];
+  }
+  renderNationBriefRealms();
+
+  document.getElementById('btn-add-realm')?.addEventListener('click', () => {
+    nationBrief.realms.push({ name: '', capital: '', identity: '' });
+    saveNationBrief();
+    renderNationBriefRealms();
+  });
+  document.getElementById('btn-check-realms')
+    ?.addEventListener('click', checkNationBrief);
+
+  host.addEventListener('input', event => {
+    const field = event.target.dataset.realmField;
+    if (!field) return;
+    const index = Number(event.target.closest('[data-realm-index]')?.dataset.realmIndex);
+    if (!Number.isInteger(index) || !nationBrief.realms[index]) return;
+    const value = event.target.value;
+    nationBrief.realms[index][field] =
+      ['lat', 'lon', 'radius_km'].includes(field)
+        ? (value === '' ? undefined : Number(value))
+        : value;
+    saveNationBrief();
+    // Update the count in place. Re-rendering here would rebuild the input
+    // the author is typing into and lose the caret.
+    const count = document.getElementById('nation-brief-count');
+    if (count) {
+      const named = nationBrief.realms.filter(r => (r.name || '').trim()).length;
+      count.textContent = named ? `${named} described` : 'none described';
+    }
+  });
+  host.addEventListener('change', event => {
+    if (event.target.dataset.realmField === 'identity') {
+      const index = Number(event.target.closest('[data-realm-index]')?.dataset.realmIndex);
+      if (nationBrief.realms[index]) {
+        nationBrief.realms[index].identity = event.target.value;
+        saveNationBrief();
+      }
+    }
+  });
+  host.addEventListener('click', event => {
+    if (!event.target.closest('[data-realm-remove]')) return;
+    const index = Number(event.target.closest('[data-realm-index]')?.dataset.realmIndex);
+    if (Number.isInteger(index)) {
+      nationBrief.realms.splice(index, 1);
+      saveNationBrief();
+      renderNationBriefRealms();
+    }
+  });
+}
+
+document.addEventListener('DOMContentLoaded', setupNationBrief);
+
+// ---------------------------------------------------------------------------
+// The Climate Lab
+//
+// Three questions the maps cannot answer: how the year moves, what changes if
+// one cause changes, and what a reviewer would need to argue with this world.
+// ---------------------------------------------------------------------------
+
+const climateLab = { frames: null, layers: [], parameters: [] };
+
+const CLIMATE_PARAMETERS = [
+  ['axial_tilt_deg', 'Axial tilt'],
+  ['day_length_hours', 'Day length'],
+  ['surface_pressure_bar', 'Surface pressure'],
+  ['solar_constant', 'Stellar flux'],
+  ['orbital_eccentricity', 'Orbital eccentricity'],
+  ['atmospheric_greenhouse_c', 'Greenhouse warming'],
+];
+
+async function loadClimateLabSeasons() {
+  const readout = document.getElementById('climate-lab-season-readout');
+  const layerSelect = document.getElementById('climate-lab-layer');
+  const slider = document.getElementById('climate-lab-season');
+  if (!state.activeWorldId || !readout) return;
+  const layer = layerSelect?.value || 'temperature';
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/climate-seasons`
+      + `?layer=${encodeURIComponent(layer)}`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'could not read the year');
+    climateLab.frames = data;
+    if (!data.available) {
+      readout.textContent = data.note;
+      if (slider) slider.disabled = true;
+      return;
+    }
+    if (slider) {
+      slider.disabled = false;
+      slider.max = String(Math.max(0, (data.frames || []).length - 1));
+    }
+    if (layerSelect && !layerSelect.options.length) {
+      layerSelect.innerHTML = (data.layers || []).map(row =>
+        `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`
+      ).join('');
+      layerSelect.value = layer;
+    }
+    renderClimateLabSeason();
+  } catch (error) {
+    readout.textContent = error.message;
+  }
+}
+
+function renderClimateLabSeason() {
+  const readout = document.getElementById('climate-lab-season-readout');
+  const slider = document.getElementById('climate-lab-season');
+  const data = climateLab.frames;
+  if (!readout || !data?.available) return;
+  const frame = (data.frames || [])[Number(slider?.value || 0)];
+  if (!frame) return;
+  readout.innerHTML = `<strong>${escapeHtml(frame.season)}</strong> — `
+    + `${frame.min} to ${frame.max} ${escapeHtml(data.unit || '')}, `
+    + `mean ${frame.mean}. <em>${escapeHtml(data.resolution_note || '')}</em>`;
+}
+
+async function runClimateComparison() {
+  const host = document.getElementById('climate-lab-compare');
+  const parameter = document.getElementById('climate-lab-parameter')?.value;
+  const raw = document.getElementById('climate-lab-value')?.value;
+  if (!host || !state.activeWorldId) return;
+  if (!parameter || raw === '') {
+    host.innerHTML = '<p class="side-note">Pick a parameter and a value.</p>';
+    return;
+  }
+  host.innerHTML = '<p class="side-note">Solving the climate twice…</p>';
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/climate-compare`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ changes: { [parameter]: Number(raw) } }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'could not compare');
+    const changed = Object.values(data.changed || {})[0];
+    host.innerHTML = `<p class="side-note">${escapeHtml(changed?.label || parameter)}
+        ${changed?.from} → ${changed?.to}</p>`
+      + (data.comparisons || []).map(row => `
+        <div class="cell-reading"><span>${escapeHtml(row.label)}</span>
+          <strong>${row.before_mean} → ${row.after_mean} ${escapeHtml(row.unit)}</strong>
+        </div>`).join('')
+      + `<p class="side-note">${escapeHtml(data.note || '')}</p>`;
+  } catch (error) {
+    host.innerHTML = `<p class="cell-error">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+async function writeClimateReview() {
+  const host = document.getElementById('climate-lab-review');
+  if (!host || !state.activeWorldId) return;
+  host.textContent = 'Gathering the evidence…';
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/climate-review`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ locations: [], note: '' }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'could not write the bundle');
+    const checks = data.review?.plausibility?.checks?.length || 0;
+    host.textContent = `Written as ${data.written} beside this world — `
+      + `${checks} checks and the fitted response. It stays on this machine.`;
+  } catch (error) {
+    host.textContent = error.message;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const panel = document.getElementById('climate-lab-panel');
+  const toggle = document.getElementById('btn-climate-lab');
+  if (!panel || !toggle) return;
+
+  const parameterSelect = document.getElementById('climate-lab-parameter');
+  if (parameterSelect) {
+    parameterSelect.innerHTML = CLIMATE_PARAMETERS.map(([id, label]) =>
+      `<option value="${id}">${escapeHtml(label)}</option>`).join('');
+  }
+
+  toggle.addEventListener('click', () => {
+    const opening = panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !opening);
+    toggle.setAttribute('aria-pressed', String(opening));
+    if (opening) loadClimateLabSeasons();
+  });
+  document.getElementById('btn-close-climate-lab')?.addEventListener('click', () => {
+    panel.classList.add('hidden');
+    toggle.setAttribute('aria-pressed', 'false');
+  });
+  document.getElementById('climate-lab-layer')
+    ?.addEventListener('change', loadClimateLabSeasons);
+  document.getElementById('climate-lab-season')
+    ?.addEventListener('input', renderClimateLabSeason);
+  document.getElementById('btn-climate-compare')
+    ?.addEventListener('click', runClimateComparison);
+  document.getElementById('btn-climate-review')
+    ?.addEventListener('click', writeClimateReview);
+});
+
+/* ---------------------------------------------------------------------------
+   Render Studio
+
+   The one rule this surface has to keep: never let an author read a render
+   size as a knowledge size. The honesty line is rebuilt from the server on
+   every change to the plan and sits above the controls, not below them.
+   --------------------------------------------------------------------------- */
+
+const renderStudio = {
+  catalog: null,
+  base: 'full',
+  resolution: '4k',
+  layers: null,          // null until a base has chosen the default set
+  detail: 0,
+  textures: {},
+  polling: null,
+};
+
+function renderStudioPayload() {
+  return {
+    resolution: renderStudio.resolution,
+    base: renderStudio.base,
+    layers: renderStudio.layers,
+    detail: renderStudio.detail,
+    textures: renderStudio.textures,
+  };
+}
+
+async function loadRenderStudioCatalog() {
+  if (renderStudio.catalog) return renderStudio.catalog;
+  const response = await fetch('/api/render-studio');
+  renderStudio.catalog = await response.json();
+  return renderStudio.catalog;
+}
+
+function renderStudioBaseDefaults(baseId) {
+  const base = (renderStudio.catalog?.bases || []).find((b) => b.id === baseId);
+  return base ? [...base.layers] : [];
+}
+
+function renderStudioControls() {
+  const catalog = renderStudio.catalog;
+  if (!catalog) return;
+
+  const resolution = document.getElementById('render-resolution');
+  if (resolution && !resolution.options.length) {
+    catalog.resolutions.forEach((entry) => {
+      const option = document.createElement('option');
+      option.value = entry.id;
+      option.textContent = entry.label;
+      resolution.appendChild(option);
+    });
+    resolution.value = renderStudio.resolution;
+  }
+
+  const base = document.getElementById('render-base');
+  if (base && !base.options.length) {
+    catalog.bases.forEach((entry) => {
+      const option = document.createElement('option');
+      option.value = entry.id;
+      option.textContent = entry.label;
+      base.appendChild(option);
+    });
+    base.value = renderStudio.base;
+  }
+  const chosenBase = catalog.bases.find((b) => b.id === renderStudio.base);
+  const baseNote = document.getElementById('render-base-note');
+  if (baseNote) baseNote.textContent = chosenBase ? chosenBase.note : '';
+
+  if (renderStudio.layers === null) {
+    renderStudio.layers = renderStudioBaseDefaults(renderStudio.base);
+  }
+
+  const host = document.getElementById('render-layers');
+  if (host) {
+    host.innerHTML = '';
+    catalog.layers.forEach((layer) => {
+      const label = document.createElement('label');
+      label.className = 'render-layer';
+      label.title = layer.note;
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = layer.id;
+      box.checked = renderStudio.layers.includes(layer.id);
+      box.addEventListener('change', () => {
+        const set = new Set(renderStudio.layers);
+        if (box.checked) set.add(layer.id); else set.delete(layer.id);
+        renderStudio.layers = catalog.layers
+          .map((entry) => entry.id).filter((id) => set.has(id));
+        refreshRenderPlan();
+      });
+      label.appendChild(box);
+      label.appendChild(document.createTextNode(' ' + layer.label));
+      host.appendChild(label);
+    });
+  }
+
+  renderStudioTextures();
+}
+
+function renderStudioTextures() {
+  const host = document.getElementById('render-textures');
+  const catalog = renderStudio.catalog;
+  if (!host || !catalog) return;
+  host.innerHTML = '';
+  if (!catalog.textures.length) {
+    const note = document.createElement('p');
+    note.className = 'side-note';
+    note.textContent = 'No textures yet. Drop PNG or JPEG tiles into '
+      + catalog.textures_dir + ' and they appear here.';
+    host.appendChild(note);
+    return;
+  }
+  catalog.texture_slots.forEach((slot) => {
+    const row = document.createElement('div');
+    row.className = 'render-texture-row';
+    const label = document.createElement('label');
+    label.textContent = slot;
+    const choose = document.createElement('select');
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = 'none';
+    choose.appendChild(none);
+    catalog.textures.forEach((texture) => {
+      const option = document.createElement('option');
+      option.value = texture.name;
+      option.textContent = `${texture.name} (${texture.width}×${texture.height})`;
+      choose.appendChild(option);
+    });
+    choose.value = renderStudio.textures[slot]?.name || '';
+    const strength = document.createElement('input');
+    strength.type = 'range';
+    strength.min = '0'; strength.max = '1'; strength.step = '0.05';
+    strength.value = String(renderStudio.textures[slot]?.strength ?? 0.5);
+    strength.title = 'How much of the texture replaces the fill colour';
+    // A bare slider says nothing about what it does or where it is set.
+    const readout = document.createElement('output');
+    readout.className = 'render-texture-strength';
+    const showStrength = () => {
+      readout.textContent = choose.value
+        ? `${Math.round(Number(strength.value) * 100)}% texture`
+        : '—';
+    };
+    const apply = () => {
+      if (!choose.value) delete renderStudio.textures[slot];
+      else renderStudio.textures[slot] = {
+        name: choose.value, strength: Number(strength.value), scale: 1,
+      };
+      showStrength();
+      refreshRenderPlan();
+    };
+    choose.addEventListener('change', apply);
+    strength.addEventListener('input', showStrength);
+    strength.addEventListener('change', apply);
+    showStrength();
+    row.append(label, choose, strength, readout);
+    host.appendChild(row);
+  });
+}
+
+async function refreshRenderPlan() {
+  const honesty = document.getElementById('render-honesty');
+  const warnings = document.getElementById('render-warnings');
+  const estimate = document.getElementById('render-estimate');
+  if (!state.activeWorldId) {
+    if (honesty) honesty.textContent = 'Open a world to see what a render would know.';
+    return;
+  }
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/render-studio/plan`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(renderStudioPayload()) });
+    const plan = await response.json();
+    if (!response.ok) {
+      // A refusal is about the combination, not the world, so it says which
+      // control to change rather than only that something is wrong.
+      throw new Error(`That combination is refused: ${plan.error
+        || 'this render is not possible'}.`);
+    }
+
+    if (honesty) honesty.textContent = plan.honesty.statement;
+    if (estimate) {
+      const megabytes = plan.uncompressed_bytes / 1e6;
+      const count = plan.layers.length;
+      estimate.textContent = `${count} layer${count === 1 ? '' : 's'}, ${plan.tiles} `
+        + `tile${plan.tiles === 1 ? '' : 's'}, up to ${megabytes.toFixed(0)} MB before compression`;
+    }
+    if (warnings) {
+      warnings.innerHTML = '';
+      if (plan.single_image_note) {
+        warnings.appendChild(renderNote(plan.single_image_note, 'info'));
+      }
+      plan.layers.forEach((layer) => {
+        if (!layer.available) {
+          warnings.appendChild(renderNote(
+            `${layer.label} will be blank — ${layer.reason}.`, 'warn'));
+        } else if (layer.source) {
+          warnings.appendChild(renderNote(`${layer.label}: ${layer.source}.`, 'info'));
+        }
+      });
+    }
+    const badge = document.getElementById('render-studio-badge');
+    if (badge) badge.textContent = `${plan.resolution.width}×${plan.resolution.height}`;
+  } catch (error) {
+    if (honesty) honesty.textContent = error.message;
+    if (warnings) warnings.innerHTML = '';
+  }
+}
+
+function renderNote(text, kind) {
+  const line = document.createElement('p');
+  line.className = `render-note render-note-${kind}`;
+  line.textContent = text;
+  return line;
+}
+
+async function runRenderPreview() {
+  const button = document.getElementById('btn-render-preview');
+  const image = document.getElementById('render-preview-img');
+  if (!state.activeWorldId || !image) return;
+  button.disabled = true;
+  const previous = button.textContent;
+  button.textContent = 'Drawing…';
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/render-studio/preview`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(renderStudioPayload()) });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || 'the preview could not be drawn');
+    }
+    const blob = await response.blob();
+    if (image.dataset.objectUrl) URL.revokeObjectURL(image.dataset.objectUrl);
+    const url = URL.createObjectURL(blob);
+    image.dataset.objectUrl = url;
+    image.src = url;
+    image.classList.remove('hidden');
+  } catch (error) {
+    document.getElementById('render-progress').textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = previous;
+  }
+}
+
+async function startRenderBundle() {
+  const progress = document.getElementById('render-progress');
+  if (!state.activeWorldId || !progress) return;
+  progress.textContent = 'Starting…';
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/render-studio/render`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(renderStudioPayload()) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'the render could not start');
+    pollRenderJob();
+  } catch (error) {
+    progress.textContent = error.message;
+  }
+}
+
+function pollRenderJob() {
+  const progress = document.getElementById('render-progress');
+  if (renderStudio.polling) clearInterval(renderStudio.polling);
+  renderStudio.polling = setInterval(async () => {
+    if (!state.activeWorldId) return;
+    try {
+      const response = await fetch(
+        `/api/worlds/${encodeURIComponent(state.activeWorldId)}/render-studio/job`);
+      const job = await response.json();
+      if (job.status === 'running') {
+        progress.textContent = `${job.progress}% — ${job.current_step}`;
+        return;
+      }
+      clearInterval(renderStudio.polling);
+      renderStudio.polling = null;
+      progress.textContent = job.status === 'completed'
+        ? `${job.current_step}. Written to renders/${job.name} beside this world.`
+        : (job.error || 'The render failed.');
+      loadRenderList();
+    } catch (error) {
+      clearInterval(renderStudio.polling);
+      renderStudio.polling = null;
+      progress.textContent = error.message;
+    }
+  }, 700);
+}
+
+async function loadRenderList() {
+  const host = document.getElementById('render-list');
+  if (!host || !state.activeWorldId) return;
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/render-studio/renders`);
+    const data = await response.json();
+    host.innerHTML = '';
+    (data.renders || []).forEach((entry) => {
+      const row = document.createElement('div');
+      row.className = 'render-list-row';
+      const label = document.createElement('div');
+      label.innerHTML = `<strong>${entry.name}</strong>`;
+      const note = document.createElement('small');
+      note.textContent = `${entry.layers.length} layers · `
+        + `${(entry.bytes / 1e6).toFixed(1)} MB`
+        + (entry.tiled ? ' · tiled' : '');
+      label.appendChild(document.createElement('br'));
+      label.appendChild(note);
+      const download = document.createElement('a');
+      download.className = 'btn btn-ghost btn-sm';
+      download.textContent = 'Download .zip';
+      download.href = `/api/worlds/${encodeURIComponent(state.activeWorldId)}`
+        + `/render-studio/download?name=${encodeURIComponent(entry.name)}`;
+      row.append(label, download);
+      host.appendChild(row);
+    });
+  } catch (error) {
+    host.textContent = error.message;
+  }
+}
+
+async function openRenderStudio() {
+  await loadRenderStudioCatalog();
+  renderStudioControls();
+  await refreshRenderPlan();
+  await loadRenderList();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const panel = document.getElementById('render-studio');
+  if (!panel) return;
+
+  panel.addEventListener('toggle', () => {
+    if (panel.open) openRenderStudio();
+  });
+  document.getElementById('render-resolution')?.addEventListener('change', (event) => {
+    renderStudio.resolution = event.target.value;
+    refreshRenderPlan();
+  });
+  document.getElementById('render-base')?.addEventListener('change', (event) => {
+    renderStudio.base = event.target.value;
+    // A base decides what the fills mean, so switching one resets the layer
+    // set to that base's own. Keeping the old set would refuse the render and
+    // leave the author guessing which box to clear.
+    renderStudio.layers = renderStudioBaseDefaults(renderStudio.base);
+    renderStudioControls();
+    refreshRenderPlan();
+  });
+  const detail = document.getElementById('render-detail');
+  detail?.addEventListener('input', () => {
+    renderStudio.detail = Number(detail.value);
+    const output = document.getElementById('render-detail-val');
+    if (output) {
+      output.textContent = renderStudio.detail > 0
+        ? `${renderStudio.detail.toFixed(2)} — invented grain`
+        : 'off';
+    }
+  });
+  detail?.addEventListener('change', refreshRenderPlan);
+  document.getElementById('btn-render-preview')?.addEventListener('click', runRenderPreview);
+  document.getElementById('btn-render-bundle')?.addEventListener('click', startRenderBundle);
+});
+
+/* ---------------------------------------------------------------------------
+   Tester reports
+
+   The claim this surface has to earn is "nothing is sent anywhere". So the
+   preview button shows the tester the exact collected payload before anything
+   is written, the sensitive sections start off, and the panel says which ones
+   are off rather than simply omitting them.
+   --------------------------------------------------------------------------- */
+
+const testerReport = {
+  catalog: null,
+  place: null,        // {latitude, longitude, layer}
+  share: null,
+  answers: {},
+  drawing: false,
+  hasShot: false,
+};
+
+async function loadReportCatalog() {
+  if (testerReport.catalog) return testerReport.catalog;
+  const response = await fetch('/api/tester-report');
+  testerReport.catalog = await response.json();
+  if (!testerReport.share) {
+    testerReport.share = {};
+    testerReport.catalog.sections.forEach((section) => {
+      testerReport.share[section.id] = !!section.default;
+    });
+  }
+  return testerReport.catalog;
+}
+
+function renderReportSections() {
+  const host = document.getElementById('report-sections');
+  const catalog = testerReport.catalog;
+  if (!host || !catalog) return;
+  host.innerHTML = '';
+  catalog.sections.forEach((section) => {
+    const row = document.createElement('label');
+    row.className = 'report-section'
+      + (section.sensitive ? ' report-section-sensitive' : '');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = !!testerReport.share[section.id];
+    box.addEventListener('change', () => {
+      testerReport.share[section.id] = box.checked;
+      document.getElementById('report-shot')
+        ?.classList.toggle('hidden', !testerReport.share.screenshot);
+      renderReportPrivacy();
+    });
+    const text = document.createElement('span');
+    text.innerHTML = `<strong>${escapeHtml(section.label)}</strong>`;
+    const note = document.createElement('small');
+    note.textContent = section.note;
+    text.appendChild(document.createElement('br'));
+    text.appendChild(note);
+    row.append(box, text);
+    host.appendChild(row);
+  });
+  renderReportPrivacy();
+}
+
+function renderReportPrivacy() {
+  const host = document.getElementById('report-privacy');
+  if (!host || !testerReport.catalog) return;
+  const off = testerReport.catalog.sections
+    .filter((section) => !testerReport.share[section.id])
+    .map((section) => section.label);
+  host.textContent = testerReport.catalog.privacy
+    + (off.length ? ` Leaving out: ${off.join(', ')}.` : '');
+}
+
+function renderReportChecklist() {
+  const select = document.getElementById('report-checklist');
+  const host = document.getElementById('report-checklist-items');
+  const note = document.getElementById('report-checklist-note');
+  const catalog = testerReport.catalog;
+  if (!select || !host || !catalog) return;
+
+  if (!select.options.length) {
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = 'None — just this report';
+    select.appendChild(none);
+    catalog.checklists.forEach((entry) => {
+      const option = document.createElement('option');
+      option.value = entry.id;
+      option.textContent = entry.label;
+      select.appendChild(option);
+    });
+  }
+
+  const chosen = catalog.checklists.find((entry) => entry.id === select.value);
+  note.textContent = chosen ? chosen.note : '';
+  host.innerHTML = '';
+  if (!chosen) return;
+  chosen.items.forEach((item) => {
+    const row = document.createElement('div');
+    row.className = 'report-check';
+    const prompt = document.createElement('div');
+    prompt.className = 'report-check-prompt';
+    prompt.innerHTML = `${escapeHtml(item.prompt)}<br><small>Look at: `
+      + `${escapeHtml(item.look_at)}</small>`;
+    const group = document.createElement('div');
+    group.className = 'report-check-answers';
+    catalog.answers.filter((answer) => answer !== 'skipped').forEach((answer) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'report-answer';
+      button.textContent = answer;
+      button.addEventListener('click', () => {
+        // Clicking the chosen answer again clears it back to skipped, so a
+        // mis-click is not a permanent claim about the world.
+        testerReport.answers[item.id] =
+          testerReport.answers[item.id] === answer ? undefined : answer;
+        renderReportAnswers(chosen);
+      });
+      group.appendChild(button);
+    });
+    const comment = document.createElement('input');
+    comment.type = 'text';
+    comment.placeholder = 'a note, if you have one';
+    comment.addEventListener('change', () => {
+      testerReport.answers[item.id + '_comment'] = comment.value;
+    });
+    row.append(prompt, group, comment);
+    row.dataset.item = item.id;
+    host.appendChild(row);
+  });
+  renderReportAnswers(chosen);
+}
+
+function renderReportAnswers(chosen) {
+  document.querySelectorAll('#report-checklist-items .report-check').forEach((row) => {
+    const chosenAnswer = testerReport.answers[row.dataset.item];
+    row.querySelectorAll('.report-answer').forEach((button) => {
+      button.classList.toggle('active', button.textContent === chosenAnswer);
+    });
+  });
+}
+
+function reportPayload() {
+  const answers = {};
+  Object.entries(testerReport.answers).forEach(([key, value]) => {
+    if (value !== undefined && value !== '') answers[key] = value;
+  });
+  return {
+    expected: document.getElementById('report-expected')?.value || '',
+    observed: document.getElementById('report-observed')?.value || '',
+    steps: document.getElementById('report-steps')?.value || '',
+    latitude: testerReport.place?.latitude ?? null,
+    longitude: testerReport.place?.longitude ?? null,
+    layer: testerReport.place?.layer || state.activeLayer || '',
+    checklist: document.getElementById('report-checklist')?.value || '',
+    answers,
+    share: testerReport.share || {},
+  };
+}
+
+/* The screenshot is drawn here rather than taken by the app: the tester marks
+   what is wrong, and only the map goes in — not the rest of their screen. */
+function captureReportShot() {
+  const canvas = document.getElementById('report-shot-canvas');
+  const image = document.getElementById('active-map-img');
+  const status = document.getElementById('report-status');
+  if (!canvas || !image || !image.naturalWidth) {
+    if (status) status.textContent = 'No map is open to capture.';
+    return;
+  }
+  const width = Math.min(image.naturalWidth, 1600);
+  const height = Math.round(image.naturalHeight * (width / image.naturalWidth));
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  context.drawImage(image, 0, 0, width, height);
+  testerReport.hasShot = true;
+  if (status) status.textContent = 'Captured. Drag on it to circle what is wrong.';
+}
+
+function setupReportCanvas() {
+  const canvas = document.getElementById('report-shot-canvas');
+  if (!canvas) return;
+  const position = (event) => {
+    const box = canvas.getBoundingClientRect();
+    return [(event.clientX - box.left) * (canvas.width / box.width),
+            (event.clientY - box.top) * (canvas.height / box.height)];
+  };
+  canvas.addEventListener('pointerdown', (event) => {
+    if (!testerReport.hasShot) return;
+    testerReport.drawing = true;
+    canvas.setPointerCapture(event.pointerId);
+    const context = canvas.getContext('2d');
+    context.strokeStyle = '#ff3b30';
+    context.lineWidth = Math.max(2, canvas.width / 320);
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.beginPath();
+    context.moveTo(...position(event));
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!testerReport.drawing) return;
+    const context = canvas.getContext('2d');
+    context.lineTo(...position(event));
+    context.stroke();
+  });
+  const stop = () => { testerReport.drawing = false; };
+  canvas.addEventListener('pointerup', stop);
+  canvas.addEventListener('pointercancel', stop);
+}
+
+function reportScreenshot() {
+  if (!testerReport.share?.screenshot || !testerReport.hasShot) return null;
+  const canvas = document.getElementById('report-shot-canvas');
+  return canvas ? canvas.toDataURL('image/png') : null;
+}
+
+function openReportModal(place) {
+  const modal = document.getElementById('report-modal');
+  if (!modal || !state.activeWorldId) return;
+  testerReport.place = place || null;
+  loadReportCatalog().then(() => {
+    renderReportSections();
+    renderReportChecklist();
+    const where = document.getElementById('report-place');
+    if (where) {
+      where.textContent = place
+        ? `Reporting ${place.latitude.toFixed(3)}, ${place.longitude.toFixed(3)}`
+          + ` on the ${place.layer} layer. Everything reproducible about this`
+          + ' moment is collected for you.'
+        : 'No particular place — reporting the world as a whole.';
+    }
+    document.getElementById('report-shot')
+      ?.classList.toggle('hidden', !testerReport.share.screenshot);
+    modal.classList.remove('hidden');
+    modal.setAttribute('aria-hidden', 'false');
+  });
+}
+
+function closeReportModal() {
+  const modal = document.getElementById('report-modal');
+  modal?.classList.add('hidden');
+  modal?.setAttribute('aria-hidden', 'true');
+}
+
+async function previewTesterReport() {
+  const status = document.getElementById('report-status');
+  const preview = document.getElementById('report-preview');
+  if (!state.activeWorldId) return;
+  status.textContent = 'Collecting…';
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/tester-report/preview`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(reportPayload()) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'could not collect the report');
+    preview.textContent = data.markdown;
+    preview.classList.remove('hidden');
+    status.textContent = 'This is everything it collected. Nothing has been '
+      + 'written or sent yet.';
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+
+async function writeTesterReport() {
+  const status = document.getElementById('report-status');
+  if (!state.activeWorldId) return;
+  status.textContent = 'Writing…';
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/tester-report/write`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...reportPayload(),
+                               screenshot: reportScreenshot() }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'could not write the report');
+    const preview = document.getElementById('report-preview');
+    preview.textContent = data.markdown;
+    preview.classList.remove('hidden');
+    status.innerHTML = `Written to <code>${escapeHtml(data.folder)}</code> beside `
+      + `this world (${data.files.map(escapeHtml).join(', ')}). It stays on this `
+      + 'machine. <a href="/api/worlds/'
+      + encodeURIComponent(state.activeWorldId)
+      + '/tester-report/download?name=' + encodeURIComponent(data.name)
+      + '">Download it as a .zip</a> when you want to attach it to an issue.';
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  setupReportCanvas();
+  document.getElementById('btn-close-report')?.addEventListener('click', closeReportModal);
+  document.getElementById('btn-report-preview')?.addEventListener('click', previewTesterReport);
+  document.getElementById('btn-report-write')?.addEventListener('click', writeTesterReport);
+  document.getElementById('report-checklist')?.addEventListener('change', renderReportChecklist);
+  document.getElementById('btn-report-shot-capture')?.addEventListener('click', captureReportShot);
+  document.getElementById('btn-report-shot-clear')?.addEventListener('click', captureReportShot);
+  document.getElementById('btn-report-this-place')?.addEventListener('click', () => {
+    openReportModal(state.reportPlace);
+  });
+  // The same report, reachable without having clicked a cell first: a map can
+  // be wrong as a whole, not only at a point.
+  document.getElementById('btn-report-map')?.addEventListener('click', () => {
+    openReportModal(state.reportPlace || null);
+  });
+  document.getElementById('report-modal')?.addEventListener('click', (event) => {
+    if (event.target.id === 'report-modal') closeReportModal();
+  });
+});
+
+/* ---------------------------------------------------------------------------
+   Tectonic Director
+
+   Six stages, held in Python so the desktop shell and the web client offer the
+   same thing. Every stage states its own honest limit, because "place a
+   craton" without "cratons are placed, not sized" is a promise Atlas does not
+   keep.
+   --------------------------------------------------------------------------- */
+
+const director = {
+  catalog: null,
+  doc: { name: '', plates: [], cratons: [], margins: [], hotspots: [] },
+};
+
+const DIRECTOR_STORE = 'atlas.tectonicIntent';
+
+function directorLoad() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DIRECTOR_STORE) || 'null');
+    if (saved && typeof saved === 'object') {
+      director.doc = { name: '', plates: [], cratons: [], margins: [],
+                       hotspots: [], ...saved };
+    }
+  } catch (error) { /* a corrupt draft is not worth a broken panel */ }
+}
+
+function directorSave() {
+  try {
+    localStorage.setItem(DIRECTOR_STORE, JSON.stringify(director.doc));
+  } catch (error) { /* private mode; the panel still works for this session */ }
+}
+
+function directorPayload() {
+  const doc = director.doc;
+  const any = doc.plates.length || doc.cratons.length || doc.hotspots.length;
+  return any ? doc : null;
+}
+
+async function loadDirectorCatalog() {
+  if (director.catalog) return director.catalog;
+  const response = await fetch('/api/tectonic-director');
+  director.catalog = await response.json();
+  return director.catalog;
+}
+
+function directorRow(kind, entry, index, fields) {
+  const card = document.createElement('div');
+  card.className = 'director-row';
+  fields.forEach((field) => {
+    let control;
+    if (field.options) {
+      control = document.createElement('select');
+      field.options().forEach((option) => {
+        const node = document.createElement('option');
+        node.value = option.value;
+        node.textContent = option.label;
+        control.appendChild(node);
+      });
+      control.value = entry[field.key] ?? '';
+    } else {
+      control = document.createElement('input');
+      control.type = field.type || 'text';
+      if (field.type === 'number') {
+        if (field.min !== undefined) control.min = String(field.min);
+        if (field.max !== undefined) control.max = String(field.max);
+        if (field.step !== undefined) control.step = String(field.step);
+      }
+      control.placeholder = field.placeholder || field.key;
+      control.value = entry[field.key] ?? '';
+    }
+    control.title = field.placeholder || field.key;
+    control.addEventListener('change', () => {
+      const raw = control.value;
+      if (raw === '') {
+        delete entry[field.key];
+      } else {
+        entry[field.key] = field.type === 'number' ? Number(raw) : raw;
+      }
+      directorSave();
+      directorCount();
+    });
+    card.appendChild(control);
+  });
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'icon-btn';
+  remove.textContent = '×';
+  remove.title = 'Remove';
+  remove.addEventListener('click', () => {
+    director.doc[kind].splice(index, 1);
+    directorSave();
+    renderDirector();
+  });
+  card.appendChild(remove);
+  return card;
+}
+
+function directorPlateOptions() {
+  return [{ value: '', label: '—' }].concat(
+    director.doc.plates.map((plate) => ({
+      value: plate.id, label: plate.name || plate.id })));
+}
+
+const DIRECTOR_FIELDS = {
+  cratons: [
+    { key: 'name', placeholder: 'shield name' },
+    { key: 'lat', type: 'number', step: 0.1, placeholder: 'lat' },
+    { key: 'lon', type: 'number', step: 0.1, placeholder: 'lon' },
+    { key: 'radius_km', type: 'number', step: 50, placeholder: 'radius km' },
+  ],
+  plates: [
+    { key: 'name', placeholder: 'plate name' },
+    { key: 'lat', type: 'number', step: 0.1, placeholder: 'lat' },
+    { key: 'lon', type: 'number', step: 0.1, placeholder: 'lon' },
+  ],
+  margins: [
+    { key: 'name', placeholder: 'margin name' },
+    { key: 'first', options: directorPlateOptions },
+    { key: 'second', options: directorPlateOptions },
+    { key: 'kind', options: () => (director.catalog?.margin_kinds || [])
+        .map((entry) => ({ value: entry.id, label: entry.label })) },
+  ],
+  hotspots: [
+    { key: 'name', placeholder: 'plume name' },
+    { key: 'lat', type: 'number', step: 0.1, placeholder: 'lat' },
+    { key: 'lon', type: 'number', step: 0.1, placeholder: 'lon' },
+    { key: 'chain_length', type: 'number', min: 1, max: 24, placeholder: 'links' },
+  ],
+  motion: [
+    { key: 'name', placeholder: 'plate name' },
+    { key: 'drift_bearing_deg', type: 'number', min: 0, max: 359,
+      placeholder: 'bearing°' },
+    { key: 'speed_scale', type: 'number', step: 0.1, min: 0.1, max: 4,
+      placeholder: 'speed ×' },
+  ],
+};
+
+function directorNewId(kind) {
+  return `${kind.slice(0, -1)}-${Date.now().toString(36)}-`
+    + Math.floor(Math.random() * 1e4).toString(36);
+}
+
+function renderDirector() {
+  const host = document.getElementById('director-stages');
+  const catalog = director.catalog;
+  if (!host || !catalog) return;
+  host.innerHTML = '';
+
+  catalog.stages.forEach((stage) => {
+    const block = document.createElement('section');
+    block.className = 'director-stage';
+    const head = document.createElement('h5');
+    head.innerHTML = `<span class="director-step">${stage.step}</span> `
+      + escapeHtml(stage.label);
+    const what = document.createElement('p');
+    what.className = 'side-note';
+    what.textContent = stage.what;
+    const limit = document.createElement('p');
+    limit.className = 'director-limit';
+    limit.textContent = stage.honest_limit;
+    block.append(head, what, limit);
+
+    if (stage.id === 'audit') {
+      const note = document.createElement('p');
+      note.className = 'side-note';
+      note.textContent = 'Build the world, then open Tectonics on the map.';
+      block.appendChild(note);
+      host.appendChild(block);
+      return;
+    }
+
+    // Stage five edits the plates it already has rather than adding more.
+    const kind = stage.id === 'motion' ? 'plates' : stage.id;
+    const rows = document.createElement('div');
+    rows.className = 'director-rows';
+    director.doc[kind].forEach((entry, index) => {
+      rows.appendChild(directorRow(
+        kind, entry, index,
+        DIRECTOR_FIELDS[stage.id === 'motion' ? 'motion' : kind]));
+    });
+    block.appendChild(rows);
+
+    if (stage.id === 'motion') {
+      if (!director.doc.plates.length) {
+        const empty = document.createElement('p');
+        empty.className = 'side-note';
+        empty.textContent = 'Place a plate seed first.';
+        block.appendChild(empty);
+      }
+    } else {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'btn btn-ghost btn-sm';
+      add.textContent = `Add ${stage.label.toLowerCase().replace(/s$/, '')}`;
+      add.addEventListener('click', () => {
+        director.doc[kind].push({ id: directorNewId(kind) });
+        directorSave();
+        renderDirector();
+      });
+      block.appendChild(add);
+    }
+    host.appendChild(block);
+  });
+
+  const note = document.getElementById('director-note');
+  if (note) note.textContent = catalog.note;
+  directorCount();
+}
+
+function directorCount() {
+  const label = document.getElementById('director-count');
+  if (!label) return;
+  const doc = director.doc;
+  const parts = [];
+  const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+  if (doc.cratons.length) parts.push(many(doc.cratons.length, 'shield', 'shields'));
+  if (doc.plates.length) parts.push(many(doc.plates.length, 'plate', 'plates'));
+  if (doc.margins.length) parts.push(many(doc.margins.length, 'margin', 'margins'));
+  if (doc.hotspots.length) parts.push(many(doc.hotspots.length, 'hotspot', 'hotspots'));
+  label.textContent = parts.length ? parts.join(' · ') : 'nothing pinned';
+}
+
+/* The document sent to the server: margins carry a `between` pair rather than
+   the two flat fields the form uses, and rows with no coordinates are dropped
+   rather than sent as a half-placed seed. */
+function directorDocument() {
+  const doc = director.doc;
+  const placed = (rows) => rows.filter(
+    (row) => Number.isFinite(Number(row.lat)) && Number.isFinite(Number(row.lon))
+             && row.lat !== '' && row.lon !== '');
+  return {
+    name: doc.name || '',
+    cratons: placed(doc.cratons),
+    plates: placed(doc.plates),
+    hotspots: placed(doc.hotspots),
+    margins: doc.margins
+      .filter((margin) => margin.first && margin.second && margin.kind)
+      .map((margin) => ({ id: margin.id, name: margin.name || '',
+                          between: [margin.first, margin.second],
+                          kind: margin.kind })),
+  };
+}
+
+async function checkDirector() {
+  const host = document.getElementById('director-problems');
+  if (!host) return;
+  host.textContent = 'Checking…';
+  try {
+    const response = await fetch('/api/tectonic-director/preflight', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tectonic_intent: directorDocument(),
+        n_plates: Number(document.getElementById('cfg-n_plates')?.value) || 0,
+        n_cratons: Number(document.getElementById('cfg-n_cratons')?.value) || 0,
+        n_hotspots: Number(document.getElementById('cfg-n_hotspots')?.value) || 0,
+      }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'that intent could not be read');
+    host.innerHTML = '';
+    if (data.empty) {
+      host.appendChild(renderNote('Nothing is pinned, so this world will be '
+        + 'generated normally.', 'info'));
+      return;
+    }
+    const skipped = data.intent?.skipped_records || 0;
+    if (skipped) {
+      host.appendChild(renderNote(
+        `${skipped} record${skipped === 1 ? '' : 's'} could not be read and `
+        + 'will be ignored.', 'warn'));
+    }
+    if (!data.problems.length) {
+      host.appendChild(renderNote('Nothing here contradicts anything else. '
+        + 'Whether the world agrees is checked after it is built.', 'info'));
+    }
+    data.problems.forEach((problem) => {
+      const line = renderNote(
+        problem.message + (problem.remedy ? ` ${problem.remedy}` : ''),
+        problem.severity === 'impossible' ? 'warn' : 'info');
+      host.appendChild(line);
+    });
+  } catch (error) {
+    host.textContent = error.message;
+  }
+}
+
+async function loadDirectorAudit() {
+  const panel = document.getElementById('director-audit-panel');
+  const summary = document.getElementById('director-audit-summary');
+  const host = document.getElementById('director-audit-findings');
+  if (!panel || !state.activeWorldId) return;
+  panel.classList.remove('hidden');
+  summary.textContent = 'Reading the finished world…';
+  host.innerHTML = '';
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/tectonic-director/audit`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'the audit failed');
+    summary.textContent = data.summary;
+    (data.findings || []).forEach((finding) => {
+      const row = document.createElement('div');
+      row.className = `verdict verdict-${finding.verdict}`;
+      const tag = document.createElement('span');
+      tag.className = 'verdict-tag';
+      tag.textContent = finding.verdict;
+      const body = document.createElement('span');
+      body.innerHTML = `<strong>${escapeHtml(finding.subject)}</strong> — `
+        + escapeHtml(finding.message);
+      if (finding.remedy) {
+        const remedy = document.createElement('em');
+        remedy.className = 'verdict-remedy';
+        remedy.textContent = finding.remedy;
+        body.appendChild(remedy);
+      }
+      row.append(tag, body);
+      host.appendChild(row);
+    });
+  } catch (error) {
+    summary.textContent = error.message;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const panel = document.getElementById('director-panel');
+  if (panel) {
+    directorLoad();
+    panel.addEventListener('toggle', () => {
+      if (panel.open) loadDirectorCatalog().then(renderDirector);
+    });
+    document.getElementById('btn-director-check')
+      ?.addEventListener('click', checkDirector);
+    document.getElementById('btn-director-clear')?.addEventListener('click', () => {
+      director.doc = { name: '', plates: [], cratons: [], margins: [], hotspots: [] };
+      directorSave();
+      renderDirector();
+      document.getElementById('director-problems').innerHTML = '';
+    });
+    loadDirectorCatalog().then(directorCount);
+  }
+  document.getElementById('btn-director-audit')
+    ?.addEventListener('click', loadDirectorAudit);
+  document.getElementById('btn-close-director-audit')?.addEventListener('click', () => {
+    document.getElementById('director-audit-panel')?.classList.add('hidden');
+  });
+});
+
+/* ---------------------------------------------------------------------------
+   Erosion Lab
+
+   Non-destructive: the bench re-runs the same kernel the simulation uses, on a
+   coarser copy of the saved terrain, and writes nothing until the author
+   accepts. The panel's last section is "What this is not", because the item
+   asks the lab to make the approximation clearer rather than to hide it, and a
+   measured imbalance is harder to skim past than an adjective.
+   --------------------------------------------------------------------------- */
+
+const erosionLab = {
+  catalog: null,
+  settings: null,
+  divisor: 4,
+  overlay: null,
+  polling: null,
+};
+
+async function loadErosionCatalog() {
+  if (erosionLab.catalog) return erosionLab.catalog;
+  const response = await fetch('/api/erosion-lab');
+  erosionLab.catalog = await response.json();
+  erosionLab.divisor = erosionLab.catalog.default_divisor;
+  if (!erosionLab.settings) {
+    erosionLab.settings = {};
+    erosionLab.catalog.controls.forEach((control) => {
+      erosionLab.settings[control.id] = control.default;
+    });
+  }
+  return erosionLab.catalog;
+}
+
+function renderErosionControls() {
+  const host = document.getElementById('erosion-controls');
+  const catalog = erosionLab.catalog;
+  if (!host || !catalog) return;
+  host.innerHTML = '';
+  catalog.controls.forEach((control) => {
+    const block = document.createElement('div');
+    block.className = 'erosion-control'
+      + (control.preview === false ? ' erosion-control-deferred' : '');
+
+    const head = document.createElement('label');
+    head.className = 'erosion-control-head';
+    head.textContent = control.label;
+    const value = document.createElement('output');
+    value.className = 'erosion-value';
+    head.appendChild(value);
+
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = String(control.min);
+    slider.max = String(control.max);
+    slider.step = String(control.step);
+    slider.value = String(erosionLab.settings[control.id]);
+    const show = () => {
+      value.textContent = control.step === 1
+        ? String(Math.round(Number(slider.value)))
+        : `×${Number(slider.value).toFixed(2)}`;
+      if (control.id === 'age') value.textContent = `${Math.round(Number(slider.value))} Myr`;
+    };
+    slider.addEventListener('input', () => {
+      erosionLab.settings[control.id] = Number(slider.value);
+      show();
+    });
+    show();
+
+    const plain = document.createElement('p');
+    plain.className = 'side-note';
+    plain.textContent = control.plain;
+    const limit = document.createElement('p');
+    limit.className = 'erosion-limit';
+    limit.textContent = control.honest_limit;
+
+    block.append(head, slider, plain, limit);
+    if (control.preview === false) {
+      const badge = document.createElement('span');
+      badge.className = 'erosion-badge';
+      badge.textContent = 'not in this preview';
+      block.appendChild(badge);
+    }
+    host.appendChild(block);
+  });
+
+  const divisor = document.getElementById('erosion-divisor');
+  if (divisor && !divisor.options.length) {
+    catalog.divisors.forEach((value) => {
+      const option = document.createElement('option');
+      option.value = String(value);
+      option.textContent = value === 2 ? 'Finer (slower)'
+        : value === 4 ? 'Balanced' : 'Coarser (fastest)';
+      divisor.appendChild(option);
+    });
+    divisor.value = String(erosionLab.divisor);
+  }
+  const note = document.getElementById('erosion-note');
+  if (note) note.textContent = catalog.note;
+}
+
+function erosionFigure(label, before, after, unit, invert) {
+  const delta = after - before;
+  const row = document.createElement('div');
+  row.className = 'erosion-figure';
+  const arrow = delta === 0 ? '—' : (delta > 0 ? '↑' : '↓');
+  const sense = delta === 0 ? '' : ((delta < 0) === !invert ? ' erosion-down' : ' erosion-up');
+  row.innerHTML = `<span>${escapeHtml(label)}</span>`
+    + `<span>${before}${unit} <em>${arrow}</em> ${after}${unit}`
+    + `<b class="${sense.trim()}">${delta > 0 ? '+' : ''}${delta.toFixed(
+        Math.abs(delta) < 1 ? 3 : 1)}${unit}</b></span>`;
+  return row;
+}
+
+async function runErosionBench() {
+  const button = document.getElementById('btn-erosion-run');
+  const status = document.getElementById('erosion-status');
+  if (!state.activeWorldId) return;
+  button.disabled = true;
+  const previous = button.textContent;
+  button.textContent = 'Running…';
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/erosion-lab/preview`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: erosionLab.settings,
+                               divisor: erosionLab.divisor }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'the bench could not run');
+    renderErosionPreview(data);
+    status.textContent = 'Nothing has been changed. This is a preview.';
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = previous;
+  }
+}
+
+function renderErosionPreview(data) {
+  document.getElementById('erosion-resolution').textContent =
+    data.resolution.note;
+
+  const compare = document.getElementById('erosion-compare');
+  compare.innerHTML = '';
+  compare.append(
+    erosionFigure('Mean land height', data.before.mean_elevation_m,
+                  data.after.mean_elevation_m, ' m'),
+    erosionFigure('Local relief', data.before.local_relief_m,
+                  data.after.local_relief_m, ' m'),
+    erosionFigure('Land carrying a channel',
+                  +(data.before.channel_share * 100).toFixed(2),
+                  +(data.after.channel_share * 100).toFixed(2), '%', true));
+
+  const moved = document.getElementById('erosion-moved');
+  moved.innerHTML = '';
+  const labels = { incision: 'River incision', hillslope: 'Slope creep',
+                   deposition: 'Floodplain build-up' };
+  Object.entries(data.moved).forEach(([key, term]) => {
+    const row = document.createElement('div');
+    row.className = 'erosion-figure';
+    row.innerHTML = `<span>${labels[key] || key}</span>`
+      + `<span>${term.mean_m} m average · ${term.max_m} m at most</span>`;
+    moved.appendChild(row);
+  });
+
+  document.getElementById('erosion-balance').textContent =
+    `${data.mass_balance.statement} ${data.mass_balance.caveat}`;
+
+  const approximation = document.getElementById('erosion-approximation');
+  approximation.innerHTML = '';
+  const headline = document.createElement('strong');
+  headline.textContent = data.approximation.headline;
+  approximation.appendChild(headline);
+  const reasons = document.createElement('ul');
+  data.approximation.reasons.forEach((reason) => {
+    const item = document.createElement('li');
+    item.textContent = reason;
+    reasons.appendChild(item);
+  });
+  approximation.appendChild(reasons);
+  const fair = document.createElement('p');
+  fair.className = 'side-note';
+  fair.textContent = data.approximation.fair_use;
+  approximation.appendChild(fair);
+}
+
+function renderErosionOverlayButtons() {
+  const host = document.getElementById('erosion-overlays');
+  const catalog = erosionLab.catalog;
+  if (!host || !catalog) return;
+  host.innerHTML = '';
+  catalog.overlays.forEach((overlay) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'erosion-overlay-btn';
+    button.textContent = overlay.label;
+    button.title = overlay.note;
+    button.addEventListener('click', () => showErosionOverlay(overlay));
+    host.appendChild(button);
+  });
+  const off = document.createElement('button');
+  off.type = 'button';
+  off.className = 'erosion-overlay-btn';
+  off.textContent = 'None';
+  off.addEventListener('click', () => clearErosionOverlay());
+  host.appendChild(off);
+}
+
+function erosionOverlayLayer() {
+  let layer = document.getElementById('erosion-overlay-img');
+  if (!layer) {
+    layer = document.createElement('img');
+    layer.id = 'erosion-overlay-img';
+    layer.className = 'erosion-overlay-img';
+    layer.alt = '';
+    document.getElementById('map-container')?.appendChild(layer);
+  }
+  return layer;
+}
+
+function clearErosionOverlay() {
+  erosionLab.overlay = null;
+  const layer = document.getElementById('erosion-overlay-img');
+  if (layer) layer.classList.add('hidden');
+  document.getElementById('erosion-overlay-scale').textContent = '';
+  document.querySelectorAll('.erosion-overlay-btn').forEach(
+    (button) => button.classList.remove('active'));
+}
+
+function showErosionOverlay(overlay) {
+  if (!state.activeWorldId) return;
+  erosionLab.overlay = overlay.id;
+  const parameters = new URLSearchParams({ key: overlay.id,
+                                           divisor: String(erosionLab.divisor) });
+  Object.entries(erosionLab.settings).forEach(([key, value]) => {
+    parameters.set(key, String(value));
+  });
+  const layer = erosionOverlayLayer();
+  layer.src = `/api/worlds/${encodeURIComponent(state.activeWorldId)}`
+    + `/erosion-lab/overlay?${parameters.toString()}`;
+  layer.classList.remove('hidden');
+  document.querySelectorAll('.erosion-overlay-btn').forEach((button) => {
+    button.classList.toggle('active', button.textContent === overlay.label);
+  });
+  document.getElementById('erosion-overlay-scale').textContent = overlay.note;
+}
+
+async function acceptErosion() {
+  const status = document.getElementById('erosion-status');
+  if (!state.activeWorldId) return;
+  status.textContent = 'Starting the re-simulation…';
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/erosion-lab/accept`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: erosionLab.settings }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'the re-simulation could not start');
+    status.textContent = `Re-simulating: ${data.label}. `
+      + 'Everything downstream — climate, rivers, biomes, settlements, names — '
+      + 'is rebuilt from the new terrain.';
+    pollErosionJob();
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+
+function pollErosionJob() {
+  const status = document.getElementById('erosion-status');
+  if (erosionLab.polling) clearInterval(erosionLab.polling);
+  erosionLab.polling = setInterval(async () => {
+    if (!state.activeWorldId) return;
+    try {
+      // The generation job registry, which the re-simulation shares — not a
+      // per-world status route, which does not exist.
+      const response = await fetch(
+        '/api/generate/status?world_id='
+        + encodeURIComponent(state.activeWorldId) + '&since=0');
+      const job = await response.json();
+      if (job.status === 'running') {
+        status.textContent = `${job.progress ?? 0}% — ${job.current_step || ''}`;
+        return;
+      }
+      clearInterval(erosionLab.polling);
+      erosionLab.polling = null;
+      status.textContent = job.status === 'completed'
+        ? `${job.current_step}. The revision is in this world's history.`
+        : (job.error || 'The re-simulation did not finish.');
+    } catch (error) {
+      clearInterval(erosionLab.polling);
+      erosionLab.polling = null;
+      status.textContent = error.message;
+    }
+  }, 1200);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const toggle = document.getElementById('btn-erosion-lab');
+  const panel = document.getElementById('erosion-lab-panel');
+  if (!toggle || !panel) return;
+  toggle.addEventListener('click', async () => {
+    const opening = panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !opening);
+    toggle.setAttribute('aria-pressed', String(opening));
+    if (!opening) { clearErosionOverlay(); return; }
+    await loadErosionCatalog();
+    renderErosionControls();
+    renderErosionOverlayButtons();
+  });
+  document.getElementById('btn-close-erosion-lab')?.addEventListener('click', () => {
+    panel.classList.add('hidden');
+    toggle.setAttribute('aria-pressed', 'false');
+    clearErosionOverlay();
+  });
+  document.getElementById('erosion-divisor')?.addEventListener('change', (event) => {
+    erosionLab.divisor = Number(event.target.value);
+  });
+  document.getElementById('btn-erosion-run')?.addEventListener('click', runErosionBench);
+  document.getElementById('btn-erosion-accept')?.addEventListener('click', acceptErosion);
+});
+
+/* ---------------------------------------------------------------------------
+   Planet classification (PF1)
+
+   Two decisions the interface had merged into one growing preset name: what
+   kind of planet this is, and how its land is arranged. Splitting them is what
+   makes "thin air, cold desert" combinable with "shattered archipelago", which
+   is a perfectly coherent planet the flat list could not express.
+
+   The card below the rows states what Atlas will *not* simulate about the
+   class. That is the whole point of building the taxonomy before more presets.
+   --------------------------------------------------------------------------- */
+
+const planetTaxonomy = {
+  catalog: null,
+  profile: 'earthlike',
+  resolved: null,
+};
+
+async function loadPlanetTaxonomy() {
+  if (planetTaxonomy.catalog) return planetTaxonomy.catalog;
+  const response = await fetch('/api/planet-classes');
+  planetTaxonomy.catalog = await response.json();
+  return planetTaxonomy.catalog;
+}
+
+function planetProfileForPreset(presetId) {
+  const catalog = planetTaxonomy.catalog;
+  if (!catalog) return null;
+  return catalog.planet_profiles.find(p => p.preset === presetId) || null;
+}
+
+function renderPlanetPills() {
+  const host = document.getElementById('planet-pills');
+  const catalog = planetTaxonomy.catalog;
+  if (!host || !catalog) return;
+  host.innerHTML = catalog.planet_profiles.map(profile =>
+    `<button class="pill-btn ${profile.profile_id === planetTaxonomy.profile ? 'active' : ''}"`
+    + ` data-profile="${profile.profile_id}" title="${escapeHtml(profile.summary)}">`
+    + `${escapeHtml(profile.name)}</button>`).join('');
+  host.querySelectorAll('.pill-btn').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      planetTaxonomy.profile = pill.dataset.profile;
+      renderPlanetPills();
+      resolvePlanetComposition();
+    });
+  });
+}
+
+async function resolvePlanetComposition() {
+  const card = document.getElementById('planet-class-card');
+  if (!card) return;
+  try {
+    const response = await fetch('/api/planet-classes/resolve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ planet_profile: planetTaxonomy.profile,
+                             geography: state.activePreset }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'that combination is not buildable');
+    planetTaxonomy.resolved = data;
+    renderPlanetClassCard(data);
+  } catch (error) {
+    planetTaxonomy.resolved = null;
+    card.textContent = error.message;
+  }
+}
+
+function renderPlanetClassCard(data) {
+  const card = document.getElementById('planet-class-card');
+  const entry = (planetTaxonomy.catalog?.classes || [])
+    .find(row => row.class_id === data.class_id);
+  card.innerHTML = '';
+
+  const head = document.createElement('div');
+  head.className = 'planet-class-head';
+  head.innerHTML = `<span class="planet-code">${escapeHtml(data.code)}</span>`
+    + `<strong>${escapeHtml(entry ? entry.name : data.class_id)}</strong>`;
+  card.appendChild(head);
+
+  if (entry) {
+    const summary = document.createElement('p');
+    summary.className = 'side-note';
+    summary.textContent = entry.summary;
+    card.appendChild(summary);
+  }
+
+  const disabled = data.capabilities.disabled || [];
+  if (disabled.length) {
+    const list = document.createElement('ul');
+    list.className = 'planet-disabled';
+    data.capabilities.stages.filter(s => s.state === 'inapplicable')
+      .forEach((stage) => {
+        const item = document.createElement('li');
+        item.innerHTML = `<strong>${escapeHtml(stage.label)} is off</strong> — `
+          + escapeHtml(stage.reason);
+        list.appendChild(item);
+      });
+    card.appendChild(list);
+  }
+
+  if (data.overridden.length) {
+    const clash = document.createElement('ul');
+    clash.className = 'planet-overridden';
+    data.overridden.forEach((row) => {
+      const item = document.createElement('li');
+      item.textContent = row.note;
+      clash.appendChild(item);
+    });
+    card.appendChild(clash);
+  }
+
+  const limits = document.createElement('details');
+  limits.className = 'planet-limits';
+  limits.innerHTML = '<summary>What this model does not do</summary>';
+  const list = document.createElement('ul');
+  data.limits.forEach((limit) => {
+    const item = document.createElement('li');
+    item.textContent = limit;
+    list.appendChild(item);
+  });
+  limits.appendChild(list);
+  const ontology = document.createElement('p');
+  ontology.className = 'side-note';
+  ontology.textContent = data.ontology_note;
+  limits.appendChild(ontology);
+  card.appendChild(limits);
+}
+
+/* The planet's own configuration, to ride alongside the geography preset. The
+   pipeline already composes a preset with overrides, so this needs no new
+   mechanism — only the two decisions kept apart. */
+function planetOverrides() {
+  return planetTaxonomy.resolved
+    ? { ...(planetTaxonomy.resolved.planet_config || {}) }
+    : {};
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  if (!document.getElementById('planet-pills')) return;
+  await loadPlanetTaxonomy();
+  // A saved world or shared link may name a planetary preset. Map it onto the
+  // pair instead of leaving the geography row with nothing selected.
+  const legacy = planetProfileForPreset(state.activePreset);
+  if (legacy) {
+    planetTaxonomy.profile = legacy.profile_id;
+    state.activePreset = 'balanced';
+  }
+  renderPlanetPills();
+  resolvePlanetComposition();
+});

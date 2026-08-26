@@ -99,6 +99,13 @@ CLIENT_DISCONNECTS = (BrokenPipeError, ConnectionResetError, ConnectionAbortedEr
 JOBS: Dict[str, Dict[str, Any]] = {}
 JOBS_LOCK = threading.Lock()
 
+# Renders get their own registry rather than sharing the generation one. A
+# render only ever writes into the world's ``renders/`` folder, so it is not
+# work that makes closing the app unsafe, and it must not make the studio
+# report "generation in progress" for a world that is merely being drawn.
+RENDER_JOBS: Dict[str, Dict[str, Any]] = {}
+RENDER_JOBS_LOCK = threading.Lock()
+
 
 def _retire_finished_jobs(keep: int = 12) -> None:
     """Drop the oldest finished jobs, keeping the log the studio still polls.
@@ -605,6 +612,35 @@ class StudioHandler(BaseHTTPRequestHandler):
                 world_id=(query.get("world_id") or [""])[0],
                 kinds=kinds or None))
 
+        elif path == "/api/workflows":
+            from world.workflows import catalog, resolve
+            chosen_path = (query.get("path") or [""])[0]
+            chosen_purpose = (query.get("purpose") or [""])[0]
+            payload = catalog()
+            if chosen_path or chosen_purpose:
+                payload["resolved"] = resolve(chosen_path, chosen_purpose)
+            return self._send_json(payload)
+
+        elif path == "/api/render-studio":
+            from world.render_studio import catalog as render_catalog
+            return self._send_json(render_catalog())
+
+        elif path == "/api/tester-report":
+            from world.tester_report import catalog as report_catalog
+            return self._send_json(report_catalog())
+
+        elif path == "/api/tectonic-director":
+            from world.tectonic_director import catalog as director_catalog
+            return self._send_json(director_catalog())
+
+        elif path == "/api/erosion-lab":
+            from world.erosion_lab import catalog as erosion_catalog
+            return self._send_json(erosion_catalog())
+
+        elif path == "/api/planet-classes":
+            from world.planet_classes import catalog as planet_catalog
+            return self._send_json(planet_catalog())
+
         elif path == "/api/presets":
             return self._send_json({"presets": list_presets()})
 
@@ -723,6 +759,127 @@ class StudioHandler(BaseHTTPRequestHandler):
                 render_window(result, target)
                 return self._send_file(target, content_type="image/png")
             return self._send_json(summarise(result))
+
+        elif path.startswith("/api/worlds/") and "/render-studio" in path:
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            from world import render_studio as render_studio_mod
+
+            if path.endswith("/render-studio/renders"):
+                return self._send_json({
+                    "renders": render_studio_mod.list_renders(world_dir)})
+
+            if path.endswith("/render-studio/job"):
+                with RENDER_JOBS_LOCK:
+                    job = RENDER_JOBS.get(world_id)
+                    return self._send_json(dict(job) if job else {"status": "idle"})
+
+            if path.endswith("/render-studio/download"):
+                name = (query.get("name") or [""])[0]
+                try:
+                    bundle = render_studio_mod.resolve_render(world_dir, name)
+                except ValueError as exc:
+                    return self._send_json({"error": str(exc)}, 400)
+                if not os.path.isdir(bundle):
+                    return self._send_json({"error": "No such render"}, 404)
+                target = bundle + ".zip"
+                try:
+                    render_studio_mod.archive(bundle, target)
+                except OSError as exc:
+                    return self._send_json({"error": str(exc)}, 400)
+                return self._send_file(
+                    target, download_name=f"{world_id}_{name}.zip")
+
+            return self.send_error(404, "Unknown API endpoint")
+
+        elif path.startswith("/api/worlds/") and path.endswith(
+                "/classification"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            # Derived on read from the world's own saved configuration, so a
+            # world built before the taxonomy existed carries one too and
+            # nothing about it changes.
+            from world.planet_classes import classify_planet
+            saved = read_json(
+                os.path.join(world_dir, "world_config.json"), {}) or {}
+            if not saved:
+                return self._send_json(
+                    {"error": "This world saved no configuration to classify"},
+                    404)
+            return self._send_json(classify_planet(saved))
+
+        elif path.startswith("/api/worlds/") and path.endswith(
+                "/erosion-lab/overlay"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            from world import erosion_lab as erosion_lab_mod
+
+            key = (query.get("key") or ["incision"])[0]
+            settings = {}
+            for control in erosion_lab_mod.CONTROLS:
+                raw = (query.get(control["id"]) or [None])[0]
+                if raw is not None:
+                    settings[control["id"]] = raw
+            divisor = (query.get("divisor")
+                       or [erosion_lab_mod.DEFAULT_DIVISOR])[0]
+            try:
+                overlay = erosion_lab_mod.overlay_field(
+                    world_dir, key, settings, divisor=int(divisor))
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, TypeError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            target = os.path.join(world_dir, f"erosion_overlay_{key}.png")
+            erosion_lab_mod.render_overlay(overlay, target)
+            return self._send_file(target, content_type="image/png")
+
+        elif path.startswith("/api/worlds/") and path.endswith(
+                "/tectonic-director/audit"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            try:
+                from world.tectonic_director import audit
+                return self._send_json(audit(world_dir))
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+        elif path.startswith("/api/worlds/") and "/tester-report" in path:
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            from world import tester_report as tester_report_mod
+
+            if path.endswith("/tester-report/reports"):
+                return self._send_json({
+                    "reports": tester_report_mod.list_reports(world_dir)})
+
+            if path.endswith("/tester-report/download"):
+                name = (query.get("name") or [""])[0]
+                try:
+                    folder = tester_report_mod.resolve_report(world_dir, name)
+                except ValueError as exc:
+                    return self._send_json({"error": str(exc)}, 400)
+                if not os.path.isdir(folder):
+                    return self._send_json({"error": "No such report"}, 404)
+                target = folder + ".zip"
+                try:
+                    tester_report_mod.archive(folder, target)
+                except OSError as exc:
+                    return self._send_json({"error": str(exc)}, 400)
+                return self._send_file(target, download_name=f"{name}.zip")
+
+            return self.send_error(404, "Unknown API endpoint")
 
         elif path.startswith("/api/worlds/") and path.endswith("/calendar"):
             world_id = path.split("/")[3]
@@ -923,6 +1080,114 @@ class StudioHandler(BaseHTTPRequestHandler):
             except FileNotFoundError as exc:
                 return self._send_json({"error": str(exc)}, 404)
             except (OSError, KeyError, TypeError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+        elif path.startswith("/api/worlds/") and (
+                path.endswith("/climate-profiles")
+                or path.endswith("/climate-moisture-path")):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            latitude, ok = self._number_field(
+                {"lat": (query.get("lat") or ["0"])[0]}, "lat", 0.0,
+                cast=float)
+            if not ok:
+                return
+            longitude, ok = self._number_field(
+                {"lon": (query.get("lon") or ["0"])[0]}, "lon", 0.0,
+                cast=float)
+            if not ok:
+                return
+            try:
+                from world.climate_lab import moisture_path, profiles
+                worker = (moisture_path if path.endswith("moisture-path")
+                          else profiles)
+                return self._send_json(worker(world_dir, latitude, longitude))
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+        elif path.startswith("/api/worlds/") and path.endswith(
+                "/nation-brief"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            from world.nation_brief import IDENTITIES, load_brief
+            report = read_json(
+                os.path.join(world_dir, "nation_brief_report.json"), None)
+            return self._send_json({
+                "brief": load_brief(world_dir),
+                "report": report,
+                "identities": [{"id": key, **{k: v for k, v in spec.items()
+                                              if k in ("label", "needs")}}
+                               for key, spec in IDENTITIES.items()],
+            })
+
+        elif path.startswith("/api/worlds/") and path.endswith(
+                "/climate-seasons"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            at = None
+            if query.get("lat") and query.get("lon"):
+                latitude, ok = self._number_field(
+                    {"lat": query["lat"][0]}, "lat", 0.0, cast=float)
+                if not ok:
+                    return
+                longitude, ok = self._number_field(
+                    {"lon": query["lon"][0]}, "lon", 0.0, cast=float)
+                if not ok:
+                    return
+                at = {"lat": latitude, "lon": longitude}
+            try:
+                from world.climate_lab import seasonal_frames
+                return self._send_json(seasonal_frames(
+                    world_dir, (query.get("layer") or ["temperature"])[0],
+                    at=at))
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+        elif path.startswith("/api/worlds/") and path.endswith(
+                "/climate-plausibility"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            try:
+                from world.climate_lab import plausibility
+                return self._send_json(plausibility(world_dir))
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/climate-why"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            latitude, ok = self._number_field(
+                {"lat": (query.get("lat") or ["0"])[0]}, "lat", 0.0,
+                cast=float)
+            if not ok:
+                return
+            longitude, ok = self._number_field(
+                {"lon": (query.get("lon") or ["0"])[0]}, "lon", 0.0,
+                cast=float)
+            if not ok:
+                return
+            try:
+                from world.climate_explain import explain
+                return self._send_json(explain(world_dir, latitude, longitude))
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
 
         elif path.startswith("/api/worlds/") and path.endswith("/cell"):
@@ -1656,6 +1921,284 @@ class StudioHandler(BaseHTTPRequestHandler):
         # -------------------------------------------------------------
         # API Single Preview
         # -------------------------------------------------------------
+        elif path.startswith("/api/worlds/") and path.endswith(
+                "/nation-brief/check"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            try:
+                from world.nation_brief import check as check_brief
+                return self._send_json(
+                    check_brief(world_dir, body.get("brief") or body))
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+        elif path.startswith("/api/worlds/") and path.endswith(
+                "/nation-brief"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            try:
+                from world.nation_brief import save_brief
+                saved = save_brief(world_dir, body.get("brief") or body)
+            except (OSError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            return self._send_json({"brief": saved, "saved": True,
+                                    "note": "Re-simulate this world to place "
+                                            "the realms it describes."})
+
+        elif path.startswith("/api/worlds/") and path.endswith(
+                "/climate-compare"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            try:
+                from world.climate_lab import compare_climate
+                return self._send_json(compare_climate(
+                    world_dir, body.get("changes") or {}))
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+        elif path.startswith("/api/worlds/") and path.endswith(
+                "/climate-review"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            try:
+                from world.climate_lab import review_bundle
+                bundle = review_bundle(
+                    world_dir, body.get("locations") or [],
+                    body.get("note") or "")
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            # Written beside the world so the author chooses what to share.
+            # Nothing leaves this machine.
+            target = os.path.join(world_dir, "climate_review.json")
+            atomic_write_json(target, bundle)
+            return self._send_json({"written": "climate_review.json",
+                                    "review": bundle})
+
+        elif path.startswith("/api/worlds/") and (
+                path.endswith("/render-studio/plan")
+                or path.endswith("/render-studio/preview")
+                or path.endswith("/render-studio/render")):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            from world import render_studio as render_studio_mod
+
+            options = {
+                "resolution": body.get("resolution") or "4k",
+                "base": body.get("base") or "full",
+                "layers": body.get("layers"),
+                "textures": body.get("textures") or {},
+                "detail": float(body.get("detail") or 0.0),
+            }
+            try:
+                render_plan = render_studio_mod.plan(world_dir, **options)
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, TypeError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            public = {key: value for key, value in render_plan.items()
+                      if not key.startswith("_")}
+
+            if path.endswith("/render-studio/plan"):
+                return self._send_json(public)
+
+            if path.endswith("/render-studio/preview"):
+                # Small enough to answer inside the request, and drawn through
+                # the same code as the real sheet so it cannot flatter it.
+                # Beside the renders it previews, not loose in the world
+                # folder: it is scratch, and world folders are the project.
+                preview_dir = render_studio_mod.renders_dir(world_dir)
+                os.makedirs(preview_dir, exist_ok=True)
+                target = os.path.join(preview_dir, "_preview.png")
+                try:
+                    render_studio_mod.preview(world_dir, target, width=1024,
+                                              **options)
+                except (OSError, ValueError) as exc:
+                    return self._send_json({"error": str(exc)}, 400)
+                return self._send_file(target, content_type="image/png")
+
+            with RENDER_JOBS_LOCK:
+                running = RENDER_JOBS.get(world_id)
+                if running and running.get("status") == "running":
+                    return self._send_json({
+                        "error": "This world is already being rendered.",
+                        "status": "render_in_progress"}, 409)
+
+            name = render_studio_mod.render_dirname(
+                render_plan["base"], render_plan["resolution"]["width"])
+            try:
+                out_dir = render_studio_mod.resolve_render(world_dir, name)
+            except ValueError as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+            with RENDER_JOBS_LOCK:
+                RENDER_JOBS[world_id] = {
+                    "status": "running", "progress": 0, "name": name,
+                    "current_step": "Preparing", "error": "",
+                    "statement": render_plan["honesty"]["statement"],
+                }
+
+            def run_render_job():
+                started = time.time()
+
+                def report(done, total, message):
+                    with RENDER_JOBS_LOCK:
+                        job = RENDER_JOBS.get(world_id)
+                        if job is not None:
+                            job["progress"] = int(done * 100 / max(total, 1))
+                            job["current_step"] = message
+
+                try:
+                    manifest = render_studio_mod.render(
+                        world_dir, out_dir, plan=render_plan, progress=report)
+                    with RENDER_JOBS_LOCK:
+                        RENDER_JOBS[world_id] = {
+                            "status": "completed", "progress": 100,
+                            "name": name, "error": "",
+                            "current_step": (
+                                f"Finished in {time.time() - started:.1f}s"),
+                            "statement": manifest["honesty"]["statement"],
+                            "manifest": manifest,
+                        }
+                except Exception as exc:  # reported, never swallowed
+                    with RENDER_JOBS_LOCK:
+                        RENDER_JOBS[world_id] = {
+                            "status": "failed", "progress": 0, "name": name,
+                            "error": str(exc),
+                            "current_step": "Render failed",
+                        }
+
+            threading.Thread(target=run_render_job, daemon=True).start()
+            return self._send_json({
+                "status": "started", "name": name,
+                "tiles": render_plan["tiles"],
+                "honesty": render_plan["honesty"],
+                "empty_layers": render_plan["empty_layers"]})
+
+        elif path.startswith("/api/worlds/") and (
+                path.endswith("/tester-report/preview")
+                or path.endswith("/tester-report/write")):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            from world import tester_report as tester_report_mod
+
+            def _coordinate(key):
+                raw = body.get(key)
+                if raw in (None, ""):
+                    return None
+                try:
+                    value = float(raw)
+                except (TypeError, ValueError):
+                    return None
+                return value if math.isfinite(value) else None
+
+            share = body.get("share")
+            share = share if isinstance(share, dict) else {}
+            try:
+                report = tester_report_mod.build(
+                    world_dir,
+                    expected=body.get("expected") or "",
+                    observed=body.get("observed") or "",
+                    steps=body.get("steps") or "",
+                    latitude=_coordinate("latitude"),
+                    longitude=_coordinate("longitude"),
+                    layer=body.get("layer") or "",
+                    checklist_id=body.get("checklist") or "",
+                    answers=body.get("answers") or {},
+                    share={key: bool(value) for key, value in share.items()})
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, TypeError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+            if path.endswith("/tester-report/preview"):
+                # Read it before you write it: the whole privacy claim rests on
+                # the tester being able to see exactly what was collected.
+                return self._send_json({
+                    "report": report,
+                    "markdown": tester_report_mod.to_markdown(report)})
+
+            try:
+                written = tester_report_mod.write(
+                    world_dir, report, screenshot=body.get("screenshot") or None)
+            except (OSError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            return self._send_json({
+                "name": written["name"], "files": written["files"],
+                "markdown": written["markdown"],
+                "folder": f"{tester_report_mod.REPORTS_DIRNAME}/{written['name']}"})
+
+        elif path == "/api/import-workshop/inspect":
+            # A data URL, the same shape the heightfield picker already
+            # produces, so the workshop reads what the client already sends.
+            payload = body.get("data_url") or ""
+            _, _, encoded = str(payload).partition(",")
+            try:
+                raw = base64.b64decode(encoded or "", validate=False)
+            except (ValueError, binascii.Error):
+                return self._send_json(
+                    {"error": "That upload could not be decoded"}, 400)
+            try:
+                from world.import_workshop import (inspect as inspect_source,
+                                                   json_safe)
+                result = inspect_source(
+                    raw, body.get("filename") or "",
+                    body.get("operations") or [],
+                    kind=body.get("kind") or "",
+                    sea_level=float(body.get("sea_level", 0.5)),
+                    intents=body.get("intents") or [])
+            except (TypeError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            return self._send_json(json_safe(result))
+
+        elif path == "/api/planet-classes/resolve":
+            # Compose the two decisions an author actually makes, and report
+            # where a geography's request lost to the planet's.
+            from world.planet_classes import resolve as resolve_planet
+            try:
+                return self._send_json(resolve_planet(
+                    str(body.get("planet_profile") or "earthlike"),
+                    str(body.get("geography") or "balanced")))
+            except ValueError as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+        elif path == "/api/tectonic-director/preflight":
+            # What this intent would do, and what it already cannot do, before
+            # a ten-minute simulation discovers it.
+            from world.tectonic_director import preflight
+
+            def _count(key, default=0):
+                try:
+                    return max(0, int(body.get(key) or default))
+                except (TypeError, ValueError):
+                    return default
+
+            try:
+                return self._send_json(preflight(
+                    body.get("tectonic_intent"),
+                    n_plates=_count("n_plates"),
+                    n_cratons=_count("n_cratons"),
+                    n_hotspots=_count("n_hotspots")))
+            except (TypeError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
         elif path == "/api/tectonic-intent/check":
             # Validate an intent and say what it would pin, before a build.
             from world.tectonic_intent import describe, is_empty, normalise
@@ -1768,6 +2311,16 @@ class StudioHandler(BaseHTTPRequestHandler):
                 except (ValueError, TypeError, binascii.Error, OSError,
                         Image.DecompressionBombError) as exc:
                     return self._send_json({"error": str(exc)}, 400)
+            # A nation brief may arrive inline, which is what makes it a
+            # *pre*-generation brief: it is written into the new world before
+            # the run rather than needing a world directory to exist first.
+            nation_brief = None
+            if isinstance(body.get("nation_brief"), dict):
+                from world.nation_brief import normalise as normalise_brief
+                candidate = normalise_brief(body["nation_brief"])
+                if candidate["realms"]:
+                    nation_brief = candidate
+
             # An intent may arrive inline, so a client never has to write a
             # file to place a plate seed or a shield.
             tectonic_intent = None
@@ -1826,6 +2379,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                     cfg = dataclasses.replace(
                         cfg, geologic_foundation_path=foundation_path)
                 cfg = dataclasses.replace(cfg, out_dir=out_dir)
+                if nation_brief is not None:
+                    from world.nation_brief import BRIEF_FILE
+                    os.makedirs(out_dir, exist_ok=True)
+                    atomic_write_json(os.path.join(out_dir, BRIEF_FILE),
+                                      nation_brief)
                 if tectonic_intent is not None:
                     os.makedirs(out_dir, exist_ok=True)
                     atomic_write_json(
@@ -2077,6 +2635,106 @@ class StudioHandler(BaseHTTPRequestHandler):
             threading.Thread(target=run_restore_job, daemon=True).start()
             return self._send_json({"status": "started", "world_id": world_id,
                                     "revision": revision_id})
+
+        elif path.startswith("/api/worlds/") and path.endswith(
+                "/erosion-lab/preview"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            try:
+                from world.erosion_lab import preview as erosion_preview
+                divisor = int(body.get("divisor") or 4)
+                return self._send_json(erosion_preview(
+                    world_dir, body.get("settings") or {}, divisor=divisor))
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, TypeError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+        elif path.startswith("/api/worlds/") and path.endswith(
+                "/erosion-lab/accept"):
+            # Accepting is the only destructive step, and it is the ordinary
+            # re-simulation path: the settings are merged into the world's own
+            # config and the whole cascade runs again, exactly as a sculpt does.
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            from world.erosion_lab import overrides_for, revision_label
+
+            settings = body.get("settings") or {}
+            if not isinstance(settings, dict):
+                return self._send_json(
+                    {"error": "Erosion settings must be an object"}, 400)
+            saved = read_json(os.path.join(world_dir, "world_config.json"), {})
+            if not isinstance(saved, dict) or not saved:
+                return self._send_json(
+                    {"error": "This world has no saved configuration to "
+                              "re-simulate from"}, 400)
+            try:
+                seed = int(saved.get("seed", body.get("seed", 60613)))
+            except (TypeError, ValueError):
+                return self._send_json({"error": "Seed must be a whole number"}, 400)
+            manifest = load_manifest(world_dir) or {}
+            preset = manifest.get("preset") or body.get("preset") or "balanced"
+            label = revision_label(settings)
+
+            with JOBS_LOCK:
+                running = JOBS.get(world_id)
+                if running and running.get("status") == "running":
+                    return self._send_json({
+                        "error": ("This project already has a job running. "
+                                  "Wait for it to finish or cancel it first."),
+                        "world_id": world_id,
+                        "status": "generation_in_progress"}, 409)
+                _retire_finished_jobs()
+                JOBS[world_id] = _new_job(
+                    world_id, seed, preset,
+                    f"[   0.0s] re-simulating {world_id} — {label}", label)
+            log_cb, progress_cb, cancel_cb = _job_reporters(world_id)
+
+            updated = dict(saved)
+            updated.update(overrides_for(settings))
+            atomic_write_json(
+                os.path.join(world_dir, "world_config.json"), updated)
+
+            def run_erosion_job():
+                from world.override import resimulate_with_overrides
+                started = time.time()
+                try:
+                    resimulate_with_overrides(
+                        world_id, seed, preset, {},
+                        log_callback=log_cb, progress_callback=progress_cb,
+                        cancel_callback=cancel_cb)
+                    record_revision(
+                        world_dir, kind="erosion", label=label,
+                        resolved_config=read_json(
+                            os.path.join(world_dir, "world_config.json"), {}),
+                        brief=(load_manifest(world_dir) or {}).get("brief"),
+                        extra={"erosion_settings": dict(settings)})
+                    with JOBS_LOCK:
+                        JOBS[world_id]["status"] = "completed"
+                        JOBS[world_id]["progress"] = 100
+                        JOBS[world_id]["current_step"] = (
+                            f"Finished in {time.time() - started:.1f}s")
+                except GenerationCancelled as exc:
+                    with JOBS_LOCK:
+                        JOBS[world_id]["status"] = "cancelled"
+                        JOBS[world_id]["error"] = str(exc)
+                        JOBS[world_id]["current_step"] = "Erosion run cancelled"
+                except Exception as exc:
+                    import traceback
+                    with JOBS_LOCK:
+                        JOBS[world_id]["status"] = "failed"
+                        JOBS[world_id]["error"] = str(exc)
+                        JOBS[world_id]["logs"].append(
+                            f"[ERROR] {traceback.format_exc()}")
+
+            threading.Thread(target=run_erosion_job, daemon=True).start()
+            return self._send_json({"status": "started", "world_id": world_id,
+                                    "label": label,
+                                    "settings": overrides_for(settings)})
 
         elif path.startswith("/api/worlds/") and path.endswith("/resimulate"):
             world_id = path.split("/")[3]

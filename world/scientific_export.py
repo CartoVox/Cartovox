@@ -298,6 +298,15 @@ def export_scientific_bundle(world_dir: str) -> str:
                     "metadata/simulation_parameters.json",
                     json.dumps(public_parameters, indent=2,
                                ensure_ascii=False) + "\n")
+                # Anyone opening these rasters in a GIS deserves to know what
+                # kind of planet they came from and which parts of it were
+                # never simulated. Derived from the saved configuration, so an
+                # older world carries it too.
+                from .planet_classes import classify_planet
+                bundle.writestr(
+                    "metadata/planet_classification.json",
+                    json.dumps(classify_planet(config), indent=2,
+                               ensure_ascii=False) + "\n")
                 bundle.writestr(
                     "metadata/export_manifest.json",
                     json.dumps({

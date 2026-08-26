@@ -1,0 +1,354 @@
+"""PF1: a planetary classification that claims exactly what Atlas can do.
+
+The failure mode this whole item exists to prevent is specific: turn a few
+sliders to their limits, call the result an alien world, and imply a simulation
+that was never run. So the properties defended here are:
+
+* a class that Atlas has no model for cannot be generated, and says why;
+* every class carries the standing limits of the terrestrial model;
+* the classification is *derived* on read, so no saved world changes; and
+* every existing preset id still resolves.
+"""
+
+import dataclasses
+import json
+
+import pytest
+
+from world import planet_classes as pc
+from world.config import CONFIG
+from world.presets import PRESETS, get_preset_config
+
+
+def _resolved(preset_id):
+    cfg = get_preset_config(preset_id)
+    return {field.name: getattr(cfg, field.name)
+            for field in dataclasses.fields(cfg)}
+
+
+# ---------------------------------------------------------------------------
+# The claim the taxonomy makes about itself
+# ---------------------------------------------------------------------------
+
+def test_the_taxonomy_says_it_is_not_an_official_standard():
+    """Step 5 of PF1, and the difference between a tool and a pretence."""
+    assert "not an official astrophysical standard" in pc.ONTOLOGY_NOTE
+    assert pc.catalog()["ontology_note"] == pc.ONTOLOGY_NOTE
+    world = pc.classify_planet(_resolved("balanced"))
+    assert world["ontology_note"] == pc.ONTOLOGY_NOTE
+
+
+def test_every_class_carries_the_standing_limits_of_the_model():
+    """The things Atlas does not do, stated where the class is read."""
+    for entry in pc.CLASSES:
+        if not entry["supported"]:
+            continue
+        report = pc.classify_planet(_resolved("balanced"))
+        for limit in pc.STANDING_LIMITS:
+            assert limit in report["limits"]
+
+    joined = " ".join(pc.STANDING_LIMITS)
+    # Each of these is a limitation the item itself names.
+    assert "not composition, chemistry or radiative transfer" in joined
+    assert "Gravity has limited downstream influence" in joined
+    assert "Hydrology assumes water" in joined
+    assert "spectrum is not" in joined
+    assert "Volatile inventory is not represented" in joined
+
+
+def test_the_marginal_class_admits_what_it_is_pretending(pc_marginal=None):
+    """0.26 bar with rivers and cities is a claim worth qualifying."""
+    entry = pc.planet_class("terrestrial_marginal")
+    joined = " ".join(entry["limits"])
+    assert "Whether 0.26 bar could sustain them is a question the model does "\
+           "not ask" in joined
+    assert entry["confidence"] == "low"
+
+
+# ---------------------------------------------------------------------------
+# Capability boundaries
+# ---------------------------------------------------------------------------
+
+def test_unsupported_classes_are_documented_and_cannot_be_generated():
+    """Step 6: a future concept is shown and explained, never offered."""
+    concepts = [entry for entry in pc.CLASSES if not entry["supported"]]
+    assert len(concepts) >= 4
+    for entry in concepts:
+        assert entry["unsupported_reason"], entry["class_id"]
+        assert entry["model_profile_id"] is None
+        assert entry["confidence"] == "concept"
+
+    catalog = pc.catalog()
+    for row in catalog["classes"]:
+        assert row["can_generate"] is row["supported"]
+    assert any(not row["can_generate"] for row in catalog["classes"])
+
+
+def test_no_planet_profile_points_at_a_class_atlas_cannot_build():
+    """The invariant that keeps the Generate button honest.
+
+    A profile is a thing an author can pick, so a profile naming a concept
+    class would offer a world Atlas has no model for. `resolve` refuses that
+    combination, and this asserts the situation does not exist today.
+    """
+    for profile in pc.PLANET_PROFILES:
+        entry = pc.planet_class(profile["class_id"])
+        assert entry["supported"], (
+            f"{profile['profile_id']} offers {entry['class_id']}, which has "
+            "no model profile")
+
+
+def test_resolving_a_concept_class_is_refused_if_one_ever_appears(monkeypatch):
+    concept = dict(pc.planet_profile("earthlike"))
+    concept["profile_id"] = "impossible"
+    concept["class_id"] = "gas_giant"
+    monkeypatch.setattr(pc, "PLANET_PROFILES",
+                        pc.PLANET_PROFILES + (concept,))
+    with pytest.raises(ValueError, match="documented concept"):
+        pc.resolve("impossible", "balanced")
+
+
+def test_every_inapplicable_stage_gives_a_reason():
+    """"Not supported" is not an explanation."""
+    for entry in pc.CLASSES:
+        report = pc.capability_report(entry["class_id"])
+        for row in report["stages"]:
+            if row["state"] == "inapplicable":
+                assert row["reason"], f"{entry['class_id']}/{row['id']}"
+                assert len(row["reason"]) > 20
+
+
+def test_a_gas_giant_switches_off_everything_that_needs_a_surface():
+    report = pc.capability_report("gas_giant")
+    disabled = set(report["disabled"])
+    for stage in ("tectonics", "hydrosphere", "ecology", "settlement"):
+        assert stage in disabled
+    reasons = {row["id"]: row["reason"] for row in report["stages"]}
+    assert "no solid surface" in reasons["tectonics"]
+
+
+def test_an_airless_body_keeps_terrain_and_loses_the_rest():
+    report = pc.capability_report("airless_body")
+    states = {row["id"]: row["state"] for row in report["stages"]}
+    assert states["tectonics"] == "required"
+    assert states["atmosphere"] == "inapplicable"
+    assert states["hydrosphere"] == "inapplicable"
+
+
+def test_a_greenhouse_world_has_no_glacial_history_to_reconstruct():
+    report = pc.capability_report("terrestrial_greenhouse")
+    states = {row["id"]: row["state"] for row in report["stages"]}
+    assert states["glaciation"] == "inapplicable"
+
+
+def test_capability_ids_are_the_declared_ones():
+    for entry in pc.CLASSES:
+        capabilities = entry["capabilities"]
+        named = (set(capabilities["required"]) | set(capabilities["optional"])
+                 | set(capabilities["inapplicable"]))
+        assert named <= set(pc.CAPABILITY_IDS), entry["class_id"]
+
+
+# ---------------------------------------------------------------------------
+# Nothing existing breaks
+# ---------------------------------------------------------------------------
+
+def test_every_existing_preset_id_still_resolves_to_something():
+    """Step 2, and the reason saved worlds and shared links keep working."""
+    for preset_id in PRESETS:
+        alias = pc.alias_for(preset_id)
+        assert alias is not None, preset_id
+        assert alias["kind"] in {"planet_profile", "geography"}
+        assert alias["class_id"] in pc.CLASS_IDS
+
+
+def test_the_two_families_partition_the_presets():
+    profiles = {entry["preset"] for entry in pc.PLANET_PROFILES
+                if entry["preset"]}
+    geographies = set(pc.GEOGRAPHY_PRESETS)
+    assert not (profiles & geographies), "a preset is one thing or the other"
+    assert profiles | geographies == set(PRESETS)
+
+
+def test_an_unknown_preset_has_no_alias():
+    assert pc.alias_for("dyson_sphere") is None
+
+
+def test_the_classification_is_derived_and_never_a_simulation_input():
+    """PF1 requires every existing world to stay reproducible.
+
+    The way that is guaranteed is that nothing in the pipeline reads a class:
+    the taxonomy is computed *from* a saved configuration, so it cannot change
+    a single number in a run.
+    """
+    import inspect
+
+    source = inspect.getsource(pc)
+    # The module reads configuration and returns descriptions. It must never
+    # be in the business of writing one.
+    assert "def apply" not in source
+    assert "dataclasses.replace" not in source
+
+    fields = {field.name for field in dataclasses.fields(CONFIG)}
+    for name in ("class_id", "subclass_id", "classification_schema_version",
+                 "model_profile_id"):
+        assert name not in fields, (
+            f"{name} became a config field; that needs a config migration, "
+            "which PF1 explicitly defers")
+
+
+# ---------------------------------------------------------------------------
+# Classifying a finished world
+# ---------------------------------------------------------------------------
+
+def test_every_preset_classifies_into_a_supported_class():
+    for preset_id in PRESETS:
+        report = pc.classify_planet(_resolved(preset_id))
+        assert report["class_id"] in pc.SUPPORTED_CLASS_IDS, preset_id
+        assert report["confidence"] == "high", preset_id
+
+
+def test_the_specific_classes_win_over_the_general_one():
+    """Their ranges sit inside the habitable class's wider bounds."""
+    assert pc.classify_planet(
+        _resolved("greenhouse_ocean"))["class_id"] == "terrestrial_greenhouse"
+    assert pc.classify_planet(
+        _resolved("thin_cold"))["class_id"] == "terrestrial_marginal"
+    assert pc.classify_planet(
+        _resolved("balanced"))["class_id"] == "terrestrial_habitable"
+
+
+def test_a_classification_reports_what_it_measured():
+    report = pc.classify_planet(_resolved("thin_cold"))
+    assert report["measured"]["surface_pressure_bar"] == pytest.approx(0.26)
+    assert report["measured"]["radius_km"] == pytest.approx(4200.0)
+    for field, bounds in report["ranges"].items():
+        value = report["measured"][field]
+        assert bounds["min"] <= value <= bounds["max"], field
+
+
+def test_a_world_outside_every_range_is_a_guess_and_says_so():
+    """A confident answer about a planet nothing describes would be a lie."""
+    report = pc.classify_planet({
+        "surface_pressure_bar": 400.0, "gravity": 90.0,
+        "day_length_hours": 0.4, "star_luminosity_solar": 60.0,
+        "target_land_fraction": 0.0})
+    assert report["confidence"] == "low"
+    assert "of" in report["matched_on"]
+
+
+def test_an_empty_configuration_does_not_crash():
+    report = pc.classify_planet({})
+    assert report["class_id"] in pc.CLASS_IDS
+    assert report["confidence"] == "low"
+
+
+def test_a_non_numeric_value_is_treated_as_absent():
+    report = pc.classify_planet({"surface_pressure_bar": "one bar",
+                                 "gravity": float("nan")})
+    assert report["measured"]["surface_pressure_bar"] is None
+    assert report["measured"]["gravity"] is None
+
+
+def test_describe_gives_one_readable_line():
+    line = pc.describe(pc.classify_planet(_resolved("greenhouse_ocean")))
+    assert line.startswith("Greenhouse terrestrial (Tg)")
+    assert "confidence high" in line
+    assert pc.ONTOLOGY_NOTE in line
+    assert pc.describe({}) == ""
+
+
+# ---------------------------------------------------------------------------
+# Composing planet and geography
+# ---------------------------------------------------------------------------
+
+def test_the_two_decisions_compose_into_one_configuration():
+    """Step 3, and the combination the old flat list could not express."""
+    resolved = pc.resolve("thin_cold", "archipelago")
+    assert resolved["class_id"] == "terrestrial_marginal"
+    assert resolved["code"] == "Tm"
+    config = resolved["config"]
+    # From the planet.
+    assert config["surface_pressure_bar"] == pytest.approx(0.26)
+    # From the geography.
+    assert config["n_assemblies"] == PRESETS["archipelago"]["config"]["n_assemblies"]
+
+
+def test_where_the_two_disagree_the_planet_wins_and_it_is_reported():
+    resolved = pc.resolve("thin_cold", "archipelago")
+    fields = {row["field"] for row in resolved["overridden"]}
+    assert "target_land_fraction" in fields
+    for row in resolved["overridden"]:
+        assert row["geography_wanted"] != row["planet_set"]
+        assert "The planet wins" in row["note"]
+        assert resolved["config"][row["field"]] == row["planet_set"]
+
+
+def test_an_earthlike_planet_leaves_the_geography_untouched():
+    resolved = pc.resolve("earthlike", "pangaea")
+    assert resolved["overridden"] == []
+    assert resolved["config"] == PRESETS["pangaea"]["config"]
+
+
+def test_an_unknown_geography_or_profile_is_refused():
+    with pytest.raises(ValueError, match="no geography preset"):
+        pc.resolve("earthlike", "ringworld")
+    with pytest.raises(ValueError, match="no planet profile"):
+        pc.resolve("dyson", "balanced")
+
+
+def test_a_resolved_composition_carries_its_limits_and_capabilities():
+    resolved = pc.resolve("greenhouse", "inland_sea")
+    assert "glaciation" in resolved["capabilities"]["disabled"]
+    assert resolved["limits"], "a composition must state what it cannot do"
+    assert resolved["model_profile_id"] == "atlas.terrestrial.v1"
+    assert resolved["schema_version"] == pc.CLASSIFICATION_SCHEMA_VERSION
+
+
+# ---------------------------------------------------------------------------
+# The catalogue
+# ---------------------------------------------------------------------------
+
+def test_the_catalogue_offers_every_class_and_marks_the_buildable_ones():
+    catalog = pc.catalog()
+    assert [row["class_id"] for row in catalog["classes"]] == list(pc.CLASS_IDS)
+    assert [row["profile_id"] for row in catalog["planet_profiles"]] \
+        == list(pc.PROFILE_IDS)
+    assert [row["id"] for row in catalog["geographies"]] \
+        == list(pc.GEOGRAPHY_PRESETS)
+    for row in catalog["planet_profiles"]:
+        assert row["can_generate"] is True, row["profile_id"]
+
+
+def test_the_catalogue_is_json_serialisable():
+    """It crosses an HTTP boundary, so tuples and sets would fail late."""
+    json.dumps(pc.catalog())
+    json.dumps(pc.classify_planet(_resolved("balanced")))
+    json.dumps(pc.resolve("glaciated", "twin_hemispheres"))
+
+
+def test_class_codes_are_unique_and_short():
+    codes = [entry["code"] for entry in pc.CLASSES]
+    assert len(codes) == len(set(codes))
+    for code in codes:
+        assert 1 <= len(code) <= 3
+
+
+def test_the_code_is_not_the_only_identity():
+    """The letters can be revised; the class_id is what a world is stored as."""
+    for entry in pc.CLASSES:
+        assert entry["class_id"] and entry["class_id"] != entry["code"]
+    ids = [entry["class_id"] for entry in pc.CLASSES]
+    assert len(ids) == len(set(ids))
+
+
+def test_an_override_note_names_the_field_it_is_about():
+    """Two numbers about nothing is not a report.
+
+    An author cannot judge whether they mind losing a value they cannot
+    identify, so every conflict names the setting that lost.
+    """
+    resolved = pc.resolve("thin_cold", "archipelago")
+    assert resolved["overridden"]
+    for row in resolved["overridden"]:
+        assert row["note"].startswith(row["field"] + ":"), row["note"]

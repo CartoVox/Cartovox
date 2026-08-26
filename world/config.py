@@ -348,6 +348,11 @@ class PlanetConfig:
 
     erosion_passes: int = 2                    # stream-power + hillslope rounds
     erosion_strength: float = 1.0
+    # Separate hands on the two processes `erode` runs. Both default to 1.0
+    # and multiply the existing terms, so a world that does not touch them is
+    # bit-identical to one built before they existed.
+    fluvial_erosion_scale: float = 1.0         # river incision only
+    hillslope_diffusion_scale: float = 1.0     # slope creep and infill only
 
     # A delta is drawn only where the simulation says one is owed: a big river
     # arriving with no gradient left, onto a shelf shallow enough to build on.
@@ -699,6 +704,8 @@ LIMITS = {
 
     # hydrology and biomes
     "erosion_passes": (0, 10),
+    "fluvial_erosion_scale": (0.0, 4.0),
+    "hillslope_diffusion_scale": (0.0, 4.0),
     "biome_model_version": (1, 2),
     "biome_smoothing_passes": (0, 3),
     "hydrology_model_version": (1, 2),
@@ -958,7 +965,7 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 5  adds use_domestication_hearths
 #: 6  adds extensions_enabled
 #: 7  adds biome_vocabulary
-CONFIG_SCHEMA_VERSION = 7
+CONFIG_SCHEMA_VERSION = 8
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

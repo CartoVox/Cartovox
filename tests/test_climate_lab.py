@@ -1,0 +1,270 @@
+"""The Climate Lab: inspect the model rather than infer it from nine maps.
+
+Atlas solves insolation, pressure, winds, currents, moisture transport and
+rainfall, then shows the author separate pictures of the output and leaves
+them to work out how those pictures relate. People interested in the climate
+pipeline asked for the pipeline.
+
+Six surfaces, and what each has to get right:
+
+* profiles put a place among its peers, and measure the lapse rate rather
+  than restate the constant;
+* the moisture path reports what the air gave up, without inventing a
+  quantity by adding millimetres across cells;
+* plausibility names coordinates, because a score for a planet is not
+  something an author can act on;
+* the seasonal scrubber degrades honestly on a world that predates it;
+* a comparison holds the terrain fixed, so the only difference is what was
+  asked for, and refuses parameters the model does not read;
+* the review bundle is written locally and states its own limits.
+"""
+
+import json
+import os
+import tempfile
+import unittest
+
+import numpy as np
+
+from world import climate_lab as lab
+
+
+def build_world(directory, height=60, width=120, seasonal=True):
+    """A small saved world, with or without seasonal frames."""
+    elevation = np.full((height, width), -2000.0)
+    elevation[20:45, 30:100] = 200.0
+    elevation[26:38, 55:80] = 2400.0
+    land = elevation > 0.0
+    latitude = np.linspace(90, -90, height)[:, None]
+    temperature = (26.0 - 0.5 * np.abs(latitude) + np.zeros((1, width))
+                   - np.maximum(elevation, 0.0) / 1000.0 * 6.2)
+    fields = {
+        "elevation": elevation,
+        "land": land,
+        "temp_annual": temperature,
+        "temp_warmest": temperature + 7.0,
+        "temp_coldest": temperature - 7.0,
+        "precip_annual": np.full((height, width), 700.0),
+        "wind_u": np.full((height, width), 8.0),
+        "wind_v": np.zeros((height, width)),
+        "sst_anomaly": np.zeros((height, width)),
+        "ice_fraction": np.zeros((height, width)),
+    }
+    if seasonal:
+        for index, name in enumerate(
+                ("midwinter", "spring", "midsummer", "autumn")):
+            swing = [-6.0, 0.0, 6.0, 0.0][index]
+            half = (height // 2, width // 2)
+            fields[f"season_{name}_temperature"] = (
+                temperature[:half[0] * 2:2, :half[1] * 2:2] + swing
+            ).astype(np.float16)
+            fields[f"season_{name}_precip_raw"] = np.full(
+                half, 1.0 + 0.1 * index, dtype=np.float16)
+    np.savez_compressed(os.path.join(directory, "world_data.npz"), **fields)
+    with open(os.path.join(directory, "world_config.json"), "w",
+              encoding="utf-8") as handle:
+        json.dump({"seed": 4242, "radius_km": 6100.0,
+                   "lapse_rate_c_per_km": 6.2, "axial_tilt_deg": 23.4,
+                   "width": width, "height": height,
+                   "seasons": ["midwinter", "spring", "midsummer", "autumn"]},
+                  handle)
+    with open(os.path.join(directory, "world.json"), "w",
+              encoding="utf-8") as handle:
+        json.dump({"id": "w1", "name": "Test World", "preset": "balanced"},
+                  handle)
+    return directory
+
+
+class Fixture(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.world = build_world(cls.tmp.name)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+
+class ProfileTests(Fixture):
+    def test_a_profile_runs_the_whole_way_round_its_latitude(self):
+        out = lab.profiles(self.world, 20.0, 0.0)
+        along = out["along_latitude"]
+        self.assertGreater(len(along["longitude_deg"]), 20)
+        self.assertEqual(len(along["elevation_m"]), len(along["longitude_deg"]))
+        self.assertLess(min(along["longitude_deg"]), -150.0)
+        self.assertGreater(max(along["longitude_deg"]), 150.0)
+
+    def test_the_lapse_rate_is_measured_not_restated(self):
+        # This world is built on 6.2 C per km, so the slope of its own
+        # temperature against height should recover roughly that.
+        out = lab.profiles(self.world, 20.0, 0.0)
+        measured = out["by_elevation"].get("measured_lapse_c_per_km")
+        self.assertIsNotNone(measured)
+        self.assertAlmostEqual(measured, 6.2, delta=1.5)
+        self.assertEqual(out["by_elevation"]["configured_lapse_c_per_km"], 6.2)
+
+    def test_a_band_with_no_land_says_so_rather_than_failing(self):
+        out = lab.profiles(self.world, -85.0, 0.0)
+        self.assertFalse(out["by_elevation"]["available"])
+
+
+class MoisturePathTests(Fixture):
+    def test_the_path_reads_from_source_to_here(self):
+        out = lab.moisture_path(self.world, 20.0, 0.0)
+        self.assertTrue(out["available"])
+        self.assertGreater(len(out["path"]), 5)
+        for point in out["path"]:
+            for key in ("latitude_deg", "longitude_deg", "elevation_m",
+                        "over_water", "climbing"):
+                self.assertIn(key, point)
+
+    def test_rainfall_is_never_summed_across_cells(self):
+        # Millimetres per year at a place do not add up across places; the
+        # first version reported a shortfall of 15,526 mm by doing exactly
+        # that. What is reported is the wettest point on the way.
+        out = lab.moisture_path(self.world, 20.0, 0.0)
+        wettest = out["wettest_on_path_mm"]
+        self.assertIsNotNone(wettest)
+        # Every cell in this fixture has the same rainfall, so the wettest
+        # point equals it and the shortfall is nil — not a running total.
+        self.assertAlmostEqual(wettest, 700.0, delta=1.0)
+        self.assertAlmostEqual(out["shortfall_mm"], 0.0, delta=1.0)
+
+    def test_a_calm_or_windless_world_declines_to_guess(self):
+        with tempfile.TemporaryDirectory() as bare:
+            build_world(bare, seasonal=False)
+            with np.load(os.path.join(bare, "world_data.npz")) as data:
+                fields = {k: data[k] for k in data.files if "wind" not in k}
+            np.savez_compressed(os.path.join(bare, "world_data.npz"), **fields)
+            out = lab.moisture_path(bare, 20.0, 0.0)
+            self.assertFalse(out["available"])
+            self.assertIn("wind", out["note"].lower())
+
+
+class PlausibilityTests(Fixture):
+    def test_every_check_names_places_rather_than_scoring_the_planet(self):
+        out = lab.plausibility(self.world)
+        self.assertTrue(out["checks"])
+        for check in out["checks"]:
+            for key in ("id", "title", "status", "summary", "count",
+                        "locations", "share_of_land"):
+                self.assertIn(key, check, check.get("id"))
+            for place in check["locations"]:
+                self.assertGreaterEqual(place["latitude_deg"], -90.0)
+                self.assertLessEqual(place["latitude_deg"], 90.0)
+
+    def test_a_clean_world_passes_the_physical_checks(self):
+        out = lab.plausibility(self.world)
+        by_id = {check["id"]: check for check in out["checks"]}
+        self.assertEqual(by_id["climate.season_ordering"]["status"], "pass")
+        self.assertEqual(by_id["climate.warm_ice"]["status"], "pass")
+
+    def test_a_finding_on_a_sliver_of_land_does_not_shout(self):
+        # A check whose own note admits the finding can be legitimate should
+        # not report a warning over two per cent of the world.
+        out = lab.plausibility(self.world)
+        for check in out["checks"]:
+            if check["status"] == "warning":
+                self.assertGreaterEqual(check["share_of_land"], 0.02)
+
+    def test_the_locations_are_capped_and_the_total_is_reported(self):
+        out = lab.plausibility(self.world)
+        for check in out["checks"]:
+            self.assertLessEqual(len(check["locations"]), lab.MAX_LOCATIONS)
+            self.assertGreaterEqual(check["count"], len(check["locations"]))
+
+
+class SeasonalTests(Fixture):
+    def test_the_year_can_be_scrubbed(self):
+        out = lab.seasonal_frames(self.world, "temperature")
+        self.assertTrue(out["available"])
+        self.assertEqual([frame["season"] for frame in out["frames"]],
+                         ["midwinter", "spring", "midsummer", "autumn"])
+
+    def test_a_point_series_follows_the_seasons(self):
+        out = lab.seasonal_frames(self.world, "temperature",
+                                  at={"lat": 20.0, "lon": 0.0})
+        values = [row["value"] for row in out["at_point"]]
+        self.assertEqual(len(values), 4)
+        # Midsummer is the warmest of the four by construction.
+        self.assertEqual(max(values), values[2])
+
+    def test_a_world_predating_seasonal_frames_says_so(self):
+        with tempfile.TemporaryDirectory() as bare:
+            build_world(bare, seasonal=False)
+            out = lab.seasonal_frames(bare, "temperature")
+            self.assertFalse(out["available"])
+            self.assertIn("Re-simulate", out["note"])
+
+    def test_an_unknown_layer_is_refused(self):
+        with self.assertRaises(ValueError):
+            lab.seasonal_frames(self.world, "vibes")
+
+    def test_the_stored_resolution_is_declared(self):
+        out = lab.seasonal_frames(self.world, "temperature")
+        self.assertIn("half", out["resolution_note"])
+
+
+class CompareTests(Fixture):
+    def test_only_parameters_the_model_reads_may_be_changed(self):
+        out = lab.compare_climate(self.world,
+                                  {"axial_tilt_deg": 40.0, "biome_count": 3})
+        self.assertIn("axial_tilt_deg", out["changed"])
+        self.assertIn("biome_count", out["rejected"])
+
+    def test_changing_nothing_comparable_is_refused(self):
+        with self.assertRaises(ValueError):
+            lab.compare_climate(self.world, {"biome_count": 3})
+        with self.assertRaises(ValueError):
+            lab.compare_climate(self.world, {})
+
+    def test_a_comparison_reports_both_sides_and_the_change(self):
+        out = lab.compare_climate(self.world, {"axial_tilt_deg": 40.0})
+        self.assertTrue(out["comparisons"])
+        for row in out["comparisons"]:
+            for key in ("before_mean", "after_mean", "mean_change",
+                        "largest_changes"):
+                self.assertIn(key, row)
+
+    def test_the_working_resolution_is_declared(self):
+        out = lab.compare_climate(self.world, {"axial_tilt_deg": 40.0})
+        self.assertIn("resolution", out)
+        self.assertIn("not a value to quote", out["note"])
+
+    def test_an_out_of_range_change_is_clamped_rather_than_run(self):
+        out = lab.compare_climate(self.world, {"axial_tilt_deg": 5000.0})
+        self.assertLess(out["changed"]["axial_tilt_deg"]["to"], 5000.0)
+
+
+class ReviewBundleTests(Fixture):
+    def test_a_bundle_carries_what_a_reviewer_needs_to_reproduce_it(self):
+        bundle = lab.review_bundle(
+            self.world, [{"lat": 20.0, "lon": 0.0, "label": "a site"}],
+            "something looks wrong here")
+        self.assertEqual(bundle["format"], "atlas-climate-review")
+        self.assertEqual(bundle["world"]["seed"], 4242)
+        self.assertIn("resolved_config", bundle)
+        self.assertIn("fitted_response", bundle)
+        self.assertEqual(len(bundle["reviewed_locations"]), 1)
+        self.assertIn("something looks wrong", bundle["reviewer_note"])
+
+    def test_it_states_its_own_limits_including_that_it_is_local(self):
+        bundle = lab.review_bundle(self.world)
+        joined = " ".join(bundle["limits"]).lower()
+        self.assertIn("not a re-run", joined)
+        self.assertIn("nothing here is sent anywhere", joined)
+
+    def test_an_unusable_location_is_skipped_not_fatal(self):
+        bundle = lab.review_bundle(
+            self.world, [{"lat": "north", "lon": 0.0},
+                         {"lat": 20.0, "lon": 0.0}])
+        self.assertEqual(len(bundle["reviewed_locations"]), 1)
+
+    def test_the_bundle_is_json_safe(self):
+        json.dumps(lab.review_bundle(self.world,
+                                     [{"lat": 20.0, "lon": 0.0}]))
+
+
+if __name__ == "__main__":
+    unittest.main()

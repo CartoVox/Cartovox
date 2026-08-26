@@ -102,6 +102,37 @@ def list_config(cfg):
     print("  python3 generate.py --set n_cratons=16 --set axial_tilt_deg=32")
 
 
+#: Seasonal climate is solved and rendered but was never saved, so nothing
+#: downstream could scrub through the year. Kept at half resolution in
+#: float16 because a scrubber is for reading the pattern — the cell inspector
+#: still answers exact values from the full-resolution annual fields. Full
+#: precision would have doubled the data bundle; this costs about a tenth.
+SEASONAL_FRAME_FIELDS = ("temperature", "pressure", "wind_u", "wind_v",
+                         "precip_raw")
+SEASONAL_FRAME_DIVISOR = 2
+
+
+def _seasonal_climate_frames(climate):
+    """Per-season climate fields, halved and stored compactly."""
+    out = {}
+    divisor = SEASONAL_FRAME_DIVISOR
+    for name, season in (getattr(climate, "seasons", None) or {}).items():
+        for field in SEASONAL_FRAME_FIELDS:
+            values = season.get(field)
+            if values is None:
+                continue
+            values = np.asarray(values, dtype=np.float32)
+            height, width = values.shape
+            rows, columns = height // divisor, width // divisor
+            if rows < 2 or columns < 2:
+                small = values
+            else:
+                small = values[:rows * divisor, :columns * divisor].reshape(
+                    rows, divisor, columns, divisor).mean(axis=(1, 3))
+            out[f"season_{name}_{field}"] = small.astype(np.float16)
+    return out
+
+
 def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                 progress_callback=None, cancel_callback=None,
                 atlas_plan=None, atlas_stop_callback=None):
@@ -262,11 +293,30 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
          + (" (hearths follow them)" if cfg.use_domestication_hearths
             else " (reported only)"))
 
+    # An author's nation brief, if one was placed beside the world. It pins
+    # where realms begin; everything else is selected as always.
+    _nation_brief = None
+    _brief_anchors = []
+    from world.nation_brief import BRIEF_FILE as _BRIEF_FILE
+    if os.path.isfile(os.path.join(cfg.out_dir, _BRIEF_FILE)):
+        from world.nation_brief import Ground, anchors as _anchors, load_brief
+        _nation_brief = load_brief(cfg.out_dir)
+        _pre = Civilization(grid, cfg, elev, land, clim, hyd, biome_id, canopy,
+                            aridity, surface=surface, resources=resources)
+        _pre.score()
+        _ground = Ground(grid, land, suitability=_pre.suitability,
+                         biome_id=biome_id, biome_names=BIOME_NAMES,
+                         resource=getattr(resources, "prospectivity", None))
+        _brief_anchors = _anchors(_nation_brief, _ground)
+        step(f"  nation brief: {len(_nation_brief['realms'])} realms described, "
+             f"{len(_brief_anchors)} homelands pinned")
+
     step("civilisation: suitability and hearth selection", phase="civilisation")
     civ = Civilization(
         grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
         surface=surface, resources=resources,
-        farming=domestication["farming_potential"]).run()
+        farming=domestication["farming_potential"],
+        anchors=_brief_anchors).run()
     step(f"  {len(civ.cradles)} cradles, {len(civ.secondary)} secondary centres")
 
     # ---- 5b. the impossible layer, then roads and realms ---------------
@@ -318,6 +368,29 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
          f"({aquifers['fossil_aquifer_count']} fossil, "
          f"{aquifers['arid_settlement_aquifer_count']} able to carry a "
          f"settlement in dry country)")
+
+    _brief_report = None
+    if _nation_brief is not None:
+        from world.nation_brief import Ground as _Ground, reconcile as _reconcile
+        from world.nation_brief import name_locks as _name_locks
+        _report = _reconcile(_nation_brief, _Ground(
+            grid, land, suitability=civ.suitability, biome_id=biome_id,
+            biome_names=BIOME_NAMES,
+            resource=getattr(resources, "prospectivity", None),
+            fantasy=getattr(fant, "intensity", None)))
+        _write = __import__("world.manifest", fromlist=["atomic_write_json"])
+        _write.atomic_write_json(f"{cfg.out_dir}/nation_brief_report.json",
+                                 _report)
+        _brief_report = _report
+        step(f"  brief reconciled: {_report['counts']['satisfied']} satisfied, "
+             f"{_report['counts']['compromised']} compromised, "
+             f"{_report['counts']['impossible']} impossible")
+        # Locked names enter the stable-identity path before anything is
+        # named, so every map, export and page agrees from this revision on.
+        from world.naming import load_name_choices, save_name_choices
+        _choices = load_name_choices(cfg.out_dir)
+        _choices["entities"].update(_name_locks(_nation_brief)["entities"])
+        save_name_choices(cfg.out_dir, _choices)
 
     step("naming the world", phase="names")
     forge = NameForge(grid, cfg, civ, cfg.seed)
@@ -533,6 +606,11 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     stats["domestication"] = {key: value for key, value
                               in _domestication_report.items()
                               if key not in ("centres", "crops")}
+    if _brief_report is not None:
+        stats["nation_brief"] = {"counts": _brief_report["counts"],
+                                 "settled": _brief_report["settled"],
+                                 "realms_described": len(
+                                     _nation_brief["realms"])}
     # Declared, not silent: a reader should never mistake a drawn shoreline
     # for a resolved one.
     from world.subcell import describe as _describe_detail
@@ -679,6 +757,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             biome_id=biome_id,
             canopy=canopy.astype(np.float32),
             aridity=aridity.astype(np.float32),
+            **_seasonal_climate_frames(clim),
             physiographic_region=physiography["region_map"].astype(np.int16),
             aquifer_id=aquifers["aquifer_map"].astype(np.int16),
             farming_potential=domestication["farming_potential"].astype(np.float32),

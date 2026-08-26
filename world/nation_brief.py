@@ -1,0 +1,594 @@
+"""Author canon entered before the generator invents over it.
+
+Atlas already takes a *world* brief — topology, climate, coastlines — and
+scores candidate seeds against it. It takes nothing about the people. Realms,
+capitals, cultures and their relationships are invented wholesale, and an
+author who already knows that the Hale sit on the northern coast and hate the
+Vantish has no way to say so before the fact.
+
+This is that brief, and the word that matters is **constraint**. A flavour
+prompt is a wish the generator may ignore; a constraint is answered. Every
+request here gets one of three verdicts against the measured world:
+
+    satisfied     the ground supports it and it was placed
+    compromised   it was placed, but not as asked, and here is the difference
+    impossible    the ground contradicts it, and here is why
+
+The third verdict is the point of the module. Asked for a seafaring people in
+the middle of a continent, Atlas must not quietly grow them a coast, and must
+not quietly drop the request either. It says the nearest water is eleven
+hundred kilometres away and offers the choice back.
+
+How it connects to what already exists
+--------------------------------------
+
+* **Names** go through `name_choices.json`, the same stable-identity path the
+  naming studio uses, so a locked name is the name on every map, in the lore
+  and in every export from the first committed revision. No parallel store.
+* **Placement** supplies anchors to the existing hearth selection rather than
+  replacing it: a requested homeland is taken first, and everything else is
+  chosen the way it always was.
+* **Validation** reuses the annotation primitive, so coordinates and text are
+  checked the same way as everywhere else in Atlas.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+
+from . import annotations as anno
+
+SCHEMA_VERSION = 1
+
+BRIEF_FILE = "nation_brief.json"
+
+#: What a realm is *for*, and what the ground must offer to support it. Each
+#: identity names a measurable requirement — that is what makes a request
+#: answerable rather than decorative.
+IDENTITIES: Dict[str, Dict[str, Any]] = {
+    "maritime": {
+        "label": "Maritime",
+        "needs": "open water within reach of the homeland",
+        "max_coast_km": 220.0,
+    },
+    "agrarian": {
+        "label": "Agrarian",
+        "needs": "ground that will carry a harvest",
+        "min_suitability": 0.35,
+    },
+    "pastoral": {
+        "label": "Pastoral",
+        "needs": "open grazing rather than forest or desert",
+        "min_suitability": 0.12,
+    },
+    "mercantile": {
+        "label": "Mercantile",
+        "needs": "a coast or a navigable river to trade along",
+        "max_coast_km": 400.0,
+    },
+    "industrial": {
+        "label": "Industrial",
+        "needs": "worked minerals within the homeland",
+        "min_resource": 0.30,
+    },
+    "magical": {
+        "label": "Magical",
+        "needs": "a place of power near enough to matter",
+        "max_wonder_km": 900.0,
+    },
+}
+
+#: Radius a homeland covers when the author gives a point rather than a region.
+DEFAULT_HOMELAND_KM = 600.0
+MIN_HOMELAND_KM = 120.0
+MAX_HOMELAND_KM = 3000.0
+
+MAX_REALMS = 40
+MAX_CITIES = 12
+
+VERDICTS = ("satisfied", "compromised", "impossible")
+
+
+def _identity(value: Any) -> Optional[str]:
+    key = anno.text(value, 40).lower().replace(" ", "_")
+    return key if key in IDENTITIES else None
+
+
+def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
+    homeland = value.get("homeland") or {}
+    realm: Dict[str, Any] = {
+        "id": anno.text(value.get("id"), 80) or anno.identifier("realm"),
+        "name": anno.text(value.get("name"), 120),
+        "capital": anno.text(value.get("capital"), 120),
+        "cities": anno.unique_strings(value.get("cities"), limit=MAX_CITIES),
+        "identity": _identity(value.get("identity")),
+        "culture_theme": anno.text(value.get("culture_theme"), 400),
+        "language_theme": anno.text(value.get("language_theme"), 200),
+        "prefer_biomes": anno.unique_strings(value.get("prefer_biomes"), 12),
+        "avoid_biomes": anno.unique_strings(value.get("avoid_biomes"), 12),
+        "wants_resources": anno.unique_strings(value.get("wants_resources"), 12),
+        "neighbours": anno.unique_strings(value.get("neighbours"), 12),
+        "rivals": anno.unique_strings(value.get("rivals"), 12),
+        "allies": anno.unique_strings(value.get("allies"), 12),
+        "homeland": None,
+        "warnings": [],
+    }
+    if not realm["name"]:
+        raise ValueError("A realm in the brief needs a name")
+    if homeland.get("lat") is not None and homeland.get("lon") is not None:
+        # An unreadable homeland loses the homeland, not the realm. A realm
+        # is still perfectly describable without one — it is simply placed
+        # wherever the settlement model prefers — so dropping the whole
+        # entry over one mistyped coordinate throws away the author's work.
+        try:
+            realm["homeland"] = {
+                "lat": anno.latitude(homeland.get("lat")),
+                "lon": anno.longitude(homeland.get("lon")),
+                "radius_km": round(anno.number(
+                    homeland.get("radius_km") or DEFAULT_HOMELAND_KM,
+                    MIN_HOMELAND_KM, MAX_HOMELAND_KM, "homeland radius"), 1),
+            }
+        except (TypeError, ValueError) as exc:
+            realm["warnings"].append(
+                f"The homeland could not be read ({exc}), so this realm is "
+                "placed wherever the settlement model prefers.")
+    return realm
+
+
+def normalise(document: Any) -> Dict[str, Any]:
+    """Validate a nation brief, dropping realms it cannot read.
+
+    One unreadable realm loses itself, not the author's whole brief — the
+    rule every other author-data surface in Atlas follows.
+    """
+    document = document if isinstance(document, Mapping) else {}
+    realms, skipped = anno.normalise_all(document.get("realms"),
+                                         _normalise_realm)
+    realms = realms[:MAX_REALMS]
+
+    desired = document.get("desired_realm_count")
+    if desired is not None:
+        try:
+            desired = int(anno.number(desired, 1, MAX_REALMS, "realm count"))
+        except ValueError:
+            desired = None
+
+    # Names may only be locked once. Two realms claiming the same name would
+    # put two different entities behind one identity in the registry.
+    seen: Dict[str, str] = {}
+    clashes = []
+    for realm in realms:
+        for label, name in (("realm", realm["name"]),
+                            ("capital", realm["capital"])):
+            if not name:
+                continue
+            key = name.strip().lower()
+            if key in seen:
+                clashes.append({"name": name, "claimed_by": seen[key],
+                                "also_claimed_by": realm["name"],
+                                "as": label})
+            else:
+                seen[key] = realm["name"]
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "title": anno.text(document.get("title"), 160),
+        "notes": anno.text(document.get("notes"), 4000),
+        "desired_realm_count": desired,
+        "realms": realms,
+        "name_clashes": clashes,
+        "skipped_records": skipped,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Measuring the ground a request lands on
+# ---------------------------------------------------------------------------
+
+def _homeland_mask(grid, homeland: Mapping[str, Any]) -> np.ndarray:
+    latitude = math.radians(float(homeland["lat"]))
+    longitude = math.radians(float(homeland["lon"]))
+    centre = np.array([math.cos(latitude) * math.cos(longitude),
+                       math.cos(latitude) * math.sin(longitude),
+                       math.sin(latitude)])
+    angle = np.arccos(np.clip(np.einsum("ijk,k->ij", grid.xyz, centre),
+                              -1.0, 1.0))
+    return angle * float(grid.radius_km) <= float(homeland["radius_km"])
+
+
+class Ground:
+    """What the measured world says about a place.
+
+    Built once from a finished world or a preview, so a brief can be checked
+    before committing to a long run and again afterwards against what the
+    simulation actually did.
+    """
+
+    def __init__(self, grid, land, *, suitability=None, biome_id=None,
+                 biome_names=None, resource=None, fantasy=None,
+                 coast_km=None):
+        self.grid = grid
+        self.land = np.asarray(land, dtype=bool)
+        self.suitability = suitability
+        self.biome_id = biome_id
+        self.biome_names = list(biome_names or [])
+        self.resource = resource
+        self.fantasy = fantasy
+        if coast_km is None:
+            from .sphere import jump_flood_distance
+            coast_km, _seed = jump_flood_distance(grid, ~self.land)
+        self.coast_km = np.asarray(coast_km, dtype=float)
+
+    def describe(self, homeland: Mapping[str, Any]) -> Dict[str, Any]:
+        mask = _homeland_mask(self.grid, homeland)
+        on_land = mask & self.land
+        out: Dict[str, Any] = {
+            "cells": int(mask.sum()),
+            "land_cells": int(on_land.sum()),
+            "land_share": round(float(on_land.sum() / max(mask.sum(), 1)), 4),
+        }
+        if not on_land.any():
+            out["nearest_land_km"] = None
+            return out
+        out["coast_distance_km"] = round(
+            float(np.median(self.coast_km[on_land])), 1)
+        out["nearest_coast_km"] = round(float(self.coast_km[on_land].min()), 1)
+        if self.suitability is not None:
+            values = np.asarray(self.suitability)[on_land]
+            out["settlement_suitability"] = round(float(np.median(values)), 4)
+            out["best_settlement_suitability"] = round(float(values.max()), 4)
+        if self.biome_id is not None and self.biome_names:
+            ids = np.asarray(self.biome_id)[on_land]
+            unique, counts = np.unique(ids, return_counts=True)
+            ordered = unique[np.argsort(counts)[::-1]]
+            out["biomes"] = [self.biome_names[int(index)]
+                             for index in ordered[:4]
+                             if 0 <= int(index) < len(self.biome_names)]
+        if self.resource is not None:
+            out["resource_prospectivity"] = round(
+                float(np.median(np.asarray(self.resource)[on_land])), 4)
+        if self.fantasy is not None:
+            out["fantasy_intensity"] = round(
+                float(np.max(np.asarray(self.fantasy)[on_land])), 4)
+        return out
+
+    def best_site(self, homeland: Mapping[str, Any]) -> Optional[Tuple[int, int]]:
+        """The most settleable land cell inside a homeland, if any."""
+        mask = _homeland_mask(self.grid, homeland) & self.land
+        if not mask.any():
+            return None
+        score = (np.asarray(self.suitability, dtype=float)
+                 if self.suitability is not None
+                 else np.ones(self.land.shape))
+        working = np.where(mask, score, -1.0)
+        index = int(np.argmax(working))
+        return divmod(index, self.grid.w)
+
+
+# ---------------------------------------------------------------------------
+# Reconciliation
+# ---------------------------------------------------------------------------
+
+def _finding(request: str, verdict: str, detail: str,
+             remedy: str = "") -> Dict[str, Any]:
+    if verdict not in VERDICTS:
+        raise ValueError(f"Unknown verdict {verdict!r}")
+    return {"request": request, "verdict": verdict, "detail": detail,
+            "remedy": remedy}
+
+
+def reconcile_realm(realm: Mapping[str, Any], ground: Ground) -> Dict[str, Any]:
+    """Check one realm's requests against the ground, and say what happened."""
+    findings: List[Dict[str, Any]] = []
+    homeland = realm.get("homeland")
+    measured: Dict[str, Any] = {}
+
+    if not homeland:
+        findings.append(_finding(
+            "homeland", "compromised",
+            "No homeland was given, so this realm is placed wherever the "
+            "settlement model prefers.",
+            "Give a point or a region to pin it."))
+    else:
+        measured = ground.describe(homeland)
+        if not measured.get("land_cells"):
+            findings.append(_finding(
+                "homeland", "impossible",
+                "The homeland covers no land at all — it is open water.",
+                "Move it, or widen the radius until it reaches a shore."))
+        else:
+            share = measured.get("land_share", 0.0)
+            findings.append(_finding(
+                "homeland", "satisfied" if share > 0.25 else "compromised",
+                f"{measured['land_cells']} land cells inside the homeland "
+                f"({share * 100:.0f}% of it).",
+                "" if share > 0.25 else
+                "Mostly water; the realm will crowd onto what land there is."))
+
+    identity = realm.get("identity")
+    if identity and measured.get("land_cells"):
+        findings.append(_check_identity(identity, measured))
+    elif identity and homeland:
+        findings.append(_finding(
+            f"identity:{identity}", "impossible",
+            "The homeland covers no land, so this identity cannot be judged.",
+            "Move it onto land, or widen it until it reaches some."))
+    elif identity:
+        # No homeland at all is a different thing from a homeland at sea, and
+        # saying "there is no land in the homeland" when none was given reads
+        # as a contradiction of the finding directly above it.
+        findings.append(_finding(
+            f"identity:{identity}", "compromised",
+            f"{IDENTITIES[identity]['label']} cannot be checked without a "
+            "homeland, so it is taken on trust.",
+            "Pin a homeland to have it answered against the ground."))
+
+    for biome in realm.get("prefer_biomes") or []:
+        present = biome.lower() in [name.lower()
+                                    for name in measured.get("biomes") or []]
+        findings.append(_finding(
+            f"prefer:{biome}", "satisfied" if present else "compromised",
+            f"{biome} is {'among' if present else 'not among'} the dominant "
+            "biomes of this homeland.",
+            "" if present else
+            f"The homeland is mostly {', '.join(measured.get('biomes') or ['unmeasured'])}."))
+
+    for biome in realm.get("avoid_biomes") or []:
+        present = biome.lower() in [name.lower()
+                                    for name in measured.get("biomes") or []]
+        findings.append(_finding(
+            f"avoid:{biome}", "impossible" if present else "satisfied",
+            f"{biome} {'dominates' if present else 'does not dominate'} this "
+            "homeland.",
+            "Move the homeland or drop the restriction." if present else ""))
+
+    return {"realm": realm.get("name"), "id": realm.get("id"),
+            "measured": measured, "findings": findings}
+
+
+def _check_identity(identity: str, measured: Mapping[str, Any]) -> Dict[str, Any]:
+    spec = IDENTITIES[identity]
+    label = spec["label"]
+    request = f"identity:{identity}"
+
+    if "max_coast_km" in spec:
+        distance = measured.get("nearest_coast_km")
+        if distance is None:
+            return _finding(request, "compromised",
+                            "The distance to open water could not be measured.")
+        if distance <= spec["max_coast_km"]:
+            return _finding(request, "satisfied",
+                            f"{label} suits this ground: open water is "
+                            f"{distance:.0f} km away.")
+        return _finding(
+            request, "impossible",
+            f"{label} needs {spec['needs']}, and the nearest open water is "
+            f"{distance:.0f} km from this homeland.",
+            "Move the homeland toward a coast, widen it until it reaches "
+            "one, or choose an inland identity.")
+
+    if "min_suitability" in spec:
+        value = measured.get("best_settlement_suitability")
+        if value is None:
+            return _finding(request, "compromised",
+                            "Settlement suitability was not measured here.")
+        if value >= spec["min_suitability"]:
+            return _finding(request, "satisfied",
+                            f"{label} suits this ground: it will carry "
+                            f"settlement at {value:.2f}.")
+        return _finding(
+            request, "impossible",
+            f"{label} needs {spec['needs']}, and the best ground in this "
+            f"homeland scores {value:.2f}.",
+            "Move the homeland to better country, or choose an identity that "
+            "does not depend on the harvest.")
+
+    if "min_resource" in spec:
+        value = measured.get("resource_prospectivity")
+        if value is None:
+            return _finding(request, "compromised",
+                            "This world has no resource survey to check.")
+        if value >= spec["min_resource"]:
+            return _finding(request, "satisfied",
+                            f"{label} suits this ground: prospectivity is "
+                            f"{value:.2f}.")
+        return _finding(
+            request, "impossible",
+            f"{label} needs {spec['needs']}, and this homeland's "
+            f"prospectivity is {value:.2f}.",
+            "Move the homeland onto worked ground, or choose another "
+            "identity.")
+
+    if "max_wonder_km" in spec:
+        intensity = measured.get("fantasy_intensity")
+        if intensity is None:
+            return _finding(request, "compromised",
+                            "This world has no fantasy layer to check.")
+        if intensity >= 0.25:
+            return _finding(request, "satisfied",
+                            f"{label} suits this ground: something of power "
+                            f"reaches {intensity:.2f} here.")
+        return _finding(
+            request, "compromised",
+            f"{label} wants {spec['needs']}; the strongest here is "
+            f"{intensity:.2f}.",
+            "The realm can still be magical by its own telling; the ground "
+            "simply does not supply a reason.")
+
+    return _finding(request, "compromised", f"{label} was not checked.")
+
+
+def reconcile(brief: Mapping[str, Any], ground: Ground) -> Dict[str, Any]:
+    """Check a whole brief and report what the world can and cannot honour."""
+    realms = list(brief.get("realms") or [])
+    reports = [reconcile_realm(realm, ground) for realm in realms]
+
+    counts = {verdict: 0 for verdict in VERDICTS}
+    for report in reports:
+        for finding in report["findings"]:
+            counts[finding["verdict"]] += 1
+
+    # Relationships are checked between realms rather than against ground.
+    known = {realm["name"].strip().lower() for realm in realms}
+    # Chopping the plural gave "as a allie"; the singulars are spelled out.
+    singular = {"neighbours": "neighbour", "rivals": "rival",
+                "allies": "ally"}
+    relationship_findings = []
+    for realm in realms:
+        for kind in ("neighbours", "rivals", "allies"):
+            for other in realm.get(kind) or []:
+                if other.strip().lower() not in known:
+                    relationship_findings.append(_finding(
+                        f"{kind}:{other}", "impossible",
+                        f"{realm['name']} names {other} as "
+                        f"an ally, but no realm by that name is in this brief."
+                        if kind == "allies" else
+                        f"{realm['name']} names {other} as a "
+                        f"{singular[kind]}, but no realm by that name is in "
+                        "this brief.",
+                        "Add it to the brief, or correct the spelling."))
+                    counts["impossible"] += 1
+
+    for clash in brief.get("name_clashes") or []:
+        relationship_findings.append(_finding(
+            f"name:{clash['name']}", "impossible",
+            f"{clash['name']} is claimed by both {clash['claimed_by']} and "
+            f"{clash['also_claimed_by']}.",
+            "One name can only belong to one thing in the registry."))
+        counts["impossible"] += 1
+
+    desired = brief.get("desired_realm_count")
+    if desired is not None and desired != len(realms):
+        relationship_findings.append(_finding(
+            "desired_realm_count",
+            "compromised",
+            f"{desired} realms were asked for and {len(realms)} are described.",
+            "The rest are invented by the settlement model."))
+        counts["compromised"] += 1
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "realms": reports,
+        "brief_findings": relationship_findings,
+        "counts": counts,
+        "settled": counts["impossible"] == 0,
+        "note": ("Every request gets a verdict. An impossible one is neither "
+                 "quietly dropped nor quietly granted — the ground is "
+                 "reported and the choice stays with you."),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Placement and names
+# ---------------------------------------------------------------------------
+
+def anchors(brief: Mapping[str, Any], ground: Ground) -> List[Dict[str, Any]]:
+    """Cells the settlement model should take first, one per pinned homeland.
+
+    Anchors do not replace hearth selection. They are placed before it, and
+    everything else is chosen exactly as it always was, so a brief that pins
+    two realms on a sixteen-realm world leaves fourteen to the simulation.
+    """
+    out = []
+    for realm in brief.get("realms") or []:
+        homeland = realm.get("homeland")
+        if not homeland:
+            continue
+        site = ground.best_site(homeland)
+        if site is None:
+            continue
+        row, column = site
+        out.append({
+            "realm": realm.get("name"),
+            "id": realm.get("id"),
+            "row": int(row),
+            "column": int(column),
+            "index": int(row) * int(ground.grid.w) + int(column),
+        })
+    return out
+
+
+def name_locks(brief: Mapping[str, Any]) -> Dict[str, Any]:
+    """Locked names, in the shape `name_choices.json` already understands.
+
+    Routed through the existing stable-identity path rather than a parallel
+    store, so a name entered in the brief is the name on every map, in the
+    lore and in every export from the first committed revision.
+    """
+    entities: Dict[str, Any] = {}
+    for index, realm in enumerate(brief.get("realms") or [], 1):
+        if realm.get("name"):
+            entities[f"realm:{realm['id']}"] = {
+                "name": realm["name"],
+                "kind": "realm",
+                "source": "nation_brief",
+                "locked": True,
+            }
+        if realm.get("capital"):
+            entities[f"capital:{realm['id']}"] = {
+                "name": realm["capital"],
+                "kind": "city",
+                "source": "nation_brief",
+                "locked": True,
+            }
+        for order, city in enumerate(realm.get("cities") or [], 1):
+            entities[f"city:{realm['id']}:{order}"] = {
+                "name": city,
+                "kind": "city",
+                "source": "nation_brief",
+                "locked": True,
+            }
+    return {"entities": entities, "banned": []}
+
+
+def load_brief(world_dir: str) -> Dict[str, Any]:
+    from .manifest import read_json
+    return normalise(read_json(os.path.join(world_dir, BRIEF_FILE), {}))
+
+
+def save_brief(world_dir: str, document: Any) -> Dict[str, Any]:
+    from .manifest import atomic_write_json
+    brief = normalise(document)
+    atomic_write_json(os.path.join(world_dir, BRIEF_FILE), brief)
+    return brief
+
+
+def ground_from_world(world_dir: str) -> Ground:
+    """Build a Ground from a finished world's saved fields."""
+    from .biomes import BIOME_NAMES
+    from .config import load_saved_config
+    from .manifest import read_json
+    from .sphere import Grid
+
+    path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(path):
+        raise FileNotFoundError("This world has no saved cell data")
+    cfg, _report = load_saved_config(
+        read_json(os.path.join(world_dir, "world_config.json"), {}))
+    with np.load(path, allow_pickle=False) as data:
+        def field(name):
+            return np.asarray(data[name]) if name in data.files else None
+        elevation = field("elevation")
+        if elevation is None:
+            raise ValueError("This world's data grid has no elevation")
+        land = field("land")
+        land = (np.asarray(land, dtype=bool) if land is not None
+                else elevation > 0.0)
+        height, width = elevation.shape
+        grid = Grid(width, height, float(getattr(cfg, "radius_km", 6100.0)))
+        return Ground(grid, land, suitability=field("suitability"),
+                      biome_id=field("biome_id"), biome_names=BIOME_NAMES,
+                      resource=field("resource_prospectivity"),
+                      fantasy=field("fantasy_intensity"))
+
+
+def check(world_dir: str, document: Any) -> Dict[str, Any]:
+    """Validate a brief and reconcile it against a world, without saving."""
+    brief = normalise(document)
+    report = reconcile(brief, ground_from_world(world_dir))
+    return {"brief": brief, "report": report,
+            "anchors": anchors(brief, ground_from_world(world_dir))}

@@ -1,0 +1,302 @@
+"""Which way into Atlas, and what the world is for.
+
+The Create tab opens on "choose a recipe and reproducible seed". That assumes
+the author already knows they want the candidate search, and it is why people
+who had seen the project kept asking whether Atlas can import a map, simulate
+erosion, or explain its winds. It can do all three. They could not find them.
+
+That is a routing problem, and adding more advanced settings makes it worse.
+So this module holds the routing knowledge itself:
+
+* **paths** — the three genuinely different ways to begin a world;
+* **purposes** — what the finished world is *for*, which is the question that
+  actually decides the settings;
+* **actions** — where each answer leads, as a real destination rather than a
+  sentence describing where a control is hidden.
+
+It lives in Python rather than in the markup for three reasons: the defaults a
+purpose implies are real configuration and belong next to the configuration;
+it can be tested, so a path that points at a tab which no longer exists fails
+a test rather than a user; and the same answer serves the desktop shell, the
+web client and anything else.
+
+This is a routing layer, not a replacement for Advanced Settings. Every
+control it sets remains where it was and can still be changed.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Mapping, Optional
+
+SCHEMA_VERSION = 1
+
+#: Tabs the client can be routed to. Named here so a path pointing somewhere
+#: that does not exist is a failing test rather than a dead button.
+TABS = ("explorer", "history", "compare", "studio", "atlas", "travel",
+        "campaign", "chronicle", "dossier", "archive", "settings")
+
+
+def _action(label: str, tab: str, detail: str = "",
+            element: str = "") -> Dict[str, Any]:
+    """One thing an author can actually do, not a description of a control."""
+    return {"label": label, "tab": tab, "detail": detail, "element": element}
+
+
+#: The three ways to begin. These are genuinely different pipelines, not three
+#: presets: one starts from a seed, one from an image the author already has,
+#: and one from a simulated geological history.
+PATHS: tuple = (
+    {
+        "id": "generate",
+        "name": "Generate a new world",
+        "summary": "Describe the world you want, search seeds for one that "
+                   "fits, then simulate it.",
+        "detail": "The brief scores candidate seeds against what you asked "
+                  "for, so the world you commit to is one you chose rather "
+                  "than the first one offered.",
+        "tab": "explorer",
+        "first_action": _action("Write a brief", "explorer",
+                                "Set the shape of the world you want",
+                                "brief-thesis"),
+    },
+    {
+        "id": "import",
+        "name": "Import my existing map",
+        "summary": "Start from a heightfield or map you already have and let "
+                   "Atlas build the climate, rivers and civilisation on it.",
+        "detail": "Atlas reads a PNG, JPEG, TIFF or numeric height grid as "
+                  "terrain, then runs every downstream stage over it. Your "
+                  "coastline is preserved; everything derived from it is "
+                  "solved rather than drawn.",
+        "tab": "settings",
+        "first_action": _action("Choose a heightfield", "settings",
+                                "Import terrain from an image or height grid",
+                                "terrain-heightfield-file"),
+    },
+    {
+        "id": "deep_time",
+        "name": "Build through deep time",
+        "summary": "Simulate a geological history first, then promote the era "
+                   "you like into a finished world.",
+        "detail": "Continents assemble and break apart across hundreds of "
+                  "millions of years. You choose the moment to live in, and "
+                  "the world inherits the history that produced it.",
+        "tab": "history",
+        "first_action": _action("Run a geological history", "history",
+                                "Watch continents assemble, then pick an era"),
+    },
+)
+
+#: What the world is *for*. This is the question that decides the settings,
+#: and asking it is cheaper than making an author discover eight of them.
+#:
+#: `config` entries are real fields applied as overrides. They must be
+#: settings the studio actually exposes *and* must differ from the default —
+#: anything else is either silently dropped or a no-op, and either way the
+#: explanation would claim something that did not happen. `tools` are the tabs
+#: worth surfacing for this answer. `actions` are what to offer once the world
+#: exists.
+PURPOSES: tuple = (
+    {
+        "id": "campaign",
+        "name": "Running a game",
+        "summary": "Player-safe maps, journeys and session notes.",
+        "detail": "Skips the illustrated atlas, which is by far the slowest "
+                  "stage, so a table-ready world is minutes rather than an "
+                  "afternoon.",
+        "config": {},
+        "atlas": False,
+        "tools": ("campaign", "travel", "studio", "dossier"),
+        "actions": (
+            _action("Make a campaign", "campaign",
+                    "A spoiler-safe map for the table"),
+            _action("Plan a journey", "travel",
+                    "Route, distance and what the road costs"),
+        ),
+    },
+    {
+        "id": "climate",
+        "name": "Studying the climate",
+        "summary": "Finer seasonal sampling and the full numeric record.",
+        "detail": "Solves rainfall at twelve samples a year instead of four, "
+                  "which is what the tropics need. The full numeric grid is "
+                  "kept either way.",
+        # The full numeric grid is already kept by default, so this sets only
+        # the thing that is not: rainfall at twelve samples a year.
+        "config": {"climate_samples_per_year": 12},
+        "atlas": False,
+        "tools": ("studio", "compare", "dossier"),
+        "actions": (
+            _action("Inspect seasonal winds", "studio",
+                    "Winds, pressure and currents through the year"),
+            _action("Export the scientific bundle", "studio",
+                    "Every solved field, with its provenance"),
+        ),
+    },
+    {
+        "id": "atlas",
+        "name": "An illustrated atlas",
+        "summary": "Hand-drawn plates of the world, its continents and its "
+                   "regions.",
+        "detail": "The slowest thing Atlas does — often twenty minutes or "
+                  "more on its own — and the only output that looks drawn "
+                  "rather than measured. Titles and labels stay on.",
+        "config": {},
+        "atlas": True,
+        "tools": ("atlas", "studio", "dossier"),
+        "actions": (
+            _action("Choose atlas plates", "atlas",
+                    "Which continents and regions get a plate"),
+            _action("Compare cartographic styles", "studio",
+                    "Tolkien, nautical, political, ink and more"),
+        ),
+    },
+    {
+        "id": "texture_base",
+        "name": "A base for my own artwork",
+        "summary": "Clean, high-resolution, unlabelled layers to paint over.",
+        "detail": "Turns off the titles and graticule, renders the data maps "
+                  "above grid resolution, and keeps the vector exports. The "
+                  "render resolution is not simulation resolution, and the "
+                  "dossier says so.",
+        "config": {"draw_titles": False, "draw_graticule": False,
+                   "data_map_detail_scale": 3},
+        "atlas": False,
+        "tools": ("studio", "archive"),
+        "actions": (
+            _action("Export a clean base", "studio",
+                    "Unlabelled relief and coastline"),
+            _action("Export vectors", "studio",
+                    "Coastlines and rivers as real paths"),
+        ),
+    },
+    {
+        "id": "writing",
+        "name": "Writing and world building",
+        "summary": "Lore, cultures, history and an Obsidian vault.",
+        "detail": "Keeps the full lore forge and the linked vault export, so "
+                  "the world arrives as something you can write inside, and "
+                  "skips the illustrated atlas.",
+        "config": {},
+        "atlas": False,
+        "tools": ("dossier", "chronicle", "studio", "archive"),
+        "actions": (
+            _action("Open the codex", "dossier",
+                    "Realms, cultures, religions and hooks"),
+            _action("Lay out the chronicle", "chronicle",
+                    "Eras and events on the map"),
+        ),
+    },
+)
+
+PATH_INDEX = {row["id"]: row for row in PATHS}
+PURPOSE_INDEX = {row["id"]: row for row in PURPOSES}
+
+DEFAULT_PATH = "generate"
+DEFAULT_PURPOSE = "campaign"
+
+
+def catalog() -> Dict[str, Any]:
+    """Everything a client needs to draw the opening screen."""
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "paths": [dict(row) for row in PATHS],
+        "purposes": [
+            {key: (list(value) if isinstance(value, tuple) else value)
+             for key, value in row.items()}
+            for row in PURPOSES
+        ],
+        "default_path": DEFAULT_PATH,
+        "default_purpose": DEFAULT_PURPOSE,
+        "note": ("A routing layer, not a replacement for Advanced Settings. "
+                 "Every control it sets stays where it was and can still be "
+                 "changed."),
+    }
+
+
+def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
+    """What a chosen path and purpose imply.
+
+    Unknown answers fall back to the defaults rather than raising: a stale
+    bookmark or an older client should still open the Create tab.
+    """
+    path = PATH_INDEX.get(str(path_id or ""), PATH_INDEX[DEFAULT_PATH])
+    purpose = PURPOSE_INDEX.get(str(purpose_id or ""),
+                                PURPOSE_INDEX[DEFAULT_PURPOSE])
+
+    overrides = dict(purpose["config"])
+    steps: List[Dict[str, Any]] = [dict(path["first_action"])]
+    if path["id"] == "import":
+        steps.append(_action("Review the imported coastline", "studio",
+                             "Check what Atlas read before committing"))
+    elif path["id"] == "deep_time":
+        steps.append(_action("Promote an era", "history",
+                             "Turn a moment of the history into a world"))
+    steps.extend(dict(action) for action in purpose["actions"])
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "path": {key: value for key, value in path.items()
+                 if key != "first_action"},
+        "purpose": {key: (list(value) if isinstance(value, tuple) else value)
+                    for key, value in purpose.items() if key != "actions"},
+        "overrides": overrides,
+        "atlas": bool(purpose["atlas"]),
+        "tools": list(purpose["tools"]),
+        "steps": steps,
+        "explanation": _explain(path, purpose, overrides),
+    }
+
+
+def _explain(path: Mapping[str, Any], purpose: Mapping[str, Any],
+             overrides: Mapping[str, Any]) -> List[str]:
+    """Plain sentences for what was decided, so nothing is set silently."""
+    lines = [f"{path['name']}: {path['summary']}",
+             f"For {purpose['name'].lower()}: {purpose['summary']}"]
+    if purpose["atlas"]:
+        lines.append("The illustrated atlas is on. It is the slowest stage, "
+                     "often twenty minutes or more by itself.")
+    else:
+        lines.append("The illustrated atlas is off, which is most of the "
+                     "run time. Turn it on any time.")
+    for name, value in sorted(overrides.items()):
+        lines.append(f"{name} is set to {value}.")
+    return lines
+
+
+def validate() -> List[str]:
+    """Complaints about the catalogue itself, for a test to assert on."""
+    problems = []
+    for row in PATHS:
+        if row["tab"] not in TABS:
+            problems.append(f"path {row['id']} points at unknown tab "
+                            f"{row['tab']!r}")
+        if row["first_action"]["tab"] not in TABS:
+            problems.append(f"path {row['id']} first action points at "
+                            f"unknown tab {row['first_action']['tab']!r}")
+    for row in PURPOSES:
+        for tab in row["tools"]:
+            if tab not in TABS:
+                problems.append(f"purpose {row['id']} surfaces unknown tab "
+                                f"{tab!r}")
+        for action in row["actions"]:
+            if action["tab"] not in TABS:
+                problems.append(f"purpose {row['id']} action "
+                                f"{action['label']!r} points at unknown tab "
+                                f"{action['tab']!r}")
+    from .config import CONFIG, _HIDDEN_IN_STUDIO
+    for row in PURPOSES:
+        for name, value in row["config"].items():
+            if name in _HIDDEN_IN_STUDIO:
+                problems.append(
+                    f"purpose {row['id']} sets {name}, which the studio does "
+                    "not expose, so it would be dropped without saying so")
+            elif getattr(CONFIG, name, object()) == value:
+                problems.append(
+                    f"purpose {row['id']} sets {name} to its own default, "
+                    "which does nothing but is announced as if it did")
+    if DEFAULT_PATH not in PATH_INDEX:
+        problems.append("the default path does not exist")
+    if DEFAULT_PURPOSE not in PURPOSE_INDEX:
+        problems.append("the default purpose does not exist")
+    return problems

@@ -56,3 +56,16 @@ Thumbs.db
 
 # Optional frontend dependency installs
 node_modules/
+
+# Product identity assets are generated deliberately and ship with the app.
+!assets/app-icon/
+!assets/app-icon/*.svg
+!assets/app-icon/*.png
+!assets/app-icon/*.ico
+!assets/app-icon/*.icns
+!assets/app-icon/README.md
+!web/app-icon.svg
+!web/app-icon-180.png
+!web/app-icon-192.png
+!web/app-icon-512.png
+!web/app.webmanifest

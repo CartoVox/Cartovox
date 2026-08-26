@@ -10,6 +10,9 @@ editable atlas, naming system, history, and writing workspace.
 
 - Searches reproducible seeds against an author-facing **World Brief** instead
   of asking you to accept the first random landmass.
+- Opens with a guided choice between generating a new world, importing an
+  existing map, or building through deep time, then tailors the route to
+  campaigning, climate study, illustration, artwork, or writing.
 - Scores hard constraints, keeps structurally distinct candidates, and supports
   favourites, rejections, notes, comparisons, and controlled variations.
 - Can use favourite and rejected map structures as an explicit, adjustable
@@ -50,6 +53,20 @@ editable atlas, naming system, history, and writing workspace.
   events, retain persistent consequences, and play the changing historical map.
 - Lets you click any map cell to query its elevation, plate and boundary,
   climate, water, biome, realm, settlement suitability, and fantasy intensity.
+- Explains surprising climates at a selected cell, traces the upwind moisture
+  path, exposes seasonal fields, compares bounded climate changes, and writes a
+  local review bundle for specialist inspection.
+- Lets authors name and constrain nations before generation, direct selected
+  cratons, plates, margins, motions, and hotspots, and then reports which
+  tectonic intentions the finished simulation satisfied or compromised.
+- Includes non-destructive Import and Erosion workshops: preview how an image
+  will become terrain, or inspect the shared erosion kernel before explicitly
+  accepting a full re-simulation.
+- Exports layered, georeferenced Render Studio bundles from 1K through 16K,
+  with optional local textures and explicit simulation-versus-drawing
+  resolution metadata.
+- Classifies planetary regimes separately from continental geography and states
+  which physical stages Atlas supports, approximates, or does not yet model.
 - Scores a finished world's simulation health, explains unusual tectonic,
   climate, terrain, biome, river, and data-integrity signals, and jumps from a
   warning to the relevant map layer and cell. Suitable findings can prepare a
@@ -192,7 +209,7 @@ On a Debian or Ubuntu x64 machine, install the downloaded package with the
 system software installer or from a terminal:
 
 ```bash
-sudo apt install ./Atlas-Studio-0.3.0-Linux-x64.deb
+sudo apt install ./Atlas-Studio-0.5.0-Linux-x64.deb
 ```
 
 The package manager supplies the small set of desktop libraries Qt needs. Atlas
@@ -222,7 +239,7 @@ Host and Origin and requires a random per-process token for every state-changing
 request; it does not expose the world library as a network service.
 
 To publish an update, change `APP_VERSION` in `desktop/version.py`, commit and
-test that version, then push a matching tag such as `v0.4.0`. The tagged desktop
+test that version, then push a matching tag such as `v0.5.0`. The tagged desktop
 workflow rejects mismatched version metadata, builds all platform installers, creates a
 `SHA256SUMS.txt` manifest, and attaches everything to the private development
 release. If the private repository has a fine-grained `BETA_RELEASE_TOKEN` with

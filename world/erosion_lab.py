@@ -1,0 +1,574 @@
+"""The Erosion Lab: show the model working, and show what it is not.
+
+Erosion already changes Atlas's terrain — every world has been through it —
+but an author only ever saw the finished surface. This is a non-destructive
+bench: it re-runs the *same* erosion kernel on the saved elevation at reduced
+resolution, shows what each of the three processes moved, and only writes
+anything if the author accepts and commits to a re-simulation.
+
+The approximation, stated rather than implied
+---------------------------------------------
+
+**A pass is not a span of time, and the passes are not a sediment budget.**
+Each one solves flow on the current surface and applies one increment of
+stream-power incision, one of hillslope diffusion, and a flat build-up where a
+large river has lost its gradient. Material removed from a hillside is *not*
+tracked downstream to where it lands. The floodplain term adds rock that came
+from nowhere.
+
+That is a legitimate way to make terrain look like water has run over it, and
+an illegitimate way to answer "how much sediment reached the delta". So the
+lab measures the imbalance instead of admitting it in a footnote: every preview
+reports how much material each term moved and by how much the three fail to
+cancel. A number is harder to skim past than an adjective.
+
+Landscape age is the other place a plain-language label would mislead. In Atlas
+`landscape_erosional_age_myr` sets how *mature the channels look* — meander
+sinuosity, braided against confined — and does not deepen a single valley. The
+control says so where the author reads it.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+
+SCHEMA_VERSION = 1
+
+#: Reduced resolutions the bench will run at. A preview exists to be quick;
+#: an author who wants the exact surface runs the re-simulation.
+PREVIEW_DIVISORS = (8, 4, 2)
+DEFAULT_DIVISOR = 4
+
+MAX_PASSES = 10
+
+
+# ---------------------------------------------------------------------------
+# The controls, in plain language, each with what it actually does
+# ---------------------------------------------------------------------------
+
+CONTROLS: Tuple[Dict[str, Any], ...] = (
+    {
+        "id": "passes", "field": "erosion_passes",
+        "label": "Rounds of erosion",
+        "plain": "How many times water is routed over the land and allowed to "
+                 "cut it.",
+        "honest_limit": "A round is not a length of time. Two rounds is not "
+                        "twice as old a landscape; it is one more increment of "
+                        "the same arithmetic.",
+        "min": 0, "max": MAX_PASSES, "step": 1, "default": 2,
+    },
+    {
+        "id": "fluvial", "field": "fluvial_erosion_scale",
+        "label": "River incision",
+        "plain": "How hard rivers cut down. Raise it for deep gorges and "
+                 "sharp divides.",
+        "honest_limit": "Cut is proportional to catchment and gradient, and "
+                        "capped at 260 m in one round so a single pass cannot "
+                        "punch through a mountain.",
+        "min": 0.0, "max": 4.0, "step": 0.05, "default": 1.0,
+    },
+    {
+        "id": "hillslope", "field": "hillslope_diffusion_scale",
+        "label": "Slope creep",
+        "plain": "How readily steep faces slump into the valleys below them. "
+                 "Raise it for rounded hills, lower it for cliffs.",
+        "honest_limit": "Smoothing, weighted by gradient. It moves material "
+                        "between neighbouring cells and does not carry it "
+                        "any further.",
+        "min": 0.0, "max": 4.0, "step": 0.05, "default": 1.0,
+    },
+    {
+        "id": "glacial", "field": "glacial_history_strength",
+        "label": "Glacial scour",
+        "plain": "How much the cold phases carved. Raise it for U-valleys, "
+                 "fjords and till plains.",
+        "honest_limit": "Applied by the glaciation stage, not by these rounds, "
+                        "so this preview cannot show it — the number here is "
+                        "carried to the re-simulation and read back from the "
+                        "finished world.",
+        "min": 0.0, "max": 3.0, "step": 0.05, "default": 1.0,
+        "preview": False,
+    },
+    {
+        "id": "age", "field": "landscape_erosional_age_myr",
+        "label": "Landscape age",
+        "plain": "How mature the river channels look: older networks wander "
+                 "more and braid less.",
+        "honest_limit": "This changes channel *character* only. It does not "
+                        "deepen a valley or remove a metre of rock, and a "
+                        "label that implied otherwise would be the single "
+                        "most misleading control on this bench.",
+        "min": 0.0, "max": 500.0, "step": 1.0, "default": 18.0,
+        "preview": False,
+    },
+)
+
+CONTROL_IDS = tuple(control["id"] for control in CONTROLS)
+PREVIEWABLE = tuple(control["id"] for control in CONTROLS
+                    if control.get("preview", True))
+
+
+def default_settings() -> Dict[str, float]:
+    return {control["id"]: control["default"] for control in CONTROLS}
+
+
+def clean_settings(settings: Optional[Mapping[str, Any]]) -> Dict[str, float]:
+    """Bound every control, dropping anything this bench does not offer."""
+    given = settings or {}
+    out: Dict[str, float] = {}
+    for control in CONTROLS:
+        raw = given.get(control["id"], control["default"])
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            value = float(control["default"])
+        if not math.isfinite(value):
+            value = float(control["default"])
+        value = max(float(control["min"]), min(float(control["max"]), value))
+        out[control["id"]] = int(round(value)) if control["step"] == 1 else value
+    return out
+
+
+def overrides_for(settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """The config fields a re-simulation would need, and nothing else."""
+    cleaned = clean_settings(settings)
+    return {control["field"]: cleaned[control["id"]] for control in CONTROLS}
+
+
+# ---------------------------------------------------------------------------
+# The surface, at bench resolution
+# ---------------------------------------------------------------------------
+
+class _Bench:
+    """A reduced-resolution copy of a saved world, with its own grid."""
+
+    def __init__(self, world_dir: str, divisor: int):
+        from .render_studio import sample_continuous
+        from .sphere import Grid
+        from .upsample import load_saved_config
+
+        data_path = os.path.join(world_dir, "world_data.npz")
+        if not os.path.isfile(data_path):
+            raise FileNotFoundError(
+                "world_data.npz is required to run the erosion bench")
+        with np.load(data_path, allow_pickle=False) as data:
+            source = np.asarray(data["elevation"], dtype=float)
+        self.source_rows, self.source_columns = source.shape
+
+        divisor = max(1, int(divisor))
+        columns = max(64, self.source_columns // divisor)
+        rows = max(32, columns // 2)
+        self.elevation = sample_continuous(
+            source, (0, 0, self.source_columns, self.source_rows),
+            (columns, rows))
+        # Land is recomputed rather than resampled, exactly as the simulation
+        # defines it, so the coastline stays consistent with the terrain.
+        self.land = self.elevation > 0.0
+
+        self.cfg, saved = load_saved_config(world_dir)
+        self.radius_km = float(saved.get(
+            "radius_km", getattr(self.cfg, "radius_km", 6100.0)))
+        self.grid = Grid(columns, rows, self.radius_km)
+        self.divisor = self.source_columns / float(columns)
+        self.km_per_cell = 2.0 * math.pi * self.radius_km / columns
+        # A bench cell covers this many simulation cells, so every absolute
+        # area threshold in the kernel has to be scaled by it.
+        self.area_scale = ((self.source_columns / float(columns))
+                           * (self.source_rows / float(rows)))
+
+
+D8_DX = (0, 1, 1, 1, 0, -1, -1, -1)
+D8_DY = (1, 1, 0, -1, -1, -1, 0, 1)
+
+
+def _max_slope(grid, elevation: np.ndarray) -> np.ndarray:
+    """Steepest downhill gradient, in m/m — the simulator's own definition.
+
+    Elevation is metres and the horizontal step is kilometres, so the
+    denominator is converted once here. Getting this wrong by a factor of a
+    thousand is the exact mistake `hydrology.flow_directions` records having
+    made, and the lab must not repeat it.
+    """
+    neighbours = grid.neighbors8(elevation)
+    step = np.empty((8,) + elevation.shape)
+    for k in range(8):
+        east = D8_DX[k] * grid.dlon_km
+        north = D8_DY[k] * grid.dlat_km
+        step[k] = np.hypot(east, north)
+    slope = (elevation[None, :, :] - neighbours) / np.maximum(step * 1000.0, 1e-9)
+    return slope.max(axis=0)
+
+
+def _drainage(bench: _Bench, elevation: np.ndarray) -> np.ndarray:
+    """Catchment area through every cell, in square kilometres."""
+    from .downscale import accumulate_flow, fill_depressions
+
+    drains = ~bench.land
+    filled = fill_depressions(elevation, drains)
+    weight = np.asarray(bench.grid.cell_area_km2, dtype=float)
+    routed = accumulate_flow(filled, bench.land, weight)
+    return np.maximum(np.asarray(routed["accumulation"], dtype=float), 1.0)
+
+
+# ---------------------------------------------------------------------------
+# Running the bench
+# ---------------------------------------------------------------------------
+
+def run_passes(bench: _Bench, settings: Mapping[str, Any]
+               ) -> Dict[str, np.ndarray]:
+    """Apply the requested rounds, keeping what each term moved.
+
+    The kernel is `hydrology.erosion_increment` — the same function the real
+    run uses — so this is the model rather than a model of the model.
+    """
+    import dataclasses
+
+    from .hydrology import erosion_increment
+
+    cleaned = clean_settings(settings)
+    cfg = dataclasses.replace(
+        bench.cfg,
+        fluvial_erosion_scale=float(cleaned["fluvial"]),
+        hillslope_diffusion_scale=float(cleaned["hillslope"]))
+
+    elevation = bench.elevation.copy()
+    totals = {key: np.zeros_like(elevation)
+              for key in ("incision", "diffusion", "deposition")}
+    for _round in range(int(cleaned["passes"])):
+        drainage = _drainage(bench, elevation)
+        slope = _max_slope(bench.grid, elevation)
+        step = erosion_increment(bench.grid, elevation, bench.land, drainage,
+                                 slope, cfg, area_scale=bench.area_scale)
+        for key in totals:
+            totals[key] += step[key]
+        elevation = step["elevation"]
+
+    return {"elevation": elevation, **totals,
+            "drainage": _drainage(bench, elevation)}
+
+
+def mass_balance(bench: _Bench, moved: Mapping[str, np.ndarray]
+                 ) -> Dict[str, Any]:
+    """How much each term moved, and by how much they fail to cancel.
+
+    This is the number the module exists to publish. "Repeated passes are not
+    a sediment budget" is an adjective; "the floodplain term added 41 times
+    less rock than incision removed, and none of the removed rock went
+    anywhere" is a measurement.
+    """
+    area = np.asarray(bench.grid.cell_area_km2, dtype=float)
+
+    def volume_km3(field):
+        # Metres of rock over square kilometres of ground.
+        return float(np.sum(np.asarray(field, dtype=float) * area) / 1000.0)
+
+    removed = volume_km3(moved["incision"])
+    added = volume_km3(moved["deposition"])
+    # Diffusion is a local exchange: summing the absolute movement counts each
+    # transfer at both ends, so halving it gives the material actually shifted.
+    shifted = volume_km3(np.abs(moved["diffusion"])) / 2.0
+    net = added - removed
+    # Direction is measured, not assumed. Atlas's floodplain term adds far more
+    # than stream power removes, so a surface that came out *heavier* is the
+    # normal case — and an earlier draft of this sentence said "lighter"
+    # regardless, which would have been wrong on essentially every world.
+    direction = "heavier" if net > 0 else "lighter"
+
+    if removed > 0.0:
+        ratio = added / removed
+        comparison = (f"{ratio:,.0f} times as much" if ratio >= 2.0
+                      else f"{ratio:.0%} of it")
+        statement = (
+            f"Stream power removed {removed:,.0f} km³ of rock. The floodplain "
+            f"term added {added:,.0f} km³ — {comparison} — and hillslope creep "
+            f"shifted {shifted:,.0f} km³ between neighbouring cells without "
+            "carrying it any further. Nothing removed is tracked to where it "
+            f"lands, so the surface finished {abs(net):,.0f} km³ {direction} "
+            "than it started. That imbalance is the size of the "
+            "approximation, not a result about sediment.")
+    elif added > 0.0:
+        statement = (
+            f"Nothing was incised, and the floodplain term still added "
+            f"{added:,.0f} km³ from nowhere. At these settings the bench only "
+            "builds.")
+    else:
+        statement = "Nothing moved at these settings."
+
+    return {
+        "incised_km3": round(removed, 1),
+        "deposited_km3": round(added, 1),
+        "hillslope_shifted_km3": round(shifted, 1),
+        "net_km3": round(net, 1),
+        "direction": direction if (removed or added) else "unchanged",
+        # Not a "conserved fraction": above one it is not a fraction of
+        # anything, it is how many times more was built than was cut.
+        "deposited_over_incised": round(added / removed, 3) if removed else None,
+        "statement": statement,
+        # The volumes and even the ratio move with bench resolution — coarser
+        # cells clear the floodplain test more easily — so what survives a
+        # change of resolution is the sign and the order of magnitude, and
+        # that is what a reader should carry away.
+        "caveat": ("These are the bench's own volumes at its coarser "
+                   "resolution. What holds at any resolution is the "
+                   "direction and the order of magnitude, not the figures."),
+    }
+
+
+def _describe_field(field: np.ndarray, mask: np.ndarray) -> Dict[str, Any]:
+    values = np.asarray(field, dtype=float)[np.asarray(mask, dtype=bool)]
+    if not values.size:
+        return {"mean_m": 0.0, "max_m": 0.0, "p95_m": 0.0}
+    return {"mean_m": round(float(values.mean()), 2),
+            "max_m": round(float(values.max()), 1),
+            "p95_m": round(float(np.percentile(values, 95)), 2)}
+
+
+def _relief(grid, elevation, land) -> float:
+    """Local relief on land: the spread between neighbouring highs and lows."""
+    neighbours = grid.neighbors8(np.asarray(elevation, dtype=float))
+    spread = neighbours.max(axis=0) - neighbours.min(axis=0)
+    on_land = spread[np.asarray(land, dtype=bool)]
+    return round(float(on_land.mean()), 1) if on_land.size else 0.0
+
+
+#: A channel is a cell carrying at least this many cells' worth of catchment.
+#: Deliberately not an absolute area: at bench resolution a single cell already
+#: exceeds a 9,000 km² river threshold, so the share came out at 99.7% of land
+#: whatever the terrain — a number that cannot discriminate.
+CHANNEL_MIN_CATCHMENT_CELLS = 40.0
+
+
+def _channel_share(grid, drainage, land) -> float:
+    land = np.asarray(land, dtype=bool)
+    if not land.any():
+        return 0.0
+    own_area = np.asarray(grid.cell_area_km2, dtype=float)
+    catchment_cells = np.asarray(drainage, dtype=float) / np.maximum(own_area, 1e-9)
+    channels = land & (catchment_cells >= CHANNEL_MIN_CATCHMENT_CELLS)
+    return round(float(channels.sum()) / float(land.sum()), 4)
+
+
+def preview(world_dir: str, settings: Optional[Mapping[str, Any]] = None, *,
+            divisor: int = DEFAULT_DIVISOR) -> Dict[str, Any]:
+    """Run the bench and report before, after, and what moved between them.
+
+    Nothing is written. This is the whole point of the lab: an author sees the
+    consequence before committing to a re-simulation that rebuilds climate,
+    rivers, biomes, settlements, routes, names and lore.
+    """
+    if divisor not in PREVIEW_DIVISORS:
+        divisor = DEFAULT_DIVISOR
+    cleaned = clean_settings(settings)
+    bench = _Bench(world_dir, divisor)
+
+    before_drainage = _drainage(bench, bench.elevation)
+    moved = run_passes(bench, cleaned)
+    land = bench.land
+
+    def summarise(elevation, drainage):
+        on_land = np.asarray(elevation, dtype=float)[land]
+        return {
+            "mean_elevation_m": round(float(on_land.mean()), 1) if on_land.size else 0.0,
+            "max_elevation_m": round(float(on_land.max()), 1) if on_land.size else 0.0,
+            "local_relief_m": _relief(bench.grid, elevation, land),
+            "channel_share": _channel_share(bench.grid, drainage, land),
+        }
+
+    before = summarise(bench.elevation, before_drainage)
+    after = summarise(moved["elevation"], moved["drainage"])
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "settings": cleaned,
+        "resolution": {
+            "columns": int(bench.grid.w), "rows": int(bench.grid.h),
+            "simulation_columns": bench.source_columns,
+            "simulation_rows": bench.source_rows,
+            "km_per_cell": round(bench.km_per_cell, 1),
+            "note": (f"Previewed at {bench.grid.w} x {bench.grid.h}, "
+                     f"{bench.divisor:.0f} times coarser than the "
+                     f"{bench.source_columns} x {bench.source_rows} "
+                     "simulation. Coarser ground erodes differently: treat "
+                     "the direction as reliable and the exact metres as not."),
+        },
+        "before": before,
+        "after": after,
+        "change": {
+            "mean_elevation_m": round(after["mean_elevation_m"]
+                                      - before["mean_elevation_m"], 1),
+            "local_relief_m": round(after["local_relief_m"]
+                                    - before["local_relief_m"], 1),
+            "channel_share": round(after["channel_share"]
+                                   - before["channel_share"], 4),
+        },
+        "moved": {
+            "incision": _describe_field(moved["incision"], land),
+            "hillslope": _describe_field(np.abs(moved["diffusion"]), land),
+            "deposition": _describe_field(moved["deposition"], land),
+        },
+        "mass_balance": mass_balance(bench, moved),
+        "approximation": approximation(cleaned),
+        "not_previewed": [control["id"] for control in CONTROLS
+                          if not control.get("preview", True)],
+    }
+
+
+def approximation(settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """The sentence the item asks for, and the reasons behind it."""
+    rounds = int(clean_settings(settings)["passes"])
+    return {
+        "headline": (
+            f"{rounds} round{'' if rounds == 1 else 's'} of erosion — not "
+            f"{rounds} unit{'' if rounds == 1 else 's'} of time."),
+        "reasons": [
+            "A round solves flow on the current surface and applies one "
+            "increment of incision, creep and floodplain build-up. It is not "
+            "a step in a time integration and carries no duration.",
+            "Material removed from a hillside is not tracked to where it "
+            "lands. The floodplain term adds rock that came from nowhere, and "
+            "the mass balance above says by how much.",
+            "Landscape age changes how mature the channels look — meanders, "
+            "braiding — and removes no rock at all.",
+            "Glacial scour is applied by the glaciation stage rather than by "
+            "these rounds, so this bench cannot show it.",
+        ],
+        "fair_use": ("Good for: shaping how the ground reads, comparing two "
+                     "settings, seeing which process dominates. Not good for: "
+                     "sediment yield, denudation rates, or anything with "
+                     "years in the units."),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Overlays
+# ---------------------------------------------------------------------------
+
+OVERLAYS: Tuple[Dict[str, Any], ...] = (
+    {"id": "incision", "label": "River incision",
+     "note": "Metres cut down by stream power."},
+    {"id": "hillslope", "label": "Slope creep",
+     "note": "Metres moved by diffusion, either way."},
+    {"id": "deposition", "label": "Floodplain build-up",
+     "note": "Metres added where a large river lost its gradient."},
+    {"id": "glacial", "label": "Glacial scour",
+     "note": "Metres cut by the cold phases. Read from the finished world, "
+             "not from this bench."},
+)
+
+OVERLAY_IDS = tuple(entry["id"] for entry in OVERLAYS)
+
+#: Warm for material removed, cool for material added — the convention every
+#: geomorphology figure uses, so an author does not have to learn a new one.
+_REMOVE = np.array([232, 118, 74], dtype=float)
+_ADD = np.array([96, 156, 214], dtype=float)
+
+
+def overlay_field(world_dir: str, key: str,
+                  settings: Optional[Mapping[str, Any]] = None, *,
+                  divisor: int = DEFAULT_DIVISOR) -> Dict[str, Any]:
+    """The metres one process moved, as a field plus its own scale."""
+    if key not in OVERLAY_IDS:
+        raise ValueError(f"no overlay named {key}")
+
+    if key == "glacial":
+        data_path = os.path.join(world_dir, "world_data.npz")
+        if not os.path.isfile(data_path):
+            raise FileNotFoundError("world_data.npz is required")
+        with np.load(data_path, allow_pickle=False) as data:
+            if "glacial_erosion_m" not in data.files:
+                raise ValueError("this world saved no glacial erosion field")
+            field = np.asarray(data["glacial_erosion_m"], dtype=float)
+            land = np.asarray(data["elevation"], dtype=float) > 0.0
+        return {"field": field, "land": land, "signed": False,
+                "source": "the finished world's saved glacial erosion"}
+
+    bench = _Bench(world_dir, divisor)
+    moved = run_passes(bench, clean_settings(settings))
+    field = {"incision": moved["incision"],
+             "hillslope": moved["diffusion"],
+             "deposition": moved["deposition"]}[key]
+    return {"field": np.asarray(field, dtype=float), "land": bench.land,
+            "signed": key == "hillslope",
+            "source": "this bench, at preview resolution"}
+
+
+def render_overlay(overlay: Mapping[str, Any], out_path: str) -> str:
+    """Draw an overlay as a transparent PNG, warm for cut and cool for fill."""
+    from PIL import Image
+
+    field = np.asarray(overlay["field"], dtype=float)
+    land = np.asarray(overlay["land"], dtype=bool)
+    magnitude = np.abs(field)
+    on_land = magnitude[land]
+    ceiling = float(np.percentile(on_land, 99)) if on_land.size else 0.0
+    if ceiling <= 0.0:
+        ceiling = 1.0
+    strength = np.clip(magnitude / ceiling, 0.0, 1.0)
+
+    if overlay.get("signed"):
+        rgb = np.where((field < 0)[..., None], _REMOVE, _ADD)
+    else:
+        rgb = np.broadcast_to(_REMOVE, field.shape + (3,)).astype(float)
+
+    pixels = np.zeros(field.shape + (4,), dtype=np.uint8)
+    pixels[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
+    pixels[..., 3] = np.clip(
+        np.where(land, strength, 0.0) * 235.0, 0, 255).astype(np.uint8)
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".",
+                exist_ok=True)
+    Image.fromarray(pixels, mode="RGBA").save(out_path)
+    return out_path
+
+
+def overlay_scale(overlay: Mapping[str, Any]) -> Dict[str, Any]:
+    field = np.asarray(overlay["field"], dtype=float)
+    land = np.asarray(overlay["land"], dtype=bool)
+    on_land = np.abs(field)[land]
+    if not on_land.size:
+        return {"ceiling_m": 0.0, "max_m": 0.0, "source": overlay["source"]}
+    return {
+        "ceiling_m": round(float(np.percentile(on_land, 99)), 1),
+        "max_m": round(float(on_land.max()), 1),
+        "note": "Full colour is the 99th percentile, so one extreme cell does "
+                "not wash the rest of the map out.",
+        "source": overlay["source"],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Accepting the result
+# ---------------------------------------------------------------------------
+
+def revision_label(settings: Mapping[str, Any]) -> str:
+    """A name that says what was changed, not merely that something was."""
+    cleaned = clean_settings(settings)
+    parts = []
+    for control in CONTROLS:
+        value = cleaned[control["id"]]
+        if value != control["default"]:
+            if control["step"] == 1:
+                parts.append(f"{control['label'].lower()} {int(value)}")
+            else:
+                parts.append(f"{control['label'].lower()} x{value:g}")
+    if not parts:
+        return "Erosion re-run at the world's own settings"
+    return "Erosion: " + ", ".join(parts)
+
+
+def catalog() -> Dict[str, Any]:
+    """Everything the UI needs, with nothing world-specific in it."""
+    return {
+        "controls": [dict(control) for control in CONTROLS],
+        "overlays": [dict(entry) for entry in OVERLAYS],
+        "divisors": list(PREVIEW_DIVISORS),
+        "default_divisor": DEFAULT_DIVISOR,
+        "note": ("Nothing here changes the world until you accept it. A "
+                 "preview runs the same erosion kernel the simulation uses, "
+                 "on a coarser copy of the saved terrain."),
+    }
