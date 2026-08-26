@@ -51,9 +51,14 @@ BYTES_PER_SUPERSAMPLED_PX = 250
 # checked against a traceback.
 BYTES_PER_SUPERSAMPLED_PX_RGB = 12
 
-# Never reduce a plate below this: past it the sheet stops being a deliverable
-# and the author is better served by an honest failure.
+# Never reduce a normally-proportioned plate below this: past it the sheet
+# stops being a deliverable and the author is better served by an honest
+# report of what it would have cost.
 MIN_PLATE_WIDTH = 1200
+
+# The hard floor, used only for a plate whose crop is so far from square that
+# bounding its long edge already took it under MIN_PLATE_WIDTH.
+FLOOR_PLATE_WIDTH = 200
 
 # Delivered widths step in hundreds so that a re-run on a machine with a
 # slightly different amount of memory free lands on the same number.
@@ -276,17 +281,30 @@ def plan_plate(width_px: int, rows: int, cols: int, supersample: int,
     # 1. Bound the delivered sheet. A tall crop turns a nominal 4,200 px width
     #    into a taller sheet than that, and nothing in the pipeline capped it.
     #    Scaling the width down keeps the whole mapped landmass and its aspect;
-    #    it only draws it smaller.
-    max_dimension = max(min_width, int(max_dimension))
+    #    it only draws it smaller. Cropping it or squashing it would be the two
+    #    ways of getting this wrong.
+    max_dimension = max(FLOOR_PLATE_WIDTH, int(max_dimension))
     height = plate_height(width, rows, cols)
     if max(width, height) > max_dimension:
         scale = max_dimension / float(max(width, height))
-        capped = max(min_width, int(width * scale) // WIDTH_STEP * WIDTH_STEP)
+        capped = max(FLOOR_PLATE_WIDTH,
+                     int(width * scale) // WIDTH_STEP * WIDTH_STEP)
         if capped < width:
             reasons.append(
                 f"delivered size bounded to {max_dimension} px on the long edge "
                 f"(width {width} -> {capped})")
             width = capped
+        if max(width, plate_height(width, rows, cols)) > max_dimension:
+            # A crop this far from square cannot be drawn within the bound
+            # without cutting the landmass out of it, which is not a trade the
+            # renderer gets to make silently.
+            reasons.append(
+                f"crop is {plate_height(width, rows, cols) / max(1, width):.0f}:1; "
+                f"the long edge stays above {max_dimension} px")
+
+    # An already-bounded plate is allowed to be reduced further for memory; a
+    # normally-sized one stops at the smallest width still worth delivering.
+    memory_floor = min_width if width >= min_width else FLOOR_PLATE_WIDTH
 
     if budget <= 0:
         height = plate_height(width, rows, cols)
@@ -306,14 +324,14 @@ def plan_plate(width_px: int, rows: int, cols: int, supersample: int,
     #    than by looping down from the request, so the answer does not depend
     #    on how far over budget the machine happened to be.
     peak = estimate_peak_bytes(width, rows, cols, ss)
-    if peak > budget and width > min_width:
+    if peak > budget and width > memory_floor:
         shrink = (budget / float(peak)) ** 0.5
-        target = max(min_width, int(width * shrink) // WIDTH_STEP * WIDTH_STEP)
+        target = max(memory_floor, int(width * shrink) // WIDTH_STEP * WIDTH_STEP)
         # Integer flooring of the height can leave the estimate a hair over.
-        while (target > min_width
+        while (target > memory_floor
                and estimate_peak_bytes(target, rows, cols, ss) > budget):
             target -= WIDTH_STEP
-        target = max(min_width, target)
+        target = max(memory_floor, target)
         if target < width:
             reasons.append(f"plate width {width} -> {target} px")
             width = target

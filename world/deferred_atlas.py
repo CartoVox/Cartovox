@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 from types import SimpleNamespace
@@ -12,6 +13,7 @@ import numpy as np
 from . import atlas
 from .config import CONFIG, apply_dict_overrides
 from .manifest import atomic_write_json, read_json
+from .plate_memory import deferred_plate, out_of_memory_note
 from .sphere import Grid
 
 
@@ -79,8 +81,15 @@ def render_deferred_atlas(
         *,
         progress_callback: Callable[[float, str], None] | None = None,
         stop_callback: Callable[[], bool] | None = None,
+        log_callback: Callable[[str], None] | None = None,
+        quality: str = "",
 ) -> dict:
-    """Render deferred plate definitions from authoritative saved fields."""
+    """Render deferred plate definitions from authoritative saved fields.
+
+    ``quality="draft"`` retries at one sample per pixel and smaller sheets,
+    which is what a plate deferred for want of memory needs: the same plate at
+    the same settings would fail the same way.
+    """
     summary_path = os.path.join(world_dir, "world_summary.json")
     summary = read_json(summary_path, {}) or {}
     render_state = dict(summary.get("atlas_render") or {})
@@ -94,6 +103,14 @@ def render_deferred_atlas(
             "This world predates deferred-atlas sources; re-simulate it once to enable later plate rendering")
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     cfg = apply_dict_overrides(CONFIG, config)
+    if str(quality).lower() == "draft":
+        cfg = dataclasses.replace(
+            cfg,
+            atlas_supersample=1,
+            plate_width_world=min(int(cfg.plate_width_world), 2400),
+            plate_width_continent=min(int(cfg.plate_width_continent), 2100),
+            plate_width_region=min(int(cfg.plate_width_region), 1800),
+        )
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
         raise FileNotFoundError("This world has no saved numerical fields")
@@ -145,22 +162,52 @@ def render_deferred_atlas(
     plates_dir = os.path.join(world_dir, "plates")
     os.makedirs(plates_dir, exist_ok=True)
     total = len(deferred)
-    for index, plate in enumerate(deferred):
+
+    def plate_width(plate: Mapping) -> int:
+        width = int(plate.get("width_px") or cfg.plate_width_region)
+        # A width recorded at publication size has to come down too, or asking
+        # for Draft would retry the same doomed allocation.
+        cap = {"world": cfg.plate_width_world,
+               "continent": cfg.plate_width_continent,
+               "region": cfg.plate_width_region}.get(str(plate.get("kind")))
+        return min(width, int(cap)) if cap else width
+
+    resolved = [dict(plate, width_px=plate_width(plate)) for plate in deferred]
+    memory = atlas.atlas_memory_report(grid, cfg, resolved)
+    if log_callback:
+        for line in memory["lines"]:
+            log_callback(line)
+
+    for index, plate in enumerate(resolved):
         if stop_callback and stop_callback():
-            still_deferred = deferred[index:]
+            # extend, not assign: a plate already deferred for memory earlier
+            # in this batch must not be dropped by a later pause.
+            still_deferred.extend(deferred[index:])
             break
         if progress_callback:
             progress_callback(index / max(total, 1),
                               f"Rendering the atlas plates — plate {index + 1} of {total}, {plate['file'][3:]}")
         output_path = os.path.join(plates_dir, plate["file"] + ".png")
-        atlas.render_atlas(
-            grid, cfg, elevation, land, hydrology, biome_id, canopy,
-            output_path, civ=civilization, fantasy=fantasy,
-            settle=settlement, tec=tectonics, names=names,
-            region=tuple(plate.get("region") or (-90, 90, -180, 180)),
-            width_px=int(plate.get("width_px") or cfg.plate_width_region),
-            title=plate.get("title"), mode=plate.get("mode"), seed=cfg.seed,
-        )
+        try:
+            atlas.render_atlas(
+                grid, cfg, elevation, land, hydrology, biome_id, canopy,
+                output_path, civ=civilization, fantasy=fantasy,
+                settle=settlement, tec=tectonics, names=names,
+                region=tuple(plate.get("region") or (-90, 90, -180, 180)),
+                width_px=plate["width_px"],
+                title=plate.get("title"), mode=plate.get("mode"), seed=cfg.seed,
+            )
+        except MemoryError as exc:
+            # Keep it deferred rather than losing it, and say why. The other
+            # plates in this batch still get their turn.
+            note = out_of_memory_note(exc)
+            if log_callback:
+                log_callback(f"{plate['file']} deferred again — {note}")
+            still_deferred.append(deferred_plate(deferred[index], note))
+            if progress_callback:
+                progress_callback((index + 1) / max(total, 1),
+                                  f"Rendering the atlas plates — deferred plate {index + 1} of {total}")
+            continue
         record = dict(plate)
         record["path"] = os.path.relpath(output_path, world_dir)
         completed.append(record)
@@ -168,7 +215,7 @@ def render_deferred_atlas(
             progress_callback((index + 1) / max(total, 1),
                               f"Rendering the atlas plates — completed plate {index + 1} of {total}: {plate['file'][3:]}")
         if stop_callback and stop_callback() and index + 1 < total:
-            still_deferred = deferred[index + 1:]
+            still_deferred.extend(deferred[index + 1:])
             break
 
     previous = list(summary.get("atlas_plates") or [])
@@ -178,6 +225,7 @@ def render_deferred_atlas(
         "completed_count": len(summary["atlas_plates"]),
         "deferred": still_deferred,
         "complete": not still_deferred,
+        "memory": memory,
     })
     summary["atlas_render"] = render_state
     atomic_write_json(summary_path, summary)

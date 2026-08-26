@@ -31,6 +31,8 @@ from world.surface import SurfaceGeology
 from world.resources import GeologicalResources
 from world.civilization import Civilization
 from world import render, analysis, atlas
+from world.atlas import atlas_memory_report
+from world.plate_memory import deferred_plate, out_of_memory_note
 from world.plates import choose_plates, reset_plate_dir
 from world.fantasy import Fantasy
 from world.settlement import Settlements
@@ -478,6 +480,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     plates_meta = []
     deferred_plates = []
     requested_plate_count = 0
+    atlas_memory = None
     if atlas_enabled or atlas_region:
         step("choosing atlas plates", phase="plates")
         plates = choose_plates(grid, cfg, land, elev, hyd, civ, fant, settle,
@@ -566,12 +569,12 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         "quality": str((atlas_plan or {}).get("quality") or "publication"),
         "requested_count": requested_plate_count,
         "completed_count": len(plates_meta),
-        "deferred": [
-            {key: value for key, value in plate.items()
-             if key in {"kind", "file", "title", "mode", "region", "width_px", "why"}}
-            for plate in deferred_plates
-        ],
+        # Already reduced to the record that can rebuild each plate, including
+        # why it was left — a pause and an out-of-memory plate are both
+        # "deferred", and the author should be able to tell them apart.
+        "deferred": list(deferred_plates),
         "complete": not deferred_plates,
+        "memory": atlas_memory,
     }
     stats["generation_intent"] = {
         "magic_source": cfg.magic_source,

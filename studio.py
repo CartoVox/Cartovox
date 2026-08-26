@@ -1852,6 +1852,11 @@ class StudioHandler(BaseHTTPRequestHandler):
             manifest = load_manifest(world_dir) or {}
             seed = int(manifest.get("seed") or 60613)
             preset = str(manifest.get("preset") or "balanced")
+            # A plate deferred for want of memory would fail identically if it
+            # were retried at the size that already failed, so the retry can
+            # ask for Draft.
+            retry_quality = ("draft" if str(body.get("quality") or "").lower() == "draft"
+                             else "")
             with JOBS_LOCK:
                 existing = JOBS.get(world_id)
                 if existing and existing.get("status") == "running":
@@ -1859,7 +1864,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 _retire_finished_jobs()
                 JOBS[world_id] = _new_job(
                     world_id, seed, preset,
-                    f"[   0.0s] resuming deferred atlas plates for {world_id}",
+                    f"[   0.0s] resuming deferred atlas plates for {world_id}"
+                    + (" at draft quality" if retry_quality else ""),
                     "Loading the saved atlas source…", cancellable=True)
             log_cb, progress_cb, _cancel_cb = _job_reporters(world_id)
 
@@ -1876,7 +1882,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 try:
                     result = render_deferred_atlas(
                         world_dir, progress_callback=progress_cb,
-                        stop_callback=stop_atlas)
+                        stop_callback=stop_atlas, log_callback=log_cb,
+                        quality=retry_quality)
                     remaining = len(result.get("deferred") or [])
                     log_cb(
                         f"rendered {len(result.get('completed') or [])} deferred plate"

@@ -28,6 +28,7 @@ from .civilization import Civilization
 from .settlement import Settlements
 from .fantasy import Fantasy
 from .names import NameForge
+from .plate_memory import deferred_plate, out_of_memory_note
 from .lore import LoreForge
 from .codex import build_codex_vault
 from .export import export_vector_bundle
@@ -543,6 +544,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # already carry them (studio generations do, plain CLI runs may not).
     has_plates = os.path.isdir(os.path.join(o, "plates")) or \
         os.path.exists(os.path.join(o, "16_atlas_world.png"))
+    deferred_plates = []
+    atlas_memory = None
     if has_plates:
         try:
             step("rendering atlas plates", phase="plates")
@@ -550,21 +553,42 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                    named, max_continents=cfg.plate_max_continents,
                                    max_regions=cfg.plate_max_regions)
             pdir = reset_plate_dir(os.path.join(o, "plates"))
+            atlas_memory = atlas.atlas_memory_report(grid, cfg, plates)
+            for line in atlas_memory["lines"]:
+                step(f"  {line}")
             for i, pl in enumerate(plates):
                 prog.sub(i, len(plates),
                          f"plate {i + 1} of {len(plates)}, {pl['file'][3:]}")
                 path = os.path.join(pdir, pl["file"] + ".png")
-                atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
-                                   path, civ=civ, fantasy=fant, settle=settle,
-                                   tec=tec, names=named, region=pl["region"],
-                                   width_px=pl["width_px"], title=pl["title"],
-                                   mode=pl["mode"], seed=cfg.seed)
+                try:
+                    atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
+                                       path, civ=civ, fantasy=fant, settle=settle,
+                                       tec=tec, names=named, region=pl["region"],
+                                       width_px=pl["width_px"], title=pl["title"],
+                                       mode=pl["mode"], seed=cfg.seed)
+                except MemoryError as exc:
+                    # One plate, not the rest of them. The outer handler used
+                    # to catch this and abandon every remaining sheet with a
+                    # one-line warning.
+                    note = out_of_memory_note(exc)
+                    step(f"  {pl['file']} deferred — {note}")
+                    deferred_plates.append(deferred_plate(pl, note))
+                    continue
                 rec = dict(pl)
                 rec["path"] = os.path.relpath(path, o)
                 plates_meta.append(rec)
         except Exception as e:
             print(f"Warning: atlas plate rendering failed: {e}")
     stats["atlas_plates"] = plates_meta
+    if has_plates:
+        stats["atlas_render"] = {
+            "quality": "publication",
+            "requested_count": len(plates_meta) + len(deferred_plates),
+            "completed_count": len(plates_meta),
+            "deferred": deferred_plates,
+            "complete": not deferred_plates,
+            "memory": atlas_memory,
+        }
 
     # Render every cartographic style from the same measured world.
     step("rendering visual styles and vector exports", phase="styles")

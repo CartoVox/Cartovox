@@ -904,6 +904,53 @@ def plan_plates(grid, cfg, plates):
     return planned
 
 
+def atlas_memory_report(grid, cfg, plates):
+    """What the atlas stage will cost, and what it has already given up.
+
+    Returned as both prose for the live generation log and a record for
+    ``world_summary.json``, so the dashboard can show the same numbers after
+    the fact that the author watched go past during the run.
+    """
+    from .plate_memory import machine_memory
+
+    planned = plan_plates(grid, cfg, plates)
+    available, total = machine_memory()
+    peak = max((plan.peak_bytes for _plate, plan in planned), default=0)
+    reduced = [(plate, plan) for plate, plan in planned if plan.reduced]
+
+    lines = []
+    if not planned:
+        return {"plates": [], "lines": lines, "peak_bytes": 0,
+                "available_bytes": available, "total_bytes": total,
+                "reduced_count": 0}
+
+    headline = (f"atlas memory: the largest of {len(planned)} plates needs about "
+                f"{peak / 1e9:.1f} GB")
+    if total:
+        headline += (f"; this machine has {available / 1e9:.1f} GB free of "
+                     f"{total / 1e9:.1f} GB")
+    else:
+        # Saying "unknown" is the honest version of the old behaviour, which
+        # silently skipped the check on any platform it could not read.
+        headline += "; free memory could not be read on this platform"
+    lines.append(headline)
+    for plate, plan in reduced:
+        lines.append(f"{plate.get('file', 'plate')}: {plan.describe()}")
+    if not reduced and total:
+        lines.append("every plate fits at its requested size")
+
+    return {
+        "plates": [{"file": plate.get("file"), **plan.as_dict()}
+                   for plate, plan in planned],
+        "lines": lines,
+        "peak_bytes": peak,
+        "peak_gb": round(peak / 1e9, 2),
+        "available_bytes": available,
+        "total_bytes": total,
+        "reduced_count": len(reduced),
+    }
+
+
 def _preflight(cfg, width_px, nrow, ncol, report=None):
     """Decide what this plate will actually be, before anything is allocated.
 

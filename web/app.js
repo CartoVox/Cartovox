@@ -5520,13 +5520,7 @@ async function loadAtlasPlates() {
     const res = await fetch(`/api/worlds/${state.activeWorldId}/plates`);
     const data = await res.json();
     const plates = data.plates || [];
-    const deferredCount = Number(data.atlas_render?.deferred?.length || 0);
-    const deferredAction = deferredCount ? `
-      <div class="atlas-deferred-card">
-        <strong>${deferredCount} plate${deferredCount === 1 ? '' : 's'} deferred</strong>
-        <p>Continue from the saved simulation without rebuilding climate, rivers, or lore.</p>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas">Render remaining plates</button>
-      </div>` : '';
+    const deferredAction = renderAtlasDeferredCard(data.atlas_render);
     if (!plates.length) {
       list.innerHTML = deferredAction || `<div class="empty-state"><p>This world has no illustrated plates. Generate again with Atlas checked.</p></div>`;
     } else {
@@ -5557,7 +5551,9 @@ async function loadAtlasPlates() {
       showAtlasPlate(first.url, first.title, first.kind, list.querySelector('.atlas-thumb'));
     }
     document.getElementById('btn-render-deferred-atlas')?.addEventListener(
-      'click', resumeDeferredAtlas);
+      'click', () => resumeDeferredAtlas());
+    document.getElementById('btn-render-deferred-atlas-draft')?.addEventListener(
+      'click', () => resumeDeferredAtlas('draft'));
     if (styles) {
       styles.innerHTML = (data.styles || []).map(s => `
         <button class="atlas-thumb" data-url="${escapeHtml(s.url)}" data-title="${escapeHtml(s.key)}" data-kind="style">
@@ -5587,7 +5583,51 @@ async function loadAtlasPlates() {
   }
 }
 
-async function resumeDeferredAtlas() {
+/* A deferred plate is not all one thing. Pausing the atlas leaves plates that
+   will render fine on the next attempt; running out of memory leaves plates
+   that will fail identically unless something is given up. The card has to
+   tell those apart, or the only offered button is the one that already
+   failed. */
+function renderAtlasDeferredCard(render) {
+  const deferred = render?.deferred || [];
+  if (!deferred.length) return '';
+  const outOfMemory = deferred.filter(plate => plate.deferred_reason);
+  const memory = render.memory || null;
+  const plural = deferred.length === 1 ? '' : 's';
+
+  const budget = memory && memory.peak_gb != null ? `
+    <p class="side-note">Largest remaining sheet needs about
+      ${escapeHtml(String(memory.peak_gb))} GB${memory.total_bytes
+        ? ` · this machine has ${(memory.available_bytes / 1e9).toFixed(1)} GB free of ${(memory.total_bytes / 1e9).toFixed(1)} GB`
+        : ''}.</p>` : '';
+
+  const why = outOfMemory.length ? `
+    <p>${outOfMemory.length} of them ran out of memory at publication size.
+       The world itself is complete and saved — only these sheets are missing.</p>
+    <ul class="atlas-deferred-list">${outOfMemory.slice(0, 6).map(plate =>
+      `<li><strong>${escapeHtml(plate.title || plate.file || 'plate')}</strong>
+           <span>${escapeHtml(plate.deferred_reason || '')}</span></li>`).join('')}
+    </ul>` : `
+    <p>Continue from the saved simulation without rebuilding climate, rivers, or lore.</p>`;
+
+  // Draft first when memory was the reason: it is the one that will work.
+  const buttons = outOfMemory.length ? `
+    <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas-draft">Render at draft quality</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="btn-render-deferred-atlas">Try again at full size</button>`
+    : `
+    <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas">Render remaining plates</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="btn-render-deferred-atlas-draft">Draft quality</button>`;
+
+  return `
+    <div class="atlas-deferred-card">
+      <strong>${deferred.length} plate${plural} deferred</strong>
+      ${why}
+      ${budget}
+      <div class="btn-row">${buttons}</div>
+    </div>`;
+}
+
+async function resumeDeferredAtlas(quality = '') {
   if (!state.activeWorldId || state.isGenerating) return;
   state.isGenerating = true;
   elements.generationModal.classList.remove('hidden');
@@ -5595,7 +5635,8 @@ async function resumeDeferredAtlas() {
   elements.generationProgressBar.classList.add('working');
   elements.generationProgressBar.classList.remove('failed');
   elements.generationStepText.textContent = 'Loading the saved atlas source…';
-  elements.generationSubtitle.textContent = `${state.activeWorldId} · deferred atlas only`;
+  elements.generationSubtitle.textContent = `${state.activeWorldId} · deferred atlas only`
+    + (quality === 'draft' ? ' · draft quality' : '');
   elements.generationClock.textContent = '0%  ·  elapsed 0s';
   elements.generationLogTerminal.innerHTML = '';
   elements.btnViewGeneratedWorld.classList.add('hidden');
@@ -5603,7 +5644,8 @@ async function resumeDeferredAtlas() {
   try {
     const response = await fetch(
       `/api/worlds/${encodeURIComponent(state.activeWorldId)}/atlas/render-deferred`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(quality ? { quality } : {}) });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Could not resume the atlas');
     state.activeJobId = result.world_id;

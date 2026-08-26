@@ -2335,6 +2335,11 @@ input[type=range]::-moz-range-thumb {
 .atlas-deferred-card strong { color: var(--accent-hi); font-size: 12px; }
 .atlas-deferred-card p { margin: 0; color: var(--ink-3); font-size: 10px; line-height: 1.45; }
 .atlas-deferred-card .btn { justify-self: start; }
+.atlas-deferred-card .btn-row { flex-wrap: wrap; }
+/* Which sheets are missing, and what stopped each one. */
+.atlas-deferred-list { margin: 0; padding-left: 15px; display: grid; gap: 3px; }
+.atlas-deferred-list li { color: var(--ink-3); font-size: 10px; line-height: 1.4; }
+.atlas-deferred-list strong { display: block; color: var(--ink-2); font-size: 10.5px; }
 
 .modal-body { padding: 20px; overflow-y: auto; }
 .modal-foot { padding: 14px 20px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; }
