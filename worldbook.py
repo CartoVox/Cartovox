@@ -10,6 +10,7 @@ from world.analysis import (label_components, span_km, latitude_band_summary,
                             biome_areas)
 from world.biomes import BIOME_NAMES, BIOME_INDEX
 from world.labels import interior_points
+from world.names import resolve_hearth_display_names
 from world.tectonics import (BOUNDARY_NAMES, COLLIDE, SUBDUCT, ARC, RIFT,
                              RIDGE, TRANSFORM)
 
@@ -26,6 +27,12 @@ def _table(headers, rows):
     for r in rows:
         out.append("| " + " | ".join(str(c) for c in r) + " |")
     return "\n".join(out) + "\n"
+
+
+def _hearth_display_name(names, index):
+    """Reader-facing name for a stable internal cradle index."""
+    cities = (names or {}).get("cities") or {}
+    return str(cities.get(f"C{index}") or f"Hearth {index}")
 
 
 def _band_share(grid, area, land, pick):
@@ -694,8 +701,8 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     stats["cradles"] = civ.cradles
     stats["secondary_centres"] = civ.secondary
     for i, c in enumerate(civ.cradles, 1):
-        nm = (names or {}).get("cities", {}).get(f"C{i}")
-        crows.append([f"C{i}" + (f" — **{nm}**" if nm else ""),
+        nm = _hearth_display_name(names, i)
+        crows.append([f"**{nm}**",
                       fmt_coord(c["lat"], c["lon"]), c["kind"],
                       c["biome"], f"{c['temp_annual_c']:.1f} °C",
                       f"{c['precip_mm']:,.0f} mm",
@@ -780,7 +787,8 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                 m = realm == (i - 1)
                 if not m.any():
                     continue
-                rows.append([f"C{i}", fmt_coord(c["lat"], c["lon"]), c["kind"],
+                rows.append([f"**{_hearth_display_name(names, i)}**",
+                             fmt_coord(c["lat"], c["lon"]), c["kind"],
                              f"{area[m].sum()/1e6:,.2f} M km²",
                              f"{area[m].sum()/max(float(area[land].sum()),1):.1%}"])
             s.append(_table(["seat", "position", "character", "territory",
@@ -917,7 +925,7 @@ def _lexicon_section(names):
 
     for key, meta in tongues.items():
         rows_all = by_lang.get(key, [])
-        hearths = meta.get("hearths") or []
+        hearths = resolve_hearth_display_names(names, meta)
         who = (", ".join(hearths) if hearths
                else "no living hearth — the old tongue, kept for places of power")
         s.append(f"\n### {key.capitalize()}\n")

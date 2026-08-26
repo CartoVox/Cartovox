@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "seed": 20260826,
+  "grid": {
+    "width": 8,
+    "height": 4,
+    "radius_km": 6371.0
+  },
+  "names": {
+    "world": "Fixture Atlas",
+    "continents": {
+      "L1": "Gundland"
+    },
+    "realms": {
+      "C1": "March of Gundland"
+    },
+    "cities": {
+      "C1": "Gundazoth"
+    },
+    "oceans": {},
+    "waters": {},
+    "ranges": {},
+    "rivers": {},
+    "lakes": {},
+    "powers": {}
+  },
+  "deferred_plates": [
+    {
+      "kind": "world",
+      "file": "00-world",
+      "title": "Fixture Atlas",
+      "mode": "world",
+      "region": [-90, 90, -180, 180],
+      "width_px": 120
+    },
+    {
+      "kind": "continent",
+      "file": "01-gundland",
+      "title": "Gundland",
+      "mode": "continent",
+      "region": [-60, 60, -135, 45],
+      "width_px": 96
+    }
+  ],
+  "world_variants": [
+    {
+      "variant": "named",
+      "label_mode": "full",
+      "path": "plates/00-world.png"
+    },
+    {
+      "variant": "unlabelled",
+      "label_mode": "none",
+      "path": "plates/00-world-unlabelled.png"
+    }
+  ]
+}

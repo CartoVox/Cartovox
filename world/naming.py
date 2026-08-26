@@ -15,14 +15,15 @@ import copy
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from .manifest import atomic_write_json, read_json
-from .names import Language
+from .names import (Language, collision_signature,
+                    resolve_hearth_display_names)
 
 
 CHOICES_FILE = "name_choices.json"
 REGISTRY_FILE = "name_registry.json"
 NAME_BUCKETS = (
     "continents", "oceans", "waters", "ranges", "rivers", "lakes",
-    "deserts", "cities", "realms", "powers",
+    "deserts", "cities", "realms", "powers", "cultures",
 )
 
 
@@ -60,6 +61,95 @@ def edit_distance(a: str, b: str) -> int:
 def similarity(a: str, b: str) -> float:
     pa, pb = phonetic_key(a), phonetic_key(b)
     return 1.0 - edit_distance(pa, pb) / max(len(pa), len(pb), 1)
+
+
+def _collision_types(left: str, right: str) -> List[str]:
+    a = collision_signature(left)
+    b = collision_signature(right)
+    labels = ("exact", "skeleton", "opening")
+    return [label for label, first, second in zip(labels, a, b)
+            if first and first == second]
+
+
+def reconcile_culture_names(cultures: List[Dict[str, Any]],
+                            locked_ids: Iterable[str]) -> Dict[str, Any]:
+    """Preserve author locks while moving generated names out of their way.
+
+    Two locked names are never rewritten: their conflict is returned for the
+    author to resolve.  An unlocked culture that conflicts with a locked name
+    receives a deterministic hearth/word qualifier.  With no conflict this is
+    a no-op, which keeps ordinary generated lore byte-identical.
+    """
+    locked = {str(value) for value in locked_ids}
+    conflicts = []
+    adjustments = []
+    used_exact, used_skeletons, used_openings = set(), set(), set()
+
+    locked_rows = [culture for culture in cultures
+                   if str(culture.get("id") or "") in locked]
+    for index, left in enumerate(locked_rows):
+        for right in locked_rows[index + 1:]:
+            types = _collision_types(left.get("name", ""), right.get("name", ""))
+            if not types:
+                continue
+            conflicts.append({
+                "left_id": left.get("id"), "left_name": left.get("name"),
+                "right_id": right.get("id"), "right_name": right.get("name"),
+                "types": types, "locked_conflict": True,
+                "resolution": "author_action_required",
+            })
+    for culture in locked_rows:
+        exact, skeleton, opening = collision_signature(culture.get("name", ""))
+        if exact:
+            used_exact.add(exact)
+            used_skeletons.add(skeleton)
+            used_openings.add(opening)
+
+    qualifiers = (
+        "Amber", "Beryl", "Cedar", "Doran", "Elder", "Flint", "Garnet",
+        "Hazel", "Ivory", "Juniper", "Kestrel", "Laurel", "Morrow",
+        "North", "Opal", "Pellar", "Quartz", "Rowan", "Sable", "Thorn",
+        "Umber", "Vesper", "Willow", "Xanthic", "Yarrow", "Zephyr",
+    )
+    for culture in cultures:
+        identity = str(culture.get("id") or "")
+        if identity in locked:
+            continue
+        original = str(culture.get("name") or "").strip()
+        demonym = str(culture.get("demonym") or original.removeprefix("The ")).strip()
+        hearth = str(culture.get("primary_hearth") or "").strip()
+        candidates = [original]
+        if hearth:
+            candidates.extend((f"The {hearth} {demonym}",
+                               f"The {hearth} People"))
+        candidates.extend(f"The {qualifier} {demonym}" for qualifier in qualifiers)
+        chosen = None
+        for candidate in candidates:
+            exact, skeleton, opening = collision_signature(candidate)
+            if (not exact or exact in used_exact or skeleton in used_skeletons
+                    or opening in used_openings):
+                continue
+            chosen = candidate
+            used_exact.add(exact)
+            used_skeletons.add(skeleton)
+            used_openings.add(opening)
+            break
+        if chosen is None:
+            conflicts.append({
+                "left_id": identity, "left_name": original,
+                "right_id": None, "right_name": None,
+                "types": ["unresolved"], "locked_conflict": False,
+                "resolution": "author_action_required",
+            })
+            continue
+        if chosen != original:
+            culture["name"] = chosen
+            adjustments.append({
+                "culture_id": identity, "from": original, "to": chosen,
+                "reason": "generated_name_moved_for_author_lock",
+            })
+
+    return {"conflicts": conflicts, "adjustments": adjustments}
 
 
 def load_name_choices(world_dir: str) -> Dict[str, Any]:
@@ -131,6 +221,40 @@ def _alternative_records(entity_id: str, etymology: Dict[str, Any], seed: int,
     return output
 
 
+def _culture_alternative_records(entity_id: str, language: str, seed: int,
+                                 existing: Iterable[str],
+                                 count: int = 8) -> List[Dict[str, Any]]:
+    """Generate people-name alternatives instead of unrelated place labels."""
+    import numpy as np
+    used = {str(item) for item in existing}
+    output = []
+    identity_seed = sum((i + 1) * ord(char) for i, char in enumerate(entity_id))
+    try:
+        generator = Language(language, int(seed) + identity_seed + 910_001)
+    except KeyError:
+        generator = Language("khorash", int(seed) + identity_seed + 910_001)
+    for index in range(count * 6):
+        rng = np.random.default_rng(int(seed) + identity_seed + index * 7919)
+        city = generator.compose(rng, "city")
+        name = f"The {generator.demonym(city.get('name'))}"
+        if (not name or name in used
+                or any(similarity(name, old) >= 0.78 for old in used)):
+            continue
+        used.add(name)
+        output.append({
+            "name": name,
+            "stem": name.removeprefix("The "),
+            "language": city.get("lang", language),
+            "gloss": " + ".join(root.get("meaning", "")
+                                for root in city.get("roots", [])
+                                if root.get("meaning")),
+            "pronunciation": city.get("pronunciation") or city.get("ipa"),
+        })
+        if len(output) >= count:
+            break
+    return output
+
+
 def build_name_registry(named: Dict[str, Any], seed: int,
                         choices: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Create stable records and flag confusing pairs among important names."""
@@ -166,12 +290,18 @@ def build_name_registry(named: Dict[str, Any], seed: int,
                 "alternatives": [],
                 "conflicts": [],
             }
-            record["alternatives"] = _alternative_records(
-                entity_id, etymology, seed, all_primary + [canonical],
-                count=8 if major else 2)
+            if bucket == "cultures":
+                record["alternatives"] = _culture_alternative_records(
+                    entity_id, (named.get("languages") or {}).get(key, "khorash"),
+                    seed, all_primary + [canonical], count=8)
+            else:
+                record["alternatives"] = _alternative_records(
+                    entity_id, etymology, seed, all_primary + [canonical],
+                    count=8 if major else 2)
             records.append(record)
             all_primary.append(canonical)
 
+    locked_conflicts = []
     for i, left in enumerate(records):
         for right in records[i + 1:]:
             # Compare the invented word, not generic map scaffolding. "The Sea
@@ -186,6 +316,16 @@ def build_name_registry(named: Dict[str, Any], seed: int,
                                           "similarity": round(score, 3), "severity": severity})
                 right["conflicts"].append({"with": left["id"], "name": left["canonical"],
                                            "similarity": round(score, 3), "severity": severity})
+                locked_types = _collision_types(
+                    left["canonical"], right["canonical"])
+                if (left["status"] == right["status"] == "locked"
+                        and locked_types):
+                    locked_conflicts.append({
+                        "left_id": left["id"], "left_name": left["canonical"],
+                        "right_id": right["id"], "right_name": right["canonical"],
+                        "types": locked_types,
+                        "resolution": "author_action_required",
+                    })
 
     major_records = [item for item in records if item["scope"] == "major"]
     conflict_groups = {}
@@ -211,8 +351,10 @@ def build_name_registry(named: Dict[str, Any], seed: int,
                                         if item["scope"] == "local" and
                                         any(c["severity"] == "high" for c in item["conflicts"])),
             "locked": sum(1 for item in records if item["status"] == "locked"),
+            "locked_conflicts": len(locked_conflicts),
             "conflict_groups": conflict_groups,
         },
+        "locked_conflicts": locked_conflicts,
         "banned": list(choices.get("banned") or []),
     }
 
@@ -237,11 +379,24 @@ def apply_name_choices(named: Dict[str, Any], choices: Dict[str, Any]) -> Dict[s
             old = values[key]
             values[key] = str(choice["selected"])
             old_to_new[str(old)] = str(choice["selected"])
+            if bucket == "cultures":
+                demonym = re.sub(
+                    r"^the\s+", "", str(choice["selected"]), flags=re.I).strip()
+                if demonym and isinstance(out.get("demonyms"), dict):
+                    out["demonyms"][key] = demonym
+                if demonym and isinstance(out.get("peoples"), dict):
+                    out["peoples"][key] = f"the {demonym}"
 
     for site_bucket in ("ocean_sites", "water_sites", "lake_sites"):
         for site in out.get(site_bucket, []) or []:
             if site.get("name") in old_to_new:
                 site["name"] = old_to_new[site["name"]]
+
+    # The IDs are stable provenance; the parallel display snapshot must follow
+    # an author-selected city name rather than preserving the generated label.
+    for meta in (out.get("tongues") or {}).values():
+        if isinstance(meta, dict) and meta.get("hearth_ids") is not None:
+            meta["hearth_names"] = resolve_hearth_display_names(out, meta)
     return out
 
 

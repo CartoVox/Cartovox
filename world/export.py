@@ -49,8 +49,8 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
         r, col = c["row"], c["col"]
         lat = float(grid.lat_deg[r])
         lon = float(grid.lon_deg[col])
-        city_name = named_cities.get(cid, f"City {cid}") if isinstance(named_cities, dict) else f"City {cid}"
-        realm_name = named_realms.get(cid, f"Realm {cid}") if isinstance(named_realms, dict) else f"Realm {cid}"
+        city_name = named_cities.get(cid, f"City {i}") if isinstance(named_cities, dict) else f"City {i}"
+        realm_name = named_realms.get(cid, f"Realm {i}") if isinstance(named_realms, dict) else f"Realm {i}"
 
         features.append({
             "type": "Feature",
@@ -354,7 +354,7 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
         cid = f"C{i}"
         cx = c["col"] * sx
         cy = c["row"] * sy
-        city_name = named_cities.get(cid, f"City {cid}") if isinstance(named_cities, dict) else f"City {cid}"
+        city_name = named_cities.get(cid, f"City {i}") if isinstance(named_cities, dict) else f"City {i}"
         svg.append(f'    <circle cx="{cx:.1f}" cy="{cy:.1f}" r="6" class="city-dot"/>')
         svg.append(f'    <text x="{cx + 10:.1f}" y="{cy + 4:.1f}" class="city-label">{city_name}</text>')
     svg.append('  </g>')

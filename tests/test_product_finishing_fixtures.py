@@ -1,0 +1,190 @@
+"""Release-level fixtures that keep product-finishing work reproducible.
+
+These are deliberately compact.  They pin the review seed, the existing golden
+anchor, the reported Gundi collision, and the future named/no-label atlas
+contract without making every focused test render publication plates.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+import json
+from pathlib import Path
+import re
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import numpy as np
+from PIL import Image
+
+from generate import build_world
+from verify import DEFAULT_SEEDS
+from world.config import CONFIG
+from world.deferred_atlas import render_deferred_atlas, write_atlas_source
+from world.names import Language
+
+
+FIXTURE_ROOT = Path(__file__).parent / "fixtures" / "product_finishing"
+PROJECT_ROOT = Path(__file__).parents[1]
+
+
+def _fixture(name: str) -> dict:
+    return json.loads((FIXTURE_ROOT / name).read_text(encoding="utf-8"))
+
+
+def test_updated_review_seed_runs_the_compact_current_pipeline(tmp_path):
+    spec = _fixture("release-smoke.json")["current_review_world"]
+    cfg = replace(
+        CONFIG,
+        seed=int(spec["seed"]),
+        width=int(spec["width"]),
+        height=int(spec["height"]),
+        out_dir=str(tmp_path),
+        **spec["overrides"],
+    )
+
+    build_world(cfg, atlas_enabled=False)
+
+    for relative in spec["required_files"]:
+        assert (tmp_path / relative).is_file(), relative
+    saved_config = json.loads(
+        (tmp_path / "world_config.json").read_text(encoding="utf-8"))
+    summary = json.loads(
+        (tmp_path / "world_summary.json").read_text(encoding="utf-8"))
+    health = json.loads(
+        (tmp_path / "simulation_health.json").read_text(encoding="utf-8"))
+    with np.load(tmp_path / "world_data.npz", allow_pickle=False) as saved:
+        assert saved["elevation"].shape == (spec["height"], spec["width"])
+        assert np.isfinite(saved["elevation"]).all()
+        assert np.isfinite(saved["temp_annual"]).all()
+
+    assert saved_config["seed"] == 20260826
+    assert summary["names"]["world"]
+    for tongue in summary["names"]["tongues"].values():
+        assert "hearths" not in tongue
+        assert len(tongue["hearth_ids"]) == len(tongue["hearth_names"])
+        assert all(re.fullmatch(r"C\d+", value)
+                   for value in tongue["hearth_ids"])
+        assert not any(re.fullmatch(r"C\d+", value)
+                       for value in tongue["hearth_names"])
+    assert health["score"] >= 0
+    assert not (tmp_path / "plates").exists()
+
+    # Scan every Markdown artifact produced by the real pipeline, rather than
+    # checking only the two currently known renderers. That keeps a future
+    # dashboard, handbook, or vault page from reintroducing the internal IDs.
+    for path in tmp_path.rglob("*.md"):
+        visible = re.sub(r"[*_`]", "", path.read_text(encoding="utf-8"))
+        assert not re.search(r"\bSpoken at:\s*C\d+\b", visible), path
+
+
+def test_60613_remains_the_deterministic_golden_anchor():
+    spec = _fixture("release-smoke.json")["golden_anchor"]
+    golden_path = PROJECT_ROOT / spec["golden_path"]
+    golden = json.loads(golden_path.read_text(encoding="utf-8"))
+
+    assert DEFAULT_SEEDS[0] == spec["seed"] == 60613
+    assert golden["seed"] == 60613
+    assert spec["required_plate"] in golden["plates"]
+    assert len(golden["plates"][spec["required_plate"]]["sha256"]) == 64
+
+
+def test_gundi_fixture_reproduces_the_reported_demonym_collision():
+    spec = _fixture("demonym-collision-gundi.json")
+    language = Language(spec["language_family"], spec["language_seed"])
+    demonyms = [language.demonym(city) for city in spec["cities"]]
+
+    assert demonyms == spec["current_demonyms"] == ["Gundi", "Gundi"]
+    assert len(set(demonyms)) == 1
+    assert spec["phase_1_target"]
+
+
+def _write_compact_atlas_world(world_dir: Path, spec: dict) -> None:
+    grid = spec["grid"]
+    shape = (grid["height"], grid["width"])
+    land = np.zeros(shape, dtype=bool)
+    land[1:3, 1:6] = True
+    realm = np.full(shape, -1, dtype=np.int16)
+    realm[land] = 0
+    is_river = np.zeros(shape, dtype=bool)
+    is_river[1:3, 3] = True
+    lake = np.zeros(shape, dtype=bool)
+    lake[2, 2] = True
+    np.savez_compressed(
+        world_dir / "world_data.npz",
+        land=land,
+        elevation=np.where(land, 280.0, -1800.0).astype(np.float32),
+        biome_id=np.where(land, 4, 0).astype(np.int16),
+        canopy=np.where(land, 0.45, 0.0).astype(np.float32),
+        is_river=is_river,
+        drainage_km2=np.where(is_river, 8000.0, 10.0).astype(np.float32),
+        lake=lake,
+        salt_pan=np.zeros(shape, dtype=bool),
+        realm=realm,
+        fantasy_id=np.zeros(shape, dtype=np.int16),
+        fantasy_intensity=np.zeros(shape, dtype=np.float32),
+        boundary_type=np.zeros(shape, dtype=np.int8),
+    )
+    (world_dir / "world_config.json").write_text(json.dumps({
+        "seed": spec["seed"],
+        "width": grid["width"],
+        "height": grid["height"],
+        "radius_km": grid["radius_km"],
+        "atlas_supersample": 1,
+    }), encoding="utf-8")
+    (world_dir / "world_summary.json").write_text(json.dumps({
+        "names": spec["names"],
+        "atlas_plates": [],
+        "atlas_render": {
+            "quality": "fixture",
+            "completed_count": 0,
+            "deferred": spec["deferred_plates"],
+            "complete": False,
+        },
+    }), encoding="utf-8")
+    empty = SimpleNamespace(
+        river_reaches=[], deltas=[], cradles=[], secondary=[], towns=[],
+        roads=[], road_class=[], sea_lanes=[], sea_lane_ends=[], forts=[],
+        regions=[], leylines=[],
+    )
+    write_atlas_source(str(world_dir), empty, empty, empty, empty)
+
+
+def test_compact_atlas_fixture_exercises_named_world_continent_and_deferred_paths(
+        tmp_path):
+    spec = _fixture("compact-atlas.json")
+    _write_compact_atlas_world(tmp_path, spec)
+    calls = []
+
+    def fake_render(_grid, _cfg, _elevation, _land, _hydrology, _biome,
+                    _canopy, output_path, **kwargs):
+        calls.append({
+            "path": Path(output_path).relative_to(tmp_path).as_posix(),
+            "mode": kwargs["mode"],
+            "title": kwargs["title"],
+            "world_name": kwargs["names"]["world"],
+        })
+        width = int(kwargs["width_px"])
+        Image.new("RGB", (width, max(1, width // 2)), (30, 60, 90)).save(
+            output_path)
+
+    with patch("world.deferred_atlas.atlas.render_atlas", fake_render):
+        result = render_deferred_atlas(str(tmp_path))
+
+    assert [call["mode"] for call in calls] == ["world", "continent"]
+    assert [call["path"] for call in calls] == [
+        "plates/00-world.png", "plates/01-gundland.png"]
+    assert all(call["world_name"] == "Fixture Atlas" for call in calls)
+    assert len(result["completed"]) == 2
+    assert result["deferred"] == []
+    assert result["atlas_render"]["complete"] is True
+
+
+def test_compact_atlas_fixture_pins_named_and_unlabelled_world_contract():
+    variants = _fixture("compact-atlas.json")["world_variants"]
+
+    assert [(row["variant"], row["label_mode"], row["path"])
+            for row in variants] == [
+        ("named", "full", "plates/00-world.png"),
+        ("unlabelled", "none", "plates/00-world-unlabelled.png"),
+    ]

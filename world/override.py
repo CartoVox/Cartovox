@@ -482,7 +482,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                          mask_ocean=True, log=True, vmin=2, vmax=7)
 
     render.render_currents(grid, land, clim, f"{o}/11_ocean_currents.png")
-    render.render_civilization(grid, land, civ, hyd, f"{o}/12_civilisation.png")
+    render.render_civilization(grid, land, civ, hyd,
+                                f"{o}/12_civilisation.png", names=named)
 
     render.render_season_panel(grid, land, clim, f"{o}/13_seasonal_temperature.png",
                                "temperature", "Seasonal surface temperature",

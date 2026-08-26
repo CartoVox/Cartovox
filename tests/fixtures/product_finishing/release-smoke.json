@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "current_review_world": {
+    "id": "updated-review-20260826",
+    "seed": 20260826,
+    "width": 120,
+    "height": 60,
+    "overrides": {
+      "moisture_iterations": 12,
+      "current_iterations": 24,
+      "erosion_passes": 1,
+      "n_cradles": 3,
+      "n_secondary": 4,
+      "n_towns": 18,
+      "fantasy_enabled": false
+    },
+    "required_files": [
+      "01_relief.png",
+      "02_biomes.png",
+      "world_config.json",
+      "world_summary.json",
+      "world_data.npz",
+      "simulation_health.json",
+      "WORLDBOOK.md",
+      "codex/_generated/Tongues.md",
+      "vectors/world_map.svg"
+    ]
+  },
+  "golden_anchor": {
+    "seed": 60613,
+    "golden_path": "tests/golden/seed-60613.json",
+    "required_plate": "00-world.png"
+  }
+}

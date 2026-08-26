@@ -98,10 +98,13 @@ class FeedbackImprovementTests(unittest.TestCase):
         with open("web/styles.css", "r", encoding="utf-8") as handle:
             styles = handle.read()
 
+        selector = script.split("const MAP_INTERFACE_SELECTOR", 1)[1]
+        selector = selector.split("].join(', ');", 1)[0]
         wheel_handler = script.split("viewport.addEventListener('wheel'", 1)[1]
         wheel_handler = wheel_handler.split("}, { passive: false });", 1)[0]
-        self.assertIn(".region-explorer", wheel_handler)
-        self.assertLess(wheel_handler.index(".region-explorer"),
+        self.assertIn(".region-explorer", selector)
+        self.assertIn("mapEventTargetsInterface(e)", wheel_handler)
+        self.assertLess(wheel_handler.index("mapEventTargetsInterface(e)"),
                         wheel_handler.index("e.preventDefault()"))
         region_rule = re.search(
             r"\.region-explorer\s*\{\s*z-index:\s*9;(?P<body>.*?)\}",
@@ -114,6 +117,36 @@ class FeedbackImprovementTests(unittest.TestCase):
         self.assertIn("overscroll-behavior: contain", region_styles)
         self.assertIn("scrollbar-gutter: stable", region_styles)
         self.assertIn(".region-explorer .explorer-panel-head", styles)
+
+    def test_floating_map_windows_own_mouse_and_wheel_interactions(self):
+        with open("web/app.js", "r", encoding="utf-8") as handle:
+            script = handle.read()
+
+        selector = script.split("const MAP_INTERFACE_SELECTOR", 1)[1]
+        selector = selector.split("].join(', ');", 1)[0]
+        for panel in (
+            ".cell-inspector",
+            ".lore-overlay-panel",
+            ".lore-feature-card",
+            ".region-explorer",
+            ".climate-lab-panel",
+            ".director-audit-panel",
+            ".erosion-lab-panel",
+            ".map-hud",
+        ):
+            self.assertIn(panel, selector)
+
+        mousedown_handler = script.split("viewport.addEventListener('mousedown'", 1)[1]
+        mousedown_handler = mousedown_handler.split("});", 1)[0]
+        self.assertIn("if (mapEventTargetsInterface(e)) return;", mousedown_handler)
+        self.assertLess(mousedown_handler.index("mapEventTargetsInterface(e)"),
+                        mousedown_handler.index("e.preventDefault()"))
+
+        wheel_handler = script.split("viewport.addEventListener('wheel'", 1)[1]
+        wheel_handler = wheel_handler.split("}, { passive: false });", 1)[0]
+        self.assertIn("if (mapEventTargetsInterface(e)) return;", wheel_handler)
+        self.assertLess(wheel_handler.index("mapEventTargetsInterface(e)"),
+                        wheel_handler.index("e.preventDefault()"))
 
     def test_embedded_browser_inputs_use_application_modal(self):
         with open("web/app.js", "r", encoding="utf-8") as handle:

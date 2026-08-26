@@ -5,18 +5,26 @@ instance before it was fixed, so the assertions describe the exploit rather
 than the implementation.
 """
 
+import json
 import os
 import re
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 import studio
+from world import manager as world_manager
+from world.project_backup import import_project_backup
 
 
 REPO = Path(__file__).resolve().parents[1]
+MARKDOWN_PAYLOAD_FIXTURE = (
+    REPO / "tests" / "fixtures" / "security" /
+    "imported-markdown-payloads.json"
+)
 
 
 def _handler(worlds_dir: str) -> studio.StudioHandler:
@@ -141,12 +149,78 @@ class MarkdownRenderingTests(unittest.TestCase):
 
     def setUp(self):
         self.app = (REPO / "web" / "app.js").read_text(encoding="utf-8")
+        self.payload_matrix = json.loads(
+            MARKDOWN_PAYLOAD_FIXTURE.read_text(encoding="utf-8")
+        )
+
+    def test_adversarial_matrix_covers_the_imported_markdown_attack_surface(self):
+        payloads = self.payload_matrix["payloads"]
+        ids = [payload["id"] for payload in payloads]
+        self.assertEqual(len(ids), len(set(ids)), "payload ids must be unique")
+        self.assertIn("imported", self.payload_matrix["threat_model"].lower())
+        self.assertIn(".atlas", self.payload_matrix["threat_model"])
+        categories = {payload["category"] for payload in payloads}
+        self.assertTrue({
+            "active-nodes", "namespaces", "attributes", "url-schemes",
+            "parser-recovery", "wiki-links", "table-content", "url-parity",
+        }.issubset(categories))
+        combined = "\n".join(payload["markdown"] for payload in payloads).lower()
+        for marker in (
+            "<script", "<style", "<svg", "<math", "onclick=", "onerror=",
+            "javascript:", "&#x6a;avascript:", "data:", "blob:",
+            "data-wikilink", "<table",
+        ):
+            self.assertIn(marker, combined)
+
+    def test_shared_atlas_backup_delivers_the_matrix_as_untrusted_dossier(self):
+        dossier = "# Imported adversarial dossier\n\n" + "\n\n".join(
+            payload["markdown"] for payload in self.payload_matrix["payloads"]
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            worlds = root / "worlds"
+            worlds.mkdir()
+            archive_path = root / "hostile.atlas"
+            manifest = {
+                "schema_version": 1,
+                "id": "world_untrusted_source",
+                "name": "Untrusted source",
+                "seed": 1,
+                "project_status": "completed",
+                "active_revision": "r0001",
+                "revisions": [{"id": "r0001", "kind": "generation"}],
+            }
+            metadata = {
+                "schema_version": 1,
+                "format": "atlas-project-backup",
+                "source_world_id": manifest["id"],
+            }
+            with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("atlas-project.json", json.dumps(metadata))
+                archive.writestr("project/world.json", json.dumps(manifest))
+                archive.writestr(
+                    "project/world_summary.json",
+                    json.dumps({"names": {"world": "Untrusted source"}}),
+                )
+                archive.writestr("project/world_data.npz", b"fixture-not-opened")
+                archive.writestr("project/WORLDBOOK.md", dossier)
+
+            imported = import_project_backup(str(archive_path), str(worlds))
+            with mock.patch("world.paths.worlds_root", lambda: worlds):
+                delivered = world_manager.get_world(imported["world_id"])
+
+            self.assertIsNotNone(delivered)
+            self.assertEqual(delivered["dossier_markdown"], dossier)
+            self.assertIn("(Imported)", delivered["name"])
+            self.assertNotIn("lore", delivered)
 
     def test_markup_is_sanitised_in_an_inert_document(self):
         # Stripping attributes after innerHTML races the browser's own
         # loading. DOMParser gives a document that never loads or executes.
         self.assertIn("function sanitizeMarkdownFragment", self.app)
         self.assertIn("new DOMParser().parseFromString", self.app)
+        self.assertIn("node.namespaceURI", self.app)
+        self.assertIn("MARKDOWN_DROP_CONTENT_TAGS", self.app)
 
     def test_the_element_and_attribute_allowlists_exclude_the_dangerous_ones(self):
         allowed_tags = self.app.split("MARKDOWN_ALLOWED_TAGS = new Set([")[1]
@@ -160,7 +234,7 @@ class MarkdownRenderingTests(unittest.TestCase):
         allowed_attrs = self.app.split("MARKDOWN_ALLOWED_ATTRS = new Set([")[1]
         allowed_attrs = allowed_attrs.split("])")[0]
         for attribute in ("onerror", "onload", "onclick", "src", "style",
-                          "formaction"):
+                          "formaction", "data-wikilink"):
             self.assertNotIn(f"'{attribute}'", allowed_attrs)
 
     def test_link_targets_are_restricted_to_safe_schemes(self):
@@ -168,6 +242,8 @@ class MarkdownRenderingTests(unittest.TestCase):
         self.assertIn("https?:", pattern)
         for scheme in ("javascript", "data", "vbscript", "file"):
             self.assertNotIn(scheme, pattern)
+        self.assertIn("isSafeMarkdownHref", self.app)
+        self.assertIn(r"\u0000-\u001f\u007f", self.app)
 
     def test_the_only_markdown_sink_goes_through_the_safe_renderer(self):
         # marked has not sanitised anything since v5, so every call has to sit
@@ -185,7 +261,9 @@ class MarkdownRenderingTests(unittest.TestCase):
 
     def test_wiki_links_carry_no_inline_handler_built_from_lore(self):
         self.assertNotIn("onclick=\"openCodexArticle(", self.app)
-        self.assertIn("data-wikilink", self.app)
+        self.assertIn("function restoreTrustedWikiLinks", self.app)
+        self.assertIn("link.setAttribute('data-wikilink', title)", self.app)
+        self.assertIn("Only targets collected from [[wiki syntax]]", self.app)
 
     def test_lore_editor_option_lists_escape_their_names(self):
         # Realm, culture and era names reached <option> markup unescaped, so
@@ -197,6 +275,62 @@ class MarkdownRenderingTests(unittest.TestCase):
         self.assertNotIn("'<option value=\"' +", block)
         self.assertIn("escapeHtml(value)", block)
         self.assertIn("escapeHtml(label)", block)
+
+
+class InlineHandlerEscapingTests(unittest.TestCase):
+    """Dynamic UI values belong to HTML attributes, never JavaScript source."""
+
+    def setUp(self):
+        self.app = (REPO / "web" / "app.js").read_text(encoding="utf-8")
+
+    def test_generated_markup_contains_no_inline_event_handlers(self):
+        self.assertNotRegex(
+            self.app,
+            r"<[^>\n]*\bon(?:click|error|load|change|input|submit|keydown|keyup)\s*=",
+            "generated markup must use delegated events rather than inline code",
+        )
+        self.assertIn("function setupDelegatedActions", self.app)
+        for action in (
+            "candidate-inspect", "candidate-generate", "candidate-compare",
+            "candidate-curate", "restore-revision", "health-focus",
+            "health-repair", "open-codex-view", "lock-name", "apply-name-batch",
+            "create-checkpoint", "open-world",
+            "favorite-world", "migrate-world", "delete-world",
+        ):
+            self.assertIn(f'data-ui-action="{action}"', self.app)
+
+    def test_candidate_values_are_escaped_for_html_data_and_text_contexts(self):
+        candidate = self.app.split("function candidateCardMarkup")[1]
+        candidate = candidate.split("\nfunction ")[0]
+        compare = self.app.split("function renderCompareGrid")[1]
+        compare = compare.split("\nwindow.selectAndInspectWorld")[0]
+        figure = self.app.split("function figure")[1].split("\nfunction ")[0]
+
+        # Together these values exercise double quotes, apostrophes, angle
+        # brackets, ampersands and Unicode without ever becoming source code.
+        for expression in (
+            "escapeHtml(w.seed)",
+            "escapeHtml(w.thumbnail",
+            "escapeHtml(w.preset",
+            "escapeHtml(c.label)",
+            "escapeHtml(c.target)",
+            "escapeHtml(item)",
+            "escapeHtml(decision.note)",
+            "escapeHtml(decision.reason",
+            "escapeHtml(taste.explanation",
+        ):
+            self.assertIn(expression, candidate)
+        self.assertIn("escapeHtml(item.thumbnail", compare)
+        self.assertIn("escapeHtml(item.preset", compare)
+        self.assertIn("escapeHtml(c.status", compare)
+        self.assertIn("escapeHtml(label)", figure)
+        self.assertIn("escapeHtml(value)", figure)
+
+    def test_name_suggestions_use_data_not_javascript_string_escaping(self):
+        naming = self.app.split("function generateNamingStudio")[1]
+        naming = naming.split("\nwindow.applySuggestedNameBatch")[0]
+        self.assertIn('data-name-suggestion="${escapeHtml(a.name)}"', naming)
+        self.assertNotIn("replaceAll('&#039;', \"\\'\")", naming)
 
 
 class OfflineAssetTests(unittest.TestCase):

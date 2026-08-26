@@ -784,7 +784,7 @@ def render_biome_legend(grid, land, biome_id, out_path):
     plt.close(fig)
 
 
-def render_civilization(grid, land, civ, hydro, out_path):
+def render_civilization(grid, land, civ, hydro, out_path, names=None):
     fig, ax = _base_fig(grid)
     im = ax.pcolormesh(grid.lon_deg, grid.lat_deg,
                        np.where(land, civ.suitability, np.nan),
@@ -793,11 +793,13 @@ def render_civilization(grid, land, civ, hydro, out_path):
                levels=[0.5], colors="#1f4e79", linewidths=0.6)
     _coast(ax, grid, land, color="#111", lw=0.8)
 
+    city_names = (names or {}).get("cities") or {}
     for k, c in enumerate(civ.cradles, 1):
         ax.plot(c["lon"], c["lat"], marker="*", ms=17, color="#111",
                 markerfacecolor="#ffd447", mew=1.1, zorder=5)
-        ax.annotate(f"C{k}", (c["lon"], c["lat"]), textcoords="offset points",
-                    xytext=(9, 6), fontsize=9, fontweight="bold", zorder=6)
+        ax.annotate(str(city_names.get(f"C{k}") or f"Hearth {k}"),
+                    (c["lon"], c["lat"]), textcoords="offset points",
+                    xytext=(9, 6), fontsize=7.5, fontweight="bold", zorder=6)
     for k, c in enumerate(civ.secondary, 1):
         ax.plot(c["lon"], c["lat"], marker="o", ms=6, color="#111",
                 markerfacecolor="#ffffff", mew=0.9, zorder=4)

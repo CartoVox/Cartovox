@@ -225,6 +225,7 @@ const elements = {
 document.addEventListener('DOMContentLoaded', async () => {
   restoreCandidateWorkspace();
   restoreGenerationPreferences();
+  setupDelegatedActions();
   setupWorldPanel();
   setupTabs();
   setupTravelLab();
@@ -674,6 +675,80 @@ function escapeHtml(value) {
     .replaceAll('"', '&quot;').replaceAll("'", '&#039;');
 }
 
+function setupDelegatedActions() {
+  const activate = (event) => {
+    const control = event.target?.closest?.('[data-ui-action]');
+    if (!control || control.disabled) return;
+    const action = control.dataset.uiAction;
+    if (control.tagName === 'A' || control.dataset.preventDefault === 'true') {
+      event.preventDefault();
+    }
+    switch (action) {
+      case 'candidate-inspect':
+        window.selectAndInspectWorld(control.dataset.seed);
+        break;
+      case 'candidate-generate':
+        window.triggerFullGeneration(control.dataset.seed, control.dataset.preset);
+        break;
+      case 'candidate-compare':
+        window.toggleCompare(control.dataset.seed);
+        break;
+      case 'candidate-curate':
+        window.curateCandidate(control.dataset.seed, control.dataset.curationAction);
+        break;
+      case 'create-checkpoint':
+        window.createCheckpoint();
+        break;
+      case 'restore-revision':
+        window.restoreRevision(control.dataset.revisionId);
+        break;
+      case 'health-focus':
+        window.focusHealthFinding(
+          Number(control.dataset.latitude), Number(control.dataset.longitude),
+          control.dataset.layer || 'relief');
+        break;
+      case 'health-repair':
+        window.prepareHealthRepair(encodeURIComponent(control.dataset.checkId || ''));
+        break;
+      case 'open-codex-view':
+        window.openCodexView(control.dataset.view);
+        break;
+      case 'lock-name':
+        window.lockName(
+          control.dataset.entityId,
+          control.hasAttribute('data-name-suggestion')
+            ? control.dataset.nameSuggestion : undefined);
+        break;
+      case 'apply-name-batch':
+        window.applySuggestedNameBatch();
+        break;
+      case 'open-world':
+        window['loadWorldIntoStudio'](control.dataset.worldId);
+        break;
+      case 'favorite-world':
+        window.toggleFavorite(
+          control.dataset.worldId, control.dataset.favorite === 'true');
+        break;
+      case 'migrate-world':
+        window.migrateLegacyWorld(control.dataset.worldId);
+        break;
+      case 'delete-world':
+        window.deleteArchivedWorld(control.dataset.worldId);
+        break;
+      default:
+        break;
+    }
+  };
+  document.addEventListener('click', activate);
+  document.addEventListener('keydown', event => {
+    if (!['Enter', ' '].includes(event.key)) return;
+    const control = event.target?.closest?.('[data-ui-action]');
+    if (!control || ['BUTTON', 'A'].includes(control.tagName)) return;
+    event.preventDefault();
+    control.click();
+  });
+}
+
 let textInputResolver = null;
 let textInputReturnFocus = null;
 
@@ -1120,8 +1195,8 @@ function rounded(v, digits = 1, suffix = '') {
 
 function figure(label, value) {
   return `<div class="figure">
-            <span class="figure-label">${label}</span>
-            <span class="figure-value">${value}</span>
+            <span class="figure-label">${escapeHtml(label)}</span>
+            <span class="figure-value">${escapeHtml(value)}</span>
           </div>`;
 }
 
@@ -1135,6 +1210,58 @@ function contractBadgeText(contract) {
     return `Measured ${score} · ${count} author review${count === 1 ? '' : 's'}`;
   }
   return `${contract?.passed ? 'Brief match' : 'Near match'} · ${score}`;
+}
+
+function candidateCardMarkup(w) {
+    const s = w.stats || {};
+    const m = w.metrics || {};
+    const contract = w.contract || {};
+    const checked = state.compareSeeds.has(Number(w.seed));
+    const decision = state.candidateCuration[String(w.seed)] || {};
+    const taste = w.taste || {};
+    const checks = (contract.checks || []).map(c =>
+      `<li class="${c.scored === false ? 'unscored' : (c.passed ? 'pass' : 'miss')}"><span>${c.scored === false ? '?' : (c.passed ? '✓' : '!')}</span>${escapeHtml(c.label)} <em>${escapeHtml(c.target)}</em></li>`
+    ).join('');
+    const stories = (w.story_affordances || []).map(item => `<li>${escapeHtml(item)}</li>`).join('');
+    const seed = escapeHtml(w.seed);
+    const preset = escapeHtml(w.preset || '');
+    const thumbnail = escapeHtml(w.thumbnail || '');
+    const continentCount = Number.isFinite(Number(s.continent_count))
+      ? Number(s.continent_count) : 0;
+    return `
+      <article class="world-card candidate-card ${checked ? 'selected-compare' : ''} ${decision.rejected ? 'candidate-rejected' : ''}" data-seed="${seed}">
+        <div class="card-media" role="button" tabindex="0"
+             data-ui-action="candidate-inspect" data-seed="${seed}">
+          ${w.thumbnail ? `<img src="${thumbnail}" alt="Candidate world ${seed}">` : `<div class="candidate-image-missing">Preview image expired<br><small>Inspect to rebuild it</small></div>`}
+          <span class="contract-badge ${escapeHtml(contract.status || 'near')}">${escapeHtml(contractBadgeText(contract))}</span>
+          <span class="candidate-preview-note">Approximate structural preview</span>
+          <button class="card-fav ${decision.favorite ? 'starred' : ''}" type="button" aria-label="${decision.favorite ? 'Remove favourite' : 'Favourite candidate'}" title="${decision.favorite ? 'Remove favourite' : 'Favourite candidate'}" data-ui-action="candidate-curate" data-seed="${seed}" data-curation-action="favorite"><svg class="icon"><use href="#i-star"/></svg></button>
+        </div>
+        <div class="card-body">
+          <div class="card-title-row">
+            <h3 class="card-title">${continentCount} ${continentCount === 1 ? 'continent' : 'continents'} · ${escapeHtml(num(Math.round((Number(m.largest_land_share) || 0) * 100), '%'))} dominant</h3>
+            <span class="card-sub">#${seed}</span>
+          </div>
+          <ul class="contract-checks">${checks}</ul>
+          <ul class="story-affordances">${stories}</ul>
+          ${decision.note ? `<p class="candidate-note"><strong>Author note:</strong> ${escapeHtml(decision.note)}</p>` : ''}
+          ${decision.rejected ? `<p class="candidate-reason"><strong>Rejected:</strong> ${escapeHtml(decision.reason || 'No reason recorded')}</p>` : ''}
+          ${taste.applied ? `<p class="candidate-taste ${Number(taste.affinity) > .12 ? 'is-positive' : Number(taste.affinity) < -.12 ? 'is-negative' : ''}"><strong>Taste signal:</strong> ${escapeHtml(taste.explanation || '')}<span>${Number(taste.bonus) > 0 ? '+' : ''}${escapeHtml(num(taste.bonus))} ranking</span></p>` : ''}
+          <div class="figures compact-figures">
+            ${figure('Land', num(s.land_fraction_pct, '%'))}
+            ${figure('Islands', num(m.island_count ?? s.island_count))}
+            ${figure('Inner seas', rounded(m.inland_sea_area_mkm2, 2, 'M km²'))}
+          </div>
+          <div class="card-actions">
+            <button class="btn btn-primary candidate-generate" data-ui-action="candidate-generate" data-seed="${seed}" data-preset="${preset}">Generate this world</button>
+            <button class="btn btn-ghost" data-ui-action="candidate-inspect" data-seed="${seed}">Inspect</button>
+            <button class="btn btn-ghost compare-toggle" data-ui-action="candidate-compare" data-seed="${seed}">${checked ? 'Remove from comparison' : 'Compare'}</button>
+            <button class="btn btn-ghost" data-ui-action="candidate-curate" data-seed="${seed}" data-curation-action="note">Note</button>
+            <button class="btn btn-ghost ${decision.rejected ? 'danger-soft' : ''}" data-ui-action="candidate-curate" data-seed="${seed}" data-curation-action="reject">${decision.rejected ? 'Restore' : 'Reject'}</button>
+          </div>
+        </div>
+      </article>
+    `;
 }
 
 function renderSeedGrid(worlds) {
@@ -1160,51 +1287,7 @@ function renderSeedGrid(worlds) {
     elements.seedGrid.innerHTML = `<div class="empty-state"><p>No candidates match this shortlist filter.</p></div>`;
     return;
   }
-  elements.seedGrid.innerHTML = visible.map(w => {
-    const s = w.stats || {};
-    const m = w.metrics || {};
-    const contract = w.contract || {};
-    const checked = state.compareSeeds.has(Number(w.seed));
-    const decision = state.candidateCuration[String(w.seed)] || {};
-    const taste = w.taste || {};
-    const checks = (contract.checks || []).map(c =>
-      `<li class="${c.scored === false ? 'unscored' : (c.passed ? 'pass' : 'miss')}"><span>${c.scored === false ? '?' : (c.passed ? '✓' : '!')}</span>${escapeHtml(c.label)} <em>${escapeHtml(c.target)}</em></li>`
-    ).join('');
-    const stories = (w.story_affordances || []).map(item => `<li>${escapeHtml(item)}</li>`).join('');
-    return `
-      <article class="world-card candidate-card ${checked ? 'selected-compare' : ''} ${decision.rejected ? 'candidate-rejected' : ''}" data-seed="${w.seed}">
-        <div class="card-media" onclick="selectAndInspectWorld(${w.seed})">
-          ${w.thumbnail ? `<img src="${w.thumbnail}" alt="Candidate world ${w.seed}">` : `<div class="candidate-image-missing">Preview image expired<br><small>Inspect to rebuild it</small></div>`}
-          <span class="contract-badge ${escapeHtml(contract.status || 'near')}">${escapeHtml(contractBadgeText(contract))}</span>
-          <span class="candidate-preview-note">Approximate structural preview</span>
-          <button class="card-fav ${decision.favorite ? 'starred' : ''}" type="button" aria-label="${decision.favorite ? 'Remove favourite' : 'Favourite candidate'}" title="${decision.favorite ? 'Remove favourite' : 'Favourite candidate'}" onclick="event.stopPropagation(); curateCandidate(${w.seed}, 'favorite')"><svg class="icon"><use href="#i-star"/></svg></button>
-        </div>
-        <div class="card-body">
-          <div class="card-title-row">
-            <h3 class="card-title">${s.continent_count || 0} ${(s.continent_count || 0) === 1 ? 'continent' : 'continents'} · ${num(Math.round((m.largest_land_share || 0) * 100), '%')} dominant</h3>
-            <span class="card-sub">#${w.seed}</span>
-          </div>
-          <ul class="contract-checks">${checks}</ul>
-          <ul class="story-affordances">${stories}</ul>
-          ${decision.note ? `<p class="candidate-note"><strong>Author note:</strong> ${escapeHtml(decision.note)}</p>` : ''}
-          ${decision.rejected ? `<p class="candidate-reason"><strong>Rejected:</strong> ${escapeHtml(decision.reason || 'No reason recorded')}</p>` : ''}
-          ${taste.applied ? `<p class="candidate-taste ${Number(taste.affinity) > .12 ? 'is-positive' : Number(taste.affinity) < -.12 ? 'is-negative' : ''}"><strong>Taste signal:</strong> ${escapeHtml(taste.explanation || '')}<span>${Number(taste.bonus) > 0 ? '+' : ''}${num(taste.bonus)} ranking</span></p>` : ''}
-          <div class="figures compact-figures">
-            ${figure('Land', num(s.land_fraction_pct, '%'))}
-            ${figure('Islands', num(m.island_count ?? s.island_count))}
-            ${figure('Inner seas', rounded(m.inland_sea_area_mkm2, 2, 'M km²'))}
-          </div>
-          <div class="card-actions">
-            <button class="btn btn-primary candidate-generate" onclick="triggerFullGeneration(${w.seed}, '${escapeHtml(w.preset)}')">Generate this world</button>
-            <button class="btn btn-ghost" onclick="selectAndInspectWorld(${w.seed})">Inspect</button>
-            <button class="btn btn-ghost compare-toggle" onclick="toggleCompare(${w.seed})">${checked ? 'Remove from comparison' : 'Compare'}</button>
-            <button class="btn btn-ghost" onclick="curateCandidate(${w.seed}, 'note')">Note</button>
-            <button class="btn btn-ghost ${decision.rejected ? 'danger-soft' : ''}" onclick="curateCandidate(${w.seed}, 'reject')">${decision.rejected ? 'Restore' : 'Reject'}</button>
-          </div>
-        </div>
-      </article>
-    `;
-  }).join('');
+  elements.seedGrid.innerHTML = visible.map(candidateCardMarkup).join('');
 }
 
 window.toggleCompare = seed => {
@@ -1279,22 +1362,25 @@ function renderCompareGrid() {
     const m = item.metrics || {};
     const c = item.contract || {};
     const decision = state.candidateCuration[String(item.seed)] || {};
+    const seed = escapeHtml(item.seed);
+    const preset = escapeHtml(item.preset || '');
+    const thumbnail = escapeHtml(item.thumbnail || '');
     return `<article class="compare-column">
-      ${item.thumbnail ? `<img src="${item.thumbnail}" alt="Candidate ${item.seed}">` : `<div class="candidate-image-missing">Preview image expired</div>`}
+      ${item.thumbnail ? `<img src="${thumbnail}" alt="Candidate ${seed}">` : `<div class="candidate-image-missing">Preview image expired</div>`}
       <div class="compare-column-body">
-        <div class="card-title-row"><h2>#${item.seed}</h2><span class="contract-badge ${c.status}">${escapeHtml(contractBadgeText(c))}</span></div>
+        <div class="card-title-row"><h2>#${seed}</h2><span class="contract-badge ${escapeHtml(c.status || 'near')}">${escapeHtml(contractBadgeText(c))}</span></div>
         <dl class="compare-facts">
-          <dt>Major continents</dt><dd>${num(m.major_continent_count)}</dd>
-          <dt>Largest landmass</dt><dd>${num(Math.round((m.largest_land_share || 0) * 100), '%')}</dd>
-          <dt>Substantial islands</dt><dd>${num(m.island_count)}</dd>
-          <dt>Enclosed seas</dt><dd>${rounded(m.inland_sea_area_mkm2, 2, 'M km²')}</dd>
-          <dt>Coast complexity index</dt><dd>${rounded(m.coast_complexity, 1)}</dd>
+          <dt>Major continents</dt><dd>${escapeHtml(num(m.major_continent_count))}</dd>
+          <dt>Largest landmass</dt><dd>${escapeHtml(num(Math.round((Number(m.largest_land_share) || 0) * 100), '%'))}</dd>
+          <dt>Substantial islands</dt><dd>${escapeHtml(num(m.island_count))}</dd>
+          <dt>Enclosed seas</dt><dd>${escapeHtml(rounded(m.inland_sea_area_mkm2, 2, 'M km²'))}</dd>
+          <dt>Coast complexity index</dt><dd>${escapeHtml(rounded(m.coast_complexity, 1))}</dd>
         </dl>
         <p class="compare-scale-help">Coast complexity is coastline length divided by √land area; higher values mean a more broken coast.</p>
         <h3>Why it may be worth writing</h3>
         <ul class="story-affordances">${(item.story_affordances || []).map(v => `<li>${escapeHtml(v)}</li>`).join('')}</ul>
         ${decision.note ? `<p class="candidate-note"><strong>Author note:</strong> ${escapeHtml(decision.note)}</p>` : ''}
-        <div class="card-actions"><button class="btn btn-ghost" onclick="selectAndInspectWorld(${item.seed})">Inspect</button><button class="btn btn-primary" onclick="triggerFullGeneration(${item.seed}, '${escapeHtml(item.preset)}')">Generate this world</button></div>
+        <div class="card-actions"><button class="btn btn-ghost" data-ui-action="candidate-inspect" data-seed="${seed}">Inspect</button><button class="btn btn-primary" data-ui-action="candidate-generate" data-seed="${seed}" data-preset="${preset}">Generate this world</button></div>
       </div>
     </article>`;
   }).join('');
@@ -1435,6 +1521,10 @@ function renderWorldDashboard(world) {
     warnings.push(`${check.title}: ${check.summary} First at `
       + `${place.latitude_deg.toFixed(1)}°, ${place.longitude_deg.toFixed(1)}°.`);
   }
+  for (const conflict of lore.culture_name_conflicts || []) {
+    warnings.push(`Locked culture names conflict: ${conflict.left_name || 'one culture'} and `
+      + `${conflict.right_name || 'another culture'} need distinct author names.`);
+  }
   if (audit.high_conflicts || audit.local_high_conflicts) {
     warnings.push(`Name review: ${audit.high_conflicts || 0} major and ${audit.local_high_conflicts || 0} local high-conflict names.`);
   }
@@ -1449,7 +1539,7 @@ function renderWorldDashboard(world) {
       <span>Seed ${num(world.seed)}</span>
       <span>${world.revision_count ? `${world.revision_count} revision${world.revision_count === 1 ? '' : 's'}` : 'preview only'}</span>
     </div>
-    ${state.activeWorldId && !world.legacy ? `<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" onclick="createCheckpoint()">Create named checkpoint</button>` : ''}
+    ${state.activeWorldId && !world.legacy ? `<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" data-ui-action="create-checkpoint">Create named checkpoint</button>` : ''}
     ${revisions.length ? `<details class="revision-picker">
       <summary>Revision history</summary>
       <div>${revisions.map(revision => {
@@ -1457,7 +1547,7 @@ function renderWorldDashboard(world) {
         const delta = Number(health?.score_delta);
         const deltaLabel = Number.isFinite(delta) && delta !== 0
           ? `${delta > 0 ? '+' : ''}${delta}` : '';
-        return `<button type="button" onclick="restoreRevision('${escapeHtml(revision.id)}')" ${revision.id === world.active_revision ? 'disabled' : ''}>
+        return `<button type="button" data-ui-action="restore-revision" data-revision-id="${escapeHtml(revision.id)}" ${revision.id === world.active_revision ? 'disabled' : ''}>
           <strong>${escapeHtml(revision.id)}</strong><span>${escapeHtml(revision.label || revision.kind)}</span>
           ${health ? `<span class="revision-health health-${escapeHtml(health.status || 'unknown')}">${num(health.score)}/100${deltaLabel ? ` · ${deltaLabel}` : ''}</span>` : ''}
         </button>`;
@@ -1487,10 +1577,10 @@ function renderSimulationHealth(report, canLoad) {
     const location = check.location || null;
     const actions = [];
     if (location) {
-      actions.push(`<button type="button" class="health-action" onclick="focusHealthFinding(${Number(location.latitude)}, ${Number(location.longitude)}, '${escapeHtml(location.layer || 'relief')}')">View</button>`);
+      actions.push(`<button type="button" class="health-action" data-ui-action="health-focus" data-latitude="${Number(location.latitude)}" data-longitude="${Number(location.longitude)}" data-layer="${escapeHtml(location.layer || 'relief')}">View</button>`);
     }
     if (location && check.repair) {
-      actions.push(`<button type="button" class="health-action health-action-repair" onclick="prepareHealthRepair('${encodeURIComponent(check.id)}')">Prepare repair</button>`);
+      actions.push(`<button type="button" class="health-action health-action-repair" data-ui-action="health-repair" data-check-id="${escapeHtml(check.id)}">Prepare repair</button>`);
     }
     return `<div class="health-check health-${escapeHtml(check.status)}">
       <span class="health-check-icon">${check.status === 'error' ? '!' : check.status === 'warning' ? '△' : check.status === 'pass' ? '✓' : 'i'}</span>
@@ -1632,6 +1722,25 @@ function currentMapIsInspectable() {
   return Boolean(state.activeWorldId && view && view.inspectable !== false);
 }
 
+// Controls floating over the map own their pointer and wheel gestures. Keep
+// this list in one place so adding a new lab cannot accidentally make its
+// selects, sliders, or scroll area pan and zoom the map underneath it.
+const MAP_INTERFACE_SELECTOR = [
+  '.cell-inspector',
+  '.lore-marker',
+  '.lore-overlay-panel',
+  '.lore-feature-card',
+  '.region-explorer',
+  '.climate-lab-panel',
+  '.director-audit-panel',
+  '.erosion-lab-panel',
+  '.map-hud',
+].join(', ');
+
+function mapEventTargetsInterface(event) {
+  return Boolean(event.target.closest?.(MAP_INTERFACE_SELECTOR));
+}
+
 function setupPanZoom() {
   const container = elements.mapContainer;
   const viewport = document.getElementById('map-viewport') || container;
@@ -1656,7 +1765,7 @@ function setupPanZoom() {
 
   viewport.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
-    if (e.target.closest?.('.cell-inspector, .lore-marker, .lore-overlay-panel, .lore-feature-card, .region-explorer, .map-hud')) return;
+    if (mapEventTargetsInterface(e)) return;
     e.preventDefault();                 // and no text/image selection either
     state.isPanning = true;
     state.mapWasDragged = false;
@@ -1689,7 +1798,7 @@ function setupPanZoom() {
     // Floating explorer surfaces belong to the interface, not the map. Let
     // their own overflow containers consume the wheel gesture instead of
     // preventing it here and turning it into map zoom.
-    if (e.target.closest?.('.cell-inspector, .lore-overlay-panel, .lore-feature-card, .region-explorer, .map-hud')) return;
+    if (mapEventTargetsInterface(e)) return;
     e.preventDefault();
     const rect = viewport.getBoundingClientRect();
     const cx = e.clientX - rect.left - rect.width / 2;
@@ -3107,7 +3216,8 @@ function setupCodexBrowser() {
 // It is author prose, but it also arrives from an imported .atlas project
 // backup, which means it can come from someone else entirely. It used to be
 // handed to `marked` and written straight to innerHTML, and marked has not
-// sanitised anything since v5 — so a realm named `<img src=x onerror=...>`
+// sanitised anything since v5 — so a realm name containing an image error
+// handler
 // executed with the session token in reach.
 //
 // The markup is therefore parsed into an *inert* document first. A document
@@ -3123,14 +3233,33 @@ const MARKDOWN_ALLOWED_TAGS = new Set([
   'UL',
 ]);
 const MARKDOWN_ALLOWED_ATTRS = new Set([
-  'href', 'title', 'class', 'align', 'colspan', 'rowspan', 'data-wikilink',
+  'href', 'title', 'class', 'align', 'colspan', 'rowspan',
+]);
+const MARKDOWN_DROP_CONTENT_TAGS = new Set([
+  'EMBED', 'IFRAME', 'MATH', 'NOSCRIPT', 'OBJECT', 'SCRIPT', 'STYLE', 'SVG',
+  'TEMPLATE',
 ]);
 const SAFE_URL_SCHEME = /^(https?:|mailto:|#)/i;
+const MARKDOWN_WIKI_LINK_PREFIX = '#atlas-wikilink-';
+
+function isSafeMarkdownHref(value) {
+  const href = String(value || '').trim();
+  // Reject embedded ASCII controls before checking the scheme. Browsers have
+  // historically disagreed about whether tabs/newlines inside a scheme are
+  // ignored, so an allowlist should never depend on their URL normalisation.
+  return !/[\u0000-\u001f\u007f]/.test(href) && SAFE_URL_SCHEME.test(href);
+}
 
 function sanitizeMarkdownFragment(html) {
   const inert = new DOMParser().parseFromString(String(html), 'text/html');
   inert.body.querySelectorAll('*').forEach(node => {
-    if (!MARKDOWN_ALLOWED_TAGS.has(node.tagName)) {
+    const tag = String(node.localName || node.tagName).toUpperCase();
+    const isHtmlElement = node.namespaceURI === 'http://www.w3.org/1999/xhtml';
+    if (!isHtmlElement || !MARKDOWN_ALLOWED_TAGS.has(tag)) {
+      if (MARKDOWN_DROP_CONTENT_TAGS.has(tag)) {
+        node.remove();
+        return;
+      }
       // Keep the readable text; drop the element and everything it could do.
       node.replaceWith(...node.childNodes);
       return;
@@ -3141,12 +3270,35 @@ function sanitizeMarkdownFragment(html) {
         node.removeAttribute(attribute.name);
         return;
       }
-      if (name === 'href' && !SAFE_URL_SCHEME.test(attribute.value.trim())) {
+      if (name === 'href' && (tag !== 'A' || !isSafeMarkdownHref(attribute.value))) {
+        node.removeAttribute(attribute.name);
+        return;
+      }
+      if (['align', 'colspan', 'rowspan'].includes(name)
+          && !['TD', 'TH'].includes(tag)) {
         node.removeAttribute(attribute.name);
       }
     });
   });
   return inert.body;
+}
+
+function restoreTrustedWikiLinks(fragment, wikiTargets) {
+  fragment.querySelectorAll(`a[href^="${MARKDOWN_WIKI_LINK_PREFIX}"]`).forEach(link => {
+    const href = link.getAttribute('href') || '';
+    const match = href.match(/^#atlas-wikilink-(\d+)$/);
+    const title = match ? wikiTargets[Number(match[1])] : undefined;
+    if (title === undefined) {
+      // Imported raw HTML can imitate the reserved fragment, but it cannot
+      // mint an app action. Only targets collected from [[wiki syntax]] in
+      // this render are promoted to delegated Lore navigation.
+      link.removeAttribute('href');
+      return;
+    }
+    link.setAttribute('href', '#');
+    link.classList.add('wikilink');
+    link.setAttribute('data-wikilink', title);
+  });
 }
 
 function renderMarkdownInto(target, markdownText) {
@@ -3157,18 +3309,22 @@ function renderMarkdownInto(target, markdownText) {
     target.textContent = String(markdownText || '');
     return;
   }
-  const rendered = marked.parse(parseWikiLinks(markdownText));
-  target.append(...sanitizeMarkdownFragment(rendered).childNodes);
+  const wikiTargets = [];
+  const rendered = marked.parse(parseWikiLinks(markdownText, wikiTargets));
+  const fragment = sanitizeMarkdownFragment(rendered);
+  restoreTrustedWikiLinks(fragment, wikiTargets);
+  target.append(...fragment.childNodes);
 }
 
-function parseWikiLinks(markdownText) {
+function parseWikiLinks(markdownText, wikiTargets = []) {
   if (!markdownText) return '';
-  // The title comes from lore, so it is escaped for both the attribute and
-  // the link text, and the click is carried by a data attribute rather than
-  // an inline onclick assembled from that same untrusted string.
+  // The title is escaped as text and recorded outside the rendered HTML. A
+  // reserved fragment survives the generic sanitizer; only then is it turned
+  // into the data attribute consumed by Atlas's delegated listener.
   return markdownText.replace(/\[\[(.*?)\]\]/g, (match, title) => {
+    const index = wikiTargets.push(String(title)) - 1;
     const safe = escapeHtml(title);
-    return `<a href="#" class="wikilink" data-wikilink="${safe}">${safe}</a>`;
+    return `<a href="${MARKDOWN_WIKI_LINK_PREFIX}${index}">${safe}</a>`;
   });
 }
 
@@ -3302,7 +3458,7 @@ window.openCodexArticle = (title) => {
 // pointing at names no article had -- "Trade_and_Economy" -- so clicking one
 // ran a search for a literal underscore string and blanked the page.
 function viewLink(view, label) {
-  return `<a href="#" onclick="openCodexView('${view}'); return false;">${label}</a>`;
+  return `<a href="#" data-ui-action="open-codex-view" data-view="${escapeHtml(view)}">${escapeHtml(label)}</a>`;
 }
 
 window.openCodexView = (view) => {
@@ -3540,9 +3696,9 @@ function generateNamingStudio(world) {
       <p>${escapeHtml(record.gloss || 'Meaning not yet recorded')} ${record.language ? `· ${escapeHtml(record.language)}` : ''}</p>
       ${record.conflicts?.length ? `<div class="name-warning">${record.conflicts.map(c => `<span class="severity-${escapeHtml(c.severity)}">${escapeHtml(c.severity)} · ${escapeHtml(c.name)}</span>`).join('')}</div>` : ''}
       <div class="name-alternatives">${(record.alternatives || []).slice(0, 4).map(a =>
-        `<button type="button" onclick="lockName('${escapeHtml(record.id)}', '${escapeHtml(a.name).replaceAll('&#039;', "\\'")}')"><strong>${escapeHtml(a.name)}</strong><span>${escapeHtml(a.gloss || '')}</span></button>`
+        `<button type="button" data-ui-action="lock-name" data-entity-id="${escapeHtml(record.id)}" data-name-suggestion="${escapeHtml(a.name)}"><strong>${escapeHtml(a.name)}</strong><span>${escapeHtml(a.gloss || '')}</span></button>`
       ).join('')}</div>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="lockName('${escapeHtml(record.id)}')">Write my own & lock</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-ui-action="lock-name" data-entity-id="${escapeHtml(record.id)}">Write my own & lock</button>
     </article>`;
   const groupedReview = groups.filter(group => group.records.length).map((group, index) => `
     <details class="name-review-group" ${index === 0 ? 'open' : ''}>
@@ -3559,6 +3715,7 @@ function generateNamingStudio(world) {
 ${kv([
   ['Tracked names', audit.total || records.length],
   ['Locked', audit.locked || 0],
+  ['Locked conflicts', audit.locked_conflicts || 0],
   ['Exact collisions', audit.exact_collisions || 0],
   ['High · major', audit.high_conflicts || 0],
   ['High · local', audit.local_high_conflicts || 0],
@@ -3567,7 +3724,7 @@ ${kv([
 ${groupedReview ? `<section class="name-review-dashboard">
   <div class="name-review-heading">
     <div><span class="eyebrow">Reader-confusion review</span><h2>Resolve the important collisions first</h2></div>
-    ${state.nameBatchSuggestions.length ? `<button type="button" class="btn btn-primary btn-sm" onclick="applySuggestedNameBatch()">Apply ${state.nameBatchSuggestions.length} high-priority alternatives</button>` : ''}
+    ${state.nameBatchSuggestions.length ? `<button type="button" class="btn btn-primary btn-sm" data-ui-action="apply-name-batch">Apply ${state.nameBatchSuggestions.length} high-priority alternatives</button>` : ''}
   </div>
   <p>Names are grouped by severity and narrative scope. Batch suggestions never replace an already locked choice and remain recoverable through revision history.</p>
   ${groupedReview}
@@ -4455,23 +4612,26 @@ function renderArchiveGrid(worlds) {
 
   elements.archiveGrid.innerHTML = worlds.map(w => {
     const s = w.stats || {};
-    const thumbUrl = `/api/worlds/${w.id}/file/01_relief.png`;
+    const encodedWorldId = encodeURIComponent(w.id);
+    const worldId = escapeHtml(w.id);
+    const thumbUrl = escapeHtml(`/api/worlds/${encodedWorldId}/file/01_relief.png`);
+    const fallbackUrl = escapeHtml(`/api/worlds/${encodedWorldId}/file/02_biomes.png`);
     const pending = ['generating', 'failed', 'incomplete'].includes(w.project_status);
     const statusLabel = w.project_status === 'generating' ? 'Generation in progress'
       : w.project_status === 'failed' ? 'Generation failed'
       : w.project_status === 'incomplete' ? 'Incomplete project'
-      : w.legacy ? 'Migration ready' : escapeHtml(w.active_revision || 'Committed');
+      : w.legacy ? 'Migration ready' : (w.active_revision || 'Committed');
     const continentLabel = Number(s.continent_count) === 1 ? 'Continent' : 'Continents';
     const revisionLabel = Number(w.revision_count) === 1 ? 'Revision' : 'Revisions';
     return `
       <article class="world-card${pending ? ' world-card-pending' : ''}">
-        <div class="card-media" ${pending ? '' : `onclick="loadWorldIntoStudio('${w.id}')"`}>
-          ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' ? '<span class="spinner"></span>' : ''}<strong>${statusLabel}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : 'This project did not reach a committed revision.'}</span></div>`
-            : `<img src="${thumbUrl}" alt="${escapeHtml(w.name)}" data-thumb-fallback="/api/worlds/${escapeHtml(w.id)}/file/02_biomes.png">`}
+        <div class="card-media" ${pending ? '' : `role="button" tabindex="0" data-ui-action="open-world" data-world-id="${worldId}"`}>
+          ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : 'This project did not reach a committed revision.'}</span></div>`
+            : `<img src="${thumbUrl}" alt="${escapeHtml(w.name)}" data-thumb-fallback="${fallbackUrl}">`}
           ${pending ? '' : `<button class="card-fav ${w.is_favorite ? 'starred' : ''}"
                   title="${w.is_favorite ? 'Remove from favourites' : 'Add to favourites'}"
                   aria-label="${w.is_favorite ? 'Remove from favourites' : 'Add to favourites'}"
-                  onclick="event.stopPropagation(); toggleFavorite('${w.id}', ${!w.is_favorite})">
+                  data-ui-action="favorite-world" data-world-id="${worldId}" data-favorite="${!w.is_favorite}">
             <svg class="icon"><use href="#i-star"/></svg>
           </button>`}
         </div>
@@ -4488,14 +4648,14 @@ function renderArchiveGrid(worlds) {
           </div>
           <div class="card-actions">
             ${pending ? '<button class="btn btn-primary" disabled>Unavailable until committed</button>'
-              : `<button class="btn btn-primary" onclick="loadWorldIntoStudio('${w.id}')">Open</button>`}
-            ${w.legacy && !pending ? `<button class="btn btn-ghost" onclick="migrateLegacyWorld('${w.id}')">Adopt safely</button>` : ''}
+              : `<button class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">Open</button>`}
+            ${w.legacy && !pending ? `<button class="btn btn-ghost" data-ui-action="migrate-world" data-world-id="${worldId}">Adopt safely</button>` : ''}
             ${w.project_status === 'generating'
               ? `<button class="icon-btn" title="Cancel generation before removing this project" aria-label="Delete unavailable while ${escapeHtml(w.name)} is generating" disabled>
                   <svg class="icon"><use href="#i-trash"/></svg>
                 </button>`
               : `<button class="icon-btn" title="Delete world" aria-label="Delete ${escapeHtml(w.name)}"
-                    onclick="deleteArchivedWorld('${w.id}')">
+                    data-ui-action="delete-world" data-world-id="${worldId}">
                   <svg class="icon"><use href="#i-trash"/></svg>
                 </button>`}
           </div>
@@ -4506,7 +4666,7 @@ function renderArchiveGrid(worlds) {
 
   // One fallback, then stop.
   //
-  // The card used to carry `onerror="this.src='…02_biomes.png'"`. When the
+  // The card used to carry an inline image-error fallback. When the
   // fallback was missing too — a restored partial project, a legacy world,
   // anything without rendered maps — the handler reassigned the same failing
   // URL and fired again, measured at roughly 1,750 requests per second
@@ -4703,7 +4863,8 @@ function populateLoreEditor() {
 
   // Realm, culture and era names are lore, and lore can arrive from an
   // imported project backup. Every one of these option lists put that text
-  // straight into markup, so a realm named `<img onerror=...>` ran as soon as
+  // straight into markup, so a realm name containing an image error handler
+  // ran as soon as
   // the Lore Editor was populated — before the author touched anything.
   const option = (value, label) =>
     `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`;

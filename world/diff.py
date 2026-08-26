@@ -14,8 +14,11 @@ guessed.
 
 import json
 import os
+import re
 import time
 from typing import Any, Dict, List, Optional
+
+from .names import resolve_hearth_display_names
 
 MAX_SNAPSHOTS = 40
 
@@ -109,6 +112,18 @@ def _km_between(lat0, lon0, lat1, lon1):
 def diff_stats(old: Dict[str, Any], new: Dict[str, Any]) -> List[str]:
     """Return a list of human-readable change lines, measured not invented."""
     lines: List[str] = []
+    old_nm = old.get("names") or {}
+    new_nm = new.get("names") or {}
+
+    def hearth_name(index):
+        feature_id = f"C{index}"
+        for summary, names in ((new, new_nm), (old, old_nm)):
+            resolved = resolve_hearth_display_names(
+                names, {"hearth_ids": [feature_id]},
+                summary.get("name_registry"))
+            if resolved and resolved[0] != f"Hearth {index}":
+                return resolved[0]
+        return f"Hearth {index}"
 
     op, np_ = old.get("planet") or {}, new.get("planet") or {}
     if op and np_:
@@ -152,10 +167,11 @@ def diff_stats(old: Dict[str, Any], new: Dict[str, Any]) -> List[str]:
         km = _km_between(a.get("lat", 0), a.get("lon", 0),
                          b.get("lat", 0), b.get("lon", 0))
         if km > 40:
-            lines.append(f"hearth C{i+1}: moved {_fmt(km, ' km', 0)} "
+            lines.append(f"{hearth_name(i + 1)}: moved {_fmt(km, ' km', 0)} "
                          f"({a.get('kind')} → {b.get('kind') if a.get('kind') != b.get('kind') else 'same character'})")
         elif a.get("kind") != b.get("kind"):
-            lines.append(f"hearth C{i+1}: character {a.get('kind')} → {b.get('kind')}")
+            lines.append(f"{hearth_name(i + 1)}: character "
+                         f"{a.get('kind')} → {b.get('kind')}")
 
     # realms: territory share from lore
     old_lo = old.get("lore") or {}
@@ -173,8 +189,6 @@ def diff_stats(old: Dict[str, Any], new: Dict[str, Any]) -> List[str]:
     if len(old_pp) != len(new_pp):
         lines.append(f"places of power: {len(old_pp)} → {len(new_pp)}")
 
-    old_nm = old.get("names") or {}
-    new_nm = new.get("names") or {}
     if old_nm and new_nm:
         for bucket in ("continents", "oceans", "ranges", "rivers", "cities",
                        "realms", "powers"):
@@ -182,7 +196,11 @@ def diff_stats(old: Dict[str, Any], new: Dict[str, Any]) -> List[str]:
             b = new_nm.get(bucket) or {}
             for k in sorted(set(a) & set(b)):
                 if a[k] != b[k]:
-                    lines.append(f"name {bucket} {k}: {a[k]} → {b[k]}")
+                    subject = f"name {bucket}"
+                    if not (bucket in {"cities", "realms"}
+                            and re.fullmatch(r"C\d+", str(k))):
+                        subject += f" {k}"
+                    lines.append(f"{subject}: {a[k]} → {b[k]}")
 
     return lines
 

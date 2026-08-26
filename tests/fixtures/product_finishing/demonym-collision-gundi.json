@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "case_id": "gundi-demonym-collision",
+  "language_family": "khorash",
+  "language_seed": 1,
+  "cities": [
+    "Gundazoth",
+    "Gundobrokk"
+  ],
+  "current_demonyms": [
+    "Gundi",
+    "Gundi"
+  ],
+  "resolved_demonyms": [
+    "Gundi",
+    "Gundobrokki"
+  ],
+  "phase_1_target": "The world-level collision policy must deterministically keep both culture display names unique."
+}

@@ -170,6 +170,19 @@ def _index_of_realm(realms: List[Dict[str, Any]], key: str) -> Optional[int]:
     return None
 
 
+def _index_of_culture(cultures: List[Dict[str, Any]], key: str) -> Optional[int]:
+    """Match a culture by stable lore id, hearth key, or current name."""
+    for index, culture in enumerate(cultures):
+        if _matches(culture, key):
+            return index
+    match = re.fullmatch(r"C(\d+)", str(key))
+    if match:
+        index = int(match.group(1)) - 1
+        if 0 <= index < len(cultures):
+            return index
+    return None
+
+
 def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
                    renames: Dict[str, Any]) -> Dict[str, str]:
     """Collect every rename and update the separate name registry.
@@ -253,12 +266,22 @@ def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
 
     # --- cultures ---
     for key, new in (renames.get("cultures") or {}).items():
-        c = _find(cultures, key)
-        if c is None:
+        culture_index = _index_of_culture(cultures, key)
+        if culture_index is None:
             continue
+        c = cultures[culture_index]
         old = c.get("name", "")
         if old and str(new) != old:
             subs[old] = str(new)
+            if names is not None and isinstance(names.get("cultures"), dict):
+                culture_id = f"C{culture_index + 1}"
+                if culture_id in names["cultures"]:
+                    names["cultures"][culture_id] = str(new)
+                demonym = re.sub(r"^the\s+", "", str(new), flags=re.I).strip()
+                if demonym and isinstance(names.get("demonyms"), dict):
+                    names["demonyms"][culture_id] = demonym
+                if demonym and isinstance(names.get("peoples"), dict):
+                    names["peoples"][culture_id] = f"the {demonym}"
 
     # --- religions ---
     for key, new in (renames.get("religions") or {}).items():
@@ -398,6 +421,25 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     ov = _merge_defaults(overrides or {})
     renames = ov.get("renames") or {}
 
+    # Culture display names are author locks just like accepted map names. Keep
+    # their stable IDs before substitutions change the display strings, so a
+    # later collision can move a generated name but never the author's choice.
+    locked_culture_ids = set()
+    locked_culture_targets = {}
+    for key, fields in (ov.get("cultures") or {}).items():
+        if not isinstance(fields, dict) or "name" not in fields:
+            continue
+        culture = _find(out.get("cultures", []), key)
+        if culture is not None and culture.get("id"):
+            locked_culture_ids.add(str(culture["id"]))
+    for key in (renames.get("cultures") or {}):
+        rows = out.get("cultures", [])
+        index = _index_of_culture(rows, key)
+        culture = rows[index] if index is not None else None
+        if culture is not None and culture.get("id"):
+            locked_culture_ids.add(str(culture["id"]))
+            locked_culture_targets[str(key)] = str(culture["id"])
+
     # --- field merges FIRST, matched against the generated names -------
     for key, fields in (ov.get("realms") or {}).items():
         r = _find(out.get("realms", []), key)
@@ -488,6 +530,36 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
 
     # --- follow every rename through cross-references ------------------
     _rewrite_references(out, subs)
+
+    # A culture-page lock carries its demonym with it. The global substitution
+    # updates prose and wiki references; this updates the separate structured
+    # field used by search, exports, and later rebuilds.
+    for key, new in (renames.get("cultures") or {}).items():
+        rows = out.get("cultures", [])
+        index = _index_of_culture(
+            rows, locked_culture_targets.get(str(key), str(key)))
+        if index is None:
+            continue
+        demonym = re.sub(r"^the\s+", "", str(new), flags=re.I).strip()
+        if demonym:
+            rows[index]["demonym"] = demonym
+
+    from .naming import reconcile_culture_names
+    culture_result = reconcile_culture_names(
+        out.get("cultures", []), locked_culture_ids)
+    if culture_result["adjustments"]:
+        by_id = {culture.get("id"): culture.get("name")
+                 for culture in out.get("cultures", [])}
+        for realm in out.get("realms", []):
+            if realm.get("culture_id") in by_id:
+                realm["culture_name"] = by_id[realm["culture_id"]]
+        out["culture_name_adjustments"] = culture_result["adjustments"]
+    else:
+        out.pop("culture_name_adjustments", None)
+    if culture_result["conflicts"]:
+        out["culture_name_conflicts"] = culture_result["conflicts"]
+    else:
+        out.pop("culture_name_conflicts", None)
 
     return out
 

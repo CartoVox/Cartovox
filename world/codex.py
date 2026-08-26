@@ -11,6 +11,8 @@ import shutil
 import zipfile
 from typing import Dict, Any
 
+from .names import resolve_hearth_display_names
+
 
 def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any]) -> str:
     """
@@ -44,9 +46,10 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
         os.makedirs(d, exist_ok=True)
 
     world_name = lore.get("world_name", "The Realm")
+    culture_pages = _culture_page_targets(lore.get("cultures", []))
 
     # 1. Overview.md
-    _write_overview(generated_dir, world_name, lore, stats)
+    _write_overview(generated_dir, world_name, lore, stats, culture_pages)
 
     # 2. Timeline.md
     _write_timeline(generated_dir, world_name, lore.get("timeline", []))
@@ -62,11 +65,11 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
 
     # 6. Realms files
     for r in lore.get("realms", []):
-        _write_realm_file(realms_dir, r, lore)
+        _write_realm_file(realms_dir, r, lore, culture_pages)
 
     # 7. Cultures files
-    for c in lore.get("cultures", []):
-        _write_culture_file(cultures_dir, c)
+    for index, c in enumerate(lore.get("cultures", [])):
+        _write_culture_file(cultures_dir, c, culture_pages["by_index"][index])
 
     # 8. Places of Power files
     for p in lore.get("places_of_power", []):
@@ -80,7 +83,7 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
 
     # 10. City stubs — one page per settlement, so every [[Capital]] link
     #     in the vault resolves to a place you can write.
-    _write_city_files(cities_dir, lore, stats)
+    _write_city_files(cities_dir, lore, stats, culture_pages)
 
     # 11. Author's own notes, if the override layer carries any.
     if lore.get("author_notes"):
@@ -110,12 +113,62 @@ def _slug(name: str) -> str:
     return "".join(c for c in name if c.isalnum() or c in (" ", "_", "-")).strip()
 
 
+def _culture_page_targets(cultures: list) -> Dict[str, Any]:
+    """Give each culture a stable, filesystem-distinct Obsidian page title."""
+    base_keys = [(_slug(culture.get("name") or "") or "Culture").casefold()
+                 for culture in cultures]
+    counts = {key: base_keys.count(key) for key in set(base_keys)}
+    used = set()
+    by_index = []
+    by_id = {}
+    for index, culture in enumerate(cultures, 1):
+        name = str(culture.get("name") or f"Culture {index}").strip()
+        hearth = str(culture.get("primary_hearth") or "").strip()
+        identity = str(culture.get("id") or f"culture_{index}")
+        if counts[base_keys[index - 1]] == 1:
+            candidates = [name]
+        else:
+            candidates = [
+                f"{name} of {hearth}" if hearth else "",
+                f"{name} ({identity})",
+                f"{name} (Culture {index})",
+            ]
+        target = None
+        for candidate in candidates:
+            key = (_slug(candidate) or "").casefold()
+            if candidate and key and key not in used:
+                target = candidate
+                used.add(key)
+                break
+        if target is None:
+            # Stable IDs are the final legacy-migration fallback. They do not
+            # alter the author's culture display name.
+            target = f"{name} ({identity})"
+            suffix = 2
+            while (_slug(target) or "").casefold() in used:
+                target = f"{name} ({identity}-{suffix})"
+                suffix += 1
+            used.add((_slug(target) or "").casefold())
+        by_index.append(target)
+        by_id[identity] = target
+    return {"by_index": by_index, "by_id": by_id}
+
+
+def _culture_link(display_name: str, target: str) -> str:
+    display_name = str(display_name or target or "Culture")
+    target = str(target or display_name)
+    if target == display_name:
+        return f"[[{target}]]"
+    return f"[[{target}|{display_name}]]"
+
+
 def _fmt_number(value: Any) -> str:
     """Format an optional measurement without applying numeric syntax to '—'."""
     return f"{value:,}" if isinstance(value, (int, float)) else "—"
 
 
-def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any], stats: Dict[str, Any]):
+def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
+                    stats: Dict[str, Any], culture_pages: Dict[str, Any]):
     lines = [
         f"# {world_name} — World Codex",
         "",
@@ -134,8 +187,9 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any], stats
     lines.extend([
         "- 🌿 **Cultures**:",
     ])
-    for c in lore.get("cultures", []):
-        lines.append(f"  - [[{c['name']}]] — *{c['archetype']}* ({c['environment']})")
+    for index, c in enumerate(lore.get("cultures", [])):
+        link = _culture_link(c.get("name"), culture_pages["by_index"][index])
+        lines.append(f"  - {link} — *{c['archetype']}* ({c['environment']})")
 
     lines.extend([
         "- ⚡ **[[Places of Power]]** & Magical Anomalies",
@@ -249,13 +303,17 @@ def _write_story_hooks(codex_dir: str, world_name: str, hooks: list):
         f.write("\n".join(lines))
 
 
-def _write_realm_file(realms_dir: str, realm: dict, lore: dict):
+def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
+                      culture_pages: Dict[str, Any]):
+    culture_name = realm.get("culture_name", "")
+    culture_target = culture_pages["by_id"].get(
+        str(realm.get("culture_id") or ""), culture_name)
     lines = [
         f"# {realm['name']}",
         "",
         f"**Government**: {realm['government_type']} — *{realm['government_desc']}*  ",
         f"**Capital City**: [[{realm['capital']}]]  ",
-        f"**Culture**: [[{realm['culture_name']}]]  ",
+        f"**Culture**: {_culture_link(culture_name, culture_target)}  ",
         f"**House Motto**: *{realm['motto']}*  ",
         "",
         "## Sovereign & Court",
@@ -288,7 +346,7 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict):
         f.write("\n".join(lines))
 
 
-def _write_culture_file(cultures_dir: str, culture: dict):
+def _write_culture_file(cultures_dir: str, culture: dict, page_target: str):
     lines = [
         f"# {culture['name']}",
         "",
@@ -312,7 +370,7 @@ def _write_culture_file(cultures_dir: str, culture: dict):
         "---",
         "[[Overview]] | [[Religions]]"
     ]
-    filename = f"{_slug(culture['name'])}.md"
+    filename = f"{_slug(page_target)}.md"
     with open(os.path.join(cultures_dir, filename), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
@@ -429,7 +487,8 @@ def _write_tongues_file(codex_dir: str, world_name: str, stats: Dict[str, Any]):
     ]
     for key, meta in tongues.items():
         rows = by_lang.get(key, [])
-        hearths = meta.get("hearths") or []
+        hearths = resolve_hearth_display_names(
+            names, meta, stats.get("name_registry"))
         lines += [
             f"## {key.capitalize()}",
             "",
@@ -464,7 +523,8 @@ def _fmt_coord(lat: float, lon: float) -> str:
     return f"{abs(lat):.1f}°{ns} {abs(lon):.1f}°{ew}"
 
 
-def _write_city_files(cities_dir: str, lore: dict, stats: dict):
+def _write_city_files(cities_dir: str, lore: dict, stats: dict,
+                      culture_pages: Dict[str, Any]):
     """
     One stub page per settlement so every [[Capital]] / [[City]] link in the
     vault resolves. The physics supplies coordinates, character, climate and
@@ -494,6 +554,9 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict):
             name = f"City {i + 1}"
         realm = realms[i].get("name") if i < len(realms) else None
         culture = realms[i].get("culture_name") if i < len(realms) else None
+        culture_target = (culture_pages["by_id"].get(
+            str(realms[i].get("culture_id") or ""), culture)
+            if i < len(realms) else culture)
 
         role = f"**Role**: Capital of [[{realm}]]" if realm else "**Role**: Capital hearth"
         lines = [
@@ -510,7 +573,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict):
             f"**Basin**: {c.get('drainage_km2', 0) / 1e3:,.0f} k km²",
         ]
         if culture:
-            lines.append(f"**Culture**: [[{culture}]]")
+            lines.append(f"**Culture**: {_culture_link(culture, culture_target)}")
         lines += _etymology_block(etymology_for(stats, "cities", cid))
         lines += [
             "",

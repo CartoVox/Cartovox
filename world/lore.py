@@ -273,6 +273,7 @@ class LoreForge:
         cultures = []
         cradles = getattr(self.civ, "cradles", []) or []
         cities = self.names.get("cities") or {}
+        culture_names = self.names.get("cultures") or {}
         for i, cradle in enumerate(cradles):
             cid = f"C{i + 1}"
             city = cities.get(cid, f"City {i + 1}")
@@ -301,7 +302,8 @@ class LoreForge:
             )
             cultures.append({
                 "id": f"culture_{i + 1}",
-                "name": people[0].upper() + people[1:] if people else demo,
+                "name": culture_names.get(
+                    cid, people[0].upper() + people[1:] if people else demo),
                 "demonym": demo,
                 "environment": kind,
                 "archetype": culture_archetype(kind, cradle),

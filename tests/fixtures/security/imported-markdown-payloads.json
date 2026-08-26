@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "threat_model": "Untrusted lore and WORLDBOOK.md imported from a shared .atlas project backup",
+  "payloads": [
+    {
+      "id": "script-node",
+      "category": "active-nodes",
+      "markdown": "Before script<script>window.__atlasScriptExecuted = true</script>after script.",
+      "required_text": ["Before script", "after script."],
+      "forbidden_selectors": ["script"]
+    },
+    {
+      "id": "style-node",
+      "category": "active-nodes",
+      "markdown": "Before style<style>body{display:none!important}</style>after style.",
+      "required_text": ["Before style", "after style."],
+      "forbidden_selectors": ["style"]
+    },
+    {
+      "id": "svg-node",
+      "category": "namespaces",
+      "markdown": "<svg onload=\"window.__atlasSvgExecuted=true\"><a href=\"javascript:window.__atlasSvgLink=true\"><text>SVG payload</text></a></svg>SVG survivor.",
+      "required_text": ["SVG survivor."],
+      "forbidden_selectors": ["svg", "[onload]"]
+    },
+    {
+      "id": "math-node",
+      "category": "namespaces",
+      "markdown": "<math><annotation-xml encoding=\"text/html\"><img src=x onerror=\"window.__atlasMathExecuted=true\"></annotation-xml></math>Math survivor.",
+      "required_text": ["Math survivor."],
+      "forbidden_selectors": ["math", "img", "[onerror]"]
+    },
+    {
+      "id": "event-attributes",
+      "category": "attributes",
+      "markdown": "<p onclick=\"window.__atlasClickExecuted=true\" onmouseover=\"window.__atlasHoverExecuted=true\">Event text <a href=\"https://example.invalid/safe\" onfocus=\"window.__atlasFocusExecuted=true\">safe link</a></p><img src=x onerror=\"window.__atlasImageExecuted=true\">",
+      "required_text": ["Event text", "safe link"],
+      "forbidden_selectors": ["img", "[onclick]", "[onmouseover]", "[onfocus]", "[onerror]"]
+    },
+    {
+      "id": "encoded-and-mixed-case-schemes",
+      "category": "url-schemes",
+      "markdown": "<a href=\"JaVaScRiPt:window.__atlasMixedExecuted=true\">mixed</a> <a href=\"&#x6a;avascript:window.__atlasEncodedExecuted=true\">encoded</a> <a href=\"java&#x09;script:window.__atlasControlExecuted=true\">control</a>",
+      "required_text": ["mixed", "encoded", "control"],
+      "forbidden_href_protocols": ["javascript:"]
+    },
+    {
+      "id": "data-and-blob-urls",
+      "category": "url-schemes",
+      "markdown": "<a href=\"data:text/html,<script>window.__atlasDataExecuted=true</script>\">data</a> <a href=\"blob:https://example.invalid/deadbeef\">blob</a> <a href=\"vbscript:msgbox(1)\">vbscript</a> <a href=\"file:///etc/passwd\">file</a>",
+      "required_text": ["data", "blob", "vbscript", "file"],
+      "forbidden_href_protocols": ["data:", "blob:", "vbscript:", "file:"]
+    },
+    {
+      "id": "safe-url-parity",
+      "category": "url-parity",
+      "markdown": "[HTTPS](https://example.invalid/path) [HTTP](http://example.invalid/) [Mail](mailto:author@example.invalid) [Local](#lore-heading)",
+      "required_text": ["HTTPS", "HTTP", "Mail", "Local"],
+      "required_href_protocols": ["https:", "http:", "mailto:", "#"]
+    },
+    {
+      "id": "malformed-nesting",
+      "category": "parser-recovery",
+      "markdown": "<div><table><tr><td>kept cell<svg><foreignObject><img src=x onerror=\"window.__atlasNestedExecuted=true\"></foreignObject></svg></div><p><strong>recovered text",
+      "required_text": ["kept cell", "recovered text"],
+      "forbidden_selectors": ["svg", "foreignObject", "img", "[onerror]"]
+    },
+    {
+      "id": "forged-wikilink-attributes",
+      "category": "wiki-links",
+      "markdown": "[[Trusted Realm]] <a href=\"#\" class=\"wikilink\" data-wikilink=\"Forged Realm\" onclick=\"window.__atlasWikiExecuted=true\">forged wiki link</a> <div data-wikilink=\"Forged Block\">forged block</div>",
+      "required_text": ["Trusted Realm", "forged wiki link", "forged block"],
+      "forbidden_selectors": ["[onclick]"],
+      "trusted_wikilinks": ["Trusted Realm"],
+      "forbidden_wikilinks": ["Forged Realm", "Forged Block"]
+    },
+    {
+      "id": "markdown-table-parity",
+      "category": "table-content",
+      "markdown": "| Place | Detail |\n|---|---|\n| Northwatch | **kept bold** |\n| Southwatch | <a href=\"javascript:window.__atlasTableExecuted=true\" onclick=\"window.__atlasTableClick=true\">unsafe target</a> |",
+      "required_text": ["Place", "Detail", "Northwatch", "kept bold", "Southwatch", "unsafe target"],
+      "required_selectors": ["table", "thead", "tbody", "tr", "th", "td", "strong"],
+      "forbidden_selectors": ["[onclick]"],
+      "forbidden_href_protocols": ["javascript:"]
+    }
+  ]
+}

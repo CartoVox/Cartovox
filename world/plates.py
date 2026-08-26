@@ -219,7 +219,7 @@ def choose_plates(grid, cfg, land, elev, hydro, civ, fantasy, settle, names,
                 "mode": "region",
                 "region": _window_from_km(grid, lat_c, lon_c, cfg.plate_region_km),
                 "width_px": int(cfg.plate_width_region),
-                "why": "hearth " + (city_names.get(f"C{i}") or f"C{i}")
+                "why": "hearth " + (city_names.get(f"C{i}") or f"Hearth {i}")
                        + ", its coast and its range"
                        + (", with a place of power in reach" if has_power else ""),
             })

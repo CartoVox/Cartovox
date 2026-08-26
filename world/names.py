@@ -34,6 +34,72 @@ import re
 import numpy as np
 
 
+_HEARTH_ID = re.compile(r"^C(\d+)$")
+
+
+def resolve_hearth_display_names(named, tongue_meta, name_registry=None):
+    """Resolve tongue hearth references without exposing internal ``C#`` IDs.
+
+    Current worlds store stable feature IDs and a display-name snapshot in
+    separate fields. Older worlds stored IDs directly in ``hearths``. The
+    saved registry is authoritative when present because its canonical value
+    includes author-selected and locked names; the current city dictionary is
+    the next-best source, followed by the stored display snapshot.
+
+    Unknown legacy IDs receive a neutral reader-facing fallback while the
+    original ID remains untouched in structured metadata for provenance.
+    """
+    named = named if isinstance(named, dict) else {}
+    tongue_meta = tongue_meta if isinstance(tongue_meta, dict) else {}
+
+    city_names = {
+        str(key): str(value)
+        for key, value in (named.get("cities") or {}).items()
+        if value
+    }
+    registry_names = {}
+    if isinstance(name_registry, dict):
+        for record in name_registry.get("records") or []:
+            if not isinstance(record, dict) or record.get("type") != "cities":
+                continue
+            feature_id = str(record.get("feature_id") or "")
+            canonical = str(record.get("canonical") or "").strip()
+            if feature_id and canonical and not _HEARTH_ID.fullmatch(canonical):
+                registry_names[feature_id] = canonical
+
+    def _items(value):
+        if value is None:
+            return []
+        if isinstance(value, (list, tuple)):
+            return list(value)
+        return [value]
+
+    ids = _items(tongue_meta.get("hearth_ids"))
+    stored_names = _items(tongue_meta.get("hearth_names"))
+    legacy = _items(tongue_meta.get("hearths"))
+    refs = ids or legacy
+    if not refs:
+        refs = stored_names
+
+    resolved = []
+    for index, reference in enumerate(refs):
+        ref = str(reference or "").strip()
+        match = _HEARTH_ID.fullmatch(ref)
+        if match:
+            stored = (str(stored_names[index]).strip()
+                      if index < len(stored_names) and stored_names[index]
+                      else "")
+            if _HEARTH_ID.fullmatch(stored):
+                stored = ""
+            display = (registry_names.get(ref) or city_names.get(ref) or stored
+                       or f"Hearth {int(match.group(1))}")
+        else:
+            display = ref
+        if display and display not in resolved:
+            resolved.append(display)
+    return resolved
+
+
 def _stable_hash(obj) -> int:
     """
     A cross-process deterministic hash. Python's builtin hash() salts strings
@@ -430,6 +496,17 @@ def _core_of(name):
     """The name without the English scaffolding a place name gets wrapped in."""
     s = re.sub(r"^(the|of the|of)\s+", "", str(name), flags=re.I)
     return s.strip()
+
+
+def collision_signature(value):
+    """Return the exact, consonant-spine, and opening keys used by the forge.
+
+    Culture names and demonyms use this public form of the place-name policy so
+    a derived name cannot escape the same reader-confusion checks merely
+    because it is written to prose instead of a map.
+    """
+    letters = _letters(_core_of(value))
+    return letters, re.sub(r"[aeiouy]", "", letters)[:4], letters[:5]
 
 
 def _is_ugly(name, spec):
@@ -1529,30 +1606,18 @@ class Language:
         """
         return self.compose(rng, "person")["name"]
 
-    def demonym(self, name):
-        """
-        A people-name from a city stem, not 'The {City} Folk'.
-
-        A demonym is shorter than the place: Roma gives Roman, Napoli gives
-        Neapolitan, and nobody has ever called themselves a Vaurzigildumi. The
-        stem is cut back to a syllable boundary near seven letters first, which
-        is where the mouth would have cut it anyway.
-        """
+    @staticmethod
+    def _demonym_source(name):
         s = _core_of(name or "")
         if s.lower().startswith("al-") or s.lower().startswith("el-"):
             s = s[3:]
         s = re.split(r"[\s'\-]", s)[0]
-        if not s:
+        return s
+
+    def _demonym_form(self, source):
+        if not source:
             return "the folk"
-        # Trim to whole syllables, stopping at whichever boundary sits closest
-        # to seven letters.
-        syls = _syllables(s)
-        base, i = "", 0
-        while i < len(syls) and (len(base) < 4 or len(base) + len(syls[i]) <= 7):
-            base += syls[i]
-            i += 1
-        s = (base or s)[:9]
-        s = s[0].upper() + s[1:]
+        s = source[0].upper() + source[1:]
         key = self.key
         if key == "vahlen":
             return (s[:-1] if s[-1].lower() in "aeiouy" else s) + "ish"
@@ -1566,6 +1631,106 @@ class Language:
         if key == "shen":
             return s if s.lower().endswith(("n", "i")) else s + "ese"
         return s
+
+    def demonym_candidates(self, name):
+        """Return stable short-to-specific demonym forms for one place.
+
+        The first value is the historical compact output.  A full-stem form is
+        available only as a collision fallback, so worlds without a collision
+        retain byte-identical demonyms.
+        """
+        source = self._demonym_source(name)
+        if not source:
+            return ["the folk"]
+        # Trim to whole syllables, stopping at whichever boundary sits closest
+        # to seven letters.
+        syls = _syllables(source)
+        base, i = "", 0
+        while i < len(syls) and (len(base) < 4 or len(base) + len(syls[i]) <= 7):
+            base += syls[i]
+            i += 1
+        compact = (base or source)[:9]
+        candidates = []
+        for value in (self._demonym_form(compact),
+                      self._demonym_form(source)):
+            if value not in candidates:
+                candidates.append(value)
+        return candidates
+
+    def demonym(self, name):
+        """
+        A people-name from a city stem, not 'The {City} Folk'.
+
+        A demonym is shorter than the place: Roma gives Roman, Napoli gives
+        Neapolitan, and nobody has ever called themselves a Vaurzigildumi. The
+        stem is cut back to a syllable boundary near seven letters first, which
+        is where the mouth would have cut it anyway.
+        """
+        return self.demonym_candidates(name)[0]
+
+
+# ---------------------------------------------------------------------------
+
+_CULTURE_QUALIFIERS = (
+    "Amber", "Beryl", "Cedar", "Doran", "Elder", "Flint", "Garnet",
+    "Hazel", "Ivory", "Juniper", "Kestrel", "Laurel", "Morrow", "North",
+    "Opal", "Pellar", "Quartz", "Rowan", "Sable", "Thorn", "Umber",
+    "Vesper", "Willow", "Xanthic", "Yarrow", "Zephyr",
+)
+
+
+def resolve_unique_demonyms(records):
+    """Choose deterministic, reader-distinct demonyms in record order.
+
+    Each record supplies ``id``, ``language``, ``city`` and optionally the
+    generated ``realm_stem``.  No-collision records keep ``Language.demonym``
+    exactly.  Collisions try the city's full stem, then realm-derived forms,
+    before a stable word qualifier.  There are deliberately no numeric suffixes
+    and no use of Python's randomized process hash.
+    """
+    used_exact, used_skeletons, used_openings = set(), set(), set()
+    output = {}
+    for record in records:
+        identity = str(record.get("id") or "")
+        language = record.get("language")
+        if not identity or not isinstance(language, Language):
+            raise ValueError("Every demonym record needs an id and Language")
+        city = str(record.get("city") or "")
+        realm_stem = str(record.get("realm_stem") or "").strip()
+        primary = language.demonym(city)
+        candidates = list(language.demonym_candidates(city))
+        if realm_stem:
+            candidates.extend(language.demonym_candidates(realm_stem))
+            candidates.append(f"{realm_stem} {primary}")
+        if city:
+            candidates.append(f"{city} {primary}")
+        start = _stable_hash(("culture", identity)) % len(_CULTURE_QUALIFIERS)
+        candidates.extend(
+            f"{_CULTURE_QUALIFIERS[(start + offset) % len(_CULTURE_QUALIFIERS)]} "
+            f"{primary}"
+            for offset in range(len(_CULTURE_QUALIFIERS))
+        )
+
+        chosen = None
+        seen_candidates = set()
+        for candidate in candidates:
+            candidate = str(candidate or "").strip()
+            if not candidate or candidate in seen_candidates:
+                continue
+            seen_candidates.add(candidate)
+            exact, skeleton, opening = collision_signature(candidate)
+            if (not exact or exact in used_exact or skeleton in used_skeletons
+                    or opening in used_openings):
+                continue
+            chosen = candidate
+            used_exact.add(exact)
+            used_skeletons.add(skeleton)
+            used_openings.add(opening)
+            break
+        if chosen is None:
+            raise ValueError(f"Could not derive a unique culture name for {identity}")
+        output[identity] = chosen
+    return output
 
 
 # ---------------------------------------------------------------------------
@@ -1638,8 +1803,9 @@ class NameForge:
         Both are taken from the stem, not from the decorated label — `Isles of
         Matariki` and `Matariki` are one word wearing two hats.
         """
-        s = _letters(rec.get("stem") or rec.get("name") or "")
-        return re.sub(r"[aeiouy]", "", s)[:4], s[:5]
+        _exact, skeleton, opening = collision_signature(
+            rec.get("stem") or rec.get("name") or "")
+        return skeleton, opening
 
     def _fresh(self, lang, key, kind, tries=20):
         """
@@ -1782,7 +1948,7 @@ class NameForge:
         out = {"world": None, "languages": {}, "continents": {}, "oceans": {},
                "waters": {}, "ranges": {}, "rivers": {}, "lakes": {},
                "deserts": {}, "cities": {}, "realms": {}, "powers": {},
-               "demonyms": {}, "peoples": {}}
+               "demonyms": {}, "peoples": {}, "cultures": {}}
 
         if self.hearth_lang:
             rec = self._fresh(self.hearth_lang[0], ("world", 0), "world")
@@ -1900,6 +2066,7 @@ class NameForge:
             r, c = _rc(rec)
             out["deserts"][f"D{i}"] = self.name("desert", f"D{i}", r, c, bucket="deserts")
 
+        demonym_records = []
         for i, c in enumerate(self.civ.cradles, 1):
             lang = self.hearth_lang[i - 1]
             crec = self._fresh(lang, ("city", f"C{i}"), "city")
@@ -1909,9 +2076,15 @@ class NameForge:
             rrec = self._fresh(lang, ("realm", f"C{i}"), "realm")
             out["realms"][f"C{i}"] = rrec["name"]
             self._record("realms", f"C{i}", rrec)
-            demo = lang.demonym(city)
-            out["demonyms"][f"C{i}"] = demo
-            out["peoples"][f"C{i}"] = f"the {demo}"
+            demonym_records.append({
+                "id": f"C{i}", "language": lang, "city": city,
+                "realm_stem": rrec.get("stem") or rrec["name"],
+            })
+
+        for cid, demo in resolve_unique_demonyms(demonym_records).items():
+            out["demonyms"][cid] = demo
+            out["peoples"][cid] = f"the {demo}"
+            out["cultures"][cid] = f"The {demo}"
 
         # Realm ownership includes secondary seats as minor polities.  Older
         # builds gave those cells owner IDs but no name anywhere else in the
@@ -1958,14 +2131,23 @@ class NameForge:
         # What each tongue is, for the gazetteer's lexicon appendix and the
         # codex's Tongues page. Only the families actually spoken here.
         spoken = {lg.key for lg in self.hearth_lang} | {"khorash"}
-        out["tongues"] = {
-            k: {"blurb": FAMILIES[k]["blurb"],
+        out["tongues"] = {}
+        for k in FAMILY_ORDER:
+            if k not in spoken:
+                continue
+            hearth_ids = [f"C{i + 1}" for i, lg in enumerate(self.hearth_lang)
+                          if lg.key == k]
+            out["tongues"][k] = {
+                "blurb": FAMILIES[k]["blurb"],
                 "stress": FAMILIES[k].get("stress", "penultimate"),
-                "hearths": sorted(f"C{i+1}" for i, lg in enumerate(self.hearth_lang)
-                                  if lg.key == k),
+                # IDs remain useful provenance, but prose consumes the
+                # separately stored names through resolve_hearth_display_names.
+                "hearth_ids": hearth_ids,
+                "hearth_names": [out["cities"].get(
+                    feature_id, f"Hearth {int(feature_id[1:])}")
+                    for feature_id in hearth_ids],
                 "loans": sorted({lg.loan_from for lg in self.hearth_lang
-                                 if lg.key == k and lg.loan_from})}
-            for k in FAMILY_ORDER if k in spoken
-        }
+                                 if lg.key == k and lg.loan_from}),
+            }
         self.named = out
         return out
