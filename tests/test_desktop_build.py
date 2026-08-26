@@ -166,6 +166,7 @@ def test_linux_freeze_uses_bundled_qt_backend():
     )
     launcher = (root / "desktop" / "launcher.py").read_text(encoding="utf-8")
     assert 'pywebview[qt]>=5.4,<7; sys_platform == "linux"' in requirements
+    assert 'PyQt6==6.9.1; sys_platform == "linux"' in requirements
     assert 'PLATFORM_IMPORTS = ["webview.platforms.qt"] if IS_LINUX else []' in spec
     assert 'return {"gui": "qt"} if sys.platform.startswith("linux") else {}' in launcher
 
