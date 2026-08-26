@@ -6,3 +6,4 @@ pywebview[qt]>=5.4,<7; sys_platform == "linux"
 # desktop bundle on the newest line that publishes an official manylinux_2_28
 # wheel so the portable build remains usable on Slackware 15.0.
 PyQt6==6.9.1; sys_platform == "linux"
+PyQt6-WebEngine==6.9.0; sys_platform == "linux"
