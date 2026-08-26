@@ -200,6 +200,9 @@ def test_portable_linux_workflow_enforces_old_glibc_and_publishes_checksums():
         root / ".github" / "workflows" / "build-linux-portable.yml"
     ).read_text(encoding="utf-8")
     assert "manylinux_2_28_x86_64" in workflow
+    assert "python3.11-devel" in workflow
+    assert "PYTHON=/usr/bin/python3.11" in workflow
+    assert "/opt/python/cp312-cp312/bin/python" not in workflow
     assert "--max-glibc 2.28" in workflow
     assert "--linux-portable" in workflow
     assert "check-runtime.sh" in workflow
