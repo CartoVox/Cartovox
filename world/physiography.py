@@ -1,0 +1,585 @@
+"""The world's natural regions, derived rather than drawn.
+
+Atlas already had two kinds of area: *realms*, which are travel-cost
+territories grown from settlement hearths, and *regional lenses*, which are
+windows an author chose to look through. Neither answers the question a
+writer actually asks — "what are the natural regions of this world?" The
+Broken Coast, the Ash Barrens, the High Steppe. A realm is a polity and moves
+when the politics move; a natural region is the ground itself.
+
+This module segments the land into contiguous regions of similar character
+and reports each one with its extent, statistics, neighbours and a
+descriptive label. Nothing here invents terrain: every boundary follows from
+elevation, relief, moisture and temperature that the simulation already
+solved.
+
+How a region is decided
+-----------------------
+
+Each land cell gets a **landform** from its local relief, its height and how
+far it is from the sea, and a **character** from moisture and temperature.
+Cells sharing both form connected regions; regions too small to name are
+merged into whichever neighbour they touch most. Major river corridors are
+then cut out as regions in their own right — a river valley is a place, not
+an incidental strip of whatever surrounds it.
+
+Deliberate limits
+-----------------
+
+* Regions are contiguous. A landform that appears in three separate places is
+  three regions, because that is what an author names separately.
+* Field availability varies by world age. A world saved before surface
+  geology existed has no bedrock, and one built before the resource model has
+  no drainage. Every input except elevation and land is optional and the
+  classification degrades to what is present, rather than refusing to run.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, Mapping, Optional
+
+import numpy as np
+
+from .analysis import label_components
+from .sphere import jump_flood_distance
+
+SCHEMA_VERSION = 1
+
+#: Landforms, ordered from lowest and flattest to highest and roughest.
+LANDFORMS = ("coastal_plain", "plain", "basin", "plateau", "hills", "mountains")
+
+#: Moisture-and-temperature character.
+CHARACTERS = ("frozen", "arid", "temperate", "humid")
+
+#: Absolute floor on a region's area, whatever the planet. Roughly Britain:
+#: below this an author is naming a landmark, not a region.
+MIN_REGION_KM2 = 120_000.0
+
+#: Regions are for referring to in prose, so the count matters more than any
+#: fixed area. The threshold is scaled to the world's own land so a small
+#: planet does not come out with four regions and a large one with thousands.
+TARGET_REGION_COUNT = 160
+
+#: A river corridor needs at least this much catchment to be its own region.
+RIVER_CORRIDOR_MIN_DRAINAGE_KM2 = 120_000.0
+
+#: Window over which local relief is measured, in kilometres. Relief is a
+#: property of a landscape, not of a cell, so it has to be sampled over a
+#: distance an observer would actually walk.
+RELIEF_WINDOW_KM = 120.0
+
+# Relief and height thresholds are taken from the world's *own* distribution
+# rather than from Earth's. A young violent planet carries several times the
+# relief of a worn-down one, and physiography should describe the variety a
+# world actually has instead of reporting one planet as all mountain and
+# another as all plain. The percentiles are then clamped into absolute bounds
+# so a nearly flat world does not end up with "mountains" at 40 m of relief.
+RELIEF_HILL_PERCENTILE = 35.0
+RELIEF_MOUNTAIN_PERCENTILE = 78.0
+RELIEF_HILL_BOUNDS = (150.0, 600.0)
+RELIEF_MOUNTAIN_BOUNDS = (700.0, 2500.0)
+PLATEAU_PERCENTILE = 70.0
+PLATEAU_BOUNDS = (600.0, 2500.0)
+BASIN_PERCENTILE = 20.0
+BASIN_BOUNDS = (80.0, 700.0)
+COASTAL_REACH_KM = 200.0
+INTERIOR_REACH_KM = 400.0
+FROZEN_TEMP_C = -2.0
+
+#: `aridity` is precipitation over its Koeppen threshold, so it runs the other
+#: way from its name: **higher is wetter**. Under 1.0 is steppe or desert.
+ARID_MOISTURE = 1.0
+HUMID_MOISTURE = 3.0
+
+#: Which naming vocabulary suits each landform-and-character pairing. The
+#: existing name forge already knows how to name a range, a desert or a wood.
+NAMING_KINDS = {
+    ("mountains", "frozen"): "range",
+    ("mountains", "arid"): "range",
+    ("mountains", "temperate"): "range",
+    ("mountains", "humid"): "range",
+    ("hills", "arid"): "desert",
+    ("hills", "humid"): "forest",
+    ("plateau", "arid"): "desert",
+    ("plain", "arid"): "desert",
+    ("basin", "arid"): "desert",
+    ("coastal_plain", "arid"): "desert",
+    ("plain", "humid"): "forest",
+    ("basin", "humid"): "forest",
+    ("plateau", "humid"): "forest",
+    ("coastal_plain", "humid"): "forest",
+}
+DEFAULT_NAMING_KIND = "continent"
+RIVER_NAMING_KIND = "river"
+
+#: Adjectives used to build the readable label.
+LANDFORM_LABELS = {
+    "coastal_plain": "coast",
+    "plain": "plain",
+    "basin": "basin",
+    "plateau": "plateau",
+    "hills": "hills",
+    "mountains": "mountains",
+}
+CHARACTER_LABELS = {
+    "frozen": "frozen",
+    "arid": "arid",
+    "temperate": "temperate",
+    "humid": "humid",
+}
+
+
+def _window_radius(grid) -> int:
+    """Relief window in cells, at least one."""
+    km_per_cell = float(np.pi * grid.radius_km / max(grid.h, 1))
+    return max(1, int(round(RELIEF_WINDOW_KM / max(km_per_cell, 1e-6))))
+
+
+def _sweep(field: np.ndarray, radius: int, axis: int, mode: str,
+           reduce) -> np.ndarray:
+    """One-dimensional running extreme over a window of 2*radius+1 cells."""
+    pad = [(0, 0), (0, 0)]
+    pad[axis] = (radius, radius)
+    padded = np.pad(field, pad, mode=mode)
+    out = None
+    for offset in range(2 * radius + 1):
+        window = (padded[offset:offset + field.shape[0], :] if axis == 0
+                  else padded[:, offset:offset + field.shape[1]])
+        out = window.copy() if out is None else reduce(out, window, out=out)
+    return out
+
+
+def local_relief(grid, elevation: np.ndarray,
+                 sea_level: float = 0.0) -> np.ndarray:
+    """Height range of the *land surface* within a window of every cell.
+
+    Relief is a property of a landscape rather than of a cell, so it is
+    sampled over a distance somebody would actually cross.
+
+    Everything below sea level is flattened to it first. Measured on raw
+    elevation, a 150 m island beside a 3,000 m seafloor reports 3,150 m of
+    relief and classifies as mountains — the bathymetry, not the island.
+    What an observer on the ground experiences is the range of the land
+    surface, with the sea as a floor.
+
+    The window is separable: sweeping rows and then columns costs 2*(2r+1)
+    passes instead of the (2r+1)^2 a square window would take — at this
+    resolution that is 22 passes rather than 121, and it is the difference
+    between this stage being noticeable and being the slowest thing in the
+    pipeline.
+
+    Longitude wraps; latitude does not, so the poles replicate their edge row
+    rather than folding across.
+    """
+    radius = _window_radius(grid)
+    field = np.maximum(np.asarray(elevation, dtype=float), float(sea_level))
+    highest = _sweep(field, radius, 0, "edge", np.maximum)
+    highest = _sweep(highest, radius, 1, "wrap", np.maximum)
+    lowest = _sweep(field, radius, 0, "edge", np.minimum)
+    lowest = _sweep(lowest, radius, 1, "wrap", np.minimum)
+    return highest - lowest
+
+
+def landform_thresholds(elevation: np.ndarray, land: np.ndarray,
+                        relief: np.ndarray) -> Dict[str, float]:
+    """Relief and height cut points for this particular world."""
+    def cut(field, percentile, bounds):
+        if not land.any():
+            return float(bounds[0])
+        value = float(np.percentile(np.asarray(field)[land], percentile))
+        return float(np.clip(value, bounds[0], bounds[1]))
+
+    return {
+        "hill_relief_m": round(cut(relief, RELIEF_HILL_PERCENTILE,
+                                   RELIEF_HILL_BOUNDS), 1),
+        "mountain_relief_m": round(cut(relief, RELIEF_MOUNTAIN_PERCENTILE,
+                                       RELIEF_MOUNTAIN_BOUNDS), 1),
+        "plateau_elevation_m": round(cut(elevation, PLATEAU_PERCENTILE,
+                                         PLATEAU_BOUNDS), 1),
+        "basin_elevation_m": round(cut(elevation, BASIN_PERCENTILE,
+                                       BASIN_BOUNDS), 1),
+    }
+
+
+def classify_landform(grid, elevation: np.ndarray, land: np.ndarray,
+                      relief: np.ndarray = None,
+                      coast_km: np.ndarray = None,
+                      thresholds: Mapping[str, float] = None) -> np.ndarray:
+    """Landform index per cell; -1 off land."""
+    elevation = np.asarray(elevation, dtype=float)
+    land = np.asarray(land, dtype=bool)
+    if relief is None:
+        relief = local_relief(grid, elevation)
+    if coast_km is None:
+        coast_km, _labels = jump_flood_distance(grid, ~land)
+    if thresholds is None:
+        thresholds = landform_thresholds(elevation, land, relief)
+    hill = thresholds["hill_relief_m"]
+    mountain = thresholds["mountain_relief_m"]
+    plateau = thresholds["plateau_elevation_m"]
+    basin = thresholds["basin_elevation_m"]
+
+    index = {name: number for number, name in enumerate(LANDFORMS)}
+    out = np.full(elevation.shape, -1, dtype=np.int16)
+    out[land] = index["plain"]
+
+    flat = land & (relief < hill)
+    out[land & (relief >= mountain)] = index["mountains"]
+    out[land & (relief >= hill) & (relief < mountain)] = index["hills"]
+    out[flat & (elevation >= plateau)] = index["plateau"]
+    out[flat & (elevation < plateau) & (elevation < basin)
+        & (coast_km >= INTERIOR_REACH_KM)] = index["basin"]
+    # Assigned last: a low, flat shore is a coast whatever else it resembles.
+    out[flat & (elevation < plateau)
+        & (coast_km <= COASTAL_REACH_KM)] = index["coastal_plain"]
+    return out
+
+
+def classify_character(land: np.ndarray, moisture: np.ndarray = None,
+                       temperature: np.ndarray = None) -> np.ndarray:
+    """Character index per cell; -1 off land.
+
+    With neither moisture nor temperature available every land cell is
+    "temperate", which is honest: the world simply does not record enough to
+    say otherwise.
+    """
+    land = np.asarray(land, dtype=bool)
+    index = {name: number for number, name in enumerate(CHARACTERS)}
+    out = np.full(land.shape, -1, dtype=np.int16)
+    out[land] = index["temperate"]
+    if moisture is not None:
+        moisture = np.asarray(moisture, dtype=float)
+        out[land & (moisture < ARID_MOISTURE)] = index["arid"]
+        out[land & (moisture >= HUMID_MOISTURE)] = index["humid"]
+    if temperature is not None:
+        temperature = np.asarray(temperature, dtype=float)
+        # Cold overrides moisture: an ice desert reads as frozen first.
+        out[land & (temperature < FROZEN_TEMP_C)] = index["frozen"]
+    return out
+
+
+def _neighbour_pairs(labels: np.ndarray):
+    """Every touching pair of distinct labels, with contact counts.
+
+    Longitude wraps; latitude does not, matching `label_components`.
+    """
+    counts: Dict[tuple, int] = {}
+    for axis, shifted in ((1, np.roll(labels, -1, axis=1)),
+                          (0, np.concatenate(
+                              [labels[1:], labels[-1:]], axis=0))):
+        here, there = labels, shifted
+        differs = (here != there) & (here >= 0) & (there >= 0)
+        if not differs.any():
+            continue
+        pairs = np.stack([here[differs], there[differs]], axis=1)
+        pairs.sort(axis=1)
+        unique, tally = np.unique(pairs, axis=0, return_counts=True)
+        for (low, high), count in zip(unique.tolist(), tally.tolist()):
+            key = (int(low), int(high))
+            counts[key] = counts.get(key, 0) + int(count)
+    return counts
+
+
+def _merge_small_regions(grid, labels: np.ndarray, areas: Dict[int, float],
+                         minimum_km2: float, target_count: int):
+    """Merge regions until the map is something an author could refer to.
+
+    Two rules, applied together. A region under `minimum_km2` is always
+    merged, and beyond that the smallest regions keep merging until roughly
+    `target_count` remain. Merging purely on a size floor overshoots badly:
+    each absorbed sliver grows its host past the floor, which cascades, and a
+    145 Mkm2 world came out as 31 blobs of hills. Driving to a count instead
+    is predictable on any planet.
+
+    A region with no land neighbour is an island and cannot merge into
+    anything, so it is never counted against the target.
+
+    Chained merges resolve through union-find, so a sliver joining a sliver
+    joining a continent all end up as the continent.
+    """
+    labels = labels.copy()
+    areas = dict(areas)
+    merged = 0
+
+    for _pass in range(40):
+        contacts = _neighbour_pairs(labels)
+        if not contacts:
+            break
+        adjacency: Dict[int, Dict[int, int]] = {}
+        for (low, high), count in contacts.items():
+            adjacency.setdefault(low, {})[high] = count
+            adjacency.setdefault(high, {})[low] = count
+
+        mergeable = [region for region in areas if adjacency.get(region)]
+        undersized = [region for region in mergeable
+                      if areas[region] < minimum_km2]
+        excess = max(0, len(mergeable) - int(target_count))
+        if not undersized and not excess:
+            break
+
+        parent = {region: region for region in areas}
+
+        def find(region):
+            root = region
+            while parent[root] != root:
+                root = parent[root]
+            while parent[region] != root:
+                parent[region], region = root, parent[region]
+            return root
+
+        # Take the smallest first, so a sliver picks its host before that
+        # host is itself absorbed by something larger. Half a pass at a time
+        # keeps the adjacency the decisions were made on roughly current.
+        budget = max(len(undersized), (excess + 1) // 2)
+        ordered = sorted(mergeable, key=lambda region: areas[region])
+        moved = 0
+        for region in ordered[:budget]:
+            source = find(region)
+            candidates: Dict[int, int] = {}
+            for neighbour, border in adjacency.get(region, {}).items():
+                root = find(neighbour) if neighbour in parent else neighbour
+                if root == source or root not in areas:
+                    continue
+                candidates[root] = candidates.get(root, 0) + border
+            if not candidates:
+                continue
+            # Longest shared border wins; ties go to the larger region so a
+            # sliver joins the substantial ground beside it.
+            target = max(candidates.items(),
+                         key=lambda item: (item[1], areas.get(item[0], 0.0)))[0]
+            parent[source] = target
+            areas[target] = areas.get(target, 0.0) + areas.pop(source, 0.0)
+            moved += 1
+
+        if not moved:
+            break
+        merged += moved
+        resolved = {region: find(region) for region in parent}
+        changed = {region: root for region, root in resolved.items()
+                   if root != region}
+        if changed:
+            lookup = np.arange(int(labels.max()) + 2, dtype=labels.dtype)
+            for region, root in changed.items():
+                lookup[region] = root
+            positive = labels >= 0
+            labels[positive] = lookup[labels[positive]]
+
+    return labels, areas, merged
+
+
+def _dominant(values: np.ndarray) -> Optional[int]:
+    if values.size == 0:
+        return None
+    unique, counts = np.unique(values, return_counts=True)
+    return int(unique[int(np.argmax(counts))])
+
+
+def _label_for(landform: str, character: str) -> str:
+    form = LANDFORM_LABELS.get(landform, landform)
+    tone = CHARACTER_LABELS.get(character, character)
+    if landform == "coastal_plain":
+        return f"{tone} coast"
+    return f"{tone} {form}"
+
+
+def build_physiography(grid, elevation, land, *, moisture=None,
+                       temperature=None, biome_id=None, bedrock_id=None,
+                       drainage_km2=None, is_river=None,
+                       minimum_km2: float = None,
+                       target_count: int = TARGET_REGION_COUNT
+                       ) -> Dict[str, Any]:
+    """Segment the land into natural regions and describe each one."""
+    elevation = np.asarray(elevation, dtype=float)
+    land = np.asarray(land, dtype=bool)
+    area = np.asarray(grid.cell_area_km2, dtype=float)
+    land_area = float(area[land].sum()) if land.any() else 0.0
+    if minimum_km2 is None:
+        minimum_km2 = MIN_REGION_KM2
+
+    relief = local_relief(grid, elevation)
+    coast_km, _seed = jump_flood_distance(grid, ~land)
+    thresholds = landform_thresholds(elevation, land, relief)
+    landform = classify_landform(grid, elevation, land, relief, coast_km,
+                                 thresholds)
+    character = classify_character(land, moisture, temperature)
+
+    # River corridors are their own class so a valley reads as a place rather
+    # than as an incidental strip of whatever surrounds it.
+    corridor = np.zeros(land.shape, dtype=bool)
+    if drainage_km2 is not None:
+        corridor = land & (np.asarray(drainage_km2, dtype=float)
+                           >= RIVER_CORRIDOR_MIN_DRAINAGE_KM2)
+        if is_river is not None:
+            corridor &= np.asarray(is_river, dtype=bool)
+
+    classes = np.full(land.shape, -1, dtype=np.int32)
+    combined = landform.astype(np.int32) * len(CHARACTERS) + character
+    classes[land] = combined[land]
+    river_class = len(LANDFORMS) * len(CHARACTERS)
+    classes[corridor] = river_class
+
+    labels = np.full(land.shape, -1, dtype=np.int32)
+    areas: Dict[int, float] = {}
+    next_label = 0
+    for value in np.unique(classes[classes >= 0]):
+        mask = classes == value
+        component_map, components = label_components(grid, mask)
+        for component in components:
+            region = next_label
+            next_label += 1
+            labels[(component_map == component["id"]) & mask] = region
+            areas[region] = float(component["area_km2"])
+
+    labels, areas, merged = _merge_small_regions(
+        grid, labels, areas, minimum_km2, target_count)
+
+    # Which landmass each region sits on, and how big that landmass is.
+    #
+    # The size rule cannot apply to a small island: there is no neighbour to
+    # merge into. Marking those is more useful than pretending it did — but
+    # the test has to be per *landmass*, not per region. A small island whose
+    # rim and interior classify differently is two regions that neighbour
+    # each other, so "has no neighbour" would miss it entirely.
+    landmass_map, landmasses = label_components(grid, land)
+    landmass_area = {row["id"]: float(row["area_km2"]) for row in landmasses}
+
+    contacts = _neighbour_pairs(labels)
+    adjacency: Dict[int, set] = {}
+    for low, high in contacts:
+        adjacency.setdefault(low, set()).add(high)
+        adjacency.setdefault(high, set()).add(low)
+
+    regions = []
+    for order, region in enumerate(sorted(areas, key=lambda r: -areas[r])):
+        mask = labels == region
+        if not mask.any():
+            continue
+        cell_area = area[mask]
+        form_index = _dominant(landform[mask])
+        tone_index = _dominant(character[mask])
+        is_corridor = bool(corridor[mask].mean() > 0.5)
+        form = (LANDFORMS[form_index]
+                if form_index is not None and 0 <= form_index < len(LANDFORMS)
+                else "plain")
+        tone = (CHARACTERS[tone_index]
+                if tone_index is not None and 0 <= tone_index < len(CHARACTERS)
+                else "temperate")
+        rows, columns = np.nonzero(mask)
+        latitudes = np.rad2deg(grid.lat2d[mask])
+        # Longitude is circular, so a mean is only meaningful through the
+        # unit circle; a region straddling the seam would otherwise report a
+        # centroid on the far side of the planet.
+        longitudes = grid.lon2d[mask]
+        centre_lon = float(np.rad2deg(np.arctan2(
+            np.average(np.sin(longitudes), weights=cell_area),
+            np.average(np.cos(longitudes), weights=cell_area))))
+        entry = {
+            "id": f"phys_{order:04d}",
+            "label": "river corridor" if is_corridor else _label_for(form, tone),
+            "landform": "river_corridor" if is_corridor else form,
+            "character": tone,
+            "naming_kind": (RIVER_NAMING_KIND if is_corridor
+                            else NAMING_KINDS.get((form, tone),
+                                                  DEFAULT_NAMING_KIND)),
+            "area_km2": round(float(areas[region]), 1),
+            "area_share": round(float(cell_area.sum()
+                                      / max(area[land].sum(), 1.0)), 5),
+            "cells": int(mask.sum()),
+            "centroid": {
+                "latitude_deg": round(float(np.average(latitudes,
+                                                       weights=cell_area)), 3),
+                "longitude_deg": round(centre_lon, 3),
+            },
+            "row_span": [int(rows.min()), int(rows.max())],
+            "elevation_m": {
+                "median": round(float(np.median(elevation[mask])), 1),
+                "min": round(float(elevation[mask].min()), 1),
+                "max": round(float(elevation[mask].max()), 1),
+            },
+            "relief_m": round(float(np.median(relief[mask])), 1),
+            "landmass_km2": round(float(landmass_area.get(
+                _dominant(landmass_map[mask]), 0.0)), 1),
+            "coast_distance_km": round(float(np.median(coast_km[mask])), 1),
+            "neighbours": sorted(adjacency.get(region, set())),
+        }
+        if moisture is not None:
+            entry["moisture_index"] = round(
+                float(np.median(np.asarray(moisture)[mask])), 3)
+        if temperature is not None:
+            entry["temperature_c"] = round(
+                float(np.median(np.asarray(temperature)[mask])), 2)
+        if biome_id is not None:
+            entry["dominant_biome_id"] = _dominant(np.asarray(biome_id)[mask])
+        if bedrock_id is not None:
+            entry["dominant_bedrock_id"] = _dominant(
+                np.asarray(bedrock_id)[mask])
+        entry["isolated"] = entry["landmass_km2"] < minimum_km2
+        entry["_label_index"] = region
+        regions.append(entry)
+
+    # Renumber neighbours onto the published ids.
+    rename = {entry["_label_index"]: entry["id"] for entry in regions}
+    for entry in regions:
+        entry["neighbours"] = [rename[value] for value in entry["neighbours"]
+                               if value in rename]
+        entry.pop("_label_index")
+
+    published = np.full(land.shape, -1, dtype=np.int32)
+    for order, entry in enumerate(regions):
+        published[labels == [key for key, value in rename.items()
+                             if value == entry["id"]][0]] = order
+
+    major = [row for row in regions if row["area_km2"] >= minimum_km2]
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "region_count": len(regions),
+        # Regions big enough for the size rule to have applied. The rest are
+        # islands, which cannot merge into a neighbour they do not have.
+        "major_region_count": len(major),
+        "island_count": sum(1 for row in regions if row["isolated"]),
+        "land_area_km2": round(land_area, 1),
+        "minimum_region_km2": round(float(minimum_km2), 1),
+        "target_region_count": int(target_count),
+        "landform_thresholds": thresholds,
+        "merged_small_regions": int(merged),
+        "inputs_used": sorted(
+            name for name, value in (("moisture", moisture),
+                                     ("temperature", temperature),
+                                     ("biome_id", biome_id),
+                                     ("bedrock_id", bedrock_id),
+                                     ("drainage_km2", drainage_km2))
+            if value is not None),
+        "regions": regions,
+        "region_map": published,
+    }
+
+
+def name_regions(forge, regions, grid) -> int:
+    """Give each region a generated name, using the world's own languages.
+
+    Named natural regions are the point of the exercise: an author writes
+    "the Ash Barrens", not "physiographic region 12". The name forge already
+    knows how to name a range, a desert or a wood in the language spoken
+    where the feature sits, so each region simply asks for the vocabulary
+    that suits its landform.
+
+    Keys are stable across runs, so re-simulating a world keeps its region
+    names — the same contract every other named feature honours.
+    """
+    named = 0
+    for region in regions:
+        row = int(round(np.clip(
+            (90.0 - region["centroid"]["latitude_deg"]) / 180.0 * grid.h,
+            0, grid.h - 1)))
+        column = int(round(np.clip(
+            (region["centroid"]["longitude_deg"] + 180.0) / 360.0 * grid.w,
+            0, grid.w - 1)))
+        try:
+            region["name"] = forge.name(region["naming_kind"], region["id"],
+                                        row, column, bucket="physiography")
+            named += 1
+        except (KeyError, ValueError, IndexError):
+            # A world whose name forge cannot serve this vocabulary keeps the
+            # descriptive label rather than losing the region.
+            region["name"] = None
+    return named

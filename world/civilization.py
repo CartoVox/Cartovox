@@ -31,7 +31,7 @@ CRADLE_TYPES = [
 
 class Civilization:
     def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy,
-                 aridity, surface=None, resources=None):
+                 aridity, surface=None, resources=None, farming=None):
         self.g = grid
         self.cfg = cfg
         self.elev = elev
@@ -43,6 +43,10 @@ class Civilization:
         self.aridity = aridity
         self.surface = surface
         self.resources = resources
+        # Where a founder crop package actually grows. Only consulted when
+        # `use_domestication_hearths` is set, because letting it decide by
+        # default would move the cities of every world already made.
+        self.farming = farming
 
     # ------------------------------------------------------------------
 
@@ -136,7 +140,10 @@ class Civilization:
         # -- penalties -----------------------------------------------------
         jungle_cost = 1.0 - 0.30 * smoothstep(0.75, 0.98, self.canopy) * smoothstep(
             18.0, 25.0, t_ann)
-        swamp = self.biome == BIOME_INDEX["wetland"]
+        from .biome_traits import get_vocabulary
+        swamp = get_vocabulary(
+            getattr(cfg, "biome_vocabulary", "terran")
+        ).mask(self.biome, "fevered")
         disease = 1.0 - 0.22 * swamp.astype(float)
 
         # -- combine -------------------------------------------------------
@@ -156,6 +163,15 @@ class Civilization:
             + cfg.w_season * season
             + cfg.w_resources * resource_development
         ) * jungle_cost * disease * intertidal_cost
+
+        if self.farming is not None and getattr(
+                cfg, "use_domestication_hearths", False):
+            # A settlement still needs everything else it always needed; what
+            # this adds is that agriculture cannot begin where no package of
+            # wild crops grows. Ground with no package is not forbidden, only
+            # much poorer — foraging and herding are not nothing.
+            reach = np.clip(np.asarray(self.farming, dtype=float), 0.0, 1.0)
+            raw = raw * (0.28 + 0.72 * reach)
 
         raw = np.where(L, raw, 0.0)
         raw = np.where(self.hydro.water, raw * 0.15, raw)      # not on the lake itself

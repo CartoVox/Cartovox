@@ -1,0 +1,722 @@
+"""Regional re-simulation: more simulation inside a window, not more pixels.
+
+Everything else that sharpens a zoomed view sharpens the *drawing*. Bicubic
+resampling, vector coastlines, sub-cell crinkle — none of them gives the
+model anything new to say inside one 26 km cell. This does.
+
+The method is statistical downscaling, which is what atmospheric science does
+when it needs kilometre-scale weather out of a hundred-kilometre model. Three
+steps, and the distinction between them is the whole point:
+
+1. **Terrain is generated**, not solved. A fractal field conditioned on the
+   coarse landscape supplies relief the global grid never resolved. This is
+   invention, and it is labelled as such — but it is disciplined invention:
+   the fine field averages back to the coarse field *exactly*, and its
+   amplitude comes from the roughness the simulation actually produced there,
+   so a plain stays a plain and a young orogen gets mountains.
+
+2. **Climate is solved on that terrain.** Once fine relief exists, the
+   temperature that follows from it is real physics — the environmental lapse
+   rate is a measured constant, not a guess. So is orographic enhancement on
+   an upwind slope and the rain shadow behind it. These are consequences, not
+   decoration.
+
+3. **Hydrology is solved too.** Depressions are filled, water is routed
+   downhill, and catchments accumulate — on the fine grid. The tributaries
+   that appear are not drawn; they are where water would actually go on that
+   surface. The trunk rivers still agree with the global solution, because
+   the terrain they run on still averages to the global terrain.
+
+So the honest summary is: **one generated field, and everything downstream of
+it genuinely simulated.** A reader gets told exactly that — `provenance` in
+the result names which fields are which.
+
+Why a window rather than the globe
+----------------------------------
+
+At eight times resolution a whole planet is sixty-four times the cells, which
+is a different program with different memory characteristics. A window is
+where an author is actually looking, costs a second, and can be thrown away.
+
+The window is a rectangle in latitude and longitude and does not wrap, so the
+global `Grid` and `Hydrology` cannot be reused directly — both assume a
+sphere that meets itself. The routing here is written for a bounded patch
+whose edges drain outward, with a margin so the edge treatment never reaches
+the region an author asked about.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, Mapping, Optional, Tuple
+
+import numpy as np
+
+SCHEMA_VERSION = 1
+
+#: Refinement factors an author may ask for. Beyond eight the generated
+#: component dominates what the simulation contributed.
+ALLOWED_SCALES = (2, 4, 8)
+
+#: Extra coarse cells carried around the requested window so that depression
+#: filling and flow routing never see the edge from inside the region asked
+#: about. Trimmed off before anything is reported.
+MARGIN_CELLS = 6
+
+#: Roughness of generated terrain. Real landscapes sit near 0.7; lower is
+#: spikier, higher is smoother.
+HURST = 0.72
+
+#: Share of the self-affine expectation actually added. Below one because a
+#: coarse cell's relief is partly resolved by its neighbours already, so
+#: adding the full theoretical amount double-counts the large scales.
+DETAIL_FRACTION = 0.80
+
+#: Typical peak-to-trough range of the normalised fBm, used to convert a
+#: target relief into a noise amplitude.
+_FBM_RANGE = 1.2
+
+#: Orographic rainfall response, per metre of upwind ascent over the window.
+OROGRAPHIC_GAIN_PER_M = 0.00042
+OROGRAPHIC_MAX = 2.6
+RAIN_SHADOW_MIN = 0.22
+
+#: A fine cell is a channel when this many cells' worth of catchment drains
+#: through it. Expressed in cells rather than in square kilometres so that
+#: drainage density is the same at every refinement: an absolute threshold
+#: makes a fine grid look like a marsh and a coarse one like a desert.
+RIVER_MIN_CATCHMENT_CELLS = 45.0
+
+#: Erosion passes run over the generated terrain. Fractal noise alone gives
+#: an even "orange peel" texture, because real landscapes get their ridge and
+#: valley organisation from running water rather than from noise. A few
+#: stream-power passes turn the one into the other.
+EROSION_PASSES = 5
+
+#: Stream-power incision, dz = -K * A^m * S^n. The exponents are the standard
+#: detachment-limited pair; K is set per window from the relief so that total
+#: incision is a fixed share of the relief present rather than an absolute
+#: depth that would flatten a plain and barely scratch a range.
+STREAM_POWER_M = 0.5
+STREAM_POWER_N = 1.0
+EROSION_STRENGTH = 0.22
+
+
+def _rng(seed: int, lat0: float, lon0: float, scale: int):
+    """Deterministic stream for one window of one world at one scale.
+
+    Keyed on the window itself, so asking for the same patch twice returns
+    the same landscape — and asking for an overlapping patch returns the
+    same landscape in the overlap only if the window matches. That is a real
+    limit and it is stated in the report.
+    """
+    key = (int(seed) * 0x9E3779B97F4A7C15
+           + int(round(lat0 * 1000)) * 0xBF58476D1CE4E5B9
+           + int(round(lon0 * 1000)) * 0x94D049BB133111EB
+           + int(scale) * 0x2545F4914F6CDD1D)
+    return np.random.default_rng(key % (2 ** 63))
+
+
+def _fbm(rng, shape: Tuple[int, int], hurst: float = HURST,
+         octaves: int = 6, start: int = 2) -> np.ndarray:
+    """Fractional Brownian noise with a self-affine spectrum, mean zero.
+
+    `start` is how many features span the field at the coarsest octave.
+    Downscaling needs it set to the *coarse* grid size: an fBm starting at
+    two features across is nearly all low frequency, and low frequency is
+    exactly what the mean-preserving correction removes again. Started at
+    the coarse resolution instead, every octave lands inside a coarse cell,
+    which is the only place there was room for new information.
+    """
+    height, width = shape
+    total = np.zeros(shape, dtype=np.float64)
+    amplitude, norm = 1.0, 0.0
+    size = max(2, int(start))
+    for _ in range(octaves):
+        rows = max(2, min(height, size))
+        columns = max(2, min(width, size))
+        layer = rng.normal(0.0, 1.0, (rows, columns))
+        # Bilinear enlargement of each octave; cheap and spectrally adequate
+        # for a field whose finest detail is a couple of cells across.
+        ys = np.linspace(0, rows - 1, height)
+        xs = np.linspace(0, columns - 1, width)
+        y0 = np.clip(np.floor(ys).astype(int), 0, rows - 1)
+        x0 = np.clip(np.floor(xs).astype(int), 0, columns - 1)
+        y1 = np.clip(y0 + 1, 0, rows - 1)
+        x1 = np.clip(x0 + 1, 0, columns - 1)
+        fy = (ys - y0)[:, None]
+        fx = (xs - x0)[None, :]
+        top = layer[np.ix_(y0, x0)] * (1 - fx) + layer[np.ix_(y0, x1)] * fx
+        bottom = layer[np.ix_(y1, x0)] * (1 - fx) + layer[np.ix_(y1, x1)] * fx
+        total += (top * (1 - fy) + bottom * fy) * amplitude
+        norm += amplitude
+        amplitude *= 0.5 ** hurst
+        size *= 2
+    total /= max(norm, 1e-9)
+    return total - total.mean()
+
+
+def _block_mean(field: np.ndarray, scale: int) -> np.ndarray:
+    """Mean of each `scale` by `scale` block, at the coarse shape."""
+    height, width = field.shape
+    return field.reshape(height // scale, scale,
+                         width // scale, scale).mean(axis=(1, 3))
+
+
+def _expand(field: np.ndarray, scale: int) -> np.ndarray:
+    """Nearest-neighbour block expansion."""
+    return np.repeat(np.repeat(field, scale, axis=0), scale, axis=1)
+
+
+def _bilinear(field: np.ndarray, scale: int) -> np.ndarray:
+    """Smooth expansion that keeps the coarse field's shape, not its blocks."""
+    height, width = field.shape
+    ys = (np.arange(height * scale) + 0.5) / scale - 0.5
+    xs = (np.arange(width * scale) + 0.5) / scale - 0.5
+    y0 = np.clip(np.floor(ys).astype(int), 0, height - 1)
+    x0 = np.clip(np.floor(xs).astype(int), 0, width - 1)
+    y1 = np.clip(y0 + 1, 0, height - 1)
+    x1 = np.clip(x0 + 1, 0, width - 1)
+    fy = np.clip(ys - y0, 0.0, 1.0)[:, None]
+    fx = np.clip(xs - x0, 0.0, 1.0)[None, :]
+    top = field[np.ix_(y0, x0)] * (1 - fx) + field[np.ix_(y0, x1)] * fx
+    bottom = field[np.ix_(y1, x0)] * (1 - fx) + field[np.ix_(y1, x1)] * fx
+    return top * (1 - fy) + bottom * fy
+
+
+def _coarse_relief(field: np.ndarray, radius: int = 1) -> np.ndarray:
+    """Local height range of the coarse field, used to scale added detail."""
+    highest = np.full(field.shape, -np.inf)
+    lowest = np.full(field.shape, np.inf)
+    for dy in range(-radius, radius + 1):
+        for dx in range(-radius, radius + 1):
+            shifted = np.roll(np.roll(field, dy, axis=0), dx, axis=1)
+            np.maximum(highest, shifted, out=highest)
+            np.minimum(lowest, shifted, out=lowest)
+    return highest - lowest
+
+
+def refine_elevation(coarse: np.ndarray, scale: int, rng, *,
+                     detail_fraction: float = DETAIL_FRACTION
+                     ) -> Dict[str, np.ndarray]:
+    """Add sub-grid relief that averages back to the coarse field exactly.
+
+    Two properties make this disciplined rather than arbitrary:
+
+    * **Conservative.** The block mean of the detail is subtracted, so every
+      coarse cell's mean elevation survives untouched. The global simulation
+      is never contradicted, only elaborated.
+    * **Locally scaled.** Amplitude follows the coarse relief already present,
+      so a flat plain gains centimetres and a young orogen gains hundreds of
+      metres. The roughness the simulation produced decides the roughness the
+      refinement adds.
+    """
+    base = _bilinear(coarse, scale)
+    relief = _expand(_coarse_relief(coarse), scale)
+
+    # Sub-cell octaves only, with an amplitude tied to the relief the coarse
+    # cell already shows.
+    #
+    # The amplitude does *not* fall with `scale`. Within one coarse cell
+    # there is the same amount of ground however finely it is sampled; what
+    # changes is how much of it a grid can resolve. Scaling the amplitude by
+    # scale**-H got that backwards and made 8x smoother than 2x. The octave
+    # count carries the scale dependence instead: a finer grid has room for
+    # more octaves, so it recovers more of the same sub-grid relief.
+    octaves = max(1, int(round(math.log2(scale))) + 2)
+    noise = _fbm(rng, base.shape, octaves=octaves, start=max(coarse.shape))
+    detail = noise * relief * float(detail_fraction) / _FBM_RANGE
+
+    # Correct the *whole* field, not just the detail. A bilinear base is
+    # smooth rather than block-constant, so its own block means already
+    # differ from the coarse field — removing only the detail's block mean
+    # left errors of thousands of metres against a steep coast.
+    combined = base + detail
+    correction = coarse - _block_mean(combined, scale)
+    combined = combined + _expand(correction, scale)
+    return {"elevation": combined,
+            "base": base,
+            "detail": combined - base}
+
+
+def downscale_temperature(coarse_temp: np.ndarray, fine_elevation: np.ndarray,
+                          coarse_elevation: np.ndarray, scale: int,
+                          lapse_c_per_km: float) -> np.ndarray:
+    """Temperature on the fine terrain, by the environmental lapse rate.
+
+    This is the part that is genuinely solved rather than generated. The
+    coarse model already applied the lapse rate to the coarse elevation, so
+    what is added here is the lapse over the *difference* — the valley floor
+    that the global grid averaged away, and the ridge above it.
+    """
+    base = _bilinear(coarse_temp, scale)
+    delta_km = (fine_elevation - _bilinear(coarse_elevation, scale)) / 1000.0
+    return base - delta_km * float(lapse_c_per_km)
+
+
+def downscale_precipitation(coarse_precip: np.ndarray,
+                            fine_elevation: np.ndarray, scale: int,
+                            wind_u: np.ndarray = None,
+                            wind_v: np.ndarray = None,
+                            km_per_cell: float = 1.0) -> np.ndarray:
+    """Rainfall redistributed by the fine terrain's own slopes.
+
+    Air forced up a slope rains; air descending the far side does not. The
+    coarse grid cannot see either, because at 26 km a mountain range is two
+    cells wide and has no windward side.
+
+    Total water over the window is preserved: this moves rain from the lee to
+    the windward face rather than creating it. Without a wind field the
+    result is the coarse field resampled, which is the honest answer when
+    there is nothing to say about direction.
+    """
+    base = _bilinear(coarse_precip, scale)
+    if wind_u is None or wind_v is None:
+        return base
+
+    u = _bilinear(np.asarray(wind_u, dtype=float), scale)
+    v = _bilinear(np.asarray(wind_v, dtype=float), scale)
+    speed = np.hypot(u, v)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ux = np.where(speed > 1e-6, u / np.maximum(speed, 1e-6), 0.0)
+        vy = np.where(speed > 1e-6, v / np.maximum(speed, 1e-6), 0.0)
+
+    # Ascent the air experiences along its own direction of travel.
+    gradient_y, gradient_x = np.gradient(fine_elevation)
+    step = max(float(km_per_cell), 1e-6)
+    # Row index increases southward, so northward wind reads up the array.
+    ascent = (gradient_x * ux - gradient_y * vy) / step
+
+    factor = np.clip(1.0 + ascent * OROGRAPHIC_GAIN_PER_M * 1000.0,
+                     RAIN_SHADOW_MIN, OROGRAPHIC_MAX)
+    out = base * factor
+    # Conserve the window's water budget: redistribute, never manufacture.
+    total_before = float(base.sum())
+    total_after = float(out.sum())
+    if total_after > 1e-9:
+        out *= total_before / total_after
+    return out
+
+
+def fill_depressions(elevation: np.ndarray, drains: np.ndarray,
+                     epsilon: float = 1e-3,
+                     max_passes: int = 400) -> np.ndarray:
+    """Planchon-Darboux on a bounded patch: relax down from the outlets.
+
+    Every cell starts at infinity except the ones that already drain — the
+    sea, and the window's own rim — and the surface then settles to the
+    lowest value consistent with a downhill path out. Vectorised, so it is a
+    few hundred numpy passes rather than a priority queue over a million
+    cells.
+    """
+    elevation = np.asarray(elevation, dtype=float)
+    drains = np.asarray(drains, dtype=bool)
+    filled = np.where(drains, elevation, np.inf)
+
+    for _ in range(int(max_passes)):
+        previous = filled
+        candidates = [filled]
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            shifted = np.full_like(filled, np.inf)
+            src = np.roll(np.roll(filled, dy, axis=0), dx, axis=1)
+            # A bounded patch: nothing wraps in either direction.
+            if dy == 1:
+                shifted[1:, :] = src[1:, :]
+            elif dy == -1:
+                shifted[:-1, :] = src[:-1, :]
+            elif dx == 1:
+                shifted[:, 1:] = src[:, 1:]
+            else:
+                shifted[:, :-1] = src[:, :-1]
+            candidates.append(shifted + epsilon)
+        lowered = np.minimum.reduce(candidates)
+        filled = np.where(drains, elevation, np.maximum(elevation, lowered))
+        if np.allclose(filled, previous, equal_nan=True):
+            break
+    return np.where(np.isfinite(filled), filled, elevation)
+
+
+def accumulate_flow(filled: np.ndarray, land: np.ndarray,
+                    weight: np.ndarray) -> Dict[str, np.ndarray]:
+    """Route water downhill and accumulate catchment through every cell.
+
+    Cells are processed in order of descending filled elevation, so each one
+    is only visited after everything that drains into it — a single pass,
+    with no iteration to convergence.
+    """
+    filled = np.asarray(filled, dtype=float)
+    land = np.asarray(land, dtype=bool)
+    height, width = filled.shape
+    accumulation = np.asarray(weight, dtype=float).copy()
+    receiver = np.full(filled.shape, -1, dtype=np.int64)
+
+    padded = np.full((height + 2, width + 2), np.inf)
+    padded[1:-1, 1:-1] = filled
+    best = np.full(filled.shape, np.inf)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy == 0 and dx == 0:
+                continue
+            neighbour = padded[1 + dy:1 + dy + height, 1 + dx:1 + dx + width]
+            lower = neighbour < best
+            best = np.where(lower, neighbour, best)
+            rows, columns = np.nonzero(lower)
+            receiver[rows, columns] = ((rows + dy) * width + (columns + dx))
+    # A cell with nowhere lower to go keeps its water.
+    receiver = np.where(best < filled, receiver, -1)
+
+    order = np.argsort(filled.reshape(-1))[::-1]
+    flat_accumulation = accumulation.reshape(-1)
+    flat_receiver = receiver.reshape(-1)
+    for index in order:
+        target = flat_receiver[index]
+        if target >= 0:
+            flat_accumulation[target] += flat_accumulation[index]
+    accumulation = flat_accumulation.reshape(filled.shape)
+    return {"accumulation": np.where(land, accumulation, 0.0),
+            "receiver": receiver}
+
+
+def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
+          cell_area: np.ndarray, km_per_cell: float, *,
+          passes: int = EROSION_PASSES,
+          strength: float = EROSION_STRENGTH) -> Dict[str, np.ndarray]:
+    """Cut valleys into generated terrain with stream-power incision.
+
+    This is the step that turns noise into a landscape. Fractal relief has
+    the right statistics and the wrong *structure*: it is evenly rough
+    everywhere, whereas real ground is organised into ridges and the valleys
+    between them, because water cut the valleys.
+
+    Each pass fills depressions, routes flow, and lowers every cell in
+    proportion to how much catchment passes through it and how steeply it
+    falls. Sediment is not tracked — this is the detachment-limited case,
+    which is the right one for the uplands where the structure is most
+    visible and the cheapest to solve.
+    """
+    elevation = np.asarray(elevation, dtype=float).copy()
+    land = np.asarray(land, dtype=bool)
+    if not land.any() or passes <= 0:
+        return {"elevation": elevation,
+                "filled": elevation,
+                "accumulation": np.zeros(elevation.shape)}
+
+    relief = float(np.percentile(elevation[land], 97)
+                   - np.percentile(elevation[land], 3))
+    filled = elevation
+    accumulation = np.zeros(elevation.shape)
+    for _ in range(int(passes)):
+        filled = fill_depressions(elevation, drains)
+        flow = accumulate_flow(filled, land, np.where(land, cell_area, 0.0))
+        accumulation = flow["accumulation"]
+
+        slope = _steepest_descent(filled, km_per_cell)
+        power = (np.maximum(accumulation, 0.0) ** STREAM_POWER_M
+                 * np.maximum(slope, 0.0) ** STREAM_POWER_N)
+        peak = float(np.percentile(power[land], 99)) if land.any() else 0.0
+        if peak <= 0.0:
+            break
+        # Normalised so one pass removes at most `strength`/passes of the
+        # window's relief from the most active channels.
+        incision = (power / peak) * relief * (strength / max(passes, 1))
+        elevation = np.where(land, elevation - np.clip(incision, 0.0, None),
+                             elevation)
+    return {"elevation": elevation, "filled": filled,
+            "accumulation": accumulation}
+
+
+def _steepest_descent(field: np.ndarray, km_per_cell: float) -> np.ndarray:
+    """Largest downhill gradient out of every cell, dimensionless."""
+    height, width = field.shape
+    padded = np.full((height + 2, width + 2), np.inf)
+    padded[1:-1, 1:-1] = field
+    best = np.zeros(field.shape)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy == 0 and dx == 0:
+                continue
+            neighbour = padded[1 + dy:1 + dy + height, 1 + dx:1 + dx + width]
+            distance = math.hypot(dy, dx) * max(km_per_cell, 1e-6) * 1000.0
+            drop = np.where(np.isfinite(neighbour),
+                            (field - neighbour) / distance, 0.0)
+            np.maximum(best, drop, out=best)
+    return best
+
+
+def _window_slice(bounds, height, width, scale_deg_lat, scale_deg_lon,
+                  margin):
+    """Coarse index bounds for a lat/lon window, plus its margin."""
+    lat1, lat0, lon0, lon1 = bounds
+    row0 = int(math.floor((90.0 - lat1) / scale_deg_lat)) - margin
+    row1 = int(math.ceil((90.0 - lat0) / scale_deg_lat)) + margin
+    col0 = int(math.floor((lon0 + 180.0) / scale_deg_lon)) - margin
+    col1 = int(math.ceil((lon1 + 180.0) / scale_deg_lon)) + margin
+    row0, row1 = max(0, row0), min(height, row1)
+    return row0, row1, col0, col1
+
+
+def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
+                     scale: int, seed: int, planet_radius_km: float = 6100.0,
+                     lapse_c_per_km: float = 6.2,
+                     sea_level_m: float = 0.0,
+                     margin: int = MARGIN_CELLS) -> Dict[str, Any]:
+    """Re-simulate one lat/lon window at `scale` times the global resolution.
+
+    `fields` needs `elevation` and may carry `temp_annual`, `precip_annual`,
+    `wind_u` and `wind_v`. `bounds` is (lat_north, lat_south, lon_west,
+    lon_east) in degrees.
+    """
+    if int(scale) not in ALLOWED_SCALES:
+        raise ValueError(
+            f"scale must be one of {ALLOWED_SCALES}, not {scale!r}")
+    scale = int(scale)
+    elevation = np.asarray(fields["elevation"], dtype=float)
+    height, width = elevation.shape
+    lat_step = 180.0 / height
+    lon_step = 360.0 / width
+
+    row0, row1, col0, col1 = _window_slice(
+        bounds, height, width, lat_step, lon_step, margin)
+    if row1 - row0 < 2:
+        raise ValueError("The window is too short to re-simulate")
+    columns = np.arange(col0, col1) % width
+    rows = np.arange(row0, row1)
+    if columns.size < 2:
+        raise ValueError("The window is too narrow to re-simulate")
+
+    def take(name):
+        field = fields.get(name)
+        if field is None:
+            return None
+        return np.asarray(field, dtype=float)[np.ix_(rows, columns)]
+
+    coarse_elevation = elevation[np.ix_(rows, columns)]
+    rng = _rng(seed, bounds[0], bounds[2], scale)
+    refined = refine_elevation(coarse_elevation, scale, rng)
+    fine_elevation = refined["elevation"]
+    fine_land = fine_elevation > float(sea_level_m)
+
+    km_per_cell = (math.pi * float(planet_radius_km) / height) / scale
+
+    coarse_temp = take("temp_annual")
+    fine_temp = (None if coarse_temp is None else downscale_temperature(
+        coarse_temp, fine_elevation, coarse_elevation, scale, lapse_c_per_km))
+
+    coarse_precip = take("precip_annual")
+    fine_precip = (None if coarse_precip is None else downscale_precipitation(
+        coarse_precip, fine_elevation, scale, take("wind_u"), take("wind_v"),
+        km_per_cell))
+
+    # Hydrology on the refined surface. The rim of the padded window drains
+    # outward, which is why the margin exists: the treatment never reaches
+    # the region actually reported.
+    rim = np.zeros(fine_elevation.shape, dtype=bool)
+    rim[0, :] = rim[-1, :] = True
+    rim[:, 0] = rim[:, -1] = True
+    drains = (~fine_land) | rim
+
+    cell_area = km_per_cell ** 2 * np.cos(np.deg2rad(np.clip(
+        np.linspace(90.0 - row0 * lat_step,
+                    90.0 - row1 * lat_step,
+                    fine_elevation.shape[0]), -89.9, 89.9)))[:, None]
+    cell_area = np.broadcast_to(cell_area, fine_elevation.shape).copy()
+
+    # Cut valleys into the generated relief, then put the coarse means back.
+    # Erosion is what gives ground its ridge-and-valley organisation, and
+    # restoring conservation afterwards keeps the global simulation intact:
+    # water reorganises the landscape inside a coarse cell without changing
+    # the elevation that cell reports.
+    carved = erode(fine_elevation, fine_land, drains, cell_area, km_per_cell)
+    fine_elevation = carved["elevation"]
+    fine_elevation = fine_elevation + _expand(
+        coarse_elevation - _block_mean(fine_elevation, scale), scale)
+    fine_land = fine_elevation > float(sea_level_m)
+    drains = (~fine_land) | rim
+
+    filled = fill_depressions(fine_elevation, drains)
+    runoff = np.ones(fine_elevation.shape)
+    if fine_precip is not None:
+        reference = float(np.mean(fine_precip)) or 1.0
+        runoff = np.clip(fine_precip / reference, 0.05, 8.0)
+    flow = accumulate_flow(filled, fine_land,
+                           np.where(fine_land, cell_area * runoff, 0.0))
+    accumulation = flow["accumulation"]
+    channel_threshold = (float(np.median(cell_area))
+                         * RIVER_MIN_CATCHMENT_CELLS)
+    rivers = fine_land & (accumulation >= channel_threshold)
+
+    # Trim the margin so nothing edge-affected is reported.
+    trim = margin * scale
+    inner = (slice(trim, -trim or None), slice(trim, -trim or None))
+
+    def crop(field):
+        return None if field is None else field[inner]
+
+    reported_elevation = crop(fine_elevation)
+    reported_land = crop(fine_land)
+    coarse_inner = coarse_elevation[margin:-margin or None,
+                                    margin:-margin or None]
+
+    result = {
+        "schema_version": SCHEMA_VERSION,
+        "scale": scale,
+        "bounds": list(bounds),
+        "km_per_cell": round(km_per_cell, 3),
+        "shape": list(reported_elevation.shape),
+        "elevation": reported_elevation,
+        "land": reported_land,
+        "temperature_c": crop(fine_temp),
+        "precip_mm": crop(fine_precip),
+        "flow_accumulation_km2": crop(accumulation),
+        "is_river": crop(rivers),
+        "filled_elevation": crop(filled),
+        "provenance": {
+            "generated": ["elevation detail"],
+            "eroded": EROSION_PASSES,
+            "solved_on_generated_terrain": sorted(
+                name for name, value in (("temperature", fine_temp),
+                                         ("precipitation", fine_precip),
+                                         ("drainage", accumulation))
+                if value is not None),
+            "note": (
+                "Sub-grid relief is generated, conditioned on the coarse "
+                "landscape and mean-preserving. Everything derived from it "
+                "is solved on that terrain, not drawn. Two overlapping "
+                "windows agree only where their bounds match."),
+        },
+        "conservation": {
+            "coarse_mean_elevation_m": round(float(coarse_inner.mean()), 6),
+            "fine_mean_elevation_m": round(
+                float(_block_mean(reported_elevation, scale).mean()), 6),
+            "max_block_mean_error_m": round(float(np.max(np.abs(
+                _block_mean(reported_elevation, scale) - coarse_inner))), 9),
+        },
+        "river_cells": int(crop(rivers).sum()),
+        "channel_threshold_km2": round(float(channel_threshold), 2),
+        "relief_gain_m": round(float(
+            reported_elevation[reported_land].std()
+            - _bilinear(coarse_inner, scale)[reported_land].std()), 2)
+        if reported_land.any() else 0.0,
+    }
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Serving a window from a saved world
+# ---------------------------------------------------------------------------
+
+#: Widest window worth re-simulating. Beyond this an author is asking for a
+#: continent, and the answer is the global simulation they already have.
+MAX_SPAN_DEG = 60.0
+MIN_SPAN_DEG = 2.0
+
+SOURCE_FIELDS = ("elevation", "temp_annual", "precip_annual",
+                 "wind_u", "wind_v")
+
+
+def window_bounds(lat: float, lon: float, span_deg: float):
+    """A square-ish window centred on a coordinate, clamped to the sphere."""
+    span = float(np.clip(span_deg, MIN_SPAN_DEG, MAX_SPAN_DEG))
+    half = span / 2.0
+    lat = float(np.clip(lat, -90.0 + half, 90.0 - half))
+    lon = ((float(lon) + 180.0) % 360.0) - 180.0
+    return (lat + half, lat - half, lon - half, lon + half)
+
+
+def resimulate_region(world_dir: str, lat: float, lon: float,
+                      span_deg: float = 12.0, scale: int = 4
+                      ) -> Dict[str, Any]:
+    """Re-simulate a window of a saved world at higher resolution."""
+    import os
+
+    from .config import load_saved_config
+    from .manifest import read_json
+
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError("This world has no saved data grid")
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    cfg, _report = load_saved_config(saved)
+
+    with np.load(data_path) as archive:
+        fields = {name: np.asarray(archive[name], dtype=float)
+                  for name in SOURCE_FIELDS if name in archive.files}
+    if "elevation" not in fields:
+        raise ValueError("This world's data grid has no elevation")
+
+    return downscale_window(
+        fields, bounds=window_bounds(lat, lon, span_deg), scale=scale,
+        seed=int(getattr(cfg, "seed", 0)),
+        planet_radius_km=float(getattr(cfg, "radius_km", 6100.0)),
+        lapse_c_per_km=float(getattr(cfg, "lapse_rate_c_per_km", 6.2)),
+        sea_level_m=float(getattr(cfg, "sea_level_m", 0.0)))
+
+
+def summarise(result: Mapping[str, Any]) -> Dict[str, Any]:
+    """The JSON-safe part of a result: everything except the rasters."""
+    elevation = result["elevation"]
+    land = result["land"]
+    out = {key: value for key, value in result.items()
+           if not isinstance(value, np.ndarray)}
+    out["land_share"] = round(float(land.mean()), 4)
+    if land.any():
+        out["elevation_m"] = {
+            "min": round(float(elevation[land].min()), 1),
+            "median": round(float(np.median(elevation[land])), 1),
+            "max": round(float(elevation[land].max()), 1),
+        }
+    for name, key in (("temperature_c", "temperature_c"),
+                      ("precip_mm", "precip_mm")):
+        field = result.get(key)
+        if field is not None:
+            out[name] = {
+                "min": round(float(field.min()), 2),
+                "median": round(float(np.median(field)), 2),
+                "max": round(float(field.max()), 2),
+            }
+    accumulation = result.get("flow_accumulation_km2")
+    rivers = result.get("is_river")
+    if accumulation is not None and rivers is not None and rivers.any():
+        out["largest_catchment_km2"] = round(
+            float(accumulation[rivers].max()), 1)
+    out["limits"] = [
+        "Catchments are accumulated inside the window only, so a river "
+        "entering from outside it carries no upstream area.",
+        "Sub-grid relief is generated. Two windows agree in their overlap "
+        "only when their bounds match.",
+    ]
+    return out
+
+
+def render_window(result: Mapping[str, Any], out_path: str,
+                  max_width: int = 1600) -> str:
+    """A shaded-relief plate of a re-simulated window, with its own rivers."""
+    from PIL import Image
+
+    elevation = np.asarray(result["elevation"], dtype=float)
+    land = np.asarray(result["land"], dtype=bool)
+    rivers = result.get("is_river")
+
+    gradient_y, gradient_x = np.gradient(elevation)
+    shade = np.clip(0.5 + (gradient_x * 0.55 - gradient_y * 0.55) / 60.0,
+                    0.0, 1.0)
+    if land.any():
+        low = float(np.percentile(elevation[land], 2))
+        high = float(np.percentile(elevation[land], 98))
+    else:
+        low, high = -1.0, 1.0
+    ramp = np.clip((elevation - low) / max(high - low, 1.0), 0.0, 1.0)
+
+    rgb = np.stack([90 + 150 * ramp, 120 + 110 * ramp, 80 + 80 * ramp],
+                   axis=-1) * (0.45 + 0.75 * shade)[..., None]
+    sea = np.array([28.0, 62.0, 104.0])
+    rgb = np.where(land[..., None], rgb, sea * (0.75 + 0.45 * shade[..., None]))
+    if rivers is not None:
+        rgb[np.asarray(rivers, dtype=bool)] = np.array([70.0, 140.0, 205.0])
+
+    image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    if image.width > max_width:
+        height = max(1, round(image.height * max_width / image.width))
+        image = image.resize((max_width, height), Image.LANCZOS)
+    image.save(out_path)
+    return out_path

@@ -9,6 +9,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 
@@ -20,6 +21,7 @@ INSTALLER_DIST = DESKTOP / "dist" / "installers"
 SPEC = Path(__file__).with_name("atlas_studio.spec")
 NSIS_SCRIPT = DESKTOP / "installer" / "windows" / "atlas-studio.nsi"
 LINUX_INSTALLER = DESKTOP / "installer" / "linux"
+LINUX_PORTABLE_GLIBC = "2.28"
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -267,6 +269,62 @@ def _linux_installer() -> Path:
     return destination
 
 
+def stage_linux_portable(source: Path, staging: Path) -> Path:
+    """Stage a relocatable Linux bundle around a frozen application.
+
+    The Debian package remains the convenient choice on Debian-family
+    desktops.  This bundle deliberately avoids package-manager assumptions so
+    Slackware and other glibc distributions can extract it anywhere and run
+    Atlas without installing or replacing the system C library.
+    """
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir(parents=True)
+    shutil.copytree(source, staging / APP_DISPLAY_NAME, symlinks=True)
+
+    launcher = staging / "atlas-studio"
+    diagnostic = staging / "check-runtime.sh"
+    readme = staging / "README.txt"
+    shutil.copy2(LINUX_INSTALLER / "portable-launcher", launcher)
+    shutil.copy2(LINUX_INSTALLER / "check-runtime.sh", diagnostic)
+    shutil.copy2(LINUX_INSTALLER / "PORTABLE-README.txt", readme)
+    for executable in (launcher, diagnostic):
+        executable.chmod(0o755)
+
+    readme.write_text(
+        readme.read_text(encoding="utf-8")
+        .replace("@VERSION@", APP_VERSION)
+        .replace("@GLIBC_BASELINE@", LINUX_PORTABLE_GLIBC),
+        encoding="utf-8",
+    )
+    return staging
+
+
+def _linux_portable() -> Path:
+    if not sys.platform.startswith("linux"):
+        raise RuntimeError("The portable Linux bundle must be built on Linux")
+    source = APP_DIST / APP_DISPLAY_NAME
+    executable = source / APP_DISPLAY_NAME
+    if not executable.is_file():
+        raise FileNotFoundError(f"Build the application first: {executable}")
+    release_arch, _package_arch = linux_architecture_tags()
+    bundle_name = (
+        f"Atlas-Studio-{APP_VERSION}-Linux-{release_arch}-"
+        f"glibc{LINUX_PORTABLE_GLIBC}-portable"
+    )
+    staging = stage_linux_portable(
+        source, BUILD_ROOT / "linux-portable" / bundle_name
+    )
+    INSTALLER_DIST.mkdir(parents=True, exist_ok=True)
+    destination = INSTALLER_DIST / f"{bundle_name}.tar.gz"
+    destination.unlink(missing_ok=True)
+    with tarfile.open(destination, "w:gz", compresslevel=9) as archive:
+        archive.add(staging, arcname=bundle_name, recursive=True)
+    if not destination.is_file():
+        raise FileNotFoundError(f"Portable archive was not created: {destination}")
+    return destination
+
+
 def installer() -> Path:
     if sys.platform == "darwin":
         return _macos_installer()
@@ -288,6 +346,13 @@ def main() -> int:
         help="reuse an existing frozen app when creating an installer",
     )
     parser.add_argument(
+        "--linux-portable", action="store_true",
+        help=(
+            "create a relocatable Linux tarball; build inside the compatibility "
+            "workflow to enforce its advertised glibc baseline"
+        ),
+    )
+    parser.add_argument(
         "--check-release-tag",
         metavar="TAG",
         help="validate TAG against APP_VERSION, then exit without building",
@@ -305,6 +370,9 @@ def main() -> int:
     if args.installer:
         artifact = installer()
         print(f"Built installer: {artifact}")
+    if args.linux_portable:
+        artifact = _linux_portable()
+        print(f"Built portable Linux bundle: {artifact}")
     return 0
 
 

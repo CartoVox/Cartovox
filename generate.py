@@ -142,8 +142,16 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     # ---- 1. tectonics -------------------------------------------------
     step("tectonics: plates, cratons, boundaries, orogeny", phase="tectonics")
     tec = Tectonics(grid, cfg, rng)
+    if tec.intent is not None:
+        from world.tectonic_intent import describe
+        step(f"  {describe(tec.intent)}")
     elev = tec.run(progress=prog.subfn())
     land = tec.land
+    if tec.intent is not None:
+        # Copied beside the world so the run stays reproducible even if the
+        # author edits or moves the file they generated from.
+        from world.manifest import atomic_write_json
+        atomic_write_json(f"{cfg.out_dir}/tectonic_intent.json", tec.intent)
     foundation_manifest = None
     if tec.foundation is not None:
         from world.geologic_history import write_foundation_copy
@@ -170,13 +178,19 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
 
     # Put the map seam in open water so continents are drawn whole rather than
     # sliced in half across the left and right edges.
-    if cfg.center_continents and terrain_import is None:
+    # An author who pinned coordinates gets those coordinates: recentering
+    # rotates every longitude, so a shield placed at 34W would surface at
+    # 20E. Holding the frame is the default whenever an intent is present.
+    holds_frame = tec.intent is not None and not tec.intent.get("recenter_seam")
+    if cfg.center_continents and terrain_import is None and not holds_frame:
         shift = best_seam_shift(grid, land, cfg.seam_window_km)
         if shift:
             recenter_fields(tec, shift, grid.h, grid.w)
             elev, land = tec.elevation, tec.land
             step(f"  seam moved into open ocean "
                  f"({shift * 360.0 / grid.w:+.0f}° of longitude)")
+    elif holds_frame:
+        step("  seam left where it is so the pinned longitudes still hold")
 
     step(f"  land {grid.cell_area_km2[land].sum() / grid.total_area_km2:.1%}, "
          f"relief {elev.min():.0f} m to {elev.max():.0f} m")
@@ -235,10 +249,24 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         glaciation=glacial).run()
 
     # ---- 5. civilisation ----------------------------------------------
+    step("domestication: wild crop packages and where farming could begin")
+    from world.domestication import build_domestication
+    domestication = build_domestication(
+        grid, land, temp_annual=clim.temp_annual,
+        temp_coldest=clim.temp_coldest, precip_mm=clim.precip_annual,
+        moisture=aridity, elevation=elev, biome_id=biome_id,
+        soil_fertility=getattr(surface, "fertility", None),
+        slope=getattr(hyd, "max_slope", None))
+    step(f"  {domestication['centre_count']} cradles of agriculture; "
+         f"farming reaches {domestication['farmed_land_share']:.0%} of land"
+         + (" (hearths follow them)" if cfg.use_domestication_hearths
+            else " (reported only)"))
+
     step("civilisation: suitability and hearth selection", phase="civilisation")
     civ = Civilization(
         grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
-        surface=surface, resources=resources).run()
+        surface=surface, resources=resources,
+        farming=domestication["farming_potential"]).run()
     step(f"  {len(civ.cradles)} cradles, {len(civ.secondary)} secondary centres")
 
     # ---- 5b. the impossible layer, then roads and realms ---------------
@@ -259,8 +287,41 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     step(f"  {len(settle.roads)} roads")
 
     # ---- 5c. names -----------------------------------------------------
+    step("physiography: the world's natural regions")
+    from world.physiography import build_physiography, name_regions
+    physiography = build_physiography(
+        grid, elev, land,
+        moisture=aridity, temperature=clim.temp_annual, biome_id=biome_id,
+        bedrock_id=getattr(surface, "bedrock_id", None),
+        drainage_km2=getattr(hyd, "drainage_km2", None),
+        is_river=getattr(hyd, "is_river", None))
+    step(f"  {physiography['region_count']} natural regions "
+         f"({physiography['major_region_count']} major, "
+         f"{physiography['island_count']} islands)")
+
+    step("aquifers: water-bearing bodies and their geometry")
+    from world.aquifers import build_aquifers
+    from world.surface import BEDROCK_INDEX
+    aquifers = build_aquifers(
+        grid, elev, land,
+        permeability=getattr(hyd, "substrate_permeability", None),
+        storage_mm=getattr(hyd, "groundwater_storage_mm", None),
+        bedrock_id=surface.bedrock_id, bedrock_index=BEDROCK_INDEX,
+        recharge_mm=(getattr(hyd, "runoff_annual_mm", None) * 0.25
+                     if getattr(hyd, "runoff_annual_mm", None) is not None
+                     else None),
+        moisture=aridity,
+        surface_water=(np.asarray(hyd.is_river, dtype=bool)
+                       | np.asarray(hyd.lake, dtype=bool)))
+    step(f"  {aquifers['aquifer_count']} aquifers over "
+         f"{aquifers['land_share_over_aquifer']:.0%} of land "
+         f"({aquifers['fossil_aquifer_count']} fossil, "
+         f"{aquifers['arid_settlement_aquifer_count']} able to carry a "
+         f"settlement in dry country)")
+
     step("naming the world", phase="names")
     forge = NameForge(grid, cfg, civ, cfg.seed)
+    name_regions(forge, physiography["regions"], grid)
 
     # ---- 6. render ----------------------------------------------------
     step("measuring for names")
@@ -426,6 +487,69 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         "name_apostrophe_policy": cfg.name_apostrophe_policy,
     }
     stats["surface_geology"] = surface.summary
+    from world.manifest import atomic_write_json as _write_json
+    _physiography_report = {key: value for key, value
+                            in physiography.items() if key != "region_map"}
+    _write_json(f"{o}/physiography.json", _physiography_report)
+    _aquifer_report = {key: value for key, value in aquifers.items()
+                       if key not in ("aquifer_map", "depth_to_water_m",
+                                      "saturated_thickness_m",
+                                      "productivity_field")}
+    _write_json(f"{o}/aquifers.json", _aquifer_report)
+    from world.domestication import summarise as _summarise_domestication
+    _domestication_report = _summarise_domestication(domestication)
+    _domestication_report["influenced_hearths"] = bool(
+        cfg.use_domestication_hearths)
+    _write_json(f"{o}/domestication.json", _domestication_report)
+
+    # User extensions, if any. They read the finished world and return data;
+    # a broken one is reported and stepped over rather than failing the run.
+    if getattr(cfg, "extensions_enabled", False):
+        from world import paths as _paths
+        from world.extensions import (ExtensionContext, collect_findings,
+                                      collect_lines, discover, summarise)
+        _ext = discover(str(_paths.data_root()), str(_paths.worlds_root()),
+                        enabled=True)
+        _context = ExtensionContext(
+            o, os.path.basename(os.path.realpath(o)), config=cfg,
+            fields={"elevation": elev, "land": land, "biome_id": biome_id,
+                    "temp_annual": clim.temp_annual,
+                    "precip_annual": clim.precip_annual},
+            summary=stats)
+        _lines = collect_lines(_ext, _context)
+        _findings = collect_findings(_ext, _context)
+        stats["extensions"] = {
+            **summarise(_ext),
+            "dossier_lines": _lines["lines"],
+            "findings": _findings["findings"],
+            "failures": _lines["failures"] + _findings["failures"],
+        }
+        if _ext["loaded"]:
+            step(f"  {len(_ext['loaded'])} extension(s) contributed "
+                 f"{len(_lines['lines'])} note(s)")
+        for _failure in stats["extensions"]["failures"]:
+            step(f"  extension {_failure['extension']} failed "
+                 f"{_failure['hook']}: {_failure['error']}")
+    stats["domestication"] = {key: value for key, value
+                              in _domestication_report.items()
+                              if key not in ("centres", "crops")}
+    # Declared, not silent: a reader should never mistake a drawn shoreline
+    # for a resolved one.
+    from world.subcell import describe as _describe_detail
+    _detail_note = _describe_detail(
+        getattr(cfg, "data_map_detail_scale", 1),
+        getattr(cfg, "data_map_coast_detail", 0.0))
+    if _detail_note:
+        stats["data_map_detail"] = {
+            "scale": int(cfg.data_map_detail_scale),
+            "coast_detail": float(cfg.data_map_coast_detail),
+            "note": _detail_note,
+        }
+    stats["aquifers"] = {key: value for key, value in _aquifer_report.items()
+                         if key != "aquifers"}
+    stats["physiography"] = {key: value for key, value
+                             in _physiography_report.items()
+                             if key != "regions"}
     stats["igneous_provinces"] = [
         {key: value for key, value in province.items() if key != "xyz"}
         for province in getattr(tec, "igneous_provinces", [])
@@ -555,6 +679,13 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             biome_id=biome_id,
             canopy=canopy.astype(np.float32),
             aridity=aridity.astype(np.float32),
+            physiographic_region=physiography["region_map"].astype(np.int16),
+            aquifer_id=aquifers["aquifer_map"].astype(np.int16),
+            farming_potential=domestication["farming_potential"].astype(np.float32),
+            farming_origin=domestication["farming_origin"].astype(np.int16),
+            wild_crop_count=domestication["stand_count"].astype(np.int16),
+            depth_to_water_m=aquifers["depth_to_water_m"].astype(np.float32),
+            aquifer_thickness_m=aquifers["saturated_thickness_m"].astype(np.float32),
             bedrock_id=surface.bedrock_id,
             soil_id=surface.soil_id,
             soil_depth_m=surface.soil_depth_m.astype(np.float32),
@@ -611,6 +742,10 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     saved_config[SCHEMA_VERSION_FIELD] = CONFIG_SCHEMA_VERSION
     if foundation_manifest is not None:
         saved_config["geologic_foundation_path"] = "geologic_foundation.json"
+    if tec.intent is not None:
+        # Point at the copy beside the world, so re-simulating rebuilds the
+        # same planet even if the original intent file has since moved.
+        saved_config["tectonic_intent_path"] = "tectonic_intent.json"
     if terrain_import is not None:
         saved_config["terrain_heightmap_path"] = terrain_import.local_source
     atomic_write_json(f"{o}/world_config.json", saved_config)

@@ -341,7 +341,41 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
         "coastal_transition": (
             None if terrain_import is not None
             else getattr(tectonics, "coastal_transition", None)),
+        # What the author pinned by hand, if anything. Absent on every world
+        # the generator laid out on its own.
+        "author_intent": _author_intent(tectonics),
         "checks": checks,
+    }
+
+
+def _author_intent(tectonics) -> Optional[Dict[str, Any]]:
+    """The author-supplied tectonic inputs this world was built from.
+
+    Provenance, not configuration: a reader of a finished world should be able
+    to tell which of its plates and shields were decided by a person and which
+    the solver placed.
+    """
+    report = getattr(tectonics, "intent_report", None)
+    intent = getattr(tectonics, "intent", None)
+    if not report or not intent:
+        return None
+    return {
+        **report,
+        "name": intent.get("name") or "",
+        "notes": intent.get("notes") or "",
+        "plates": [
+            {"id": row["id"], "name": row["name"],
+             "latitude_deg": row["lat"], "longitude_deg": row["lon"],
+             "drift_bearing_deg": row.get("drift_bearing_deg"),
+             "speed_scale": row.get("speed_scale")}
+            for row in intent.get("plates") or []
+        ],
+        "cratons": [
+            {"id": row["id"], "name": row["name"],
+             "latitude_deg": row["lat"], "longitude_deg": row["lon"],
+             "requested_radius_km": row["radius_km"]}
+            for row in intent.get("cratons") or []
+        ],
     }
 
 

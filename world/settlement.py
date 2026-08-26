@@ -50,8 +50,13 @@ class Settlements:
         # the pass worth fortifying.
         cost += 90.0 * smoothstep(cfg.road_wall_elev_m - 700.0,
                                   cfg.road_wall_elev_m, elev)
-        cost += 5.0 * (self.biome == BIOME_INDEX["wetland"])    # marsh hurts
-        cost += 4.0 * (self.biome == BIOME_INDEX["ice_cap"])
+        # Soft ground and permanent ice, by trait: a road is slowed by what
+        # the ground is like, not by what this planet calls it.
+        from .biome_traits import get_vocabulary
+        _terrain = get_vocabulary(getattr(self.cfg, "biome_vocabulary",
+                                          "terran"))
+        cost += 5.0 * _terrain.weight(self.biome, "waterlogged")  # marsh hurts
+        cost += 4.0 * _terrain.weight(self.biome, "impassable_cold")
         cost += 3.0 * self.hyd.is_river                         # fords and bridges
         if self.surface is not None:
             # Rocky shield ground and waterlogged organic soils do not make

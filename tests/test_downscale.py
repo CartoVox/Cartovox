@@ -1,0 +1,333 @@
+"""Regional re-simulation: more simulation inside a window, not more pixels.
+
+Everything else that sharpens a zoomed view sharpens the drawing. This gives
+the model something new to say inside one 26 km cell, by generating sub-grid
+relief and then *solving* climate and hydrology on it.
+
+The line between the two halves is what these tests defend:
+
+* the generated half is **conservative** — the fine field averages back to
+  the coarse field exactly, so the global simulation is never contradicted;
+* it is **locally scaled** — a plain stays a plain, a range gets mountains;
+* it is **deterministic** — the same window redrawn twice is the same ground;
+* the solved half is real — the lapse rate is the configured one, rainfall is
+  redistributed rather than manufactured, and water runs downhill.
+"""
+
+import math
+import unittest
+
+import numpy as np
+
+from world import downscale as ds
+
+
+def ramp_world(height=60, width=120):
+    """A coarse world: ocean, a coastal plain, and a rough upland."""
+    elevation = np.full((height, width), -2000.0)
+    elevation[20:45, 20:100] = 120.0
+    rng = np.random.default_rng(5)
+    elevation[24:40, 45:80] = 2200.0 + rng.normal(0.0, 700.0, (16, 35))
+    return elevation
+
+
+def fields_for(elevation):
+    height, width = elevation.shape
+    latitude = np.linspace(90, -90, height)[:, None]
+    return {
+        "elevation": elevation,
+        "temp_annual": 28.0 - 0.55 * np.abs(latitude) + np.zeros((1, width)),
+        "precip_annual": np.full(elevation.shape, 900.0),
+        "wind_u": np.full(elevation.shape, 8.0),
+        "wind_v": np.full(elevation.shape, 0.0),
+    }
+
+
+class HelperTests(unittest.TestCase):
+    def test_block_mean_and_expand_are_inverse_in_the_mean(self):
+        field = np.arange(24, dtype=float).reshape(4, 6)
+        expanded = ds._expand(field, 3)
+        self.assertEqual(expanded.shape, (12, 18))
+        self.assertTrue(np.allclose(ds._block_mean(expanded, 3), field))
+
+    def test_bilinear_preserves_a_constant_field(self):
+        field = np.full((5, 7), 42.0)
+        self.assertTrue(np.allclose(ds._bilinear(field, 4), 42.0))
+
+    def test_fbm_is_mean_zero_and_deterministic(self):
+        noise = ds._fbm(np.random.default_rng(1), (32, 48))
+        self.assertAlmostEqual(float(noise.mean()), 0.0, places=9)
+        again = ds._fbm(np.random.default_rng(1), (32, 48))
+        self.assertTrue(np.array_equal(noise, again))
+
+    def test_a_higher_start_frequency_puts_energy_at_finer_scales(self):
+        # An fBm started at two features across is nearly all low frequency,
+        # and low frequency is exactly what the mean-preserving correction
+        # takes away again.
+        def sub_block_std(field, scale):
+            h, w = field.shape
+            return float(field.reshape(h // scale, scale, w // scale,
+                                       scale).std(axis=(1, 3)).mean())
+        coarse_start = ds._fbm(np.random.default_rng(2), (64, 64), start=2)
+        fine_start = ds._fbm(np.random.default_rng(2), (64, 64), start=16)
+        self.assertGreater(sub_block_std(fine_start, 4),
+                           sub_block_std(coarse_start, 4) * 2.0)
+
+    def test_steepest_descent_is_zero_on_a_plane_and_positive_on_a_slope(self):
+        flat = np.full((6, 6), 100.0)
+        self.assertTrue(np.allclose(ds._steepest_descent(flat, 1.0), 0.0))
+        slope = np.tile(np.arange(6, dtype=float) * 100.0, (6, 1))
+        self.assertGreater(float(ds._steepest_descent(slope, 1.0).max()), 0.0)
+
+
+class ConservationTests(unittest.TestCase):
+    """The global simulation is elaborated, never contradicted."""
+
+    def test_the_fine_field_averages_back_to_the_coarse_field_exactly(self):
+        coarse = ramp_world()
+        for scale in ds.ALLOWED_SCALES:
+            refined = ds.refine_elevation(
+                coarse, scale, np.random.default_rng(3))["elevation"]
+            error = np.max(np.abs(ds._block_mean(refined, scale) - coarse))
+            self.assertLess(float(error), 1e-6, f"scale {scale}")
+
+    def test_conservation_survives_the_whole_pipeline_including_erosion(self):
+        # Erosion moves a great deal of rock; the coarse means still hold.
+        result = ds.downscale_window(
+            fields_for(ramp_world()), bounds=(30.0, 10.0, -40.0, -10.0),
+            scale=4, seed=11)
+        self.assertEqual(result["conservation"]["max_block_mean_error_m"], 0.0)
+
+    def test_refinement_is_scaled_by_the_relief_already_present(self):
+        # A plain must stay a plain.
+        flat = np.full((40, 40), 200.0)
+        refined = ds.refine_elevation(
+            flat, 4, np.random.default_rng(4))["elevation"]
+        self.assertLess(float(refined.std()), 1.0)
+
+        rough = ramp_world()
+        detail = ds.refine_elevation(
+            rough, 4, np.random.default_rng(4))["detail"]
+        self.assertGreater(float(detail.std()), 10.0)
+
+
+class RefinementTests(unittest.TestCase):
+    def test_refining_adds_relief_the_coarse_grid_could_not_resolve(self):
+        def sub_block_std(field, scale):
+            h, w = field.shape
+            return float(field.reshape(h // scale, scale, w // scale,
+                                       scale).std(axis=(1, 3)).mean())
+        coarse = ramp_world()
+        scale = 4
+        refined = ds.refine_elevation(
+            coarse, scale, np.random.default_rng(6))
+        plain = sub_block_std(refined["base"], scale)
+        detailed = sub_block_std(refined["elevation"], scale)
+        self.assertGreater(detailed, plain * 1.5)
+
+    def test_the_same_window_regenerates_the_same_ground(self):
+        fields = fields_for(ramp_world())
+        bounds = (30.0, 10.0, -40.0, -10.0)
+        first = ds.downscale_window(fields, bounds=bounds, scale=4, seed=11)
+        again = ds.downscale_window(fields, bounds=bounds, scale=4, seed=11)
+        self.assertTrue(np.array_equal(first["elevation"],
+                                       again["elevation"]))
+
+    def test_a_different_world_gets_different_ground(self):
+        fields = fields_for(ramp_world())
+        bounds = (30.0, 10.0, -40.0, -10.0)
+        first = ds.downscale_window(fields, bounds=bounds, scale=4, seed=11)
+        other = ds.downscale_window(fields, bounds=bounds, scale=4, seed=12)
+        self.assertFalse(np.array_equal(first["elevation"],
+                                        other["elevation"]))
+
+
+class ClimateTests(unittest.TestCase):
+    """The solved half, on the generated terrain."""
+
+    def test_temperature_follows_the_configured_lapse_rate(self):
+        coarse_temp = np.full((10, 10), 10.0)
+        coarse_elevation = np.zeros((10, 10))
+        fine_elevation = np.full((20, 20), 1000.0)
+        fine = ds.downscale_temperature(coarse_temp, fine_elevation,
+                                        coarse_elevation, 2, 6.2)
+        self.assertAlmostEqual(float(fine.mean()), 10.0 - 6.2, places=6)
+
+    def test_a_valley_is_warmer_than_the_ridge_above_it(self):
+        result = ds.downscale_window(
+            fields_for(ramp_world()), bounds=(30.0, 10.0, -40.0, -10.0),
+            scale=4, seed=11)
+        elevation, temperature = result["elevation"], result["temperature_c"]
+        high = elevation > np.percentile(elevation, 90)
+        low = elevation < np.percentile(elevation, 10)
+        self.assertGreater(float(temperature[low].mean()),
+                           float(temperature[high].mean()))
+
+    def test_rainfall_is_redistributed_and_never_manufactured(self):
+        # A ridge, not a uniform ramp: a constant slope enhances everywhere
+        # equally, which after conservation is correctly a no-op.
+        coarse = np.full((20, 20), 800.0)
+        profile = np.concatenate([np.arange(40, dtype=float),
+                                  np.arange(40, dtype=float)[::-1]]) * 80.0
+        elevation = np.tile(profile, (80, 1))
+        plain = ds.downscale_precipitation(coarse, elevation, 4)
+        blown = ds.downscale_precipitation(
+            coarse, elevation, 4, np.full((20, 20), 10.0),
+            np.zeros((20, 20)), 6.0)
+        self.assertAlmostEqual(float(blown.sum()), float(plain.sum()),
+                               delta=float(plain.sum()) * 1e-6)
+        self.assertGreater(float(blown.std()), float(plain.std()))
+
+    def test_without_a_wind_field_no_direction_is_asserted(self):
+        coarse = np.full((10, 10), 500.0)
+        elevation = np.tile(np.arange(40, dtype=float) * 50.0, (40, 1))
+        plain = ds.downscale_precipitation(coarse, elevation, 4)
+        self.assertTrue(np.allclose(plain, ds._bilinear(coarse, 4)))
+
+
+class HydrologyTests(unittest.TestCase):
+    def test_filling_removes_a_pit_but_keeps_a_slope(self):
+        elevation = np.tile(np.arange(10, dtype=float) * 100.0, (10, 1))
+        elevation[5, 5] = -500.0
+        drains = np.zeros(elevation.shape, dtype=bool)
+        drains[:, 0] = True
+        filled = ds.fill_depressions(elevation, drains)
+        self.assertGreater(float(filled[5, 5]), -500.0)
+        self.assertTrue(np.all(filled >= elevation - 1e-9))
+
+    def test_water_never_runs_uphill_after_filling(self):
+        rng = np.random.default_rng(8)
+        elevation = rng.normal(500.0, 200.0, (30, 30))
+        drains = np.zeros(elevation.shape, dtype=bool)
+        drains[0, :] = drains[-1, :] = True
+        drains[:, 0] = drains[:, -1] = True
+        filled = ds.fill_depressions(elevation, drains)
+        flow = ds.accumulate_flow(filled, np.ones(elevation.shape, bool),
+                                  np.ones(elevation.shape))
+        receiver = flow["receiver"]
+        flat = filled.reshape(-1)
+        moved = receiver.reshape(-1)
+        has_target = moved >= 0
+        self.assertTrue(np.all(
+            flat[moved[has_target]] <= flat[has_target] + 1e-9))
+
+    def test_accumulation_grows_downstream_and_conserves_the_total(self):
+        # Height falls with row index, so water runs toward the last row.
+        elevation = np.repeat(
+            (np.arange(12, dtype=float)[::-1] * 100.0)[:, None], 12, axis=1)
+        drains = np.zeros(elevation.shape, dtype=bool)
+        drains[-1, :] = True
+        filled = ds.fill_depressions(elevation, drains)
+        flow = ds.accumulate_flow(filled, np.ones(elevation.shape, bool),
+                                  np.ones(elevation.shape))
+        accumulation = flow["accumulation"]
+        self.assertGreater(float(accumulation[-1].sum()),
+                           float(accumulation[0].sum()))
+        self.assertGreaterEqual(float(accumulation.max()), 12.0)
+
+    def test_the_window_grows_a_dendritic_network_not_noise(self):
+        result = ds.downscale_window(
+            fields_for(ramp_world()), bounds=(30.0, 10.0, -40.0, -10.0),
+            scale=8, seed=11)
+        rivers = result["is_river"]
+        self.assertGreater(int(rivers.sum()), 50)
+        neighbours = sum(np.roll(np.roll(rivers, dy, 0), dx, 1).astype(int)
+                         for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+                         if (dy, dx) != (0, 0))
+        degree = neighbours[rivers]
+        # Channels are threads: most cells continue a few ways, not eight,
+        # which is what a saturated blob would look like.
+        self.assertGreater(float(np.mean(degree <= 5)), 0.60)
+        self.assertLess(float(rivers.mean()), 0.35,
+                        "the whole window should not be channel")
+
+    def test_catchments_span_a_real_hierarchy(self):
+        result = ds.downscale_window(
+            fields_for(ramp_world()), bounds=(30.0, 10.0, -40.0, -10.0),
+            scale=8, seed=11)
+        accumulation = result["flow_accumulation_km2"][result["is_river"]]
+        if accumulation.size:
+            self.assertGreater(float(accumulation.max()),
+                               float(accumulation.min()) * 20.0)
+
+
+class ErosionTests(unittest.TestCase):
+    def test_erosion_lowers_ground_and_never_raises_it(self):
+        elevation = ramp_world()[20:44, 40:88].astype(float)
+        land = np.ones(elevation.shape, dtype=bool)
+        drains = np.zeros(elevation.shape, dtype=bool)
+        drains[0, :] = drains[-1, :] = True
+        drains[:, 0] = drains[:, -1] = True
+        area = np.full(elevation.shape, 40.0)
+        carved = ds.erode(elevation, land, drains, area, 6.6)["elevation"]
+        self.assertTrue(np.all(carved <= elevation + 1e-9))
+        self.assertLess(float(carved.mean()), float(elevation.mean()))
+
+    def test_erosion_on_a_world_with_no_land_is_a_no_op(self):
+        elevation = np.full((10, 10), -500.0)
+        land = np.zeros(elevation.shape, dtype=bool)
+        carved = ds.erode(elevation, land, np.ones(elevation.shape, bool),
+                          np.ones(elevation.shape), 5.0)
+        self.assertTrue(np.array_equal(carved["elevation"], elevation))
+
+    def test_zero_passes_leaves_the_terrain_alone(self):
+        elevation = ramp_world()[20:40, 40:80].astype(float)
+        land = np.ones(elevation.shape, dtype=bool)
+        carved = ds.erode(elevation, land, np.zeros(elevation.shape, bool),
+                          np.ones(elevation.shape), 5.0, passes=0)
+        self.assertTrue(np.array_equal(carved["elevation"], elevation))
+
+
+class ContractTests(unittest.TestCase):
+    def test_only_the_declared_scales_are_accepted(self):
+        fields = fields_for(ramp_world())
+        for bad in (0, 1, 3, 5, 16, -2):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                ds.downscale_window(fields, bounds=(30.0, 10.0, -40.0, -10.0),
+                                    scale=bad, seed=1)
+
+    def test_a_window_is_clamped_to_the_sphere(self):
+        north, south, west, east = ds.window_bounds(89.0, 179.0, 40.0)
+        self.assertLessEqual(north, 90.0)
+        self.assertGreaterEqual(south, -90.0)
+        self.assertAlmostEqual(north - south, 40.0, places=6)
+
+    def test_an_absurd_span_is_clamped_rather_than_refused(self):
+        north, south, _w, _e = ds.window_bounds(0.0, 0.0, 999.0)
+        self.assertAlmostEqual(north - south, ds.MAX_SPAN_DEG, places=6)
+        north, south, _w, _e = ds.window_bounds(0.0, 0.0, 0.01)
+        self.assertAlmostEqual(north - south, ds.MIN_SPAN_DEG, places=6)
+
+    def test_the_result_says_what_was_generated_and_what_was_solved(self):
+        result = ds.downscale_window(
+            fields_for(ramp_world()), bounds=(30.0, 10.0, -40.0, -10.0),
+            scale=4, seed=11)
+        provenance = result["provenance"]
+        self.assertEqual(provenance["generated"], ["elevation detail"])
+        self.assertEqual(provenance["solved_on_generated_terrain"],
+                         ["drainage", "precipitation", "temperature"])
+        self.assertIn("mean-preserving", provenance["note"])
+
+    def test_the_summary_states_its_own_limits(self):
+        result = ds.downscale_window(
+            fields_for(ramp_world()), bounds=(30.0, 10.0, -40.0, -10.0),
+            scale=4, seed=11)
+        summary = ds.summarise(result)
+        self.assertTrue(any("upstream area" in line
+                            for line in summary["limits"]))
+        for value in summary.values():
+            self.assertNotIsInstance(value, np.ndarray)
+
+    def test_a_window_with_no_climate_still_re_simulates_terrain(self):
+        result = ds.downscale_window(
+            {"elevation": ramp_world()}, bounds=(30.0, 10.0, -40.0, -10.0),
+            scale=4, seed=11)
+        self.assertIsNone(result["temperature_c"])
+        self.assertIsNone(result["precip_mm"])
+        self.assertGreater(result["elevation"].size, 0)
+        self.assertEqual(result["provenance"]["solved_on_generated_terrain"],
+                         ["drainage"])
+
+
+if __name__ == "__main__":
+    unittest.main()

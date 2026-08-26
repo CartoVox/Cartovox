@@ -95,6 +95,11 @@ class PlanetConfig:
     # geologic-cycle foundation JSON/NPZ to promote that era into a full world.
     geologic_foundation_path: str = ""
 
+    # Empty generates plates and cratons procedurally. Point this at an intent
+    # JSON to pin some of them by hand; the solver resolves everything
+    # downstream from whatever is left unspecified.
+    tectonic_intent_path: str = ""
+
     # ================================================================
     # TECTONICS — continents
     # ================================================================
@@ -556,6 +561,27 @@ class PlanetConfig:
     atlas_shelf_stroke: bool = True            # a firmer line at the shelf break
     atlas_depth_contours: bool = True          # engraved isobaths in open water
     atlas_sea_rhumbs: bool = True              # faint portolan web over the sea
+    # Which biome vocabulary the world is classified in. "terran" is the
+    # twenty-three Koeppen classes Atlas has always used; another is supplied
+    # by an extension and registered by name.
+    biome_vocabulary: str = "terran"            # biome vocabulary this world is written in
+
+    # Off until deliberately turned on: enabling it means agreeing to run
+    # Python you placed in <data root>/extensions/ yourself. Worlds are never
+    # a source of code, so importing one somebody sent you stays safe.
+    extensions_enabled: bool = False            # load user extensions from the data directory
+
+    # Off by default: turning it on relocates the hearths of every world
+    # already made. When on, agriculture may only begin where a founder crop
+    # package actually grows.
+    use_domestication_hearths: bool = False     # let wild crop packages decide where farming starts
+
+    # Data maps are a data product first, so both of these are off by
+    # default: a relief sheet shows the mask the simulation produced unless
+    # somebody asks for something else. When on, the dossier declares it.
+    data_map_detail_scale: int = 1             # render data maps at Nx grid resolution (1-4)
+    data_map_coast_detail: float = 0.0         # sub-cell shoreline crinkle on data maps (0 = off)
+
     atlas_coast_detail: float = 0.30           # sub-cell crinkle on the shoreline
     atlas_lake_shore_detail: float = 0.22      # sub-cell irregularity on inland water
     atlas_ground_softness: float = 0.55        # biome-edge blur, in grid cells
@@ -583,6 +609,8 @@ CONFIG = PlanetConfig()
 #
 # Anything absent from this table is unbounded on purpose.
 LIMITS = {
+    "data_map_detail_scale": (1, 4),
+    "data_map_coast_detail": (0.0, 1.0),
     # identity and grid -- resolution costs time and memory as w*h
     "width": (180, 5760),
     "height": (90, 2880),
@@ -768,11 +796,12 @@ def clamp_field(name, value):
 # dataclass preserves old config files without pretending they affect a run.
 _HIDDEN_IN_STUDIO = {
     "seed", "out_dir", "save_npz", "save_json", "geologic_foundation_path",
-    "terrain_heightmap_path",
+    "terrain_heightmap_path", "tectonic_intent_path",
     # Studio owns these through its explicit Preview, Quick, and Full quality
     # tiers. Exposing raw grid and solver budgets let an old preview recipe
     # quietly degrade the next finished world's every map and numerical field.
     "width", "height", "moisture_iterations", "current_iterations",
+    "use_domestication_hearths", "extensions_enabled", "biome_vocabulary",
     # Provenance, not a knob: it records which classifier produced a world.
     "biome_model_version",
     "sea_level_m", "rift_reach_km", "subduction_reach_km",
@@ -924,7 +953,12 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 1  every world written before the version was recorded at all
 #: 2  adds biome_model_version, climate_samples_per_year, the igneous province
 #:    fields and the banded iron window
-CONFIG_SCHEMA_VERSION = 2
+#: 3  adds tectonic_intent_path
+#: 4  adds data_map_detail_scale and data_map_coast_detail
+#: 5  adds use_domestication_hearths
+#: 6  adds extensions_enabled
+#: 7  adds biome_vocabulary
+CONFIG_SCHEMA_VERSION = 7
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

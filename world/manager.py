@@ -176,6 +176,35 @@ def rebuild_index() -> Dict[str, Any]:
     return data
 
 
+def rebuild_search_index() -> Dict[str, Any]:
+    """Rebuild the library-wide search index from every world's own files.
+
+    Kept separate from `rebuild_index` because that runs on every library
+    listing and this reads far more per world. Refreshed when a world is
+    committed or renamed, and on demand.
+    """
+    from .search_index import write_index
+    _ensure_dir()
+    names = {row.get("id"): row.get("name", "")
+             for row in get_index().get("worlds", [])}
+    return write_index(worlds_dir(), names=names)
+
+
+def invalidate_search_index() -> None:
+    """Discard the derived library-search cache after searchable data changes.
+
+    Search remains lazy: the next query rebuilds one fresh index.  Removing the
+    cache is both cheaper and safer than trying to update one world's records
+    in place, especially for restores and imports that may replace several
+    authoritative files at once.
+    """
+    from .search_index import INDEX_FILENAME
+    try:
+        os.unlink(os.path.join(worlds_dir(), INDEX_FILENAME))
+    except FileNotFoundError:
+        pass
+
+
 def list_worlds() -> List[Dict[str, Any]]:
     """List real world folders; manifests/summary outrank stale cache data."""
     worlds = rebuild_index().get("worlds", [])
@@ -242,6 +271,7 @@ def register_world(world_id: str, seed: int, name: str, preset: str,
     if notes and not manifest.get("notes"):
         update_manifest(world_dir, {"notes": notes})
     rebuild_index()
+    invalidate_search_index()
     return _entry_from_dir(world_id, {"stats": stats})
 
 
@@ -253,6 +283,7 @@ def update_world(world_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, A
                if key in ("name", "is_favorite", "tags", "notes", "brief")}
     update_manifest(world_dir, allowed)
     rebuild_index()
+    invalidate_search_index()
     return _entry_from_dir(world_id)
 
 
@@ -288,6 +319,7 @@ def migrate_legacy_world(world_id: str) -> Optional[Dict[str, Any]]:
                     resolved_config=config or None,
                     extra={"backup": os.path.relpath(backup_dir, world_dir)})
     rebuild_index()
+    invalidate_search_index()
     return _entry_from_dir(world_id)
 
 
@@ -309,4 +341,5 @@ def delete_world(world_id: str) -> bool:
     if move_to_trash(world_dir, world_id) is None:
         return False
     rebuild_index()
+    invalidate_search_index()
     return True

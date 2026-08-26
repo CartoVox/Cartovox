@@ -170,6 +170,13 @@ class Tectonics:
             from .geologic_history import load_foundation
             self.foundation = load_foundation(
                 foundation_path, base_dir=getattr(cfg, "out_dir", None))
+        # Author-pinned plate seeds and craton nuclei, if any. None means
+        # "generate normally", which must stay bit-for-bit what it always was.
+        from .tectonic_intent import load_intent
+        self.intent = load_intent(
+            getattr(cfg, "tectonic_intent_path", ""),
+            base_dir=getattr(cfg, "out_dir", None))
+        self.intent_report = None
         self._progress = None
 
     def _report(self, fraction):
@@ -234,13 +241,24 @@ class Tectonics:
         seeds += rng.normal(0.0, 0.26, seeds.shape)
         seeds /= np.linalg.norm(seeds, axis=-1, keepdims=True)
 
+        # An author's plate seeds take the low ids; the spiral fills the rest.
+        # The jitter draw above happens either way, so a world with no intent
+        # consumes exactly the random stream it always did.
+        pinned = self._pinned_plates(n)
+        for index, plate in enumerate(pinned):
+            seeds[index] = plate["seed_xyz"]
+
         self.plates = []
         for pid in range(n):
             e = rng.normal(size=3)
             e /= np.linalg.norm(e)
             omega = rng.uniform(cfg.plate_speed_min, cfg.plate_speed_max)
             age = rng.uniform(8, 178)          # seafloor age where crust is oceanic
+            if pid < len(pinned):
+                omega *= float(pinned[pid].get("speed_scale") or 1.0)
             self.plates.append(Plate(pid, seeds[pid], False, age, e, omega))
+        for pid, plate in enumerate(pinned):
+            self.plates[pid].intent = plate
 
         # Noise-warped Voronoi: warping the *query point* before the nearest
         # seed test turns straight polygon edges into ragged natural sutures.
@@ -281,6 +299,54 @@ class Tectonics:
         self.vel_n = np.einsum("ijk,ijk->ij", vel, self.north)
         self.vel_mag = np.hypot(self.vel_e, self.vel_n)
         self._report(0.43)
+
+    def _pinned_cratons(self, slots):
+        """Author craton nuclei, converted to unit vectors and capped to slots.
+
+        The radius here is a *relative* intention. Every craton is rescaled
+        together so continental crust hits `continental_crust_fraction`, so
+        what the author pins is where the ancient crust is, not how much of
+        the planet it covers. `applied_scale` in the report says what their
+        radius became.
+        """
+        from .tectonic_intent import seed_xyz
+        if self.intent is None:
+            return []
+        rows = list(self.intent.get("cratons") or [])
+        kept = rows[:max(0, int(slots))]
+        for row in kept:
+            row["seed_xyz"] = seed_xyz(row["lat"], row["lon"])
+        self._note_intent("cratons_pinned", len(kept))
+        self._note_intent("cratons_dropped", len(rows) - len(kept))
+        return kept
+
+    def _pinned_plates(self, slots):
+        """Author plate seeds, converted to unit vectors and capped to slots.
+
+        More pinned plates than the world has slots is an author mistake worth
+        reporting rather than silently truncating, so the overflow is counted
+        into the intent report.
+        """
+        from .tectonic_intent import seed_xyz
+        if self.intent is None:
+            return []
+        rows = list(self.intent.get("plates") or [])
+        kept = rows[:max(0, int(slots))]
+        for row in kept:
+            row["seed_xyz"] = seed_xyz(row["lat"], row["lon"])
+        self._note_intent("plates_pinned", len(kept))
+        self._note_intent("plates_dropped", len(rows) - len(kept))
+        return kept
+
+    def _note_intent(self, key, value):
+        if self.intent_report is None:
+            self.intent_report = {"schema_version": 1}
+        self.intent_report[key] = value
+
+    def _note_intent_if_active(self, key, value):
+        """Record a fact only when an author intent is actually in play."""
+        if self.intent_report is not None:
+            self.intent_report[key] = value
 
     def _plate_boundary_candidates(self):
         """Return plate-pair contacts suitable for primary ridge anchors."""
@@ -446,6 +512,24 @@ class Tectonics:
                        + twist * twist_signs[anchor_id] * around)
             desired /= max(np.linalg.norm(desired), 1e-12)
 
+            # An author who set a drift bearing overrides the anchor-derived
+            # direction outright. This is the one place "these two converge
+            # here" becomes expressible without a constraint solver: set the
+            # poles, and the existing classifier discovers the convergence.
+            pinned = getattr(plate, "intent", None)
+            if pinned and pinned.get("drift_bearing_deg") is not None:
+                from .tectonic_intent import bearing_vector
+                desired = bearing_vector(pinned["lat"], pinned["lon"],
+                                         pinned["drift_bearing_deg"])
+                # Project onto the tangent plane at the seed, which the seed's
+                # own lat/lon may differ from after longitude recentering.
+                desired = desired - seed * float(np.dot(desired, seed))
+                norm = float(np.linalg.norm(desired))
+                if norm < 1e-9:
+                    desired = away
+                else:
+                    desired /= norm
+
             # For a tangent desired velocity at r, (r x v) x r == v. The
             # resulting Euler pole therefore reproduces this direction at the
             # plate seed while remaining a genuine spherical rotation.
@@ -607,6 +691,13 @@ class Tectonics:
         radii = rng.lognormal(np.log(cfg.craton_radius_km), 0.42, n)
         radii = np.clip(radii, cfg.craton_radius_km * 0.42, cfg.craton_radius_km * 2.0)
 
+        # Author nuclei replace the first entries, after both draws above, so
+        # an unconstrained world consumes the identical random stream.
+        pinned_cratons = self._pinned_cratons(n)
+        for index, craton in enumerate(pinned_cratons):
+            pts[index] = craton["seed_xyz"]
+            radii[index] = craton["radius_km"]
+
         # This world's temperament. Drawn once per world from a lognormal, so
         # most planets sit near the configured shaping and a rare one comes out
         # far more lobed than the rest -- variety between worlds, not just
@@ -634,8 +725,12 @@ class Tectonics:
                 ang = r / g.radius_km * rng.uniform(0.65, 1.35) * reach
                 cursor = unit(cursor * np.cos(ang) + off * np.sin(ang))
                 r = radii[k] * cfg.craton_lobe_taper * rng.uniform(0.75, 1.25)
-            self.cratons.append({"centre": pts[k], "radius_km": float(radii[k]),
-                                 "lobes": lobes})
+            entry = {"centre": pts[k], "radius_km": float(radii[k]),
+                     "lobes": lobes}
+            if k < len(pinned_cratons):
+                entry["intent_id"] = pinned_cratons[k]["id"]
+                entry["intent_name"] = pinned_cratons[k]["name"]
+            self.cratons.append(entry)
 
         # Domain warp: bending the query point before measuring distance to a
         # craton is what turns cones into coastlines. It is applied to position
@@ -702,6 +797,9 @@ class Tectonics:
                 break
             scale *= (crust_fraction / max(frac, 1e-4)) ** 0.45
         self.craton_scale = scale
+        # What an author's pinned radius actually became after the global
+        # crust-fraction rescale. Reported, not hidden.
+        self._note_intent_if_active("applied_scale", round(float(scale), 4))
         self.craton_field = field(scale)
         self.continental_mask = self.craton_field > 0.0
         self._report(0.35)

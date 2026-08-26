@@ -1,0 +1,290 @@
+"""A world's calendar, derived from its own orbit rather than invented.
+
+Most fantasy calendars are twelve months of thirty days with a festival to
+soak up the remainder, which is Earth's calendar with the names changed. A
+world that has already had its year, its day, its moon, its tilt and its
+orbital eccentricity simulated deserves better: its calendar is a *fact about
+it*, and the arithmetic is not hard.
+
+What is derived here, and from what:
+
+* **The day** is `day_length_hours`. A twenty-six hour day is a different
+  working day and the calendar should say so.
+* **The month** is the moon's synodic period — how long the moon takes to
+  return to the same phase as seen from the ground, which is longer than its
+  orbit because the planet has moved meanwhile. This is the *only* honest
+  basis for a month; a month is a moon.
+* **The year** is `year_length_days`, and it almost never divides evenly by
+  the month. What is left over is the intercalation problem every real
+  civilisation has had to solve, and the report states it rather than hiding
+  it in a festival.
+* **The seasons are unequal.** On an eccentric orbit the planet moves faster
+  near periapsis, so the season containing it is *shorter* — Kepler's second
+  law, which Atlas already applies to climate. On Earth this makes northern
+  winter about five days shorter than northern summer; on an eccentric world
+  it is dramatic.
+
+None of this is a naming scheme. Names belong to the cultures that keep the
+calendar, and a world usually has several who disagree.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, List, Mapping, Optional
+
+SCHEMA_VERSION = 1
+
+#: Quarter points of the tropical year, by solar longitude from the northern
+#: spring equinox.
+SEASON_MARKS = (
+    ("spring_equinox", 0.0, "Spring equinox"),
+    ("summer_solstice", 90.0, "Summer solstice"),
+    ("autumn_equinox", 180.0, "Autumn equinox"),
+    ("winter_solstice", 270.0, "Winter solstice"),
+)
+
+#: Seasons named for the northern hemisphere, which is the convention every
+#: other Atlas surface already uses.
+SEASON_SPANS = (
+    ("spring", "spring_equinox", "summer_solstice"),
+    ("summer", "summer_solstice", "autumn_equinox"),
+    ("autumn", "autumn_equinox", "winter_solstice"),
+    ("winter", "winter_solstice", "spring_equinox"),
+)
+
+#: A week is the moon quartered. Real weeks cluster around this because the
+#: quarters are what anybody can see without instruments.
+WEEK_QUARTERS = 4
+
+
+def synodic_period_days(orbital_period_days: float,
+                        year_length_days: float) -> float:
+    """How long the moon takes to return to the same phase.
+
+    Longer than its orbit, because the planet has moved along its own orbit
+    meanwhile and the moon has to catch up with the new direction of the sun.
+    """
+    orbital = float(orbital_period_days)
+    year = float(year_length_days)
+    if orbital <= 0.0 or year <= 0.0:
+        return max(orbital, 0.0)
+    difference = 1.0 / orbital - 1.0 / year
+    if abs(difference) < 1e-12:
+        # A moon whose orbit matches the year never changes phase.
+        return float("inf")
+    return abs(1.0 / difference)
+
+
+def _true_anomaly_to_mean(true_anomaly: float, eccentricity: float) -> float:
+    """Mean anomaly for a true anomaly, via the eccentric anomaly."""
+    e = float(eccentricity)
+    eccentric = 2.0 * math.atan2(
+        math.sqrt(max(1.0 - e, 0.0)) * math.sin(true_anomaly / 2.0),
+        math.sqrt(max(1.0 + e, 1e-12)) * math.cos(true_anomaly / 2.0))
+    return eccentric - e * math.sin(eccentric)
+
+
+def season_boundaries(year_length_days: float, eccentricity: float = 0.0,
+                      periapsis_phase_deg: float = 0.0) -> List[Dict[str, Any]]:
+    """Day of the year on which each solstice and equinox falls.
+
+    Day zero is the northern spring equinox. On a circular orbit the four
+    marks are evenly spaced; on an eccentric one they are not, because the
+    planet sweeps equal areas in equal times and therefore covers the arc
+    near periapsis faster.
+    """
+    year = float(year_length_days)
+    e = float(max(0.0, min(eccentricity, 0.999)))
+    periapsis = math.radians(float(periapsis_phase_deg))
+
+    marks = []
+    reference = None
+    for key, longitude_deg, label in SEASON_MARKS:
+        # Solar longitude measured from the spring equinox; the true anomaly
+        # is that angle taken from periapsis instead.
+        true_anomaly = math.radians(longitude_deg) - periapsis
+        mean = _true_anomaly_to_mean(true_anomaly, e)
+        fraction = (mean / (2.0 * math.pi)) % 1.0
+        if reference is None:
+            reference = fraction
+        day = ((fraction - reference) % 1.0) * year
+        marks.append({"id": key, "label": label,
+                      "solar_longitude_deg": longitude_deg,
+                      "day_of_year": round(day, 3)})
+    return marks
+
+
+def season_lengths(marks, year_length_days: float) -> List[Dict[str, Any]]:
+    """Length of each season in days, in the order they occur."""
+    by_id = {mark["id"]: mark["day_of_year"] for mark in marks}
+    year = float(year_length_days)
+    seasons = []
+    for name, start_key, end_key in SEASON_SPANS:
+        start = by_id[start_key]
+        end = by_id[end_key]
+        length = (end - start) % year
+        if length <= 0.0:
+            length = year
+        seasons.append({"id": name, "starts_on_day": round(start, 3),
+                        "length_days": round(length, 3)})
+    return seasons
+
+
+def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]:
+    """A world's calendar, from its year, its day, its moon and its orbit."""
+    def setting(name, default):
+        if name in overrides:
+            return overrides[name]
+        if cfg is None:
+            return default
+        return getattr(cfg, name, default)
+
+    year = float(setting("year_length_days", 365.25))
+    day_hours = float(setting("day_length_hours", 24.0))
+    moon_orbit = float(setting("moon_orbital_period_days", 0.0))
+    eccentricity = float(setting("orbital_eccentricity", 0.0))
+    periapsis = float(setting("periapsis_phase_deg", 0.0))
+    tilt = float(setting("axial_tilt_deg", 23.4))
+
+    synodic = synodic_period_days(moon_orbit, year)
+    has_moon = moon_orbit > 0.0 and math.isfinite(synodic) and synodic > 0.0
+
+    marks = season_boundaries(year, eccentricity, periapsis)
+    seasons = season_lengths(marks, year)
+
+    calendar: Dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "day": {
+            "hours": round(day_hours, 4),
+            "ratio_to_earth_day": round(day_hours / 24.0, 4),
+        },
+        "year": {
+            "days": round(year, 4),
+            "hours": round(year * day_hours, 2),
+            "ratio_to_earth_year": round(year * day_hours / (365.25 * 24.0), 4),
+        },
+        "axial_tilt_deg": round(tilt, 3),
+        "orbital_eccentricity": round(eccentricity, 5),
+        "marks": marks,
+        "seasons": seasons,
+    }
+
+    if not has_moon:
+        calendar["month"] = None
+        calendar["week"] = None
+        calendar["intercalation"] = {
+            "note": ("This world has no moon to keep months by, so its year "
+                     "is divided by agreement rather than by observation."),
+        }
+        calendar["season_inequality_days"] = round(
+            max(row["length_days"] for row in seasons)
+            - min(row["length_days"] for row in seasons), 3)
+        return calendar
+
+    whole_months = max(1, int(round(year / synodic)))
+    remainder = year - whole_months * synodic
+    week = synodic / WEEK_QUARTERS
+
+    calendar["month"] = {
+        "synodic_days": round(synodic, 4),
+        "orbital_days": round(moon_orbit, 4),
+        "whole_months_in_a_year": whole_months,
+        "note": ("A month is a moon: the synodic period is how long the moon "
+                 "takes to return to the same phase, which is longer than its "
+                 "orbit because the planet has moved meanwhile."),
+    }
+    calendar["week"] = {
+        "days": round(week, 4),
+        "whole_days": max(1, int(round(week))),
+        "note": "The moon quartered — the divisions anyone can see.",
+    }
+    calendar["intercalation"] = _intercalation(year, synodic, whole_months,
+                                               remainder)
+    calendar["season_inequality_days"] = round(
+        max(row["length_days"] for row in seasons)
+        - min(row["length_days"] for row in seasons), 3)
+    return calendar
+
+
+def _intercalation(year: float, synodic: float, whole_months: int,
+                   remainder: float) -> Dict[str, Any]:
+    """What is left over when whole months are laid against the year.
+
+    Every real civilisation has had to answer this and none of them found a
+    tidy answer, so the calendar states the problem instead of pretending a
+    festival absorbs it.
+    """
+    drift_per_year = remainder
+    if abs(drift_per_year) < 1e-9:
+        return {"days_left_over": 0.0,
+                "note": "The year is a whole number of months exactly."}
+    years_to_a_month = abs(synodic / drift_per_year) if drift_per_year else 0.0
+    return {
+        "days_left_over": round(drift_per_year, 4),
+        "years_until_a_whole_month_drifts": round(years_to_a_month, 2),
+        "note": (
+            f"{whole_months} months fall {abs(drift_per_year):.2f} days "
+            f"{'short of' if drift_per_year > 0 else 'beyond'} the year. "
+            "Left uncorrected the months walk through the seasons, and a "
+            "whole month has slipped after about "
+            f"{years_to_a_month:.0f} years."),
+    }
+
+
+def date_for_day(calendar: Mapping[str, Any], day_of_year: float
+                 ) -> Dict[str, Any]:
+    """Which month, week and season a given day of the year falls in."""
+    year = float(calendar["year"]["days"])
+    day = float(day_of_year) % year if year > 0 else 0.0
+
+    season = None
+    for row in calendar.get("seasons") or []:
+        start = float(row["starts_on_day"])
+        length = float(row["length_days"])
+        if ((day - start) % year) < length:
+            season = row["id"]
+            break
+
+    result: Dict[str, Any] = {
+        "day_of_year": round(day, 3),
+        "season": season,
+    }
+    month = calendar.get("month")
+    if month:
+        synodic = float(month["synodic_days"])
+        index = int(day // synodic)
+        into = day - index * synodic
+        result["month_index"] = index
+        result["day_of_month"] = round(into, 3)
+        # Phase runs 0 at new moon to 0.5 at full and back.
+        result["moon_phase"] = round((day % synodic) / synodic, 4)
+    week = calendar.get("week")
+    if week:
+        result["day_of_week"] = int(day // float(week["days"])) % WEEK_QUARTERS
+    return result
+
+
+def describe(calendar: Mapping[str, Any]) -> List[str]:
+    """A few readable lines about the calendar, for a dossier."""
+    lines = [
+        f"A day is {calendar['day']['hours']:.1f} hours "
+        f"({calendar['day']['ratio_to_earth_day']:.2f} of Earth's).",
+        f"A year is {calendar['year']['days']:.1f} local days.",
+    ]
+    month = calendar.get("month")
+    if month:
+        lines.append(
+            f"A month is {month['synodic_days']:.2f} days — the moon's own "
+            f"period — and {month['whole_months_in_a_year']} of them nearly "
+            "fill the year.")
+        lines.append(calendar["intercalation"]["note"])
+    else:
+        lines.append(calendar["intercalation"]["note"])
+    inequality = calendar.get("season_inequality_days", 0.0)
+    if inequality > 1.0:
+        lines.append(
+            f"The seasons are unequal: the longest runs {inequality:.1f} days "
+            "beyond the shortest, because the planet sweeps its orbit fastest "
+            "when closest to its star.")
+    return lines

@@ -44,7 +44,8 @@ from world.search import search_candidates, controlled_variations
 from world.metrics import evaluate_brief_contract, story_affordances
 from world.manager import (list_worlds, get_world, register_world,
                            update_world, delete_world, create_world_identity,
-                           rebuild_index, migrate_legacy_world, worlds_dir)
+                           rebuild_index, invalidate_search_index,
+                           migrate_legacy_world, worlds_dir)
 from world.manifest import (ensure_manifest, json_safe, load_manifest, read_json,
                             record_revision, restore_revision_files,
                             atomic_write_json, update_manifest)
@@ -586,6 +587,24 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "safe_to_close": not active_jobs,
             })
 
+        elif path == "/api/search":
+            # One index over the whole library, rebuilt on demand when it is
+            # missing or older than the newest world.
+            from world.manager import rebuild_search_index
+            from world.search_index import load_index, search
+            index = load_index(worlds_dir())
+            if not index or (query.get("refresh") or [""])[0] == "1":
+                index = rebuild_search_index()
+            limit, ok = self._number_field(
+                {"limit": (query.get("limit") or ["40"])[0]}, "limit", 40)
+            if not ok:
+                return
+            kinds = [k for k in (query.get("kind") or []) if k]
+            return self._send_json(search(
+                index, (query.get("q") or [""])[0], limit=limit,
+                world_id=(query.get("world_id") or [""])[0],
+                kinds=kinds or None))
+
         elif path == "/api/presets":
             return self._send_json({"presets": list_presets()})
 
@@ -662,6 +681,108 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return self._send_json({"error": str(exc)}, 404)
             except (OSError, KeyError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
+
+        elif path.startswith("/api/worlds/") and (
+                path.endswith("/downscale")
+                or path.endswith("/downscale/image")):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            lat, ok = self._number_field(
+                {"lat": (query.get("lat") or ["0"])[0]}, "lat", 0.0,
+                cast=float)
+            if not ok:
+                return
+            lon, ok = self._number_field(
+                {"lon": (query.get("lon") or ["0"])[0]}, "lon", 0.0,
+                cast=float)
+            if not ok:
+                return
+            span, ok = self._number_field(
+                {"span": (query.get("span") or ["12"])[0]}, "span", 12.0,
+                cast=float)
+            if not ok:
+                return
+            scale, ok = self._number_field(
+                {"scale": (query.get("scale") or ["4"])[0]}, "scale", 4)
+            if not ok:
+                return
+            try:
+                from world.downscale import (render_window, resimulate_region,
+                                             summarise)
+                result = resimulate_region(world_dir, lat, lon, span, scale)
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            if path.endswith("/image"):
+                target = os.path.join(
+                    world_dir,
+                    f"downscale_{int(lat)}_{int(lon)}_{int(span)}_{scale}x.png")
+                render_window(result, target)
+                return self._send_file(target, content_type="image/png")
+            return self._send_json(summarise(result))
+
+        elif path.startswith("/api/worlds/") and path.endswith("/calendar"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            # Derived from the saved orbit on demand, so a world made before
+            # this existed has a calendar too.
+            from world.calendar import build_calendar, date_for_day, describe
+            from world.config import load_saved_config
+            cfg, _migration = load_saved_config(
+                read_json(os.path.join(world_dir, "world_config.json"), {}))
+            calendar = build_calendar(cfg)
+            calendar["summary"] = describe(calendar)
+            day = (query.get("day") or [""])[0]
+            if day:
+                value, ok = self._number_field({"day": day}, "day", 0.0,
+                                               cast=float)
+                if not ok:
+                    return
+                calendar["date"] = date_for_day(calendar, value)
+            return self._send_json(calendar)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/domestication"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            report = read_json(
+                os.path.join(world_dir, "domestication.json"), None)
+            if not report:
+                return self._send_json(
+                    {"error": "This world has no domestication survey; "
+                              "re-simulate it to derive one"}, 404)
+            return self._send_json(report)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/aquifers"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            report = read_json(os.path.join(world_dir, "aquifers.json"), None)
+            if not report:
+                return self._send_json(
+                    {"error": "This world has no aquifer survey; "
+                              "re-simulate it to derive one"}, 404)
+            return self._send_json(report)
+
+        elif path.startswith("/api/worlds/") and path.endswith("/physiography"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            report = read_json(
+                os.path.join(world_dir, "physiography.json"), None)
+            if not report:
+                return self._send_json(
+                    {"error": "This world has no physiographic regions; "
+                              "re-simulate it to derive them"}, 404)
+            return self._send_json(report)
 
         elif path.startswith("/api/worlds/") and path.endswith("/lore-map"):
             world_id = path.split("/")[3]
@@ -1246,6 +1367,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 from world.project_backup import import_project_backup
                 imported = import_project_backup(upload_path, worlds_dir())
                 rebuild_index()
+                invalidate_search_index()
                 world = get_world(imported["world_id"])
                 return self._send_json({"world": world, **imported}, 201)
             except (OSError, ValueError, zipfile.BadZipFile) as exc:
@@ -1383,6 +1505,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 if action == "restore":
                     result = restore_from_trash(entry_id)
                     rebuild_index()
+                    invalidate_search_index()
                     return self._send_json({
                         **result, "world": get_world(result["world_id"]),
                         "trash": trash_state(),
@@ -1533,6 +1656,17 @@ class StudioHandler(BaseHTTPRequestHandler):
         # -------------------------------------------------------------
         # API Single Preview
         # -------------------------------------------------------------
+        elif path == "/api/tectonic-intent/check":
+            # Validate an intent and say what it would pin, before a build.
+            from world.tectonic_intent import describe, is_empty, normalise
+            document = body.get("tectonic_intent")
+            intent = normalise(document if isinstance(document, dict) else body)
+            return self._send_json({
+                "intent": intent,
+                "empty": is_empty(intent),
+                "summary": describe(intent),
+            })
+
         elif path == "/api/preview":
             seed, ok = self._number_field(body, "seed", 60613)
             if not ok:
@@ -1634,6 +1768,15 @@ class StudioHandler(BaseHTTPRequestHandler):
                 except (ValueError, TypeError, binascii.Error, OSError,
                         Image.DecompressionBombError) as exc:
                     return self._send_json({"error": str(exc)}, 400)
+            # An intent may arrive inline, so a client never has to write a
+            # file to place a plate seed or a shield.
+            tectonic_intent = None
+            if isinstance(body.get("tectonic_intent"), dict):
+                from world.tectonic_intent import is_empty, normalise
+                candidate = normalise(body["tectonic_intent"])
+                if not is_empty(candidate):
+                    tectonic_intent = candidate
+
             foundation_path = ""
             if foundation_history_id:
                 try:
@@ -1683,6 +1826,13 @@ class StudioHandler(BaseHTTPRequestHandler):
                     cfg = dataclasses.replace(
                         cfg, geologic_foundation_path=foundation_path)
                 cfg = dataclasses.replace(cfg, out_dir=out_dir)
+                if tectonic_intent is not None:
+                    os.makedirs(out_dir, exist_ok=True)
+                    atomic_write_json(
+                        os.path.join(out_dir, "tectonic_intent.json"),
+                        tectonic_intent)
+                    cfg = dataclasses.replace(
+                        cfg, tectonic_intent_path="tectonic_intent.json")
                 if terrain_bytes is not None:
                     cfg = dataclasses.replace(
                         cfg, terrain_heightmap_path=terrain_filename)
@@ -2065,7 +2215,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return
             try:
                 from world.campaign import update_campaigns
-                return self._send_json(update_campaigns(world_dir, body))
+                result = update_campaigns(world_dir, body)
+                invalidate_search_index()
+                return self._send_json(result)
             except KeyError as exc:
                 return self._send_json({"error": self._error_text(exc)}, 404)
             except (OSError, TypeError, ValueError) as exc:
@@ -2102,6 +2254,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     brief=manifest.get("brief"),
                     extra={"name_count": len(result["applied"])},
                 )
+                invalidate_search_index()
                 return self._send_json({
                     "applied": result["applied"], "registry": registry,
                     "lore": lore,
@@ -2144,6 +2297,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 resolved_config=read_json(os.path.join(world_dir, "world_config.json"), {}),
                 brief=manifest.get("brief"),
             )
+            invalidate_search_index()
             return self._send_json({"choice": choice, "registry": registry,
                                     "lore": lore})
 
@@ -2164,6 +2318,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     os.path.join(world_dir, "world_config.json"), {}),
                 brief=manifest.get("brief"),
             )
+            invalidate_search_index()
             return self._send_json({"overrides": overrides, "lore": lore})
 
         if path.startswith("/api/worlds/"):

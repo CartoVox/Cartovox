@@ -5,12 +5,15 @@ import pytest
 
 import desktop.build.build as desktop_build
 from desktop.build.build import (
+    LINUX_PORTABLE_GLIBC,
     linux_architecture_tags,
     macos_architecture_tag,
     stage_linux_package,
+    stage_linux_portable,
     validate_release_tag,
     write_windows_version_info,
 )
+from desktop.build.verify_linux_compat import parse_glibc_versions, version_tuple
 from desktop.build.make_icons import generate_icons, render_icon
 from desktop.version import APP_BUNDLE_ID, APP_DISPLAY_NAME, APP_VERSION
 
@@ -120,6 +123,41 @@ def test_linux_package_tree_has_native_launcher_metadata(tmp_path, monkeypatch):
         assert (staging / "DEBIAN" / "postrm").stat().st_mode & 0o111
 
 
+def test_linux_portable_bundle_is_relocatable_and_documents_compatibility(
+    tmp_path,
+):
+    source = tmp_path / "frozen" / "Atlas Studio"
+    source.mkdir(parents=True)
+    executable = source / "Atlas Studio"
+    executable.write_text("frozen binary", encoding="utf-8")
+    executable.chmod(0o755)
+    (source / "_internal").mkdir()
+    (source / "_internal" / "sentinel").write_text("bundled", encoding="utf-8")
+
+    staging = stage_linux_portable(source, tmp_path / "portable")
+
+    launcher = staging / "atlas-studio"
+    diagnostic = staging / "check-runtime.sh"
+    readme = (staging / "README.txt").read_text(encoding="utf-8")
+    assert (staging / "Atlas Studio" / "Atlas Studio").is_file()
+    assert 'ATLAS_PORTABLE_DIR/Atlas Studio/Atlas Studio' in launcher.read_text()
+    assert "libqxcb.so" in diagnostic.read_text(encoding="utf-8")
+    assert f"glibc {LINUX_PORTABLE_GLIBC}" in readme
+    assert f"Atlas Studio {APP_VERSION}" in readme
+    if os.name != "nt":
+        assert launcher.stat().st_mode & 0o111
+        assert diagnostic.stat().st_mode & 0o111
+
+
+def test_glibc_symbol_parser_orders_patch_versions():
+    versions = parse_glibc_versions(
+        "GLIBC_2.17 GLIBC_2.3.4 GLIBC_PRIVATE GLIBCXX_3.4.30 GLIBC_2.28"
+    )
+    assert versions == {(2, 17, 0), (2, 3, 4), (2, 28, 0)}
+    assert version_tuple("2.28") == (2, 28, 0)
+    assert version_tuple("2.3.4") == (2, 3, 4)
+
+
 def test_linux_freeze_uses_bundled_qt_backend():
     root = Path(__file__).resolve().parents[1]
     requirements = (root / "desktop" / "requirements.txt").read_text(encoding="utf-8")
@@ -152,3 +190,16 @@ def test_release_workflow_builds_linux_and_uses_versioned_notes():
     assert '${ATLAS_RELEASE_TAG}.txt' in workflow
     assert "CURRENT TESTER BUILD — Atlas Studio $ATLAS_RELEASE_TAG" in workflow
     assert "v0.1.6.txt" not in workflow
+
+
+def test_portable_linux_workflow_enforces_old_glibc_and_publishes_checksums():
+    root = Path(__file__).resolve().parents[1]
+    workflow = (
+        root / ".github" / "workflows" / "build-linux-portable.yml"
+    ).read_text(encoding="utf-8")
+    assert "manylinux_2_28_x86_64" in workflow
+    assert "--max-glibc 2.28" in workflow
+    assert "--linux-portable" in workflow
+    assert "check-runtime.sh" in workflow
+    assert "SHA256SUMS.txt" in workflow
+    assert "BETA_RELEASE_TOKEN" in workflow

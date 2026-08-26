@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+ATLAS_PORTABLE_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+exec "$ATLAS_PORTABLE_DIR/Atlas Studio/Atlas Studio" "$@"

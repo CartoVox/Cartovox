@@ -214,7 +214,7 @@ def _split_wrapped_geometry(points, width, excluded=None):
 
 
 def _river_overlay(grid, hydro, cfg, supersample=3,
-                   color=(70, 143, 204, 255)):
+                   color=(70, 143, 204, 255), target=None):
     """A seam-safe, cased river network with preserved tributaries.
 
     The narrow blue-on-blue semi-transparent stroke used to dissolve into the
@@ -222,7 +222,12 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
     casing supplies a definite bank edge and the opaque core survives resize;
     drainage still controls the hierarchy and no channel is moved.
     """
-    scale = max(1, int(supersample))
+    # The sheet may have been redrawn larger than the grid, in which case the
+    # channels have to be inked at that size or every river lands in the
+    # wrong place. Drawing finer also costs nothing here, since the network
+    # was always supersampled before being reduced.
+    target = tuple(target) if target else (grid.w, grid.h)
+    scale = max(1, int(supersample), -(-target[0] // max(grid.w, 1)))
     overlay = Image.new("RGBA", (grid.w * scale, grid.h * scale), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay, "RGBA")
     excluded = (
@@ -259,8 +264,8 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
                 0.48 + 0.18 * order + 0.16 * np.log10(q + 1.0), 0.62, 2.8))
             draw_paths([reach], width_px + 0.66, (20, 49, 78, 190))
             draw_paths([reach], width_px, color)
-        if scale > 1:
-            overlay = overlay.resize((grid.w, grid.h), Image.Resampling.LANCZOS)
+        if (grid.w * scale, grid.h * scale) != target:
+            overlay = overlay.resize(target, Image.Resampling.LANCZOS)
             pixels = np.asarray(overlay).copy()
             alpha = pixels[..., 3].astype(np.float32)
             pixels[..., 3] = np.where(
@@ -282,8 +287,8 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
         width_px = float(np.clip(0.85 + 0.42 * np.log10(ratio), 0.9, 2.6))
         draw_paths([system], width_px + 0.72, (20, 49, 78, 205))
         draw_paths([system], width_px, color)
-    if scale > 1:
-        overlay = overlay.resize((grid.w, grid.h), Image.Resampling.LANCZOS)
+    if (grid.w * scale, grid.h * scale) != target:
+        overlay = overlay.resize(target, Image.Resampling.LANCZOS)
         # Lanczos creates a good one-pixel antialias, but its faint outer lobes
         # made dense river networks look foggy. Retain the edge while removing
         # only the nearly transparent resampling dust.
@@ -316,12 +321,31 @@ def _visible_river_reaches(reaches, grid_width):
 
 def _composite_rivers(img, grid, hydro, cfg):
     base = img.convert("RGBA")
-    return Image.alpha_composite(base, _river_overlay(grid, hydro, cfg)).convert("RGB")
+    overlay = _river_overlay(grid, hydro, cfg, target=img.size)
+    return Image.alpha_composite(base, overlay).convert("RGB")
 
 
 # ---------------------------------------------------------------------------
 # Hero sheets
 # ---------------------------------------------------------------------------
+
+
+def _detail_sheet(rgb, land, grid, cfg, stream, coast_darkening=0.42):
+    """Redraw a data sheet with sub-cell shoreline detail, if asked.
+
+    Off by default and a strict identity when off: a relief sheet is a data
+    product first, so it shows the mask the simulation produced unless
+    somebody explicitly asks for something else.
+    """
+    scale = int(getattr(cfg, "data_map_detail_scale", 1) or 1)
+    detail = float(getattr(cfg, "data_map_coast_detail", 0.0) or 0.0)
+    if scale <= 1 and detail <= 0.0:
+        return rgb
+    from .subcell import apply_detail
+    return apply_detail(rgb, land, grid, scale=scale, detail=detail,
+                        seed=int(getattr(cfg, "seed", 0)), stream=stream,
+                        coast_darkening=coast_darkening)
+
 
 def render_relief(grid, cfg, elev, land, hydro, out_path, title=None):
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
@@ -345,6 +369,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None):
     coast = land & (nb.min(axis=0) == 0)
     rgb = np.where(coast[..., None], rgb * 0.42, rgb)
 
+    rgb = _detail_sheet(rgb, land, grid, cfg, stream=1)
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     img = _composite_rivers(img, grid, hydro, cfg)
     if cfg.draw_graticule:
@@ -375,6 +400,7 @@ def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path, titl
     coast = land & (nb.min(axis=0) == 0)
     rgb = np.where(coast[..., None], rgb * 0.45, rgb)
 
+    rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=0.45)
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     img = _composite_rivers(
         img, grid, hydro, cfg,)

@@ -1,0 +1,163 @@
+"""A world's calendar, derived from its own orbit rather than invented.
+
+Most fantasy calendars are twelve months of thirty days with a festival to
+soak up the remainder — Earth's calendar with the names changed. A world whose
+year, day, moon, tilt and eccentricity have all been simulated can do better,
+because its calendar is a fact about it.
+
+Earth is the control throughout: the same arithmetic applied to Earth's own
+numbers has to reproduce Earth's own calendar, or it is not derivation.
+"""
+
+import math
+import unittest
+
+from world import calendar as cal
+from world.config import CONFIG
+from world.presets import get_preset_config
+
+EARTH = dict(year_length_days=365.2422, day_length_hours=24.0,
+             moon_orbital_period_days=27.3217, axial_tilt_deg=23.44,
+             orbital_eccentricity=0.0167, periapsis_phase_deg=283.0)
+
+
+class SynodicTests(unittest.TestCase):
+    def test_earths_month_comes_out_right(self):
+        # The real synodic month is 29.5306 days.
+        self.assertAlmostEqual(
+            cal.synodic_period_days(27.3217, 365.2422), 29.5306, places=3)
+
+    def test_a_synodic_month_is_longer_than_the_orbit(self):
+        # The planet has moved meanwhile, so the moon has to catch up.
+        self.assertGreater(cal.synodic_period_days(27.0, 400.0), 27.0)
+
+    def test_a_moon_locked_to_the_year_never_changes_phase(self):
+        self.assertEqual(cal.synodic_period_days(365.0, 365.0), float("inf"))
+
+    def test_no_moon_yields_no_period(self):
+        self.assertEqual(cal.synodic_period_days(0.0, 365.0), 0.0)
+
+
+class SeasonTests(unittest.TestCase):
+    def test_a_circular_orbit_has_four_equal_seasons(self):
+        seasons = cal.season_lengths(
+            cal.season_boundaries(400.0, 0.0, 0.0), 400.0)
+        for row in seasons:
+            self.assertAlmostEqual(row["length_days"], 100.0, places=3)
+
+    def test_earths_seasons_are_unequal_by_about_five_days(self):
+        # Northern winter really is shorter than northern summer, because
+        # the planet is closest to the sun in January and moves fastest.
+        calendar = cal.build_calendar(None, **EARTH)
+        self.assertAlmostEqual(calendar["season_inequality_days"], 4.7,
+                               delta=0.6)
+        lengths = {row["id"]: row["length_days"]
+                   for row in calendar["seasons"]}
+        self.assertGreater(lengths["summer"], lengths["winter"])
+
+    def test_an_eccentric_orbit_makes_the_inequality_dramatic(self):
+        calendar = cal.build_calendar(get_preset_config("eccentric_orbit"))
+        self.assertGreater(calendar["season_inequality_days"], 40.0)
+
+    def test_the_seasons_add_up_to_the_year(self):
+        for eccentricity in (0.0, 0.2, 0.6):
+            calendar = cal.build_calendar(
+                None, year_length_days=400.0, day_length_hours=24.0,
+                moon_orbital_period_days=28.0,
+                orbital_eccentricity=eccentricity)
+            total = sum(row["length_days"] for row in calendar["seasons"])
+            self.assertAlmostEqual(total, 400.0, places=2)
+
+    def test_the_year_starts_at_the_spring_equinox(self):
+        marks = cal.season_boundaries(400.0, 0.3, 40.0)
+        self.assertEqual(marks[0]["id"], "spring_equinox")
+        self.assertAlmostEqual(marks[0]["day_of_year"], 0.0, places=6)
+
+    def test_every_mark_falls_inside_the_year(self):
+        for periapsis in (0.0, 90.0, 200.0, 350.0):
+            for mark in cal.season_boundaries(400.0, 0.4, periapsis):
+                self.assertGreaterEqual(mark["day_of_year"], 0.0)
+                self.assertLess(mark["day_of_year"], 400.0)
+
+
+class CalendarTests(unittest.TestCase):
+    def test_earths_calendar_reproduces_earths_own_numbers(self):
+        calendar = cal.build_calendar(None, **EARTH)
+        self.assertEqual(calendar["month"]["whole_months_in_a_year"], 12)
+        self.assertAlmostEqual(calendar["week"]["days"], 7.38, places=2)
+        self.assertEqual(calendar["day"]["ratio_to_earth_day"], 1.0)
+        self.assertAlmostEqual(calendar["year"]["ratio_to_earth_year"], 1.0,
+                               places=3)
+
+    def test_this_worlds_default_planet_gets_its_own_calendar(self):
+        calendar = cal.build_calendar(CONFIG)
+        self.assertEqual(calendar["day"]["hours"], CONFIG.day_length_hours)
+        self.assertEqual(calendar["year"]["days"], CONFIG.year_length_days)
+        self.assertGreater(calendar["month"]["whole_months_in_a_year"], 0)
+
+    def test_the_leftover_days_are_stated_rather_than_hidden(self):
+        calendar = cal.build_calendar(CONFIG)
+        intercalation = calendar["intercalation"]
+        self.assertIn("days_left_over", intercalation)
+        self.assertNotEqual(intercalation["days_left_over"], 0.0)
+        self.assertIn("years_until_a_whole_month_drifts", intercalation)
+
+    def test_a_year_of_whole_months_says_so(self):
+        calendar = cal.build_calendar(
+            None, year_length_days=280.0, day_length_hours=24.0,
+            moon_orbital_period_days=cal.synodic_period_days(0.0, 0.0) or 0.0)
+        # No moon at all: the note has to explain the absence.
+        self.assertIsNone(calendar["month"])
+        self.assertIn("no moon", calendar["intercalation"]["note"])
+
+    def test_a_moonless_world_has_no_months_or_weeks(self):
+        calendar = cal.build_calendar(
+            None, year_length_days=400.0, day_length_hours=20.0,
+            moon_orbital_period_days=0.0)
+        self.assertIsNone(calendar["month"])
+        self.assertIsNone(calendar["week"])
+        self.assertTrue(calendar["seasons"])
+
+    def test_the_description_reads_as_prose(self):
+        lines = cal.describe(cal.build_calendar(CONFIG))
+        self.assertTrue(lines)
+        for line in lines:
+            self.assertTrue(line.endswith("."), line)
+
+
+class DateTests(unittest.TestCase):
+    def setUp(self):
+        self.calendar = cal.build_calendar(CONFIG)
+
+    def test_a_day_maps_to_a_season_month_and_moon_phase(self):
+        date = cal.date_for_day(self.calendar, 180.0)
+        self.assertIn(date["season"],
+                      {row["id"] for row in self.calendar["seasons"]})
+        self.assertGreaterEqual(date["month_index"], 0)
+        self.assertGreaterEqual(date["moon_phase"], 0.0)
+        self.assertLess(date["moon_phase"], 1.0)
+
+    def test_the_year_wraps(self):
+        year = self.calendar["year"]["days"]
+        self.assertEqual(cal.date_for_day(self.calendar, 0.0)["day_of_year"],
+                         cal.date_for_day(self.calendar, year)["day_of_year"])
+        self.assertEqual(
+            cal.date_for_day(self.calendar, -1.0)["day_of_year"],
+            cal.date_for_day(self.calendar, year - 1.0)["day_of_year"])
+
+    def test_every_day_of_the_year_lands_in_exactly_one_season(self):
+        year = int(self.calendar["year"]["days"])
+        for day in range(0, year, 7):
+            self.assertIsNotNone(cal.date_for_day(self.calendar, day)["season"])
+
+    def test_a_moonless_calendar_still_dates_a_day(self):
+        calendar = cal.build_calendar(
+            None, year_length_days=400.0, day_length_hours=20.0,
+            moon_orbital_period_days=0.0)
+        date = cal.date_for_day(calendar, 123.0)
+        self.assertIsNotNone(date["season"])
+        self.assertNotIn("month_index", date)
+
+
+if __name__ == "__main__":
+    unittest.main()

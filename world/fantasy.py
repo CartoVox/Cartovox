@@ -209,8 +209,9 @@ class Fantasy:
         flat = smoothstep(0.02, 0.002, slope)
         R = cfg.power_radius_km
 
-        forest = np.isin(B, [BIOME_INDEX[k] for k in
-                             ("temperate_forest", "temperate_rain", "taiga")])
+        from .biome_traits import get_vocabulary
+        forest = get_vocabulary(
+            getattr(self.cfg, "biome_vocabulary", "terran")).mask(B, "forested")
         fey_score = forest * smoothstep(0.5, 0.95, canopy) \
             * smoothstep(500.0, 2400.0, d_hearth) * L
         volc_score = smoothstep(700.0, 40.0, d_volc) * L * (elev > 700)

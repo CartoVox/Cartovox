@@ -87,13 +87,20 @@ the intended display type, which is otherwise substituted from system faces.
 
 ### Tester builds
 
-Published Apple Silicon macOS, Intel macOS, Windows, and Linux x64 installers appear on the project's
-[public beta Releases page](https://github.com/harsit14/FantasyMapGenerator-Beta/releases).
+Published Apple Silicon macOS, Intel macOS, Windows, and Linux x64 builds appear
+on the project's [public beta Releases page](https://github.com/harsit14/FantasyMapGenerator-Beta/releases).
 Each release states its supported operating systems and processor architecture.
 Early technical-alpha builds may be unsigned and trigger an unknown-developer
 warning; do not download Atlas Studio installers from mirrors or third-party
 links. The app stores generated worlds locally and never includes them in its
 privacy-conscious diagnostics archive.
+
+Linux releases provide a Debian/Ubuntu `.deb` and, when published, a portable
+`glibc2.28` x86-64 archive for Slackware 15.0 and other non-Debian glibc
+distributions. The portable build is extracted and run in place; it does not
+replace the system glibc or install files under `/usr`. Run its included
+`check-runtime.sh` before launch to identify any missing X11/XCB graphics
+libraries.
 
 Controlled beta installers ask for a unique Atlas access key on first launch.
 The project owner sends one key to each invited tester. Verification is offline:
@@ -215,7 +222,7 @@ Host and Origin and requires a random per-process token for every state-changing
 request; it does not expose the world library as a network service.
 
 To publish an update, change `APP_VERSION` in `desktop/version.py`, commit and
-test that version, then push a matching tag such as `v0.3.0`. The tagged desktop
+test that version, then push a matching tag such as `v0.4.0`. The tagged desktop
 workflow rejects mismatched version metadata, builds all platform installers, creates a
 `SHA256SUMS.txt` manifest, and attaches everything to the private development
 release. If the private repository has a fine-grained `BETA_RELEASE_TOKEN` with
@@ -223,6 +230,11 @@ Contents write access only to `FantasyMapGenerator-Beta`, the same verified
 assets are also published to the public beta portal. The in-app updater reads
 that public portal rather than private branch files or short-lived Actions
 artifacts. Never use a broad developer token for this automation.
+
+The manually dispatched portable-Linux workflow builds inside the
+`manylinux_2_28` container, rejects any ELF dependency that requires a newer
+glibc, smoke-tests the Qt/XCB application, and can attach the resulting archive
+plus a refreshed checksum manifest to an existing matching release.
 
 First-time testers can open the **5-minute manual** from the Create dashboard;
 the installed app opens it automatically once per version.

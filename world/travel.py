@@ -513,15 +513,18 @@ def _nautical_plan(path: List[Tuple[int, int]], grid: Grid,
 
 def _supply_plan(path: List[Tuple[int, int]], grid: Grid, mode: str,
                  party_size: int, travel_days: float, biome: np.ndarray,
-                 runoff: np.ndarray) -> Dict[str, Any]:
-    dry_ids = {BIOME_INDEX[key] for key in
-               ("polar_desert", "cold_desert", "hot_desert", "semi_arid")}
+                 runoff: np.ndarray, vocabulary: str = "terran"
+                 ) -> Dict[str, Any]:
+    # "Which biomes are deserts" is a question about the ground, not about
+    # this planet's particular vocabulary.
+    from .biome_traits import get_vocabulary
+    parched = get_vocabulary(vocabulary or "terran").mask(biome, "parched")
     land_runoff = runoff[np.isfinite(runoff)]
     dry_threshold = float(np.nanpercentile(land_runoff, 28)) if land_runoff.size else 0.0
     longest_km = current_km = 0.0
     for a, b in zip(path, path[1:]):
         segment = float(grid.great_circle_km(grid.xyz[a], grid.xyz[b]))
-        dry = int(biome[b]) in dry_ids or float(runoff[b]) <= dry_threshold
+        dry = bool(parched[b]) or float(runoff[b]) <= dry_threshold
         current_km = current_km + segment if dry else 0.0
         longest_km = max(longest_km, current_km)
     speed = float(MODES[mode]["speed_km_day"])
@@ -634,9 +637,13 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         slope_gain = {"foot": 13.0, "horse": 24.0, "caravan": 31.0}[mode]
         cell_cost = 1.0 + slope_gain * np.clip(slope, 0.0, 0.25)
         cell_cost += {"foot": 0.25, "horse": 0.55, "caravan": 0.85}[mode] * rockiness
-        cell_cost += np.isin(biome, [BIOME_INDEX["wetland"], BIOME_INDEX["mangrove"]]) * {
+        # Soft waterlogged ground and impassable cold, by trait rather than
+        # by name: a caravan is slowed by the going, not by the label.
+        from .biome_traits import get_vocabulary
+        terrain = get_vocabulary(config.get("biome_vocabulary") or "terran")
+        cell_cost += terrain.weight(biome, "waterlogged") * {
             "foot": 0.55, "horse": 1.05, "caravan": 1.55}[mode]
-        cell_cost += np.isin(biome, [BIOME_INDEX["alpine"], BIOME_INDEX["ice_cap"]]) * {
+        cell_cost += terrain.weight(biome, "impassable_cold") * {
             "foot": 0.45, "horse": 0.9, "caravan": 1.3}[mode]
         cell_cost += np.clip((temperature - 34.0) / 12.0, 0.0, 1.0) * 0.45
         cell_cost += np.clip((-temperature - 12.0) / 22.0, 0.0, 1.0) * 0.7
@@ -683,10 +690,14 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     path_resources = sorted({int(resources[cell]) for cell in path
                              if 0 < int(resources[cell]) < len(RESOURCE_NAMES)})
     hazards = []
+    # Named hazards are prose, so they stay keyed by name — but a vocabulary
+    # without mangroves simply has no mangrove hazard rather than a KeyError.
     for key, label in (("alpine", "high mountain ground"),
                        ("ice_cap", "permanent ice"),
                        ("wetland", "wetland crossings"),
                        ("mangrove", "tidal mangrove")):
+        if key not in BIOME_INDEX:
+            continue
         share = float(np.mean(path_biomes == BIOME_INDEX[key])) if len(path) else 0.0
         if share >= 0.025:
             hazards.append({"label": label, "share": round(share, 3)})
@@ -700,7 +711,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                          if mode != "ship" else None)
     current_effect = _current_advantage(path, current_u, current_v, mode, w)
     wind_effect = _wind_advantage(path, wind_u, wind_v, mode, w)
-    supplies = (_supply_plan(path, grid, mode, party_size, days, biome, runoff)
+    supplies = (_supply_plan(path, grid, mode, party_size, days, biome, runoff,
+                             config.get("biome_vocabulary") or "terran")
                 if mode != "ship" else None)
     nautical_catalog = {**catalog, "_start": start_place, "_end": end_place}
     nautical = (_nautical_plan(
@@ -727,14 +739,11 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     if not market_opportunities:
         path_biome_counts = np.bincount(path_biomes, minlength=len(BIOME_NAMES))
         dominant = int(np.argmax(path_biome_counts)) if path_biome_counts.size else 0
-        biome_goods = {
-            BIOME_INDEX["temperate_forest"]: "timber, charcoal and woodland herbs",
-            BIOME_INDEX["temperate_grass"]: "grain, wool and livestock",
-            BIOME_INDEX["mediterranean"]: "wine, oil and dried fruit",
-            BIOME_INDEX["savanna"]: "hides, livestock and hardy grains",
-            BIOME_INDEX["tropical_rain"]: "hardwoods, dyes and spices",
-            BIOME_INDEX["taiga"]: "furs, resin and softwood timber",
-        }
+        from .biome_traits import get_vocabulary
+        _goods = get_vocabulary(config.get("biome_vocabulary") or "terran")
+        biome_goods = {index: _goods.goods_for(index)
+                       for index in range(len(BIOME_NAMES))
+                       if _goods.goods_for(index)}
         if dominant in biome_goods:
             market_opportunities.append({
                 "source": BIOME_NAMES[dominant], "goods": biome_goods[dominant],
