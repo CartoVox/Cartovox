@@ -203,6 +203,8 @@ def test_portable_linux_workflow_enforces_old_glibc_and_publishes_checksums():
     assert 'command -v py3.13' in workflow
     assert "/opt/python/cp312-cp312/bin/python" not in workflow
     assert "libwayland-server0" in workflow
+    assert "QT_OPENGL=software" in workflow
+    assert "QTWEBENGINE_DISABLE_SANDBOX=1" in workflow
     assert "--max-glibc 2.28" in workflow
     assert "--linux-portable" in workflow
     assert "check-runtime.sh" in workflow
