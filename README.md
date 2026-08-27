@@ -842,6 +842,13 @@ for relief and biomes. It rejects unsupported views and scales, reuses a
 dependency-keyed PNG cache, and returns an ETag so the dashboard can revalidate
 without downloading an unchanged map.
 
+Map-catalog schema 6 attaches a `resolution` capability to every view. Relief
+and biomes advertise the supported scales, endpoint, current drawing size,
+saved simulation size, and kilometres per cell. Static, composite, illustrated,
+projection, imported, unavailable, and vector products explicitly report why a
+raster-density selector does or does not apply; the vector sheet remains the
+unlimited-sharpness option for linework.
+
 Deep Time histories include play/pause, four playback speeds, looping, a clear
 era counter, and a concise narration of each era's dominant events. Playback is
 an inspection tool only: an era still becomes a finished world only when the

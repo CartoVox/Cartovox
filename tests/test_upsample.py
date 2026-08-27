@@ -310,6 +310,35 @@ class SavedWorldRenderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "scale must be one of"):
             render_scaled_source(self.world, "relief", 99)
 
+    def test_generation_time_detail_scale_is_not_applied_twice(self):
+        from world.upsample import render_scaled_source
+
+        config_path = os.path.join(self.world, "world_config.json")
+        with open(config_path, "w", encoding="utf-8") as handle:
+            json.dump({
+                "radius_km": 6100.0,
+                "width": 80,
+                "height": 40,
+                "data_map_detail_scale": 3,
+                "data_map_coast_detail": 0.8,
+            }, handle)
+
+        target = render_scaled_source(self.world, "relief", 2)
+        with Image.open(target) as image:
+            self.assertEqual(image.size, (160, 80))
+
+    def test_biome_render_requires_a_saved_biome_classification(self):
+        from world.upsample import render_scaled_source
+
+        with np.load(os.path.join(self.world, "world_data.npz")) as data:
+            fields = {name: np.asarray(data[name]) for name in data.files
+                      if name != "biome_id"}
+        np.savez_compressed(
+            os.path.join(self.world, "world_data.npz"), **fields)
+
+        with self.assertRaisesRegex(KeyError, "no biome_id field"):
+            render_scaled_source(self.world, "biomes", 2)
+
     def test_a_world_without_a_numeric_archive_says_so(self):
         from world.upsample import load_scaled_world
 

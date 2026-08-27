@@ -43,6 +43,15 @@ class MapCatalogTests(unittest.TestCase):
             self.assertFalse(views["seasonal_temperature"]["inspectable"])
             self.assertEqual(views["seasonal_temperature"]["layout"],
                              "seasonal-panel")
+            self.assertEqual(views["relief"]["resolution"]["mode"],
+                             "original_only")
+            self.assertFalse(views["relief"]["resolution"]["selector"])
+            self.assertEqual(
+                views["seasonal_temperature"]["resolution"]["product_kind"],
+                "composite")
+            self.assertEqual(
+                views["atlas_world_named"]["resolution"]["mode"],
+                "unavailable")
 
     def test_catalog_derives_rainfall_and_enumerates_styles_atlas_and_projection(self):
         with tempfile.TemporaryDirectory() as world_dir:
@@ -104,6 +113,9 @@ class MapCatalogTests(unittest.TestCase):
                     self.assertTrue(views["relief"]["available"])
                     self.assertFalse(views["soils"]["available"])
                     self.assertNotIn("dynamic", views["relief"])
+                    self.assertEqual(
+                        views["relief"]["resolution"]["reason"],
+                        "numerical_archive_unreadable")
 
     def test_saved_atlas_source_offers_no_label_companion_without_resimulation(self):
         with tempfile.TemporaryDirectory() as world_dir:
@@ -173,7 +185,10 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 5)
+            self.assertEqual(captured["data"]["schema_version"], 6)
+            self.assertEqual(
+                captured["data"]["resolution_contract"]["supported_scales"],
+                [1, 2, 3, 4])
             self.assertGreater(captured["data"]["total_count"], 20)
             self.assertTrue(any(
                 view["id"] == "seasonal_temperature"
@@ -239,6 +254,131 @@ class MapCatalogTests(unittest.TestCase):
             }
             self.assertNotEqual(resource_colours["iron"],
                                 resource_colours["geothermal"])
+
+    def test_catalog_advertises_exact_rerender_dimensions_and_ground_scale(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            shape = (4, 8)
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"),
+                elevation=np.zeros(shape, dtype=np.float32),
+                land=np.ones(shape, dtype=bool),
+                biome_id=np.full(shape, 12, dtype=np.int16),
+            )
+            Path(world_dir, "world_config.json").write_text(json.dumps({
+                "width": 8, "height": 4, "radius_km": 6100.0,
+            }), encoding="utf-8")
+            os.makedirs(os.path.join(world_dir, "projection_sources"))
+            Image.new("RGB", (24, 12), (30, 60, 90)).save(
+                os.path.join(world_dir, "01_relief.png"))
+            Image.new("RGB", (32, 16), (30, 60, 90)).save(
+                os.path.join(world_dir, "02_biomes.png"))
+
+            catalog = build_map_catalog("world_test", world_dir)
+            views = {view["id"]: view for view in catalog["views"]}
+            relief = views["relief"]["resolution"]
+            biomes = views["biomes"]["resolution"]
+
+            self.assertEqual(catalog["schema_version"], 6)
+            self.assertEqual(relief["mode"], "saved_field_rerender")
+            self.assertTrue(relief["selector"])
+            self.assertEqual(relief["supported_scales"], [1, 2, 3, 4])
+            self.assertEqual(relief["endpoint"],
+                             "/api/worlds/world_test/scaled-map")
+            self.assertEqual(relief["view"], "relief")
+            self.assertEqual(relief["source_dimensions"],
+                             {"width": 24, "height": 12})
+            self.assertEqual(relief["simulation_dimensions"],
+                             {"width": 8, "height": 4})
+            self.assertEqual(relief["current_scale"], 3)
+            self.assertTrue(relief["current_file_above_1x"])
+            self.assertAlmostEqual(relief["km_per_cell"], 4790.93, places=2)
+            self.assertTrue(relief["simulation_resolution_unchanged"])
+
+            # The current biome URL is the filterable saved-field response,
+            # which is one pixel per simulation cell even if a durable static
+            # biome PNG was generated above 1x.
+            self.assertEqual(biomes["source_dimensions"],
+                             {"width": 8, "height": 4})
+            self.assertEqual(biomes["current_scale"], 1)
+            self.assertFalse(biomes["current_file_above_1x"])
+
+    def test_numeric_world_can_recover_a_missing_relief_through_the_endpoint(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"),
+                elevation=np.zeros((4, 8), dtype=np.float32),
+                land=np.ones((4, 8), dtype=bool),
+            )
+            Path(world_dir, "world_config.json").write_text(json.dumps({
+                "width": 8, "height": 4, "radius_km": 6100.0,
+            }), encoding="utf-8")
+
+            relief = next(
+                view for view in build_map_catalog("world_test", world_dir)["views"]
+                if view["id"] == "relief")
+            self.assertTrue(relief["available"])
+            self.assertEqual(relief["resolution"]["mode"],
+                             "saved_field_rerender")
+            self.assertTrue(relief["url"].endswith("view=relief&scale=1"))
+
+    def test_every_view_declares_selector_support_and_product_kind(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            shape = (4, 8)
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"),
+                elevation=np.zeros(shape, dtype=np.float32),
+                land=np.ones(shape, dtype=bool),
+                biome_id=np.zeros(shape, dtype=np.int16),
+            )
+            Path(world_dir, "world_config.json").write_text(json.dumps({
+                "width": 8, "height": 4, "radius_km": 6100.0,
+            }), encoding="utf-8")
+            _png(os.path.join(world_dir, "03_globes.png"))
+            _png(os.path.join(world_dir, "04_tectonics.png"))
+            _png(os.path.join(world_dir, "plates", "00-world.png"))
+            _png(os.path.join(
+                world_dir, "projections", "mercator", "01_relief.png"))
+
+            views = build_map_catalog("world_test", world_dir)["views"]
+            self.assertTrue(all(
+                isinstance(view.get("resolution"), dict)
+                and isinstance(view["resolution"].get("selector"), bool)
+                and view["resolution"].get("product_kind")
+                for view in views))
+            by_id = {view["id"]: view["resolution"] for view in views}
+            self.assertEqual(by_id["globes"]["product_kind"], "composite")
+            self.assertEqual(by_id["tectonics"]["product_kind"], "static")
+            self.assertEqual(by_id["atlas_world_named"]["product_kind"],
+                             "illustrated")
+            projection = next(
+                capability for view_id, capability in by_id.items()
+                if view_id.startswith("projection_"))
+            self.assertEqual(projection["product_kind"], "projection")
+            self.assertEqual(by_id["vector_sheet"]["mode"], "vector")
+            self.assertTrue(by_id["vector_sheet"]["unlimited_sharpness"])
+            self.assertFalse(by_id["vector_sheet"]["selector"])
+
+    def test_imported_heightfield_provenance_is_not_hidden_by_rerendering(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            shape = (4, 8)
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"),
+                elevation=np.zeros(shape, dtype=np.float32),
+                land=np.ones(shape, dtype=bool),
+            )
+            Path(world_dir, "world_config.json").write_text(json.dumps({
+                "width": 8, "height": 4, "radius_km": 6100.0,
+            }), encoding="utf-8")
+            Path(world_dir, "terrain_import.json").write_text(json.dumps({
+                "kind": "author-supplied heightfield foundation",
+            }), encoding="utf-8")
+
+            relief = next(
+                view for view in build_map_catalog("world_test", world_dir)["views"]
+                if view["id"] == "relief")["resolution"]
+            self.assertEqual(relief["mode"], "saved_field_rerender")
+            self.assertEqual(relief["world_source"], "imported_heightfield")
+            self.assertEqual(relief["product_kind"], "imported")
 
 
 if __name__ == "__main__":

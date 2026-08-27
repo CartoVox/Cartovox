@@ -8,19 +8,27 @@ older or partial worlds.
 
 from __future__ import annotations
 
+import math
 import os
 import re
+import zipfile
 from urllib.parse import quote
+
+import numpy as np
+from PIL import Image
 
 from .dynamic_maps import dynamic_map_spec
 from .manifest import read_json
 from .map_frame import plate_frame
 from .plates import WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME
+from .upsample import (SCALED_SOURCE_FILES, SUPPORTED_SCALES,
+                       dashboard_resolution_contract)
 
 
-# 4 adds `geo_frame`: where the world sits inside a rendered sheet that is not
-# a bare edge-to-edge plate.
-MAP_CATALOG_SCHEMA_VERSION = 5
+# 6 adds one resolution capability shape to every view. Schema 4 added
+# `geo_frame`; schema 5 split the illustrated world into named/unlabelled
+# durable products.
+MAP_CATALOG_SCHEMA_VERSION = 6
 
 PRECIPITATION_BANDS_FILE = "07_precipitation_bands_v1.png"
 
@@ -253,6 +261,221 @@ def _first_existing(world_dir: str, filenames) -> str | None:
     return None
 
 
+def _positive_int(value) -> int | None:
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
+def _positive_float(value) -> float | None:
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) and value > 0.0 else None
+
+
+def _saved_grid_context(world_dir: str) -> dict:
+    """Describe the authoritative grid without hiding durable old products."""
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    columns = _positive_int(config.get("width"))
+    rows = _positive_int(config.get("height"))
+    radius_km = _positive_float(config.get("radius_km"))
+    if radius_km is None:
+        radius_km = _positive_float(
+            (summary.get("planet") or {}).get("radius_km"))
+
+    data_path = os.path.join(world_dir, "world_data.npz")
+    archive_present = os.path.isfile(data_path)
+    archive_valid = False
+    fields: frozenset[str] = frozenset()
+    if archive_present:
+        try:
+            # Supplying the handle ourselves also closes it when NumPy rejects
+            # a truncated ZIP before returning an NpzFile context manager.
+            with open(data_path, "rb") as archive_handle:
+                with np.load(archive_handle, allow_pickle=False) as data:
+                    fields = frozenset(data.files)
+                    elevation = np.asarray(data["elevation"])
+                    if elevation.ndim != 2 or min(elevation.shape) < 1:
+                        raise ValueError(
+                            "elevation is not a two-dimensional grid")
+                    rows, columns = map(int, elevation.shape)
+                    archive_valid = True
+        except (EOFError, KeyError, OSError, TypeError, ValueError,
+                zipfile.BadZipFile):
+            archive_valid = False
+            fields = frozenset()
+
+    terrain_import = read_json(
+        os.path.join(world_dir, "terrain_import.json"), {}) or {}
+    world_source = (
+        "imported_heightfield" if isinstance(terrain_import, dict)
+        and terrain_import else "simulated_world"
+    )
+
+    simulation_dimensions = (
+        {"width": columns, "height": rows}
+        if columns is not None and rows is not None else None
+    )
+    km_per_cell = None
+    if simulation_dimensions and radius_km is not None:
+        # Render Studio owns the product's simulation/render honesty formula;
+        # the dashboard catalog consumes it rather than duplicating it.
+        from .render_studio import honesty
+        report = honesty(columns, rows, radius_km, columns)
+        km_per_cell = report["simulation"]["km_per_cell"]
+
+    return {
+        "archive_present": archive_present,
+        "archive_valid": archive_valid,
+        "fields": fields,
+        "simulation_dimensions": simulation_dimensions,
+        "radius_km": radius_km,
+        "km_per_cell": km_per_cell,
+        "world_source": world_source,
+    }
+
+
+def _image_dimensions(world_dir: str, relative_path: str | None) -> dict | None:
+    if not relative_path:
+        return None
+    try:
+        with Image.open(os.path.join(world_dir, relative_path)) as image:
+            width, height = image.size
+    except (OSError, TypeError, ValueError):
+        return None
+    return {"width": int(width), "height": int(height)}
+
+
+def _drawing_scale(source: dict | None, simulation: dict | None):
+    if not source or not simulation:
+        return None
+    width_ratio = source["width"] / simulation["width"]
+    height_ratio = source["height"] / simulation["height"]
+    if not math.isclose(width_ratio, height_ratio, rel_tol=0.01, abs_tol=0.01):
+        return None
+    rounded = round(width_ratio)
+    return rounded if math.isclose(width_ratio, rounded, abs_tol=0.01) else round(
+        width_ratio, 3)
+
+
+def _product_kind(view: dict, context: dict) -> str:
+    if view.get("id") == "vector_sheet":
+        return "vector"
+    if view.get("_source_is_dynamic"):
+        return "dynamic"
+    layout = view.get("layout")
+    if layout in {"composite", "seasonal-panel", "legend-sheet"}:
+        return "composite"
+    if layout == "atlas-plate":
+        return "illustrated"
+    if layout == "projection":
+        return "projection"
+    if str(view.get("id", "")).startswith("style_"):
+        return "cartographic_style"
+    if context["world_source"] == "imported_heightfield":
+        return "imported"
+    return "static"
+
+
+def _original_only_reason(view: dict, product_kind: str, context: dict) -> str:
+    if not view.get("available"):
+        return "not_generated"
+    if (view.get("id") in SCALED_SOURCE_FILES
+            and not context["archive_valid"]):
+        return (
+            "numerical_archive_unreadable" if context["archive_present"]
+            else "no_saved_numerical_archive"
+        )
+    required_fields = {
+        "relief": {"elevation"},
+        "biomes": {"elevation", "biome_id"},
+    }.get(view.get("id"), set())
+    if required_fields and not required_fields.issubset(context["fields"]):
+        return "required_saved_fields_missing"
+    return {
+        "dynamic": "dynamic_view_not_yet_supported",
+        "composite": "composite_sheet",
+        "illustrated": "illustrated_product",
+        "projection": "alternate_projection",
+        "cartographic_style": "cartographic_style_not_yet_supported",
+        "imported": "imported_product_not_rerenderable",
+        "static": "static_product_not_rerenderable",
+    }.get(product_kind, "not_rerenderable")
+
+
+def _resolution_capability(world_id: str, world_dir: str, view: dict,
+                           context: dict) -> dict:
+    source_dimensions = (
+        context["simulation_dimensions"]
+        if view.get("_source_is_dynamic")
+        else _image_dimensions(world_dir, view.get("_source_file"))
+    )
+    product_kind = _product_kind(view, context)
+    common = {
+        "product_kind": product_kind,
+        "source_dimensions": source_dimensions,
+        "simulation_dimensions": context["simulation_dimensions"],
+        "km_per_cell": context["km_per_cell"],
+        "world_source": context["world_source"],
+    }
+
+    if view.get("id") == "vector_sheet":
+        return {
+            **common,
+            "mode": "vector",
+            "selector": False,
+            "unlimited_sharpness": True,
+            "note": (
+                "Vector coastlines, lakes, rivers, and roads remain sharp at "
+                "any zoom without a raster density selector."
+            ),
+        }
+
+    view_id = view.get("id")
+    required_fields = {
+        "relief": {"elevation"},
+        "biomes": {"elevation", "biome_id"},
+    }.get(view_id, set())
+    can_rerender = bool(
+        view_id in SCALED_SOURCE_FILES
+        and context["archive_valid"]
+        and required_fields.issubset(context["fields"])
+        and context["simulation_dimensions"]
+    )
+    if can_rerender:
+        if source_dimensions is None:
+            source_dimensions = dict(context["simulation_dimensions"])
+            common["source_dimensions"] = source_dimensions
+        current_scale = _drawing_scale(
+            source_dimensions, context["simulation_dimensions"])
+        return {
+            **common,
+            "mode": "saved_field_rerender",
+            "selector": True,
+            "supported_scales": list(SUPPORTED_SCALES),
+            "endpoint": (
+                f"/api/worlds/{quote(world_id, safe='')}/scaled-map"
+            ),
+            "view": view_id,
+            "current_scale": current_scale,
+            "current_file_above_1x": bool(
+                current_scale is not None and current_scale > 1),
+            "simulation_resolution_unchanged": True,
+        }
+
+    return {
+        **common,
+        "mode": "original_only" if view.get("available") else "unavailable",
+        "selector": False,
+        "reason": _original_only_reason(view, product_kind, context),
+    }
+
+
 def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
     row = {key: value for key, value in definition.items()
            if key not in {"filename", "filenames", "framed"}}
@@ -300,6 +523,8 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
         if frame:
             row["geo_frame"] = frame
 
+    row["_source_file"] = served_file
+    row["_source_is_dynamic"] = bool(dynamic)
     row["available"] = available
     row.setdefault("inspectable", False)
     row.setdefault("layout", "world-map")
@@ -319,6 +544,7 @@ def _atlas_title(filename: str) -> tuple[str, str]:
 
 def build_map_catalog(world_id: str, world_dir: str) -> dict:
     """Return the complete ordered dashboard catalogue for one saved world."""
+    resolution_context = _saved_grid_context(world_dir)
     views = [_view_row(world_id, world_dir, item) for item in STATIC_MAP_VIEWS]
     has_numeric_world = os.path.isfile(os.path.join(world_dir, "world_data.npz"))
 
@@ -338,6 +564,8 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             "url": (f"/api/worlds/{quote(world_id, safe='')}/styles/{key}"
                     if available else None),
             "download_name": f"style_{key}.png",
+            "_source_file": filename if os.path.isfile(
+                os.path.join(world_dir, filename)) else None,
         })
 
     # The vector sheet is the one view that never blurs at any zoom, because
@@ -355,6 +583,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             "layout": "world-map",
             "url": f"/api/worlds/{quote(world_id, safe='')}/export/svg",
             "download_name": f"{world_id}_world_map.svg",
+            "_source_file": os.path.join("vectors", "world_map.svg"),
         })
 
     plates_dir = os.path.join(world_dir, "plates")
@@ -378,6 +607,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             "kind": "world",
             "variant": "named",
             "label_mode": "full",
+            "_source_file": relative,
         })
 
     unlabelled_available = os.path.isfile(unlabelled_world_path)
@@ -419,6 +649,8 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
         "kind": "world",
         "variant": "unlabelled",
         "label_mode": "none",
+        "_source_file": (
+            unlabelled_relative if unlabelled_available else None),
     }
     if can_create_unlabelled:
         unlabelled_view["create_action"] = {
@@ -448,6 +680,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
                 "url": _file_url(world_id, relative),
                 "download_name": filename,
                 "kind": kind,
+                "_source_file": relative,
             })
 
     legacy_atlas = "16_atlas_world.png"
@@ -460,6 +693,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             "url": _file_url(world_id, legacy_atlas),
             "download_name": legacy_atlas,
             "variant": "named", "label_mode": "full",
+            "_source_file": legacy_atlas,
         })
         found_world_plate = True
     if not found_world_plate:
@@ -470,6 +704,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             "available": False, "inspectable": False, "layout": "atlas-plate",
             "url": None, "download_name": WORLD_PLATE_FILENAME,
             "variant": "named", "label_mode": "full",
+            "_source_file": None,
         })
 
     projection_dir = os.path.join(world_dir, "projections")
@@ -489,11 +724,32 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
                     "layout": "projection",
                     "url": _file_url(world_id, relative),
                     "download_name": filename,
+                    "_source_file": relative,
                 })
+
+    # A numeric world can rebuild the clean 1x relief even when an old or
+    # partial project lost its durable PNG. Make that recovery path visible.
+    for view in views:
+        capability = _resolution_capability(
+            world_id, world_dir, view, resolution_context)
+        if (capability["mode"] == "saved_field_rerender"
+                and not view.get("available")):
+            view["available"] = True
+            view["url"] = (
+                f"{capability['endpoint']}?view={quote(view['id'], safe='')}"
+                "&scale=1"
+            )
+            view["download_name"] = SCALED_SOURCE_FILES[view["id"]]
+            # Availability changed after capability construction; its source
+            # dimensions already describe the 1x result that route will draw.
+        view["resolution"] = capability
+        view.pop("_source_file", None)
+        view.pop("_source_is_dynamic", None)
 
     available_count = sum(bool(view.get("available")) for view in views)
     return {
         "schema_version": MAP_CATALOG_SCHEMA_VERSION,
+        "resolution_contract": dashboard_resolution_contract(),
         "groups": [dict(group) for group in MAP_GROUPS],
         "views": views,
         "available_count": available_count,

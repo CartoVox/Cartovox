@@ -370,8 +370,11 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
         biome_id = canopy = None
         if need_biomes:
             raw_biome = field("biome_id")
-            biome_id = (upsample_categorical(raw_biome.astype(np.int64), scale)
-                        if raw_biome is not None else np.zeros(elevation.shape, np.int64))
+            if raw_biome is None:
+                raise KeyError(
+                    "world_data.npz has no biome_id field for a biome map")
+            biome_id = upsample_categorical(
+                raw_biome.astype(np.int64), scale)
             raw_canopy = field("canopy")
             canopy = (upsample_continuous(raw_canopy.astype(float), scale)
                       if raw_canopy is not None else blank_f)
@@ -411,7 +414,15 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
             # the sheet is four times larger, and the lens crops it anyway.
             import dataclasses
             cfg = dataclasses.replace(
-                cfg, draw_graticule=cfg.draw_graticule and scale == 1)
+                cfg,
+                draw_graticule=cfg.draw_graticule and scale == 1,
+                # These generation-time display options are already absolute
+                # density controls. Applying them again after saved-field
+                # scaling would turn a requested 3x drawing into 9x and could
+                # add decorative coastline noise below the simulation grid.
+                data_map_detail_scale=1,
+                data_map_coast_detail=0.0,
+            )
 
             from .render import render_biomes, render_relief
 
