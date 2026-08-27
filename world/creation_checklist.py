@@ -448,9 +448,10 @@ def outputs(*, atlas: bool = False, purpose_id: str = "") -> List[Dict[str, str]
 def plan(*, path_id: str = "", purpose_id: str = "",
          values: Optional[Mapping[str, Any]] = None,
          preset_config=None, quick: bool = False, atlas: bool = False,
+         atlas_options: Optional[Mapping[str, Any]] = None,
          history: Optional[Sequence[Mapping[str, Any]]] = None,
          visited: Sequence[str] = (),
-         width: int = 0, height: int = 0) -> Dict[str, Any]:
+         width: int = 0, height: int = 0, storage_path=None) -> Dict[str, Any]:
     """The five steps, resolved against what the author has answered so far."""
     values = dict(values or {})
     visited = set(visited or ())
@@ -489,6 +490,22 @@ def plan(*, path_id: str = "", purpose_id: str = "",
         record["blocks"] = record["state"] == "blocking"
         steps.append(record)
 
+    # The checklist still only reads and describes.  The preflight module owns
+    # resolution of a temporary config value so its cost model matches the run.
+    from world.generation_preflight import preflight as generation_preflight
+    preflight = generation_preflight(
+        cfg=preset_config or CONFIG,
+        overrides=values,
+        quick=quick,
+        atlas=atlas,
+        atlas_options=atlas_options,
+        history=history,
+        samples_per_year=samples,
+        storage_path=storage_path,
+        width=width,
+        height=height,
+    )
+
     blocking = [row["id"] for row in steps if row["blocks"]]
     answered = [row["id"] for row in steps if row["answered"]]
     return {
@@ -497,9 +514,8 @@ def plan(*, path_id: str = "", purpose_id: str = "",
         "blocking": blocking,
         "answered": answered,
         "ready": not blocking,
-        "estimate": estimate(history, quick=quick, atlas=atlas,
-                             samples_per_year=samples,
-                             width=width, height=height),
+        "estimate": preflight["time"],
+        "preflight": preflight,
         "outputs": outputs(atlas=atlas, purpose_id=purpose_id),
         "exclusions": [dict(row) for row in EXCLUSIONS],
         "expert": {

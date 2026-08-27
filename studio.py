@@ -830,7 +830,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 quick=quick,
                 atlas=query.get("atlas", [""])[0] == "true",
                 history=load_build_history(),
-                width=grid[0], height=grid[1]))
+                width=grid[0], height=grid[1],
+                storage_path=worlds_dir()))
 
         elif path == "/api/generate/active":
             # What the progress dock draws itself from, and how a reloaded
@@ -2509,6 +2510,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             if visited is not None and not isinstance(visited, list):
                 return self._send_json(
                     {"error": "Visited steps must be a list"}, 400)
+            atlas_options = body.get("atlas_options")
+            if atlas_options is not None and not isinstance(atlas_options, dict):
+                return self._send_json(
+                    {"error": "Atlas options must be an object"}, 400)
             preset = body.get("preset") or None
             cfg = get_preset_config(preset) if preset else CONFIG
             from world.build_history import load as load_build_history
@@ -2522,9 +2527,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                 preset_config=cfg,
                 quick=quick,
                 atlas=bool(body.get("atlas")),
+                atlas_options=atlas_options or {},
                 history=load_build_history(),
                 visited=[str(v) for v in (visited or [])],
-                width=grid[0], height=grid[1]))
+                width=grid[0], height=grid[1],
+                storage_path=worlds_dir()))
 
         elif path == "/api/settings-help":
             # The same description as the GET, plus the author's current sheet
@@ -2848,14 +2855,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                         atlas_updates["atlas_village_label_density"] = (
                             atlas_options["village_label_density"])
                     cfg = dataclasses.replace(cfg, **atlas_updates)
-                if atlas and atlas_options["quality"] == "draft":
-                    cfg = dataclasses.replace(
-                        cfg,
-                        atlas_supersample=1,
-                        plate_width_world=min(int(cfg.plate_width_world), 2400),
-                        plate_width_continent=min(int(cfg.plate_width_continent), 2100),
-                        plate_width_region=min(int(cfg.plate_width_region), 1800),
-                    )
+                if atlas:
+                    from world.generation_quality import apply_atlas_finish
+                    cfg = apply_atlas_finish(cfg, atlas_options["quality"])
                 for field, adjustment in quality_adjustments.items():
                     log_cb(
                         "[quality] "

@@ -36,6 +36,8 @@ def test_app_info_describes_local_library_without_reading_world_contents(
     assert info["world_count"] == 2
     assert info["data_path"] == str(data)
     assert info["worlds_path"] == str(worlds)
+    assert info["disk_free_bytes"] > 0
+    assert info["disk_total_bytes"] >= info["disk_free_bytes"]
     assert "version" in info
 
 

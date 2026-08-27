@@ -898,13 +898,31 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     _seconds = time.time() - t_start
     stats["build_seconds"] = round(_seconds, 1)
     try:
-        from world.build_history import record as record_build
+        from world.build_history import record as record_build, directory_size
+        _atlas_requested = bool(atlas_enabled or atlas_region)
+        _atlas_selection = {
+            "world": bool((atlas_plan or {}).get("include_world", True)),
+            "continents": bool((atlas_plan or {}).get(
+                "include_continents", True)),
+            "regions": bool((atlas_plan or {}).get("include_regions", True)),
+        }
         record_build(_seconds,
                      quick=bool(cfg.width <= 720),
-                     atlas=bool(plates_meta),
+                     atlas=_atlas_requested,
                      width=int(cfg.width), height=int(cfg.height),
                      samples_per_year=int(
-                         getattr(cfg, "climate_samples_per_year", 4)))
+                         getattr(cfg, "climate_samples_per_year", 4)),
+                     atlas_quality=str(
+                         (atlas_plan or {}).get("quality") or "publication"),
+                     atlas_supersample=int(getattr(cfg, "atlas_supersample", 1)),
+                     sheet_types=[name for name, selected in
+                                  _atlas_selection.items() if selected]
+                     if _atlas_requested else [],
+                     requested_plate_count=int(requested_plate_count),
+                     completed_plate_count=int(simulated_plate_count(plates_meta)),
+                     render_bundles=["maps", "vectors", "record", "writing"]
+                     + (["atlas"] if _atlas_requested else []),
+                     output_bytes=directory_size(o))
     except Exception as exc:                      # noqa: BLE001 - never fatal
         print(f"Warning: could not record build time: {exc}")
     return stats

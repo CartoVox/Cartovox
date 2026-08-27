@@ -9334,6 +9334,7 @@ const checklist = {
   expert: false,       // Expert view shows the classic dense sheet instead
   compact: true,       // The guide is optional; Create opens on the work itself
   pending: false,
+  refreshQueued: false,
 };
 
 function readChecklistState() {
@@ -9361,7 +9362,11 @@ function saveChecklistState() {
 
 async function loadCreationChecklist() {
   const host = document.getElementById('creation-checklist');
-  if (!host || checklist.pending) return;
+  if (!host) return;
+  if (checklist.pending) {
+    checklist.refreshQueued = true;
+    return;
+  }
   checklist.pending = true;
   try {
     const response = await fetch('/api/creation-checklist', {
@@ -9375,6 +9380,7 @@ async function loadCreationChecklist() {
         values: collectSettingsOverrides(),
         quick: !!document.getElementById('header-quick')?.checked,
         atlas: !!document.getElementById('header-atlas')?.checked,
+        atlas_options: collectAtlasOptions(),
         visited: checklist.visited,
       }),
     });
@@ -9386,6 +9392,10 @@ async function loadCreationChecklist() {
     // a banner over the thing the author came here to use.
   } finally {
     checklist.pending = false;
+    if (checklist.refreshQueued) {
+      checklist.refreshQueued = false;
+      window.setTimeout(loadCreationChecklist, 0);
+    }
   }
 }
 
@@ -9393,6 +9403,7 @@ function renderCreationChecklist() {
   const host = document.getElementById('creation-checklist');
   const list = document.getElementById('checklist-steps');
   if (!host || !list || !checklist.plan) return;
+  renderGenerationPreflight(checklist.plan.preflight);
   host.classList.remove('hidden');
   host.classList.toggle('is-expert', checklist.expert);
   host.classList.toggle('is-compact', checklist.compact || checklist.expert);
@@ -9421,6 +9432,48 @@ function renderCreationChecklist() {
 
   list.innerHTML = steps.map(step => renderChecklistStep(step)).join('');
   wireChecklistStep(list);
+}
+
+// Always visible beside Generate, even when the optional five-step guide is
+// collapsed.  Cost is part of the decision, not a detail the author should
+// discover only by opening the review step.
+function renderGenerationPreflight(preflight) {
+  const host = document.getElementById('create-generation-preflight');
+  if (!host || !preflight) return;
+  const shape = preflight.shape || {};
+  const timing = preflight.time || {};
+  const storage = preflight.storage || {};
+  const free = storage.free || {};
+  const atlasDetail = shape.atlas
+    ? `${shape.quality === 'draft' ? 'Draft' : 'Publication'} · ${shape.supersample}× edges · ${shape.plate_count?.text || ''}`
+    : 'No illustrated plates in this run';
+  const warnings = (preflight.warnings || []).map(warning => `
+    <div class="preflight-warning" data-warning="${escapeHtml(warning.id || '')}">
+      <span><strong>${escapeHtml(warning.title || 'Check this run')}</strong>
+        ${escapeHtml(warning.text || '')}</span>
+      ${warning.action === 'draft' ? `
+        <button type="button" class="btn btn-ghost btn-sm" data-preflight-draft>
+          Use Draft finish</button>` : ''}
+    </div>`).join('');
+  host.innerHTML = `
+    <div class="preflight-facts" title="${escapeHtml(timing.text || '')}">
+      <span><em>Time</em><strong>${escapeHtml(timing.range_text || 'Unknown')}</strong></span>
+      <span><em>Output</em><strong>${escapeHtml(storage.range_text || 'Unknown')}</strong></span>
+      <span><em>Free disk</em><strong>${escapeHtml(free.available ? free.free_text : 'Unavailable')}</strong></span>
+      <span class="preflight-shape"><em>Run</em><strong>${escapeHtml(shape.grid?.text || '')} · ${escapeHtml(atlasDetail)} · ${escapeHtml(shape.bundle_text || '')}</strong></span>
+    </div>
+    <p class="preflight-source">${escapeHtml(timing.text || '')}
+      Storage: ${escapeHtml(storage.source || '')}.</p>
+    ${warnings}`;
+  host.classList.remove('hidden');
+  host.querySelector('[data-preflight-draft]')?.addEventListener('click', () => {
+    const quality = document.getElementById('header-atlas-quality');
+    if (!quality) return;
+    quality.value = 'draft';
+    quality.dispatchEvent(new Event('change', { bubbles: true }));
+    saveGenerationPreferences();
+    scheduleChecklistRefresh();
+  });
 }
 
 function renderChecklistStep(step) {
@@ -9641,7 +9694,11 @@ function setupCreationChecklist() {
   });
   // The shape of the run changes the estimate and what comes out, so the two
   // controls that decide it refresh the review.
-  ['header-quick', 'header-atlas', 'header-preset-select'].forEach(id => {
+  [
+    'header-quick', 'header-atlas', 'header-preset-select',
+    'header-atlas-quality', 'header-atlas-world',
+    'header-atlas-continents', 'header-atlas-regions',
+  ].forEach(id => {
     document.getElementById(id)?.addEventListener(
       'change', scheduleChecklistRefresh);
   });

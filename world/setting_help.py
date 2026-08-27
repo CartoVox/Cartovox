@@ -122,6 +122,10 @@ SYSTEMS: Tuple[Dict[str, Any], ...] = (
      "detail": "Reconciling an authored brief against the measured ground."},
     {"id": "projection", "name": "Projection and geometry", "kind": "tooling", "stage": None,
      "detail": "Converting between cells, coordinates and distances on the sphere."},
+    {"id": "generation_preflight", "name": "Generation cost preflight",
+     "kind": "tooling", "stage": None,
+     "detail": "Time, selected plate ceiling, output-size range and free-disk "
+               "checks shown before a committed build."},
 )
 
 _SYSTEM_BY_ID = {s["id"]: s for s in SYSTEMS}
@@ -162,6 +166,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "subcell": "render",
     "atlas": "atlas",
     "deferred_atlas": "atlas",
+    "generation_quality": "atlas",
     "cartographer_packs": "atlas",
     "labels": "atlas",
     "lore": "lore",
@@ -180,6 +185,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "nation_brief": "nation_brief",
     "projection": "projection",
     "sphere": "projection",
+    "generation_preflight": "generation_preflight",
 }
 
 #: Modules that read a setting only to hand it to somebody else. Attributing

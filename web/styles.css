@@ -2812,6 +2812,81 @@ input[type=range]::-moz-range-thumb {
   text-align: right;
 }
 
+/* The cost preflight is always visible with the action it qualifies.  It is a
+   compact facts row at ordinary sizes and only grows when there is a warning
+   the author needs before committing the run. */
+.create-generation-preflight {
+  grid-column: 1 / -1;
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+}
+.preflight-facts {
+  display: grid;
+  grid-template-columns: auto auto auto minmax(260px, 1fr);
+  gap: 8px 18px;
+  align-items: baseline;
+}
+.preflight-facts > span { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.preflight-facts em {
+  color: var(--ink-3);
+  font-size: 9.5px;
+  font-style: normal;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.preflight-facts strong {
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.preflight-shape strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preflight-source {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+.preflight-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 9px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-sm);
+  background: var(--accent-dim);
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.preflight-warning strong { color: var(--accent-hi); margin-right: 4px; }
+.preflight-warning .btn { flex: 0 0 auto; }
+
+@media (max-width: 1000px) {
+  .preflight-facts { grid-template-columns: repeat(3, auto); }
+  .preflight-shape { grid-column: 1 / -1; }
+}
+
+@media (max-width: 620px) {
+  .preflight-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .preflight-shape { grid-column: 1 / -1; }
+  .preflight-facts > span { flex-direction: column; gap: 1px; }
+  .preflight-facts strong { white-space: normal; }
+  .preflight-warning { align-items: flex-start; flex-direction: column; }
+}
+
 .foundry-layout {
   display: grid;
   grid-template-columns: minmax(320px, 370px) minmax(0, 1fr);

@@ -357,6 +357,36 @@ def test_a_recorded_build_comes_back(tmp_path):
     assert rows[0]["samples_per_year"] == 12
 
 
+def test_a_detailed_atlas_record_keeps_the_shape_and_output_size(tmp_path):
+    root = str(tmp_path)
+    assert bh.record(
+        1200, atlas=True, width=1440, height=720,
+        atlas_quality="publication", atlas_supersample=3,
+        sheet_types=["regions", "world", "continents"],
+        requested_plate_count=12, completed_plate_count=9,
+        render_bundles=["maps", "atlas"], output_bytes=456789,
+        data_root=root)
+    row = bh.load(root)[0]
+    assert row["atlas_quality"] == "publication"
+    assert row["atlas_supersample"] == 3
+    assert row["sheet_types"] == ["continents", "regions", "world"]
+    assert row["requested_plate_count"] == 12
+    assert row["completed_plate_count"] == 9
+    assert row["output_bytes"] == 456789
+    assert row["machine"]["platform"]
+
+
+def test_directory_size_is_best_effort(tmp_path):
+    folder = tmp_path / "world"
+    folder.mkdir()
+    (folder / "one.bin").write_bytes(b"12345")
+    nested = folder / "nested"
+    nested.mkdir()
+    (nested / "two.bin").write_bytes(b"678")
+    assert bh.directory_size(str(folder)) == 8
+    assert bh.directory_size(str(tmp_path / "missing")) == 0
+
+
 def test_the_history_is_bounded(tmp_path):
     root = str(tmp_path)
     for i in range(bh.MAX_ROWS + 15):
@@ -443,3 +473,13 @@ def test_the_studio_grid_is_what_the_estimate_asks_about():
     from world.config import CONFIG
     assert studio._studio_grid(CONFIG, quick=False) == (1440, 720)
     assert studio._studio_grid(CONFIG, quick=True) == (720, 360)
+
+
+def test_the_assembled_plan_includes_the_visible_preflight(tmp_path):
+    result = cc.plan(
+        path_id="generate", atlas=True, atlas_options={
+            "quality": "publication", "include_world": True,
+            "include_continents": False, "include_regions": False,
+        }, storage_path=tmp_path)
+    assert result["estimate"] == result["preflight"]["time"]
+    assert result["preflight"]["shape"]["plate_count"]["maximum"] == 1

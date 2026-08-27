@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import os
 from types import SimpleNamespace
@@ -103,14 +102,8 @@ def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
             "to enable later plate rendering")
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     cfg = apply_dict_overrides(CONFIG, config)
-    if str(quality).lower() == "draft":
-        cfg = dataclasses.replace(
-            cfg,
-            atlas_supersample=1,
-            plate_width_world=min(int(cfg.plate_width_world), 2400),
-            plate_width_continent=min(int(cfg.plate_width_continent), 2100),
-            plate_width_region=min(int(cfg.plate_width_region), 1800),
-        )
+    from world.generation_quality import apply_atlas_finish
+    cfg = apply_atlas_finish(cfg, quality)
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
         raise FileNotFoundError("This world has no saved numerical fields")

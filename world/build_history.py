@@ -27,9 +27,10 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 from typing import Any, Dict, List, Mapping, Optional
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 #: Kept short deliberately. The useful signal is what this machine does *now* —
 #: an old record from before a hardware change or a slow stage being optimised
@@ -65,8 +66,28 @@ def load(data_root: Optional[str] = None) -> List[Dict[str, Any]]:
             and row["seconds"] > 0]
 
 
+def directory_size(path: str) -> int:
+    """Best-effort byte total for one finished world directory."""
+    total = 0
+    try:
+        for root, _dirs, files in os.walk(path):
+            for name in files:
+                try:
+                    total += os.path.getsize(os.path.join(root, name))
+                except OSError:
+                    continue
+    except OSError:
+        return 0
+    return int(total)
+
+
 def record(seconds: float, *, quick: bool = False, atlas: bool = False,
            width: int = 0, height: int = 0, samples_per_year: int = 4,
+           atlas_quality: str = "", atlas_supersample: int = 0,
+           sheet_types: Optional[List[str]] = None,
+           requested_plate_count: int = 0, completed_plate_count: int = 0,
+           render_bundles: Optional[List[str]] = None,
+           output_bytes: int = 0,
            data_root: Optional[str] = None) -> bool:
     """Add one finished build. Returns whether it was written.
 
@@ -75,14 +96,30 @@ def record(seconds: float, *, quick: bool = False, atlas: bool = False,
     """
     try:
         rows = load(data_root)
-        rows.append({
+        row = {
             "seconds": round(float(seconds), 1),
             "quick": bool(quick),
             "atlas": bool(atlas),
             "width": int(width),
             "height": int(height),
             "samples_per_year": int(samples_per_year),
-        })
+            "output_bytes": max(0, int(output_bytes)),
+            "machine": {
+                "platform": platform.system() or "unknown",
+                "architecture": platform.machine() or "unknown",
+            },
+            "render_bundles": list(render_bundles or []),
+        }
+        if atlas:
+            row.update({
+                "atlas_quality": ("draft" if atlas_quality == "draft"
+                                  else "publication"),
+                "atlas_supersample": max(1, int(atlas_supersample)),
+                "sheet_types": sorted(str(value) for value in (sheet_types or [])),
+                "requested_plate_count": max(0, int(requested_plate_count)),
+                "completed_plate_count": max(0, int(completed_plate_count)),
+            })
+        rows.append(row)
         payload = {"schema_version": SCHEMA_VERSION, "builds": rows[-MAX_ROWS:]}
         from world.manifest import atomic_write_json
         atomic_write_json(_path(data_root), payload)

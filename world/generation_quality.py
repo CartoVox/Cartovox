@@ -61,3 +61,21 @@ def enforce_studio_quality(cfg: Any, *, quick: bool) -> Tuple[Any, Dict[str, dic
         if effective[name] != requested[name]
     }
     return replace(cfg, **effective), adjustments
+
+
+def apply_atlas_finish(cfg: Any, quality: str) -> Any:
+    """Resolve the product-level atlas finish to renderer settings.
+
+    Studio generation, deferred rendering, and the preflight must use the same
+    definition of Draft.  Keeping it here prevents the estimate from describing
+    one set of plate dimensions while the renderer quietly uses another.
+    """
+    if str(quality).strip().lower() != "draft":
+        return cfg
+    return replace(
+        cfg,
+        atlas_supersample=1,
+        plate_width_world=min(int(cfg.plate_width_world), 2400),
+        plate_width_continent=min(int(cfg.plate_width_continent), 2100),
+        plate_width_region=min(int(cfg.plate_width_region), 1800),
+    )

@@ -1,0 +1,443 @@
+"""Honest time and storage preflight for a committed Studio build.
+
+The creation checklist already learned from finished builds on the current
+machine.  Publication output needs a finer definition of "the same build": a
+tiny draft world plate is not evidence about twelve publication plates at
+three-times supersampling.  This module resolves that shape, uses only matching
+local history, and falls back to clearly labelled reference ranges when the
+installation has not measured the requested shape yet.
+
+Storage is necessarily a range.  Numerical fields compress differently from
+world to world, plate crops are chosen after geography exists, and PNG size
+depends on the drawing.  The fallback is calibrated from the 187--340 MB full
+worlds used during product review plus the delivered pixels of the selected
+plates; it is deliberately broad and says where it came from.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import platform
+import shutil
+from dataclasses import replace
+from pathlib import Path
+from typing import Any, Dict, Mapping, Optional, Sequence
+
+
+SCHEMA_VERSION = 1
+MIB = 1024 ** 2
+GIB = 1024 ** 3
+
+# Crossing either line earns a visible warning before Generate.  These are
+# product thresholds rather than operating-system limits, so expose them in the
+# response and in tests instead of burying unexplained numbers in the client.
+LONG_PUBLICATION_SECONDS = 10 * 60
+STORAGE_WARNING_BYTES = 500 * MIB
+FREE_SPACE_RESERVE_BYTES = 1 * GIB
+
+REFERENCE_MACHINE = "fast Apple Silicon development Mac"
+REFERENCE_NOTE = (
+    "Atlas reference: a Quick world measured 63 seconds and the standard "
+    "full publication batch measured 20–25 minutes on a fast Apple Silicon "
+    "development Mac."
+)
+
+# Broad empirical base ranges.  A full saved world occupied 187--340 MB in the
+# review set; rounding outward prevents those two files masquerading as a
+# precise prediction.  Quick uses one quarter of the simulation cells.
+BASE_OUTPUT_BYTES = {
+    "quick": (45 * MIB, 100 * MIB),
+    "full": (180 * MIB, 360 * MIB),
+}
+
+
+def machine_label() -> str:
+    """A presentation-safe identity for machine-local measurements."""
+    system = platform.system() or "this operating system"
+    architecture = platform.machine() or "unknown architecture"
+    return f"this machine ({system} {architecture})"
+
+
+def normalise_atlas_options(options: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
+    raw = options if isinstance(options, Mapping) else {}
+    return {
+        "quality": "draft" if raw.get("quality") == "draft" else "publication",
+        "include_world": bool(raw.get("include_world", True)),
+        "include_continents": bool(raw.get("include_continents", True)),
+        "include_regions": bool(raw.get("include_regions", True)),
+    }
+
+
+def sheet_types(options: Mapping[str, Any]) -> list[str]:
+    rows = []
+    if options.get("include_world"):
+        rows.append("world")
+    if options.get("include_continents"):
+        rows.append("continents")
+    if options.get("include_regions"):
+        rows.append("regions")
+    return rows
+
+
+def render_bundles(atlas: bool) -> list[Dict[str, str]]:
+    rows = [
+        {"id": "maps", "name": "data maps"},
+        {"id": "vectors", "name": "vector sheet"},
+        {"id": "record", "name": "dossier + numerical record"},
+        {"id": "writing", "name": "lore + Obsidian vault"},
+    ]
+    if atlas:
+        rows.append({"id": "atlas", "name": "illustrated atlas plates"})
+    return rows
+
+
+def selected_shape(cfg: Any, *, quick: bool, atlas: bool,
+                   atlas_options: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    options = normalise_atlas_options(atlas_options)
+    types = sheet_types(options) if atlas else []
+    counts = {
+        "world": 1 if atlas and options["include_world"] else 0,
+        "continents": (int(getattr(cfg, "plate_max_continents", 0))
+                       if atlas and options["include_continents"] else 0),
+        "regions": (int(getattr(cfg, "plate_max_regions", 0))
+                    if atlas and options["include_regions"] else 0),
+    }
+    plate_max = sum(counts.values())
+    sheets = []
+    if counts["world"]:
+        sheets.append("1 world")
+    if counts["continents"]:
+        sheets.append(f"up to {counts['continents']} continents")
+    if counts["regions"]:
+        sheets.append(f"up to {counts['regions']} regions")
+    bundles = render_bundles(atlas)
+    supersample = int(getattr(cfg, "atlas_supersample", 1)) if atlas else 0
+    return {
+        "quick": bool(quick),
+        "grid": {
+            "width": int(getattr(cfg, "width", 0)),
+            "height": int(getattr(cfg, "height", 0)),
+            "text": f"{int(getattr(cfg, 'width', 0))}×{int(getattr(cfg, 'height', 0))} grid",
+        },
+        "atlas": bool(atlas),
+        "quality": options["quality"] if atlas else "none",
+        "supersample": supersample,
+        "sheet_types": types,
+        "plate_count": {
+            "maximum": plate_max,
+            "by_type": counts,
+            "text": ("No plates in this run" if not atlas else
+                     (", ".join(sheets) + f" · {plate_max} selected maximum")),
+            "note": ("The exact count is known after the generated landmasses "
+                     "and inhabited regions can be framed." if atlas else ""),
+        },
+        "bundles": bundles,
+        "bundle_ids": [row["id"] for row in bundles],
+        "bundle_count": len(bundles),
+        "bundle_text": f"{len(bundles)} output bundles",
+    }
+
+
+def _same_history_shape(row: Mapping[str, Any], shape: Mapping[str, Any]) -> bool:
+    grid = shape["grid"]
+    if int(row.get("width") or 0) != int(grid["width"]):
+        return False
+    if int(row.get("height") or 0) != int(grid["height"]):
+        return False
+    if bool(row.get("atlas")) != bool(shape["atlas"]):
+        return False
+    if not shape["atlas"]:
+        return True
+
+    # Atlas rows written before build-history schema 2 do not identify their
+    # finish, supersampling, or selected sheets.  They may be tiny test plates,
+    # and are therefore evidence of nothing about a publication batch.
+    required = ("atlas_quality", "atlas_supersample", "sheet_types")
+    if any(key not in row for key in required):
+        return False
+    requested = int(row.get("requested_plate_count") or 0)
+    completed = int(row.get("completed_plate_count") or 0)
+    if requested and completed < requested:
+        # Stop-after-this-plate and memory-deferred batches are useful work,
+        # but their elapsed time is not evidence about finishing the batch.
+        return False
+    return (
+        str(row.get("atlas_quality")) == str(shape["quality"])
+        and int(row.get("atlas_supersample") or 0) == int(shape["supersample"])
+        and sorted(str(value) for value in (row.get("sheet_types") or []))
+        == sorted(str(value) for value in shape["sheet_types"])
+        and (not row.get("render_bundles")
+             or sorted(str(value) for value in row["render_bundles"])
+             == sorted(str(value) for value in shape["bundle_ids"]))
+    )
+
+
+def _rounded_duration_range(low: float, high: float) -> list[int]:
+    low = max(1.0, float(low))
+    high = max(low, float(high))
+    quantum = 15 if high < 10 * 60 else 60
+    return [
+        max(1, int(math.floor(low / quantum) * quantum)),
+        max(1, int(math.ceil(high / quantum) * quantum)),
+    ]
+
+
+def _duration(seconds: float) -> str:
+    seconds = max(0.0, float(seconds))
+    if seconds < 90:
+        return f"{round(seconds)} sec"
+    minutes = seconds / 60.0
+    if minutes < 60:
+        return f"{round(minutes)} min"
+    return f"{minutes / 60.0:.1f} hr"
+
+
+def _range_text(values: Sequence[int], formatter) -> str:
+    return f"{formatter(values[0])}–{formatter(values[1])}"
+
+
+def _reference_plate_work(cfg: Any, shape: Mapping[str, Any]) -> float:
+    """Selected atlas work relative to the standard twelve-sheet batch.
+
+    Delivered pixels approximate each crop; supersampling scales renderer work
+    quadratically.  This is used only for the labelled reference fallback, not
+    to transform timings from another local shape.
+    """
+    if not shape["atlas"]:
+        return 0.0
+    counts = shape["plate_count"]["by_type"]
+
+    def pixels(width: int, aspect: float, count: int) -> float:
+        return float(width) * float(width) * aspect * max(0, count)
+
+    selected = (
+        pixels(int(getattr(cfg, "plate_width_world", 4800)), .55, counts["world"])
+        + pixels(int(getattr(cfg, "plate_width_continent", 4200)), .75,
+                 counts["continents"])
+        + pixels(int(getattr(cfg, "plate_width_region", 3600)), .75,
+                 counts["regions"])
+    ) * max(1, int(shape["supersample"])) ** 2
+    standard = (
+        pixels(4800, .55, 1)
+        + pixels(4200, .75, 5)
+        + pixels(3600, .75, 6)
+    ) * 3 ** 2
+    return max(0.0, selected / standard) if standard else 0.0
+
+
+def time_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
+                  shape: Mapping[str, Any], samples_per_year: int = 4) -> Dict[str, Any]:
+    rows = [row for row in (history or [])
+            if isinstance(row.get("seconds"), (int, float))
+            and float(row["seconds"]) > 0
+            and _same_history_shape(row, shape)]
+    if rows:
+        seconds = sorted(float(row["seconds"]) for row in rows)
+        if len(seconds) == 1:
+            # A single observed value is a measurement, not a promise.  The
+            # asymmetric band allows ordinary load and thermal variance.
+            duration_range = _rounded_duration_range(
+                seconds[0] * .75, seconds[0] * 1.5)
+            basis = "one finished build of this shape"
+        else:
+            duration_range = _rounded_duration_range(
+                seconds[0] * .9, seconds[-1] * 1.1)
+            basis = f"{len(seconds)} finished builds of this shape"
+        text = _range_text(duration_range, _duration)
+        return {
+            "known": True,
+            "source": "local_history",
+            "range_seconds": duration_range,
+            "range_text": text,
+            "text": f"{text}, based on {basis} on {machine_label()}.",
+            "samples": len(seconds),
+            "reference_machine": machine_label(),
+            "same_sampling": any(
+                int(row.get("samples_per_year", 4) or 4) == int(samples_per_year)
+                for row in rows),
+        }
+
+    base = (45, 90) if shape["quick"] else (180, 480)
+    if shape["atlas"]:
+        work = _reference_plate_work(cfg, shape)
+        # The standard full publication reference is 20--25 minutes in total.
+        # Subtract the broad full-world base to get the plate stage, then scale
+        # only that stage by selected delivered pixels and supersampling.
+        duration_range = _rounded_duration_range(
+            base[0] + (1200 - 180) * work,
+            base[1] + (1500 - 480) * work,
+        )
+    else:
+        duration_range = _rounded_duration_range(*base)
+    text = _range_text(duration_range, _duration)
+    return {
+        "known": True,
+        "source": "reference",
+        "range_seconds": duration_range,
+        "range_text": text,
+        "text": f"{text}. {REFERENCE_NOTE}",
+        "samples": 0,
+        "reference_machine": REFERENCE_MACHINE,
+        "same_sampling": int(samples_per_year) == 4,
+    }
+
+
+def _plate_output_pixels(cfg: Any, shape: Mapping[str, Any]) -> float:
+    if not shape["atlas"]:
+        return 0.0
+    counts = shape["plate_count"]["by_type"]
+    return (
+        int(getattr(cfg, "plate_width_world", 4800)) ** 2 * .55 * counts["world"]
+        + int(getattr(cfg, "plate_width_continent", 4200)) ** 2 * .75
+        * counts["continents"]
+        + int(getattr(cfg, "plate_width_region", 3600)) ** 2 * .75
+        * counts["regions"]
+    )
+
+
+def _format_bytes(value: float) -> str:
+    value = max(0.0, float(value))
+    if value >= GIB:
+        return f"{value / GIB:.1f} GiB"
+    if value >= MIB:
+        return f"{round(value / MIB)} MiB"
+    return f"{round(value / 1024)} KiB"
+
+
+def disk_space(path: Optional[os.PathLike[str] | str] = None) -> Dict[str, Any]:
+    """Free space for an Atlas-owned path, or an unavailable record."""
+    try:
+        probe = Path(path) if path is not None else Path.cwd()
+        while not probe.exists() and probe != probe.parent:
+            probe = probe.parent
+        usage = shutil.disk_usage(probe)
+        return {
+            "available": True,
+            "free_bytes": int(usage.free),
+            "total_bytes": int(usage.total),
+            "free_text": _format_bytes(usage.free),
+            "total_text": _format_bytes(usage.total),
+        }
+    except (OSError, ValueError, TypeError):
+        return {
+            "available": False,
+            "free_bytes": None,
+            "total_bytes": None,
+            "free_text": "Unavailable",
+            "total_text": "Unavailable",
+        }
+
+
+def storage_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
+                     shape: Mapping[str, Any], storage_path=None) -> Dict[str, Any]:
+    matching = [int(row["output_bytes"]) for row in (history or [])
+                if isinstance(row.get("output_bytes"), (int, float))
+                and int(row["output_bytes"]) > 0
+                and _same_history_shape(row, shape)]
+    if matching:
+        matching.sort()
+        if len(matching) == 1:
+            low, high = matching[0] * .9, matching[0] * 1.15
+        else:
+            low, high = matching[0] * .95, matching[-1] * 1.05
+        source = (f"{len(matching)} saved output"
+                  f"{'' if len(matching) == 1 else 's'} of this shape on "
+                  f"{machine_label()}")
+    else:
+        low, high = BASE_OUTPUT_BYTES["quick" if shape["quick"] else "full"]
+        pixels = _plate_output_pixels(cfg, shape)
+        # Illustrated PNGs measured in this renderer usually land well below
+        # raw RGBA.  The wide 0.6--2.0 byte/pixel band covers sparse parchment
+        # and dense labels without pretending the generated crop is known.
+        low += pixels * .6
+        high += pixels * 2.0
+        source = ("Atlas reference output sizes plus the delivered pixels of "
+                  "the selected plate ceiling")
+    values = [int(low), int(max(low, high))]
+    space = disk_space(storage_path)
+    return {
+        "range_bytes": values,
+        "range_text": _range_text(values, _format_bytes),
+        "text": f"{_range_text(values, _format_bytes)} expected",
+        "source": source,
+        "samples": len(matching),
+        "free": space,
+        "warning_threshold_bytes": STORAGE_WARNING_BYTES,
+        "warning_threshold_text": _format_bytes(STORAGE_WARNING_BYTES),
+        "reserve_bytes": FREE_SPACE_RESERVE_BYTES,
+    }
+
+
+def preflight(*, cfg: Any, quick: bool = False, atlas: bool = False,
+              atlas_options: Optional[Mapping[str, Any]] = None,
+              overrides: Optional[Mapping[str, Any]] = None,
+              history: Optional[Sequence[Mapping[str, Any]]] = None,
+              samples_per_year: int = 4, storage_path=None,
+              width: int = 0, height: int = 0) -> Dict[str, Any]:
+    from world.config import apply_dict_overrides
+    from world.generation_quality import apply_atlas_finish, enforce_studio_quality
+
+    effective_cfg = cfg
+    try:
+        effective_cfg = apply_dict_overrides(cfg, dict(overrides or {}))
+    except (KeyError, TypeError, ValueError):
+        # A malformed direct caller still gets a preset preflight rather than
+        # losing Create's setup surface.  The HTTP endpoint validates its body.
+        effective_cfg = cfg
+    effective_cfg, _adjustments = enforce_studio_quality(
+        effective_cfg, quick=quick)
+    if width and height:
+        effective_cfg = replace(
+            effective_cfg, width=int(width), height=int(height))
+    if atlas:
+        effective_cfg = apply_atlas_finish(
+            effective_cfg,
+            normalise_atlas_options(atlas_options)["quality"],
+        )
+
+    shape = selected_shape(effective_cfg, quick=quick, atlas=atlas,
+                           atlas_options=atlas_options)
+    timing = time_estimate(history, cfg=effective_cfg, shape=shape,
+                           samples_per_year=samples_per_year)
+    storage = storage_estimate(history, cfg=effective_cfg, shape=shape,
+                               storage_path=storage_path)
+    warnings = []
+    if (shape["atlas"] and shape["quality"] == "publication"
+            and timing["range_seconds"][1] > LONG_PUBLICATION_SECONDS):
+        warnings.append({
+            "id": "long-publication",
+            "title": "Long publication batch",
+            "text": (f"This selection may take {timing['range_text']}. "
+                     "Use Draft finish for a faster review, or stop after the "
+                     "current plate and finish the remaining sheets later."),
+            "action": "draft",
+        })
+    if storage["range_bytes"][1] > STORAGE_WARNING_BYTES:
+        warnings.append({
+            "id": "large-output",
+            "title": "Large local output",
+            "text": (f"This run may add {storage['range_text']}, above the "
+                     f"{storage['warning_threshold_text']} warning threshold."),
+        })
+    free = storage["free"].get("free_bytes")
+    if isinstance(free, int) and free < storage["range_bytes"][1] + FREE_SPACE_RESERVE_BYTES:
+        warnings.append({
+            "id": "low-disk",
+            "title": "Low free disk space",
+            "text": (f"Atlas can see {storage['free']['free_text']} free. "
+                     "The upper estimate plus the 1 GiB safety reserve does "
+                     "not fit comfortably."),
+        })
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "shape": shape,
+        "time": timing,
+        "storage": storage,
+        "warnings": warnings,
+        "controls": {
+            "draft_available": bool(atlas),
+            "stop_after_plate": bool(atlas),
+        },
+        "reference_note": REFERENCE_NOTE,
+    }

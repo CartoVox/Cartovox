@@ -98,6 +98,8 @@ class DesktopApi:
     def get_app_info(self) -> dict:
         """Return presentation-safe details for the About/support panel."""
         folders = self._folders
+        from world.generation_preflight import disk_space
+        storage = disk_space(folders["data"])
         return {
             "ok": True,
             "name": APP_DISPLAY_NAME,
@@ -109,6 +111,11 @@ class DesktopApi:
             "worlds_path": str(folders["worlds"]),
             "logs_path": str(folders["logs"]),
             "world_count": self._world_count(folders["worlds"]),
+            # Capacity only: no filenames or world content cross the native
+            # bridge.  The generation preflight can therefore show free disk
+            # in the installed shell without broad filesystem access.
+            "disk_free_bytes": storage["free_bytes"],
+            "disk_total_bytes": storage["total_bytes"],
             "updates_supported": self._updates.supported,
         }
 
