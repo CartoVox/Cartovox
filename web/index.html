@@ -200,7 +200,8 @@
     <main class="main-content">
 
       <!-- -------------------------------------------------- Create ---- -->
-      <section id="tab-explorer" class="tab-view">
+      <section id="tab-explorer" class="tab-view"
+               data-create-route-state="loading">
         <!-- The routing layer. Create used to open straight on the seed
              search, which assumed the author already wanted it; people who
              had seen Atlas kept asking whether it could import a map or
@@ -262,7 +263,7 @@
           <ol id="checklist-steps" class="checklist-steps"></ol>
         </div>
 
-        <div class="create-workspace">
+        <div class="create-workspace" id="create-workspace">
           <div class="create-toolbar" aria-label="World generation setup">
             <div class="create-toolbar-title">
               <span class="eyebrow">Generation setup</span>
@@ -353,7 +354,7 @@
                  role="status" aria-live="polite"></div>
           </div>
 
-          <div class="foundry-layout">
+          <div class="foundry-layout" id="create-foundry">
           <aside class="brief-panel" data-collapsible data-collapse-label="World brief">
             <div class="side-head">
               <span class="eyebrow">World brief</span>
@@ -361,6 +362,23 @@
               <p>Must-haves guide the search. The engine rejects weak matches
                  before they reach your shortlist.</p>
             </div>
+            <!-- Purpose-surfaced author canon. Writing and game routes open
+                 this directly at the top of the brief; other routes keep it
+                 out of the focused Create surface. -->
+            <details class="nation-brief-panel" id="nation-brief-panel">
+              <summary><strong>Nations and cultures</strong>
+                <span id="nation-brief-count" class="side-note">none described</span>
+              </summary>
+              <p class="side-note">Name realms before they are invented. Each
+                one is checked against the ground: a seafaring people in the
+                middle of a continent is reported, not quietly given a coast.</p>
+              <div id="nation-brief-realms" class="nation-brief-realms"></div>
+              <div class="brief-actions">
+                <button type="button" id="btn-add-realm" class="btn btn-ghost btn-sm">Add a realm</button>
+                <button type="button" id="btn-check-realms" class="btn btn-ghost btn-sm">Check against this world</button>
+              </div>
+              <div id="nation-brief-verdicts" class="nation-brief-verdicts" aria-live="polite"></div>
+            </details>
             <div class="quickstart-card">
               <div>
                 <span class="eyebrow">First world?</span>
@@ -456,21 +474,6 @@
                 <button type="button" id="btn-director-clear" class="btn btn-ghost btn-sm">Clear</button>
               </div>
               <div id="director-problems" class="director-problems" aria-live="polite"></div>
-            </details>
-
-            <details class="nation-brief-panel" id="nation-brief-panel">
-              <summary><strong>Nations and cultures</strong>
-                <span id="nation-brief-count" class="side-note">none described</span>
-              </summary>
-              <p class="side-note">Name realms before they are invented. Each
-                one is checked against the ground: a seafaring people in the
-                middle of a continent is reported, not quietly given a coast.</p>
-              <div id="nation-brief-realms" class="nation-brief-realms"></div>
-              <div class="brief-actions">
-                <button type="button" id="btn-add-realm" class="btn btn-ghost btn-sm">Add a realm</button>
-                <button type="button" id="btn-check-realms" class="btn btn-ghost btn-sm">Check against this world</button>
-              </div>
-              <div id="nation-brief-verdicts" class="nation-brief-verdicts" aria-live="polite"></div>
             </details>
 
             <div class="brief-actions">

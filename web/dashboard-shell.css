@@ -405,7 +405,39 @@ body[data-active-workspace="play"] .tab-btn:not([data-workspace="play"]) {
   flex: none;
 }
 .create-primary-actions .btn { min-height: 36px; }
-#tab-explorer:has(#create-start:not(.hidden)) .create-workspace { display: none; }
+/* The route owns Create until it has an answer. `loading` prevents the dense
+   foundry flashing for one frame before local state is read; `asking` removes
+   every other direct surface and makes the two questions a real first screen.
+   `inert` and aria-hidden are applied by the client as the accessibility half
+   of these visual rules. */
+#tab-explorer[data-create-route-state="loading"] > #create-route,
+#tab-explorer[data-create-route-state="loading"] > #creation-checklist,
+#tab-explorer[data-create-route-state="loading"] > .create-workspace,
+#tab-explorer[data-create-route-state="asking"] > #create-route,
+#tab-explorer[data-create-route-state="asking"] > #creation-checklist,
+#tab-explorer[data-create-route-state="asking"] > .create-workspace {
+  display: none !important;
+}
+#tab-explorer[data-create-route-state="asking"] > .create-start {
+  width: min(1040px, calc(100% - 32px));
+  margin: auto;
+  align-self: center;
+}
+
+/* Once answered, show only the surfaces the server resolved for this path.
+   Import keeps the generation toolbar (it still has to commit a world) but
+   not the seed foundry; Deep Time goes straight to its own live workspace. */
+#tab-explorer[data-create-show-checklist="false"] > #creation-checklist,
+#tab-explorer[data-create-show-toolbar="false"] > .create-workspace,
+#tab-explorer[data-create-show-foundry="false"] .foundry-layout {
+  display: none !important;
+}
+#tab-explorer[data-create-show-toolbar="true"][data-create-show-foundry="false"]
+  > .create-workspace {
+  display: block;
+  flex: 0 0 auto;
+  min-height: 0;
+}
 .candidate-search-actions {
   display: flex;
   align-items: flex-end;

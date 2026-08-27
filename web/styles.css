@@ -4456,6 +4456,14 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 
 /* Nations and cultures: author canon, with the ground's answer beside it. */
 .nation-brief-panel { display: block; margin: 12px 0; }
+.nation-brief-panel[hidden] { display: none !important; }
+.nation-brief-panel.is-purpose-surfaced {
+  padding: 8px 10px 10px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-sm);
+  border-color: var(--accent-line);
+  background: color-mix(in srgb, var(--bg-raised) 88%, var(--accent-dim));
+}
 .nation-brief-panel > summary {
   list-style: none; cursor: pointer;
   padding: 6px 0; color: var(--ink-2);

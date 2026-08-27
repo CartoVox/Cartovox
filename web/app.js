@@ -9018,6 +9018,7 @@ const createRoute = {
 
 function createRouteElements() {
   return {
+    tab: document.getElementById('tab-explorer'),
     start: document.getElementById('create-start'),
     question: document.getElementById('create-start-question'),
     note: document.getElementById('create-start-note'),
@@ -9029,7 +9030,56 @@ function createRouteElements() {
     detail: document.getElementById('create-route-detail'),
     steps: document.getElementById('create-route-steps'),
     change: document.getElementById('create-route-change'),
+    checklist: document.getElementById('creation-checklist'),
+    workspace: document.getElementById('create-workspace'),
+    foundry: document.getElementById('create-foundry'),
+    nationBrief: document.getElementById('nation-brief-panel'),
   };
+}
+
+function setCreateRouteSurface(mode, resolved = null) {
+  const el = createRouteElements();
+  if (!el.tab) return;
+  const surface = resolved?.create_surface || {};
+  const flags = mode === 'manual' ? {
+    show_generation_toolbar: true,
+    show_candidate_search: true,
+    show_checklist: true,
+    show_nation_brief: true,
+  } : surface;
+
+  el.tab.dataset.createRouteState = mode;
+  el.tab.dataset.createPath = resolved?.path?.id || '';
+  el.tab.dataset.createPurpose = resolved?.purpose?.id || '';
+  el.tab.dataset.createShowToolbar = String(!!flags.show_generation_toolbar);
+  el.tab.dataset.createShowFoundry = String(!!flags.show_candidate_search);
+  el.tab.dataset.createShowChecklist = String(!!flags.show_checklist);
+
+  const asking = mode === 'asking';
+  const loading = mode === 'loading';
+  const setUnavailable = (node, unavailable) => {
+    if (!node) return;
+    node.inert = !!unavailable;
+    node.setAttribute('aria-hidden', unavailable ? 'true' : 'false');
+  };
+  setUnavailable(el.start, !asking);
+  setUnavailable(el.route, asking || loading);
+  setUnavailable(el.checklist,
+    asking || loading || !flags.show_checklist);
+  setUnavailable(el.workspace,
+    asking || loading || !flags.show_generation_toolbar);
+  setUnavailable(el.foundry,
+    asking || loading || !flags.show_candidate_search);
+
+  if (el.nationBrief) {
+    const visible = mode === 'manual' || !!flags.show_nation_brief;
+    const surfaced = mode === 'resolved' && !!flags.show_nation_brief;
+    // Writing and game routes meet this editor open, near the top of the
+    // brief—not behind a disclosure below advanced physical constraints.
+    el.nationBrief.hidden = !visible;
+    el.nationBrief.open = surfaced;
+    el.nationBrief.classList.toggle('is-purpose-surfaced', surfaced);
+  }
 }
 
 function readSavedRoute() {
@@ -9078,12 +9128,14 @@ async function loadClimatePlausibility(worldId) {
 async function loadCreateRoute() {
   const el = createRouteElements();
   if (!el.start) return;
+  setCreateRouteSurface('loading');
   try {
     const response = await fetch('/api/workflows');
     createRoute.catalog = await response.json();
   } catch (error) {
     // The routing layer is a convenience; Create still works without it.
     el.start.classList.add('hidden');
+    setCreateRouteSurface('manual');
     return;
   }
   const saved = readSavedRoute();
@@ -9109,6 +9161,7 @@ function renderCreateRoute() {
   const asking = createRoute.stage === 'purpose';
   const rows = asking ? createRoute.catalog.purposes : createRoute.catalog.paths;
 
+  setCreateRouteSurface('asking');
   el.start.classList.remove('hidden');
   el.route?.classList.add('hidden');
   el.question.textContent = asking
@@ -9173,6 +9226,7 @@ async function applyCreateRoute(options = {}) {
 
   el.start?.classList.add('hidden');
   el.route?.classList.remove('hidden');
+  setCreateRouteSurface('resolved', resolved);
   el.title.textContent = `${resolved.path.name} · ${resolved.purpose.name}`;
   el.detail.textContent = resolved.explanation.join(' ');
   el.steps.innerHTML = (resolved.steps || []).map(step => `
@@ -9188,6 +9242,17 @@ async function applyCreateRoute(options = {}) {
   // The path decides which settings apply at all, so the sequence has to be
   // re-resolved rather than left describing the previous answer.
   if (typeof loadCreationChecklist === 'function') loadCreationChecklist();
+
+  // The last wizard choice lands on the real next control. Generate routes
+  // finish on candidate search; Import and Deep Time move to their live input
+  // or run control. A route that ends on explanatory copy is not routing.
+  if (!options.silent && resolved.next_action) {
+    const next = resolved.next_action;
+    window.setTimeout(() => {
+      switchTab(next.tab);
+      revealControl(next.element);
+    }, 0);
+  }
 }
 
 // Take the author to a control, not to the tab that contains it.
@@ -9251,6 +9316,7 @@ function renderSkippedRoute() {
       + 'Advanced Settings, and the current illustrated-atlas option before building.';
   }
   if (el.steps) el.steps.innerHTML = '';
+  setCreateRouteSurface('manual');
 }
 
 function skipCreateRoute() {

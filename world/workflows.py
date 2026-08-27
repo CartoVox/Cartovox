@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Mapping, Optional
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 #: Tabs the client can be routed to. Named here so a path pointing somewhere
 #: that does not exist is a failing test rather than a dead button.
@@ -83,7 +83,8 @@ PATHS: tuple = (
                   "the world inherits the history that produced it.",
         "tab": "history",
         "first_action": _action("Run a geological history", "history",
-                                "Watch continents assemble, then pick an era"),
+                                "Watch continents assemble, then pick an era",
+                                "btn-run-history"),
     },
 )
 
@@ -106,6 +107,7 @@ PURPOSES: tuple = (
                   "afternoon.",
         "config": {},
         "atlas": False,
+        "nation_brief": True,
         "tools": ("campaign", "travel", "studio", "dossier"),
         "actions": (
             _action("Make a campaign", "campaign",
@@ -125,6 +127,7 @@ PURPOSES: tuple = (
         # the thing that is not: rainfall at twelve samples a year.
         "config": {"climate_samples_per_year": 12},
         "atlas": False,
+        "nation_brief": False,
         "tools": ("studio", "compare", "dossier"),
         "actions": (
             _action("Inspect seasonal winds", "studio",
@@ -143,6 +146,7 @@ PURPOSES: tuple = (
                   "rather than measured. Titles and labels stay on.",
         "config": {},
         "atlas": True,
+        "nation_brief": False,
         "tools": ("atlas", "studio", "dossier"),
         "actions": (
             _action("Choose atlas plates", "atlas",
@@ -162,6 +166,7 @@ PURPOSES: tuple = (
         "config": {"draw_titles": False, "draw_graticule": False,
                    "data_map_detail_scale": 3},
         "atlas": False,
+        "nation_brief": False,
         "tools": ("studio", "archive"),
         "actions": (
             _action("Export a clean base", "studio",
@@ -179,6 +184,7 @@ PURPOSES: tuple = (
                   "skips the illustrated atlas.",
         "config": {},
         "atlas": False,
+        "nation_brief": True,
         "tools": ("dossier", "chronicle", "studio", "archive"),
         "actions": (
             _action("Open the codex", "dossier",
@@ -229,10 +235,44 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
     if path["id"] == "import":
         steps.append(_action("Review the imported coastline", "studio",
                              "Check what Atlas read before committing"))
+        steps.append(_action(
+            "Generate publication atlas" if purpose["atlas"]
+            else "Create Quick world",
+            "explorer", "Commit the imported terrain and simulate the rest",
+            "btn-generate-full"))
     elif path["id"] == "deep_time":
         steps.append(_action("Promote an era", "history",
                              "Turn a moment of the history into a world"))
-    steps.extend(dict(action) for action in purpose["actions"])
+    else:
+        # The wizard ends on live pre-commit controls, in the order a first
+        # world is actually made.  Purpose actions such as Open the codex are
+        # useful only after a world exists and belong in `after_create`.
+        steps.extend((
+            _action("Preview this seed", "explorer",
+                    "A disposable look before committing", "btn-quick-preview"),
+            _action("Find 6 strong matches", "explorer",
+                    "Search distinct seeds against the world brief",
+                    "btn-roll-batch"),
+            _action(
+                "Generate publication atlas" if purpose["atlas"]
+                else "Create Quick world",
+                "explorer", "Commit the selected seed as a saved world",
+                "btn-generate-full"),
+        ))
+
+    next_action = (
+        _action("Find 6 strong matches", "explorer",
+                "Search distinct seeds against the world brief",
+                "btn-roll-batch")
+        if path["id"] == "generate" else dict(path["first_action"])
+    )
+    create_surface = {
+        "show_generation_toolbar": path["id"] in ("generate", "import"),
+        "show_candidate_search": path["id"] == "generate",
+        "show_checklist": path["id"] == "generate",
+        "show_nation_brief": (
+            path["id"] == "generate" and bool(purpose["nation_brief"])),
+    }
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -247,6 +287,9 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
         "quick": not bool(purpose["atlas"]),
         "tools": list(purpose["tools"]),
         "steps": steps,
+        "next_action": next_action,
+        "after_create": [dict(action) for action in purpose["actions"]],
+        "create_surface": create_surface,
         "explanation": _explain(path, purpose, overrides),
     }
 
@@ -278,7 +321,9 @@ def validate() -> List[str]:
                             f"{row['tab']!r}")
         if row["first_action"]["tab"] not in TABS:
             problems.append(f"path {row['id']} first action points at "
-                            f"unknown tab {row['first_action']['tab']!r}")
+                             f"unknown tab {row['first_action']['tab']!r}")
+        if row["id"] == "deep_time" and not row["first_action"].get("element"):
+            problems.append("deep_time first action has no live control")
     for row in PURPOSES:
         for tab in row["tools"]:
             if tab not in TABS:

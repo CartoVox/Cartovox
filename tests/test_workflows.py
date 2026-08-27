@@ -65,6 +65,13 @@ class DestinationTests(unittest.TestCase):
                 self.assertIn(f'id="{element}"', markup,
                               f"{row['id']} points at missing #{element}")
 
+    def test_every_route_ends_on_a_live_control(self):
+        markup = (WEB / "index.html").read_text(encoding="utf-8")
+        for path_id in wf.PATH_INDEX:
+            next_action = wf.resolve(path_id, "writing")["next_action"]
+            self.assertTrue(next_action["element"], path_id)
+            self.assertIn(f'id="{next_action["element"]}"', markup, path_id)
+
     def test_every_action_names_a_real_tab(self):
         for step in wf.resolve("import", "climate")["steps"]:
             self.assertIn(step["tab"], wf.TABS)
@@ -129,6 +136,13 @@ class ConfigTests(unittest.TestCase):
             resolved = wf.resolve("generate", row["id"])
             self.assertEqual(resolved["quick"], row["id"] != "atlas", row["id"])
 
+    def test_nation_brief_is_surfaced_only_for_writing_and_game_routes(self):
+        for row in wf.PURPOSES:
+            visible = wf.resolve("generate", row["id"])["create_surface"][
+                "show_nation_brief"]
+            self.assertEqual(visible, row["id"] in ("campaign", "writing"),
+                             row["id"])
+
 
 class ResolveTests(unittest.TestCase):
     def test_a_resolution_explains_everything_it_set(self):
@@ -153,6 +167,29 @@ class ResolveTests(unittest.TestCase):
             steps = wf.resolve(path_id, "campaign")["steps"]
             self.assertEqual(steps[0]["label"],
                              wf.PATH_INDEX[path_id]["first_action"]["label"])
+
+    def test_generated_world_flow_ends_preview_search_commit(self):
+        resolved = wf.resolve("generate", "writing")
+        self.assertEqual(
+            [step.get("element") for step in resolved["steps"][-3:]],
+            ["btn-quick-preview", "btn-roll-batch", "btn-generate-full"])
+        self.assertEqual(resolved["next_action"]["element"], "btn-roll-batch")
+        self.assertEqual(resolved["steps"][-1]["label"], "Create Quick world")
+
+    def test_post_world_tools_are_not_presented_as_creation_steps(self):
+        resolved = wf.resolve("generate", "writing")
+        self.assertNotIn("Open the codex",
+                         [step["label"] for step in resolved["steps"]])
+        self.assertIn("Open the codex",
+                      [step["label"] for step in resolved["after_create"]])
+
+    def test_non_generate_paths_hide_the_seed_foundry(self):
+        imported = wf.resolve("import", "writing")["create_surface"]
+        deep_time = wf.resolve("deep_time", "writing")["create_surface"]
+        self.assertTrue(imported["show_generation_toolbar"])
+        self.assertFalse(imported["show_candidate_search"])
+        self.assertFalse(imported["show_checklist"])
+        self.assertFalse(deep_time["show_generation_toolbar"])
 
     def test_import_and_deep_time_add_a_review_step_before_the_purpose(self):
         for path_id, expected in (("import", "coastline"),
@@ -219,6 +256,27 @@ class ClientTests(unittest.TestCase):
     def test_the_purpose_pre_fills_advanced_settings_rather_than_bypassing_it(self):
         self.assertIn("loadSettingsSchema({ values: resolved.overrides })",
                       self.source)
+
+    def test_the_first_screen_hides_and_inerts_every_dense_surface(self):
+        markup = (WEB / "index.html").read_text(encoding="utf-8")
+        css = (WEB / "dashboard-shell.css").read_text(encoding="utf-8")
+        self.assertIn('data-create-route-state="loading"', markup)
+        self.assertIn('data-create-route-state="asking"', css)
+        self.assertIn('> #creation-checklist', css)
+        self.assertIn('> .create-workspace', css)
+        self.assertIn("node.inert = !!unavailable", self.source)
+
+    def test_the_wizard_finishes_on_the_resolved_live_control(self):
+        code = self._code_of("applyCreateRoute")
+        self.assertIn("resolved.next_action", code)
+        self.assertIn("switchTab(next.tab)", code)
+        self.assertIn("revealControl(next.element)", code)
+
+    def test_writing_and_game_surface_nation_brief_near_the_top(self):
+        markup = (WEB / "index.html").read_text(encoding="utf-8")
+        self.assertLess(markup.index('id="nation-brief-panel"'),
+                        markup.index('class="brief-grid"'))
+        self.assertIn("el.nationBrief.open = surfaced", self.source)
 
 
 if __name__ == "__main__":
