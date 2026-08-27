@@ -295,6 +295,9 @@ def test_the_checklist_markup_and_stylesheet_are_present():
     assert 'id="creation-checklist"' in markup
     assert 'id="checklist-steps"' in markup
     assert "creation-checklist.css" in markup
+    assert 'data-checklist-shortcut="shape"' in markup
+    assert 'data-checklist-shortcut="variations"' in markup
+    assert 'id="create-tuning"' in markup
     # Expert view is preserved, not replaced.
     assert 'id="btn-expert-mode"' in markup
     assert 'id="settings-body"' in markup
@@ -309,6 +312,19 @@ def test_the_step_is_pinned_against_the_flex_column():
         css = handle.read()
     assert "#tab-explorer > .creation-checklist" in css
     assert "flex: 0 0 auto" in css
+
+
+def test_the_optional_guide_has_a_persisted_compact_mode():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "web", "creation-checklist.css"),
+              encoding="utf-8") as handle:
+        css = handle.read()
+    with open(os.path.join(root, "web", "app.js"), encoding="utf-8") as handle:
+        app = handle.read()
+    assert ".creation-checklist.is-compact .checklist-steps" in css
+    assert "compact: true" in app
+    assert "compact: checklist.compact" in app
+    assert "button.dataset.checklistShortcut === 'shape'" in app
 
 
 def test_the_stylesheet_covers_every_step_state():

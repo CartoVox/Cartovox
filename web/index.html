@@ -242,12 +242,19 @@
              role="region" aria-label="Creation checklist">
           <header class="checklist-head">
             <div>
-              <span class="eyebrow">Making a world</span>
+              <span class="eyebrow">Optional setup guide</span>
               <strong id="checklist-progress">Five steps</strong>
+            </div>
+            <div class="checklist-shortcuts" aria-label="Go directly to world controls">
+              <button type="button" class="btn btn-ghost btn-sm"
+                      data-checklist-shortcut="shape">Planet &amp; geography</button>
+              <button type="button" class="btn btn-ghost btn-sm"
+                      data-checklist-shortcut="variations">24 controlled variations</button>
             </div>
             <div class="checklist-modes" role="group" aria-label="Setup view">
               <button type="button" id="btn-checklist-mode"
-                      class="pill-btn active" aria-pressed="true">Checklist</button>
+                      class="pill-btn" aria-expanded="false"
+                      aria-controls="checklist-steps">Show guide</button>
               <button type="button" id="btn-expert-mode"
                       class="pill-btn" aria-pressed="false">Expert view</button>
             </div>
@@ -484,7 +491,7 @@
                 </button>
               </div>
             </header>
-            <div class="create-tuning" data-collapsible
+            <div class="create-tuning" id="create-tuning" data-collapsible
                  data-collapse-label="Starting conditions">
               <!-- Two decisions, not one growing preset name: what kind of
                    planet this is, and how its land is arranged. -->

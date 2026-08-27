@@ -8820,6 +8820,14 @@ function renderSkippedRoute() {
   if (el.steps) el.steps.innerHTML = '';
 }
 
+function skipCreateRoute() {
+  createRoute.path = 'generate';
+  createRoute.purpose = SKIPPED;
+  saveRoute({ path: createRoute.path, purpose: createRoute.purpose });
+  renderSkippedRoute();
+  if (typeof loadCreationChecklist === 'function') loadCreationChecklist();
+}
+
 function setupCreateRoute() {
   const el = createRouteElements();
   if (!el.start) return;
@@ -8846,8 +8854,7 @@ function setupCreateRoute() {
   el.skip?.addEventListener('click', () => {
     // Skipping is remembered like any other answer, so Create does not ask
     // again every time it opens — but nothing is configured by it.
-    saveRoute({ path: 'generate', purpose: SKIPPED });
-    renderSkippedRoute();
+    skipCreateRoute();
   });
 
   el.change?.addEventListener('click', () => {
@@ -8892,6 +8899,7 @@ const checklist = {
   open: null,          // which step is expanded
   visited: [],         // steps the author has actually opened
   expert: false,       // Expert view shows the classic dense sheet instead
+  compact: true,       // The guide is optional; Create opens on the work itself
   pending: false,
 };
 
@@ -8902,6 +8910,8 @@ function readChecklistState() {
     checklist.open = saved.open || null;
     checklist.visited = Array.isArray(saved.visited) ? saved.visited : [];
     checklist.expert = !!saved.expert;
+    checklist.compact = Object.prototype.hasOwnProperty.call(saved, 'compact')
+      ? !!saved.compact : true;
   } catch (error) { /* private browsing: progress is a convenience */ }
 }
 
@@ -8911,6 +8921,7 @@ function saveChecklistState() {
       open: checklist.open,
       visited: checklist.visited,
       expert: checklist.expert,
+      compact: checklist.compact,
     }));
   } catch (error) { /* as above */ }
 }
@@ -8951,6 +8962,7 @@ function renderCreationChecklist() {
   if (!host || !list || !checklist.plan) return;
   host.classList.remove('hidden');
   host.classList.toggle('is-expert', checklist.expert);
+  host.classList.toggle('is-compact', checklist.compact || checklist.expert);
 
   const steps = checklist.plan.steps || [];
   // Counts what the author actually did, not what is merely out of their way.
@@ -8964,8 +8976,13 @@ function renderCreationChecklist() {
       ? `${done} of ${steps.length} answered — one step still needed`
       : `${done} of ${steps.length} answered — ${blocking} steps still needed`;
   }
-  document.getElementById('btn-checklist-mode')
-    ?.setAttribute('aria-pressed', String(!checklist.expert));
+  const guideButton = document.getElementById('btn-checklist-mode');
+  if (guideButton) {
+    const expanded = !checklist.compact && !checklist.expert;
+    guideButton.textContent = expanded ? 'Hide guide' : 'Show guide';
+    guideButton.setAttribute('aria-expanded', String(expanded));
+    guideButton.classList.toggle('active', expanded);
+  }
   document.getElementById('btn-expert-mode')
     ?.setAttribute('aria-pressed', String(checklist.expert));
 
@@ -9160,14 +9177,34 @@ function setupCreationChecklist() {
   readChecklistState();
   document.getElementById('btn-checklist-mode')?.addEventListener('click', () => {
     checklist.expert = false;
+    checklist.compact = !checklist.compact;
+    // Reopening the optional guide starts as five concise rows instead of
+    // restoring a previously expanded review that can fill the whole screen.
+    checklist.open = null;
     saveChecklistState();
     renderCreationChecklist();
   });
   document.getElementById('btn-expert-mode')?.addEventListener('click', () => {
     checklist.expert = true;
+    checklist.compact = true;
+    checklist.open = null;
     saveChecklistState();
     renderCreationChecklist();
     switchTab('settings');
+  });
+  document.querySelectorAll('[data-checklist-shortcut]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (!document.getElementById('create-start')?.classList.contains('hidden')) {
+        skipCreateRoute();
+      }
+      checklist.expert = false;
+      checklist.compact = true;
+      checklist.open = null;
+      saveChecklistState();
+      renderCreationChecklist();
+      revealControl(button.dataset.checklistShortcut === 'shape'
+        ? 'create-tuning' : 'btn-roll-similar');
+    });
   });
   // The shape of the run changes the estimate and what comes out, so the two
   // controls that decide it refresh the review.
