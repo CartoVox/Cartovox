@@ -356,15 +356,18 @@ class ClientTests(unittest.TestCase):
         markup = (WEB / "index.html").read_text(encoding="utf-8")
         self.assertLess(markup.index('id="nation-brief-panel"'),
                         markup.index('class="brief-grid"'))
-        self.assertIn("el.nationBrief.open = surfaced", self.source)
+        self.assertIn(
+            "el.nationBrief.open = surface.nationBrief.surfaced", self.source)
 
     def test_writing_and_game_offer_the_causal_domestication_choice(self):
         markup = (WEB / "index.html").read_text(encoding="utf-8")
+        workflow = (WEB / "create-workflow.js").read_text(encoding="utf-8")
         self.assertIn('id="domestication-intent"', markup)
         self.assertIn("Let crops shape the first civilizations", markup)
         for consequence in ("hearths", "realms", "roads", "names"):
             self.assertIn(consequence, markup)
-        self.assertIn("show_domestication_intent", self.source)
+        self.assertIn("show_domestication_intent", workflow)
+        self.assertIn("surface.domestication.visible", self.source)
 
     def test_domestication_choice_is_explicit_persistent_and_clearable(self):
         collect = self.source[self.source.index(

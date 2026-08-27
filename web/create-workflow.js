@@ -1,9 +1,9 @@
 /*
- * Atlas Studio generation-action policy.
+ * Atlas Studio first-run and generation-action policy.
  *
- * This stays free of DOM access so the Create composer, candidate cards,
- * checklist and tests all use the same words for the same run shape.  The
- * measured, machine-local estimate remains server-owned; these sentences only
+ * This stays free of DOM access so the first-run route, Create composer,
+ * candidate cards, checklist and tests share one state model. The measured,
+ * machine-local estimate remains server-owned; these sentences only
  * distinguish the cheap committed-world loop from the publication batch.
  */
 (function (root, factory) {
@@ -13,6 +13,122 @@
   if (root) root.AtlasCreateWorkflow = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+
+  const SKIPPED = 'skipped';
+
+  function initialRouteState() {
+    return {
+      catalog: null,
+      stage: 'path',
+      path: null,
+      purpose: null,
+      surfaceMode: 'loading',
+      resolved: null,
+    };
+  }
+
+  function chooseRoute(state = {}, choice = '') {
+    if (state.stage !== 'purpose') {
+      return {
+        state: { path: String(choice), purpose: null, stage: 'purpose' },
+        resolve: false,
+      };
+    }
+    return {
+      state: { path: state.path || null, purpose: String(choice), stage: 'purpose' },
+      resolve: true,
+    };
+  }
+
+  function backRoute(state = {}) {
+    return { path: state.path || null, purpose: null, stage: 'path' };
+  }
+
+  function changeRoute(state = {}) {
+    return { path: state.path || null, purpose: null, stage: 'path' };
+  }
+
+  function skipRoute() {
+    return { path: 'generate', purpose: SKIPPED, stage: 'path' };
+  }
+
+  function restoreRoute(saved) {
+    if (!saved?.path) {
+      return { action: 'ask', state: { path: null, purpose: null, stage: 'path' } };
+    }
+    const state = {
+      path: String(saved.path),
+      purpose: saved.purpose == null ? null : String(saved.purpose),
+      stage: 'path',
+    };
+    return {
+      action: state.purpose === SKIPPED ? 'skip' : 'resolve',
+      state,
+    };
+  }
+
+  function questionModel(state = {}, catalog = {}) {
+    const askingPurpose = state.stage === 'purpose';
+    return {
+      rows: (askingPurpose ? catalog.purposes : catalog.paths) || [],
+      question: askingPurpose
+        ? 'What is this world for?'
+        : 'How do you want to begin?',
+      note: askingPurpose
+        ? 'This sets sensible defaults and surfaces the tools that suit it. '
+          + (catalog.note || '')
+        : 'Three genuinely different ways in — not three presets.',
+      backVisible: askingPurpose,
+    };
+  }
+
+  function surfaceModel(mode, resolved = null) {
+    const resolvedSurface = resolved?.create_surface || {};
+    const flags = mode === 'manual' ? {
+      show_generation_toolbar: true,
+      show_candidate_search: true,
+      show_checklist: true,
+      show_nation_brief: true,
+      show_domestication_intent: false,
+    } : resolvedSurface;
+    const asking = mode === 'asking';
+    const loading = mode === 'loading';
+    const resolvedMode = mode === 'resolved';
+    const nationBriefVisible = mode === 'manual'
+      || Boolean(flags.show_nation_brief);
+    const domesticationVisible = resolvedMode
+      && Boolean(flags.show_domestication_intent);
+    return {
+      mode,
+      resolved: resolvedMode ? resolved : null,
+      pathId: resolved?.path?.id || '',
+      purposeId: resolved?.purpose?.id || '',
+      flags: {
+        show_generation_toolbar: Boolean(flags.show_generation_toolbar),
+        show_candidate_search: Boolean(flags.show_candidate_search),
+        show_checklist: Boolean(flags.show_checklist),
+        show_nation_brief: Boolean(flags.show_nation_brief),
+        show_domestication_intent: Boolean(flags.show_domestication_intent),
+      },
+      asking,
+      loading,
+      unavailable: {
+        start: !asking,
+        route: asking || loading,
+        checklist: asking || loading || !flags.show_checklist,
+        workspace: asking || loading || !flags.show_generation_toolbar,
+        foundry: asking || loading || !flags.show_candidate_search,
+      },
+      nationBrief: {
+        visible: nationBriefVisible,
+        surfaced: resolvedMode && Boolean(flags.show_nation_brief),
+      },
+      domestication: {
+        visible: domesticationVisible,
+        clear: mode === 'manual' || (resolvedMode && !domesticationVisible),
+      },
+    };
+  }
 
   function actionModel(options = {}) {
     const atlas = Boolean(options.atlas);
@@ -53,5 +169,28 @@
     return { atlas, quick: !atlas };
   }
 
-  return { actionModel, defaultsForPurpose };
+  function resolvedControls(resolved = {}, options = {}) {
+    const atlas = Boolean(resolved.atlas);
+    const fallback = defaultsForPurpose({ atlas });
+    return {
+      atlas,
+      quick: options.silent ? null
+        : typeof resolved.quick === 'boolean' ? resolved.quick : fallback.quick,
+    };
+  }
+
+  return {
+    SKIPPED,
+    initialRouteState,
+    chooseRoute,
+    backRoute,
+    changeRoute,
+    skipRoute,
+    restoreRoute,
+    questionModel,
+    surfaceModel,
+    actionModel,
+    defaultsForPurpose,
+    resolvedControls,
+  };
 }));

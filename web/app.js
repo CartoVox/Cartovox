@@ -9499,16 +9499,8 @@ const CREATE_ROUTE_KEY = 'atlas.createRoute';
 
 //: Stored when the author declines the questions. Not a purpose — nothing is
 //: configured and nothing is claimed on their behalf.
-const SKIPPED = 'skipped';
-
-const createRoute = {
-  catalog: null,
-  stage: 'path',      // 'path' | 'purpose'
-  path: null,
-  purpose: null,
-  surfaceMode: 'loading',
-  resolved: null,
-};
+const SKIPPED = window.AtlasCreateWorkflow.SKIPPED;
+const createRoute = window.AtlasCreateWorkflow.initialRouteState();
 
 function createRouteElements() {
   return {
@@ -9541,10 +9533,9 @@ function clearDomesticationIntent() {
 }
 
 function reconcileDomesticationIntent() {
-  const eligible = createRoute.surfaceMode === 'resolved'
-    && !!createRoute.resolved?.create_surface?.show_domestication_intent;
-  if (createRoute.surfaceMode === 'manual'
-      || (createRoute.surfaceMode === 'resolved' && !eligible)) {
+  const surface = window.AtlasCreateWorkflow.surfaceModel(
+    createRoute.surfaceMode, createRoute.resolved);
+  if (surface.domestication.clear) {
     clearDomesticationIntent();
   }
 }
@@ -9552,52 +9543,39 @@ function reconcileDomesticationIntent() {
 function setCreateRouteSurface(mode, resolved = null) {
   const el = createRouteElements();
   if (!el.tab) return;
-  createRoute.surfaceMode = mode;
-  createRoute.resolved = mode === 'resolved' ? resolved : null;
-  const surface = resolved?.create_surface || {};
-  const flags = mode === 'manual' ? {
-    show_generation_toolbar: true,
-    show_candidate_search: true,
-    show_checklist: true,
-    show_nation_brief: true,
-  } : surface;
+  const surface = window.AtlasCreateWorkflow.surfaceModel(mode, resolved);
+  createRoute.surfaceMode = surface.mode;
+  createRoute.resolved = surface.resolved;
+  const flags = surface.flags;
 
-  el.tab.dataset.createRouteState = mode;
-  el.tab.dataset.createPath = resolved?.path?.id || '';
-  el.tab.dataset.createPurpose = resolved?.purpose?.id || '';
+  el.tab.dataset.createRouteState = surface.mode;
+  el.tab.dataset.createPath = surface.pathId;
+  el.tab.dataset.createPurpose = surface.purposeId;
   el.tab.dataset.createShowToolbar = String(!!flags.show_generation_toolbar);
   el.tab.dataset.createShowFoundry = String(!!flags.show_candidate_search);
   el.tab.dataset.createShowChecklist = String(!!flags.show_checklist);
 
-  const asking = mode === 'asking';
-  const loading = mode === 'loading';
   const setUnavailable = (node, unavailable) => {
     if (!node) return;
     node.inert = !!unavailable;
     node.setAttribute('aria-hidden', unavailable ? 'true' : 'false');
   };
-  setUnavailable(el.start, !asking);
-  setUnavailable(el.route, asking || loading);
-  setUnavailable(el.checklist,
-    asking || loading || !flags.show_checklist);
-  setUnavailable(el.workspace,
-    asking || loading || !flags.show_generation_toolbar);
-  setUnavailable(el.foundry,
-    asking || loading || !flags.show_candidate_search);
+  setUnavailable(el.start, surface.unavailable.start);
+  setUnavailable(el.route, surface.unavailable.route);
+  setUnavailable(el.checklist, surface.unavailable.checklist);
+  setUnavailable(el.workspace, surface.unavailable.workspace);
+  setUnavailable(el.foundry, surface.unavailable.foundry);
 
   if (el.nationBrief) {
-    const visible = mode === 'manual' || !!flags.show_nation_brief;
-    const surfaced = mode === 'resolved' && !!flags.show_nation_brief;
     // Writing and game routes meet this editor open, near the top of the
     // brief—not behind a disclosure below advanced physical constraints.
-    el.nationBrief.hidden = !visible;
-    el.nationBrief.open = surfaced;
-    el.nationBrief.classList.toggle('is-purpose-surfaced', surfaced);
+    el.nationBrief.hidden = !surface.nationBrief.visible;
+    el.nationBrief.open = surface.nationBrief.surfaced;
+    el.nationBrief.classList.toggle(
+      'is-purpose-surfaced', surface.nationBrief.surfaced);
   }
   if (el.domesticationIntent) {
-    const visible = mode === 'resolved'
-      && !!flags.show_domestication_intent;
-    el.domesticationIntent.hidden = !visible;
+    el.domesticationIntent.hidden = !surface.domestication.visible;
     // A hidden dedicated control must never keep applying a stale override.
     // Asking a new question is temporary, so preserve it until a different
     // purpose is actually resolved; manual setup and ineligible purposes
@@ -9684,18 +9662,17 @@ async function loadCreateRoute() {
   window.clearTimeout(giveUp);
   if (abandoned) return;
   const saved = readSavedRoute();
-  if (saved && saved.purpose === SKIPPED) {
+  const restoration = window.AtlasCreateWorkflow.restoreRoute(saved);
+  Object.assign(createRoute, restoration.state);
+  if (restoration.action === 'skip') {
     // Declining to answer is an answer. Resolving it anyway fell back to the
     // default purpose, so an author who skipped came back to a bar telling
     // them they had chosen "Running a game" — and to an atlas toggle that
     // had been flipped without them.
     renderSkippedRoute();
-  } else if (saved) {
-    createRoute.path = saved.path;
-    createRoute.purpose = saved.purpose;
+  } else if (restoration.action === 'resolve') {
     await applyCreateRoute({ silent: true });
   } else {
-    createRoute.stage = 'path';
     renderCreateRoute();
   }
 }
@@ -9703,22 +9680,17 @@ async function loadCreateRoute() {
 function renderCreateRoute() {
   const el = createRouteElements();
   if (!el.start || !createRoute.catalog) return;
-  const asking = createRoute.stage === 'purpose';
-  const rows = asking ? createRoute.catalog.purposes : createRoute.catalog.paths;
+  const question = window.AtlasCreateWorkflow.questionModel(
+    createRoute, createRoute.catalog);
 
   setCreateRouteSurface('asking');
   el.start.classList.remove('hidden');
   el.route?.classList.add('hidden');
-  el.question.textContent = asking
-    ? 'What is this world for?'
-    : 'How do you want to begin?';
-  el.note.textContent = asking
-    ? 'This sets sensible defaults and surfaces the tools that suit it. '
-      + createRoute.catalog.note
-    : 'Three genuinely different ways in — not three presets.';
-  el.back.classList.toggle('hidden', !asking);
+  el.question.textContent = question.question;
+  el.note.textContent = question.note;
+  el.back.classList.toggle('hidden', !question.backVisible);
 
-  el.choices.innerHTML = rows.map(row => `
+  el.choices.innerHTML = question.rows.map(row => `
     <button type="button" class="create-choice" data-route-choice="${escapeHtml(row.id)}">
       <strong>${escapeHtml(row.name)}</strong>
       <span>${escapeHtml(row.summary)}</span>
@@ -9758,9 +9730,11 @@ async function applyCreateRoute(options = {}) {
 
   // The illustrated atlas is the slowest stage by far, so the purpose owns
   // that switch — visibly, in the control that always held it.
+  const controls = window.AtlasCreateWorkflow.resolvedControls(
+    resolved, { silent: options.silent });
   const atlasToggle = document.getElementById('header-atlas');
-  if (atlasToggle && atlasToggle.checked !== resolved.atlas) {
-    atlasToggle.checked = resolved.atlas;
+  if (atlasToggle && atlasToggle.checked !== controls.atlas) {
+    atlasToggle.checked = controls.atlas;
     atlasToggle.dispatchEvent(new Event('change', { bubbles: true }));
   }
   // A newly chosen purpose lands on the workflow its promise names: atlas
@@ -9769,12 +9743,8 @@ async function applyCreateRoute(options = {}) {
   // descriptive and must not overwrite a later manual Quick/Full choice.
   if (!options.silent) {
     const quickToggle = document.getElementById('header-quick');
-    const defaults = window.AtlasCreateWorkflow?.defaultsForPurpose({
-      atlas: resolved.atlas,
-    }) || { quick: !resolved.atlas };
-    if (typeof resolved.quick === 'boolean') defaults.quick = resolved.quick;
-    if (quickToggle && quickToggle.checked !== defaults.quick) {
-      quickToggle.checked = defaults.quick;
+    if (quickToggle && quickToggle.checked !== controls.quick) {
+      quickToggle.checked = controls.quick;
       quickToggle.dispatchEvent(new Event('change', { bubbles: true }));
     }
   }
@@ -10022,8 +9992,7 @@ function renderSkippedRoute() {
 }
 
 function skipCreateRoute() {
-  createRoute.path = 'generate';
-  createRoute.purpose = SKIPPED;
+  Object.assign(createRoute, window.AtlasCreateWorkflow.skipRoute());
   saveRoute({ path: createRoute.path, purpose: createRoute.purpose });
   renderSkippedRoute();
   if (typeof loadCreationChecklist === 'function') loadCreationChecklist();
@@ -10037,18 +10006,18 @@ function setupCreateRoute() {
     const button = event.target.closest('[data-route-choice]');
     if (!button) return;
     const choice = button.dataset.routeChoice;
-    if (createRoute.stage === 'path') {
-      createRoute.path = choice;
-      createRoute.stage = 'purpose';
+    const transition = window.AtlasCreateWorkflow.chooseRoute(
+      createRoute, choice);
+    Object.assign(createRoute, transition.state);
+    if (!transition.resolve) {
       renderCreateRoute();
       return;
     }
-    createRoute.purpose = choice;
     await applyCreateRoute();
   });
 
   el.back?.addEventListener('click', () => {
-    createRoute.stage = 'path';
+    Object.assign(createRoute, window.AtlasCreateWorkflow.backRoute(createRoute));
     renderCreateRoute();
   });
 
@@ -10060,8 +10029,8 @@ function setupCreateRoute() {
 
   el.change?.addEventListener('click', () => {
     saveRoute(null);
-    createRoute.stage = 'path';
-    createRoute.purpose = null;
+    Object.assign(
+      createRoute, window.AtlasCreateWorkflow.changeRoute(createRoute));
     renderCreateRoute();
   });
 

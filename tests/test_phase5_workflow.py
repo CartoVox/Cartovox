@@ -64,12 +64,116 @@ def test_non_atlas_purpose_defaults_to_quick_and_atlas_purpose_does_not():
     }
 
 
+@pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
+def test_first_run_route_is_a_two_step_state_machine_with_an_honest_skip():
+    result = _run_workflow("""
+        const initial = workflow.initialRouteState();
+        const path = workflow.chooseRoute(initial, 'import');
+        const purpose = workflow.chooseRoute(path.state, 'writing');
+        const skipped = workflow.skipRoute();
+        process.stdout.write(JSON.stringify({
+          initial, path, purpose, skipped,
+          restoredSkip: workflow.restoreRoute(skipped),
+          restoredAnswer: workflow.restoreRoute({path: 'history', purpose: 'climate'}),
+          fresh: workflow.restoreRoute(null),
+        }));
+    """)
+    assert result["initial"]["surfaceMode"] == "loading"
+    assert result["path"] == {
+        "state": {"path": "import", "purpose": None, "stage": "purpose"},
+        "resolve": False,
+    }
+    assert result["purpose"]["state"]["purpose"] == "writing"
+    assert result["purpose"]["resolve"] is True
+    assert result["skipped"] == {
+        "path": "generate", "purpose": "skipped", "stage": "path",
+    }
+    assert result["restoredSkip"]["action"] == "skip"
+    assert result["restoredAnswer"]["action"] == "resolve"
+    assert result["fresh"]["action"] == "ask"
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
+def test_question_and_surface_models_keep_dense_controls_out_of_first_run():
+    result = _run_workflow("""
+        const catalog = {
+          paths: [{id: 'generate'}], purposes: [{id: 'writing'}],
+          note: 'Every value stays editable.',
+        };
+        const resolved = {
+          path: {id: 'generate'}, purpose: {id: 'writing'},
+          create_surface: {
+            show_generation_toolbar: true,
+            show_candidate_search: true,
+            show_checklist: true,
+            show_nation_brief: true,
+            show_domestication_intent: true,
+          },
+        };
+        process.stdout.write(JSON.stringify({
+          pathQuestion: workflow.questionModel({stage: 'path'}, catalog),
+          purposeQuestion: workflow.questionModel({stage: 'purpose'}, catalog),
+          loading: workflow.surfaceModel('loading'),
+          asking: workflow.surfaceModel('asking'),
+          manual: workflow.surfaceModel('manual'),
+          resolved: workflow.surfaceModel('resolved', resolved),
+        }));
+    """)
+    assert result["pathQuestion"]["question"] == "How do you want to begin?"
+    assert result["pathQuestion"]["backVisible"] is False
+    assert result["purposeQuestion"]["question"] == "What is this world for?"
+    assert result["purposeQuestion"]["backVisible"] is True
+    assert result["loading"]["unavailable"] == {
+        "start": True, "route": True, "checklist": True,
+        "workspace": True, "foundry": True,
+    }
+    assert result["asking"]["unavailable"]["start"] is False
+    assert result["manual"]["flags"]["show_generation_toolbar"] is True
+    assert result["manual"]["nationBrief"]["visible"] is True
+    assert result["manual"]["domestication"]["clear"] is True
+    assert result["resolved"]["nationBrief"]["surfaced"] is True
+    assert result["resolved"]["domestication"] == {
+        "visible": True, "clear": False,
+    }
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
+def test_resolved_controls_do_not_overwrite_a_saved_quick_choice_on_restore():
+    result = _run_workflow("""
+        process.stdout.write(JSON.stringify({
+          fresh: workflow.resolvedControls({atlas: false}),
+          explicit: workflow.resolvedControls({atlas: true, quick: true}),
+          restored: workflow.resolvedControls({atlas: false}, {silent: true}),
+        }));
+    """)
+    assert result == {
+        "fresh": {"atlas": False, "quick": True},
+        "explicit": {"atlas": True, "quick": True},
+        "restored": {"atlas": False, "quick": None},
+    }
+
+
 def test_create_surface_and_candidate_commits_share_the_action_policy():
     assert 'id="create-primary-note"' in INDEX
     assert INDEX.index('src="create-workflow.js"') < INDEX.index('src="app.js"')
     assert "function syncGenerationAction" in APP
     assert ".candidate-generate, #candidate-preview-generate" in APP
     assert "currentGenerationActionModel().label" in APP
+
+
+def test_app_delegates_first_run_decisions_to_the_workflow_module():
+    for call in (
+        "AtlasCreateWorkflow.initialRouteState",
+        "AtlasCreateWorkflow.surfaceModel",
+        "AtlasCreateWorkflow.restoreRoute",
+        "AtlasCreateWorkflow.questionModel",
+        "AtlasCreateWorkflow.resolvedControls",
+        "AtlasCreateWorkflow.chooseRoute",
+        "AtlasCreateWorkflow.backRoute",
+        "AtlasCreateWorkflow.changeRoute",
+        "AtlasCreateWorkflow.skipRoute",
+    ):
+        assert call in APP
 
 
 def test_quick_world_surfaces_a_saved_world_atlas_action():
@@ -88,4 +192,3 @@ def test_studio_prepares_later_atlas_source_without_a_second_simulation():
     assert "build_world(" not in deferred_route
     assert "write_atlas_source(out_dir, hyd, civ, settle, fant)" in OVERRIDE
     assert "available_later" in OVERRIDE
-
