@@ -347,7 +347,8 @@ def _detail_sheet(rgb, land, grid, cfg, stream, coast_darkening=0.42):
                         coast_darkening=coast_darkening)
 
 
-def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None):
+def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None,
+                  *, pnginfo=None):
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
     rgb = np.where(land[..., None], LAND_RAMP(np.maximum(elev, 0.0)),
                    SEA_RAMP(np.minimum(elev, 0.0)))
@@ -386,11 +387,12 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     captioned = img.copy()
     if title and cfg.draw_titles:
         _caption(captioned, title)
-    captioned.save(out_path)
+    captioned.save(out_path, **({"pnginfo": pnginfo} if pnginfo else {}))
     return img
 
 
-def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path, title=None):
+def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
+                  title=None, *, pnginfo=None):
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration * 0.8, cfg.hillshade_azimuth_deg)
     rgb = BIOME_COLORS[biome_id].astype(np.float64)
 
@@ -414,7 +416,7 @@ def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path, titl
     captioned = img.copy()
     if title and cfg.draw_titles:
         _caption(captioned, title)
-    captioned.save(out_path)
+    captioned.save(out_path, **({"pnginfo": pnginfo} if pnginfo else {}))
     return img
 
 

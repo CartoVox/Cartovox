@@ -1514,21 +1514,31 @@ def world_file_text(width: int, height: int) -> str:
     ])
 
 
-def _png_metadata(plan_data: Dict[str, Any], layer_id: str):
+def honesty_png_metadata(report: Dict[str, Any], title: str, *,
+                         software: str = "Atlas Studio Render Studio",
+                         extra: Optional[Dict[str, Any]] = None):
+    """Embed one authoritative drawing/simulation statement in a PNG."""
     from PIL import PngImagePlugin
 
     info = PngImagePlugin.PngInfo()
-    statement = plan_data["honesty"]["statement"]
-    info.add_text("Software", "Atlas Studio Render Studio")
-    info.add_text("Title", f"{layer_id} layer")
+    statement = report["statement"]
+    payload = {
+        "simulation": report["simulation"],
+        "render": report["render"],
+        "invented_detail": report.get("invented_detail"),
+    }
+    if extra:
+        payload.update(extra)
+    info.add_text("Software", software)
+    info.add_text("Title", title)
     info.add_text("Description", statement)
-    info.add_text("Comment", json.dumps({
-        "layer": layer_id,
-        "simulation": plan_data["honesty"]["simulation"],
-        "render": plan_data["honesty"]["render"],
-        "invented_detail": plan_data["honesty"]["invented_detail"],
-    }))
+    info.add_text("Comment", json.dumps(payload))
     return info
+
+
+def _png_metadata(plan_data: Dict[str, Any], layer_id: str):
+    return honesty_png_metadata(
+        plan_data["honesty"], f"{layer_id} layer", extra={"layer": layer_id})
 
 
 def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,

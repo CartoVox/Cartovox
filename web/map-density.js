@@ -80,6 +80,33 @@
     return isAbsolute ? url.href : `${url.pathname}${url.search}`;
   }
 
+  function honestySummary(options = {}) {
+    const drawingWidth = Math.round(Number(options.drawingWidth));
+    const drawingHeight = Math.round(Number(options.drawingHeight));
+    const simulationWidth = Math.round(Number(options.simulationWidth));
+    const simulationHeight = Math.round(Number(options.simulationHeight));
+    const kmPerCell = Number(options.kmPerCell);
+    const parts = [];
+    if (options.vector) {
+      parts.push('Vector drawing');
+    } else if (drawingWidth > 0 && drawingHeight > 0) {
+      parts.push(`${drawingWidth} × ${drawingHeight} drawing`);
+    } else {
+      parts.push('Drawing dimensions unavailable');
+    }
+    if (simulationWidth > 0 && simulationHeight > 0) {
+      parts.push(`${simulationWidth} × ${simulationHeight} simulation`);
+    } else {
+      parts.push('simulation grid unavailable');
+    }
+    if (Number.isFinite(kmPerCell) && kmPerCell > 0) {
+      parts.push(`~${kmPerCell.toLocaleString('en-US', {
+        maximumFractionDigits: 1,
+      })} km/cell`);
+    }
+    return parts.join(' · ');
+  }
+
   return {
     AUTO_DOWNSHIFT_RATIO,
     normaliseScales,
@@ -87,5 +114,6 @@
     autoScale,
     filterIsDefault,
     scaledUrl,
+    honestySummary,
   };
 }));

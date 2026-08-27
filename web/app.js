@@ -147,6 +147,9 @@ const elements = {
   btnToggleWorldPanel: document.getElementById('btn-toggle-world-panel'),
   mapContainer: document.getElementById('map-container'),
   mapLoadingState: document.getElementById('map-loading-state'),
+  mapResolutionBadge: document.getElementById('map-resolution-badge'),
+  mapResolutionSummary: document.getElementById('map-resolution-summary'),
+  mapResolutionExplanation: document.getElementById('map-resolution-explanation'),
   mapMouseCoords: document.getElementById('map-mouse-coords'),
   loreMapOverlay: document.getElementById('lore-map-overlay'),
   loreOverlayPanel: document.getElementById('lore-overlay-panel'),
@@ -1912,6 +1915,7 @@ function setupPanZoom() {
     }
   };
   img.addEventListener('load', syncMobileMapAspect);
+  img.addEventListener('load', () => updateMapResolutionBadge());
   window.addEventListener('resize', syncMobileMapAspect, { passive: true });
   window.addEventListener('resize', scheduleAutoMapDetail, { passive: true });
 
@@ -2443,6 +2447,9 @@ function clearMapCatalog(label = 'No world open', options = {}) {
     elements.activeMapImg.removeAttribute('src');
     elements.activeMapImg.alt = '';
   }
+  state.mapDetailActiveScale = null;
+  state.mapDetailActiveUrl = null;
+  updateMapResolutionBadge(null);
   if (options.retry && elements.mapCategoryBar) {
     elements.mapCategoryBar.innerHTML = `
       <button type="button" class="btn btn-ghost btn-sm" data-retry-map-catalog>
@@ -2636,6 +2643,54 @@ function mapDetailOriginalScale(view) {
   return Number.isInteger(scale) && scale > 0 ? scale : 1;
 }
 
+function activeMapDrawingDimensions(view) {
+  const img = elements.activeMapImg;
+  const imageSource = img?.getAttribute('src');
+  const expectedSource = state.activeWorldId
+    ? state.mapDetailActiveUrl
+    : (document.body.dataset.worldState === 'preview'
+      ? state.activeWorldData?.thumbnail : null);
+  const sourceMatches = Boolean(
+    img?.naturalWidth && img?.naturalHeight
+    && expectedSource && imageSource === expectedSource);
+  if (sourceMatches) {
+    return { width: img.naturalWidth, height: img.naturalHeight };
+  }
+  return view?.resolution?.source_dimensions || null;
+}
+
+function updateMapResolutionBadge(view = currentMapView()) {
+  if (!elements.mapResolutionSummary || !elements.mapResolutionExplanation) return;
+  if (!state.activeWorldId) {
+    const preview = activeMapDrawingDimensions(null);
+    elements.mapResolutionSummary.textContent = preview
+      ? `${preview.width} × ${preview.height} preview drawing · simulation not committed`
+      : 'Drawing resolution unavailable · no simulation open';
+    elements.mapResolutionExplanation.textContent = preview
+      ? 'Preview only; generate the world before treating it as simulation resolution.'
+      : 'Open a saved world to compare drawing and simulation resolution.';
+    return;
+  }
+  const resolution = view?.resolution || {};
+  const drawing = activeMapDrawingDimensions(view);
+  const simulation = resolution.simulation_dimensions
+    || (resolution.honesty?.simulation ? {
+      width: resolution.honesty.simulation.columns,
+      height: resolution.honesty.simulation.rows,
+    } : null);
+  elements.mapResolutionSummary.textContent = window.AtlasMapDensity?.honestySummary({
+    drawingWidth: drawing?.width,
+    drawingHeight: drawing?.height,
+    simulationWidth: simulation?.width,
+    simulationHeight: simulation?.height,
+    kmPerCell: resolution.km_per_cell
+      ?? resolution.honesty?.simulation?.km_per_cell,
+    vector: resolution.mode === 'vector',
+  }) || 'Drawing and simulation resolution unavailable';
+  elements.mapResolutionExplanation.textContent = resolution.honesty?.notice
+    || 'This product does not claim detail below the saved simulation grid.';
+}
+
 function mapDetailUnavailableCopy(view) {
   if (view?.resolution?.note) return view.resolution.note;
   const reasons = {
@@ -2757,6 +2812,7 @@ function finishMapDetailSwap(view, target, token) {
   state.mapDetailActiveScale = target.scale;
   state.mapDetailActiveUrl = target.url;
   state.mapDetailPending = false;
+  updateMapResolutionBadge(view);
   if (!target.preserveStatus) {
     setMapDetailStatus(target.original
       ? 'Original drawing ready' : `${target.scale}x drawing ready`);
@@ -2883,6 +2939,7 @@ function displayMapView(view) {
   state.mapDetailActiveScale = mapDetailOriginalScale(view);
   state.mapDetailActiveUrl = activeUrl;
   state.mapDetailFailedUrl = null;
+  updateMapResolutionBadge(view);
   updateMapViewDetails(view, activeUrl);
   updateMapDetailControl(view);
   renderMapLayerLegend(view);
@@ -2925,6 +2982,7 @@ function refreshActiveDynamicMap() {
   state.mapDetailActiveScale = mapDetailOriginalScale(view);
   state.mapDetailActiveUrl = activeUrl;
   state.mapDetailFailedUrl = null;
+  updateMapResolutionBadge(view);
   updateMapViewDetails(view, activeUrl);
   renderMapLayerLegend(view);
   updateMapDetailControl(view);

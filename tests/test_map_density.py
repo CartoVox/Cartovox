@@ -100,6 +100,29 @@ class MapDensityPolicyTests(unittest.TestCase):
         self.assertEqual(
             result, {"defaults": True, "category": False, "overlay": False})
 
+    def test_honesty_summary_formats_server_values_without_physical_math(self):
+        result = _run_density("""
+            process.stdout.write(JSON.stringify({
+              raster: density.honestySummary({
+                drawingWidth: 4320, drawingHeight: 2160,
+                simulationWidth: 1440, simulationHeight: 720,
+                kmPerCell: 26.62,
+              }),
+              vector: density.honestySummary({
+                vector: true, simulationWidth: 1440,
+                simulationHeight: 720, kmPerCell: 26.62,
+              }),
+            }));
+        """)
+        self.assertEqual(
+            result["raster"],
+            "4320 × 2160 drawing · 1440 × 720 simulation · ~26.6 km/cell",
+        )
+        self.assertEqual(
+            result["vector"],
+            "Vector drawing · 1440 × 720 simulation · ~26.6 km/cell",
+        )
+
 
 class MapDensityDashboardContractTests(unittest.TestCase):
     def test_world_dashboard_exposes_all_required_choices(self):
@@ -110,6 +133,15 @@ class MapDensityDashboardContractTests(unittest.TestCase):
         ):
             self.assertIn(f'<option value="{value}"', INDEX)
             self.assertIn(f'>{label}</option>', INDEX)
+
+    def test_honesty_badge_is_persistent_inside_the_map_viewport(self):
+        viewport = INDEX[INDEX.index('id="map-viewport"'):]
+        badge = viewport.index('id="map-resolution-badge"')
+        hud = viewport.index('class="map-hud"')
+        self.assertLess(badge, hud)
+        self.assertIn('id="map-resolution-summary"', viewport)
+        self.assertIn('id="map-resolution-explanation"', viewport)
+        self.assertNotIn('map-resolution-badge hidden', viewport)
 
     def test_density_swap_is_preloaded_and_does_not_call_full_display_path(self):
         request_body = APP[
@@ -141,6 +173,23 @@ class MapDensityDashboardContractTests(unittest.TestCase):
         self.assertIn("view.original_url || activeUrl", details_body)
         self.assertIn("view.original_download_name", details_body)
         self.assertIn("Original PNG", details_body)
+
+    def test_badge_updates_on_every_image_load_and_density_swap(self):
+        self.assertIn(
+            "img.addEventListener('load', () => updateMapResolutionBadge())",
+            APP,
+        )
+        finish_body = APP[
+            APP.index("function finishMapDetailSwap"):
+            APP.index("function swapToPreloadedMapSource")
+        ]
+        self.assertIn("updateMapResolutionBadge(view)", finish_body)
+        badge_body = APP[
+            APP.index("function updateMapResolutionBadge"):
+            APP.index("function mapDetailUnavailableCopy")
+        ]
+        self.assertIn("resolution.honesty?.notice", badge_body)
+        self.assertNotIn("Math.PI", badge_body)
 
 
 if __name__ == "__main__":

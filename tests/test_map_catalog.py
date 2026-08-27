@@ -185,7 +185,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 6)
+            self.assertEqual(captured["data"]["schema_version"], 7)
             self.assertEqual(
                 captured["data"]["resolution_contract"]["supported_scales"],
                 [1, 2, 3, 4])
@@ -278,7 +278,7 @@ class MapCatalogTests(unittest.TestCase):
             relief = views["relief"]["resolution"]
             biomes = views["biomes"]["resolution"]
 
-            self.assertEqual(catalog["schema_version"], 6)
+            self.assertEqual(catalog["schema_version"], 7)
             self.assertEqual(relief["mode"], "saved_field_rerender")
             self.assertTrue(relief["selector"])
             self.assertEqual(relief["supported_scales"], [1, 2, 3, 4])
@@ -293,6 +293,13 @@ class MapCatalogTests(unittest.TestCase):
             self.assertTrue(relief["current_file_above_1x"])
             self.assertAlmostEqual(relief["km_per_cell"], 4790.93, places=2)
             self.assertTrue(relief["simulation_resolution_unchanged"])
+            self.assertEqual(
+                relief["honesty"]["simulation"]["columns"], 8)
+            self.assertEqual(
+                relief["honesty"]["simulation"]["rows"], 4)
+            self.assertIn("coastlines", relief["honesty"]["notice"])
+            self.assertIn("rivers", relief["honesty"]["notice"])
+            self.assertIn("settlements", relief["honesty"]["notice"])
 
             # The current biome URL is the filterable saved-field response,
             # which is one pixel per simulation cell even if a durable static
@@ -353,6 +360,8 @@ class MapCatalogTests(unittest.TestCase):
                 isinstance(view.get("resolution"), dict)
                 and isinstance(view["resolution"].get("selector"), bool)
                 and view["resolution"].get("product_kind")
+                and isinstance(view["resolution"].get("honesty"), dict)
+                and view["resolution"]["honesty"].get("notice")
                 for view in views))
             by_id = {view["id"]: view["resolution"] for view in views}
             self.assertEqual(by_id["globes"]["product_kind"], "composite")
@@ -366,6 +375,14 @@ class MapCatalogTests(unittest.TestCase):
             self.assertEqual(by_id["vector_sheet"]["mode"], "vector")
             self.assertTrue(by_id["vector_sheet"]["unlimited_sharpness"])
             self.assertFalse(by_id["vector_sheet"]["selector"])
+            self.assertIn(
+                "Vector linework stays sharp",
+                by_id["vector_sheet"]["honesty"]["notice"],
+            )
+            self.assertIn(
+                "below one saved simulation cell",
+                by_id["vector_sheet"]["honesty"]["notice"],
+            )
 
     def test_imported_heightfield_provenance_is_not_hidden_by_rerendering(self):
         with tempfile.TemporaryDirectory() as world_dir:

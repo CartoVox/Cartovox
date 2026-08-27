@@ -50,7 +50,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 1
-SCALED_RENDER_VERSION = 1
+SCALED_RENDER_VERSION = 2
 SCALED_SOURCE_FILES = MappingProxyType({
     "relief": "01_relief.png",
     "biomes": "02_biomes.png",
@@ -121,9 +121,9 @@ def dashboard_resolution_contract() -> dict:
             "status": "out_of_scope",
         },
         "notice": (
-            "Higher pixel-density drawings reduce display blur, but do not "
-            "increase simulation resolution or create features below one "
-            "saved simulation cell."
+            "Higher pixel-density drawings reduce raster blur, but do not "
+            "increase simulation resolution or create coastlines, rivers, "
+            "settlements, or other features below one saved simulation cell."
         ),
         "field_rules": field_rules,
     }
@@ -425,6 +425,20 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
             )
 
             from .render import render_biomes, render_relief
+            from .render_studio import honesty, honesty_png_metadata
+
+            honesty_report = honesty(
+                grid.w // scale, grid.h // scale, grid.radius_km, grid.w)
+            png_metadata = honesty_png_metadata(
+                honesty_report,
+                f"{source_key} {scale}x dashboard drawing",
+                software="Atlas Studio dashboard renderer",
+                extra={
+                    "view": source_key,
+                    "scale": scale,
+                    "simulation_resolution_unchanged": True,
+                },
+            )
 
             fd, temporary_path = tempfile.mkstemp(
                 prefix=f".tmp-{os.path.basename(output_path)}-",
@@ -434,11 +448,11 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
                 if source_key == "relief":
                     render_relief(
                         grid, cfg, elevation, land, hydro, temporary_path,
-                        names=hydro.names)
+                        names=hydro.names, pnginfo=png_metadata)
                 else:
                     render_biomes(
                         grid, cfg, elevation, land, hydro, biome_id, canopy,
-                        temporary_path)
+                        temporary_path, pnginfo=png_metadata)
 
                 # A re-simulation or author-visible config/name edit that
                 # lands during the draw invalidates it before publication.

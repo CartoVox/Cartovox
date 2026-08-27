@@ -155,6 +155,9 @@ class ResolutionContractTests(unittest.TestCase):
             contract["ml_super_resolution"]["status"], "out_of_scope")
         self.assertIn("drawings", contract["notice"])
         self.assertIn("simulation resolution", contract["notice"])
+        self.assertIn("coastlines", contract["notice"])
+        self.assertIn("rivers", contract["notice"])
+        self.assertIn("settlements", contract["notice"])
 
 
 class SavedWorldRenderTests(unittest.TestCase):
@@ -220,6 +223,22 @@ class SavedWorldRenderTests(unittest.TestCase):
         self.assertEqual(os.path.getmtime(third), stamp)
         self.assertEqual(scaled_source_etag(self.world, "relief", 3),
                          scaled_source_etag(self.world, "relief", 3))
+
+    def test_scaled_png_embeds_the_same_drawing_simulation_honesty(self):
+        from world.upsample import render_scaled_source
+
+        target = render_scaled_source(self.world, "relief", 2)
+        with Image.open(target) as image:
+            statement = image.text["Description"]
+            metadata = json.loads(image.text["Comment"])
+        self.assertIn("Rendered at 160 x 80 pixels", statement)
+        self.assertIn("80 x 40 cell simulation", statement)
+        self.assertIn("Nothing below one cell was simulated", statement)
+        self.assertEqual(metadata["simulation"]["columns"], 80)
+        self.assertEqual(metadata["render"]["width"], 160)
+        self.assertEqual(metadata["view"], "relief")
+        self.assertEqual(metadata["scale"], 2)
+        self.assertTrue(metadata["simulation_resolution_unchanged"])
 
     def test_relevant_config_change_invalidates_the_cache_and_etag(self):
         from world.upsample import render_scaled_source, scaled_source_etag

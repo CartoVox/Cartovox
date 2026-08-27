@@ -25,10 +25,17 @@ from .upsample import (SCALED_SOURCE_FILES, SUPPORTED_SCALES,
                        dashboard_resolution_contract)
 
 
-# 6 adds one resolution capability shape to every view. Schema 4 added
-# `geo_frame`; schema 5 split the illustrated world into named/unlabelled
-# durable products.
-MAP_CATALOG_SCHEMA_VERSION = 6
+# Schema 7 adds Render Studio-backed simulation honesty to every resolution
+# capability. Schema 6 added the capability shape, schema 5 split the
+# illustrated world into named/unlabelled durable products, and schema 4 added
+# `geo_frame`.
+MAP_CATALOG_SCHEMA_VERSION = 7
+DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
+VECTOR_RESOLUTION_NOTICE = (
+    "Vector linework stays sharp at any zoom, but the simulation did not "
+    "create coastlines, rivers, settlements, or other features below one "
+    "saved simulation cell."
+)
 
 PRECIPITATION_BANDS_FILE = "07_precipitation_bands_v1.png"
 
@@ -322,12 +329,14 @@ def _saved_grid_context(world_dir: str) -> dict:
         if columns is not None and rows is not None else None
     )
     km_per_cell = None
+    honesty_report = None
     if simulation_dimensions and radius_km is not None:
         # Render Studio owns the product's simulation/render honesty formula;
         # the dashboard catalog consumes it rather than duplicating it.
         from .render_studio import honesty
         report = honesty(columns, rows, radius_km, columns)
         km_per_cell = report["simulation"]["km_per_cell"]
+        honesty_report = report
 
     return {
         "archive_present": archive_present,
@@ -336,6 +345,7 @@ def _saved_grid_context(world_dir: str) -> dict:
         "simulation_dimensions": simulation_dimensions,
         "radius_km": radius_km,
         "km_per_cell": km_per_cell,
+        "honesty": honesty_report,
         "world_source": world_source,
     }
 
@@ -422,11 +432,22 @@ def _resolution_capability(world_id: str, world_dir: str, view: dict,
         "simulation_dimensions": context["simulation_dimensions"],
         "km_per_cell": context["km_per_cell"],
         "world_source": context["world_source"],
+        "honesty": {
+            "simulation": (
+                context["honesty"]["simulation"]
+                if context["honesty"] else None
+            ),
+            "notice": DASHBOARD_RESOLUTION_NOTICE,
+        },
     }
 
     if view.get("id") == "vector_sheet":
         return {
             **common,
+            "honesty": {
+                **common["honesty"],
+                "notice": VECTOR_RESOLUTION_NOTICE,
+            },
             "mode": "vector",
             "selector": False,
             "unlimited_sharpness": True,
