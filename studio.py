@@ -2891,7 +2891,12 @@ class StudioHandler(BaseHTTPRequestHandler):
                                         progress_callback=progress_cb,
                                         cancel_callback=cancel_cb,
                                         atlas_plan=atlas_options,
-                                        atlas_stop_callback=atlas_stop_cb)
+                                        atlas_stop_callback=atlas_stop_cb,
+                                        # Save the light renderer source and
+                                        # exact plate framing for non-atlas
+                                        # commits. Later atlas creation is a
+                                        # render batch, not a simulation.
+                                        prepare_deferred_atlas=not atlas)
                     archive_cfg = (dataclasses.replace(
                         cfg, geologic_foundation_path="geologic_foundation.json")
                         if foundation_path else cfg)

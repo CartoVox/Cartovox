@@ -2778,6 +2778,7 @@ input[type=range]::-moz-range-thumb {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 20px;
   min-width: 0;
   padding: 10px 22px;
@@ -2797,6 +2798,19 @@ input[type=range]::-moz-range-thumb {
 .create-toolbar .composer-field select { width: clamp(150px, 16vw, 230px); max-width: 230px; }
 .create-toolbar .composer-seed input { width: 104px; }
 .create-toolbar .popover { z-index: 80; }
+.create-primary-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.create-primary-note {
+  flex: 1 0 100%;
+  max-width: none;
+  color: var(--ink-3);
+  font-size: 9.5px;
+  line-height: 1.4;
+  text-align: right;
+}
 
 .foundry-layout {
   display: grid;
@@ -3635,6 +3649,18 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   font-size: 18px;
 }
 .world-dashboard > p { margin-top: 5px; color: var(--ink-3); font-size: 11.5px; }
+.dashboard-atlas-action {
+  display: grid;
+  gap: 5px;
+  margin-top: 11px;
+  padding: 9px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-sm);
+  background: rgba(208,170,94,.07);
+}
+.dashboard-atlas-action strong { color: var(--ink-1); font-size: 11px; }
+.dashboard-atlas-action span { color: var(--ink-3); font-size: 10px; line-height: 1.45; }
+.dashboard-atlas-action .btn { justify-self: start; }
 .world-health { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
 .world-health span {
   padding: 2px 7px;
@@ -4024,6 +4050,9 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .create-toolbar .composer-seed input { width: 82px; }
   .create-toolbar .composer-options { display: flex; }
   .create-toolbar .popover { width: min(296px, calc(100vw - 28px)); }
+  .create-primary-actions { min-width: 0; width: 100%; }
+  .create-primary-actions .btn { min-height: 42px; }
+  .create-primary-note { text-align: left; }
   .page { padding: 22px 14px 72px; }
   .page-head { margin-bottom: 20px; }
   .page-head h1 { font-size: 22px; }

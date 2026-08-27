@@ -328,6 +328,7 @@ def _write_deferred_world(world_dir: Path, deferred):
         "names": {"world": "Fixture"},
         "atlas_plates": [],
         "atlas_render": {"quality": "publication", "completed_count": 0,
+                         "requested": False, "available_later": True,
                          "deferred": deferred, "complete": False},
     }), encoding="utf-8")
     empty = SimpleNamespace(
@@ -383,6 +384,8 @@ class PerPlateDeferralTests(unittest.TestCase):
             saved = json.loads(
                 (world_dir / "world_summary.json").read_text(encoding="utf-8"))
             self.assertFalse(saved["atlas_render"]["complete"])
+            self.assertTrue(saved["atlas_render"]["requested"])
+            self.assertFalse(saved["atlas_render"]["available_later"])
             self.assertEqual(len(saved["atlas_render"]["deferred"]), 1)
             self.assertTrue(any("deferred again" in line for line in logged))
 

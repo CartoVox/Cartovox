@@ -46,7 +46,7 @@ def test_updated_review_seed_runs_the_compact_current_pipeline(tmp_path):
         **spec["overrides"],
     )
 
-    build_world(cfg, atlas_enabled=False)
+    build_world(cfg, atlas_enabled=False, prepare_deferred_atlas=True)
 
     for relative in spec["required_files"]:
         assert (tmp_path / relative).is_file(), relative
@@ -78,6 +78,11 @@ def test_updated_review_seed_runs_the_compact_current_pipeline(tmp_path):
                        for value in tongue["hearth_names"])
     assert health["score"] >= 0
     assert not (tmp_path / "plates").exists()
+    assert (tmp_path / "atlas_source.json").is_file()
+    assert summary["atlas_render"]["requested"] is False
+    assert summary["atlas_render"]["available_later"] is True
+    assert summary["atlas_render"]["deferred"]
+    assert summary["atlas_render"]["deferred"][0]["kind"] == "world"
     assert lore["schema_version"] >= 3
     assert lore["field_status_schema_version"] == 1
     assert lore["cultures"][0]["field_status"]["architecture"] == "unset"

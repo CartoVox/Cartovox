@@ -124,6 +124,11 @@ class ConfigTests(unittest.TestCase):
         for row in wf.PURPOSES:
             self.assertEqual(row["atlas"], row["id"] == "atlas", row["id"])
 
+    def test_non_atlas_purposes_start_with_a_quick_commit(self):
+        for row in wf.PURPOSES:
+            resolved = wf.resolve("generate", row["id"])
+            self.assertEqual(resolved["quick"], row["id"] != "atlas", row["id"])
+
 
 class ResolveTests(unittest.TestCase):
     def test_a_resolution_explains_everything_it_set(self):
@@ -137,6 +142,11 @@ class ResolveTests(unittest.TestCase):
         for purpose in wf.PURPOSE_INDEX:
             joined = " ".join(wf.resolve("generate", purpose)["explanation"])
             self.assertIn("atlas", joined.lower(), purpose)
+
+    def test_non_atlas_explanation_promises_a_later_saved_world_render(self):
+        joined = " ".join(wf.resolve("generate", "writing")["explanation"])
+        self.assertIn("Quick", joined)
+        self.assertIn("without re-running the simulation", joined)
 
     def test_each_path_contributes_its_own_first_step(self):
         for path_id in wf.PATH_INDEX:

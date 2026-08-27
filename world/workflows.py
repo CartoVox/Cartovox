@@ -242,6 +242,9 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
                     for key, value in purpose.items() if key != "actions"},
         "overrides": overrides,
         "atlas": bool(purpose["atlas"]),
+        # Applied only when a purpose is newly selected. Reopening a saved
+        # route must not erase a later manual Quick/Full preference.
+        "quick": not bool(purpose["atlas"]),
         "tools": list(purpose["tools"]),
         "steps": steps,
         "explanation": _explain(path, purpose, overrides),
@@ -258,7 +261,9 @@ def _explain(path: Mapping[str, Any], purpose: Mapping[str, Any],
                      "often twenty minutes or more by itself.")
     else:
         lines.append("The illustrated atlas is off, which is most of the "
-                     "run time. Turn it on any time.")
+                     "run time. The first committed build uses Quick; its "
+                     "publication atlas can be created later from the saved "
+                     "world without re-running the simulation.")
     for name, value in sorted(overrides.items()):
         lines.append(f"{name} is set to {value}.")
     return lines

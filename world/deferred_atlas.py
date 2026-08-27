@@ -295,6 +295,8 @@ def render_deferred_atlas(
     }
     summary["atlas_plates"] = list(by_file.values())
     render_state.update({
+        "requested": True,
+        "available_later": False,
         "completed_count": simulated_plate_count(summary["atlas_plates"]),
         "output_count": len(summary["atlas_plates"]),
         "deferred": still_deferred,

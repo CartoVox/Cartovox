@@ -114,7 +114,8 @@ def list_config(cfg):
 
 def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                 progress_callback=None, cancel_callback=None,
-                atlas_plan=None, atlas_stop_callback=None):
+                atlas_plan=None, atlas_stop_callback=None,
+                prepare_deferred_atlas=False):
     """
     Run full world generation pipeline for a given configuration.
     Returns the stats dictionary.
@@ -387,7 +388,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     from world.lore_override import save_generated_names
     save_generated_names(cfg.out_dir, named)
     named = apply_name_choices(named, load_name_choices(cfg.out_dir))
-    if atlas_enabled or atlas_region:
+    if atlas_enabled or atlas_region or prepare_deferred_atlas:
         from world.deferred_atlas import write_atlas_source
         write_atlas_source(cfg.out_dir, hyd, civ, settle, fant)
 
@@ -459,8 +460,11 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     deferred_plates = []
     requested_plate_count = 0
     atlas_memory = None
-    if atlas_enabled or atlas_region:
-        step("choosing atlas plates", phase="plates")
+    if atlas_enabled or atlas_region or prepare_deferred_atlas:
+        if atlas_enabled or atlas_region:
+            step("choosing atlas plates", phase="plates")
+        else:
+            step("preparing the later publication-atlas plan")
         plates = choose_plates(grid, cfg, land, elev, hyd, civ, fant, settle,
                                named, max_continents=cfg.plate_max_continents,
                                max_regions=cfg.plate_max_regions)
@@ -471,11 +475,11 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                 "mode": None, "region": (box[0], box[1], box[2], box[3]),
                 "width_px": 2600, "why": "window given on the command line",
             }]
-        if not atlas_enabled:
+        if atlas_region and not atlas_enabled:
             plates = [p for p in plates if p["kind"] != "world"]
 
         plan = dict(atlas_plan or {})
-        if atlas_enabled and not atlas_region:
+        if (atlas_enabled or prepare_deferred_atlas) and not atlas_region:
             include = {
                 "world": bool(plan.get("include_world", True)),
                 "continent": bool(plan.get("include_continents", True)),
@@ -483,8 +487,6 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             }
             plates = [plate for plate in plates if include.get(plate["kind"], True)]
         requested_plate_count = len(plates)
-
-        pdir = reset_plate_dir(os.path.join(o, "plates"))
 
         # What the atlas will cost, said before the stage rather than after a
         # plate dies in the middle of it. A tester lost a complete 1440x720
@@ -494,51 +496,63 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         for line in atlas_memory["lines"]:
             step(f"  {line}")
 
-        step(f"rendering {len(plates)} plates")
-        for i, pl in enumerate(plates):
-            if atlas_stop_callback is not None and atlas_stop_callback():
-                deferred_plates.extend(deferred_plate(p) for p in plates[i:])
-                step(f"  atlas paused with {len(plates) - i} plate"
-                     f"{'s' if len(plates) - i != 1 else ''} remaining")
-                break
-            # Announce the plate before drawing it, not after: each one takes
-            # a minute or more, and a bar that only moves on completion looks
-            # stalled for exactly as long as the work actually takes.
-            prog.sub(i, len(plates),
-                     f"plate {i + 1} of {len(plates)}, {plate_progress_label(pl)}")
-            path = os.path.join(pdir, pl["file"] + ".png")
-            companion_path = (os.path.join(pdir, WORLD_UNLABELLED_FILENAME)
-                              if pl["kind"] == "world" else None)
-            try:
-                atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
-                                   path, civ=civ, fantasy=fant, settle=settle,
-                                   tec=tec, names=named, region=pl["region"],
-                                   width_px=pl["width_px"], title=pl["title"],
-                                   mode=pl["mode"], seed=cfg.seed,
-                                   label_mode="full",
-                                   companion_path=companion_path)
-            except MemoryError as exc:
-                # One plate, not the whole generation. The world is finished
-                # and saved; this sheet is marked for a later, smaller retry.
-                note = out_of_memory_note(exc)
-                step(f"  {pl['kind']:<9} {pl['file']} deferred — {note}")
-                deferred_plates.append(deferred_plate(pl, note))
+        if prepare_deferred_atlas and not (atlas_enabled or atlas_region):
+            deferred_plates = [deferred_plate(plate) for plate in plates]
+            step(f"  saved framing for {len(plates)} publication plate"
+                 f"{'s' if len(plates) != 1 else ''}; no plate was rendered")
+        else:
+            pdir = reset_plate_dir(os.path.join(o, "plates"))
+            step(f"rendering {len(plates)} plates")
+            for i, pl in enumerate(plates):
+                if atlas_stop_callback is not None and atlas_stop_callback():
+                    deferred_plates.extend(deferred_plate(p) for p in plates[i:])
+                    step(f"  atlas paused with {len(plates) - i} plate"
+                         f"{'s' if len(plates) - i != 1 else ''} remaining")
+                    break
+                # Announce the plate before drawing it, not after: each one
+                # takes a minute or more, and a bar that only moves on
+                # completion looks stalled for the whole expensive unit.
+                prog.sub(i, len(plates),
+                         f"plate {i + 1} of {len(plates)}, "
+                         f"{plate_progress_label(pl)}")
+                path = os.path.join(pdir, pl["file"] + ".png")
+                companion_path = (os.path.join(pdir, WORLD_UNLABELLED_FILENAME)
+                                  if pl["kind"] == "world" else None)
+                try:
+                    atlas.render_atlas(
+                        grid, cfg, elev, land, hyd, biome_id, canopy, path,
+                        civ=civ, fantasy=fant, settle=settle, tec=tec,
+                        names=named, region=pl["region"],
+                        width_px=pl["width_px"], title=pl["title"],
+                        mode=pl["mode"], seed=cfg.seed, label_mode="full",
+                        companion_path=companion_path)
+                except MemoryError as exc:
+                    # One plate, not the whole generation. The world is
+                    # finished and saved; this sheet is marked for a later,
+                    # smaller retry.
+                    note = out_of_memory_note(exc)
+                    step(f"  {pl['kind']:<9} {pl['file']} deferred — {note}")
+                    deferred_plates.append(deferred_plate(pl, note))
+                    prog.sub(
+                        i + 1, len(plates),
+                        f"deferred plate {i + 1} of {len(plates)}: "
+                        f"{pl['file'][3:]}")
+                    continue
+                records = plate_variant_records(
+                    pl, o, path, atlas.PLATE_AUDITS)
+                plates_meta.extend(records)
+                variants = " + no labels" if len(records) == 2 else ""
+                step(f"  {pl['kind']:<9} {pl['file']}{variants}")
                 prog.sub(i + 1, len(plates),
-                         f"deferred plate {i + 1} of {len(plates)}: {pl['file'][3:]}")
-                continue
-            records = plate_variant_records(pl, o, path, atlas.PLATE_AUDITS)
-            plates_meta.extend(records)
-            variants = " + no labels" if len(records) == 2 else ""
-            step(f"  {pl['kind']:<9} {pl['file']}{variants}")
-            prog.sub(i + 1, len(plates),
-                     f"completed plate {i + 1} of {len(plates)}: "
-                     f"{plate_progress_label(pl)}")
-            if (atlas_stop_callback is not None and atlas_stop_callback()
-                    and i + 1 < len(plates)):
-                deferred_plates.extend(deferred_plate(p) for p in plates[i + 1:])
-                step(f"  atlas paused with {len(plates) - i - 1} plate"
-                     f"{'s' if len(plates) - i - 1 != 1 else ''} remaining")
-                break
+                         f"completed plate {i + 1} of {len(plates)}: "
+                         f"{plate_progress_label(pl)}")
+                if (atlas_stop_callback is not None and atlas_stop_callback()
+                        and i + 1 < len(plates)):
+                    deferred_plates.extend(
+                        deferred_plate(p) for p in plates[i + 1:])
+                    step(f"  atlas paused with {len(plates) - i - 1} plate"
+                         f"{'s' if len(plates) - i - 1 != 1 else ''} remaining")
+                    break
 
     # ---- 7. dossier, lore + data --------------------------------------
     step("measuring world and writing dossier", phase="dossier")
@@ -550,6 +564,15 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     stats["atlas_plates"] = plates_meta
     stats["atlas_render"] = {
         "quality": str((atlas_plan or {}).get("quality") or "publication"),
+        "requested": bool(atlas_enabled or atlas_region),
+        "available_later": bool(
+            prepare_deferred_atlas and not (atlas_enabled or atlas_region)),
+        "selection": {
+            "include_world": bool((atlas_plan or {}).get("include_world", True)),
+            "include_continents": bool((atlas_plan or {}).get(
+                "include_continents", True)),
+            "include_regions": bool((atlas_plan or {}).get("include_regions", True)),
+        },
         "requested_count": requested_plate_count,
         "completed_count": simulated_plate_count(plates_meta),
         "output_count": len(plates_meta),
@@ -854,7 +877,10 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         print(f"Warning: snapshot failed: {e}")
 
     prog.finish()
-    if deferred_plates:
+    if prepare_deferred_atlas and deferred_plates and not plates_meta:
+        completion = ("maps, dossier, lore vault and data; publication-atlas "
+                      "framing saved for later")
+    elif deferred_plates:
         completion = ("maps, a partial illustrated atlas, dossier, lore vault and data "
                       f"({len(deferred_plates)} plates deferred)")
     elif plates_meta:

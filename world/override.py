@@ -473,6 +473,11 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                          apply_name_choices)
     name_registry = write_name_registry(out_dir, named, seed)
     named = apply_name_choices(named, load_name_choices(out_dir))
+    # Deferred publication rendering must describe this revision, not the
+    # pre-sculpt world. Keep the lightweight linework/point source current
+    # even when no illustrated plate exists yet.
+    from .deferred_atlas import write_atlas_source
+    write_atlas_source(out_dir, hyd, civ, settle, fant)
 
     stats = write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                             biome_id, canopy, aridity, f"{out_dir}/WORLDBOOK.md",
@@ -613,6 +618,9 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # already carry them (studio generations do, plain CLI runs may not).
     has_plates = os.path.isdir(os.path.join(o, "plates")) or \
         os.path.exists(os.path.join(o, "16_atlas_world.png"))
+    previous_atlas = dict(previous_summary.get("atlas_render") or {})
+    available_later = bool(previous_atlas.get("available_later"))
+    selection = dict(previous_atlas.get("selection") or {})
     deferred_plates = []
     atlas_memory = None
     if has_plates:
@@ -652,10 +660,33 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                     pl, o, path, atlas.PLATE_AUDITS))
         except Exception as e:
             print(f"Warning: atlas plate rendering failed: {e}")
+    elif available_later:
+        # A Quick world carries an exact future plate plan but no plate folder.
+        # Refresh that framing after a re-simulation without turning the edit
+        # into a surprise publication render.
+        plates = choose_plates(grid, cfg, land, elev, hyd, civ, fant, settle,
+                               named, max_continents=cfg.plate_max_continents,
+                               max_regions=cfg.plate_max_regions)
+        include = {
+            "world": bool(selection.get("include_world", True)),
+            "continent": bool(selection.get("include_continents", True)),
+            "region": bool(selection.get("include_regions", True)),
+        }
+        plates = [plate for plate in plates if include.get(plate["kind"], True)]
+        deferred_plates = [deferred_plate(plate) for plate in plates]
+        atlas_memory = atlas.atlas_memory_report(grid, cfg, plates)
     stats["atlas_plates"] = plates_meta
-    if has_plates:
+    if has_plates or available_later:
         stats["atlas_render"] = {
-            "quality": "publication",
+            "quality": str(previous_atlas.get("quality") or "publication"),
+            "requested": bool(has_plates),
+            "available_later": bool(available_later and not has_plates),
+            "selection": {
+                "include_world": bool(selection.get("include_world", True)),
+                "include_continents": bool(selection.get(
+                    "include_continents", True)),
+                "include_regions": bool(selection.get("include_regions", True)),
+            },
             "requested_count": simulated_plate_count(plates_meta) + len(deferred_plates),
             "completed_count": simulated_plate_count(plates_meta),
             "output_count": len(plates_meta),

@@ -765,6 +765,10 @@ function setupDelegatedActions() {
       case 'create-checkpoint':
         window.createCheckpoint();
         break;
+      case 'create-publication-atlas':
+        switchTab('atlas');
+        loadAtlasPlates();
+        break;
       case 'restore-revision':
         window.restoreRevision(control.dataset.revisionId);
         break;
@@ -1336,7 +1340,7 @@ function candidateCardMarkup(w) {
           </div>
           <div class="card-actions">
             <button class="btn btn-primary" data-ui-action="candidate-inspect" data-seed="${seed}">Preview</button>
-            <button class="btn btn-ghost candidate-generate" data-ui-action="candidate-generate" data-seed="${seed}" data-preset="${preset}">Generate</button>
+            <button class="btn btn-ghost candidate-generate" data-ui-action="candidate-generate" data-seed="${seed}" data-preset="${preset}">${escapeHtml(currentGenerationActionModel().label)}</button>
             <label class="compare-choice">
               <input type="checkbox" ${checked ? 'checked' : ''}
                      data-ui-action="candidate-compare" data-seed="${seed}">
@@ -1465,7 +1469,7 @@ function renderCompareGrid() {
                 data-ui-action="candidate-compare" data-seed="${seed}">Remove from comparison</button>
         <div class="card-actions compare-primary-actions">
           <button class="btn btn-primary" data-ui-action="candidate-inspect" data-seed="${seed}">Preview</button>
-          <button class="btn btn-ghost" data-ui-action="candidate-generate" data-seed="${seed}" data-preset="${preset}">Generate</button>
+          <button class="btn btn-ghost candidate-generate" data-ui-action="candidate-generate" data-seed="${seed}" data-preset="${preset}">${escapeHtml(currentGenerationActionModel().label)}</button>
         </div>
         <dl class="compare-facts">
           <dt>Major continents</dt><dd>${escapeHtml(num(m.major_continent_count))}</dd>
@@ -1547,6 +1551,7 @@ async function previewSeed(seed, preset) {
     if (previewGenerate) {
       previewGenerate.dataset.seed = String(seed);
       previewGenerate.dataset.preset = String(preset);
+      previewGenerate.textContent = currentGenerationActionModel().label;
     }
     previewContext?.classList.remove('hidden');
     
@@ -1624,6 +1629,10 @@ function renderWorldDashboard(world) {
   ].filter(Boolean);
   const warnings = [];
   const revisions = (manifest.revisions || []).slice().reverse().slice(0, 5);
+  const atlasRender = summary.atlas_render || {};
+  const atlasLater = Boolean(
+    state.activeWorldId && atlasRender.available_later
+    && (atlasRender.deferred || []).length);
   if (world.legacy) warnings.push('Legacy project: no revision manifest yet.');
   if (projectHealth.maps_stale) warnings.push(projectHealth.reason || 'Some derived maps are stale.');
   // A world saved by an older Atlas re-simulates with today's defaults for
@@ -1675,6 +1684,12 @@ function renderWorldDashboard(world) {
       <span>Seed ${num(world.seed)}</span>
       <span>${world.revision_count ? `${world.revision_count} revision${world.revision_count === 1 ? '' : 's'}` : 'preview only'}</span>
     </div>
+    ${atlasLater ? `<div class="dashboard-atlas-action">
+      <strong>Quick world complete · publication plates are optional</strong>
+      <span>The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.</span>
+      <button type="button" class="btn btn-primary btn-sm"
+              data-ui-action="create-publication-atlas">Create publication atlas</button>
+    </div>` : ''}
     ${state.activeWorldId && !world.legacy ? `<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" data-ui-action="create-checkpoint">Create named checkpoint</button>` : ''}
     ${revisions.length ? `<details class="revision-picker">
       <summary>Revision history</summary>
@@ -4965,6 +4980,34 @@ function setupGeologicHistory() {
 // ==========================================================================
 const GENERATION_OPTIONS_KEY = 'atlasStudio.generationOptions';
 
+function currentGenerationActionModel() {
+  const atlas = Boolean(document.getElementById('header-atlas')?.checked);
+  const quick = Boolean(document.getElementById('header-quick')?.checked);
+  return window.AtlasCreateWorkflow?.actionModel({ atlas, quick }) || {
+    id: atlas ? 'publication-atlas' : quick ? 'quick-world' : 'full-world',
+    label: atlas ? 'Generate publication atlas'
+      : quick ? 'Create Quick world' : 'Create full-resolution world',
+    settingsLabel: atlas ? 'Generate publication atlas with these'
+      : quick ? 'Create Quick world with these'
+        : 'Create full-resolution world with these',
+    note: '',
+  };
+}
+
+function syncGenerationAction() {
+  const model = currentGenerationActionModel();
+  if (elements.btnGenerateFull) {
+    elements.btnGenerateFull.textContent = model.label;
+    elements.btnGenerateFull.dataset.workflow = model.id;
+  }
+  const settingsButton = document.getElementById('btn-settings-generate');
+  if (settingsButton) settingsButton.textContent = model.settingsLabel;
+  const note = document.getElementById('create-primary-note');
+  if (note) note.textContent = model.note;
+  document.querySelectorAll('.candidate-generate, #candidate-preview-generate')
+    .forEach(button => { button.textContent = model.label; });
+}
+
 function saveGenerationPreferences() {
   const quick = document.getElementById('header-quick');
   const atlas = document.getElementById('header-atlas');
@@ -5018,10 +5061,14 @@ function restoreGenerationPreferences() {
   } catch (_) {
     try { localStorage.removeItem(GENERATION_OPTIONS_KEY); } catch (_) { /* unavailable */ }
   }
-  quick?.addEventListener('change', saveGenerationPreferences);
+  quick?.addEventListener('change', () => {
+    saveGenerationPreferences();
+    syncGenerationAction();
+  });
   const syncAtlasOptions = () => {
     document.getElementById('header-atlas-options')?.classList.toggle('is-disabled', !atlas?.checked);
     saveGenerationPreferences();
+    syncGenerationAction();
   };
   atlas?.addEventListener('change', syncAtlasOptions);
   document.querySelectorAll(
@@ -5379,7 +5426,7 @@ window.triggerFullGeneration = async (seed, preset, options) => {
     pollGenerationLogs(data.world_id || seed, {
       doneText: atlas
         ? 'World generated — maps, illustrated atlas, dossier, and lore vault are ready.'
-        : 'World generated — maps, dossier, and lore vault are ready; illustrated atlas was skipped as requested.',
+        : 'Quick world ready — maps, dossier, and lore vault are saved. Create the publication atlas later without re-running the simulation.',
     });
   } catch (err) {
     console.error('Failed to start generation:', err);
@@ -5465,8 +5512,11 @@ async function pollGenerationLogs(worldId, opts) {
         state.generationAtlasPhase = false;
         elements.generationProgressBar.style.width = '100%';
         elements.generationProgressBar.classList.remove('working');
-        const deferred = Number(data.outputs?.atlas_render?.deferred?.length || 0);
-        elements.generationStepText.textContent = deferred
+        const atlasRender = data.outputs?.atlas_render || {};
+        const deferred = Number(atlasRender.deferred?.length || 0);
+        elements.generationStepText.textContent = atlasRender.available_later
+          ? 'Quick world ready — publication plates can be created later from this saved world.'
+          : deferred
           ? `World generated — ${deferred} atlas plate${deferred === 1 ? '' : 's'} deferred for later.`
           : (opts.doneText || 'Simulation completed — requested outputs are ready.');
         elements.generationClock.textContent = `finished in ${formatDuration(elapsed)}`;
@@ -6213,6 +6263,7 @@ async function loadAtlasPlates() {
 function renderAtlasDeferredCard(render) {
   const deferred = render?.deferred || [];
   if (!deferred.length) return '';
+  const availableLater = Boolean(render?.available_later);
   const outOfMemory = deferred.filter(plate => plate.deferred_reason);
   const memory = render.memory || null;
   const plural = deferred.length === 1 ? '' : 's';
@@ -6223,7 +6274,10 @@ function renderAtlasDeferredCard(render) {
         ? ` · this machine has ${(memory.available_bytes / 1e9).toFixed(1)} GB free of ${(memory.total_bytes / 1e9).toFixed(1)} GB`
         : ''}.</p>` : '';
 
-  const why = outOfMemory.length ? `
+  const why = availableLater ? `
+    <p>The Quick world is complete. These sheets can be drawn from its saved
+       fields and plate framing without re-running the simulation.</p>`
+    : outOfMemory.length ? `
     <p>${outOfMemory.length} of them ran out of memory at publication size.
        The world itself is complete and saved — only these sheets are missing.</p>
     <ul class="atlas-deferred-list">${outOfMemory.slice(0, 6).map(plate =>
@@ -6233,7 +6287,10 @@ function renderAtlasDeferredCard(render) {
     <p>Continue from the saved simulation without rebuilding climate, rivers, or lore.</p>`;
 
   // Draft first when memory was the reason: it is the one that will work.
-  const buttons = outOfMemory.length ? `
+  const buttons = availableLater ? `
+    <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas">Create publication atlas</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="btn-render-deferred-atlas-draft">Create draft plates</button>`
+    : outOfMemory.length ? `
     <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas-draft">Render at draft quality</button>
     <button type="button" class="btn btn-ghost btn-sm" id="btn-render-deferred-atlas">Try again at full size</button>`
     : `
@@ -6242,7 +6299,7 @@ function renderAtlasDeferredCard(render) {
 
   return `
     <div class="atlas-deferred-card">
-      <strong>${deferred.length} plate${plural} deferred</strong>
+      <strong>${availableLater ? 'Publication atlas not created yet' : `${deferred.length} plate${plural} deferred`}</strong>
       ${why}
       ${budget}
       <div class="btn-row">${buttons}</div>
@@ -6257,7 +6314,7 @@ async function resumeDeferredAtlas(quality = '') {
   elements.generationProgressBar.classList.add('working');
   elements.generationProgressBar.classList.remove('failed');
   elements.generationStepText.textContent = 'Loading the saved atlas source…';
-  elements.generationSubtitle.textContent = `${state.activeWorldId} · deferred atlas only`
+  elements.generationSubtitle.textContent = `${state.activeWorldId} · saved-world atlas only`
     + (quality === 'draft' ? ' · draft quality' : '');
   elements.generationClock.textContent = '0%  ·  elapsed 0s';
   elements.generationLogTerminal.innerHTML = '';
@@ -9093,6 +9150,22 @@ async function applyCreateRoute(options = {}) {
     atlasToggle.checked = resolved.atlas;
     atlasToggle.dispatchEvent(new Event('change', { bubbles: true }));
   }
+  // A newly chosen purpose lands on the workflow its promise names: atlas
+  // purposes are publication batches; every other purpose starts with the
+  // one-minute-class committed-world loop. Reopening a saved route is only
+  // descriptive and must not overwrite a later manual Quick/Full choice.
+  if (!options.silent) {
+    const quickToggle = document.getElementById('header-quick');
+    const defaults = window.AtlasCreateWorkflow?.defaultsForPurpose({
+      atlas: resolved.atlas,
+    }) || { quick: !resolved.atlas };
+    if (typeof resolved.quick === 'boolean') defaults.quick = resolved.quick;
+    if (quickToggle && quickToggle.checked !== defaults.quick) {
+      quickToggle.checked = defaults.quick;
+      quickToggle.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+  syncGenerationAction();
   // Everything else lands in Advanced Settings, where it can be seen.
   if (Object.keys(resolved.overrides || {}).length) {
     await loadSettingsSchema({ values: resolved.overrides });
