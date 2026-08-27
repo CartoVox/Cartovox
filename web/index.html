@@ -1060,6 +1060,9 @@
                  data-map-label="World map">
               <div class="map-canvas-container" id="map-container">
                 <img id="active-map-img" src="" alt="Active world map">
+                <svg id="measure-map-overlay" class="measure-map-overlay hidden"
+                     viewBox="0 0 1000 500" preserveAspectRatio="none"
+                     role="img" aria-label="Measured great-circle route"></svg>
                 <svg id="lore-map-overlay" class="lore-map-overlay hidden"
                      viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet"
                      role="group" aria-label="Interactive lore markers"></svg>
@@ -1217,9 +1220,24 @@
                           class="btn btn-ghost btn-sm">Link to campaign</button>
                 </div>
               </aside>
+              <section id="map-measure-panel" class="map-measure-panel hidden"
+                       aria-label="Map measurement" aria-live="polite">
+                <div class="map-measure-copy">
+                  <strong id="map-measure-total">Click the map to set the start</strong>
+                  <span id="map-measure-detail">Uses this saved world's planet radius.</span>
+                </div>
+                <div class="map-measure-actions">
+                  <button id="btn-measure-undo" class="btn btn-ghost btn-sm"
+                          type="button" disabled>Undo point</button>
+                  <button id="btn-measure-clear" class="btn btn-ghost btn-sm"
+                          type="button" disabled>Clear</button>
+                </div>
+              </section>
               <div class="map-hud">
                 <span id="map-mouse-coords" class="hud-chip">Hover for coordinates · click to inspect</span>
                 <div class="map-hud-tools">
+                  <button id="btn-map-measure" class="hud-action" type="button"
+                          aria-pressed="false" title="Measure great-circle distances">Measure</button>
                   <button id="btn-lore-overlay" class="hud-action" type="button"
                           aria-pressed="false">Lore</button>
                   <button id="btn-climate-explain" class="hud-action" type="button"

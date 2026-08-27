@@ -134,6 +134,169 @@
     };
   }
 
+  /** Keep a longitude on the authored -180..180 map plate. */
+  function normaliseLongitude(lon) {
+    const value = Number(lon);
+    if (!Number.isFinite(value)) return null;
+    const wrapped = ((value + 180.0) % 360.0 + 360.0) % 360.0 - 180.0;
+    // Keep a point authored on the east edge on that edge rather than moving
+    // it to the visually equivalent west edge.
+    return wrapped === -180.0 && value > 0 ? 180.0 : wrapped;
+  }
+
+  /** The shorter spherical angle between two authored map coordinates. */
+  function centralAngleRadians(from, to) {
+    const lat1 = Number(from && from.lat);
+    const lon1 = Number(from && from.lon);
+    const lat2 = Number(to && to.lat);
+    const lon2 = Number(to && to.lon);
+    if (![lat1, lon1, lat2, lon2].every(Number.isFinite)) return null;
+    const radians = Math.PI / 180.0;
+    const dLat = (lat2 - lat1) * radians;
+    const dLon = normaliseLongitude(lon2 - lon1) * radians;
+    const phi1 = lat1 * radians;
+    const phi2 = lat2 * radians;
+    const haversine = Math.sin(dLat / 2) ** 2
+      + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLon / 2) ** 2;
+    const bounded = Math.max(0, Math.min(1, haversine));
+    return 2 * Math.atan2(Math.sqrt(bounded), Math.sqrt(1 - bounded));
+  }
+
+  /** Great-circle distance on the saved world's sphere, never an Earth default. */
+  function greatCircleDistanceKm(from, to, radiusKm) {
+    const radius = Number(radiusKm);
+    const angle = centralAngleRadians(from, to);
+    if (!(radius > 0) || angle == null) return null;
+    return radius * angle;
+  }
+
+  function pathDistanceKm(points, radiusKm) {
+    if (!Array.isArray(points) || points.length < 2) return 0;
+    let total = 0;
+    for (let index = 1; index < points.length; index += 1) {
+      const distance = greatCircleDistanceKm(points[index - 1], points[index], radiusKm);
+      if (distance == null) return null;
+      total += distance;
+    }
+    return total;
+  }
+
+  function unitVector(point) {
+    const radians = Math.PI / 180.0;
+    const lat = Number(point.lat) * radians;
+    const lon = Number(point.lon) * radians;
+    const cosLat = Math.cos(lat);
+    return [cosLat * Math.cos(lon), cosLat * Math.sin(lon), Math.sin(lat)];
+  }
+
+  function normaliseVector(vector) {
+    const length = Math.hypot(vector[0], vector[1], vector[2]);
+    if (!(length > 0)) return null;
+    return vector.map(value => value / length);
+  }
+
+  function cross(left, right) {
+    return [
+      left[1] * right[2] - left[2] * right[1],
+      left[2] * right[0] - left[0] * right[2],
+      left[0] * right[1] - left[1] * right[0],
+    ];
+  }
+
+  /**
+   * Sample the shorter great-circle arc. The deterministic antipodal fallback
+   * matters because two exactly opposite clicks do not define a unique route.
+   */
+  function sampleGreatCircle(from, to, stepDegrees) {
+    const angle = centralAngleRadians(from, to);
+    if (angle == null) return [];
+    const step = Math.max(0.25, Number(stepDegrees) || 2) * Math.PI / 180.0;
+    const samples = Math.max(1, Math.min(720, Math.ceil(angle / step)));
+    if (angle < 1e-12) {
+      return [{ lat: Number(from.lat), lon: normaliseLongitude(from.lon) }];
+    }
+    const start = unitVector(from);
+    const finish = unitVector(to);
+    const cosine = Math.max(-1, Math.min(1,
+      start[0] * finish[0] + start[1] * finish[1] + start[2] * finish[2]));
+    let tangent = normaliseVector([
+      finish[0] - cosine * start[0],
+      finish[1] - cosine * start[1],
+      finish[2] - cosine * start[2],
+    ]);
+    if (!tangent) {
+      const reference = Math.abs(start[2]) < 0.9 ? [0, 0, 1] : [0, 1, 0];
+      tangent = normaliseVector(cross(reference, start));
+    }
+    const result = [];
+    for (let index = 0; index <= samples; index += 1) {
+      const along = angle * index / samples;
+      const vector = normaliseVector([
+        Math.cos(along) * start[0] + Math.sin(along) * tangent[0],
+        Math.cos(along) * start[1] + Math.sin(along) * tangent[1],
+        Math.cos(along) * start[2] + Math.sin(along) * tangent[2],
+      ]);
+      result.push({
+        lat: Math.asin(Math.max(-1, Math.min(1, vector[2]))) * 180.0 / Math.PI,
+        lon: normaliseLongitude(Math.atan2(vector[1], vector[0]) * 180.0 / Math.PI),
+      });
+    }
+    // Floating-point sampling should not rewrite the author's endpoints.
+    result[0] = { lat: Number(from.lat), lon: normaliseLongitude(from.lon) };
+    result[result.length - 1] = { lat: Number(to.lat), lon: normaliseLongitude(to.lon) };
+    return result;
+  }
+
+  /** Split a geographic line at the map seam, adding matching edge points. */
+  function splitAtAntimeridian(points) {
+    if (!Array.isArray(points) || !points.length) return [];
+    const first = {
+      lat: Number(points[0].lat),
+      lon: normaliseLongitude(points[0].lon),
+    };
+    const segments = [];
+    let current = [first];
+    let previous = first;
+    for (const raw of points.slice(1)) {
+      const next = { lat: Number(raw.lat), lon: normaliseLongitude(raw.lon) };
+      let unwrapped = next.lon;
+      const delta = unwrapped - previous.lon;
+      if (delta > 180) unwrapped -= 360;
+      else if (delta < -180) unwrapped += 360;
+      if (Math.abs(delta) > 180) {
+        // The sampled point itself can land exactly on -180 while arriving
+        // from the east (or +180 from the west). Detect from the wrapped jump,
+        // not only from an adjusted value outside the range, so that exact
+        // seam hits still become two short edge segments.
+        const edge = delta < -180 ? 180 : -180;
+        const span = unwrapped - previous.lon;
+        const ratio = span ? (edge - previous.lon) / span : 0;
+        const latitude = previous.lat + (next.lat - previous.lat) * ratio;
+        current.push({ lat: latitude, lon: edge });
+        segments.push(current);
+        current = [{ lat: latitude, lon: -edge }];
+        if (Math.abs(next.lat - latitude) > 1e-10
+            || Math.abs(next.lon + edge) > 1e-10) current.push(next);
+      } else {
+        current.push(next);
+      }
+      previous = next;
+    }
+    if (current.length) segments.push(current);
+    return segments;
+  }
+
+  /** Great-circle display segments ready for an equirectangular SVG plate. */
+  function greatCircleSegments(points, stepDegrees) {
+    if (!Array.isArray(points) || points.length < 2) return [];
+    const sampled = [];
+    for (let index = 1; index < points.length; index += 1) {
+      const leg = sampleGreatCircle(points[index - 1], points[index], stepDegrees);
+      if (leg.length) sampled.push(...(sampled.length ? leg.slice(1) : leg));
+    }
+    return splitAtAntimeridian(sampled).filter(segment => segment.length > 1);
+  }
+
   return {
     FULL_FRAME,
     normaliseFrame,
@@ -144,5 +307,12 @@
     pointToLatLon,
     latLonToFraction,
     latLonToPoint,
+    normaliseLongitude,
+    centralAngleRadians,
+    greatCircleDistanceKm,
+    pathDistanceKm,
+    sampleGreatCircle,
+    splitAtAntimeridian,
+    greatCircleSegments,
   };
 }));

@@ -262,6 +262,55 @@ class BrowserMapGeometryTests(unittest.TestCase):
             self.assertAlmostEqual(point["lat"], result[0]["lat"], places=9)
             self.assertAlmostEqual(point["lon"], result[0]["lon"], places=9)
 
+    def test_great_circle_distance_uses_the_supplied_planet_radius(self):
+        result = _run_geometry("""
+            const from = {lat: 0, lon: 0};
+            const to = {lat: 0, lon: 90};
+            process.stdout.write(JSON.stringify({
+                small: geometry.greatCircleDistanceKm(from, to, 4200),
+                large: geometry.greatCircleDistanceKm(from, to, 6100),
+                path: geometry.pathDistanceKm(
+                    [from, to, {lat: 0, lon: 180}], 6100),
+            }));
+        """)
+        self.assertAlmostEqual(result["small"], 4200 * np.pi / 2, places=8)
+        self.assertAlmostEqual(result["large"], 6100 * np.pi / 2, places=8)
+        self.assertAlmostEqual(result["path"], 6100 * np.pi, places=8)
+
+    def test_high_latitude_measurement_takes_the_short_seam_crossing(self):
+        result = _run_geometry("""
+            const points = [{lat: 80, lon: 170}, {lat: 80, lon: -170}];
+            process.stdout.write(JSON.stringify({
+                distance: geometry.greatCircleDistanceKm(points[0], points[1], 6100),
+                segments: geometry.greatCircleSegments(points),
+            }));
+        """)
+        # Twenty degrees of longitude near the pole is a short arc, not a
+        # 340-degree trip or an equatorial approximation.
+        self.assertGreater(result["distance"], 300)
+        self.assertLess(result["distance"], 400)
+        self.assertEqual(len(result["segments"]), 2)
+        self.assertEqual(result["segments"][0][-1]["lon"], 180)
+        self.assertEqual(result["segments"][1][0]["lon"], -180)
+        # A great circle bows poleward between equal-latitude endpoints.
+        seam_latitude = result["segments"][0][-1]["lat"]
+        self.assertGreater(seam_latitude, 80)
+
+    def test_an_exact_antipodal_measurement_stays_finite(self):
+        result = _run_geometry("""
+            const points = [{lat: 0, lon: 0}, {lat: 0, lon: 180}];
+            const sampled = geometry.sampleGreatCircle(points[0], points[1]);
+            process.stdout.write(JSON.stringify({
+                distance: geometry.greatCircleDistanceKm(points[0], points[1], 6100),
+                finite: sampled.every(point => Number.isFinite(point.lat)
+                    && Number.isFinite(point.lon)),
+                count: sampled.length,
+            }));
+        """)
+        self.assertAlmostEqual(result["distance"], 6100 * np.pi, places=8)
+        self.assertTrue(result["finite"])
+        self.assertGreater(result["count"], 2)
+
     def test_an_analytical_sheet_places_the_world_inside_its_axes_box(self):
         width, height = SHEET_SIZE
         x0, y0, x1, y1 = SHEET_BOX

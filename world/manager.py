@@ -222,6 +222,16 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     cached = next((item for item in get_index().get("worlds", [])
                    if item.get("id") == world_id), None)
     world = _entry_from_dir(world_id, cached, include_summary=True)
+    # Distance tools need the radius of this exact saved planet. Keep the
+    # browser contract narrow rather than sending the whole resolved recipe,
+    # and cover legacy worlds whose manifest predates resolved_config.
+    saved_config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    try:
+        radius_km = float(saved_config.get("radius_km"))
+    except (TypeError, ValueError):
+        radius_km = 0.0
+    if radius_km > 0:
+        world["planet_radius_km"] = radius_km
     world["files"] = [filename for filename in sorted(os.listdir(world_dir))
                       if filename.endswith((".png", ".jpg", ".md", ".json", ".npz"))]
     dossier = os.path.join(world_dir, "WORLDBOOK.md")

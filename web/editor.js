@@ -38,6 +38,7 @@ class MapEditor {
         document.querySelectorAll('.editor-tool-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         this.activeTool = btn.dataset.tool;
+        if (this.activeTool !== 'view') window.setMapMeasureEnabled?.(false);
         
         const container = document.getElementById('map-container');
         if (container) {

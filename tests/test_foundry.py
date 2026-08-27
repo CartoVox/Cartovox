@@ -122,6 +122,19 @@ class StudioQualityGuardTests(unittest.TestCase):
 
 
 class ManifestTests(unittest.TestCase):
+    def test_world_detail_reports_the_exact_saved_planet_radius(self):
+        with tempfile.TemporaryDirectory() as root:
+            worlds = os.path.join(root, "worlds")
+            world_dir = os.path.join(worlds, "world_measure")
+            os.makedirs(world_dir)
+            ensure_manifest(world_dir, world_id="world_measure", seed=42,
+                            preset="balanced", name="Measured world")
+            with open(os.path.join(world_dir, "world_config.json"), "w") as handle:
+                json.dump({"seed": 42, "radius_km": 4321.5}, handle)
+            with patch("world.paths.worlds_root", lambda: Path(worlds)):
+                world = manager.get_world("world_measure")
+            self.assertEqual(world["planet_radius_km"], 4321.5)
+
     def test_initial_revision_preserves_generation_preset(self):
         with tempfile.TemporaryDirectory() as root:
             ensure_manifest(root, world_id="world_inland", seed=42,
