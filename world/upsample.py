@@ -27,8 +27,11 @@ it is displayed.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import tempfile
+import threading
 from numbers import Integral
 from types import MappingProxyType, SimpleNamespace
 
@@ -46,6 +49,20 @@ from .sphere import Grid
 SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
+SCALED_RENDER_CACHE_SCHEMA_VERSION = 1
+SCALED_RENDER_VERSION = 1
+SCALED_SOURCE_FILES = MappingProxyType({
+    "relief": "01_relief.png",
+    "biomes": "02_biomes.png",
+})
+SCALED_SOURCE_DEPENDENCIES = (
+    "world_data.npz",
+    "world_config.json",
+    "world_summary.json",
+)
+
+_SCALED_RENDER_LOCKS: dict[str, threading.Lock] = {}
+_SCALED_RENDER_LOCKS_GUARD = threading.Lock()
 
 # One registry owns the field semantics used by every saved-field rerender.
 # New fields must be classified here before they may be exposed through a
@@ -130,6 +147,91 @@ def validate_scale(scale) -> int:
     if value not in SUPPORTED_SCALES:
         raise ValueError("scale must be one of 1, 2, 3, or 4")
     return value
+
+
+def _validate_source(source_key: str) -> str:
+    source_key = str(source_key or "")
+    if source_key not in SCALED_SOURCE_FILES:
+        raise ValueError(
+            "view must be one of " + ", ".join(SCALED_SOURCE_FILES))
+    return source_key
+
+
+def _scaled_output_path(world_dir: str, source_key: str, scale: int) -> str:
+    source_key = _validate_source(source_key)
+    scale = validate_scale(scale)
+    filename = SCALED_SOURCE_FILES[source_key]
+    if scale > 1:
+        stem, extension = os.path.splitext(filename)
+        filename = f"{stem}@{scale}x{extension}"
+    return os.path.join(world_dir, "projection_sources", filename)
+
+
+def _scaled_dependency_records(world_dir: str) -> list[dict]:
+    records = []
+    for filename in SCALED_SOURCE_DEPENDENCIES:
+        path = os.path.join(world_dir, filename)
+        try:
+            stat = os.stat(path)
+        except FileNotFoundError:
+            records.append({"file": filename, "missing": True})
+        else:
+            records.append({
+                "file": filename,
+                "size": int(stat.st_size),
+                "mtime_ns": int(stat.st_mtime_ns),
+            })
+    return records
+
+
+def scaled_source_cache_key(world_dir: str, source_key: str,
+                            scale: int) -> str:
+    """Fingerprint every saved input that can change a scaled drawing."""
+    source_key = _validate_source(source_key)
+    scale = validate_scale(scale)
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError(
+            "world_data.npz is required to re-render this world")
+    payload = {
+        "cache_schema_version": SCALED_RENDER_CACHE_SCHEMA_VERSION,
+        "renderer_version": SCALED_RENDER_VERSION,
+        "view": source_key,
+        "scale": scale,
+        "dependencies": _scaled_dependency_records(world_dir),
+    }
+    encoded = json.dumps(
+        payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _scaled_metadata_path(output_path: str) -> str:
+    return output_path + ".cache.json"
+
+
+def _read_scaled_metadata(output_path: str) -> dict:
+    try:
+        with open(_scaled_metadata_path(output_path), encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, TypeError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def scaled_source_etag(world_dir: str, source_key: str, scale: int) -> str:
+    """Return the strong HTTP validator for a rendered scaled source."""
+    output_path = _scaled_output_path(world_dir, source_key, scale)
+    metadata = _read_scaled_metadata(output_path)
+    cache_key = metadata.get("cache_key")
+    if not isinstance(cache_key, str) or len(cache_key) != 64:
+        cache_key = scaled_source_cache_key(world_dir, source_key, scale)
+    return f'"atlas-scaled-{cache_key}"'
+
+
+def _scaled_render_lock(output_path: str) -> threading.Lock:
+    key = os.path.realpath(output_path)
+    with _SCALED_RENDER_LOCKS_GUARD:
+        return _SCALED_RENDER_LOCKS.setdefault(key, threading.Lock())
 
 
 def _wrap_pad(field: np.ndarray, pad: int) -> np.ndarray:
@@ -285,41 +387,78 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
     Regional Lens, the Mercator export and anything else that wants a clean
     uncaptioned base can share one cache.
     """
-    if source_key not in {"relief", "biomes"}:
-        raise ValueError(f"unsupported source: {source_key}")
+    source_key = _validate_source(source_key)
     scale = validate_scale(scale)
-
-    source_dir = os.path.join(world_dir, "projection_sources")
-    filename = "01_relief.png" if source_key == "relief" else "02_biomes.png"
-    if scale > 1:
-        stem, extension = os.path.splitext(filename)
-        filename = f"{stem}@{scale}x{extension}"
-    output_path = os.path.join(source_dir, filename)
-
-    data_path = os.path.join(world_dir, "world_data.npz")
-    if os.path.isfile(output_path) and os.path.isfile(data_path):
-        # Cheap staleness check: a re-simulation rewrites the archive.
-        if os.path.getmtime(output_path) >= os.path.getmtime(data_path):
-            return output_path
-
-    grid, cfg, elevation, land, hydro, biome_id, canopy = load_scaled_world(
-        world_dir, scale, need_biomes=(source_key == "biomes"))
-
-    # A graticule drawn at 1x line weight looks like hairline noise once the
-    # sheet is four times larger, and the lens crops it anyway.
-    import dataclasses
-    cfg = dataclasses.replace(cfg, draw_graticule=cfg.draw_graticule and scale == 1)
-
-    from .render import render_biomes, render_relief
-
+    output_path = _scaled_output_path(world_dir, source_key, scale)
+    source_dir = os.path.dirname(output_path)
     os.makedirs(source_dir, exist_ok=True)
-    if source_key == "relief":
-        render_relief(grid, cfg, elevation, land, hydro, output_path,
-                      names=hydro.names)
-    else:
-        render_biomes(grid, cfg, elevation, land, hydro, biome_id, canopy,
-                      output_path)
-    return output_path
+
+    # The Studio HTTP server is threaded. Holding one lock per deterministic
+    # output lets simultaneous requests share the first build while unrelated
+    # worlds, views, and scales continue in parallel.
+    with _scaled_render_lock(output_path):
+        for attempt in range(2):
+            cache_key = scaled_source_cache_key(world_dir, source_key, scale)
+            metadata = _read_scaled_metadata(output_path)
+            if (os.path.isfile(output_path)
+                    and metadata.get("cache_key") == cache_key):
+                return output_path
+
+            grid, cfg, elevation, land, hydro, biome_id, canopy = load_scaled_world(
+                world_dir, scale, need_biomes=(source_key == "biomes"))
+
+            # A graticule drawn at 1x line weight looks like hairline noise once
+            # the sheet is four times larger, and the lens crops it anyway.
+            import dataclasses
+            cfg = dataclasses.replace(
+                cfg, draw_graticule=cfg.draw_graticule and scale == 1)
+
+            from .render import render_biomes, render_relief
+
+            fd, temporary_path = tempfile.mkstemp(
+                prefix=f".tmp-{os.path.basename(output_path)}-",
+                suffix=".png", dir=source_dir)
+            os.close(fd)
+            try:
+                if source_key == "relief":
+                    render_relief(
+                        grid, cfg, elevation, land, hydro, temporary_path,
+                        names=hydro.names)
+                else:
+                    render_biomes(
+                        grid, cfg, elevation, land, hydro, biome_id, canopy,
+                        temporary_path)
+
+                # A re-simulation or author-visible config/name edit that
+                # lands during the draw invalidates it before publication.
+                final_key = scaled_source_cache_key(
+                    world_dir, source_key, scale)
+                if final_key != cache_key:
+                    if attempt == 0:
+                        continue
+                    raise OSError(
+                        "the saved world changed while the scaled map was drawing")
+
+                os.replace(temporary_path, output_path)
+                temporary_path = ""
+                from .manifest import atomic_write_json
+                atomic_write_json(_scaled_metadata_path(output_path), {
+                    "schema_version": SCALED_RENDER_CACHE_SCHEMA_VERSION,
+                    "cache_key": cache_key,
+                    "renderer_version": SCALED_RENDER_VERSION,
+                    "view": source_key,
+                    "scale": scale,
+                    "dependencies": _scaled_dependency_records(world_dir),
+                })
+                return output_path
+            finally:
+                if temporary_path:
+                    try:
+                        os.unlink(temporary_path)
+                    except OSError:
+                        pass
+
+    raise OSError("scaled map rendering did not produce an output")
 
 
 def saved_river_reaches(world_dir: str, grid) -> list:

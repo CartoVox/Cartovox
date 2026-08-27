@@ -836,6 +836,12 @@ drawings reduce blur, but they do not increase simulation resolution or create
 features below one saved cell. ML super-resolution is intentionally out of
 scope.
 
+The local read-only endpoint
+`/api/worlds/{world_id}/scaled-map?view=relief&scale=3` serves these drawings
+for relief and biomes. It rejects unsupported views and scales, reuses a
+dependency-keyed PNG cache, and returns an ETag so the dashboard can revalidate
+without downloading an unchanged map.
+
 Deep Time histories include play/pause, four playback speeds, looping, a clear
 era counter, and a concise narration of each era's dominant events. Playback is
 an inspection tool only: an era still becomes a finished world only when the

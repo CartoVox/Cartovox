@@ -11,8 +11,11 @@ import json
 import os
 import re
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
@@ -199,7 +202,7 @@ class SavedWorldRenderTests(unittest.TestCase):
         self.assertTrue(np.array_equal(land, elevation > 0.0))
 
     def test_a_scaled_render_has_scaled_pixels_and_is_cached(self):
-        from world.upsample import render_scaled_source
+        from world.upsample import render_scaled_source, scaled_source_etag
 
         first = render_scaled_source(self.world, "relief", 1)
         with Image.open(first) as image:
@@ -215,6 +218,91 @@ class SavedWorldRenderTests(unittest.TestCase):
         stamp = os.path.getmtime(third)
         self.assertEqual(render_scaled_source(self.world, "relief", 3), third)
         self.assertEqual(os.path.getmtime(third), stamp)
+        self.assertEqual(scaled_source_etag(self.world, "relief", 3),
+                         scaled_source_etag(self.world, "relief", 3))
+
+    def test_relevant_config_change_invalidates_the_cache_and_etag(self):
+        from world.upsample import render_scaled_source, scaled_source_etag
+
+        rendered = []
+
+        def fake_relief(*args, **_kwargs):
+            rendered.append(args[5])
+            Image.new("RGB", (24, 12), (30, 60, 90)).save(args[5])
+
+        with patch("world.render.render_relief", side_effect=fake_relief):
+            target = render_scaled_source(self.world, "relief", 2)
+            first_etag = scaled_source_etag(self.world, "relief", 2)
+            self.assertEqual(render_scaled_source(self.world, "relief", 2),
+                             target)
+
+            config_path = os.path.join(self.world, "world_config.json")
+            current = os.stat(config_path)
+            with open(config_path, "w", encoding="utf-8") as handle:
+                json.dump({"radius_km": 6200.0, "width": 80, "height": 40},
+                          handle)
+            os.utime(config_path, ns=(current.st_atime_ns,
+                                      current.st_mtime_ns + 1_000_000))
+
+            self.assertEqual(render_scaled_source(self.world, "relief", 2),
+                             target)
+            second_etag = scaled_source_etag(self.world, "relief", 2)
+
+        self.assertEqual(len(rendered), 2)
+        self.assertNotEqual(first_etag, second_etag)
+
+    def test_render_is_promoted_atomically_without_temporary_remnants(self):
+        from world.upsample import render_scaled_source
+
+        seen_paths = []
+
+        def fake_relief(*args, **_kwargs):
+            seen_paths.append(args[5])
+            self.assertTrue(os.path.basename(args[5]).startswith(".tmp-"))
+            Image.new("RGB", (24, 12), (30, 60, 90)).save(args[5])
+
+        with patch("world.render.render_relief", side_effect=fake_relief):
+            target = render_scaled_source(self.world, "relief", 2)
+
+        self.assertEqual(len(seen_paths), 1)
+        self.assertNotEqual(seen_paths[0], target)
+        self.assertTrue(os.path.isfile(target))
+        self.assertFalse(os.path.exists(seen_paths[0]))
+
+    def test_concurrent_requests_for_one_scale_share_one_build(self):
+        from world.upsample import render_scaled_source
+
+        first_started = threading.Event()
+        second_started = threading.Event()
+        release_first = threading.Event()
+        counter_lock = threading.Lock()
+        render_count = 0
+
+        def slow_relief(*args, **_kwargs):
+            nonlocal render_count
+            with counter_lock:
+                render_count += 1
+                current = render_count
+            if current == 1:
+                first_started.set()
+                self.assertTrue(release_first.wait(2.0))
+            else:
+                second_started.set()
+            Image.new("RGB", (24, 12), (30, 60, 90)).save(args[5])
+
+        with patch("world.render.render_relief", side_effect=slow_relief):
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                first = executor.submit(
+                    render_scaled_source, self.world, "relief", 2)
+                self.assertTrue(first_started.wait(2.0))
+                second = executor.submit(
+                    render_scaled_source, self.world, "relief", 2)
+                self.assertFalse(second_started.wait(0.25))
+                release_first.set()
+                self.assertEqual(first.result(timeout=3.0),
+                                 second.result(timeout=3.0))
+
+        self.assertEqual(render_count, 1)
 
     def test_an_out_of_range_scale_is_rejected(self):
         from world.upsample import render_scaled_source

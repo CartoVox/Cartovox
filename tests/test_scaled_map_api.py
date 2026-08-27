@@ -1,0 +1,173 @@
+"""HTTP contract for bounded, cache-aware high-density map drawings."""
+
+import io
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import studio
+
+
+def _handler(path: str):
+    instance = studio.StudioHandler.__new__(studio.StudioHandler)
+    instance.path = path
+    instance.server = SimpleNamespace(
+        server_address=("127.0.0.1", 43125),
+        atlas_session_token="test-session-token",
+    )
+    instance.headers = {"Host": "127.0.0.1:43125"}
+    instance.json_responses = []
+    instance.file_responses = []
+    instance._send_json = lambda body, status=200: (
+        instance.json_responses.append((body, status)))
+    instance._send_file = lambda path, *args, **kwargs: (
+        instance.file_responses.append((path, args, kwargs)))
+    return instance
+
+
+class ScaledMapEndpointTests(unittest.TestCase):
+    def setUp(self):
+        self._temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self._temporary.name)
+        self.world = self.root / "world_test"
+        self.world.mkdir()
+        self.data = self.world / "world_data.npz"
+        self.data.write_bytes(b"saved fields")
+        self._root_patch = patch(
+            "world.paths.worlds_root", lambda: self.root)
+        self._root_patch.start()
+
+    def tearDown(self):
+        self._root_patch.stop()
+        self._temporary.cleanup()
+
+    def _dispatch(self, suffix):
+        handler = _handler(f"/api/worlds/world_test/scaled-map{suffix}")
+        with patch.object(
+                studio.StudioHandler, "_trusted_host", return_value=True):
+            handler.do_GET()
+        return handler
+
+    def test_endpoint_allowlist_contains_only_catalogued_map_views(self):
+        from world.map_catalog import STATIC_MAP_VIEWS
+        from world.upsample import SCALED_SOURCE_FILES
+
+        catalogued = {definition["id"] for definition in STATIC_MAP_VIEWS}
+        self.assertEqual(set(SCALED_SOURCE_FILES), {"relief", "biomes"})
+        self.assertTrue(set(SCALED_SOURCE_FILES).issubset(catalogued))
+
+    def test_valid_request_uses_the_single_scaled_renderer_and_http_validator(self):
+        target = str(self.world / "projection_sources" / "01_relief@3x.png")
+        with patch(
+            "world.upsample.render_scaled_source", return_value=target
+        ) as render, patch(
+            "world.upsample.scaled_source_etag",
+            return_value='"atlas-scaled-test"',
+        ):
+            handler = self._dispatch("?view=relief&scale=3")
+
+        render.assert_called_once_with(
+            os.path.realpath(self.world), "relief", 3)
+        self.assertEqual(handler.json_responses, [])
+        self.assertEqual(handler.file_responses[0][0], target)
+        options = handler.file_responses[0][2]
+        self.assertEqual(options["content_type"], "image/png")
+        self.assertEqual(options["etag"], '"atlas-scaled-test"')
+        self.assertIn("must-revalidate", options["cache_control"])
+
+    def test_only_relief_and_biomes_are_supported(self):
+        with patch("world.upsample.render_scaled_source") as render:
+            handler = self._dispatch("?view=realms&scale=2")
+        self.assertEqual(handler.json_responses[-1][1], 400)
+        self.assertEqual(
+            handler.json_responses[-1][0]["supported_views"],
+            ["relief", "biomes"],
+        )
+        render.assert_not_called()
+
+    def test_scale_must_be_a_canonical_integer_from_one_through_four(self):
+        for scale in ("", "0", "5", "2.5", "03", "auto"):
+            with self.subTest(scale=scale):
+                handler = self._dispatch(f"?view=biomes&scale={scale}")
+                self.assertEqual(handler.json_responses[-1][1], 400)
+                self.assertIn("scale must be one of",
+                              handler.json_responses[-1][0]["error"])
+
+    def test_legacy_or_import_only_world_gets_an_explicit_conflict(self):
+        self.data.unlink()
+        handler = self._dispatch("?view=relief&scale=2")
+        body, status = handler.json_responses[-1]
+        self.assertEqual(status, 409)
+        self.assertIn("legacy or import-only", body["error"])
+
+    def test_corrupt_archive_is_a_client_error_not_a_dropped_request(self):
+        with patch(
+            "world.upsample.render_scaled_source",
+            side_effect=ValueError("archive field is corrupt"),
+        ):
+            handler = self._dispatch("?view=relief&scale=2")
+        body, status = handler.json_responses[-1]
+        self.assertEqual(status, 422)
+        self.assertIn("cannot render", body["error"])
+        self.assertEqual(body["detail"], "archive field is corrupt")
+
+    def test_world_id_still_uses_immediate_child_containment(self):
+        handler = _handler("/api/worlds/../scaled-map?view=relief&scale=2")
+        with patch.object(
+                studio.StudioHandler, "_trusted_host", return_value=True):
+            handler.do_GET()
+        self.assertEqual(handler.json_responses[-1][1], 400)
+        self.assertEqual(handler.json_responses[-1][0]["error"],
+                         "Invalid world")
+        self.assertEqual(handler.file_responses, [])
+
+
+class ConditionalFileResponseTests(unittest.TestCase):
+    def _response_handler(self, if_none_match=""):
+        handler = studio.StudioHandler.__new__(studio.StudioHandler)
+        handler.headers = {"If-None-Match": if_none_match}
+        handler.wfile = io.BytesIO()
+        handler.statuses = []
+        handler.response_headers = []
+        handler.send_response = handler.statuses.append
+        handler.send_header = lambda key, value: (
+            handler.response_headers.append((key, value)))
+        handler.end_headers = lambda: None
+        handler.send_error = lambda *args: None
+        return handler
+
+    def test_matching_etag_returns_304_without_reading_the_file(self):
+        etag = '"atlas-scaled-abc"'
+        with tempfile.NamedTemporaryFile() as source:
+            source.write(b"png body")
+            source.flush()
+            handler = self._response_handler(etag)
+            handler._send_file(
+                source.name, content_type="image/png", etag=etag,
+                cache_control="private, no-cache, must-revalidate")
+
+        self.assertEqual(handler.statuses, [304])
+        self.assertIn(("ETag", etag), handler.response_headers)
+        self.assertNotIn("Content-Length", {
+            key for key, _value in handler.response_headers})
+        self.assertEqual(handler.wfile.getvalue(), b"")
+
+    def test_nonmatching_etag_serves_the_png_and_validator(self):
+        etag = '"atlas-scaled-current"'
+        with tempfile.NamedTemporaryFile() as source:
+            source.write(b"png body")
+            source.flush()
+            handler = self._response_handler('"atlas-scaled-old"')
+            handler._send_file(
+                source.name, content_type="image/png", etag=etag)
+
+        self.assertEqual(handler.statuses, [200])
+        self.assertIn(("ETag", etag), handler.response_headers)
+        self.assertEqual(handler.wfile.getvalue(), b"png body")
+
+
+if __name__ == "__main__":
+    unittest.main()

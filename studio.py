@@ -616,19 +616,38 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def _send_file(self, file_path: str, status: int = 200,
                    download_name: str | None = None,
-                   content_type: str | None = None):
+                   content_type: str | None = None, *,
+                   cache_control: str = "no-cache",
+                   etag: str | None = None):
         if not os.path.exists(file_path) or not os.path.isfile(file_path):
             self.send_error(404, "File Not Found")
             return
         mime_type = content_type or static_content_type(file_path)
-        
+
+        if etag:
+            supplied = str(getattr(self, "headers", {}).get(
+                "If-None-Match", ""))
+            candidates = {item.strip() for item in supplied.split(",")}
+            if etag in candidates or "*" in candidates:
+                try:
+                    self.send_response(304)
+                    self.send_header("ETag", etag)
+                    self.send_header("Cache-Control", cache_control)
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    return True
+                except CLIENT_DISCONNECTS:
+                    return False
+
         file_size = os.path.getsize(file_path)
         try:
             self.send_response(status)
             self.send_header("Content-Type", mime_type)
             self.send_header("Content-Length", str(file_size))
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", cache_control)
             self.send_header("X-Content-Type-Options", "nosniff")
+            if etag:
+                self.send_header("ETag", etag)
             if download_name:
                 safe_name = os.path.basename(download_name).replace('"', "")
                 self.send_header("Content-Disposition",
@@ -1441,6 +1460,65 @@ class StudioHandler(BaseHTTPRequestHandler):
                     "detail": str(exc),
                     "world_id": world_id,
                 }, 503)
+
+        elif (path.startswith("/api/worlds/")
+              and path.endswith("/scaled-map")
+              and len(path.strip("/").split("/")) == 4):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+
+            from world.upsample import (
+                SCALED_SOURCE_FILES, render_scaled_source,
+                scaled_source_etag, validate_scale,
+            )
+
+            view = (query.get("view") or [""])[0]
+            if view not in SCALED_SOURCE_FILES:
+                return self._send_json({
+                    "error": "Scaled maps are available only for relief and biomes.",
+                    "supported_views": list(SCALED_SOURCE_FILES),
+                }, 400)
+            raw_scale = (query.get("scale") or [""])[0]
+            try:
+                scale = validate_scale(raw_scale)
+            except ValueError as exc:
+                return self._send_json({"error": str(exc)}, 400)
+
+            data_path = os.path.join(world_dir, "world_data.npz")
+            if not os.path.isfile(data_path):
+                return self._send_json({
+                    "error": (
+                        "This legacy or import-only world has no saved "
+                        "numerical archive for a high-density drawing."
+                    ),
+                    "world_id": world_id,
+                    "view": view,
+                }, 409)
+
+            try:
+                target = render_scaled_source(world_dir, view, scale)
+                etag = scaled_source_etag(world_dir, view, scale)
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 409)
+            except (EOFError, KeyError, TypeError, ValueError,
+                    zipfile.BadZipFile) as exc:
+                return self._send_json({
+                    "error": "The saved numerical archive cannot render this map.",
+                    "detail": str(exc),
+                }, 422)
+            except OSError as exc:
+                return self._send_json({
+                    "error": "The high-density drawing is temporarily unavailable.",
+                    "detail": str(exc),
+                }, 503)
+            return self._send_file(
+                target,
+                content_type="image/png",
+                cache_control="private, no-cache, must-revalidate",
+                etag=etag,
+            )
 
         elif path.startswith("/api/worlds/") and "/file/" in path:
             parts = path.split("/")
