@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Mapping, Optional
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 #: Tabs the client can be routed to. Named here so a path pointing somewhere
 #: that does not exist is a failing test rather than a dead button.
@@ -108,6 +108,7 @@ PURPOSES: tuple = (
         "config": {},
         "atlas": False,
         "nation_brief": True,
+        "domestication_intent": True,
         "tools": ("campaign", "travel", "studio", "dossier"),
         "actions": (
             _action("Make a campaign", "campaign",
@@ -128,6 +129,7 @@ PURPOSES: tuple = (
         "config": {"climate_samples_per_year": 12},
         "atlas": False,
         "nation_brief": False,
+        "domestication_intent": False,
         "tools": ("studio", "compare", "dossier"),
         "actions": (
             _action("Inspect seasonal winds", "studio",
@@ -147,6 +149,7 @@ PURPOSES: tuple = (
         "config": {},
         "atlas": True,
         "nation_brief": False,
+        "domestication_intent": False,
         "tools": ("atlas", "studio", "dossier"),
         "actions": (
             _action("Choose atlas plates", "atlas",
@@ -167,6 +170,7 @@ PURPOSES: tuple = (
                    "data_map_detail_scale": 3},
         "atlas": False,
         "nation_brief": False,
+        "domestication_intent": False,
         "tools": ("studio", "archive"),
         "actions": (
             _action("Export a clean base", "studio",
@@ -185,6 +189,7 @@ PURPOSES: tuple = (
         "config": {},
         "atlas": False,
         "nation_brief": True,
+        "domestication_intent": True,
         "tools": ("dossier", "chronicle", "studio", "archive"),
         "actions": (
             _action("Open the codex", "dossier",
@@ -334,6 +339,9 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
         "show_checklist": path["id"] == "generate",
         "show_nation_brief": (
             path["id"] == "generate" and bool(purpose["nation_brief"])),
+        # A dedicated author-intent choice, not a purpose default: showing it
+        # must never silently relocate the founding hearths of an old world.
+        "show_domestication_intent": bool(purpose["domestication_intent"]),
     }
 
     return {
@@ -387,6 +395,10 @@ def validate() -> List[str]:
         if row["id"] == "deep_time" and not row["first_action"].get("element"):
             problems.append("deep_time first action has no live control")
     for row in PURPOSES:
+        if not isinstance(row.get("domestication_intent"), bool):
+            problems.append(
+                f"purpose {row['id']} does not say whether to offer the "
+                "domestication-hearth intent")
         for tab in row["tools"]:
             if tab not in TABS:
                 problems.append(f"purpose {row['id']} surfaces unknown tab "

@@ -61,6 +61,14 @@ class LoadSavedConfigTests(unittest.TestCase):
         self.assertEqual(cfg.name_family_min, CONFIG.name_family_min)
         self.assertIn("5 new settings", describe_config_migration(report))
 
+    def test_a_migrated_world_does_not_opt_into_domestication_hearths(self):
+        saved = full_config()
+        saved.pop("use_domestication_hearths")
+        cfg, report = load_saved_config(saved)
+        self.assertFalse(cfg.use_domestication_hearths)
+        self.assertIs(
+            report["filled_defaults"]["use_domestication_hearths"], False)
+
     def test_a_field_atlas_no_longer_has_is_reported_not_crashed_on(self):
         saved = full_config()
         saved["an_ancient_removed_knob"] = 7

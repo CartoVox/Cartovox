@@ -45,6 +45,16 @@ class CatalogueTests(unittest.TestCase):
             ids = [row["id"] for row in group]
             self.assertEqual(len(ids), len(set(ids)))
 
+    def test_every_purpose_explicitly_declares_domestication_intent(self):
+        for row in wf.PURPOSES:
+            self.assertIsInstance(row.get("domestication_intent"), bool,
+                                  row["id"])
+        broken = dict(wf.PURPOSES[0])
+        broken.pop("domestication_intent")
+        with mock.patch.object(wf, "PURPOSES", (broken,)):
+            self.assertTrue(any("domestication-hearth intent" in problem
+                                for problem in wf.validate()))
+
 
 class DestinationTests(unittest.TestCase):
     """Every route has to lead somewhere that exists."""
@@ -163,6 +173,18 @@ class ConfigTests(unittest.TestCase):
                 "show_nation_brief"]
             self.assertEqual(visible, row["id"] in ("campaign", "writing"),
                              row["id"])
+
+    def test_domestication_intent_is_offered_only_for_writing_and_game(self):
+        for path in wf.PATHS:
+            for purpose in wf.PURPOSES:
+                resolved = wf.resolve(path["id"], purpose["id"])
+                visible = resolved["create_surface"][
+                    "show_domestication_intent"]
+                self.assertEqual(
+                    visible, purpose["id"] in ("campaign", "writing"),
+                    f"{path['id']}.{purpose['id']}")
+                self.assertNotIn("use_domestication_hearths",
+                                 resolved["overrides"])
 
 
 class ResolveTests(unittest.TestCase):
@@ -335,6 +357,29 @@ class ClientTests(unittest.TestCase):
         self.assertLess(markup.index('id="nation-brief-panel"'),
                         markup.index('class="brief-grid"'))
         self.assertIn("el.nationBrief.open = surfaced", self.source)
+
+    def test_writing_and_game_offer_the_causal_domestication_choice(self):
+        markup = (WEB / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="domestication-intent"', markup)
+        self.assertIn("Let crops shape the first civilizations", markup)
+        for consequence in ("hearths", "realms", "roads", "names"):
+            self.assertIn(consequence, markup)
+        self.assertIn("show_domestication_intent", self.source)
+
+    def test_domestication_choice_is_explicit_persistent_and_clearable(self):
+        collect = self.source[self.source.index(
+            "function collectSettingsOverrides"):]
+        collect = collect[:collect.index("async function loadSettingsSchema")]
+        self.assertIn("?.checked", collect)
+        self.assertIn("out.use_domestication_hearths = true", collect)
+        self.assertIn(
+            "brief.civilisation?.use_domestication_hearths === true",
+            self.source)
+        self.assertIn("reconcileDomesticationIntent();", self.source)
+        clear = self.source[self.source.index(
+            "function clearDomesticationIntent"):]
+        clear = clear[:clear.index("function setCreateRouteSurface")]
+        self.assertIn("control.checked = false", clear)
 
     def test_capability_tour_routes_then_reveals_the_live_control(self):
         code = self.source[self.source.index("function goToCapabilityTask"):]

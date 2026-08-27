@@ -4515,6 +4515,17 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .create-route-summary { flex: 1 1 260px; min-width: 0; }
 .create-route-summary strong { display: block; margin-bottom: 2px; }
 .create-route-steps { display: flex; gap: 6px; flex-wrap: wrap; }
+.domestication-intent {
+  flex: 1 0 100%; display: flex; align-items: flex-start; gap: 10px;
+  border-top: 1px solid var(--line); padding-top: 11px; cursor: pointer;
+}
+.domestication-intent[hidden] { display: none !important; }
+.domestication-intent input { margin-top: 3px; }
+.domestication-intent strong { display: block; font-size: 0.9rem; }
+.domestication-intent small {
+  display: block; margin-top: 2px; font-size: 0.8rem; line-height: 1.4;
+  opacity: 0.72;
+}
 /* Brief marker so the eye lands on the control a route step leads to. */
 .route-highlight {
   outline: 2px solid var(--accent, #e4b85f);

@@ -1037,6 +1037,13 @@ function fillBriefForm(brief) {
   set('brief-rivers', brief.hydrology?.great_rivers || 'several');
   set('brief-density', brief.civilisation?.density || 'balanced');
   set('brief-maritime', brief.civilisation?.maritime || 'mixed');
+  const domestication = document.getElementById('brief-domestication-hearths');
+  if (domestication) {
+    // Missing in old briefs means off. Never infer consent while migrating.
+    domestication.checked =
+      brief.civilisation?.use_domestication_hearths === true;
+    reconcileDomesticationIntent();
+  }
   set('brief-magic', brief.magic?.prevalence || 'rare');
   set('brief-magic-source', brief.magic?.source || 'geological');
   set('brief-magic-cost', brief.magic?.cost || 'high');
@@ -1101,7 +1108,9 @@ function collectBrief() {
     }),
     hydrology: Object.assign({}, base.hydrology || {}, { great_rivers: val('brief-rivers') }),
     civilisation: Object.assign({}, base.civilisation || {}, {
-      density: val('brief-density'), maritime: val('brief-maritime')
+      density: val('brief-density'), maritime: val('brief-maritime'),
+      use_domestication_hearths:
+        !!document.getElementById('brief-domestication-hearths')?.checked
     }),
     magic: Object.assign({}, base.magic || {}, {
       prevalence: val('brief-magic'), source: val('brief-magic-source'),
@@ -1138,6 +1147,12 @@ function setupBriefComposer() {
     'brief-family-allowed', 'brief-family-forbidden',
     'brief-must-have', 'brief-avoid'];
   ids.forEach(id => document.getElementById(id)?.addEventListener('change', collectBrief));
+  document.getElementById('brief-domestication-hearths')?.addEventListener(
+    'change', () => {
+      collectBrief();
+      updateOverrideCount();
+      if (typeof loadCreationChecklist === 'function') loadCreationChecklist();
+    });
   // Text fields must be captured on each input, not only on blur. Otherwise a
   // silhouette click can replace text that is still focused before its
   // browser-specific change event arrives.
@@ -8820,6 +8835,11 @@ function collectSettingsOverrides() {
     if (state.settingsBaseline[k] === undefined) continue;
     if (String(v) !== String(state.settingsBaseline[k])) out[k] = v;
   }
+  // This causal choice deliberately stays out of the 288-field settings
+  // sheet. Absence—not false—is the compatibility contract for old worlds.
+  if (document.getElementById('brief-domestication-hearths')?.checked) {
+    out.use_domestication_hearths = true;
+  }
   return out;
 }
 
@@ -9368,6 +9388,8 @@ const createRoute = {
   stage: 'path',      // 'path' | 'purpose'
   path: null,
   purpose: null,
+  surfaceMode: 'loading',
+  resolved: null,
 };
 
 function createRouteElements() {
@@ -9388,12 +9410,32 @@ function createRouteElements() {
     workspace: document.getElementById('create-workspace'),
     foundry: document.getElementById('create-foundry'),
     nationBrief: document.getElementById('nation-brief-panel'),
+    domesticationIntent: document.getElementById('domestication-intent'),
   };
+}
+
+function clearDomesticationIntent() {
+  const control = document.getElementById('brief-domestication-hearths');
+  if (!control?.checked) return;
+  control.checked = false;
+  if (state.activeBrief) collectBrief();
+  updateOverrideCount();
+}
+
+function reconcileDomesticationIntent() {
+  const eligible = createRoute.surfaceMode === 'resolved'
+    && !!createRoute.resolved?.create_surface?.show_domestication_intent;
+  if (createRoute.surfaceMode === 'manual'
+      || (createRoute.surfaceMode === 'resolved' && !eligible)) {
+    clearDomesticationIntent();
+  }
 }
 
 function setCreateRouteSurface(mode, resolved = null) {
   const el = createRouteElements();
   if (!el.tab) return;
+  createRoute.surfaceMode = mode;
+  createRoute.resolved = mode === 'resolved' ? resolved : null;
   const surface = resolved?.create_surface || {};
   const flags = mode === 'manual' ? {
     show_generation_toolbar: true,
@@ -9433,6 +9475,16 @@ function setCreateRouteSurface(mode, resolved = null) {
     el.nationBrief.hidden = !visible;
     el.nationBrief.open = surfaced;
     el.nationBrief.classList.toggle('is-purpose-surfaced', surfaced);
+  }
+  if (el.domesticationIntent) {
+    const visible = mode === 'resolved'
+      && !!flags.show_domestication_intent;
+    el.domesticationIntent.hidden = !visible;
+    // A hidden dedicated control must never keep applying a stale override.
+    // Asking a new question is temporary, so preserve it until a different
+    // purpose is actually resolved; manual setup and ineligible purposes
+    // explicitly return to the backwards-compatible default.
+    reconcileDomesticationIntent();
   }
   window.setTimeout(renderCapabilityTour, 0);
 }

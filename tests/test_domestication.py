@@ -22,7 +22,7 @@ import unittest
 import numpy as np
 
 from world import domestication as dom
-from world.config import CONFIG
+from world.config import CONFIG, apply_dict_overrides
 from world.sphere import Grid
 
 
@@ -229,6 +229,11 @@ class OptInTests(unittest.TestCase):
     def test_the_flag_is_hidden_from_the_studio_sliders(self):
         from world.config import _HIDDEN_IN_STUDIO
         self.assertIn("use_domestication_hearths", _HIDDEN_IN_STUDIO)
+
+    def test_an_explicit_author_override_reaches_the_engine(self):
+        cfg = apply_dict_overrides(
+            CONFIG, {"use_domestication_hearths": True})
+        self.assertTrue(cfg.use_domestication_hearths)
 
     def test_civilisation_ignores_the_layer_unless_asked(self):
         from world.civilization import Civilization
