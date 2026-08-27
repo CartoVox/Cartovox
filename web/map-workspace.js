@@ -1,0 +1,167 @@
+/*
+ * Atlas Studio map-workspace state transitions.
+ *
+ * The large dashboard controller still owns DOM rendering and network I/O.
+ * This module owns the deterministic decisions shared by catalogue selection,
+ * pan/zoom gestures, coordinate focus and high-density source selection. It is
+ * deliberately DOM-free so those behaviors can be exercised under Node.
+ */
+(function (root, factory) {
+  'use strict';
+  const density = typeof module !== 'undefined' && module.exports
+    ? require('./map-density.js') : root?.AtlasMapDensity;
+  const api = factory(density);
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasMapWorkspace = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (density) {
+  'use strict';
+
+  const MIN_ZOOM = 0.6;
+  const MAX_ZOOM = 6.0;
+  const MAP_KEEP_VISIBLE = 0.35;
+
+  function finite(value, fallback = 0) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : fallback;
+  }
+
+  function clamp(value, minimum, maximum) {
+    return Math.max(minimum, Math.min(maximum, value));
+  }
+
+  function copyPan(pan) {
+    return { x: finite(pan?.x), y: finite(pan?.y) };
+  }
+
+  function resetView() {
+    return { zoom: 1.0, pan: { x: 0, y: 0 } };
+  }
+
+  function zoomBy(options = {}) {
+    const before = Math.max(Number.EPSILON, finite(options.zoom, 1));
+    const minimum = finite(options.minZoom, MIN_ZOOM);
+    const maximum = finite(options.maxZoom, MAX_ZOOM);
+    const factor = Math.max(0, finite(options.factor, 1));
+    return {
+      zoom: clamp(before * factor, minimum, maximum),
+      pan: copyPan(options.pan),
+    };
+  }
+
+  function zoomAround(options = {}) {
+    const before = Math.max(Number.EPSILON, finite(options.zoom, 1));
+    const next = zoomBy(options);
+    const applied = next.zoom / before;
+    const point = copyPan(options.point);
+    const pan = copyPan(options.pan);
+    next.pan = {
+      x: point.x - (point.x - pan.x) * applied,
+      y: point.y - (point.y - pan.y) * applied,
+    };
+    return next;
+  }
+
+  function clampPan(options = {}) {
+    const pan = copyPan(options.pan);
+    const zoom = Math.max(0, finite(options.zoom, 1));
+    const plateWidth = Math.max(0, finite(options.plateWidth));
+    const plateHeight = Math.max(0, finite(options.plateHeight));
+    const viewportWidth = Math.max(0, finite(options.viewportWidth));
+    const viewportHeight = Math.max(0, finite(options.viewportHeight));
+    if (!plateWidth || !plateHeight || !viewportWidth || !viewportHeight) {
+      return pan;
+    }
+    const keepVisible = Math.max(
+      0, finite(options.keepVisible, MAP_KEEP_VISIBLE));
+    const width = plateWidth * zoom;
+    const height = plateHeight * zoom;
+    const limitX = Math.max(0, (width - viewportWidth) / 2)
+      + viewportWidth * keepVisible;
+    const limitY = Math.max(0, (height - viewportHeight) / 2)
+      + viewportHeight * keepVisible;
+    return {
+      x: clamp(pan.x, -limitX, limitX),
+      y: clamp(pan.y, -limitY, limitY),
+    };
+  }
+
+  function focusPoint(options = {}) {
+    const minimum = finite(options.minimumZoom, 2.5);
+    const maximum = finite(options.maxZoom, MAX_ZOOM);
+    const zoom = clamp(Math.max(finite(options.zoom, 1), minimum),
+      MIN_ZOOM, maximum);
+    return {
+      zoom,
+      pan: {
+        x: -(finite(options.point?.x) - finite(options.stageWidth) / 2) * zoom,
+        y: -(finite(options.point?.y) - finite(options.stageHeight) / 2) * zoom,
+      },
+    };
+  }
+
+  function catalogueSelection(catalogue = {}, requestedId = null) {
+    const views = Array.isArray(catalogue.views) ? catalogue.views : [];
+    const groups = Array.isArray(catalogue.groups) ? catalogue.groups : [];
+    const requested = views.find(view =>
+      view?.id === requestedId && view.available);
+    const selected = requested
+      || views.find(view => view?.id === 'relief' && view.available)
+      || views.find(view => view?.available)
+      || null;
+    return { views, groups, selected };
+  }
+
+  function originalDetailTarget(options = {}) {
+    return {
+      url: options.originalUrl || null,
+      scale: Number.isInteger(Number(options.originalScale))
+        ? Number(options.originalScale) : 1,
+      original: true,
+    };
+  }
+
+  function detailTarget(options = {}) {
+    const original = originalDetailTarget(options);
+    const capability = options.capability;
+    if (!density || !capability || options.selection === 'original'
+        || options.compatible === false) return original;
+    const scale = options.selection === 'auto'
+      ? density.autoScale({
+        viewportWidth: options.viewportWidth,
+        mapZoom: options.mapZoom,
+        devicePixelRatio: options.devicePixelRatio,
+        simulationWidth: capability.simulation_dimensions?.width,
+        supportedScales: capability.supported_scales,
+        currentScale: options.currentScale,
+      })
+      : Number(options.selection);
+    if (!Number.isInteger(scale) || scale === original.scale) {
+      return { ...original, scale: Number.isInteger(scale) ? scale : original.scale };
+    }
+    const url = density.scaledUrl(
+      capability.endpoint, capability.view || options.viewId, scale);
+    return url ? { url, scale, original: false } : original;
+  }
+
+  function globeTextureUrl(options = {}) {
+    const capability = options.capability;
+    if (!density || !capability) return options.originalUrl || null;
+    return density.scaledUrl(
+      capability.endpoint, capability.view || options.viewId, 1)
+      || options.originalUrl || null;
+  }
+
+  return {
+    MIN_ZOOM,
+    MAX_ZOOM,
+    MAP_KEEP_VISIBLE,
+    resetView,
+    zoomBy,
+    zoomAround,
+    clampPan,
+    focusPoint,
+    catalogueSelection,
+    detailTarget,
+    globeTextureUrl,
+  };
+}));

@@ -1,0 +1,147 @@
+"""Pure map-workspace state transitions and dashboard integration contract."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import textwrap
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+NODE = shutil.which("node")
+INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+WORKSPACE = (ROOT / "web" / "map-workspace.js").read_text(encoding="utf-8")
+
+
+def _run_workspace(source: str):
+    module = (ROOT / "web" / "map-workspace.js").as_posix()
+    result = subprocess.run(
+        [NODE, "-e", textwrap.dedent(f"""
+            const workspace = require({json.dumps(module)});
+            {source}
+        """)],
+        capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
+def test_zoom_transitions_preserve_pointer_anchor_and_bounds():
+    result = _run_workspace("""
+        process.stdout.write(JSON.stringify({
+          around: workspace.zoomAround({
+            zoom: 1, pan: {x: 20, y: -10}, point: {x: 100, y: 50},
+            factor: 2,
+          }),
+          lowerBound: workspace.zoomBy({
+            zoom: 0.61, pan: {x: 5, y: 7}, factor: 0.1,
+          }),
+          upperBound: workspace.zoomBy({
+            zoom: 5.9, pan: {x: 5, y: 7}, factor: 2,
+          }),
+          reset: workspace.resetView(),
+        }));
+    """)
+    assert result == {
+        "around": {"zoom": 2, "pan": {"x": -60, "y": -70}},
+        "lowerBound": {"zoom": 0.6, "pan": {"x": 5, "y": 7}},
+        "upperBound": {"zoom": 6, "pan": {"x": 5, "y": 7}},
+        "reset": {"zoom": 1, "pan": {"x": 0, "y": 0}},
+    }
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
+def test_pan_clamp_and_coordinate_focus_keep_the_map_recoverable():
+    result = _run_workspace("""
+        process.stdout.write(JSON.stringify({
+          clamped: workspace.clampPan({
+            pan: {x: 4000, y: -4000}, zoom: 2,
+            plateWidth: 1000, plateHeight: 500,
+            viewportWidth: 800, viewportHeight: 400,
+          }),
+          focus: workspace.focusPoint({
+            zoom: 1, point: {x: 750, y: 100},
+            stageWidth: 1000, stageHeight: 500,
+          }),
+        }));
+    """)
+    assert result["clamped"] == {"x": 880, "y": -440}
+    assert result["focus"] == {
+        "zoom": 2.5, "pan": {"x": -625, "y": 375},
+    }
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
+def test_catalogue_selection_keeps_requested_then_relief_then_first_available():
+    result = _run_workspace("""
+        const views = [
+          {id: 'relief', group: 'terrain', available: true},
+          {id: 'atlas', group: 'atlas', available: false},
+          {id: 'biomes', group: 'climate', available: true},
+        ];
+        const groups = [{id: 'terrain'}];
+        process.stdout.write(JSON.stringify({
+          requested: workspace.catalogueSelection({views, groups}, 'biomes'),
+          relief: workspace.catalogueSelection({views, groups}, 'atlas'),
+          empty: workspace.catalogueSelection({views: 'bad', groups: null}, 'relief'),
+        }));
+    """)
+    assert result["requested"]["selected"]["id"] == "biomes"
+    assert result["relief"]["selected"]["id"] == "relief"
+    assert result["requested"]["groups"] == [{"id": "terrain"}]
+    assert result["empty"] == {"views": [], "groups": [], "selected": None}
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
+def test_density_target_uses_advertised_scale_and_globe_stays_at_one_x():
+    result = _run_workspace("""
+        const capability = {
+          endpoint: '/api/worlds/a/scaled-map?cache=1', view: 'biomes',
+          supported_scales: [1, 2, 3, 4],
+          simulation_dimensions: {width: 1440, height: 720},
+        };
+        const base = {
+          viewId: 'biomes', capability,
+          originalUrl: '/worlds/a/02_biomes.png', originalScale: 1,
+          viewportWidth: 900, mapZoom: 1, devicePixelRatio: 2,
+          currentScale: 1,
+        };
+        process.stdout.write(JSON.stringify({
+          auto: workspace.detailTarget({...base, selection: 'auto'}),
+          explicit: workspace.detailTarget({...base, selection: '3'}),
+          filtered: workspace.detailTarget({
+            ...base, selection: 'auto', compatible: false,
+          }),
+          globe: workspace.globeTextureUrl(base),
+        }));
+    """)
+    assert result["auto"] == {
+        "url": "/api/worlds/a/scaled-map?cache=1&view=biomes&scale=2",
+        "scale": 2,
+        "original": False,
+    }
+    assert result["explicit"]["scale"] == 3
+    assert result["filtered"] == {
+        "url": "/worlds/a/02_biomes.png", "scale": 1, "original": True,
+    }
+    assert result["globe"].endswith("view=biomes&scale=1")
+
+
+def test_dashboard_loads_the_module_and_delegates_controller_decisions():
+    assert INDEX.index('src="map-density.js"') < INDEX.index('src="map-workspace.js"')
+    assert INDEX.index('src="map-workspace.js"') < INDEX.index('src="app.js"')
+    for call in (
+        "AtlasMapWorkspace.zoomAround", "AtlasMapWorkspace.zoomBy",
+        "AtlasMapWorkspace.clampPan", "AtlasMapWorkspace.focusPoint",
+        "AtlasMapWorkspace.detailTarget", "AtlasMapWorkspace.globeTextureUrl",
+        "AtlasMapWorkspace.catalogueSelection",
+    ):
+        assert call in APP
+    assert "Math.max(0, (width - viewportWidth) / 2)" in WORKSPACE
+    assert "const requested = views.find" in WORKSPACE
+

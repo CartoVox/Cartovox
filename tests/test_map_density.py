@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+WORKSPACE = (ROOT / "web" / "map-workspace.js").read_text(encoding="utf-8")
 
 
 def _run_density(script):
@@ -180,7 +181,8 @@ class MapDensityDashboardContractTests(unittest.TestCase):
             APP.index("function mapGlobeTextureUrl"):
             APP.index("function updateMapViewDetails")
         ]
-        self.assertRegex(globe_body, r"view\.id, 1\)")
+        self.assertIn("AtlasMapWorkspace.globeTextureUrl", globe_body)
+        self.assertIn("capability.view || options.viewId, 1", WORKSPACE)
 
     def test_original_action_uses_the_durable_catalog_product(self):
         details_body = APP[

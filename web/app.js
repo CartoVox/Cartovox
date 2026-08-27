@@ -2346,29 +2346,41 @@ function setupPanZoom() {
     const rect = viewport.getBoundingClientRect();
     const cx = e.clientX - rect.left - rect.width / 2;
     const cy = e.clientY - rect.top - rect.height / 2;
-    const before = state.mapZoom;
     const factor = e.deltaY < 0 ? 1.15 : 0.87;
-    state.mapZoom = Math.max(0.6, Math.min(6.0, before * factor));
-    const applied = state.mapZoom / before;
-    state.mapPan.x = cx - (cx - state.mapPan.x) * applied;
-    state.mapPan.y = cy - (cy - state.mapPan.y) * applied;
+    const next = window.AtlasMapWorkspace.zoomAround({
+      zoom: state.mapZoom,
+      pan: state.mapPan,
+      point: { x: cx, y: cy },
+      factor,
+    });
+    state.mapZoom = next.zoom;
+    state.mapPan = next.pan;
     clampPan();
     updateMapTransform();
   }, { passive: false });
 
   elements.btnZoomIn.addEventListener('click', () => {
-    state.mapZoom = Math.min(6.0, state.mapZoom * 1.25);
+    const next = window.AtlasMapWorkspace.zoomBy({
+      zoom: state.mapZoom, pan: state.mapPan, factor: 1.25,
+    });
+    state.mapZoom = next.zoom;
+    state.mapPan = next.pan;
     updateMapTransform();
   });
 
   elements.btnZoomOut.addEventListener('click', () => {
-    state.mapZoom = Math.max(0.6, state.mapZoom * 0.8);
+    const next = window.AtlasMapWorkspace.zoomBy({
+      zoom: state.mapZoom, pan: state.mapPan, factor: 0.8,
+    });
+    state.mapZoom = next.zoom;
+    state.mapPan = next.pan;
     updateMapTransform();
   });
 
   elements.btnZoomReset.addEventListener('click', () => {
-    state.mapZoom = 1.0;
-    state.mapPan = { x: 0, y: 0 };
+    const next = window.AtlasMapWorkspace.resetView();
+    state.mapZoom = next.zoom;
+    state.mapPan = next.pan;
     updateMapTransform();
   });
 
@@ -2697,10 +2709,6 @@ async function explainCellClimate(lat, lon) {
   }
 }
 
-// Keep at least this much of the map inside the viewport, so it can never be
-// thrown off-screen and lost.
-const MAP_KEEP_VISIBLE = 0.35;
-
 function clampPan() {
   const viewport = document.getElementById('map-viewport');
   const img = elements.activeMapImg;
@@ -2710,12 +2718,14 @@ function clampPan() {
   // mapped world in view instead of the page it is printed on.
   const plate = window.AtlasMapGeometry.geoRectInLayout(img, currentGeoFrame());
   if (!plate) return;
-  const w = plate.width * state.mapZoom;
-  const h = plate.height * state.mapZoom;
-  const limX = Math.max(0, (w - vr.width) / 2) + vr.width * MAP_KEEP_VISIBLE;
-  const limY = Math.max(0, (h - vr.height) / 2) + vr.height * MAP_KEEP_VISIBLE;
-  state.mapPan.x = Math.max(-limX, Math.min(limX, state.mapPan.x));
-  state.mapPan.y = Math.max(-limY, Math.min(limY, state.mapPan.y));
+  state.mapPan = window.AtlasMapWorkspace.clampPan({
+    pan: state.mapPan,
+    zoom: state.mapZoom,
+    plateWidth: plate.width,
+    plateHeight: plate.height,
+    viewportWidth: vr.width,
+    viewportHeight: vr.height,
+  });
 }
 
 // Pan and zoom move the stage, not the image and the overlay separately.
@@ -2751,9 +2761,14 @@ function focusWorldMapCoordinate(latitude, longitude, layer = 'relief',
     const plate = window.AtlasMapGeometry.geoRectInLayout(img, currentGeoFrame());
     const point = window.AtlasMapGeometry.latLonToPoint(plate, latitude, longitude);
     if (!point) return;
-    state.mapZoom = Math.max(state.mapZoom, 2.5);
-    state.mapPan.x = -(point.x - stage.clientWidth / 2) * state.mapZoom;
-    state.mapPan.y = -(point.y - stage.clientHeight / 2) * state.mapZoom;
+    const next = window.AtlasMapWorkspace.focusPoint({
+      zoom: state.mapZoom,
+      point,
+      stageWidth: stage.clientWidth,
+      stageHeight: stage.clientHeight,
+    });
+    state.mapZoom = next.zoom;
+    state.mapPan = next.pan;
     clampPan();
     updateMapTransform();
     if (inspectCell) inspectMapCell(Number(latitude), Number(longitude));
@@ -3178,42 +3193,21 @@ function updateMapDetailControl(view) {
   }
 }
 
-function autoMapDetailScale(view) {
-  const capability = mapDetailCapability(view);
-  const viewport = document.getElementById('map-viewport');
-  if (!capability || !viewport || !window.AtlasMapDensity) return null;
-  return window.AtlasMapDensity.autoScale({
-    viewportWidth: viewport.clientWidth,
-    mapZoom: state.mapZoom,
-    devicePixelRatio: window.devicePixelRatio || 1,
-    simulationWidth: capability.simulation_dimensions?.width,
-    supportedScales: capability.supported_scales,
-    currentScale: state.mapDetailActiveScale,
-  });
-}
-
 function mapDetailTarget(view) {
   const capability = mapDetailCapability(view);
-  const originalUrl = mapViewUrl(view);
-  const originalScale = mapDetailOriginalScale(view);
-  const selection = mapDetailSelection(view);
-  if (!capability || selection === 'original' || !mapDetailFilterIsCompatible(view)) {
-    return { url: originalUrl, scale: originalScale, original: true };
-  }
-  const scale = selection === 'auto'
-    ? autoMapDetailScale(view) : Number(selection);
-  if (!Number.isInteger(scale)) {
-    return { url: originalUrl, scale: originalScale, original: true };
-  }
-  if (scale === originalScale) {
-    return { url: originalUrl, scale, original: true };
-  }
-  return {
-    url: window.AtlasMapDensity.scaledUrl(
-      capability.endpoint, capability.view || view.id, scale),
-    scale,
-    original: false,
-  };
+  const viewport = document.getElementById('map-viewport');
+  return window.AtlasMapWorkspace.detailTarget({
+    viewId: view?.id,
+    capability,
+    originalUrl: mapViewUrl(view),
+    originalScale: mapDetailOriginalScale(view),
+    selection: mapDetailSelection(view),
+    compatible: mapDetailFilterIsCompatible(view),
+    viewportWidth: viewport?.clientWidth,
+    mapZoom: state.mapZoom,
+    devicePixelRatio: window.devicePixelRatio || 1,
+    currentScale: state.mapDetailActiveScale,
+  });
 }
 
 function finishMapDetailSwap(view, target, token) {
@@ -3313,12 +3307,11 @@ function scheduleAutoMapDetail() {
 }
 
 function mapGlobeTextureUrl(view) {
-  const capability = mapDetailCapability(view);
-  if (capability && window.AtlasMapDensity) {
-    return window.AtlasMapDensity.scaledUrl(
-      capability.endpoint, capability.view || view.id, 1);
-  }
-  return mapViewUrl(view);
+  return window.AtlasMapWorkspace.globeTextureUrl({
+    viewId: view?.id,
+    capability: mapDetailCapability(view),
+    originalUrl: mapViewUrl(view),
+  });
 }
 
 function updateMapViewDetails(view, activeUrl = mapViewUrl(view)) {
@@ -3379,8 +3372,9 @@ function displayMapView(view) {
   const globeUrl = globeView ? mapGlobeTextureUrl(globeView) : null;
   if (window.planetGlobe && globeUrl) window.planetGlobe.updateTexture(globeUrl);
 
-  state.mapZoom = 1.0;
-  state.mapPan = { x: 0, y: 0 };
+  const reset = window.AtlasMapWorkspace.resetView();
+  state.mapZoom = reset.zoom;
+  state.mapPan = reset.pan;
   updateMapTransform();
   refreshLoreOverlayVisibility();
   refreshMapMeasurementVisibility();
@@ -3491,13 +3485,11 @@ async function loadMapCatalog() {
       // Opening worlds is asynchronous. Never let an older request replace
       // the catalogue belonging to the world the author selected afterwards.
       if (state.activeWorldId !== worldId) return false;
-      state.mapCatalog = Array.isArray(catalog.views) ? catalog.views : [];
-      state.mapCatalogGroups = Array.isArray(catalog.groups) ? catalog.groups : [];
-      const requested = state.mapCatalog.find(view =>
-        view.id === state.activeLayer && view.available);
-      const fallback = state.mapCatalog.find(view => view.id === 'relief' && view.available)
-        || state.mapCatalog.find(view => view.available);
-      const selected = requested || fallback;
+      const resolved = window.AtlasMapWorkspace.catalogueSelection(
+        catalog, state.activeLayer);
+      state.mapCatalog = resolved.views;
+      state.mapCatalogGroups = resolved.groups;
+      const selected = resolved.selected;
       if (!selected) {
         renderMapCatalog();
         return true;
