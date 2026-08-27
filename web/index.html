@@ -970,9 +970,14 @@
                         aria-label="Show previous map views" title="Previous map views" disabled>
                   <svg class="icon"><use href="#i-chevron"/></svg>
                 </button>
+                <!-- The tablist itself is not a tab stop: the selected tab
+                     carries tabindex="0" and the arrows move within the bar,
+                     which is the pattern role="tablist" announces. -->
                 <div class="layer-bar" id="layer-bar" role="tablist"
-                     aria-label="Map views" tabindex="0">
-                  <button class="layer-btn active" data-layer="relief">Physical relief</button>
+                     aria-label="Map views">
+                  <button class="layer-btn active" data-layer="relief"
+                          role="tab" aria-selected="true" tabindex="0"
+                          aria-controls="map-viewport">Physical relief</button>
                 </div>
                 <button type="button" id="layer-scroll-next" class="layer-scroll-btn"
                         aria-label="Show more map views" title="More map views" disabled>
@@ -1108,7 +1113,10 @@
               </div>
             </details>
 
+            <!-- The panel the layer tabs control. Named from the active view
+                 so switching a layer announces what is now on screen. -->
             <div class="map-viewport" id="map-viewport" data-map-surface
+                 role="tabpanel" aria-label="World map"
                  data-map-label="World map">
               <div class="map-canvas-container" id="map-container">
                 <img id="active-map-img" src="" alt="Active world map">

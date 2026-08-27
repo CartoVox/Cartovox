@@ -1136,7 +1136,19 @@ body.has-map-surface-fallback { overflow: hidden; }
   .map-hud-tools > * {
     flex: 0 0 auto;
   }
-  .capability-tour { right: 8px; bottom: 72px; width: calc(100vw - 16px); }
+  /* On a phone the tour was taking about two-fifths of the viewport on first
+     load, over the content it is describing. Bounded and scrollable rather
+     than shortened: every step keeps all of its words. */
+  .capability-tour {
+    right: 8px;
+    bottom: 72px;
+    width: calc(100vw - 16px);
+    max-height: min(38vh, 300px);
+    overflow-y: auto;
+    padding: 13px 14px 12px;
+  }
+  .capability-tour h3 { font-size: 15px; }
+  .capability-tour-actions { margin-top: 10px; }
   .home-hero h1 { font-size: 25px; }
   .workspace-empty-state .btn-row { width: 100%; align-items: stretch; flex-direction: column; }
   .workspace-empty-state .btn { width: 100%; }

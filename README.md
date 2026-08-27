@@ -348,6 +348,12 @@ enlarged; on the right, the corresponding 2400 × 1600 crop from the 5760 ×
 (about 26.6 km per cell): **4× smooths the drawing, but does not add simulation
 detail.**
 
+One other thing differs between the two, and it is not the resolution: the
+graticule is drawn only at Original density, because a grid ruled at 1× line
+weight reads as hairline noise once the sheet is four times larger. The
+staircase along every coast on the left is the raster; the grid lines are a
+deliberate omission on the right, not something 4× removed for you.
+
 | Original drawing enlarged | 4× drawing at the same view |
 | --- | --- |
 | ![Original-resolution relief crop enlarged for inspection](docs/screenshots/relief-detail-original.jpg) | ![Four-times drawing-density relief crop at the same geographic extent](docs/screenshots/relief-detail-4x.jpg) |

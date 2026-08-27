@@ -3287,6 +3287,17 @@ class StudioHandler(BaseHTTPRequestHandler):
             world_dir = self._resolve_world_dir(world_id)
             if world_dir is None:
                 return
+            # A body that carries the edits under some other name previewed
+            # nothing and answered 200, so a mistyped field looked exactly like
+            # a world the brushes did not touch. An empty body still means "no
+            # pending edits", which is how the editor clears the overlay.
+            if "elevation_nudges" not in body and any(
+                    key != "active_revision" for key in body):
+                return self._send_json({
+                    "error": ("Pending terrain edits must be sent as "
+                              "'elevation_nudges'."),
+                    "received": sorted(str(key) for key in body),
+                }, 400)
             try:
                 from world.sculpt_preview import preview_world
                 payload = preview_world(

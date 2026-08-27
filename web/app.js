@@ -2909,6 +2909,38 @@ function scrollLayerViews(direction) {
   bar.scrollBy({ left: distance * direction, behavior: 'smooth' });
 }
 
+function handleTablistKey(event, selector) {
+  // The keyboard half of `role="tablist"`.
+  //
+  // These two bars declared role="tab" with aria-selected, which tells a
+  // screen reader arrow keys move between them — and the layer bar then
+  // intercepted ArrowLeft/Right, called preventDefault(), and *scrolled the
+  // container* instead. Focus never moved and nothing was announced, so the
+  // key was consumed to no visible effect. Scrolling is preserved: moving the
+  // selection scrolls it into view, and the explicit prev/next buttons still
+  // scroll without changing the view.
+  const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+  if (!keys.includes(event.key)) return;
+  const current = event.target.closest?.(selector);
+  const tabs = Array.from(
+    event.currentTarget.querySelectorAll(selector))
+    .filter(tab => !tab.disabled && tab.getClientRects().length);
+  if (!tabs.length) return;
+  const index = current ? tabs.indexOf(current) : -1;
+  let next;
+  if (event.key === 'Home') next = 0;
+  else if (event.key === 'End') next = tabs.length - 1;
+  else if (index < 0) return;
+  else if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+  else next = (index - 1 + tabs.length) % tabs.length;
+  event.preventDefault();
+  tabs[next].focus();
+  tabs[next].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  // Selecting re-renders the bar and replaces this node; `renderMapCatalog`
+  // puts focus back on the tab that ends up selected.
+  tabs[next].click();
+}
+
 function revealActiveLayerButton() {
   const active = elements.layerBar?.querySelector('.layer-btn.active');
   if (!active) {
@@ -2920,6 +2952,12 @@ function revealActiveLayerButton() {
 }
 
 function renderMapCatalog() {
+  // Both bars are rebuilt from innerHTML, which destroys whichever tab had
+  // focus. Without this, one arrow key selected the next view and then
+  // dropped focus to the top of the page, so a keyboard user could never
+  // press the arrow a second time.
+  const focusedBar = document.activeElement?.closest?.(
+    '#layer-bar, #map-category-bar')?.id || null;
   const groups = state.mapCatalogGroups.filter(group =>
     catalogViewsForGroup(group.id).length > 0);
   if (!groups.length) {
@@ -2934,9 +2972,14 @@ function renderMapCatalog() {
     elements.mapCategoryBar.innerHTML = groups.map(group => {
       const views = catalogViewsForGroup(group.id);
       const available = views.filter(view => view.available).length;
-      return `<button type="button" class="map-category-btn ${group.id === state.activeMapGroup ? 'active' : ''}"
+      const selected = group.id === state.activeMapGroup;
+      // Roving tabindex: one Tab stop for the whole tablist, arrows move
+      // within it. Declaring role="tab" without this promises a keyboard
+      // behaviour that does not exist.
+      return `<button type="button" class="map-category-btn ${selected ? 'active' : ''}"
                       data-map-group="${escapeHtml(group.id)}" role="tab"
-                      aria-selected="${group.id === state.activeMapGroup}"
+                      aria-selected="${selected}" tabindex="${selected ? '0' : '-1'}"
+                      aria-controls="layer-bar"
                       title="${escapeHtml(group.description || group.title)}">
                 ${escapeHtml(group.title)}
                 <span class="map-category-count">${available}/${views.length}</span>
@@ -2956,7 +2999,9 @@ function renderMapCatalog() {
       return `<button type="button" class="layer-btn ${view.id === state.activeLayer ? 'active' : ''} ${canCreate ? 'can-create' : ''}"
                       data-layer="${escapeHtml(view.id)}" role="tab"
                       ${canCreate ? `data-create-map-view="${escapeHtml(view.id)}"` : ''}
-                      aria-selected="${view.id === state.activeLayer}" ${unavailable}
+                      aria-selected="${view.id === state.activeLayer}"
+                      tabindex="${view.id === state.activeLayer ? '0' : '-1'}"
+                      aria-controls="map-viewport" ${unavailable}
                       aria-label="${escapeHtml(view.title)}${kind ? ` (${escapeHtml(kind)})` : ''}"
                       title="${escapeHtml(title || view.title)}">
                 ${escapeHtml(view.title)}${canCreate
@@ -2969,6 +3014,12 @@ function renderMapCatalog() {
   const availableCount = state.mapCatalog.filter(view => view.available).length;
   if (elements.mapViewCount) {
     elements.mapViewCount.textContent = `${availableCount} of ${state.mapCatalog.length} views`;
+  }
+  if (focusedBar) {
+    // Focus was inside a bar this render just replaced. Put it on whichever
+    // tab is now selected there, so arrow keys keep working.
+    document.getElementById(focusedBar)
+      ?.querySelector('[role="tab"][aria-selected="true"]')?.focus();
   }
   requestAnimationFrame(revealActiveLayerButton);
 }
@@ -3303,6 +3354,10 @@ function mapGlobeTextureUrl(view) {
 
 function updateMapViewDetails(view, activeUrl = mapViewUrl(view)) {
   if (elements.activeMapViewTitle) elements.activeMapViewTitle.textContent = view.title;
+  // The tabpanel is named from the view it is showing, so choosing a layer
+  // announces what is now on screen rather than changing it silently.
+  document.getElementById('map-viewport')
+    ?.setAttribute('aria-label', `${view.title} map`);
   if (elements.activeMapViewDescription) {
     elements.activeMapViewDescription.textContent = view.description || '';
   }
@@ -3527,11 +3582,10 @@ function setupLayerSwitcher() {
   elements.layerScrollPrev?.addEventListener('click', () => scrollLayerViews(-1));
   elements.layerScrollNext?.addEventListener('click', () => scrollLayerViews(1));
   elements.layerBar?.addEventListener('scroll', updateLayerScrollControls, { passive: true });
-  elements.layerBar?.addEventListener('keydown', (event) => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    event.preventDefault();
-    scrollLayerViews(event.key === 'ArrowLeft' ? -1 : 1);
-  });
+  elements.layerBar?.addEventListener(
+    'keydown', (event) => handleTablistKey(event, '.layer-btn'));
+  elements.mapCategoryBar?.addEventListener(
+    'keydown', (event) => handleTablistKey(event, '.map-category-btn'));
   window.addEventListener('resize', updateLayerScrollControls);
   elements.mapLayerLegend?.addEventListener('click', (event) => {
     const action = event.target.closest('[data-map-filter-action]');
