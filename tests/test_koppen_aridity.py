@@ -237,7 +237,18 @@ class SavedWorldIsolationTests(unittest.TestCase):
         for name in ("world/dynamic_maps.py", "world/regions.py",
                      "world/travel.py", "world/cell_inspector.py"):
             text = (repo / name).read_text(encoding="utf-8")
-            self.assertIn("biome_id", text, name)
+            if name == "world/dynamic_maps.py":
+                # Dynamic views now take their stored-field names from the
+                # single density registry rather than duplicating literals in
+                # each renderer.
+                from world.upsample import SCALED_VIEW_REGISTRY
+                self.assertEqual(
+                    SCALED_VIEW_REGISTRY["biomes"]["primary_field"],
+                    "biome_id",
+                )
+                self.assertIn("SCALED_VIEW_REGISTRY", text)
+            else:
+                self.assertIn("biome_id", text, name)
             self.assertNotIn("from .biomes import classify", text)
 
 

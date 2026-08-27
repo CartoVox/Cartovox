@@ -175,7 +175,9 @@ worlds location; opens the worlds, logs or app-data folder without a terminal;
 and can create a small diagnostics archive for a bug report. That archive never
 contains generated worlds, maps, lore, briefs, shortlist notes or environment
 variables. Absolute local paths are redacted from the included app logs, which
-the tester can still inspect before sharing.
+the tester can still inspect before sharing. Diagnostics include only aggregate
+high-density display-cache counts and bytes—never world names, paths, fields,
+or image content.
 
 The desktop app checks the project's latest published GitHub Release at most
 once every 24 hours and shows a dismissible notification when a newer version
@@ -565,7 +567,7 @@ BIOMES (Köppen) → BEDROCK + SOIL PROFILES → RESOURCE PROSPECTIVITY
 | `hydrology_graph.json` | depression hierarchy, outlet-defined basins, lake water balances, and the directed reach graph |
 | `simulation_health.json` | scored, evidence-backed checks with locations, revision-to-revision changes, and honest model limits |
 | `scientific_data_bundle.zip` | numeric GeoTIFFs with TFW/PRJ georeferencing, data dictionary, provenance, GeoJSON, and native NPZ; created from Studio's Export menu |
-| `project_backup.atlas` | complete round-trip project backup containing simulation fields, rendered maps, revisions, lore, campaigns, Chronicle, and regional author state; import from World Library |
+| `project_backup.atlas` | complete round-trip project backup containing simulation fields, ordinary rendered products, revisions, lore, campaigns, Chronicle, and regional author state; rebuildable high-density display caches are excluded; import from World Library |
 | `terrain_import.json` | source checksum, height mapping and causal scope for imported terrain |
 | `tectonic_provenance.json` | plate Euler poles, primary ridge anchors, motion alignment, boundary response, and measured coastal-relief signals; identifies either the default snapshot model or the selected deep-time era |
 | `orbital_forcing.json` | exact orbit, seasonal distance/flux samples, atmosphere/ice response, tidal statistics, and model limitations |
@@ -838,19 +840,32 @@ scope.
 
 The local read-only endpoint
 `/api/worlds/{world_id}/scaled-map?view=relief&scale=3` serves these drawings
-for relief and biomes. It rejects unsupported views and scales, reuses a
-dependency-keyed PNG cache, and returns an ETag so the dashboard can revalidate
-without downloading an unchanged map.
+for relief, biomes, eligible scalar climate/water fields, and filterable soils,
+bedrock, resources, realms, and hydrology views. One server-side registry
+declares each view's required fields and every field's continuous,
+categorical, binary-boundary, or derived semantics. Captioned analytical,
+seasonal, composite, illustrated, and projection sheets remain Original-only
+unless they can be cleanly rerendered from numerical fields. The endpoint
+rejects unsupported views and scales, reuses a dependency-keyed PNG cache, and
+returns an ETag so the dashboard can revalidate without downloading an
+unchanged map.
 
-Map-catalog schema 7 attaches a `resolution` capability to every view. Relief
-and biomes advertise the supported scales, endpoint, current drawing size,
-saved simulation size, kilometres per cell from Render Studio's honesty
+Map-catalog schema 8 attaches a `resolution` capability to every view. Eligible
+saved-field views advertise the supported scales, endpoint, current drawing
+size, saved simulation size, kilometres per cell from Render Studio's honesty
 calculation, and the plain-language limit shown by the persistent dashboard
 badge. Scaled PNGs carry the same drawing-versus-simulation statement in their
 text metadata. Static, composite, illustrated, projection, imported,
 unavailable, and vector products explicitly report why a raster-density
 selector does or does not apply; the vector sheet remains the
 unlimited-sharpness option for linework.
+
+The `@2x`, `@3x`, `@4x`, and dynamic density PNGs are rebuildable display
+caches, published atomically and invalidated by simulation/config dependencies.
+Each world has a 512 MiB least-recently-used cleanup budget. These files and
+their metadata sidecars are left out of `.atlas` project backups, discarded
+before a world enters Trash, and rebuilt on demand after restore. Durable 1x
+projection sources and ordinary exported products remain in the project.
 
 Deep Time histories include play/pause, four playback speeds, looping, a clear
 era counter, and a concise narration of each era's dominant events. Playback is

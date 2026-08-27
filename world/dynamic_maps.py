@@ -31,37 +31,30 @@ from .render import (
 from .resources import RESOURCES, RESOURCE_INDEX
 from .sphere import Grid
 from .surface import BEDROCKS, SOILS
+from .upsample import (
+    SCALED_VIEW_REGISTRY,
+    field_resampling_kind,
+    scaled_view_required_fields,
+    upsample_categorical,
+    upsample_continuous,
+    upsample_mask,
+    validate_scale,
+)
 
 
 DYNAMIC_MAP_SCHEMA_VERSION = 2
-DYNAMIC_VIEW_IDS = frozenset({
-    "soils", "bedrock", "resources", "precipitation", "biomes", "realms",
-    "river_regimes", "stream_order", "lake_regimes", "drainage_basins",
-})
-
+DYNAMIC_VIEW_IDS = frozenset(
+    view_id for view_id, spec in SCALED_VIEW_REGISTRY.items()
+    if spec.get("dynamic_filter")
+)
 _VIEW_ARRAY = {
-    "soils": "soil_id",
-    "bedrock": "bedrock_id",
-    "biomes": "biome_id",
-    "realms": "realm",
-    "river_regimes": "channel_regime_id",
-    "stream_order": "stream_order",
-    "lake_regimes": "lake_regime_id",
-    "drainage_basins": "drainage_basin_id",
+    view_id: str(spec["primary_field"])
+    for view_id, spec in SCALED_VIEW_REGISTRY.items()
+    if spec.get("dynamic_filter") and spec.get("primary_field")
 }
 _REQUIRED_FIELDS = {
-    "soils": {"elevation", "land", "soil_id"},
-    "bedrock": {"elevation", "land", "bedrock_id"},
-    "resources": {"elevation", "land"}.union({
-        f"resource_{row[0]}" for row in RESOURCES[1:]
-    }),
-    "precipitation": {"elevation", "land", "precip_annual"},
-    "biomes": {"elevation", "land", "biome_id"},
-    "realms": {"elevation", "land", "realm"},
-    "river_regimes": {"elevation", "land", "channel_regime_id"},
-    "stream_order": {"elevation", "land", "stream_order"},
-    "lake_regimes": {"elevation", "land", "lake_regime_id"},
-    "drainage_basins": {"elevation", "land", "drainage_basin_id"},
+    view_id: set(scaled_view_required_fields(view_id))
+    for view_id in DYNAMIC_VIEW_IDS
 }
 
 
@@ -113,6 +106,8 @@ def _precipitation_categories() -> list[dict]:
 
 def _view_categories(world_dir: str, view_id: str,
                      data: np.lib.npyio.NpzFile) -> list[dict]:
+    if SCALED_VIEW_REGISTRY[view_id].get("dynamic_mode") == "scalar":
+        return []
     if view_id == "soils":
         return [_category(row[0], row[1], row[2], index)
                 for index, row in enumerate(SOILS) if row[0] != "water"]
@@ -195,7 +190,16 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             zipfile.BadZipFile):
         return None
 
+    mode = str(
+        SCALED_VIEW_REGISTRY[view_id].get("dynamic_mode") or "categories")
     overlays = []
+    if mode == "scalar":
+        return {
+            "schema_version": DYNAMIC_MAP_SCHEMA_VERSION,
+            "mode": mode,
+            "categories": [],
+            "overlays": [],
+        }
     if {"is_river", "drainage_km2"}.issubset(fields):
         overlays.append({
             "key": "rivers", "label": "Rivers",
@@ -209,7 +213,7 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     overlays.append({"key": "graticule", "label": "30 degree grid", "default": False})
     return {
         "schema_version": DYNAMIC_MAP_SCHEMA_VERSION,
-        "mode": "categories",
+        "mode": mode,
         "categories": categories,
         "overlays": overlays,
     }
@@ -291,6 +295,37 @@ def _paint_precipitation(rgb: np.ndarray, data: np.lib.npyio.NpzFile,
     return rgb
 
 
+def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
+                  land: np.ndarray) -> np.ndarray:
+    """Paint a clean field plate, rerendered rather than resizing a sheet."""
+    from matplotlib import colormaps
+
+    view_spec = SCALED_VIEW_REGISTRY[view_id]
+    scalar = view_spec.get("scalar") or {}
+    values = np.asarray(data[str(view_spec["primary_field"])], dtype=float)
+    if scalar.get("log"):
+        values = np.log10(np.maximum(values, 1e-3))
+    finite = values[np.isfinite(values)]
+    if not finite.size:
+        return rgb
+    vmin = scalar.get("vmin")
+    vmax = scalar.get("vmax")
+    if vmin is None:
+        vmin = float(np.percentile(finite, 1.0))
+    if vmax is None:
+        vmax = float(np.percentile(finite, 99.0))
+    if not float(vmax) > float(vmin):
+        vmax = float(vmin) + 1.0
+    normalized = np.clip(
+        (values - float(vmin)) / (float(vmax) - float(vmin)), 0.0, 1.0)
+    painted = np.asarray(
+        colormaps[str(scalar.get("cmap") or "viridis")](normalized)[..., :3]
+    ) * 255.0
+    if scalar.get("mask_ocean"):
+        return np.where(land[..., None], painted, rgb)
+    return painted
+
+
 def _paint_lakes(rgb: np.ndarray, data: np.lib.npyio.NpzFile,
                  enabled: bool) -> np.ndarray:
     if not enabled or "lake" not in data.files:
@@ -345,11 +380,56 @@ def _paint_graticule(rgb: np.ndarray, enabled: bool) -> np.ndarray:
     return rgb
 
 
-@lru_cache(maxsize=18)
+class _FieldBundle:
+    """The small npz-like interface used by the painters after resampling."""
+
+    def __init__(self, fields: dict[str, np.ndarray]):
+        self._fields = fields
+        self.files = tuple(fields)
+
+    def __getitem__(self, name: str) -> np.ndarray:
+        return self._fields[name]
+
+
+def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
+                      scale: int) -> _FieldBundle:
+    """Load only fields used by one dynamic drawing under the central rules."""
+    scale = validate_scale(scale)
+    wanted = set(_REQUIRED_FIELDS[view_id])
+    wanted.update({"is_river", "drainage_km2", "lake"})
+    fields: dict[str, np.ndarray] = {}
+
+    elevation = np.asarray(data["elevation"], dtype=float)
+    fields["elevation"] = upsample_continuous(elevation, scale)
+    fields["land"] = fields["elevation"] > 0.0
+
+    for name in sorted(wanted - {"elevation", "land"}):
+        if name not in data.files:
+            continue
+        source = np.asarray(data[name])
+        kind = field_resampling_kind(name)
+        if kind == "continuous":
+            fields[name] = upsample_continuous(source.astype(float), scale)
+        elif kind == "categorical":
+            fields[name] = upsample_categorical(source, scale)
+        elif kind == "binary_boundary":
+            fields[name] = upsample_mask(source.astype(bool), scale)
+        else:
+            raise ValueError(
+                f"saved field {name} has no dashboard resampling rule")
+    if SCALED_VIEW_REGISTRY[view_id].get("computed") == "seasonal_range":
+        fields["seasonal_range"] = (
+            np.asarray(fields["temp_warmest"], dtype=float)
+            - np.asarray(fields["temp_coldest"], dtype=float)
+        )
+    return _FieldBundle(fields)
+
+
+@lru_cache(maxsize=36)
 def _render_cached(data_path: str, data_mtime_ns: int, summary_mtime_ns: int,
                    view_id: str, selected_keys: tuple[str, ...],
                    river_enabled: bool, lake_enabled: bool,
-                   graticule_enabled: bool) -> bytes:
+                   graticule_enabled: bool, scale: int) -> bytes:
     del data_mtime_ns, summary_mtime_ns  # cache-busting inputs
     world_dir = os.path.dirname(data_path)
     with np.load(data_path, allow_pickle=False) as data:
@@ -363,27 +443,34 @@ def _render_cached(data_path: str, data_mtime_ns: int, summary_mtime_ns: int,
         if unknown:
             raise ValueError("unknown map classes: " + ", ".join(sorted(unknown)))
 
-        elevation = np.asarray(data["elevation"], dtype=float)
-        land = np.asarray(data["land"], dtype=bool)
+        render_data = _resampled_fields(data, view_id, scale)
+        elevation = np.asarray(render_data["elevation"], dtype=float)
+        land = np.asarray(render_data["land"], dtype=bool)
         if elevation.ndim != 2 or land.shape != elevation.shape:
             raise ValueError("saved map fields do not share a two-dimensional grid")
         grid = Grid(elevation.shape[1], elevation.shape[0], 6371.0)
         rgb, shade = _neutral_geography(grid, elevation, land)
 
-        if view_id == "resources":
-            rgb = _paint_resources(rgb, shade, data, categories, selected, land)
+        if spec.get("mode") == "scalar":
+            rgb = _paint_scalar(rgb, render_data, view_id, land)
+        elif view_id == "resources":
+            rgb = _paint_resources(
+                rgb, shade, render_data, categories, selected, land)
         elif view_id == "precipitation":
-            rgb = _paint_precipitation(rgb, data, categories, selected, land)
+            rgb = _paint_precipitation(
+                rgb, render_data, categories, selected, land)
         else:
-            values = np.asarray(data[_VIEW_ARRAY[view_id]], dtype=np.int32)
+            values = np.asarray(
+                render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
             if values.shape != elevation.shape:
                 raise ValueError(f"saved {view_id} field does not match the world grid")
             rgb = _paint_categories(
                 rgb, shade, values, categories, selected, land, view_id)
 
-        rgb = _paint_lakes(rgb, data, lake_enabled)
+        rgb = _paint_lakes(rgb, render_data, lake_enabled)
         rgb = _paint_coast(rgb, grid, land)
-        rgb = _paint_rivers(rgb, grid, data, river_enabled, land)
+        rgb = _paint_rivers(
+            rgb, grid, render_data, river_enabled, land)
         rgb = _paint_graticule(rgb, graticule_enabled)
         image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
 
@@ -395,16 +482,22 @@ def _render_cached(data_path: str, data_mtime_ns: int, summary_mtime_ns: int,
 def render_dynamic_map(world_dir: str, view_id: str,
                        selected_keys: Iterable[str] | None = None,
                        *, rivers: bool = True, lakes: bool = True,
-                       graticule: bool = False) -> bytes:
+                       graticule: bool = False, scale: int = 1) -> bytes:
     """Render one filtered PNG without mutating the saved world."""
     if view_id not in DYNAMIC_VIEW_IDS:
         raise ValueError(f"unsupported dynamic map view: {view_id}")
+    scale = validate_scale(scale)
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
         raise FileNotFoundError("This world has no saved dynamic map data")
     spec = dynamic_map_spec(world_dir, view_id)
     if not spec:
         raise ValueError(f"{view_id} is unavailable for this saved world")
+    if spec.get("mode") == "scalar":
+        # Scalar plates intentionally expose no contextual overlay controls;
+        # their 1x dynamic source and cached density redraw must therefore use
+        # the same clean field-only presentation.
+        rivers = lakes = graticule = False
     if selected_keys is None:
         selected_keys = [row["key"] for row in spec["categories"]
                          if row.get("default", True)]
@@ -414,4 +507,4 @@ def render_dynamic_map(world_dir: str, view_id: str,
                      if os.path.isfile(summary_path) else 0)
     return _render_cached(
         data_path, os.stat(data_path).st_mtime_ns, summary_mtime,
-        view_id, selected, bool(rivers), bool(lakes), bool(graticule))
+        view_id, selected, bool(rivers), bool(lakes), bool(graticule), scale)

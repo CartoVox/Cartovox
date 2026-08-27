@@ -53,10 +53,15 @@ class ScaledMapEndpointTests(unittest.TestCase):
 
     def test_endpoint_allowlist_contains_only_catalogued_map_views(self):
         from world.map_catalog import STATIC_MAP_VIEWS
-        from world.upsample import SCALED_SOURCE_FILES
+        from world.upsample import SCALED_SOURCE_FILES, SCALED_VIEW_REGISTRY
 
         catalogued = {definition["id"] for definition in STATIC_MAP_VIEWS}
-        self.assertEqual(set(SCALED_SOURCE_FILES), {"relief", "biomes"})
+        self.assertEqual(set(SCALED_SOURCE_FILES), set(SCALED_VIEW_REGISTRY))
+        self.assertTrue({
+            "relief", "biomes", "temperature", "precipitation", "soils",
+            "bedrock", "resources", "realms", "river_regimes",
+            "stream_order", "lake_regimes", "drainage_basins",
+        }.issubset(SCALED_SOURCE_FILES))
         self.assertTrue(set(SCALED_SOURCE_FILES).issubset(catalogued))
 
     def test_valid_request_uses_the_single_scaled_renderer_and_http_validator(self):
@@ -78,13 +83,15 @@ class ScaledMapEndpointTests(unittest.TestCase):
         self.assertEqual(options["etag"], '"atlas-scaled-test"')
         self.assertIn("must-revalidate", options["cache_control"])
 
-    def test_only_relief_and_biomes_are_supported(self):
+    def test_only_registered_saved_field_views_are_supported(self):
+        from world.upsample import SCALED_SOURCE_FILES
+
         with patch("world.upsample.render_scaled_source") as render:
-            handler = self._dispatch("?view=realms&scale=2")
+            handler = self._dispatch("?view=tectonics&scale=2")
         self.assertEqual(handler.json_responses[-1][1], 400)
         self.assertEqual(
             handler.json_responses[-1][0]["supported_views"],
-            ["relief", "biomes"],
+            list(SCALED_SOURCE_FILES),
         )
         render.assert_not_called()
 

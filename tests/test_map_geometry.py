@@ -246,6 +246,22 @@ class BrowserMapGeometryTests(unittest.TestCase):
                 self.assertAlmostEqual(
                     rect["top"], (stage["height"] - rect["height"]) / 2, places=6)
 
+    def test_density_source_swap_preserves_the_same_cell_under_the_pointer(self):
+        result = _run_geometry(f"""
+            const stage = {json.dumps(WIDE_STAGE)};
+            const pointer = {{x: 638.5, y: 347.25}};
+            const scales = [1, 2, 4].map(scale => {{
+              const rect = geometry.geoRect(
+                stage, 1440 * scale, 720 * scale, null);
+              return geometry.pointToLatLon(
+                rect, pointer.x, pointer.y, {{clamp: true}});
+            }});
+            process.stdout.write(JSON.stringify(scales));
+        """)
+        for point in result[1:]:
+            self.assertAlmostEqual(point["lat"], result[0]["lat"], places=9)
+            self.assertAlmostEqual(point["lon"], result[0]["lon"], places=9)
+
     def test_an_analytical_sheet_places_the_world_inside_its_axes_box(self):
         width, height = SHEET_SIZE
         x0, y0, x1, y1 = SHEET_BOX

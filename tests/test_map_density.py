@@ -69,6 +69,22 @@ class MapDensityPolicyTests(unittest.TestCase):
         """)
         self.assertEqual(result, 4)
 
+    def test_css_zoom_matrix_is_bounded_at_dpr_one_and_two(self):
+        result = _run_density("""
+            const choices = {};
+            for (const dpr of [1, 2]) {
+              choices[`dpr${dpr}`] = [1, 2, 4, 6].map(mapZoom =>
+                density.autoScale({
+                  viewportWidth: 720, simulationWidth: 1440, mapZoom,
+                  devicePixelRatio: dpr, supportedScales: [1, 2, 3, 4],
+                  currentScale: 1,
+                }));
+            }
+            process.stdout.write(JSON.stringify(choices));
+        """)
+        self.assertEqual(result["dpr1"], [1, 1, 2, 3])
+        self.assertEqual(result["dpr2"], [1, 2, 4, 4])
+
     def test_scaled_url_preserves_endpoint_query_and_encodes_view(self):
         result = _run_density("""
             process.stdout.write(JSON.stringify(
@@ -156,6 +172,7 @@ class MapDensityDashboardContractTests(unittest.TestCase):
         self.assertIn("fallbackToOriginalMapSource", request_body)
         self.assertNotIn("state.mapZoom =", request_body)
         self.assertNotIn("state.mapPan =", request_body)
+        self.assertIn("keeping the original map", request_body)
 
     def test_wheel_requests_are_debounced_and_globe_source_is_fixed_at_1x(self):
         self.assertIn("}, 180);", APP)

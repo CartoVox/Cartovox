@@ -221,8 +221,11 @@ class DesktopApi:
         try:
             target = self._next_bundle_path()
             folders = self._folders
+            from world.upsample import scaled_cache_library_diagnostics
+            cache_diagnostics = scaled_cache_library_diagnostics(
+                str(folders["worlds"]))
             report = {
-                "schema_version": 1,
+                "schema_version": 2,
                 "created_utc": datetime.now(timezone.utc).isoformat(),
                 "application": {
                     "name": APP_DISPLAY_NAME,
@@ -237,6 +240,7 @@ class DesktopApi:
                 },
                 "library": {
                     "world_count": self._world_count(folders["worlds"]),
+                    "display_cache": cache_diagnostics,
                 },
                 "local_service": self._server_snapshot(),
                 "privacy": {
@@ -244,6 +248,7 @@ class DesktopApi:
                     "world_names_included": False,
                     "environment_variables_included": False,
                     "absolute_paths_redacted_from_logs": True,
+                    "display_cache_report_contains_world_content": False,
                 },
             }
             readme = (

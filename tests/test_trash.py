@@ -13,6 +13,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
+from PIL import Image
+
 from world import paths
 
 
@@ -149,6 +152,45 @@ class RestoreTests(TrashTestCase):
 
         with self.assertRaises(KeyError):
             restore_from_trash("world_nothing-1700000000")
+
+    def test_restore_does_not_require_a_cache_and_can_rebuild_it(self):
+        from world.manager import delete_world
+        from world.trash import restore_from_trash, trash_state
+        from world.upsample import render_scaled_source
+
+        folder = self.make_world("world_rebuild", name="Cacheless return")
+        shape = (40, 80)
+        np.savez_compressed(
+            folder / "world_data.npz",
+            elevation=np.zeros(shape, dtype=np.float32),
+            land=np.zeros(shape, dtype=bool),
+        )
+        (folder / "world_config.json").write_text(json.dumps({
+            "width": 80, "height": 40, "radius_km": 6100.0,
+        }), encoding="utf-8")
+        (folder / "world_summary.json").write_text(
+            '{"names": {}}', encoding="utf-8")
+        sources = folder / "projection_sources"
+        sources.mkdir()
+        (sources / "01_relief@2x.png").write_bytes(b"old-cache")
+        (sources / "01_relief@2x.png.cache.json").write_text(
+            "{}", encoding="utf-8")
+
+        self.assertTrue(delete_world("world_rebuild"))
+        entry = trash_state()["entries"][0]["entry_id"]
+        restored = restore_from_trash(entry)
+        restored_dir = self.worlds / restored["world_id"]
+        self.assertFalse(
+            (restored_dir / "projection_sources" / "01_relief@2x.png").exists())
+
+        def fake_relief(*args, **_kwargs):
+            Image.new("RGB", (160, 80), (20, 40, 60)).save(args[5])
+
+        with mock.patch("world.render.render_relief", side_effect=fake_relief):
+            rebuilt = render_scaled_source(str(restored_dir), "relief", 2)
+        self.assertTrue(Path(rebuilt).is_file())
+        with Image.open(rebuilt) as image:
+            self.assertEqual(image.size, (160, 80))
 
 
 class ReclaimTests(TrashTestCase):

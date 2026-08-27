@@ -21,7 +21,9 @@ import numpy as np
 from PIL import Image
 
 from world.upsample import (FIELD_RESAMPLING, RESAMPLING_METHODS,
-                            SUPPORTED_SCALES, dashboard_resolution_contract,
+                            SCALED_VIEW_REGISTRY, SUPPORTED_SCALES,
+                            dashboard_resolution_contract,
+                            field_resampling_kind,
                             upsample_categorical, upsample_continuous,
                             upsample_mask, validate_scale)
 
@@ -118,7 +120,18 @@ class ResolutionContractTests(unittest.TestCase):
             "drainage_km2": "continuous",
             "canopy": "continuous",
             "lake_depth_m": "continuous",
+            "precip_annual": "continuous",
+            "temp_annual": "continuous",
+            "temp_warmest": "continuous",
+            "temp_coldest": "continuous",
+            "aridity": "continuous",
+            "soil_id": "categorical",
+            "bedrock_id": "categorical",
             "biome_id": "categorical",
+            "realm": "categorical",
+            "channel_regime_id": "categorical",
+            "stream_order": "categorical",
+            "drainage_basin_id": "categorical",
             "lake_id": "categorical",
             "lake_regime_id": "categorical",
             "lake": "binary_boundary",
@@ -142,6 +155,25 @@ class ResolutionContractTests(unittest.TestCase):
                 self.assertNotIn(field, advertised)
                 advertised[field] = rule["kind"]
         self.assertEqual(advertised, expected)
+        self.assertEqual(field_resampling_kind("resource_iron"), "continuous")
+        self.assertIsNone(field_resampling_kind("unknown_saved_field"))
+        self.assertEqual(
+            dashboard_resolution_contract()["dynamic_field_pattern_rules"],
+            [{
+                "pattern": "resource_*", "kind": "continuous",
+                "method": "bicubic",
+            }],
+        )
+
+    def test_one_registry_owns_static_scalar_and_dynamic_redraws(self):
+        self.assertEqual(SCALED_VIEW_REGISTRY["relief"]["renderer"], "relief")
+        self.assertEqual(SCALED_VIEW_REGISTRY["biomes"]["renderer"], "biomes")
+        self.assertEqual(
+            SCALED_VIEW_REGISTRY["temperature"]["dynamic_mode"], "scalar")
+        self.assertEqual(
+            SCALED_VIEW_REGISTRY["soils"]["primary_field"], "soil_id")
+        self.assertNotIn("tectonics", SCALED_VIEW_REGISTRY)
+        self.assertNotIn("seasonal_temperature", SCALED_VIEW_REGISTRY)
 
     def test_contract_is_explicit_about_drawing_not_simulation_detail(self):
         contract = dashboard_resolution_contract()
@@ -223,6 +255,15 @@ class SavedWorldRenderTests(unittest.TestCase):
         self.assertEqual(os.path.getmtime(third), stamp)
         self.assertEqual(scaled_source_etag(self.world, "relief", 3),
                          scaled_source_etag(self.world, "relief", 3))
+
+    def test_every_supported_density_has_the_exact_grid_multiple(self):
+        from world.upsample import render_scaled_source
+
+        for scale in (2, 3, 4):
+            with self.subTest(scale=scale):
+                target = render_scaled_source(self.world, "biomes", scale)
+                with Image.open(target) as image:
+                    self.assertEqual(image.size, (80 * scale, 40 * scale))
 
     def test_scaled_png_embeds_the_same_drawing_simulation_honesty(self):
         from world.upsample import render_scaled_source
@@ -364,6 +405,103 @@ class SavedWorldRenderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as empty:
             with self.assertRaises(FileNotFoundError):
                 load_scaled_world(empty, 2)
+
+
+class ScaledCacheLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        self._temporary = tempfile.TemporaryDirectory()
+        self.world = Path(self._temporary.name) / "world_cache"
+        self.sources = self.world / "projection_sources"
+        self.sources.mkdir(parents=True)
+
+    def tearDown(self):
+        self._temporary.cleanup()
+
+    def _entry(self, name: str, size: int, stamp: int):
+        output = self.sources / name
+        output.write_bytes(b"x" * size)
+        metadata = Path(str(output) + ".cache.json")
+        metadata.write_text("{}", encoding="utf-8")
+        os.utime(output, ns=(stamp, stamp))
+        os.utime(metadata, ns=(stamp, stamp))
+        return output, metadata
+
+    def test_lru_cleanup_enforces_the_per_world_cap(self):
+        from world.upsample import cleanup_scaled_cache
+
+        oldest = self._entry("01_relief@2x.png", 10, 1_000_000_000)
+        middle = self._entry("01_relief@3x.png", 10, 2_000_000_000)
+        newest = self._entry("01_relief@4x.png", 10, 3_000_000_000)
+        result = cleanup_scaled_cache(
+            str(self.world), max_bytes=24, min_age_seconds=0)
+
+        self.assertFalse(oldest[0].exists())
+        self.assertTrue(middle[0].exists())
+        self.assertTrue(newest[0].exists())
+        self.assertLessEqual(result["total_bytes"], 24)
+        self.assertFalse(result["over_limit"])
+        self.assertEqual(
+            [(row["view"], row["scale"]) for row in result["removed"]],
+            [("relief", 2)],
+        )
+
+    def test_invalidation_removes_only_rebuildable_display_files(self):
+        from world.upsample import invalidate_scaled_cache
+
+        durable = self.sources / "01_relief.png"
+        durable.write_bytes(b"durable")
+        exported = self.sources / "author_export@2x.png"
+        exported.write_bytes(b"author")
+        scaled = self._entry("01_relief@2x.png", 10, 1_000_000_000)
+        dynamic = self._entry("__scaled_soils.png", 10, 1_000_000_000)
+        result = invalidate_scaled_cache(str(self.world))
+
+        self.assertGreaterEqual(result["removed_files"], 4)
+        self.assertFalse(scaled[0].exists())
+        self.assertFalse(dynamic[0].exists())
+        self.assertTrue(durable.exists())
+        self.assertTrue(exported.exists())
+
+    def test_project_backup_keeps_products_but_excludes_display_caches(self):
+        from world.project_backup import _world_files
+
+        (self.world / "world_summary.json").write_text("{}", encoding="utf-8")
+        durable = self.sources / "01_relief.png"
+        durable.write_bytes(b"durable")
+        self._entry("01_relief@4x.png", 10, 1_000_000_000)
+        self._entry("__scaled_temperature.png", 10, 1_000_000_000)
+
+        packed = {
+            relative for _source, relative in _world_files(str(self.world))
+        }
+        self.assertIn("world_summary.json", packed)
+        self.assertIn("projection_sources/01_relief.png", packed)
+        self.assertFalse(any("@4x" in path for path in packed))
+        self.assertFalse(any("__scaled_" in path for path in packed))
+        self.assertFalse(any(path.endswith(".cache.json") for path in packed))
+
+    def test_library_diagnostics_report_only_aggregate_cache_cost(self):
+        from world.upsample import scaled_cache_library_diagnostics
+
+        self._entry("01_relief@2x.png", 10, 1_000_000_000)
+        report = scaled_cache_library_diagnostics(
+            str(Path(self._temporary.name)))
+        serialized = json.dumps(report, sort_keys=True)
+        self.assertEqual(report["worlds_with_cache"], 1)
+        self.assertEqual(report["entry_count"], 1)
+        self.assertGreater(report["total_bytes"], 0)
+        self.assertFalse(report["contains_world_content"])
+        self.assertNotIn("world_cache", serialized)
+        self.assertNotIn(str(self.world), serialized)
+
+    def test_full_resimulation_invalidates_display_cache_before_rebuild(self):
+        source = (Path(__file__).resolve().parents[1]
+                  / "world" / "override.py").read_text(encoding="utf-8")
+        body = source[source.index("def resimulate_with_overrides"):]
+        self.assertLess(
+            body.index("invalidate_scaled_cache(out_dir)"),
+            body.index("previous_summary ="),
+        )
 
 
 class RegionalLensTests(SavedWorldRenderTests):

@@ -1477,7 +1477,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             view = (query.get("view") or [""])[0]
             if view not in SCALED_SOURCE_FILES:
                 return self._send_json({
-                    "error": "Scaled maps are available only for relief and biomes.",
+                    "error": (
+                        "That view cannot be redrawn from saved numerical fields."
+                    ),
                     "supported_views": list(SCALED_SOURCE_FILES),
                 }, 400)
             raw_scale = (query.get("scale") or [""])[0]

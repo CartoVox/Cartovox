@@ -185,7 +185,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 7)
+            self.assertEqual(captured["data"]["schema_version"], 8)
             self.assertEqual(
                 captured["data"]["resolution_contract"]["supported_scales"],
                 [1, 2, 3, 4])
@@ -245,6 +245,11 @@ class MapCatalogTests(unittest.TestCase):
             self.assertTrue(views["soils"]["available"])
             self.assertTrue(views["bedrock"]["available"])
             self.assertTrue(views["resources"]["available"])
+            for view_id in ("soils", "bedrock", "resources"):
+                capability = views[view_id]["resolution"]
+                self.assertEqual(capability["mode"], "saved_field_rerender")
+                self.assertTrue(capability["selector"])
+                self.assertEqual(capability["supported_scales"], [1, 2, 3, 4])
             self.assertIn("rivers", {
                 row["key"] for row in views["bedrock"]["dynamic"]["overlays"]
             })
@@ -278,7 +283,7 @@ class MapCatalogTests(unittest.TestCase):
             relief = views["relief"]["resolution"]
             biomes = views["biomes"]["resolution"]
 
-            self.assertEqual(catalog["schema_version"], 7)
+            self.assertEqual(catalog["schema_version"], 8)
             self.assertEqual(relief["mode"], "saved_field_rerender")
             self.assertTrue(relief["selector"])
             self.assertEqual(relief["supported_scales"], [1, 2, 3, 4])

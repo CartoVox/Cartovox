@@ -22,14 +22,16 @@ from .manifest import read_json
 from .map_frame import plate_frame
 from .plates import WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME
 from .upsample import (SCALED_SOURCE_FILES, SUPPORTED_SCALES,
-                       dashboard_resolution_contract)
+                       dashboard_resolution_contract,
+                       scaled_view_required_fields)
 
 
-# Schema 7 adds Render Studio-backed simulation honesty to every resolution
+# Schema 8 advertises every field-registry-backed dynamic redraw. Schema 7
+# added Render Studio-backed simulation honesty to every resolution
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 7
+MAP_CATALOG_SCHEMA_VERSION = 8
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
     "Vector linework stays sharp at any zoom, but the simulation did not "
@@ -401,10 +403,7 @@ def _original_only_reason(view: dict, product_kind: str, context: dict) -> str:
             "numerical_archive_unreadable" if context["archive_present"]
             else "no_saved_numerical_archive"
         )
-    required_fields = {
-        "relief": {"elevation"},
-        "biomes": {"elevation", "biome_id"},
-    }.get(view.get("id"), set())
+    required_fields = scaled_view_required_fields(view.get("id"))
     if required_fields and not required_fields.issubset(context["fields"]):
         return "required_saved_fields_missing"
     return {
@@ -458,10 +457,7 @@ def _resolution_capability(world_id: str, world_dir: str, view: dict,
         }
 
     view_id = view.get("id")
-    required_fields = {
-        "relief": {"elevation"},
-        "biomes": {"elevation", "biome_id"},
-    }.get(view_id, set())
+    required_fields = scaled_view_required_fields(view_id)
     can_rerender = bool(
         view_id in SCALED_SOURCE_FILES
         and context["archive_valid"]

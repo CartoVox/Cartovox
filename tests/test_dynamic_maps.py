@@ -32,6 +32,10 @@ def _saved_world(world_dir):
         "biome_id": np.where(land, 12, 0).astype(np.int16),
         "realm": np.where(land & (np.indices(shape)[1] >= 12), 0, -1).astype(np.int16),
         "precip_annual": np.where(land, 800.0, 0.0).astype(np.float32),
+        "temp_annual": np.where(land, 18.0, 8.0).astype(np.float32),
+        "temp_coldest": np.where(land, 4.0, 2.0).astype(np.float32),
+        "temp_warmest": np.where(land, 28.0, 14.0).astype(np.float32),
+        "aridity": np.where(land, 1.2, 0.0).astype(np.float32),
         "is_river": river,
         "drainage_km2": np.where(river, 8000.0, 1.0).astype(np.float32),
         "lake": lake,
@@ -156,6 +160,43 @@ class DynamicMapTests(unittest.TestCase):
             self.assertEqual(captured["content_type"], "image/png")
             self.assertEqual(Image.open(BytesIO(captured["body"])).size,
                              (24, 12))
+
+    def test_scalar_and_categorical_views_rerender_at_requested_density(self):
+        from world.upsample import render_scaled_source
+
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            scalar = dynamic_map_spec(world_dir, "temperature")
+            self.assertEqual(scalar["mode"], "scalar")
+            self.assertEqual(scalar["categories"], [])
+
+            temperature = render_scaled_source(world_dir, "temperature", 2)
+            soils = render_scaled_source(world_dir, "soils", 3)
+            with Image.open(temperature) as image:
+                self.assertEqual(image.size, (48, 24))
+            with Image.open(soils) as image:
+                self.assertEqual(image.size, (72, 36))
+
+            # Scalar specs expose no context controls, so endpoint defaults
+            # cannot silently add rivers or lakes to the clean field plate.
+            with_defaults = render_dynamic_map(
+                world_dir, "temperature", rivers=True, lakes=True)
+            without_overlays = render_dynamic_map(
+                world_dir, "temperature", rivers=False, lakes=False)
+            self.assertEqual(with_defaults, without_overlays)
+
+    def test_dynamic_categorical_resampling_never_invents_a_class(self):
+        from world.dynamic_maps import _resampled_fields
+
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            with np.load(os.path.join(world_dir, "world_data.npz"),
+                         allow_pickle=False) as data:
+                original = set(np.unique(data["soil_id"]).tolist())
+                scaled = _resampled_fields(data, "soils", 4)
+                result = set(np.unique(scaled["soil_id"]).tolist())
+            self.assertEqual(result, original)
+            self.assertEqual(scaled["soil_id"].shape, (48, 96))
 
 
 if __name__ == "__main__":

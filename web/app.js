@@ -3380,7 +3380,7 @@ const MAP_LAYER_LEGENDS = {
 function renderMapLayerLegend(view) {
   const target = elements.mapLayerLegend;
   if (!target) return;
-  if (view?.dynamic) {
+  if (view?.dynamic && view.dynamic.mode !== 'scalar') {
     const filter = dynamicMapFilter(view);
     const categories = view.dynamic.categories || [];
     const overlays = view.dynamic.overlays || [];

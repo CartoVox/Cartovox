@@ -253,6 +253,11 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     t_start = time.time()
     out_dir = os.path.join(worlds_dir(), world_id)
     os.makedirs(out_dir, exist_ok=True)
+    # Density drawings are display caches, not revision state. Retire them at
+    # the start of a full rebuild so no request can reuse a pre-simulation PNG
+    # after the numerical archive and render configuration begin changing.
+    from .upsample import invalidate_scaled_cache
+    invalidate_scaled_cache(out_dir)
     previous_summary = read_json(
         os.path.join(out_dir, "world_summary.json"), {}) or {}
     previous_health = read_json(

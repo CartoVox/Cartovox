@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import patch
+import zipfile
 
 import numpy as np
 import studio
@@ -132,11 +133,30 @@ class V020ReleaseBlockerTests(unittest.TestCase):
                                 elevation=np.zeros((2, 4)), land=np.ones((2, 4), dtype=bool))
             with open(os.path.join(source, "campaigns.json"), "w", encoding="utf-8") as handle:
                 json.dump({"campaigns": [{"name": "Private table state"}]}, handle)
+            cache_dir = os.path.join(source, "projection_sources")
+            os.makedirs(cache_dir)
+            with open(os.path.join(cache_dir, "01_relief.png"), "wb") as handle:
+                handle.write(b"durable projection source")
+            with open(os.path.join(cache_dir, "01_relief@4x.png"), "wb") as handle:
+                handle.write(b"rebuildable density cache")
+            with open(os.path.join(
+                    cache_dir, "01_relief@4x.png.cache.json"),
+                    "w", encoding="utf-8") as handle:
+                json.dump({"cache_key": "derived"}, handle)
             backup = export_project_backup(source)
+            with zipfile.ZipFile(backup) as archive:
+                names = set(archive.namelist())
+            self.assertIn(
+                "project/projection_sources/01_relief.png", names)
+            self.assertNotIn(
+                "project/projection_sources/01_relief@4x.png", names)
+            self.assertFalse(any(name.endswith(".cache.json") for name in names))
             imported = import_project_backup(backup, worlds)
             imported_dir = os.path.join(worlds, imported["world_id"])
             self.assertNotEqual(imported["world_id"], "world_original")
             self.assertTrue(os.path.isfile(os.path.join(imported_dir, "world_data.npz")))
+            self.assertFalse(os.path.exists(os.path.join(
+                imported_dir, "projection_sources", "01_relief@4x.png")))
             self.assertEqual(json.load(open(os.path.join(imported_dir, "campaigns.json")))["campaigns"][0]["name"],
                              "Private table state")
             imported_manifest = json.load(open(os.path.join(imported_dir, "world.json")))

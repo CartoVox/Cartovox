@@ -30,6 +30,8 @@ DERIVED_DIRS = {"renders"}
 
 
 def _world_files(world_dir: str):
+    from .upsample import is_rebuildable_scaled_cache_path
+
     for root, directories, files in os.walk(world_dir):
         directories[:] = sorted(
             name for name in directories
@@ -40,6 +42,8 @@ def _world_files(world_dir: str):
                 continue
             source = os.path.join(root, filename)
             relative = os.path.relpath(source, world_dir).replace(os.sep, "/")
+            if is_rebuildable_scaled_cache_path(relative):
+                continue
             if os.path.isfile(source) and not os.path.islink(source):
                 yield source, relative
 

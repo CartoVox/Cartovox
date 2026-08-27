@@ -28,10 +28,13 @@ it is displayed.
 from __future__ import annotations
 
 import hashlib
+from io import BytesIO
 import json
 import os
+import re
 import tempfile
 import threading
+import time
 from numbers import Integral
 from types import MappingProxyType, SimpleNamespace
 
@@ -49,11 +52,106 @@ from .sphere import Grid
 SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
-SCALED_RENDER_CACHE_SCHEMA_VERSION = 1
-SCALED_RENDER_VERSION = 2
+SCALED_RENDER_CACHE_SCHEMA_VERSION = 2
+SCALED_RENDER_VERSION = 3
+SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
+SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
+
+# One registry owns every dashboard view that may be rebuilt from numerical
+# fields.  Static captioned sheets are deliberately absent: scaling those PNGs
+# would only enlarge their labels and margins.  Dynamic views are painted from
+# the archive at the requested density instead.
+SCALED_VIEW_REGISTRY = MappingProxyType({
+    "relief": {
+        "output": "01_relief.png", "renderer": "relief",
+        "required_fields": ("elevation",),
+    },
+    "biomes": {
+        "output": "02_biomes.png", "renderer": "biomes",
+        "required_fields": ("elevation", "land", "biome_id"),
+        "primary_field": "biome_id", "dynamic_filter": True,
+    },
+    "soils": {
+        "output": "__scaled_soils.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "soil_id"),
+        "primary_field": "soil_id", "dynamic_filter": True,
+    },
+    "bedrock": {
+        "output": "__scaled_bedrock.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "bedrock_id"),
+        "primary_field": "bedrock_id", "dynamic_filter": True,
+    },
+    "resources": {
+        "output": "__scaled_resources.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land"),
+        "field_prefix": "resource_", "dynamic_filter": True,
+    },
+    "precipitation": {
+        "output": "__scaled_precipitation.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "precip_annual"),
+        "primary_field": "precip_annual", "dynamic_filter": True,
+    },
+    "temperature": {
+        "output": "__scaled_temperature.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "temp_annual"),
+        "primary_field": "temp_annual", "dynamic_filter": True,
+        "dynamic_mode": "scalar",
+        "scalar": {"cmap": "RdYlBu_r", "vmin": -45.0, "vmax": 35.0},
+    },
+    "seasonal_range": {
+        "output": "__scaled_seasonal_range.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "temp_warmest", "temp_coldest"),
+        "primary_field": "seasonal_range", "dynamic_filter": True,
+        "dynamic_mode": "scalar", "computed": "seasonal_range",
+        "scalar": {"cmap": "magma", "vmin": 0.0, "vmax": 55.0},
+    },
+    "aridity": {
+        "output": "__scaled_aridity.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "aridity"),
+        "primary_field": "aridity", "dynamic_filter": True,
+        "dynamic_mode": "scalar",
+        "scalar": {
+            "cmap": "BrBG", "vmin": 0.0, "vmax": 3.0,
+            "mask_ocean": True,
+        },
+    },
+    "drainage": {
+        "output": "__scaled_drainage.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "drainage_km2"),
+        "primary_field": "drainage_km2", "dynamic_filter": True,
+        "dynamic_mode": "scalar",
+        "scalar": {"cmap": "plasma", "log": True},
+    },
+    "realms": {
+        "output": "__scaled_realms.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "realm"),
+        "primary_field": "realm", "dynamic_filter": True,
+    },
+    "river_regimes": {
+        "output": "__scaled_river_regimes.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "channel_regime_id"),
+        "primary_field": "channel_regime_id", "dynamic_filter": True,
+    },
+    "stream_order": {
+        "output": "__scaled_stream_order.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "stream_order"),
+        "primary_field": "stream_order", "dynamic_filter": True,
+    },
+    "lake_regimes": {
+        "output": "__scaled_lake_regimes.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "lake_regime_id"),
+        "primary_field": "lake_regime_id", "dynamic_filter": True,
+    },
+    "drainage_basins": {
+        "output": "__scaled_drainage_basins.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "drainage_basin_id"),
+        "primary_field": "drainage_basin_id", "dynamic_filter": True,
+    },
+})
 SCALED_SOURCE_FILES = MappingProxyType({
-    "relief": "01_relief.png",
-    "biomes": "02_biomes.png",
+    view: str(spec["output"])
+    for view, spec in SCALED_VIEW_REGISTRY.items()
 })
 SCALED_SOURCE_DEPENDENCIES = (
     "world_data.npz",
@@ -63,6 +161,7 @@ SCALED_SOURCE_DEPENDENCIES = (
 
 _SCALED_RENDER_LOCKS: dict[str, threading.Lock] = {}
 _SCALED_RENDER_LOCKS_GUARD = threading.Lock()
+_SCALED_CACHE_CLEANUP_LOCKS: dict[str, threading.Lock] = {}
 
 # One registry owns the field semantics used by every saved-field rerender.
 # New fields must be classified here before they may be exposed through a
@@ -72,7 +171,18 @@ FIELD_RESAMPLING = MappingProxyType({
     "drainage_km2": "continuous",
     "canopy": "continuous",
     "lake_depth_m": "continuous",
+    "precip_annual": "continuous",
+    "temp_annual": "continuous",
+    "temp_warmest": "continuous",
+    "temp_coldest": "continuous",
+    "aridity": "continuous",
+    "soil_id": "categorical",
+    "bedrock_id": "categorical",
     "biome_id": "categorical",
+    "realm": "categorical",
+    "channel_regime_id": "categorical",
+    "stream_order": "categorical",
+    "drainage_basin_id": "categorical",
     "lake_id": "categorical",
     "lake_regime_id": "categorical",
     "lake": "binary_boundary",
@@ -97,6 +207,8 @@ CATEGORICAL_FIELDS = tuple(
 BINARY_MASK_FIELDS = tuple(
     name for name, kind in FIELD_RESAMPLING.items()
     if kind == "binary_boundary")
+
+_RESOURCE_FIELD_RE = re.compile(r"^resource_[a-z0-9_]+$")
 
 
 def dashboard_resolution_contract() -> dict:
@@ -126,7 +238,34 @@ def dashboard_resolution_contract() -> dict:
             "settlements, or other features below one saved simulation cell."
         ),
         "field_rules": field_rules,
+        "dynamic_field_pattern_rules": [{
+            "pattern": "resource_*",
+            "kind": "continuous",
+            "method": RESAMPLING_METHODS["continuous"],
+        }],
     }
+
+
+def field_resampling_kind(field_name: str) -> str | None:
+    """Return the sole declared resampling rule for one saved field."""
+    name = str(field_name or "")
+    if name in FIELD_RESAMPLING:
+        return FIELD_RESAMPLING[name]
+    if _RESOURCE_FIELD_RE.fullmatch(name):
+        return "continuous"
+    return None
+
+
+def scaled_view_required_fields(view_id: str) -> frozenset[str]:
+    """Fields that must exist before a view may advertise sharp redraws."""
+    spec = SCALED_VIEW_REGISTRY.get(str(view_id or ""))
+    if not spec:
+        return frozenset()
+    required = set(spec.get("required_fields") or ())
+    if spec.get("field_prefix") == "resource_":
+        from .resources import RESOURCE_KEYS
+        required.update(f"resource_{key}" for key in RESOURCE_KEYS)
+    return frozenset(required)
 
 
 def validate_scale(scale) -> int:
@@ -216,6 +355,207 @@ def _read_scaled_metadata(output_path: str) -> dict:
     except (OSError, TypeError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def _is_dynamic_cache_view(view_id: str) -> bool:
+    spec = SCALED_VIEW_REGISTRY.get(view_id) or {}
+    return spec.get("renderer") == "dynamic"
+
+
+def _cache_output_records(world_dir: str) -> list[dict]:
+    """Known rebuildable cache pairs, without scanning arbitrary world data."""
+    records = []
+    for view_id in SCALED_VIEW_REGISTRY:
+        first_scale = 1 if _is_dynamic_cache_view(view_id) else 2
+        for scale in range(first_scale, MAX_SCALE + 1):
+            output = _scaled_output_path(world_dir, view_id, scale)
+            metadata = _scaled_metadata_path(output)
+            files = [path for path in (output, metadata) if os.path.isfile(path)]
+            if not files:
+                continue
+            size = 0
+            last_used_ns = 0
+            for path in files:
+                try:
+                    stat = os.stat(path)
+                except OSError:
+                    continue
+                size += int(stat.st_size)
+                last_used_ns = max(last_used_ns, int(stat.st_mtime_ns))
+            records.append({
+                "view": view_id,
+                "scale": scale,
+                "output": output,
+                "metadata": metadata,
+                "files": files,
+                "size_bytes": size,
+                "last_used_ns": last_used_ns,
+            })
+    return records
+
+
+def is_rebuildable_scaled_cache_path(relative_path: str) -> bool:
+    """Whether a world-relative file belongs to the display cache.
+
+    Exact registered filenames are used instead of a broad glob so an author
+    export that happens to contain ``@2x`` is never silently omitted.
+    """
+    relative = str(relative_path or "").replace("\\", "/")
+    if not relative.startswith("projection_sources/"):
+        return False
+    filename = relative[len("projection_sources/"):]
+    if "/" in filename:
+        return False
+    for view_id, base in SCALED_SOURCE_FILES.items():
+        stem, extension = os.path.splitext(base)
+        if _is_dynamic_cache_view(view_id) and filename in {
+                base, base + ".cache.json"}:
+            return True
+        for scale in SUPPORTED_SCALES[1:]:
+            scaled = f"{stem}@{scale}x{extension}"
+            if filename in {scaled, scaled + ".cache.json"}:
+                return True
+    # Metadata for the durable 1x relief/biome source is itself derived. The
+    # source PNG remains in backups; a restored world simply rebuilds this
+    # sidecar on the next density request.
+    return filename in {
+        base + ".cache.json"
+        for view_id, base in SCALED_SOURCE_FILES.items()
+        if not _is_dynamic_cache_view(view_id)
+    }
+
+
+def scaled_cache_usage(world_dir: str) -> dict:
+    """Content-free disk accounting for one world's display cache."""
+    records = _cache_output_records(world_dir)
+    return {
+        "file_count": sum(len(record["files"]) for record in records),
+        "entry_count": len(records),
+        "total_bytes": sum(record["size_bytes"] for record in records),
+        "max_bytes": SCALED_CACHE_MAX_BYTES,
+    }
+
+
+def scaled_cache_library_diagnostics(worlds_dir: str) -> dict:
+    """Aggregate cache cost without returning world ids, paths, or content."""
+    worlds = 0
+    entries = files = total = 0
+    try:
+        children = list(os.scandir(worlds_dir))
+    except OSError:
+        children = []
+    for child in children:
+        if not child.is_dir(follow_symlinks=False) or child.name.startswith("."):
+            continue
+        usage = scaled_cache_usage(child.path)
+        if usage["entry_count"]:
+            worlds += 1
+        entries += usage["entry_count"]
+        files += usage["file_count"]
+        total += usage["total_bytes"]
+    return {
+        "worlds_with_cache": worlds,
+        "entry_count": entries,
+        "file_count": files,
+        "total_bytes": total,
+        "per_world_max_bytes": SCALED_CACHE_MAX_BYTES,
+        "contains_world_content": False,
+    }
+
+
+def _retire_scaled_render_lock(output_path: str) -> None:
+    key = os.path.realpath(output_path)
+    with _SCALED_RENDER_LOCKS_GUARD:
+        lock = _SCALED_RENDER_LOCKS.get(key)
+        if lock is None or lock.locked():
+            return
+        _SCALED_RENDER_LOCKS.pop(key, None)
+
+
+def cleanup_scaled_cache(
+        world_dir: str, *, max_bytes: int = SCALED_CACHE_MAX_BYTES,
+        preserve: str | None = None,
+        min_age_seconds: float = SCALED_CACHE_MIN_EVICTION_AGE_SECONDS) -> dict:
+    """Evict least-recently-used display entries until the cap is met.
+
+    A short grace period prevents a just-returned path from disappearing while
+    the threaded HTTP handler is about to stream it. Tests and explicit repair
+    actions may pass zero to enforce the cap immediately.
+    """
+    max_bytes = max(0, int(max_bytes))
+    world_key = os.path.realpath(world_dir)
+    with _SCALED_RENDER_LOCKS_GUARD:
+        cleanup_lock = _SCALED_CACHE_CLEANUP_LOCKS.setdefault(
+            world_key, threading.Lock())
+    removed = []
+    with cleanup_lock:
+        records = _cache_output_records(world_dir)
+        total = sum(record["size_bytes"] for record in records)
+        cutoff_ns = time.time_ns() - int(max(0.0, min_age_seconds) * 1e9)
+        for record in sorted(records, key=lambda row: row["last_used_ns"]):
+            if total <= max_bytes:
+                break
+            if os.path.realpath(record["output"]) == os.path.realpath(
+                    preserve or ""):
+                continue
+            if record["last_used_ns"] > cutoff_ns:
+                continue
+            lock = _scaled_render_lock(record["output"])
+            if lock.locked():
+                continue
+            deleted = 0
+            for path in (record["output"], record["metadata"]):
+                try:
+                    deleted += os.path.getsize(path)
+                    os.unlink(path)
+                except OSError:
+                    continue
+            if deleted:
+                total = max(0, total - deleted)
+                removed.append({
+                    "view": record["view"], "scale": record["scale"],
+                    "bytes": deleted,
+                })
+                _retire_scaled_render_lock(record["output"])
+    return {
+        "removed": removed,
+        "total_bytes": total,
+        "max_bytes": max_bytes,
+        "over_limit": total > max_bytes,
+    }
+
+
+def invalidate_scaled_cache(world_dir: str) -> dict:
+    """Delete only rebuildable display caches and derived sidecars."""
+    removed_files = 0
+    removed_bytes = 0
+    outputs = []
+    source_dir = os.path.join(world_dir, "projection_sources")
+    if not os.path.isdir(source_dir):
+        return {"removed_files": 0, "removed_bytes": 0}
+    for root, _dirs, files in os.walk(source_dir):
+        for filename in files:
+            path = os.path.join(root, filename)
+            relative = os.path.relpath(path, world_dir)
+            if not is_rebuildable_scaled_cache_path(relative):
+                continue
+            try:
+                removed_bytes += os.path.getsize(path)
+                os.unlink(path)
+            except OSError:
+                continue
+            removed_files += 1
+            outputs.append(
+                path[:-len(".cache.json")]
+                if filename.endswith(".cache.json") else path)
+    for output in outputs:
+        _retire_scaled_render_lock(output)
+    world_key = os.path.realpath(world_dir)
+    with _SCALED_RENDER_LOCKS_GUARD:
+        cleanup_lock = _SCALED_CACHE_CLEANUP_LOCKS.get(world_key)
+        if cleanup_lock is not None and not cleanup_lock.locked():
+            _SCALED_CACHE_CLEANUP_LOCKS.pop(world_key, None)
+    return {"removed_files": removed_files, "removed_bytes": removed_bytes}
 
 
 def scaled_source_etag(world_dir: str, source_key: str, scale: int) -> str:
@@ -384,7 +724,7 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
 
 
 def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str:
-    """Re-render `relief` or `biomes` from saved fields at `scale`, and cache it.
+    """Re-render one registered saved-field view at `scale`, and cache it.
 
     The output lives beside the 1x sheet in ``projection_sources/`` so the
     Regional Lens, the Mercator export and anything else that wants a clean
@@ -392,6 +732,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
     """
     source_key = _validate_source(source_key)
     scale = validate_scale(scale)
+    view_spec = SCALED_VIEW_REGISTRY[source_key]
     output_path = _scaled_output_path(world_dir, source_key, scale)
     source_dir = os.path.dirname(output_path)
     os.makedirs(source_dir, exist_ok=True)
@@ -405,24 +746,41 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
             metadata = _read_scaled_metadata(output_path)
             if (os.path.isfile(output_path)
                     and metadata.get("cache_key") == cache_key):
+                try:
+                    os.utime(_scaled_metadata_path(output_path), None)
+                except OSError:
+                    pass
+                cleanup_scaled_cache(world_dir, preserve=output_path)
                 return output_path
 
-            grid, cfg, elevation, land, hydro, biome_id, canopy = load_scaled_world(
-                world_dir, scale, need_biomes=(source_key == "biomes"))
+            renderer = str(view_spec["renderer"])
+            if renderer == "dynamic":
+                cfg, saved = load_saved_config(world_dir)
+                with np.load(os.path.join(world_dir, "world_data.npz"),
+                             allow_pickle=False) as data:
+                    base_height, base_width = np.asarray(
+                        data["elevation"]).shape
+                grid = Grid(
+                    base_width * scale, base_height * scale,
+                    float(saved.get("radius_km", cfg.radius_km)))
+                elevation = land = hydro = biome_id = canopy = None
+            else:
+                grid, cfg, elevation, land, hydro, biome_id, canopy = load_scaled_world(
+                    world_dir, scale, need_biomes=(renderer == "biomes"))
 
-            # A graticule drawn at 1x line weight looks like hairline noise once
-            # the sheet is four times larger, and the lens crops it anyway.
-            import dataclasses
-            cfg = dataclasses.replace(
-                cfg,
-                draw_graticule=cfg.draw_graticule and scale == 1,
-                # These generation-time display options are already absolute
-                # density controls. Applying them again after saved-field
-                # scaling would turn a requested 3x drawing into 9x and could
-                # add decorative coastline noise below the simulation grid.
-                data_map_detail_scale=1,
-                data_map_coast_detail=0.0,
-            )
+                # A graticule drawn at 1x line weight looks like hairline noise
+                # once the sheet is four times larger, and the lens crops it
+                # anyway.
+                import dataclasses
+                cfg = dataclasses.replace(
+                    cfg,
+                    draw_graticule=cfg.draw_graticule and scale == 1,
+                    # Generation-time display controls are already absolute
+                    # density controls. Applying them after saved-field scaling
+                    # would turn a requested 3x drawing into 9x.
+                    data_map_detail_scale=1,
+                    data_map_coast_detail=0.0,
+                )
 
             from .render import render_biomes, render_relief
             from .render_studio import honesty, honesty_png_metadata
@@ -445,14 +803,22 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
                 suffix=".png", dir=source_dir)
             os.close(fd)
             try:
-                if source_key == "relief":
+                if renderer == "relief":
                     render_relief(
                         grid, cfg, elevation, land, hydro, temporary_path,
                         names=hydro.names, pnginfo=png_metadata)
-                else:
+                elif renderer == "biomes":
                     render_biomes(
                         grid, cfg, elevation, land, hydro, biome_id, canopy,
                         temporary_path, pnginfo=png_metadata)
+                else:
+                    from .dynamic_maps import render_dynamic_map
+                    body = render_dynamic_map(
+                        world_dir, source_key, scale=scale)
+                    with Image.open(BytesIO(body)) as image:
+                        image.save(
+                            temporary_path, format="PNG", compress_level=4,
+                            pnginfo=png_metadata)
 
                 # A re-simulation or author-visible config/name edit that
                 # lands during the draw invalidates it before publication.
@@ -475,6 +841,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
                     "scale": scale,
                     "dependencies": _scaled_dependency_records(world_dir),
                 })
+                cleanup_scaled_cache(world_dir, preserve=output_path)
                 return output_path
             finally:
                 if temporary_path:

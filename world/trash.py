@@ -77,6 +77,16 @@ def move_to_trash(world_dir: str, world_id: str) -> Optional[Dict[str, Any]]:
     restored without reading the world's own manifest, which may be exactly
     the file that was corrupt when the author gave up on the project.
     """
+    # High-density dashboard drawings are rebuildable and can otherwise make
+    # the recoverable Trash needlessly large. Their absence is also the normal
+    # restore path: opening a restored world recreates whichever density the
+    # author asks for from world_data.npz.
+    try:
+        from .upsample import invalidate_scaled_cache
+        invalidate_scaled_cache(world_dir)
+    except (OSError, ValueError):
+        pass
+
     manifest = load_manifest(world_dir) or {}
     status = str(manifest.get("project_status") or "")
     if not status:

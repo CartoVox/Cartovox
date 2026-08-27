@@ -60,6 +60,11 @@ def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypa
     private_world = worlds / "world_secret"
     private_world.mkdir(parents=True)
     (private_world / "private-lore.md").write_text("my private canon")
+    cache = private_world / "projection_sources"
+    cache.mkdir()
+    (cache / "01_relief@2x.png").write_bytes(b"display-cache")
+    (cache / "01_relief@2x.png.cache.json").write_text(
+        "{}", encoding="utf-8")
     session = make_session(tmp_path)
     session.log_path.write_text(
         f"Opened {private_world}\nHome is {Path.home()}\n", encoding="utf-8"
@@ -89,6 +94,11 @@ def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypa
         report = json.loads(archive.read("diagnostics.json"))
         log = archive.read("logs/atlas-studio.log.txt").decode("utf-8")
     assert report["library"]["world_count"] == 1
+    assert report["library"]["display_cache"]["worlds_with_cache"] == 1
+    assert report["library"]["display_cache"]["total_bytes"] > 0
+    assert report["library"]["display_cache"]["contains_world_content"] is False
+    assert "world_secret" not in json.dumps(
+        report["library"]["display_cache"], sort_keys=True)
     assert report["privacy"]["world_files_included"] is False
     assert str(private_world) not in log
     assert str(Path.home()) not in log
