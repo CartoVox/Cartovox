@@ -170,6 +170,48 @@
     return radius * angle;
   }
 
+  /** Compass bearing at the first point of the shorter great-circle arc. */
+  function initialBearingDegrees(from, to) {
+    const lat1 = Number(from && from.lat);
+    const lon1 = Number(from && from.lon);
+    const lat2 = Number(to && to.lat);
+    const lon2 = Number(to && to.lon);
+    if (![lat1, lon1, lat2, lon2].every(Number.isFinite)) return null;
+    const radians = Math.PI / 180.0;
+    const phi1 = lat1 * radians;
+    const phi2 = lat2 * radians;
+    const delta = normaliseLongitude(lon2 - lon1) * radians;
+    const east = Math.sin(delta) * Math.cos(phi2);
+    const north = Math.cos(phi1) * Math.sin(phi2)
+      - Math.sin(phi1) * Math.cos(phi2) * Math.cos(delta);
+    if (Math.abs(east) < 1e-12 && Math.abs(north) < 1e-12) return 0;
+    return (Math.atan2(east, north) * 180.0 / Math.PI + 360.0) % 360.0;
+  }
+
+  /** End point after travelling an angular distance along a compass bearing. */
+  function destinationPoint(from, bearingDegrees, distanceDegrees) {
+    const lat = Number(from && from.lat);
+    const lon = Number(from && from.lon);
+    const bearing = Number(bearingDegrees);
+    const distance = Number(distanceDegrees);
+    if (![lat, lon, bearing, distance].every(Number.isFinite)) return null;
+    const radians = Math.PI / 180.0;
+    const phi1 = lat * radians;
+    const lambda1 = lon * radians;
+    const theta = bearing * radians;
+    const delta = distance * radians;
+    const sinPhi2 = Math.sin(phi1) * Math.cos(delta)
+      + Math.cos(phi1) * Math.sin(delta) * Math.cos(theta);
+    const phi2 = Math.asin(Math.max(-1, Math.min(1, sinPhi2)));
+    const lambda2 = lambda1 + Math.atan2(
+      Math.sin(theta) * Math.sin(delta) * Math.cos(phi1),
+      Math.cos(delta) - Math.sin(phi1) * Math.sin(phi2));
+    return {
+      lat: phi2 / radians,
+      lon: normaliseLongitude(lambda2 / radians),
+    };
+  }
+
   function pathDistanceKm(points, radiusKm) {
     if (!Array.isArray(points) || points.length < 2) return 0;
     let total = 0;
@@ -310,6 +352,8 @@
     normaliseLongitude,
     centralAngleRadians,
     greatCircleDistanceKm,
+    initialBearingDegrees,
+    destinationPoint,
     pathDistanceKm,
     sampleGreatCircle,
     splitAtAntimeridian,

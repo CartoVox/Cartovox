@@ -471,12 +471,16 @@ def preflight(document: Any, *, n_plates: int = 0, n_cratons: int = 0,
     pinned twenty plates on a sixteen-plate world.
     """
     intent = normalise(document if isinstance(document, Mapping) else {})
-    problems = list((intent.get("margin_report") or {}).get("problems") or [])
+    problems = [dict(problem) for problem in
+                ((intent.get("margin_report") or {}).get("problems") or [])]
 
-    for singular, plural, rows, slots in (
-            ("plate seed", "plate seeds", intent.get("plates") or [], n_plates),
-            ("craton nucleus", "craton nuclei", intent.get("cratons") or [], n_cratons),
-            ("hotspot", "hotspots", intent.get("hotspots") or [], n_hotspots)):
+    for kind, singular, plural, rows, slots in (
+            ("plates", "plate seed", "plate seeds",
+             intent.get("plates") or [], n_plates),
+            ("cratons", "craton nucleus", "craton nuclei",
+             intent.get("cratons") or [], n_cratons),
+            ("hotspots", "hotspot", "hotspots",
+             intent.get("hotspots") or [], n_hotspots)):
         if slots and len(rows) > slots:
             over = len(rows) - slots
             problems.append({
@@ -486,6 +490,10 @@ def preflight(document: Any, *, n_plates: int = 0, n_cratons: int = 0,
                             f"slot{'' if slots == 1 else 's'}; the last {over} "
                             "would be dropped."),
                 "remedy": f"Remove {over}, or raise the world's count.",
+                "subjects": [
+                    {"kind": kind, "id": row["id"]}
+                    for row in rows[-over:]
+                ],
             })
 
     # Two seeds in the same cell is one plate, not two.
@@ -502,7 +510,31 @@ def preflight(document: Any, *, n_plates: int = 0, n_cratons: int = 0,
                                 "enough that one may swallow the other's "
                                 "ground."),
                     "remedy": "Move them further apart.",
+                    "subjects": [
+                        {"kind": "plates", "id": first_id},
+                        {"kind": "plates", "id": second_id},
+                    ],
                 })
+
+    # Margin arithmetic predates the map editor and names its records with
+    # flat keys. Add one common subject shape at the API boundary so the same
+    # report can highlight the exact map marker and precise form row without
+    # teaching the browser every historical problem variant.
+    for problem in problems:
+        subjects = list(problem.get("subjects") or [])
+        if problem.get("margin"):
+            subjects.append({"kind": "margins", "id": problem["margin"]})
+        if problem.get("plate"):
+            subjects.append({"kind": "plates", "id": problem["plate"]})
+        seen = set()
+        unique_subjects = []
+        for subject in subjects:
+            key = (subject["kind"], subject["id"])
+            if key in seen:
+                continue
+            seen.add(key)
+            unique_subjects.append(subject)
+        problem["subjects"] = unique_subjects
 
     return {
         "intent": intent,

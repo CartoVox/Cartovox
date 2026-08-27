@@ -206,7 +206,27 @@ def test_preflight_warns_about_seeds_on_top_of_each_other():
     report = td.preflight({"plates": [
         {"id": "a", "lat": 0.0, "lon": 0.0},
         {"id": "b", "lat": 0.5, "lon": 0.5}]})
-    assert any("swallow" in row["message"] for row in report["problems"])
+    problem = next(row for row in report["problems"]
+                   if "swallow" in row["message"])
+    assert problem["subjects"] == [
+        {"kind": "plates", "id": "a"},
+        {"kind": "plates", "id": "b"},
+    ]
+
+
+def test_preflight_names_map_subjects_for_margin_and_slot_conflicts():
+    report = td.preflight({
+        "plates": [WEST, EAST],
+        "margins": [{"id": "close", "between": ["west", "missing"],
+                     "kind": "converge"}],
+    }, n_plates=1)
+    by_message = report["problems"]
+    margin = next(row for row in by_message if row.get("margin") == "close")
+    slots = next(row for row in by_message if "only 1 slot" in row["message"])
+    assert {(subject["kind"], subject["id"])
+            for subject in margin["subjects"]} == {
+        ("margins", "close")}
+    assert slots["subjects"] == [{"kind": "plates", "id": "east"}]
 
 
 def test_preflight_on_nothing_is_empty_and_quiet():

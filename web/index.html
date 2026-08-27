@@ -516,11 +516,47 @@
                 <span id="director-count" class="side-note">nothing pinned</span>
               </summary>
               <p class="side-note" id="director-note"></p>
+              <section class="director-map-editor" aria-label="Tectonic intent map editor">
+                <div class="director-map-head">
+                  <strong>Coordinate canvas</strong>
+                  <span>Draft only until you apply it</span>
+                </div>
+                <div class="director-map-toolbar" role="toolbar"
+                     aria-label="Tectonic map tools">
+                  <button type="button" class="director-map-tool" data-director-map-tool="select"
+                          aria-pressed="true">Select / move</button>
+                  <button type="button" class="director-map-tool" data-director-map-tool="plate"
+                          aria-pressed="false">Add plate</button>
+                  <button type="button" class="director-map-tool" data-director-map-tool="craton"
+                          aria-pressed="false">Add shield</button>
+                  <button type="button" class="director-map-tool" data-director-map-tool="motion"
+                          aria-pressed="false">Motion</button>
+                  <button type="button" class="director-map-tool" data-director-map-tool="margin"
+                          aria-pressed="false">Margin</button>
+                  <select id="director-map-margin-kind" aria-label="New margin kind">
+                    <option value="converge">Converge</option>
+                    <option value="diverge">Diverge</option>
+                    <option value="transform">Slide past</option>
+                  </select>
+                  <button type="button" class="director-map-tool is-danger"
+                          data-director-map-tool="delete" aria-pressed="false">Delete</button>
+                </div>
+                <svg id="director-map" class="director-map" viewBox="0 0 1000 500"
+                     preserveAspectRatio="none" tabindex="0" role="group"
+                     aria-label="World coordinate canvas for plate seeds and craton nuclei"></svg>
+                <p id="director-map-status" class="director-map-status" aria-live="polite">
+                  Select and drag a seed, or choose an add tool. Typed coordinates remain available below.
+                </p>
+              </section>
               <div id="director-stages" class="director-stages"></div>
               <div class="brief-actions">
                 <button type="button" id="btn-director-check" class="btn btn-ghost btn-sm">Check before building</button>
-                <button type="button" id="btn-director-clear" class="btn btn-ghost btn-sm">Clear</button>
+                <button type="button" id="btn-director-undo" class="btn btn-ghost btn-sm" disabled>Undo</button>
+                <button type="button" id="btn-director-reset" class="btn btn-ghost btn-sm" disabled>Reset draft</button>
+                <button type="button" id="btn-director-clear" class="btn btn-ghost btn-sm">Clear draft</button>
+                <button type="button" id="btn-director-apply" class="btn btn-primary btn-sm" disabled>Apply to brief</button>
               </div>
+              <p id="director-apply-state" class="side-note" aria-live="polite">Draft matches the applied brief.</p>
               <div id="director-problems" class="director-problems" aria-live="polite"></div>
             </details>
 

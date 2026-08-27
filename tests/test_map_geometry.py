@@ -311,6 +311,22 @@ class BrowserMapGeometryTests(unittest.TestCase):
         self.assertTrue(result["finite"])
         self.assertGreater(result["count"], 2)
 
+    def test_bearing_handle_geometry_round_trips_across_the_seam(self):
+        result = _run_geometry("""
+            const start = {lat: 72, lon: 176};
+            const destination = geometry.destinationPoint(start, 65, 18);
+            process.stdout.write(JSON.stringify({
+                destination,
+                bearing: geometry.initialBearingDegrees(start, destination),
+                angle: geometry.centralAngleRadians(start, destination)
+                    * 180 / Math.PI,
+            }));
+        """)
+        self.assertGreaterEqual(result["destination"]["lon"], -180)
+        self.assertLessEqual(result["destination"]["lon"], 180)
+        self.assertAlmostEqual(result["bearing"], 65, places=8)
+        self.assertAlmostEqual(result["angle"], 18, places=8)
+
     def test_an_analytical_sheet_places_the_world_inside_its_axes_box(self):
         width, height = SHEET_SIZE
         x0, y0, x1, y1 = SHEET_BOX
