@@ -29,7 +29,8 @@ from __future__ import annotations
 
 import json
 import os
-from types import SimpleNamespace
+from numbers import Integral
+from types import MappingProxyType, SimpleNamespace
 
 import numpy as np
 from PIL import Image
@@ -37,15 +38,98 @@ from PIL import Image
 from .sphere import Grid
 
 
-# Enlarging beyond this stops buying visible detail and starts costing real
-# memory: a 4x relief sheet is 5760x2880 before the river overlay's own
+# Dashboard density is an absolute multiple of the saved simulation grid. A
+# larger value is never relative to the currently displayed file. Enlarging
+# beyond 4x stops buying visible detail and starts costing real memory: a 4x
+# relief sheet is 5760x2880 for a 1440x720 world before the river overlay's own
 # supersampling multiplies it again.
-MAX_SCALE = 4
+SUPPORTED_SCALES = (1, 2, 3, 4)
+MAX_SCALE = SUPPORTED_SCALES[-1]
+RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 
-# Fields the relief and biome sheets read, and how each may be resampled.
-CONTINUOUS_FIELDS = ("elevation", "drainage_km2", "canopy")
-CATEGORICAL_FIELDS = ("biome_id",)
-BINARY_MASK_FIELDS = ("lake", "salt_pan", "is_river")
+# One registry owns the field semantics used by every saved-field rerender.
+# New fields must be classified here before they may be exposed through a
+# scaled dashboard view.
+FIELD_RESAMPLING = MappingProxyType({
+    "elevation": "continuous",
+    "drainage_km2": "continuous",
+    "canopy": "continuous",
+    "lake_depth_m": "continuous",
+    "biome_id": "categorical",
+    "lake_id": "categorical",
+    "lake_regime_id": "categorical",
+    "lake": "binary_boundary",
+    "salt_pan": "binary_boundary",
+    "is_river": "binary_boundary",
+    "lake_outlet": "binary_boundary",
+    "land": "derived",
+})
+RESAMPLING_METHODS = MappingProxyType({
+    "continuous": "bicubic",
+    "categorical": "nearest_neighbor",
+    "binary_boundary": "bicubic_then_threshold",
+    "derived": "recompute_from_elevation",
+})
+
+# Compatibility aliases for code that reasons about one class of fields. They
+# are derived from the registry so the declarations cannot drift apart.
+CONTINUOUS_FIELDS = tuple(
+    name for name, kind in FIELD_RESAMPLING.items() if kind == "continuous")
+CATEGORICAL_FIELDS = tuple(
+    name for name, kind in FIELD_RESAMPLING.items() if kind == "categorical")
+BINARY_MASK_FIELDS = tuple(
+    name for name, kind in FIELD_RESAMPLING.items()
+    if kind == "binary_boundary")
+
+
+def dashboard_resolution_contract() -> dict:
+    """Return the JSON-safe public contract for high-density map drawings."""
+    field_rules = []
+    for kind in ("continuous", "categorical", "binary_boundary", "derived"):
+        field_rules.append({
+            "kind": kind,
+            "method": RESAMPLING_METHODS[kind],
+            "fields": [
+                name for name, field_kind in FIELD_RESAMPLING.items()
+                if field_kind == kind
+            ],
+        })
+    return {
+        "schema_version": RESOLUTION_CONTRACT_SCHEMA_VERSION,
+        "scale_basis": "absolute_multiple_of_saved_simulation_grid",
+        "supported_scales": list(SUPPORTED_SCALES),
+        "simulation_resolution_unchanged": True,
+        "ml_super_resolution": {
+            "available": False,
+            "status": "out_of_scope",
+        },
+        "notice": (
+            "Higher pixel-density drawings reduce display blur, but do not "
+            "increase simulation resolution or create features below one "
+            "saved simulation cell."
+        ),
+        "field_rules": field_rules,
+    }
+
+
+def validate_scale(scale) -> int:
+    """Return a canonical dashboard scale or reject an invalid value.
+
+    Query parameters arrive as strings, so the canonical strings ``1`` through
+    ``4`` are accepted. Floats, booleans, padded values and heuristic labels
+    such as ``auto`` are rejected rather than silently changing the request.
+    """
+    if isinstance(scale, str):
+        if scale not in {str(value) for value in SUPPORTED_SCALES}:
+            raise ValueError("scale must be one of 1, 2, 3, or 4")
+        value = int(scale)
+    elif isinstance(scale, Integral) and not isinstance(scale, bool):
+        value = int(scale)
+    else:
+        raise ValueError("scale must be one of 1, 2, 3, or 4")
+    if value not in SUPPORTED_SCALES:
+        raise ValueError("scale must be one of 1, 2, 3, or 4")
+    return value
 
 
 def _wrap_pad(field: np.ndarray, pad: int) -> np.ndarray:
@@ -59,8 +143,8 @@ def _wrap_pad(field: np.ndarray, pad: int) -> np.ndarray:
 
 def upsample_continuous(field: np.ndarray, scale: int) -> np.ndarray:
     """Bicubic resample, wrapping in longitude so the seam stays invisible."""
-    scale = int(scale)
-    if scale <= 1:
+    scale = validate_scale(scale)
+    if scale == 1:
         return np.asarray(field, dtype=np.float64)
     source = np.asarray(field, dtype=np.float32)
     pad = 2
@@ -79,9 +163,9 @@ def upsample_categorical(field: np.ndarray, scale: int) -> np.ndarray:
     Blending biome 9 (taiga) and biome 10 (cold steppe) yields 9.5, which is
     not a classification the simulation ever produced.
     """
-    scale = int(scale)
+    scale = validate_scale(scale)
     source = np.asarray(field)
-    if scale <= 1:
+    if scale == 1:
         return source
     return np.repeat(np.repeat(source, scale, axis=0), scale, axis=1)
 
@@ -99,19 +183,11 @@ def upsample_mask(field: np.ndarray, scale: int, threshold: float = 0.5) -> np.n
     Without this, a nearest-neighbour lake beside a bicubic-smooth hillshade
     reads as a bug: the terrain flows and the water is built from 4x4 blocks.
     """
-    scale = int(scale)
+    scale = validate_scale(scale)
     source = np.asarray(field, dtype=bool)
-    if scale <= 1:
+    if scale == 1:
         return source
     return upsample_continuous(source.astype(np.float32), scale) >= threshold
-
-
-def scale_bounds(scale) -> int:
-    try:
-        value = int(scale)
-    except (TypeError, ValueError):
-        return 1
-    return max(1, min(MAX_SCALE, value))
 
 
 def load_saved_config(world_dir: str):
@@ -134,7 +210,7 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
     Raises FileNotFoundError when the world has no saved numeric archive, which
     is the only honest answer for a legacy or partial project.
     """
-    scale = scale_bounds(scale)
+    scale = validate_scale(scale)
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
         raise FileNotFoundError(
@@ -211,7 +287,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
     """
     if source_key not in {"relief", "biomes"}:
         raise ValueError(f"unsupported source: {source_key}")
-    scale = scale_bounds(scale)
+    scale = validate_scale(scale)
 
     source_dir = os.path.join(world_dir, "projection_sources")
     filename = "01_relief.png" if source_key == "relief" else "02_biomes.png"

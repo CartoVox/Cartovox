@@ -822,11 +822,19 @@ same stable feature identity. Filters are remembered locally and do not change
 the simulation.
 
 Use **Regional lens** to click anywhere on the world—or choose a named atlas
-region—and receive a wrap-aware high-resolution crop plus measured elevation,
+region—and receive a wrap-aware high-density crop plus measured elevation,
 temperature, rainfall, dominant biome, realm, resources, water features, and
 nearby lore. Four regional layers and several journey-scale radii are available,
 including across the antimeridian. Existing saved worlds gain both tools when
 reopened; regeneration is not required.
+
+High-density saved-field rendering is limited to absolute multiples of the
+saved simulation grid: **1x, 2x, 3x, or 4x**. Continuous fields use bicubic
+interpolation; categorical fields use nearest-neighbour; eligible two-class
+boundaries are interpolated and thresholded. These higher-pixel-density
+drawings reduce blur, but they do not increase simulation resolution or create
+features below one saved cell. ML super-resolution is intentionally out of
+scope.
 
 Deep Time histories include play/pause, four playback speeds, looping, a clear
 era counter, and a concise narration of each era's dominant events. Playback is

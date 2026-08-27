@@ -17,8 +17,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from world.upsample import (MAX_SCALE, scale_bounds, upsample_categorical,
-                            upsample_continuous, upsample_mask)
+from world.upsample import (FIELD_RESAMPLING, RESAMPLING_METHODS,
+                            SUPPORTED_SCALES, dashboard_resolution_contract,
+                            upsample_categorical, upsample_continuous,
+                            upsample_mask, validate_scale)
 
 
 class ResamplingRuleTests(unittest.TestCase):
@@ -75,17 +77,81 @@ class ResamplingRuleTests(unittest.TestCase):
         repeated = compactness(upsample_categorical(mask, 4))
         self.assertLess(smoothed, repeated)
 
-    def test_scale_is_bounded_and_survives_nonsense(self):
-        self.assertEqual(scale_bounds(0), 1)
-        self.assertEqual(scale_bounds(-3), 1)
-        self.assertEqual(scale_bounds(99), MAX_SCALE)
-        self.assertEqual(scale_bounds("not a number"), 1)
-        self.assertEqual(scale_bounds(3), 3)
+    def test_only_the_four_absolute_dashboard_scales_are_valid(self):
+        for scale in SUPPORTED_SCALES:
+            self.assertEqual(validate_scale(scale), scale)
+            self.assertEqual(validate_scale(str(scale)), scale)
+        for invalid in (0, -3, 5, 2.0, 2.5, True, None, "03", "auto", ""):
+            with self.subTest(scale=invalid), self.assertRaises(ValueError):
+                validate_scale(invalid)
+
+    def test_all_resamplers_reject_an_invalid_scale(self):
+        field = np.zeros((4, 8))
+        for resampler in (upsample_continuous, upsample_categorical,
+                          upsample_mask):
+            with self.subTest(resampler=resampler.__name__):
+                with self.assertRaises(ValueError):
+                    resampler(field, 5)
+
+    def test_scale_is_an_absolute_multiple_of_the_saved_grid(self):
+        field = np.zeros((6, 8))
+        for scale in SUPPORTED_SCALES:
+            for resampler in (upsample_continuous, upsample_categorical,
+                              upsample_mask):
+                with self.subTest(scale=scale, resampler=resampler.__name__):
+                    grown = resampler(field, scale)
+                    self.assertEqual(grown.shape, (6 * scale, 8 * scale))
 
     def test_scale_one_is_an_identity(self):
         field = np.arange(48, dtype=float).reshape(6, 8)
         self.assertTrue(np.array_equal(upsample_continuous(field, 1), field))
         self.assertTrue(np.array_equal(upsample_categorical(field, 1), field))
+
+
+class ResolutionContractTests(unittest.TestCase):
+    def test_contract_names_every_saved_field_once(self):
+        expected = {
+            "elevation": "continuous",
+            "drainage_km2": "continuous",
+            "canopy": "continuous",
+            "lake_depth_m": "continuous",
+            "biome_id": "categorical",
+            "lake_id": "categorical",
+            "lake_regime_id": "categorical",
+            "lake": "binary_boundary",
+            "salt_pan": "binary_boundary",
+            "is_river": "binary_boundary",
+            "lake_outlet": "binary_boundary",
+            "land": "derived",
+        }
+        self.assertEqual(dict(FIELD_RESAMPLING), expected)
+        self.assertEqual(dict(RESAMPLING_METHODS), {
+            "continuous": "bicubic",
+            "categorical": "nearest_neighbor",
+            "binary_boundary": "bicubic_then_threshold",
+            "derived": "recompute_from_elevation",
+        })
+
+        advertised = {}
+        for rule in dashboard_resolution_contract()["field_rules"]:
+            self.assertEqual(rule["method"], RESAMPLING_METHODS[rule["kind"]])
+            for field in rule["fields"]:
+                self.assertNotIn(field, advertised)
+                advertised[field] = rule["kind"]
+        self.assertEqual(advertised, expected)
+
+    def test_contract_is_explicit_about_drawing_not_simulation_detail(self):
+        contract = dashboard_resolution_contract()
+        self.assertEqual(contract["supported_scales"], [1, 2, 3, 4])
+        self.assertEqual(
+            contract["scale_basis"],
+            "absolute_multiple_of_saved_simulation_grid")
+        self.assertTrue(contract["simulation_resolution_unchanged"])
+        self.assertFalse(contract["ml_super_resolution"]["available"])
+        self.assertEqual(
+            contract["ml_super_resolution"]["status"], "out_of_scope")
+        self.assertIn("drawings", contract["notice"])
+        self.assertIn("simulation resolution", contract["notice"])
 
 
 class SavedWorldRenderTests(unittest.TestCase):
@@ -150,11 +216,11 @@ class SavedWorldRenderTests(unittest.TestCase):
         self.assertEqual(render_scaled_source(self.world, "relief", 3), third)
         self.assertEqual(os.path.getmtime(third), stamp)
 
-    def test_an_out_of_range_scale_is_clamped_not_rejected(self):
+    def test_an_out_of_range_scale_is_rejected(self):
         from world.upsample import render_scaled_source
 
-        path = render_scaled_source(self.world, "relief", 99)
-        self.assertIn(f"@{MAX_SCALE}x", path)
+        with self.assertRaisesRegex(ValueError, "scale must be one of"):
+            render_scaled_source(self.world, "relief", 99)
 
     def test_a_world_without_a_numeric_archive_says_so(self):
         from world.upsample import load_scaled_world
