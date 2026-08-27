@@ -917,7 +917,13 @@ def atlas_memory_report(grid, cfg, plates):
     from .plate_memory import machine_memory
 
     planned = plan_plates(grid, cfg, plates)
-    available, total = machine_memory()
+    guard_enabled = bool(getattr(cfg, "atlas_memory_guard", True))
+    # A fixed-resource build deliberately opts out of machine-dependent plate
+    # sizing.  Do not reintroduce host state through the informational report:
+    # this path is used by the cross-process reproducibility gate, and a live
+    # free-memory reading would make an otherwise identical world_summary.json
+    # differ from one process to the next.
+    available, total = machine_memory() if guard_enabled else (0, 0)
     peak = max((plan.peak_bytes for _plate, plan in planned), default=0)
     reduced = [(plate, plan) for plate, plan in planned if plan.reduced]
 
@@ -932,6 +938,8 @@ def atlas_memory_report(grid, cfg, plates):
     if total:
         headline += (f"; this machine has {available / 1e9:.1f} GB free of "
                      f"{total / 1e9:.1f} GB")
+    elif not guard_enabled:
+        headline += "; adaptive memory guard is disabled"
     else:
         # Saying "unknown" is the honest version of the old behaviour, which
         # silently skipped the check on any platform it could not read.

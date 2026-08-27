@@ -19,10 +19,11 @@ that is not true here.
                 when a change moves them, and prints how far they moved, so a
                 deliberate improvement is one --update away and an accidental
                 regression is not silent.
-  determinism   the same seed built twice in *separate processes* must produce
-                byte-identical measurements and byte-identical plates. Same
-                process is not a test: it would not catch a salted hash, which
-                is exactly the bug this repo has already had once.
+  determinism   the same seed built twice in *separate processes* under a fixed
+                resource policy must produce byte-identical measurements and
+                byte-identical plates. Same process is not a test: it would not
+                catch a salted hash, which is exactly the bug this repo has
+                already had once.
   isolation     and the same seed must render identically whether or not the
                 process drew a different world first, which determinism alone
                 cannot show -- both its runs have the same history.
@@ -69,6 +70,10 @@ QUICK_PLATE_ARGS = [
     "--set", "plate_width_world=2600",
     "--set", "plate_width_continent=2200",
     "--set", "plate_width_region=2000",
+    # Real builds adapt plate size to currently free memory. Reproducibility
+    # needs a fixed resource policy; resource fallback is covered separately
+    # with explicit budgets in tests/test_atlas_memory.py.
+    "--set", "atlas_memory_guard=false",
 ]
 
 PASS = "  ok  "
@@ -101,6 +106,7 @@ def build(seed, out_dir, quick=True, atlas=True, width=None):
         cfg = dataclasses.replace(cfg, width=cfg.width // 2, height=cfg.height // 2,
                                   moisture_iterations=140, current_iterations=500,
                                   atlas_supersample=2,
+                                  atlas_memory_guard=False,
                                   plate_width_world=2600,
                                   plate_width_continent=2200,
                                   plate_width_region=2000)

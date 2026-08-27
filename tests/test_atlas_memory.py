@@ -297,6 +297,21 @@ class AtlasMemoryReportTests(unittest.TestCase):
         self.assertEqual(report["plates"], [])
         self.assertEqual(report["peak_bytes"], 0)
 
+    def test_a_fixed_resource_report_does_not_capture_live_machine_memory(self):
+        grid, _elevation, _land, _hydrology = _tiny_world()
+        cfg = dataclasses.replace(CONFIG, atlas_memory_guard=False)
+        plates = [{"file": "00-world", "kind": "world", "region": None,
+                   "width_px": 800}]
+
+        with patch("world.plate_memory.machine_memory",
+                   side_effect=AssertionError("must not read host state")):
+            report = atlas.atlas_memory_report(grid, cfg, plates)
+
+        self.assertEqual(report["available_bytes"], 0)
+        self.assertEqual(report["total_bytes"], 0)
+        self.assertEqual(report["plates"][0]["budget_bytes"], 0)
+        self.assertIn("adaptive memory guard is disabled", report["lines"][0])
+
 
 def _write_deferred_world(world_dir: Path, deferred):
     shape = (8, 16)
