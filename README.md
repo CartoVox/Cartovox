@@ -103,6 +103,12 @@ the application. Its local Inter, Newsreader, and Cinzel variable fonts ship
 with their SIL OFL 1.1 license texts; `web/vendor/fonts/README.md` records the
 exact files, sources, hashes, and installer checks.
 
+**Atlas Studio is a desktop instrument.** Its complete generation, map
+inspection, sculpting, writing, and export workflow is designed for a laptop or
+desktop display with a keyboard and precise pointer. The responsive mobile
+layout is for reviewing a world and light navigation, not the primary authoring
+workflow.
+
 ### Tester builds
 
 Published Apple Silicon macOS, Intel macOS, Windows, and Linux x64 builds appear
@@ -356,9 +362,16 @@ detail.**
   recalibrates its ETA from completed plate timings. Draft finish, selective
   world/continent/region sheets, and “stop after this plate” keep early review
   runs practical; deferred sheets can be rendered from saved data later.
-- **Large local outputs.** Finished projects live in `worlds/`, one-off CLI
-  output defaults to `out/`, and both are ignored by Git. A fully rendered world
-  can occupy hundreds of megabytes.
+- **Visible local-storage cost.** Before generation, the preflight reports the
+  expected output range and available disk space for the selected grid, atlas
+  finish, and sheet set. It learns from completed builds of the same shape on
+  this machine; until then, the current reference bands are 45–100 MiB for
+  Quick, 180–360 MiB for Full without illustrated plates, and 258–622 MiB for
+  Full with every publication plate selected. Atlas warns above 500 MiB and
+  when the upper estimate plus a 1 GiB safety reserve will not fit. Rebuildable
+  2×–4× display caches have a separate 512 MiB per-world ceiling. Finished
+  Studio projects live in `worlds/`, one-off CLI output defaults to `out/`, and
+  both are ignored by Git.
 - **Reproducible foundations.** A seed plus saved configuration reproduces the
   physical simulation. A committed project receives its own opaque `world_…`
   ID, so generating the same seed twice never overwrites the first project.
@@ -1039,6 +1052,15 @@ Common levers:
 ## Known limits
 
 Things that are approximated, in case you build lore that leans on them:
+
+- **Desktop is the authoring target.** The responsive mobile layout preserves
+  navigation and supports review, but generating, comparing, sculpting, writing,
+  and publishing a world are designed for a laptop or desktop display.
+- **Drawing density is not simulation detail.** Auto and 2×–4× make eligible
+  saved-field maps hold up better while zooming, but they interpolate the same
+  saved cells. Static illustrated, composite, seasonal, and projection sheets
+  remain Original-only; use the vector sheet when linework must stay sharp at
+  arbitrary scale.
 
 - **Deep Time is opt-in and finite-area.** The default generator remains one
   kinematic snapshot. Its motion field is correlated around generated primary

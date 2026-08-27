@@ -2116,9 +2116,11 @@
           <button type="button" class="close-modal" data-close-manual aria-label="Close manual">&times;</button>
         </div>
         <div class="modal-body manual-body">
-          <p class="manual-intro">Atlas Studio is a local worldbuilding simulator. Use quick
-             candidates to discover a geography first; spend the long build only on a seed
-             whose story possibilities you already like.</p>
+          <p class="manual-intro"><strong>Atlas Studio is a desktop instrument.</strong>
+             Use quick candidates to discover a geography first; spend the long build only
+             on a seed whose story possibilities you already like. The responsive mobile
+             layout supports review and light navigation, not the primary generation,
+             sculpting, writing, or publishing workflow.</p>
 
           <section class="manual-workspace-tour" data-extension-slot="tutorial-catalog"
                    aria-label="Workspace tour">
@@ -2159,13 +2161,24 @@
                 on Windows for a world with its atlas; Linux timing will vary by machine until
                 the first test cohort reports back. Hardware and settings can take longer.
                 Keep the progress window open—the elapsed clock continues during long phases.</div>
+              <p>Before you select <strong>Generate this world</strong>, the preflight reports
+                 time, output, and free disk for the exact grid, atlas finish, and selected
+                 sheets. It learns from completed builds of the same shape on this machine.
+                 Until then, its current reference bands are 45–100 MiB for Quick, 180–360 MiB
+                 for Full without illustrated plates, and 258–622 MiB for Full with every
+                 publication plate selected. Atlas warns above 500 MiB and when the upper
+                 estimate plus a 1 GiB safety reserve will not fit.</p>
             </section>
             <section class="manual-section">
               <h3>World workspace</h3>
               <p>The <strong>Generated views</strong> library groups every available terrain,
                  climate, seasonal, wind, water, society, cartographic, atlas, and projection
-                 image. Choose <strong>Original</strong> to inspect the full-resolution sheet or
-                 <strong>PNG</strong> to save that exact view.</p>
+                 image. Use <strong>Auto</strong>, <strong>Original</strong>, or
+                 <strong>2×–4×</strong> drawing density on eligible saved-field maps, then
+                 <strong>PNG</strong> to save the exact view. Higher density reduces zoom blur
+                 but interpolates the same simulated cells; it does not add terrain or increase
+                 simulation resolution. Static illustrated and composite sheets remain
+                 Original-only, while the vector sheet keeps linework sharp at arbitrary scale.</p>
               <p>On rainfall, biome, soil, bedrock, resource, realm, watershed, stream-order,
                  river-permanence, and lake-regime views, the colour key is interactive. Choose
                  <strong>All</strong>, <strong>None</strong>, or individual classes; context controls
@@ -2190,7 +2203,9 @@
                  local pins, and hand-drawn routes.</p>
               <p><strong>Atlas</strong> holds illustrated plates and six curated cartographer
                  reading desks. Each desk gathers the useful available views for a particular task
-                 and clearly marks recommendations omitted from this build. <strong>Travel</strong> compares
+                 and clearly marks recommendations omitted from this build. A saved atlas source
+                 can redraw the illustrated world with names or as a no-label painting base
+                 without re-running the simulation. <strong>Travel</strong> compares
                  fast, safe, balanced, and trade-minded journeys between named places using terrain,
                  roads, realms, rivers, currents, seasons, hazards, and resource provinces. It also
                  reports elevation, current advantage, supplies, dry stretches, markets and tolls;
@@ -2259,11 +2274,14 @@
           </section>
 
           <section class="manual-limits">
-            <h3>Good beta-testing habits</h3>
+            <h3>Limits and good beta-testing habits</h3>
             <ul>
+              <li>Use a laptop or desktop for authoring. Mobile layouts are for review and light navigation.</li>
               <li>Save the seed and preset when reporting a strange result.</li>
               <li>Try Preview or Quick before committing to a full-resolution run.</li>
               <li>Preview is disposable; Quick commits at least a 720 × 360 source grid, while Full commits at least 1440 × 720.</li>
+              <li>2×–4× drawing density reduces blur without creating detail below one saved simulation cell.</li>
+              <li>High-density display caches are rebuildable, excluded from project backups, and limited to 512 MiB per world.</li>
               <li>Treat generated lore as a proposal and physical outputs as a worldbuilding model, not scientific forecasting.</li>
               <li>Finished projects stay in your local Atlas worlds folder; brief and shortlist notes stay in this app unless you export or share them.</li>
             </ul>
