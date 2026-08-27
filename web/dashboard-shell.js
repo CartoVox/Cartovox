@@ -2,28 +2,29 @@
  * Atlas Studio dashboard shell
  *
  * Feature controllers continue to own their own tabs and data. This file maps
- * those tabs into five user-goal workspaces and enhances opt-in panels/maps.
+ * those tabs into four user-goal destinations and enhances opt-in panels/maps.
  * Adding a feature should require attributes, not another shell rewrite.
  */
 (function () {
   'use strict';
 
   const WORKSPACES = Object.freeze({
-    home: { label: 'Home', defaultTab: 'archive' },
+    // `home` remains the internal key so existing layout preferences and
+    // data-open-workspace routes continue to reopen the same saved surface.
+    home: { label: 'Library', defaultTab: 'archive' },
     create: { label: 'Create', defaultTab: 'explorer' },
     world: { label: 'World', defaultTab: 'studio' },
     write: { label: 'Write', defaultTab: 'dossier' },
-    play: { label: 'Play', defaultTab: 'travel' },
   });
   const PANEL_STORE = 'atlasStudio.collapsedPanels.v1';
   const LAYOUT_STORE = 'atlasStudio.layoutPreferences.v1';
+  const WORKSPACE_TAB_STORE = 'atlasStudio.workspaceTabs.v1';
   const LAYOUT_GROUP_LABELS = Object.freeze({
     app: 'App chrome',
-    home: 'Home',
+    home: 'Library',
     create: 'Create',
     world: 'World',
     write: 'Write',
-    play: 'Play',
   });
   const LAYOUT_REGION_CATALOG = Object.freeze([
     { key: 'home.welcome', selector: '#tab-archive .home-hero', label: 'Welcome and shortcuts' },
@@ -63,6 +64,7 @@
   });
   let fallbackSurface = null;
   let layoutHidden = readLayoutState();
+  const workspaceTabs = readWorkspaceTabState();
   const layoutZones = new Map();
   let layoutDiscoveryTimer = null;
   let layoutLastLauncher = null;
@@ -80,8 +82,15 @@
   function readLayoutState() {
     try {
       const saved = JSON.parse(localStorage.getItem(LAYOUT_STORE) || '{}');
-      return new Set(Array.isArray(saved.hidden)
+      const hidden = new Set(Array.isArray(saved.hidden)
         ? saved.hidden.filter(key => typeof key === 'string') : []);
+      // Phase 7 folds Travel and Campaign into World. A hidden shortcut for
+      // the retired Play destination has no element to restore and must not
+      // remain as an unexplained item in the hidden-count badge. Preferences
+      // for the Travel and Campaign regions themselves keep their old stable
+      // keys and remain intact.
+      hidden.delete('navigation:workspace:play');
+      return hidden;
     } catch (_error) { return new Set(); }
   }
 
@@ -92,6 +101,37 @@
         hidden: Array.from(layoutHidden).sort(),
       }));
     } catch (_error) { /* A custom layout is optional in private browsing. */ }
+  }
+
+  function readWorkspaceTabState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(WORKSPACE_TAB_STORE) || '{}');
+      return Object.fromEntries(Object.entries(saved).filter(
+        ([workspaceId, tabId]) => WORKSPACES[workspaceId]
+          && typeof tabId === 'string'));
+    } catch (_error) { return {}; }
+  }
+
+  function writeWorkspaceTabState() {
+    try { localStorage.setItem(WORKSPACE_TAB_STORE, JSON.stringify(workspaceTabs)); }
+    catch (_error) { /* Remembering a section is optional in private browsing. */ }
+  }
+
+  function rememberWorkspaceTab(workspaceId, tabId) {
+    const button = document.querySelector(
+      `.tab-btn[data-workspace="${workspaceId}"][data-tab="${tabId}"]`);
+    if (!button || workspaceTabs[workspaceId] === tabId) return;
+    workspaceTabs[workspaceId] = tabId;
+    writeWorkspaceTabState();
+  }
+
+  function preferredWorkspaceTab(workspaceId) {
+    const remembered = workspaceTabs[workspaceId];
+    if (remembered && document.querySelector(
+      `.tab-btn[data-workspace="${workspaceId}"][data-tab="${remembered}"]`)) {
+      return remembered;
+    }
+    return WORKSPACES[workspaceId]?.defaultTab;
   }
 
   function workspaceForTab(tabId) {
@@ -118,6 +158,15 @@
     }
   }
 
+  function syncContextNavigation(tabId = activeTabId()) {
+    document.querySelectorAll('.tab-btn[data-tab]').forEach(button => {
+      const active = button.dataset.tab === tabId;
+      button.setAttribute('aria-controls', `tab-${button.dataset.tab}`);
+      if (active) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
+  }
+
   function openTab(tabId) {
     const button = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
     if (!button) return false;
@@ -137,6 +186,37 @@
       || document.querySelector('.tab-btn.active')?.dataset.workspace
       || 'home';
     setActiveWorkspace(workspace);
+    syncContextNavigation(tabId);
+    rememberWorkspaceTab(workspace, tabId);
+  }
+
+  const NAVIGATION_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End']);
+
+  function handleNavigationKey(event, selector) {
+    if (!NAVIGATION_KEYS.has(event.key)) return;
+    const current = event.target.closest?.(selector);
+    if (!current) return;
+    const controls = Array.from(event.currentTarget.querySelectorAll(selector))
+      .filter(control => !control.disabled && control.getClientRects().length);
+    const index = controls.indexOf(current);
+    if (index < 0 || !controls.length) return;
+    let next = index;
+    if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = controls.length - 1;
+    else if (event.key === 'ArrowRight') next = (index + 1) % controls.length;
+    else if (event.key === 'ArrowLeft') {
+      next = (index - 1 + controls.length) % controls.length;
+    }
+    event.preventDefault();
+    controls[next].focus();
+    controls[next].click();
+  }
+
+  function setupNavigationKeyboard() {
+    document.querySelector('.workspace-nav')?.addEventListener(
+      'keydown', event => handleNavigationKey(event, '.workspace-btn'));
+    document.querySelector('.context-nav-row .nav-tabs')?.addEventListener(
+      'keydown', event => handleNavigationKey(event, '.tab-btn'));
   }
 
   function openImportWorkshop() {
@@ -170,7 +250,12 @@
       if (workspaceControl) {
         event.preventDefault();
         const id = workspaceControl.dataset.openWorkspace || workspaceControl.dataset.workspace;
-        const tab = workspaceControl.dataset.defaultTab || WORKSPACES[id]?.defaultTab;
+        // Primary destinations resume the author's last contextual section.
+        // Task-specific shortcuts remain exact routes to their declared/default
+        // surface (for example, "Create a world" still opens the Brief).
+        const tab = workspaceControl.classList.contains('workspace-btn')
+          ? preferredWorkspaceTab(id)
+          : workspaceControl.dataset.defaultTab || WORKSPACES[id]?.defaultTab;
         if (tab) openTab(tab);
         resetWorkspaceScroll(id);
         return;
@@ -200,6 +285,7 @@
       });
     }
     syncWorkspaceFromView();
+    setupNavigationKeyboard();
   }
 
   function panelKey(panel, index) {

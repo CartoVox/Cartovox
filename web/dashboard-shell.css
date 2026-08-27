@@ -56,7 +56,7 @@ body[data-active-workspace="home"].layout-hide-submenu:not(.layout-hide-topbar) 
 .tab-view,
 .tab-view > * { min-width: 0; }
 
-/* Five durable user goals. Feature modules live in the contextual row. */
+/* Four durable author destinations. Feature modules live in the contextual row. */
 .workspace-nav {
   display: flex;
   align-items: center;
@@ -391,8 +391,7 @@ body.layout-drawer-open .layout-drawer-backdrop { display: block; }
 body[data-active-workspace="home"] .tab-btn:not([data-workspace="home"]),
 body[data-active-workspace="create"] .tab-btn:not([data-workspace="create"]),
 body[data-active-workspace="world"] .tab-btn:not([data-workspace="world"]),
-body[data-active-workspace="write"] .tab-btn:not([data-workspace="write"]),
-body[data-active-workspace="play"] .tab-btn:not([data-workspace="play"]) {
+body[data-active-workspace="write"] .tab-btn:not([data-workspace="write"]) {
   display: none;
 }
 
@@ -646,7 +645,7 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
 
 .manual-workspace-tour {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 7px;
   margin: 18px 0 22px;
 }
@@ -1012,7 +1011,7 @@ body.has-map-surface-fallback { overflow: hidden; }
     bottom: 0;
     left: 0;
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     min-height: 62px;
     padding: 4px 4px max(4px, env(safe-area-inset-bottom));
     border-top: 1px solid var(--line-strong);

@@ -104,7 +104,7 @@
 
     <!-- ===================================================== Header ==== -->
     <header class="app-header">
-      <a class="brand" href="#" title="Return to Home" data-open-workspace="home">
+      <a class="brand" href="#" title="Open World Library" data-open-workspace="home">
         <span class="brand-mark" aria-hidden="true">
           <img src="app-icon.svg" alt="">
         </span>
@@ -115,10 +115,6 @@
       </a>
 
       <nav class="workspace-nav" aria-label="Main workspaces">
-        <button class="workspace-btn active" type="button" data-workspace="home"
-                data-default-tab="archive" aria-current="page">
-          <svg class="icon"><use href="#i-library"/></svg><span>Home</span>
-        </button>
         <button class="workspace-btn" type="button" data-workspace="create"
                 data-default-tab="explorer">
           <svg class="icon"><use href="#i-generate"/></svg><span>Create</span>
@@ -131,9 +127,9 @@
                 data-default-tab="dossier">
           <svg class="icon"><use href="#i-lore"/></svg><span>Write</span>
         </button>
-        <button class="workspace-btn" type="button" data-workspace="play"
-                data-default-tab="travel">
-          <svg class="icon"><use href="#i-target"/></svg><span>Play</span>
+        <button class="workspace-btn active" type="button" data-workspace="home"
+                data-default-tab="archive" aria-current="page">
+          <svg class="icon"><use href="#i-library"/></svg><span>Library</span>
         </button>
       </nav>
 
@@ -145,37 +141,37 @@
     </header>
 
     <div class="context-nav-row" aria-label="Current workspace tools">
-      <span id="workspace-context-label" class="workspace-context-label">Home</span>
+      <span id="workspace-context-label" class="workspace-context-label">Library</span>
       <nav class="nav-tabs" aria-label="Workspace sections">
-        <button class="tab-btn" data-workspace="create" data-tab="explorer" aria-label="Brief" title="Describe and shortlist a world">
+        <button class="tab-btn" data-workspace="create" data-tab="explorer" aria-label="Brief" aria-controls="tab-explorer" title="Describe and shortlist a world">
           <svg class="icon"><use href="#i-generate"/></svg><span>Brief</span>
         </button>
-        <button class="tab-btn" data-workspace="create" data-tab="history" aria-label="Deep Time" title="Deep Time">
+        <button class="tab-btn" data-workspace="create" data-tab="history" aria-label="Deep Time geology" aria-controls="tab-history" title="Geological history before people and realms">
           <svg class="icon"><use href="#i-rotate"/></svg><span>Deep Time</span>
         </button>
-        <button class="tab-btn" data-workspace="create" data-tab="compare" aria-label="Compare" title="Compare">
+        <button class="tab-btn" data-workspace="create" data-tab="compare" aria-label="Compare" aria-controls="tab-compare" title="Compare shortlisted candidates">
           <svg class="icon"><use href="#i-shuffle"/></svg><span>Compare</span>
           <span class="tab-count" id="compare-count">0</span>
         </button>
-        <button class="tab-btn" data-workspace="world" data-tab="studio" aria-label="Map" title="Explore the active world">
+        <button class="tab-btn" data-workspace="world" data-tab="studio" aria-label="Map" aria-controls="tab-studio" title="Explore the active world">
           <svg class="icon"><use href="#i-globe"/></svg><span>Map</span>
         </button>
-        <button class="tab-btn" data-workspace="world" data-tab="atlas" aria-label="Atlas" title="Atlas">
+        <button class="tab-btn" data-workspace="world" data-tab="atlas" aria-label="Atlas" aria-controls="tab-atlas" title="Illustrated atlas plates">
           <svg class="icon"><use href="#i-atlas"/></svg><span>Atlas</span>
         </button>
-        <button class="tab-btn" data-workspace="play" data-tab="travel" aria-label="Travel" title="Travel routes">
+        <button class="tab-btn" data-workspace="world" data-tab="travel" aria-label="Travel" aria-controls="tab-travel" title="Plan routes through the active world">
           <svg class="icon"><use href="#i-route"/></svg><span>Travel</span>
         </button>
-        <button class="tab-btn" data-workspace="play" data-tab="campaign" aria-label="Campaign" title="Campaign and player view">
+        <button class="tab-btn" data-workspace="world" data-tab="campaign" aria-label="Campaign" aria-controls="tab-campaign" title="Campaign and player-safe world view">
           <svg class="icon"><use href="#i-target"/></svg><span>Campaign</span>
         </button>
-        <button class="tab-btn" data-workspace="write" data-tab="chronicle" aria-label="History" title="Historical map playback">
-          <svg class="icon"><use href="#i-chronicle"/></svg><span>History</span>
+        <button class="tab-btn" data-workspace="write" data-tab="chronicle" aria-label="Chronicle people and realms" aria-controls="tab-chronicle" title="Authored history of people, realms, wars, and migrations">
+          <svg class="icon"><use href="#i-chronicle"/></svg><span>Chronicle</span>
         </button>
-        <button class="tab-btn" data-workspace="write" data-tab="dossier" aria-label="Codex" title="Lore and writing">
+        <button class="tab-btn" data-workspace="write" data-tab="dossier" aria-label="Codex" aria-controls="tab-dossier" title="Lore and writing">
           <svg class="icon"><use href="#i-lore"/></svg><span>Codex</span>
         </button>
-        <button class="tab-btn active" data-workspace="home" data-tab="archive" aria-label="Library" title="Library">
+        <button class="tab-btn active" data-workspace="home" data-tab="archive" aria-label="Library" aria-controls="tab-archive" aria-current="page" title="Saved worlds and recoverable trash">
           <svg class="icon"><use href="#i-library"/></svg><span>Library</span>
           <span class="tab-count" id="archive-count">0</span>
         </button>
@@ -665,7 +661,7 @@
             </div>
 
             <div class="history-fields">
-              <label class="brief-field"><span>History seed</span>
+              <label class="brief-field"><span>Geology seed</span>
                 <input id="history-seed" type="number" value="60613">
               </label>
               <label class="brief-field"><span>Duration</span>
@@ -1645,7 +1641,7 @@
       <section id="tab-chronicle" class="tab-view">
         <div class="chronicle-layout">
           <aside class="side-panel chronicle-controls" data-collapsible
-                 data-collapse-label="History controls">
+                 data-collapse-label="Chronicle controls">
             <div class="side-head">
               <span class="eyebrow">Human history on the map</span>
               <h2>Turn eras into visible change</h2>
@@ -1700,14 +1696,14 @@
               </div>
             </header>
             <div id="chronicle-map" class="chronicle-map" data-map-surface
-                 data-map-label="Historical map">
-              <img id="chronicle-map-image" alt="Historical map for the active era">
-              <svg id="chronicle-map-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none" role="img" aria-label="Historical events and authored boundaries"></svg>
-              <div id="chronicle-map-empty" class="travel-map-empty">Initialize the historical atlas to begin.</div>
+                 data-map-label="Chronicle map">
+              <img id="chronicle-map-image" alt="Chronicle map for the active human era">
+              <svg id="chronicle-map-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none" role="img" aria-label="Chronicle events and authored boundaries"></svg>
+              <div id="chronicle-map-empty" class="travel-map-empty">Initialize Chronicle from Lore to begin.</div>
             </div>
             <div class="chronicle-timeline-panel">
               <div><span id="chronicle-position">Era 0 of 0</span><strong id="chronicle-year">Undated</strong></div>
-              <input id="chronicle-timeline" type="range" min="0" max="0" value="0" step="1" aria-label="Historical era">
+              <input id="chronicle-timeline" type="range" min="0" max="0" value="0" step="1" aria-label="Chronicle era of people and realms">
             </div>
             <div class="chronicle-lower">
               <section><span class="eyebrow">Events in this era</span><div id="chronicle-events" class="chronicle-event-list"></div></section>
@@ -2126,11 +2122,10 @@
 
           <section class="manual-workspace-tour" data-extension-slot="tutorial-catalog"
                    aria-label="Workspace tour">
-            <article><strong>Home</strong><span>Resume saved worlds or choose a starting path.</span></article>
             <article><strong>Create</strong><span>Brief, shortlist, compare, and generate.</span></article>
-            <article><strong>World</strong><span>Explore maps, inspect systems, edit, and export.</span></article>
-            <article><strong>Write</strong><span>Develop the Codex and historical atlas.</span></article>
-            <article><strong>Play</strong><span>Plan journeys and prepare player-safe campaigns.</span></article>
+            <article><strong>World</strong><span>Explore maps and atlas plates, edit, plan journeys, and prepare campaigns.</span></article>
+            <article><strong>Write</strong><span>Develop the Codex and Chronicle of people and realms.</span></article>
+            <article><strong>Library</strong><span>Resume committed worlds, import projects, or recover trash.</span></article>
           </section>
 
           <ol class="manual-workflow" aria-label="Recommended workflow">
