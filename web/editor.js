@@ -8,6 +8,7 @@ class MapEditor {
     this.brushRadiusKm = 250;
     this.brushIntensityM = 1800;
     this.brushBearingDeg = 45;
+    this.brushStrength = 0.8;
     this.pendingEdits = {
       elevation_nudges: [],
       custom_pois: []
@@ -17,6 +18,16 @@ class MapEditor {
     this.currentWorldId = null;
     this.guidedRepair = null;
     this.isMouseDown = false;
+    this.pointerCoordinate = null;
+    this.selectedOperationIndex = null;
+    this.hoverOperationIndex = null;
+    this.previewVisible = true;
+    this.previewApplying = false;
+    this.cumulativePreview = null;
+    this.previewStatus = 'idle';
+    this._previewSequence = 0;
+    this._previewTimer = null;
+    this._previewAbort = null;
     
     this.init();
   }
@@ -44,6 +55,7 @@ class MapEditor {
         if (container) {
           container.style.cursor = this.activeTool === 'view' ? 'grab' : 'crosshair';
         }
+        this.refreshImmediatePreview();
       });
     });
 
@@ -54,6 +66,8 @@ class MapEditor {
       radiusSlider.addEventListener('input', (e) => {
         this.brushRadiusKm = parseInt(e.target.value);
         if (radiusVal) radiusVal.textContent = `${this.brushRadiusKm} km`;
+        this.refreshImmediatePreview();
+        this.scheduleCumulativePreview();
       });
     }
 
@@ -63,6 +77,8 @@ class MapEditor {
       intensitySlider.addEventListener('input', (e) => {
         this.brushIntensityM = parseInt(e.target.value);
         if (intensityVal) intensityVal.textContent = `${this.brushIntensityM} m`;
+        this.refreshImmediatePreview();
+        this.scheduleCumulativePreview();
       });
     }
 
@@ -72,95 +88,52 @@ class MapEditor {
       bearingSlider.addEventListener('input', (e) => {
         this.brushBearingDeg = parseInt(e.target.value);
         if (bearingVal) bearingVal.textContent = `${this.brushBearingDeg}°`;
+        this.refreshImmediatePreview();
+        this.scheduleCumulativePreview();
+      });
+    }
+
+    const strengthSlider = document.getElementById('editor-strength-slider');
+    const strengthVal = document.getElementById('editor-strength-val');
+    if (strengthSlider) {
+      strengthSlider.addEventListener('input', (e) => {
+        this.brushStrength = Number(e.target.value);
+        if (strengthVal) strengthVal.textContent = `${Math.round(this.brushStrength * 100)}%`;
+        this.refreshImmediatePreview();
+        this.scheduleCumulativePreview();
       });
     }
 
     // Map Click Handler for Sculpting and Pin Dropping
     const img = document.getElementById('active-map-img');
     if (img) {
+      img.addEventListener('mousemove', (e) => {
+        const point = this.mapCoordinate(e, false);
+        this.pointerCoordinate = point;
+        this.hoverOperationIndex = this.operationIndexNearPointer(e, point);
+        this.refreshImmediatePreview();
+      });
+      img.addEventListener('mouseleave', () => {
+        this.pointerCoordinate = null;
+        this.hoverOperationIndex = null;
+        this.refreshImmediatePreview();
+      });
       img.addEventListener('click', (e) => {
         if (this.activeTool === 'view') return;
+        if (window.state?.mapWasDragged) return;
 
         // The same rectangle the cell inspector and the lore overlay use:
         // object-fit letterboxing inside the element, then the plate inside
         // the sheet. Reading the raw element box put every sculpted stroke
         // off the place that was clicked.
-        const frame = window.atlasCurrentGeoFrame ? window.atlasCurrentGeoFrame() : null;
-        const point = window.AtlasMapGeometry.pointToLatLon(
-          window.AtlasMapGeometry.geoRectForImage(img, frame),
-          e.clientX, e.clientY, { clamp: true });
+        const point = this.mapCoordinate(e, true);
         if (!point) return;
         const lon = parseFloat(point.lon.toFixed(2));
         const lat = parseFloat(point.lat.toFixed(2));
 
-        if (this.activeTool === 'mountain') {
-          this.addElevationNudge(lat, lon, this.brushRadiusKm, this.brushIntensityM);
-        } else if (this.activeTool === 'ridge') {
-          this.addTerrainOperation(lat, lon, {
-            radius_km: this.brushRadiusKm,
-            delta_m: this.brushIntensityM,
-            aspect: 3.5,
-            bearing_deg: this.brushBearingDeg,
-            mode: 'delta',
-            label: 'ridge'
-          });
-        } else if (this.activeTool === 'plateau') {
-          this.addTerrainOperation(lat, lon, {
-            radius_km: this.brushRadiusKm,
-            delta_m: this.brushIntensityM,
-            aspect: 1.8,
-            bearing_deg: this.brushBearingDeg,
-            mode: 'plateau',
-            strength: 0.82,
-            label: 'plateau'
-          });
-        } else if (this.activeTool === 'valley') {
-          this.addElevationNudge(lat, lon, this.brushRadiusKm, -this.brushIntensityM);
-        } else if (this.activeTool === 'river') {
-          this.addTerrainOperation(lat, lon, {
-            radius_km: Math.max(50, Math.round(this.brushRadiusKm * 0.55)),
-            delta_m: -Math.max(300, Math.round(this.brushIntensityM * 0.45)),
-            aspect: 5,
-            bearing_deg: this.brushBearingDeg,
-            mode: 'delta',
-            label: 'river valley'
-          });
-        } else if (this.activeTool === 'basin') {
-          this.addTerrainOperation(lat, lon, {
-            radius_km: this.brushRadiusKm,
-            delta_m: -this.brushIntensityM,
-            aspect: 2.4,
-            bearing_deg: this.brushBearingDeg,
-            mode: 'basin',
-            strength: 0.84,
-            label: 'structural basin'
-          });
-        } else if (this.activeTool === 'land') {
-          this.addElevationNudge(lat, lon, this.brushRadiusKm, 1200);
-        } else if (this.activeTool === 'ocean') {
-          this.addElevationNudge(lat, lon, this.brushRadiusKm, -2500);
-        } else if (this.activeTool === 'coast') {
-          this.addTerrainOperation(lat, lon, {
-            radius_km: this.brushRadiusKm, mode: 'coast', target_m: 0,
-            strength: 0.82, label: 'coast shaping'
-          });
-        } else if (this.activeTool === 'flatten') {
-          this.addTerrainOperation(lat, lon, {
-            radius_km: this.brushRadiusKm, mode: 'flatten',
-            strength: 0.78, label: 'flattening'
-          });
-        } else if (this.activeTool === 'smooth') {
-          this.addTerrainOperation(lat, lon, {
-            radius_km: this.brushRadiusKm, mode: 'smooth',
-            strength: 0.7, label: 'smoothing'
-          });
-        } else if (this.activeTool === 'roughen') {
-          this.addTerrainOperation(lat, lon, {
-            radius_km: this.brushRadiusKm,
-            delta_m: Math.max(120, Math.round(this.brushIntensityM * 0.32)),
-            mode: 'roughen', strength: 0.72,
-            label: 'terrain detail'
-          });
+        const operation = this.operationForActiveTool();
+        if (operation) {
+          this.addTerrainOperation(lat, lon, operation);
         } else if (this.activeTool === 'pin') {
           this.promptStoryPin(lat, lon);
         }
@@ -189,6 +162,47 @@ class MapEditor {
 
     document.getElementById('btn-undo-edit')?.addEventListener('click', () => this.undo());
     document.getElementById('btn-redo-edit')?.addEventListener('click', () => this.redo());
+    document.getElementById('sculpt-preview-toggle')?.addEventListener(
+      'change', event => {
+        this.previewVisible = !!event.target.checked;
+        this.renderPreviewOverlays();
+        if (this.previewVisible) this.scheduleCumulativePreview(0);
+      });
+    const pendingList = document.getElementById('sculpt-pending-list');
+    pendingList?.addEventListener('click', event => {
+      const button = event.target.closest('[data-sculpt-operation]');
+      if (!button) return;
+      const index = Number(button.dataset.sculptOperation);
+      this.selectedOperationIndex = this.selectedOperationIndex === index
+        ? null : index;
+      this.renderPendingList();
+      this.refreshImmediatePreview();
+    });
+    pendingList?.addEventListener('mouseover', event => {
+      const button = event.target.closest('[data-sculpt-operation]');
+      if (!button) return;
+      this.hoverOperationIndex = Number(button.dataset.sculptOperation);
+      this.refreshImmediatePreview();
+    });
+    pendingList?.addEventListener('mouseleave', () => {
+      this.hoverOperationIndex = null;
+      this.refreshImmediatePreview();
+    });
+  }
+
+  mapCoordinate(event, clamp) {
+    const img = document.getElementById('active-map-img');
+    if (!img || !window.AtlasMapGeometry) return null;
+    const frame = window.atlasCurrentGeoFrame ? window.atlasCurrentGeoFrame() : null;
+    return window.AtlasMapGeometry.pointToLatLon(
+      window.AtlasMapGeometry.geoRectForImage(img, frame),
+      event.clientX, event.clientY, clamp ? { clamp: true } : { slack: 1 });
+  }
+
+  operationForActiveTool() {
+    return window.AtlasSculptPreview?.operationForTool(
+      this.activeTool, this.brushRadiusKm, this.brushIntensityM,
+      this.brushBearingDeg, this.brushStrength) || null;
   }
 
   recordOperation(bucket, value) {
@@ -204,11 +218,15 @@ class MapEditor {
 
   activateWorld(worldId) {
     if (this.currentWorldId === worldId) return;
+    this.clearCumulativePreview();
     this.currentWorldId = worldId || null;
     this.pendingEdits = { elevation_nudges: [], custom_pois: [] };
     this.history = [];
     this.redoStack = [];
     this.guidedRepair = null;
+    this.pointerCoordinate = null;
+    this.selectedOperationIndex = null;
+    this.hoverOperationIndex = null;
     const key = this.storageKey();
     if (key) {
       try {
@@ -250,6 +268,7 @@ class MapEditor {
     setSlider('editor-radius-slider', repair.radius_km);
     setSlider('editor-intensity-slider', repair.intensity_m);
     setSlider('editor-bearing-slider', repair.bearing_deg);
+    setSlider('editor-strength-slider', repair.strength);
     this.guidedRepair = {
       checkId: finding.id || null,
       title: repair.title || 'Guided repair',
@@ -331,6 +350,299 @@ class MapEditor {
     this.flashFeedback(`Applied ${label} at ${lat}°, ${lon}°`);
   }
 
+  currentPlanetRadiusKm() {
+    const world = window.state?.activeWorldData || {};
+    const candidates = [
+      world.planet_radius_km,
+      world.resolved_config?.radius_km,
+      world.manifest?.resolved_config?.radius_km,
+      world.summary?.planet?.radius_km,
+    ];
+    return candidates.map(Number).find(value => Number.isFinite(value) && value > 0)
+      || null;
+  }
+
+  currentRevision() {
+    return String(window.state?.activeWorldData?.active_revision || 'legacy');
+  }
+
+  operationIndexNearPointer(event, coordinate) {
+    const operations = this.pendingEdits.elevation_nudges || [];
+    const img = document.getElementById('active-map-img');
+    if (!coordinate || !img || !operations.length || !window.AtlasMapGeometry) {
+      return null;
+    }
+    const frame = window.atlasCurrentGeoFrame ? window.atlasCurrentGeoFrame() : null;
+    const rect = window.AtlasMapGeometry.geoRectForImage(img, frame);
+    if (!rect) return null;
+    let closest = null;
+    let distance = 15;
+    operations.forEach((operation, index) => {
+      const point = window.AtlasMapGeometry.latLonToPoint(
+        rect, Number(operation.lat), Number(operation.lon));
+      const rawX = Math.abs(event.clientX - point.x);
+      const dx = Math.min(rawX, Math.abs(rawX - rect.width));
+      const candidate = Math.hypot(dx, event.clientY - point.y);
+      if (candidate < distance) {
+        distance = candidate;
+        closest = index;
+      }
+    });
+    return closest;
+  }
+
+  renderPendingList() {
+    const list = document.getElementById('sculpt-pending-list');
+    if (!list || !window.AtlasSculptPreview) return;
+    list.replaceChildren();
+    (this.pendingEdits.elevation_nudges || []).forEach((operation, index) => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.sculptOperation = String(index);
+      button.dataset.sculptGlyph = window.AtlasSculptPreview.operationGlyph(operation);
+      button.classList.toggle('is-selected', this.selectedOperationIndex === index);
+      const kind = window.AtlasSculptPreview.operationKind(operation);
+      const aspect = Number(operation.aspect || 1);
+      const delta = Number(operation.delta_m || 0);
+      const bearing = Number(operation.bearing_deg || 0);
+      const strength = Number(operation.strength || 0);
+      button.textContent = `${index + 1} · ${kind} · `
+        + `${Math.round(Number(operation.radius_km || 0)).toLocaleString()} km`
+        + `${aspect > 1 ? ` · ${aspect.toFixed(1)}× @ ${Math.round(bearing)}°` : ''}`
+        + `${delta ? ` · ${delta > 0 ? '+' : ''}${Math.round(delta).toLocaleString()} m` : ''}`;
+      button.title = `Highlight pending terrain edit ${index + 1}`
+        + `${strength ? ` · ${Math.round(strength * 100)}% strength` : ''}`;
+      button.setAttribute('aria-pressed', String(this.selectedOperationIndex === index));
+      item.appendChild(button);
+      list.appendChild(item);
+    });
+  }
+
+  pathMarkup(segments, plate, className) {
+    const local = { left: 0, top: 0, width: plate.width, height: plate.height };
+    return segments.map(segment => {
+      const points = segment.map(point => {
+        const projected = window.AtlasMapGeometry.latLonToPoint(
+          local, point.lat, point.lon);
+        return `${projected.x.toFixed(2)},${projected.y.toFixed(2)}`;
+      }).join(' ');
+      return `<polyline class="${className}" points="${points}"></polyline>`;
+    }).join('');
+  }
+
+  operationMarkup(operation, index, plate, options = {}) {
+    const preview = window.AtlasSculptPreview;
+    const radius = this.currentPlanetRadiusKm();
+    if (!preview || !radius) return '';
+    const kind = preview.operationKind(operation);
+    const nominal = this.pathMarkup(
+      preview.footprintSegments(operation, radius, 1), plate,
+      'sculpt-footprint is-nominal');
+    const affected = this.pathMarkup(
+      preview.footprintSegments(operation, radius, 2), plate,
+      'sculpt-footprint is-affected');
+    const axis = Number(operation.aspect || 1) > 1
+      ? this.pathMarkup(preview.axisSegments(operation, radius), plate,
+        'sculpt-axis') : '';
+    const centre = window.AtlasMapGeometry.latLonToPoint(
+      { left: 0, top: 0, width: plate.width, height: plate.height },
+      Number(operation.lat), Number(operation.lon));
+    const label = options.prospective
+      ? preview.operationGlyph(operation) : String(index + 1);
+    const classes = ['sculpt-operation', `is-${kind}`];
+    if (options.prospective) classes.push('is-prospective');
+    if (!options.prospective && (this.selectedOperationIndex === index
+        || this.hoverOperationIndex === index)) classes.push('is-selected');
+    const strength = Math.max(0.05, Math.min(1, Number(operation.strength ?? 1)));
+    const opacity = (0.45 + strength * 0.55).toFixed(3);
+    return `<g class="${classes.join(' ')}" style="--sculpt-opacity:${opacity}">`
+      + `${affected}${nominal}${axis}`
+      + `<circle class="sculpt-marker" cx="${centre.x.toFixed(2)}" `
+      + `cy="${centre.y.toFixed(2)}" r="7"></circle>`
+      + `<text class="sculpt-marker-label" x="${centre.x.toFixed(2)}" `
+      + `y="${centre.y.toFixed(2)}">${label}</text></g>`;
+  }
+
+  syncPreviewOverlay() {
+    const svg = document.getElementById('sculpt-map-overlay');
+    const delta = document.getElementById('sculpt-delta-overlay');
+    const img = document.getElementById('active-map-img');
+    if (!svg || !delta || !img || !window.AtlasMapGeometry) return;
+    const frame = window.atlasCurrentGeoFrame ? window.atlasCurrentGeoFrame() : null;
+    const plate = window.AtlasMapGeometry.geoRectInLayout(img, frame);
+    if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
+    [svg, delta].forEach(overlay => {
+      overlay.style.left = `${plate.left}px`;
+      overlay.style.top = `${plate.top}px`;
+      overlay.style.width = `${plate.width}px`;
+      overlay.style.height = `${plate.height}px`;
+    });
+    svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
+
+    const placed = this.previewVisible
+      ? (this.pendingEdits.elevation_nudges || []).map((operation, index) =>
+        this.operationMarkup(operation, index, plate)).join('') : '';
+    const template = this.operationForActiveTool();
+    const prospective = template && this.pointerCoordinate
+      ? this.operationMarkup({ ...template,
+          lat: this.pointerCoordinate.lat, lon: this.pointerCoordinate.lon },
+        -1, plate, { prospective: true }) : '';
+    svg.innerHTML = placed + prospective;
+    svg.classList.toggle('hidden', !(placed || prospective));
+    const showDelta = this.previewVisible
+      && Boolean(this.cumulativePreview?.overlay)
+      && (this.pendingEdits.elevation_nudges || []).length > 0;
+    delta.classList.toggle('hidden', !showDelta);
+  }
+
+  refreshImmediatePreview() {
+    this.syncPreviewOverlay();
+    this.renderPreviewSummary();
+  }
+
+  renderPreviewSummary() {
+    const panel = document.getElementById('sculpt-preview-panel');
+    const summary = document.getElementById('sculpt-preview-summary');
+    const statement = document.getElementById('sculpt-preview-statement');
+    if (!panel || !summary || !statement) return;
+    const terrainCount = (this.pendingEdits.elevation_nudges || []).length;
+    const prospective = Boolean(this.operationForActiveTool() && this.pointerCoordinate);
+    panel.classList.toggle('hidden', !terrainCount && !prospective);
+    panel.classList.toggle('is-applying', this.previewApplying);
+    statement.textContent = this.cumulativePreview?.statement
+      || 'Terrain-only preview; dependent world systems update after re-simulation.';
+    if (this.previewApplying) {
+      summary.textContent = `Applying ${terrainCount} terrain edit${terrainCount === 1 ? '' : 's'}… preview retained until success.`;
+      return;
+    }
+    if (!this.previewVisible && terrainCount) {
+      summary.textContent = `${terrainCount} pending terrain edit${terrainCount === 1 ? '' : 's'} hidden.`;
+      return;
+    }
+    if (this.previewStatus === 'loading') {
+      summary.textContent = `Calculating the cumulative effect of ${terrainCount} terrain edit${terrainCount === 1 ? '' : 's'}…`;
+      return;
+    }
+    if (this.previewStatus === 'error') {
+      summary.textContent = 'The exact terrain preview is temporarily unavailable; brush footprints remain accurate.';
+      return;
+    }
+    const measured = this.cumulativePreview?.summary;
+    if (measured && terrainCount) {
+      const crossings = Number(measured.sea_to_land_cells || 0)
+        + Number(measured.land_to_sea_cells || 0);
+      const signed = value => {
+        const rounded = Math.round(Number(value) || 0);
+        return `${rounded > 0 ? '+' : ''}${rounded.toLocaleString()}`;
+      };
+      summary.textContent = `${Math.round(measured.affected_area_km2).toLocaleString()} km² affected · `
+        + `${signed(measured.minimum_change_m)} to `
+        + `${signed(measured.maximum_change_m)} m · `
+        + `${Number(measured.raised_cells).toLocaleString()} raised / `
+        + `${Number(measured.lowered_cells).toLocaleString()} lowered · `
+        + `${crossings.toLocaleString()} provisional coast crossing${crossings === 1 ? '' : 's'}`;
+      return;
+    }
+    summary.textContent = prospective
+      ? 'Prospective footprint · solid nominal radius, dotted outer falloff.'
+      : 'No pending terrain edits.';
+  }
+
+  clearCumulativePreview() {
+    clearTimeout(this._previewTimer);
+    this._previewAbort?.abort();
+    this._previewAbort = null;
+    this._previewSequence += 1;
+    this.cumulativePreview = null;
+    this.previewStatus = 'idle';
+    this.previewApplying = false;
+    const delta = document.getElementById('sculpt-delta-overlay');
+    if (delta) {
+      delta.removeAttribute('src');
+      delta.classList.add('hidden');
+    }
+  }
+
+  scheduleCumulativePreview(delay = 260) {
+    clearTimeout(this._previewTimer);
+    this._previewAbort?.abort();
+    this._previewAbort = null;
+    const sequence = ++this._previewSequence;
+    const operations = structuredClone(this.pendingEdits.elevation_nudges || []);
+    const worldId = this.currentWorldId;
+    const revision = this.currentRevision();
+    if (!worldId || !operations.length) {
+      this.cumulativePreview = null;
+      this.previewStatus = 'idle';
+      const delta = document.getElementById('sculpt-delta-overlay');
+      if (delta) {
+        delta.removeAttribute('src');
+        delta.classList.add('hidden');
+      }
+      this.renderPreviewOverlays();
+      return;
+    }
+    if (!this.previewVisible || !window.AtlasSculptPreview) {
+      this.renderPreviewOverlays();
+      return;
+    }
+    const key = window.AtlasSculptPreview.previewKey(
+      worldId, revision, operations);
+    if (this.cumulativePreview && this._lastPreviewKey === key) {
+      this.renderPreviewOverlays();
+      return;
+    }
+    this.previewStatus = 'loading';
+    this.renderPreviewSummary();
+    this._previewTimer = setTimeout(async () => {
+      const controller = new AbortController();
+      this._previewAbort = controller;
+      try {
+        const response = await fetch(
+          `/api/worlds/${encodeURIComponent(worldId)}/sculpt-preview`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              active_revision: revision,
+              elevation_nudges: operations,
+            }),
+          });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'preview failed');
+        const currentOperations = this.pendingEdits.elevation_nudges || [];
+        const currentRevision = this.currentRevision();
+        if (sequence !== this._previewSequence
+            || !window.AtlasSculptPreview.responseMatches(
+              data, this.currentWorldId, currentRevision, currentOperations)) return;
+        this.cumulativePreview = data;
+        this._lastPreviewKey = key;
+        this.previewStatus = 'ready';
+        const delta = document.getElementById('sculpt-delta-overlay');
+        if (delta) delta.src = data.overlay;
+        this.renderPreviewOverlays();
+      } catch (error) {
+        if (error.name === 'AbortError' || sequence !== this._previewSequence) return;
+        this.previewStatus = 'error';
+        this.renderPreviewOverlays();
+      } finally {
+        if (sequence === this._previewSequence) this._previewAbort = null;
+      }
+    }, Math.max(0, Number(delay) || 0));
+  }
+
+  renderPreviewOverlays() {
+    this.renderPendingList();
+    this.syncPreviewOverlay();
+    this.renderPreviewSummary();
+  }
+
+  setPreviewApplying(applying) {
+    this.previewApplying = !!applying;
+    this.renderPreviewOverlays();
+  }
+
   async promptStoryPin(lat, lon) {
     if (typeof window.requestTextInput !== 'function') {
       this.flashFeedback('Story-pin editor is not ready yet. Try again in a moment.');
@@ -384,6 +696,10 @@ class MapEditor {
     if (undo) undo.disabled = this.history.length === 0;
     if (redo) redo.disabled = this.redoStack.length === 0;
     if (apply) apply.disabled = count === 0;
+    if (this.selectedOperationIndex != null
+        && this.selectedOperationIndex >= terrainCount) {
+      this.selectedOperationIndex = terrainCount ? terrainCount - 1 : null;
+    }
     this.persistPending();
     const preview = document.getElementById('editor-impact-preview');
     if (preview) {
@@ -404,6 +720,8 @@ class MapEditor {
     // one said a story pin "will enter the fantasy atlas and Codex", which is
     // true and left out that applying it re-solves the whole planet first.
     this.refreshEditPlan();
+    this.renderPreviewOverlays();
+    this.scheduleCumulativePreview();
   }
 
   async refreshEditPlan() {
@@ -502,6 +820,7 @@ class MapEditor {
       : 'This will rebuild the fantasy layer, labels, lore, and maps.';
     if (!confirm(`${impact}\n\nA new restorable revision will be recorded. Continue?`)) return;
     window.state.isGenerating = true;
+    this.setPreviewApplying(true);
 
     if (modal) modal.classList.remove('hidden');
     if (progressBar) {
@@ -539,17 +858,21 @@ class MapEditor {
           // so the client must drop it — otherwise the next apply would send it
           // again and the same peak would be raised twice.
           if (window.mapEditor) {
+            window.mapEditor.setPreviewApplying(false);
             window.mapEditor.pendingEdits = { elevation_nudges: [], custom_pois: [] };
             window.mapEditor.history = [];
             window.mapEditor.redoStack = [];
             window.mapEditor.clearPersisted();
             window.mapEditor.updateEditsBadge();
           }
-        }
+        },
+        onFailure: () => window.mapEditor?.setPreviewApplying(false),
+        onCancel: () => window.mapEditor?.setPreviewApplying(false),
       });
     } catch (err) {
       console.error('Re-simulation failed:', err);
       window.state.isGenerating = false;
+      this.setPreviewApplying(false);
       if (stepText) stepText.textContent = `Could not start re-simulation: ${err.message}`;
       if (progressBar) {
         progressBar.classList.remove('working');

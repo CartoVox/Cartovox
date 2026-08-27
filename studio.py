@@ -3193,6 +3193,35 @@ class StudioHandler(BaseHTTPRequestHandler):
                                     "label": label,
                                     "settings": overrides_for(settings)})
 
+        elif path.startswith("/api/worlds/") and path.endswith(
+                "/sculpt-preview"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            try:
+                from world.sculpt_preview import preview_world
+                payload = preview_world(
+                    world_dir,
+                    world_id,
+                    body.get("elevation_nudges", []),
+                    expected_revision=body.get("active_revision"),
+                )
+                return self._send_json(payload)
+            except RuntimeError as exc:
+                # The client asked about a revision that is no longer active.
+                # It will reload the project rather than drawing stale terrain.
+                return self._send_json({"error": str(exc)}, 409)
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 409)
+            except (KeyError, TypeError, ValueError) as exc:
+                return self._send_json({"error": self._error_text(exc)}, 400)
+            except (EOFError, OSError, zipfile.BadZipFile) as exc:
+                return self._send_json({
+                    "error": "The saved terrain could not be read for preview.",
+                    "detail": str(exc),
+                }, 422)
+
         elif path.startswith("/api/worlds/") and path.endswith("/resimulate"):
             world_id = path.split("/")[3]
             # This was the one world-mutating endpoint that checked nothing.

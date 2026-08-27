@@ -393,6 +393,12 @@ function setupTabs() {
       if (tabId === 'studio' && window.planetGlobe) {
         setTimeout(() => window.planetGlobe.onResize(), 60);
       }
+      if (tabId === 'studio') {
+        // A restored world can load its image and pending edits while this
+        // workspace is display:none. Register every overlay once the map has
+        // layout dimensions again.
+        setTimeout(syncMapOverlays, 0);
+      }
       if (tabId === 'atlas') {
         loadAtlasPlates();
         setTimeout(fitAtlasPlate, 80);
@@ -3895,6 +3901,7 @@ function syncLoreOverlay() {
 function syncMapOverlays() {
   syncLoreOverlay();
   syncMapMeasurementOverlay();
+  window.mapEditor?.syncPreviewOverlay();
 }
 
 function closeLoreFeature() {
@@ -5909,6 +5916,7 @@ async function pollGenerationLogs(worldId, opts) {
         elements.generationStepText.textContent =
           `Generation failed: ${data.error || 'Unknown error'}`;
         elements.generationClock.textContent = `stopped after ${formatDuration(elapsed)}`;
+        if (opts.onFailure) opts.onFailure(data);
       } else if (data.status === 'cancelled') {
         stop();
         state.isGenerating = false;
@@ -5919,6 +5927,7 @@ async function pollGenerationLogs(worldId, opts) {
         elements.generationStepText.textContent = data.current_step || 'Run cancelled safely.';
         elements.generationClock.textContent = `cancelled after ${formatDuration(elapsed)}`;
         await loadArchive();
+        if (opts.onCancel) opts.onCancel(data);
       }
     } catch (err) {
       console.error('Poll error:', err);

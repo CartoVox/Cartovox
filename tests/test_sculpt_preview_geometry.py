@@ -1,0 +1,117 @@
+"""Pure browser geometry for live and placed sculpt footprints."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+
+import pytest
+
+from world.sculpt_preview import pending_digest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+NODE = shutil.which("node")
+
+
+def _run(script: str):
+    module = (ROOT / "web" / "sculpt-preview.js").as_posix()
+    source = f"""
+      const preview = require({json.dumps(module)});
+      {script}
+    """
+    completed = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=30)
+    if completed.returncode:
+        raise AssertionError(completed.stderr)
+    return json.loads(completed.stdout)
+
+
+pytestmark = pytest.mark.skipif(
+    NODE is None, reason="node is required for sculpt browser geometry")
+
+
+def test_tool_records_match_the_authoritative_brush_shapes():
+    result = _run("""
+      const tools = ['mountain','ridge','plateau','valley','river','basin',
+        'land','ocean','coast','flatten','smooth','roughen'];
+      process.stdout.write(JSON.stringify(Object.fromEntries(tools.map(tool =>
+        [tool, preview.operationForTool(tool, 250, 1800, 45)]))));
+    """)
+    assert result["ridge"]["aspect"] == 3.5
+    assert result["ridge"]["bearing_deg"] == 45
+    assert result["river"]["radius_km"] == 138
+    assert result["river"]["aspect"] == 5
+    assert result["basin"]["delta_m"] == -1800
+    assert result["plateau"]["mode"] == "plateau"
+
+
+def test_circle_and_ellipse_use_kilometres_aspect_and_bearing():
+    result = _run("""
+      const geometry = require('./web/map-geometry.js');
+      const radius = 6100;
+      const circle = preview.ellipsePoints(
+        {lat:0,lon:0,radius_km:300,aspect:1,bearing_deg:0}, radius, 1);
+      const north = preview.ellipsePoints(
+        {lat:0,lon:0,radius_km:300,aspect:3,bearing_deg:0}, radius, 1);
+      const east = preview.ellipsePoints(
+        {lat:0,lon:0,radius_km:300,aspect:3,bearing_deg:90}, radius, 1);
+      const distance = point => geometry.greatCircleDistanceKm(
+        {lat:0,lon:0}, point, radius);
+      process.stdout.write(JSON.stringify({
+        circle:[Math.min(...circle.map(distance)),Math.max(...circle.map(distance))],
+        north0:north[0], east0:east[0],
+        northDistance:distance(north[0]), eastDistance:distance(east[0])
+      }));
+    """)
+    assert result["circle"][0] == pytest.approx(300, abs=1e-6)
+    assert result["circle"][1] == pytest.approx(300, abs=1e-6)
+    assert result["northDistance"] == pytest.approx(900, abs=1e-6)
+    assert result["eastDistance"] == pytest.approx(900, abs=1e-6)
+    assert result["north0"]["lat"] > 0
+    assert abs(result["east0"]["lon"]) > abs(result["east0"]["lat"])
+
+
+def test_high_latitude_and_antimeridian_footprints_split_cleanly():
+    result = _run("""
+      const geometry = require('./web/map-geometry.js');
+      const op = {lat:72,lon:179,radius_km:500,aspect:2.4,bearing_deg:85};
+      const points = preview.ellipsePoints(op, 6100, 1);
+      const segments = preview.footprintSegments(op, 6100, 1);
+      const jumps = segments.flatMap(segment => segment.slice(1).map((point,i) =>
+        Math.abs(point.lon-segment[i].lon)));
+      process.stdout.write(JSON.stringify({
+        segments:segments.length, maxJump:Math.max(...jumps),
+        latSpan:Math.max(...points.map(p=>p.lat))-Math.min(...points.map(p=>p.lat)),
+        lonSpan:Math.max(...points.map(p=>p.lon))-Math.min(...points.map(p=>p.lon))
+      }));
+    """)
+    assert result["segments"] >= 2
+    assert result["maxJump"] <= 180
+    assert result["latSpan"] > 0
+    assert result["lonSpan"] > 300
+
+
+def test_request_identity_rejects_stale_world_revision_and_edit_stack():
+    operations = [{"lat": 1, "lon": 2, "radius_km": 300,
+                   "mode": "delta", "delta_m": 800}]
+    result = _run(f"""
+      const operations = {json.dumps(operations)};
+      const response = {{world_id:'w1',active_revision:'r2',
+        pending_digest:preview.pendingDigest(operations)}};
+      process.stdout.write(JSON.stringify({{
+        digest:preview.pendingDigest(operations),
+        current:preview.responseMatches(response,'w1','r2',operations),
+        world:preview.responseMatches(response,'w2','r2',operations),
+        revision:preview.responseMatches(response,'w1','r3',operations),
+        edits:preview.responseMatches(response,'w1','r2',[...operations,{{lat:0}}])
+      }}));
+    """)
+    assert result["digest"] == pending_digest(operations)
+    assert result["current"] is True
+    assert result["world"] is False
+    assert result["revision"] is False
+    assert result["edits"] is False
+

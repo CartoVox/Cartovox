@@ -1,0 +1,132 @@
+"""Authoritative, read-only terrain sculpt preview contracts."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from world.manifest import ensure_manifest, update_manifest
+from world.override import apply_elevation_nudges
+from world.sculpt_preview import (
+    MAX_PREVIEW_OPERATIONS, calculate_delta, pending_digest, preview_world)
+
+
+def _world(tmp_path: Path) -> Path:
+    world = tmp_path / "world_preview"
+    world.mkdir()
+    height, width = 48, 96
+    latitude = np.linspace(90, -90, height, endpoint=False)[:, None]
+    longitude = np.linspace(-180, 180, width, endpoint=False)[None, :]
+    elevation = (420 * np.sin(np.deg2rad(longitude * 1.7))
+                 + 260 * np.cos(np.deg2rad(latitude * 2.2))).astype(np.float32)
+    np.savez_compressed(world / "world_data.npz", elevation=elevation,
+                        land=elevation >= 0)
+    (world / "world_config.json").write_text(
+        json.dumps({"radius_km": 6100.0, "seed": 42}), encoding="utf-8")
+    ensure_manifest(str(world), world_id=world.name, seed=42,
+                    resolved_config={"radius_km": 6100.0})
+    update_manifest(str(world), {"active_revision": "r0003"})
+    return world
+
+
+def _operations():
+    return [
+        {"lat": 8.0, "lon": 176.0, "radius_km": 310,
+         "delta_m": 1250, "mode": "delta"},
+        {"lat": 8.0, "lon": 179.0, "radius_km": 260,
+         "delta_m": -800, "aspect": 2.4, "bearing_deg": 75,
+         "mode": "basin", "strength": 0.84},
+        {"lat": -18.0, "lon": -40.0, "radius_km": 220,
+         "mode": "flatten", "target_m": 120, "strength": 0.65},
+        {"lat": 30.0, "lon": 25.0, "radius_km": 180,
+         "mode": "smooth", "strength": 0.7},
+        {"lat": 45.0, "lon": 90.0, "radius_km": 160,
+         "delta_m": 420, "mode": "roughen", "strength": 0.72,
+         "detail_seed": 91},
+    ]
+
+
+def _fingerprints(folder: Path):
+    result = {}
+    for path in sorted(folder.iterdir()):
+        if path.is_file():
+            result[path.name] = (
+                hashlib.sha256(path.read_bytes()).hexdigest(),
+                path.stat().st_mtime_ns,
+            )
+    return result
+
+
+def test_preview_delta_is_the_authoritative_sculpt_result(tmp_path):
+    world = _world(tmp_path)
+    grid, elevation, delta = calculate_delta(str(world), _operations())
+    authoritative = apply_elevation_nudges(grid, elevation, _operations())
+    np.testing.assert_array_equal(delta, authoritative - elevation)
+
+
+def test_overlapping_and_non_delta_operations_keep_exact_order(tmp_path):
+    world = _world(tmp_path)
+    operations = _operations()
+    grid, elevation, ordered = calculate_delta(str(world), operations)
+    _grid, _base, reversed_delta = calculate_delta(
+        str(world), list(reversed(operations)))
+    assert not np.array_equal(ordered, reversed_delta)
+    np.testing.assert_array_equal(
+        ordered,
+        apply_elevation_nudges(grid, elevation, operations) - elevation)
+
+
+def test_response_measures_the_delta_and_returns_a_transparent_overlay(tmp_path):
+    world = _world(tmp_path)
+    response = preview_world(
+        str(world), world.name, _operations(), expected_revision="r0003")
+    assert response["world_id"] == world.name
+    assert response["active_revision"] == "r0003"
+    assert response["pending_digest"] == pending_digest(_operations())
+    assert response["terrain_only"] is True
+    assert "dependent world systems" in response["statement"]
+    summary = response["summary"]
+    assert summary["affected_area_km2"] > 0
+    assert summary["minimum_change_m"] < 0 < summary["maximum_change_m"]
+    assert summary["raised_cells"] > 0
+    assert summary["lowered_cells"] > 0
+    encoded = response["overlay"].split(",", 1)[1]
+    with Image.open(io.BytesIO(base64.b64decode(encoded))) as image:
+        assert image.mode == "RGBA"
+        assert image.size == (96, 48)
+        assert np.asarray(image)[..., 3].max() > 0
+
+
+def test_preview_does_not_write_or_touch_any_world_file(tmp_path):
+    world = _world(tmp_path)
+    before = _fingerprints(world)
+    preview_world(str(world), world.name, _operations(),
+                  expected_revision="r0003")
+    assert _fingerprints(world) == before
+
+
+def test_stale_revision_and_unbounded_batches_are_rejected(tmp_path):
+    world = _world(tmp_path)
+    with pytest.raises(RuntimeError, match="active revision changed"):
+        preview_world(str(world), world.name, _operations(),
+                      expected_revision="r0002")
+    with pytest.raises(ValueError, match="limited"):
+        preview_world(
+            str(world), world.name,
+            [{"lat": 0, "lon": 0}] * (MAX_PREVIEW_OPERATIONS + 1))
+
+
+def test_story_pins_are_not_part_of_the_terrain_preview_contract(tmp_path):
+    world = _world(tmp_path)
+    response = preview_world(str(world), world.name, [],
+                             expected_revision="r0003")
+    assert response["operation_count"] == 0
+    assert response["summary"]["affected_cells"] == 0

@@ -1036,9 +1036,20 @@
                   <input type="range" id="editor-bearing-slider" min="0" max="165" step="15" value="45">
                   <output id="editor-bearing-val">45°</output>
                 </label>
+                <label class="slider">
+                  <span title="How strongly reshape brushes blend into the saved terrain">Strength</span>
+                  <input type="range" id="editor-strength-slider" min="0.05" max="1" step="0.05" value="0.8">
+                  <output id="editor-strength-val">80%</output>
+                </label>
                 <div id="editor-impact-preview" class="editor-impact-preview" aria-live="polite">
                   No pending edits. Terrain edits rebuild climate, rivers, biomes, settlements, routes, names, lore, and maps.
                 </div>
+                <label class="sculpt-preview-toggle">
+                  <input type="checkbox" id="sculpt-preview-toggle" checked>
+                  <span>Show pending edits</span>
+                </label>
+                <ol id="sculpt-pending-list" class="sculpt-pending-list"
+                    aria-label="Pending terrain edits"></ol>
                 <!-- What the pending batch would actually rebuild, what it
                      leaves alone, what it costs, and the way back. Filled from
                      /api/edit-plan; empty until there is something pending. -->
@@ -1105,6 +1116,11 @@
                  data-map-label="World map">
               <div class="map-canvas-container" id="map-container">
                 <img id="active-map-img" src="" alt="Active world map">
+                <img id="sculpt-delta-overlay" class="sculpt-delta-overlay hidden"
+                     alt="" aria-hidden="true">
+                <svg id="sculpt-map-overlay" class="sculpt-map-overlay hidden"
+                     viewBox="0 0 1000 500" preserveAspectRatio="none"
+                     role="img" aria-label="Pending terrain sculpt footprints"></svg>
                 <svg id="measure-map-overlay" class="measure-map-overlay hidden"
                      viewBox="0 0 1000 500" preserveAspectRatio="none"
                      role="img" aria-label="Measured great-circle route"></svg>
@@ -1112,6 +1128,16 @@
                      viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet"
                      role="group" aria-label="Interactive lore markers"></svg>
               </div>
+              <aside id="sculpt-preview-panel" class="sculpt-preview-panel hidden"
+                     aria-live="polite">
+                <div class="sculpt-preview-legend" aria-label="Sculpt preview legend">
+                  <span class="is-raise"><i></i>Raise +</span>
+                  <span class="is-lower"><i></i>Lower −</span>
+                  <span class="is-process"><i></i>Reshape</span>
+                </div>
+                <strong id="sculpt-preview-summary">Calculating terrain effect…</strong>
+                <small id="sculpt-preview-statement">Terrain-only preview; dependent world systems update after re-simulation.</small>
+              </aside>
               <div id="map-loading-state" class="map-loading-state hidden" role="status"
                    aria-live="polite">
                 <span class="map-loading-spinner" aria-hidden="true"></span>
@@ -2266,6 +2292,7 @@
   <!-- One shared answer to "where is the world on screen", used by the lore
        overlay, the cell inspector and the terrain editor alike. -->
   <script src="map-geometry.js"></script>
+  <script src="sculpt-preview.js"></script>
   <script src="map-density.js"></script>
   <script src="create-workflow.js"></script>
   <script src="globe.js"></script>

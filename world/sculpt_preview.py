@@ -1,0 +1,203 @@
+"""Read-only, authoritative previews for pending terrain sculpt operations.
+
+The browser can draw a brush outline immediately, but only the terrain engine
+knows what overlapping delta, smoothing, flattening, coast, basin, plateau and
+roughness operations do in sequence.  This module reads the committed numeric
+archive, calls the same :func:`apply_elevation_nudges` function used by
+re-simulation, and returns a transparent delta image plus measured facts.
+
+Nothing here writes to the world directory.  A preview is evidence about the
+pending batch, never a revision or a substitute for the downstream rebuild.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import math
+import os
+from typing import Any, Dict, List, Mapping, Sequence, Tuple
+
+import numpy as np
+from PIL import Image
+
+from .manifest import load_manifest, read_json
+from .override import apply_elevation_nudges
+from .sphere import Grid
+
+
+MAX_PREVIEW_OPERATIONS = 512
+MAX_OVERLAY_WIDTH = 1440
+CHANGE_EPSILON_M = 0.05
+
+
+def _canonical_json(value: Any) -> str:
+    """Canonical JSON shared with ``web/sculpt-preview.js``."""
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        allow_nan=False)
+
+
+def pending_digest(operations: Sequence[Mapping[str, Any]]) -> str:
+    """Stable small digest for rejecting late responses in the dashboard."""
+    digest = 2166136261
+    for byte in _canonical_json(list(operations)).encode("utf-8"):
+        digest ^= byte
+        digest = (digest * 16777619) & 0xFFFFFFFF
+    return f"{digest:08x}"
+
+
+def _validated_operations(raw: Any) -> List[Dict[str, Any]]:
+    if not isinstance(raw, list):
+        raise ValueError("Terrain edits must be a list")
+    if len(raw) > MAX_PREVIEW_OPERATIONS:
+        raise ValueError(
+            f"A sculpt preview is limited to {MAX_PREVIEW_OPERATIONS} terrain edits")
+    operations: List[Dict[str, Any]] = []
+    numeric_fields = {
+        "lat", "lon", "radius_km", "delta_m", "aspect", "bearing_deg",
+        "strength", "target_m", "detail_seed",
+    }
+    for index, item in enumerate(raw):
+        if not isinstance(item, dict):
+            raise ValueError(f"Terrain edit {index + 1} must be an object")
+        operation = dict(item)
+        for name in numeric_fields & operation.keys():
+            try:
+                value = float(operation[name])
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Terrain edit {index + 1} has an unusable {name}") from exc
+            if not math.isfinite(value):
+                raise ValueError(
+                    f"Terrain edit {index + 1} has a non-finite {name}")
+        operations.append(operation)
+    # Prove the response can be keyed deterministically before doing the
+    # expensive terrain pass. This also rejects values JSON cannot represent.
+    _canonical_json(operations)
+    return operations
+
+
+def _world_radius_km(world_dir: str, manifest: Mapping[str, Any]) -> float:
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    candidates = [
+        saved.get("radius_km") if isinstance(saved, dict) else None,
+        (manifest.get("resolved_config") or {}).get("radius_km")
+        if isinstance(manifest.get("resolved_config"), dict) else None,
+    ]
+    for raw in candidates:
+        try:
+            radius = float(raw)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(radius) and radius > 0:
+            return radius
+    raise ValueError(
+        "This world has no saved planet radius, so kilometre brushes cannot be previewed")
+
+
+def calculate_delta(
+        world_dir: str,
+        operations: Sequence[Mapping[str, Any]],
+) -> Tuple[Grid, np.ndarray, np.ndarray]:
+    """Return ``(grid, committed_elevation, exact_cumulative_delta)``."""
+    operations = _validated_operations(list(operations))
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError(
+            "This world has no saved numerical terrain to preview")
+    manifest = load_manifest(world_dir) or {}
+    with np.load(data_path, allow_pickle=False) as saved:
+        if "elevation" not in saved.files:
+            raise KeyError("The saved numerical archive has no elevation field")
+        elevation = np.asarray(saved["elevation"], dtype=np.float64).copy()
+    if elevation.ndim != 2 or not elevation.size:
+        raise ValueError("The saved elevation field is not a world grid")
+    grid = Grid(elevation.shape[1], elevation.shape[0],
+                _world_radius_km(world_dir, manifest))
+    sculpted = apply_elevation_nudges(grid, elevation, operations)
+    return grid, elevation, np.asarray(sculpted - elevation, dtype=np.float64)
+
+
+def _summary(grid: Grid, elevation: np.ndarray, delta: np.ndarray) -> Dict[str, Any]:
+    affected = np.abs(delta) > CHANGE_EPSILON_M
+    raised = delta > CHANGE_EPSILON_M
+    lowered = delta < -CHANGE_EPSILON_M
+    result = elevation + delta
+    sea_to_land = (elevation < 0.0) & (result >= 0.0)
+    land_to_sea = (elevation >= 0.0) & (result < 0.0)
+    changed = delta[affected]
+    return {
+        "affected_cells": int(np.count_nonzero(affected)),
+        "affected_area_km2": float(grid.cell_area_km2[affected].sum()),
+        "minimum_change_m": float(changed.min()) if changed.size else 0.0,
+        "maximum_change_m": float(changed.max()) if changed.size else 0.0,
+        "raised_cells": int(np.count_nonzero(raised)),
+        "lowered_cells": int(np.count_nonzero(lowered)),
+        "sea_to_land_cells": int(np.count_nonzero(sea_to_land)),
+        "land_to_sea_cells": int(np.count_nonzero(land_to_sea)),
+    }
+
+
+def _overlay_data_url(delta: np.ndarray) -> str:
+    magnitude = np.abs(delta)
+    affected = magnitude > CHANGE_EPSILON_M
+    pixels = np.zeros((*delta.shape, 4), dtype=np.uint8)
+    if affected.any():
+        scale = float(np.percentile(magnitude[affected], 98))
+        scale = max(scale, CHANGE_EPSILON_M)
+        alpha = np.clip(
+            34.0 + 188.0 * np.sqrt(np.clip(magnitude / scale, 0.0, 1.0)),
+            0.0, 222.0).astype(np.uint8)
+        # Warm lift, cool cut. Vector outlines add non-colour patterns and
+        # operation labels; this raster is the cumulative magnitude field.
+        positive = delta > CHANGE_EPSILON_M
+        negative = delta < -CHANGE_EPSILON_M
+        pixels[positive, :3] = (240, 151, 65)
+        pixels[negative, :3] = (64, 178, 224)
+        pixels[affected, 3] = alpha[affected]
+
+    image = Image.fromarray(pixels, mode="RGBA")
+    if image.width > MAX_OVERLAY_WIDTH:
+        height = max(1, round(image.height * MAX_OVERLAY_WIDTH / image.width))
+        image = image.resize((MAX_OVERLAY_WIDTH, height), Image.Resampling.BOX)
+    stream = io.BytesIO()
+    image.save(stream, format="PNG", optimize=True)
+    encoded = base64.b64encode(stream.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
+
+
+def preview_world(
+        world_dir: str,
+        world_id: str,
+        operations: Any,
+        *,
+        expected_revision: str | None = None,
+) -> Dict[str, Any]:
+    """Build a bounded preview response without changing project state."""
+    edits = _validated_operations(operations)
+    manifest = load_manifest(world_dir) or {}
+    revision = str(manifest.get("active_revision") or "legacy")
+    if expected_revision and str(expected_revision) != revision:
+        raise RuntimeError(
+            f"The active revision changed from {expected_revision} to {revision}")
+    grid, elevation, delta = calculate_delta(world_dir, edits)
+    return {
+        "schema_version": 1,
+        "world_id": str(world_id),
+        "active_revision": revision,
+        "pending_digest": pending_digest(edits),
+        "operation_count": len(edits),
+        "terrain_only": True,
+        "overlay": _overlay_data_url(delta),
+        "overlay_width": min(delta.shape[1], MAX_OVERLAY_WIDTH),
+        "overlay_height": min(
+            delta.shape[0],
+            max(1, round(delta.shape[0] * MAX_OVERLAY_WIDTH / delta.shape[1]))
+            if delta.shape[1] > MAX_OVERLAY_WIDTH else delta.shape[0]),
+        "summary": _summary(grid, elevation, delta),
+        "statement": (
+            "Terrain-only preview; dependent world systems update after "
+            "re-simulation."),
+    }
