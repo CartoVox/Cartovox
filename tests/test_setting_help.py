@@ -196,6 +196,20 @@ def test_definitions_declare_where_they_came_from():
             assert field["definition_source"] in ("authored", "note")
 
 
+def test_language_family_bounds_explain_their_effective_limits():
+    described = sh.describe()
+    by_field = {field["field"]: field
+                for group in described["groups"] for field in group["fields"]}
+    minimum = by_field["name_family_min"]
+    maximum = by_field["name_family_max"]
+    assert minimum["definition_source"] == "authored"
+    assert "fewest distinct language families" in minimum["definition"]
+    assert "one-family mode" in minimum["definition"]
+    assert maximum["definition_source"] == "authored"
+    assert "most distinct language families" in maximum["definition"]
+    assert "realm locks may exceed it" in maximum["definition"]
+
+
 def test_authored_definitions_are_for_real_fields():
     known = {f.name for f in __import__("dataclasses").fields(CONFIG)}
     unknown = sorted(set(sh.DEFINITIONS) - known)

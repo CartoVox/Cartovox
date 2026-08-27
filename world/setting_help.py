@@ -923,6 +923,17 @@ DEFINITIONS: Dict[str, str] = {
                   "parameter — it shapes what is written, not what is "
                   "simulated.",
 
+    # --- naming ---
+    "name_family_min": "The fewest distinct language families Atlas should "
+                       "select for the founding hearths. The available "
+                       "family pool and number of hearths can lower this "
+                       "floor, while one-family mode fixes it at one.",
+    "name_family_max": "The most distinct language families Atlas should "
+                       "select for the founding hearths. Related-cluster "
+                       "worlds choose within the minimum-to-maximum range; "
+                       "varied worlds aim for this ceiling, and explicit "
+                       "realm locks may exceed it.",
+
     # --- civilisation ---
     "settled_landmass_min_km2": "Every landmass at least this big gets a named "
                                 "city, even if the global draw for hearths "
