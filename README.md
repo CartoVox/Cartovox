@@ -299,7 +299,17 @@ lens can be promoted into a child map without losing the parent world's names
 or longitude/latitude reference frame. Deep Time models geological history;
 Chronicle records the much shorter history of peoples, borders and events.
 
-![Brief-driven candidate search](docs/screenshots/dashboard-search.jpg)
+Create begins with a plain choice between a generated world, an existing map,
+or a deep-time foundation. The route changes visible defaults and next steps;
+it does not remove the scientific maps or lock the author out of manual setup.
+
+![First-run creation routes](docs/screenshots/dashboard-create.jpg)
+
+The Write workspace keeps generated claims traceable to simulated evidence and
+surfaces unanswered cultural or political decisions as prompts for the author,
+not facts that the generator silently makes canon.
+
+![Measured author questions in the Write workspace](docs/screenshots/dashboard-write.jpg)
 
 ## Example output
 
