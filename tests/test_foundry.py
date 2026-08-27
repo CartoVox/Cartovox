@@ -113,8 +113,8 @@ class StudioQualityGuardTests(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(__file__))
         with open(os.path.join(root, "web", "app.js"), encoding="utf-8") as handle:
             javascript = handle.read()
-        start = javascript.index("window.loadWorldIntoStudio")
-        end = javascript.index("window.toggleFavorite", start)
+        start = javascript.index("async function loadWorldIntoStudio")
+        end = javascript.index("async function toggleFavorite", start)
         loader = javascript[start:end]
         self.assertIn("loadSettingsSchema({ reset: true })", loader)
         self.assertNotIn("resolved_config", loader)

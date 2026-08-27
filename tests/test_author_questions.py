@@ -183,6 +183,6 @@ def test_dashboard_exposes_question_navigation_map_and_editor_actions():
     assert "function generateAuthorQuestionsMarkdown" in app
     assert "#atlas-question-map-" in app
     assert "#atlas-question-edit-" in app
-    assert "window.showAuthorQuestionOnMap" in app
-    assert "window.openAuthorQuestionEditor" in app
+    assert "async function showAuthorQuestionOnMap" in app
+    assert "function openAuthorQuestionEditor" in app
     assert "Author decision queue" not in app

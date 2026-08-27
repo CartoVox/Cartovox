@@ -127,10 +127,6 @@ const state = {
   previewReturnWorldId: null,
 };
 
-// The sculptor is intentionally a separate controller.  Share the live state
-// object (not a copy) so it always uses the committed world's stable identity.
-window.state = state;
-
 // DOM Elements
 const elements = {
   tabs: document.querySelectorAll('.tab-btn'),
@@ -771,13 +767,13 @@ function setupDelegatedActions() {
     }
     switch (action) {
       case 'candidate-inspect':
-        window.selectAndInspectWorld(control.dataset.seed);
+        selectAndInspectWorld(control.dataset.seed);
         break;
       case 'candidate-generate':
-        window.triggerFullGeneration(control.dataset.seed, control.dataset.preset);
+        triggerFullGeneration(control.dataset.seed, control.dataset.preset);
         break;
       case 'candidate-compare':
-        window.toggleCompare(control.dataset.seed);
+        toggleCompare(control.dataset.seed);
         break;
       case 'clear-comparison':
         state.compareSeeds.clear();
@@ -787,50 +783,50 @@ function setupDelegatedActions() {
         renderCompareGrid();
         break;
       case 'candidate-curate':
-        window.curateCandidate(control.dataset.seed, control.dataset.curationAction);
+        curateCandidate(control.dataset.seed, control.dataset.curationAction);
         break;
       case 'create-checkpoint':
-        window.createCheckpoint();
+        createCheckpoint();
         break;
       case 'create-publication-atlas':
         switchTab('atlas');
         loadAtlasPlates();
         break;
       case 'restore-revision':
-        window.restoreRevision(control.dataset.revisionId);
+        restoreRevision(control.dataset.revisionId);
         break;
       case 'health-focus':
-        window.focusHealthFinding(
+        focusHealthFinding(
           Number(control.dataset.latitude), Number(control.dataset.longitude),
           control.dataset.layer || 'relief');
         break;
       case 'health-repair':
-        window.prepareHealthRepair(encodeURIComponent(control.dataset.checkId || ''));
+        prepareHealthRepair(encodeURIComponent(control.dataset.checkId || ''));
         break;
       case 'open-codex-view':
-        window.openCodexView(control.dataset.view);
+        openCodexView(control.dataset.view);
         break;
       case 'lock-name':
-        window.lockName(
+        lockName(
           control.dataset.entityId,
           control.hasAttribute('data-name-suggestion')
             ? control.dataset.nameSuggestion : undefined);
         break;
       case 'apply-name-batch':
-        window.applySuggestedNameBatch();
+        applySuggestedNameBatch();
         break;
       case 'open-world':
-        window['loadWorldIntoStudio'](control.dataset.worldId);
+        loadWorldIntoStudio(control.dataset.worldId);
         break;
       case 'favorite-world':
-        window.toggleFavorite(
+        toggleFavorite(
           control.dataset.worldId, control.dataset.favorite === 'true');
         break;
       case 'migrate-world':
-        window.migrateLegacyWorld(control.dataset.worldId);
+        migrateLegacyWorld(control.dataset.worldId);
         break;
       case 'delete-world':
-        window.deleteArchivedWorld(control.dataset.worldId);
+        deleteArchivedWorld(control.dataset.worldId);
         break;
       default:
         break;
@@ -910,8 +906,6 @@ function requestConfirmation({ title, description, confirmLabel = 'Continue',
   focusWhenShown(elements.textInputSubmit);
   return new Promise(resolve => { textInputResolver = resolve; });
 }
-window.requestConfirmation = requestConfirmation;
-
 function focusWhenShown(control, select = false) {
   // Focus the moment the dialog is shown, not a frame later.
   //
@@ -952,8 +946,6 @@ function requestTextInput({ title, description, initial = '', confirmLabel = 'Sa
   focusWhenShown(control, true);
   return new Promise(resolve => { textInputResolver = resolve; });
 }
-window.requestTextInput = requestTextInput;
-
 function syncPresetUI(preset) {
   state.activePreset = preset || 'balanced';
   if (elements.headerPresetSelect) elements.headerPresetSelect.value = state.activePreset;
@@ -1531,7 +1523,7 @@ function renderSeedGrid(worlds) {
   elements.seedGrid.innerHTML = visible.map(candidateCardMarkup).join('');
 }
 
-window.toggleCompare = seed => {
+function toggleCompare(seed) {
   seed = Number(seed);
   if (state.compareSeeds.has(seed)) state.compareSeeds.delete(seed);
   else if (state.compareSeeds.size < 6) state.compareSeeds.add(seed);
@@ -1541,7 +1533,7 @@ window.toggleCompare = seed => {
   renderCompareGrid();
 };
 
-window.curateCandidate = async (seed, action) => {
+async function curateCandidate(seed, action) {
   const key = String(Number(seed));
   const decision = Object.assign({}, state.candidateCuration[key] || {});
   const candidate = state.candidateWorlds.find(item => Number(item.seed) === Number(seed));
@@ -1652,7 +1644,7 @@ function renderShortlistTray() {
     : `Compare ${seeds.length} candidates`;
 }
 
-window.selectAndInspectWorld = (seed) => {
+function selectAndInspectWorld(seed) {
   const candidate = state.candidateWorlds.find(item => Number(item.seed) === Number(seed));
   const preset = candidate?.preset || state.activePreset;
   state.activeSeed = Number(seed);
@@ -1954,7 +1946,7 @@ async function loadSimulationHealth(world) {
   }
 }
 
-window.createCheckpoint = async () => {
+async function createCheckpoint() {
   if (!state.activeWorldId || state.isGenerating) return;
   const label = await requestTextInput({
     title: 'Create named checkpoint',
@@ -1979,7 +1971,7 @@ window.createCheckpoint = async () => {
   }
 };
 
-window.restoreRevision = async (revisionId) => {
+async function restoreRevision(revisionId) {
   if (!state.activeWorldId || state.isGenerating) return;
   if (!await requestConfirmation({
     title: `Restore ${revisionId}?`,
@@ -2040,9 +2032,6 @@ function currentGeoRect() {
     ? window.AtlasMapGeometry.geoRectForImage(elements.activeMapImg, currentGeoFrame())
     : null;
 }
-
-// editor.js loads first and has no view of the map catalogue.
-window.atlasCurrentGeoFrame = currentGeoFrame;
 
 function currentMapCanMeasure() {
   const view = currentMapView();
@@ -2242,9 +2231,6 @@ function setupMapMeasurement() {
     setMapMeasureEnabled(false);
   });
 }
-
-// Sculpting is mutually exclusive with measurement, but editor.js loads first.
-window.setMapMeasureEnabled = setMapMeasureEnabled;
 
 // Controls floating over the map own their pointer and wheel gestures. Keep
 // this list in one place so adding a new lab cannot accidentally make its
@@ -2780,10 +2766,11 @@ function focusWorldMapCoordinate(latitude, longitude, layer = 'relief',
   }
 }
 
-window.focusHealthFinding = (latitude, longitude, layer = 'relief') =>
-  focusWorldMapCoordinate(latitude, longitude, layer, true);
+function focusHealthFinding(latitude, longitude, layer = 'relief') {
+  return focusWorldMapCoordinate(latitude, longitude, layer, true);
+}
 
-window.prepareHealthRepair = (encodedCheckId) => {
+function prepareHealthRepair(encodedCheckId) {
   const report = state.activeWorldData?.simulation_health
     || state.activeWorldData?.summary?.simulation_health;
   const checkId = decodeURIComponent(encodedCheckId || '');
@@ -2807,7 +2794,7 @@ window.prepareHealthRepair = (encodedCheckId) => {
     return;
   }
   if (!finding.location) return;
-  window.focusHealthFinding(
+  focusHealthFinding(
     Number(finding.location.latitude), Number(finding.location.longitude),
     finding.location.layer || 'relief');
   const prepared = window.mapEditor?.prepareGuidedRepair(
@@ -4227,17 +4214,17 @@ function setupCodexBrowser() {
         const href = internal.getAttribute('href') || '';
         try {
           if (href.startsWith('#atlas-view-')) {
-            window.openCodexView(
+            openCodexView(
               decodeURIComponent(href.slice('#atlas-view-'.length)));
             return;
           }
           if (href.startsWith('#atlas-question-map-')) {
-            window.showAuthorQuestionOnMap(
+            showAuthorQuestionOnMap(
               decodeURIComponent(href.slice('#atlas-question-map-'.length)));
             return;
           }
           if (href.startsWith('#atlas-question-edit-')) {
-            window.openAuthorQuestionEditor(
+            openAuthorQuestionEditor(
               decodeURIComponent(href.slice('#atlas-question-edit-'.length)));
             return;
           }
@@ -4246,7 +4233,7 @@ function setupCodexBrowser() {
       const link = event.target.closest('[data-wikilink]');
       if (!link || !elements.dossierContent.contains(link)) return;
       event.preventDefault();
-      window.openCodexArticle(link.getAttribute('data-wikilink'));
+      openCodexArticle(link.getAttribute('data-wikilink'));
     });
   }
 
@@ -4453,7 +4440,7 @@ function renderActiveCodexView() {
   renderMarkdownInto(elements.dossierContent, mdContent);
 }
 
-window.openCodexArticle = (title) => {
+function openCodexArticle(title) {
   const lore = state.activeWorldData && state.activeWorldData.lore;
   if (!lore) return;
 
@@ -4513,7 +4500,7 @@ function viewLink(view, label) {
   return `<a href="#atlas-view-${encodeURIComponent(view)}" data-ui-action="open-codex-view" data-view="${escapeHtml(view)}">${escapeHtml(label)}</a>`;
 }
 
-window.openCodexView = (view) => {
+function openCodexView(view) {
   state.activeCodexView = view;
   document.querySelectorAll('.codex-nav-link')
     .forEach(l => l.classList.toggle('active', l.dataset.view === view));
@@ -4640,7 +4627,7 @@ function authorQuestionById(questionId) {
     .find(question => String(question.id) === String(questionId));
 }
 
-window.showAuthorQuestionOnMap = async (questionId) => {
+async function showAuthorQuestionOnMap(questionId) {
   const question = authorQuestionById(questionId);
   const focus = question?.map_focus || {};
   if (!question || !Number.isFinite(Number(focus.lat))
@@ -4654,7 +4641,7 @@ window.showAuthorQuestionOnMap = async (questionId) => {
   if (feature) requestAnimationFrame(() => openLoreFeature(feature.id));
 };
 
-window.openAuthorQuestionEditor = (questionId) => {
+function openAuthorQuestionEditor(questionId) {
   const question = authorQuestionById(questionId);
   if (!question) return;
   const target = question.override_target || {};
@@ -5064,7 +5051,7 @@ ${important.slice(0, 60).map(recordCard).join('')}
 </div>`;
 }
 
-window.applySuggestedNameBatch = async () => {
+async function applySuggestedNameBatch() {
   if (!state.activeWorldId || !state.nameBatchSuggestions.length) return;
   const selections = state.nameBatchSuggestions.map(({ entity_id, selected }) =>
     ({ entity_id, selected }));
@@ -5084,7 +5071,7 @@ window.applySuggestedNameBatch = async () => {
   }
 };
 
-window.lockName = async (entityId, suggested) => {
+async function lockName(entityId, suggested) {
   if (!state.activeWorldId) return;
   const selected = suggested || await requestTextInput({
     title: 'Lock a canonical name',
@@ -5787,7 +5774,7 @@ function setGenerationCancellationAvailable(available, atlasPhase = false) {
   button.textContent = atlasPhase ? 'Stop after this plate' : 'Cancel run';
 }
 
-window.triggerFullGeneration = async (seed, preset, options) => {
+async function triggerFullGeneration(seed, preset, options) {
   options = options || {};
   if (state.isGenerating) {
     // Silently ignoring the click reads as a dead button.
@@ -5991,7 +5978,16 @@ async function pollGenerationLogs(worldId, opts) {
     }
   }, 1000);
 }
-window.pollGenerationLogs = pollGenerationLogs;
+// editor.js is loaded before this file, so its app dependencies are resolved
+// lazily through one explicit bridge rather than a collection of ad-hoc
+// globals. The state reference stays live; the compatibility contract does not.
+window.AtlasEditorBridge = Object.freeze({
+  state,
+  currentGeoFrame,
+  setMapMeasureEnabled,
+  requestTextInput,
+  pollGenerationLogs,
+});
 
 // ==========================================================================
 // Archive & Saved Worlds Manager
@@ -6270,7 +6266,7 @@ function renderArchiveGrid(worlds) {
   });
 }
 
-window.migrateLegacyWorld = async (worldId) => {
+async function migrateLegacyWorld(worldId) {
   // What adoption cannot fix is said before the author commits to it, not
   // when they later go looking for a plate and find the entry greyed out.
   // A world built outside Studio never saved the deferred-atlas source.
@@ -6299,7 +6295,7 @@ window.migrateLegacyWorld = async (worldId) => {
   }
 };
 
-window.loadWorldIntoStudio = async (worldId, options = {}) => {
+async function loadWorldIntoStudio(worldId, options = {}) {
   try {
     const res = await fetch(`/api/worlds/${worldId}`);
     const world = await res.json();
@@ -6381,7 +6377,7 @@ function updateActiveWorldBadge(world) {
   elements.activeWorldBadge.style.color = 'var(--text-gold)';
 }
 
-window.toggleFavorite = async (worldId, isFavorite) => {
+async function toggleFavorite(worldId, isFavorite) {
   try {
     await fetch(`/api/worlds/${worldId}`, {
       method: 'PATCH',
@@ -6394,7 +6390,7 @@ window.toggleFavorite = async (worldId, isFavorite) => {
   }
 };
 
-window.deleteArchivedWorld = async (worldId) => {
+async function deleteArchivedWorld(worldId) {
   if (!await requestConfirmation({
     title: 'Move this project to trash?',
     description: `${worldId} goes to the project's recoverable trash, where it `

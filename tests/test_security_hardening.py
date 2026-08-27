@@ -304,7 +304,7 @@ class InlineHandlerEscapingTests(unittest.TestCase):
         candidate = self.app.split("function candidateCardMarkup")[1]
         candidate = candidate.split("\nfunction ")[0]
         compare = self.app.split("function renderCompareGrid")[1]
-        compare = compare.split("\nwindow.selectAndInspectWorld")[0]
+        compare = compare.split("\nfunction selectAndInspectWorld")[0]
         figure = self.app.split("function figure")[1].split("\nfunction ")[0]
 
         # Together these values exercise double quotes, apostrophes, angle
@@ -329,7 +329,7 @@ class InlineHandlerEscapingTests(unittest.TestCase):
 
     def test_name_suggestions_use_data_not_javascript_string_escaping(self):
         naming = self.app.split("function generateNamingStudio")[1]
-        naming = naming.split("\nwindow.applySuggestedNameBatch")[0]
+        naming = naming.split("\nasync function applySuggestedNameBatch")[0]
         self.assertIn('data-name-suggestion="${escapeHtml(a.name)}"', naming)
         self.assertNotIn("replaceAll('&#039;', \"\\'\")", naming)
 

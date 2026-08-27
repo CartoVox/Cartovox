@@ -197,7 +197,7 @@ class AdoptionLimitsTests(LibraryIdentityTests):
     def test_the_client_warns_before_the_author_commits_to_adopting(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "web" / "app.js").read_text(encoding="utf-8")
-        block = source.split("window.migrateLegacyWorld = async")[1]
+        block = source.split("async function migrateLegacyWorld")[1]
         block = block.split("\n};")[0]
         self.assertIn("has_atlas_source === false", block)
         self.assertIn("one re-simulation", block)

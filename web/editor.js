@@ -2,6 +2,12 @@
  * Atlas Studio — Map Editor & Story-Seeding Controller
  */
 
+// app.js loads after this controller. Resolve its deliberately small
+// compatibility surface at interaction time, once both scripts are ready.
+function editorAppBridge() {
+  return window.AtlasEditorBridge || {};
+}
+
 class MapEditor {
   constructor() {
     this.activeTool = 'view';
@@ -49,7 +55,9 @@ class MapEditor {
         document.querySelectorAll('.editor-tool-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         this.activeTool = btn.dataset.tool;
-        if (this.activeTool !== 'view') window.setMapMeasureEnabled?.(false);
+        if (this.activeTool !== 'view') {
+          editorAppBridge().setMapMeasureEnabled?.(false);
+        }
         
         const container = document.getElementById('map-container');
         if (container) {
@@ -120,7 +128,7 @@ class MapEditor {
       });
       img.addEventListener('click', (e) => {
         if (this.activeTool === 'view') return;
-        if (window.state?.mapWasDragged) return;
+        if (editorAppBridge().state?.mapWasDragged) return;
 
         // The same rectangle the cell inspector and the lore overlay use:
         // object-fit letterboxing inside the element, then the plate inside
@@ -193,7 +201,7 @@ class MapEditor {
   mapCoordinate(event, clamp) {
     const img = document.getElementById('active-map-img');
     if (!img || !window.AtlasMapGeometry) return null;
-    const frame = window.atlasCurrentGeoFrame ? window.atlasCurrentGeoFrame() : null;
+    const frame = editorAppBridge().currentGeoFrame?.() || null;
     return window.AtlasMapGeometry.pointToLatLon(
       window.AtlasMapGeometry.geoRectForImage(img, frame),
       event.clientX, event.clientY, clamp ? { clamp: true } : { slack: 1 });
@@ -351,7 +359,7 @@ class MapEditor {
   }
 
   currentPlanetRadiusKm() {
-    const world = window.state?.activeWorldData || {};
+    const world = editorAppBridge().state?.activeWorldData || {};
     const candidates = [
       world.planet_radius_km,
       world.resolved_config?.radius_km,
@@ -363,7 +371,7 @@ class MapEditor {
   }
 
   currentRevision() {
-    return String(window.state?.activeWorldData?.active_revision || 'legacy');
+    return String(editorAppBridge().state?.activeWorldData?.active_revision || 'legacy');
   }
 
   operationIndexNearPointer(event, coordinate) {
@@ -372,7 +380,7 @@ class MapEditor {
     if (!coordinate || !img || !operations.length || !window.AtlasMapGeometry) {
       return null;
     }
-    const frame = window.atlasCurrentGeoFrame ? window.atlasCurrentGeoFrame() : null;
+    const frame = editorAppBridge().currentGeoFrame?.() || null;
     const rect = window.AtlasMapGeometry.geoRectForImage(img, frame);
     if (!rect) return null;
     let closest = null;
@@ -469,7 +477,7 @@ class MapEditor {
     const delta = document.getElementById('sculpt-delta-overlay');
     const img = document.getElementById('active-map-img');
     if (!svg || !delta || !img || !window.AtlasMapGeometry) return;
-    const frame = window.atlasCurrentGeoFrame ? window.atlasCurrentGeoFrame() : null;
+    const frame = editorAppBridge().currentGeoFrame?.() || null;
     const plate = window.AtlasMapGeometry.geoRectInLayout(img, frame);
     if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
     [svg, delta].forEach(overlay => {
@@ -644,25 +652,26 @@ class MapEditor {
   }
 
   async promptStoryPin(lat, lon) {
-    if (typeof window.requestTextInput !== 'function') {
+    const app = editorAppBridge();
+    if (typeof app.requestTextInput !== 'function') {
       this.flashFeedback('Story-pin editor is not ready yet. Try again in a moment.');
       return;
     }
-    const name = await window.requestTextInput({
+    const name = await app.requestTextInput({
       title: 'Name this story pin',
       description: `Landmark at ${lat}°, ${lon}°`,
       initial: 'The Citadel of the Sun',
       confirmLabel: 'Continue',
     });
     if (!name) return;
-    const kind = await window.requestTextInput({
+    const kind = await app.requestTextInput({
       title: 'Choose a landmark kind',
       description: 'Examples: fortress, ancient ruins, dungeon, holy shrine.',
       initial: 'Fortress',
       confirmLabel: 'Continue',
     });
     if (kind === null) return;
-    const desc = await window.requestTextInput({
+    const desc = await app.requestTextInput({
       title: 'Add story-pin lore',
       description: 'Optional public or private context for this landmark.',
       initial: 'An ancient pre-Cataclysm stronghold guarded by celestial stone sentinels.',
@@ -792,14 +801,16 @@ class MapEditor {
   }
 
   async applyAndResimulate() {
-    if (!window.state || !window.state.activeWorldId) {
+    const app = editorAppBridge();
+    const appState = app.state;
+    if (!appState?.activeWorldId) {
       alert('Please select or generate a full world first before applying sculpt edits!');
       return;
     }
 
-    const worldId = window.state.activeWorldId;
-    const seed = window.state.activeSeed;
-    const preset = window.state.activePreset;
+    const worldId = appState.activeWorldId;
+    const seed = appState.activeSeed;
+    const preset = appState.activePreset;
 
     const modal = document.getElementById('generation-modal');
     const progressBar = document.getElementById('generation-progress-bar');
@@ -819,7 +830,7 @@ class MapEditor {
       ? 'This will rebuild terrain, climate, rivers, biomes, settlements, routes, names, lore, and every map.'
       : 'This will rebuild the fantasy layer, labels, lore, and maps.';
     if (!confirm(`${impact}\n\nA new restorable revision will be recorded. Continue?`)) return;
-    window.state.isGenerating = true;
+    appState.isGenerating = true;
     this.setPreviewApplying(true);
 
     if (modal) modal.classList.remove('hidden');
@@ -851,7 +862,7 @@ class MapEditor {
 
       // One poller serves both pipelines: it reports the phase the server
       // declares, ticks a clock between phases, and streams only new log lines.
-      window.pollGenerationLogs(worldId, {
+      app.pollGenerationLogs(worldId, {
         doneText: 'Re-simulation complete — every layer rebuilt from your edits.',
         onComplete: () => {
           // The server has folded this batch into the world's stored overrides,
@@ -871,7 +882,7 @@ class MapEditor {
       });
     } catch (err) {
       console.error('Re-simulation failed:', err);
-      window.state.isGenerating = false;
+      appState.isGenerating = false;
       this.setPreviewApplying(false);
       if (stepText) stepText.textContent = `Could not start re-simulation: ${err.message}`;
       if (progressBar) {
