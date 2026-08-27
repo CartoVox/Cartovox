@@ -6,11 +6,14 @@ import pytest
 import desktop.build.build as desktop_build
 from desktop.build.build import (
     LINUX_PORTABLE_GLIBC,
+    LINUX_PYTHON_VERSION,
     linux_architecture_tags,
     macos_architecture_tag,
     stage_linux_package,
     stage_linux_portable,
+    validate_linux_build_python,
     validate_release_tag,
+    verify_frozen_linux_python,
     verify_frozen_web_assets,
     write_windows_version_info,
 )
@@ -104,6 +107,28 @@ def test_linux_installer_architecture_names_are_explicit():
         linux_architecture_tags("riscv64")
 
 
+def test_linux_release_runtime_is_pinned_to_python_312():
+    assert LINUX_PYTHON_VERSION == (3, 12)
+    validate_linux_build_python((3, 12, 14))
+    with pytest.raises(RuntimeError, match="must be frozen with CPython 3.12"):
+        validate_linux_build_python((3, 13, 1))
+
+
+def test_frozen_linux_runtime_rejects_other_python_versions(tmp_path):
+    executable = tmp_path / "Atlas Studio" / "Atlas Studio"
+    internal = executable.parent / "_internal"
+    internal.mkdir(parents=True)
+    executable.write_bytes(b"binary")
+    expected = internal / "libpython3.12.so.1.0"
+    expected.write_bytes(b"python 3.12")
+    assert verify_frozen_linux_python(executable) == expected
+
+    expected.unlink()
+    (internal / "libpython3.13.so.1.0").write_bytes(b"python 3.13")
+    with pytest.raises(RuntimeError, match="expected only libpython3.12.so"):
+        verify_frozen_linux_python(executable)
+
+
 def test_linux_package_tree_has_native_launcher_metadata(tmp_path, monkeypatch):
     source = tmp_path / "frozen" / "Atlas Studio"
     source.mkdir(parents=True)
@@ -163,7 +188,9 @@ def test_linux_portable_bundle_is_relocatable_and_documents_compatibility(
     readme = (staging / "README.txt").read_text(encoding="utf-8")
     assert (staging / "Atlas Studio" / "Atlas Studio").is_file()
     assert 'ATLAS_PORTABLE_DIR/Atlas Studio/Atlas Studio' in launcher.read_text()
-    assert "libqxcb.so" in diagnostic.read_text(encoding="utf-8")
+    diagnostic_text = diagnostic.read_text(encoding="utf-8")
+    assert "libqxcb.so" in diagnostic_text
+    assert "libpython3.12.so" in diagnostic_text
     assert f"glibc {LINUX_PORTABLE_GLIBC}" in readme
     assert f"Atlas Studio {APP_VERSION}" in readme
     if os.name != "nt":
@@ -235,6 +262,7 @@ def test_release_workflow_builds_linux_and_uses_versioned_notes():
     assert "atlas-studio-linux-x64" in workflow
     assert "Validate Linux artifacts" in workflow
     assert "ldd \"$QXCB\"" in workflow
+    assert "_internal/libpython3.12.so.1.0" in workflow
     assert '${ATLAS_RELEASE_TAG}.txt' in workflow
     assert "CURRENT TESTER BUILD — Atlas Studio $ATLAS_RELEASE_TAG" in workflow
     assert "v0.1.6.txt" not in workflow
@@ -259,16 +287,19 @@ def test_portable_linux_workflow_enforces_old_glibc_and_publishes_checksums():
     workflow = (
         root / ".github" / "workflows" / "build-linux-portable.yml"
     ).read_text(encoding="utf-8")
-    assert "manylinux_2_28_x86_64-shared" in workflow
-    assert 'command -v py3.13' in workflow
-    assert "/opt/python/cp312-cp312/bin/python" not in workflow
+    assert "manylinux_2_28_x86_64@sha256:" in workflow
+    assert "PYTHON_VERSION=3.12.14" in workflow
+    assert "PYTHON_SHA256=6c6df908d2c3fd24e6d76869e92542abd0f33aec9dfc18df8875f89660286d43" in workflow
+    assert "--enable-shared" in workflow
+    assert "openssl-devel" in workflow
+    assert "libpython3.12.so.1.0" in workflow
+    assert "py3.13" not in workflow
     assert "libwayland-server0" in workflow
     assert "libglib2.0-0t64" in workflow
     assert "libnss3" in workflow
-    assert "QT_OPENGL=software" in workflow
-    assert "QTWEBENGINE_DISABLE_SANDBOX=1" in workflow
-    assert "QT_QPA_PLATFORM=offscreen" in workflow
-    assert "xvfb-run" not in workflow
+    assert "QTWEBENGINE_DISABLE_SANDBOX" not in workflow
+    assert "QT_QPA_PLATFORM=offscreen" not in workflow
+    assert "xvfb-run -a" in workflow
     assert "--max-glibc 2.28" in workflow
     assert "--linux-portable" in workflow
     assert "check-runtime.sh" in workflow

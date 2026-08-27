@@ -23,6 +23,7 @@ SPEC = Path(__file__).with_name("atlas_studio.spec")
 NSIS_SCRIPT = DESKTOP / "installer" / "windows" / "atlas-studio.nsi"
 LINUX_INSTALLER = DESKTOP / "installer" / "linux"
 LINUX_PORTABLE_GLIBC = "2.28"
+LINUX_PYTHON_VERSION = (3, 12)
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -105,6 +106,40 @@ def linux_architecture_tags(machine: str | None = None) -> tuple[str, str]:
     raise RuntimeError(f"Unsupported Linux build architecture: {machine or 'unknown'}")
 
 
+def validate_linux_build_python(
+    version_info: tuple[int, ...] | None = None,
+) -> None:
+    """Keep Linux releases on the CPython runtime validated by desktop CI."""
+    version_info = version_info or tuple(sys.version_info)
+    actual = tuple(version_info[:2])
+    if actual != LINUX_PYTHON_VERSION:
+        expected = ".".join(str(part) for part in LINUX_PYTHON_VERSION)
+        found = ".".join(str(part) for part in actual)
+        raise RuntimeError(
+            f"Linux desktop releases must be frozen with CPython {expected}; "
+            f"this interpreter is CPython {found}."
+        )
+
+
+def verify_frozen_linux_python(output: Path) -> Path:
+    """Reject a Linux bundle built with an unvalidated embedded CPython."""
+    internal = Path(output).parent / "_internal"
+    candidates = sorted(internal.glob("libpython*.so*"))
+    expected_prefix = (
+        f"libpython{LINUX_PYTHON_VERSION[0]}.{LINUX_PYTHON_VERSION[1]}.so"
+    )
+    expected = [path for path in candidates if path.name.startswith(expected_prefix)]
+    unexpected = [path for path in candidates if not path.name.startswith(expected_prefix)]
+    if not expected or unexpected:
+        found = ", ".join(path.name for path in candidates) or "none"
+        raise RuntimeError(
+            "Frozen Linux runtime verification failed: expected only "
+            f"{expected_prefix}*, found {found}. Re-freeze with the pinned "
+            "Linux CPython runtime before packaging."
+        )
+    return expected[0]
+
+
 def verify_frozen_web_assets(
     output: Path, source_web: Path | None = None
 ) -> Path:
@@ -147,6 +182,8 @@ def freeze() -> Path:
     # Keep release-tag validation dependency-free in the publishing job.
     from desktop.build.make_icons import generate_icons
 
+    if sys.platform.startswith("linux"):
+        validate_linux_build_python()
     generate_icons(BUILD_ROOT / "icons")
     write_windows_version_info()
     run([
@@ -170,6 +207,8 @@ def freeze() -> Path:
     if not output.exists():
         raise FileNotFoundError(f"PyInstaller did not create {output}")
     verify_frozen_web_assets(output)
+    if sys.platform.startswith("linux"):
+        verify_frozen_linux_python(output)
     return output
 
 
@@ -294,6 +333,7 @@ def _linux_installer() -> Path:
     executable = source / APP_DISPLAY_NAME
     if not executable.is_file():
         raise FileNotFoundError(f"Build the application first: {executable}")
+    verify_frozen_linux_python(executable)
     dpkg_deb = shutil.which("dpkg-deb")
     if not dpkg_deb:
         raise RuntimeError("dpkg-deb is required to build the Linux installer")
@@ -350,6 +390,7 @@ def _linux_portable() -> Path:
     executable = source / APP_DISPLAY_NAME
     if not executable.is_file():
         raise FileNotFoundError(f"Build the application first: {executable}")
+    verify_frozen_linux_python(executable)
     release_arch, _package_arch = linux_architecture_tags()
     bundle_name = (
         f"Atlas-Studio-{APP_VERSION}-Linux-{release_arch}-"
