@@ -1303,6 +1303,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             if world_dir is None:
                 return
             from world.nation_brief import IDENTITIES, load_brief
+            from world.names import family_catalog
             report = read_json(
                 os.path.join(world_dir, "nation_brief_report.json"), None)
             return self._send_json({
@@ -1311,6 +1312,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "identities": [{"id": key, **{k: v for k, v in spec.items()
                                               if k in ("label", "needs")}}
                                for key, spec in IDENTITIES.items()],
+                "language_families": family_catalog(),
             })
 
         elif path.startswith("/api/worlds/") and path.endswith(

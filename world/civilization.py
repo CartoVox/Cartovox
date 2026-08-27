@@ -252,10 +252,12 @@ class Civilization:
         # against the map: an author who pinned a homeland has already made
         # the decision that selection would otherwise make.
         anchored = []
+        valid_anchors = []
         for anchor in self.anchors:
             index = int(anchor.get("index", -1))
             if 0 <= index < base.size:
                 anchored.append(index)
+                valid_anchors.append(anchor)
         placed.extend(anchored)
 
         def take(n, min_sep_km, diversify_types=False):
@@ -350,6 +352,12 @@ class Civilization:
         # founding hearth rather than an afterthought.
         cradle_idx = anchored + [i for i in cradle_idx if i not in anchored]
         self.cradles = [self._describe(i, True) for i in cradle_idx]
+        # Preserve the stable Nation Brief identity on the hearth it pinned.
+        # Naming can then apply a realm-level language lock without guessing
+        # from coordinates or relying on the brief's display order.
+        for cradle, anchor in zip(self.cradles, valid_anchors):
+            cradle["nation_realm_id"] = anchor.get("id")
+            cradle["nation_realm_name"] = anchor.get("realm")
         self.secondary = [self._describe(i, False) for i in second_idx]
         # A landmass seat is the only city on its continent, so it has to
         # outrank the realm-seat cut however modest its farmland is. Without

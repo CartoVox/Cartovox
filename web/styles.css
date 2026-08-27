@@ -4506,6 +4506,12 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 /* The row carrying the remove button keeps its two fields on the same line. */
 .nation-realm-row:has(.icon-btn) input,
 .nation-realm-row:has(.icon-btn) select { flex-basis: calc(50% - 21px); }
+.brief-grid-section {
+  grid-column: 1 / -1; display: flex; justify-content: space-between;
+  gap: 8px; align-items: baseline; margin-top: 4px; color: var(--ink);
+}
+.brief-grid-section span { color: var(--ink-muted); font-size: 0.72rem; text-align: right; }
+.brief-family-select { min-height: 74px; }
 .nation-brief-verdicts { display: grid; gap: 4px; margin-top: 8px; }
 .verdict {
   display: flex; gap: 8px; align-items: baseline;

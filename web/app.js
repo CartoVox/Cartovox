@@ -999,6 +999,14 @@ function applyStarterBrief(archetype, overwriteCreativeFields = true) {
 
 function fillBriefForm(brief) {
   const set = (id, value) => { const node = document.getElementById(id); if (node && value != null) node.value = value; };
+  const setMany = (id, values) => {
+    const selected = new Set(values || []);
+    document.querySelectorAll(`#${id} option`).forEach(option => {
+      option.selected = selected.size
+        ? selected.has(option.value)
+        : option.value === '';
+    });
+  };
   set('brief-thesis', brief.thesis || '');
   set('brief-story-frame', brief.story_frame || 'epic');
   set('brief-geology-age', brief.geology?.age || 'mature');
@@ -1018,17 +1026,49 @@ function fillBriefForm(brief) {
   set('brief-magic-cost', brief.magic?.cost || 'high');
   set('brief-name-length', String(brief.naming?.max_syllables || 4));
   set('brief-apostrophes', brief.naming?.apostrophes || 'rare');
+  const familyCount = brief.naming?.family_count || [2, 4];
+  set('brief-family-relation', brief.naming?.family_relation ||
+    (brief.naming?.related_languages === false ? 'varied_world' : 'related_cluster'));
+  set('brief-family-min', String(familyCount[0] || 2));
+  set('brief-family-max', String(familyCount[1] || 4));
+  setMany('brief-family-allowed', brief.naming?.allowed_families || []);
+  setMany('brief-family-forbidden', brief.naming?.forbidden_families || []);
+  syncBriefFamilyRange();
   set('brief-must-have', (brief.must_have || []).map(v => typeof v === 'string' ? v : v.rule).join(', '));
   set('brief-avoid', (brief.avoid || []).map(v => typeof v === 'string' ? v : v.rule).join(', '));
 }
 
+function syncBriefFamilyRange() {
+  const relation = document.getElementById('brief-family-relation');
+  const oneFamily = relation?.value === 'one_family';
+  [['brief-family-min', '2'], ['brief-family-max', '4']].forEach(([id, fallback]) => {
+    const node = document.getElementById(id);
+    if (!node) return;
+    if (oneFamily) {
+      if (node.value !== '1') node.dataset.previousValue = node.value;
+      node.value = '1';
+      node.disabled = true;
+    } else {
+      node.disabled = false;
+      if (node.value === '1') {
+        node.value = node.dataset.previousValue || fallback;
+        delete node.dataset.previousValue;
+      }
+    }
+  });
+}
+
 function collectBrief() {
+  syncBriefFamilyRange();
   const val = id => document.getElementById(id)?.value || '';
   const list = id => val(id).split(',').map(item => item.trim()).filter(Boolean);
+  const selected = id => Array.from(
+    document.getElementById(id)?.selectedOptions || [], option => option.value)
+    .filter(Boolean);
   const base = state.activeBrief || {};
   const landRanges = { low: [.18, .27], balanced: [.26, .36], high: [.34, .45] };
   state.activeBrief = Object.assign({}, base, {
-    schema_version: 1,
+    schema_version: 2,
     thesis: val('brief-thesis'),
     story_frame: val('brief-story-frame') || 'epic',
     topology: Object.assign({}, base.topology || {}, {
@@ -1053,7 +1093,14 @@ function collectBrief() {
     }),
     naming: Object.assign({}, base.naming || {}, {
       max_syllables: parseInt(val('brief-name-length') || '4', 10),
-      apostrophes: val('brief-apostrophes')
+      apostrophes: val('brief-apostrophes'),
+      family_relation: val('brief-family-relation') || 'related_cluster',
+      family_count: val('brief-family-relation') === 'one_family'
+        ? [1, 1]
+        : [parseInt(val('brief-family-min') || '2', 10),
+           parseInt(val('brief-family-max') || '4', 10)],
+      allowed_families: selected('brief-family-allowed'),
+      forbidden_families: selected('brief-family-forbidden')
     }),
     must_have: list('brief-must-have').map(rule => ({ rule, priority: 'must' })),
     avoid: list('brief-avoid').map(rule => ({ rule, priority: 'avoid' })),
@@ -1071,6 +1118,8 @@ function setupBriefComposer() {
     'brief-land', 'brief-mountains', 'brief-temperature', 'brief-wetness',
     'brief-seasons', 'brief-rivers', 'brief-density', 'brief-maritime', 'brief-magic',
     'brief-magic-source', 'brief-magic-cost', 'brief-name-length', 'brief-apostrophes',
+    'brief-family-relation', 'brief-family-min', 'brief-family-max',
+    'brief-family-allowed', 'brief-family-forbidden',
     'brief-must-have', 'brief-avoid'];
   ids.forEach(id => document.getElementById(id)?.addEventListener('change', collectBrief));
   // Text fields must be captured on each input, not only on blur. Otherwise a
@@ -1676,6 +1725,9 @@ function renderWorldDashboard(world) {
   }
   if (audit.high_conflicts || audit.local_high_conflicts) {
     warnings.push(`Name review: ${audit.high_conflicts || 0} major and ${audit.local_high_conflicts || 0} local high-conflict names.`);
+  }
+  if (audit.review_required) {
+    warnings.push(`Name review: ${audit.review_required} generated ${audit.review_required === 1 ? 'name matches' : 'names match'} a famous real or fictional place. Keep or replace each in the Naming Studio.`);
   }
   panel.innerHTML = `
     <span class="eyebrow">${world.active_revision ? `Active ${escapeHtml(world.active_revision)}` : 'Active world'}</span>
@@ -4605,6 +4657,8 @@ function generateNamingStudio(world) {
   const hasSeverity = (record, severity) =>
     (record.conflicts || []).some(conflict => conflict.severity === severity);
   const groups = [
+    { id: 'famous-review', title: 'Author review · famous-name matches',
+      records: records.filter(record => (record.review_warnings || []).length) },
     { id: 'major-high', title: 'High priority · major names',
       records: records.filter(record => record.scope === 'major' && hasSeverity(record, 'high')) },
     { id: 'local-high', title: 'High priority · local names',
@@ -4615,7 +4669,10 @@ function generateNamingStudio(world) {
       records: records.filter(record => record.scope === 'local' && !hasSeverity(record, 'high') && hasSeverity(record, 'medium')) },
   ];
   const usedNames = new Set(records.map(record => String(record.canonical || '').toLowerCase()));
-  state.nameBatchSuggestions = groups.slice(0, 2).flatMap(group => group.records)
+  // Famous-name matches need an explicit keep/replace decision; they should
+  // never be swept into the automatic reader-confusion batch.
+  state.nameBatchSuggestions = groups.filter(group =>
+    ['major-high', 'local-high'].includes(group.id)).flatMap(group => group.records)
     .filter(record => record.status !== 'locked')
     .map(record => {
       const alternative = (record.alternatives || []).find(item =>
@@ -4626,14 +4683,16 @@ function generateNamingStudio(world) {
                current: record.canonical, scope: record.scope };
     }).filter(Boolean);
   const recordCard = record => `
-    <article class="name-record ${record.conflicts?.length ? 'has-conflict' : ''}">
+    <article class="name-record ${(record.conflicts?.length || record.review_warnings?.length) ? 'has-conflict' : ''}">
       <span class="eyebrow">${escapeHtml(record.type)} · ${escapeHtml(record.scope)} · ${escapeHtml(record.feature_id)}</span>
       <h3>${escapeHtml(record.canonical)}</h3>
       <p>${escapeHtml(record.gloss || 'Meaning not yet recorded')} ${record.language ? `· ${escapeHtml(record.language)}` : ''}</p>
       ${record.conflicts?.length ? `<div class="name-warning">${record.conflicts.map(c => `<span class="severity-${escapeHtml(c.severity)}">${escapeHtml(c.severity)} · ${escapeHtml(c.name)}</span>`).join('')}</div>` : ''}
+      ${record.review_warnings?.length ? `<div class="name-warning">${record.review_warnings.map(w => `<span class="severity-medium">review · ${escapeHtml(w.message || 'Famous-name match requires author review.')}</span>`).join('')}</div>` : ''}
       <div class="name-alternatives">${(record.alternatives || []).slice(0, 4).map(a =>
         `<button type="button" data-ui-action="lock-name" data-entity-id="${escapeHtml(record.id)}" data-name-suggestion="${escapeHtml(a.name)}"><strong>${escapeHtml(a.name)}</strong><span>${escapeHtml(a.gloss || '')}</span></button>`
       ).join('')}</div>
+      ${record.review_warnings?.length ? `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="lock-name" data-entity-id="${escapeHtml(record.id)}" data-name-suggestion="${escapeHtml(record.canonical)}">Keep this name & mark reviewed</button>` : ''}
       <button type="button" class="btn btn-ghost btn-sm" data-ui-action="lock-name" data-entity-id="${escapeHtml(record.id)}">Write my own & lock</button>
     </article>`;
   const groupedReview = groups.filter(group => group.records.length).map((group, index) => `
@@ -4653,6 +4712,7 @@ ${kv([
   ['Locked', audit.locked || 0],
   ['Locked conflicts', audit.locked_conflicts || 0],
   ['Exact collisions', audit.exact_collisions || 0],
+  ['Author review', audit.review_required || 0],
   ['High · major', audit.high_conflicts || 0],
   ['High · local', audit.local_high_conflicts || 0],
 ])}
@@ -10162,7 +10222,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 const NATION_BRIEF_KEY = 'atlas.nationBrief';
 
-const nationBrief = { realms: [], identities: [] };
+const nationBrief = { realms: [], identities: [], languageFamilies: [] };
 
 function readSavedNationBrief() {
   try {
@@ -10188,7 +10248,11 @@ function nationBriefPayload() {
     .filter(r => (r.name || '').trim())
     .map(realm => {
       const out = { name: realm.name, capital: realm.capital || '',
-                    identity: realm.identity || '' };
+                    identity: realm.identity || '',
+                    language_family: realm.language_family || '',
+                    language_family_mode: realm.language_family
+                      ? (realm.language_family_mode || 'prefer') : '' };
+      if (realm.id) out.id = realm.id;
       if (Number.isFinite(realm.lat) && Number.isFinite(realm.lon)) {
         out.homeland = { lat: realm.lat, lon: realm.lon };
         if (Number.isFinite(realm.radius_km)) {
@@ -10232,6 +10296,21 @@ function renderNationBriefRealms() {
                placeholder="lon" value="${realm.lon ?? ''}">
         <input data-realm-field="radius_km" type="number" step="50"
                placeholder="radius km" value="${realm.radius_km ?? ''}">
+      </div>
+      <div class="nation-realm-row">
+        <select data-realm-field="language_family" title="Language family for this realm">
+          <option value="">Use World Brief and geography</option>
+          ${nationBrief.languageFamilies.map(row => `
+            <option value="${escapeHtml(row.id)}"
+              ${realm.language_family === row.id ? 'selected' : ''}
+              title="${escapeHtml(row.description || '')}">${escapeHtml(row.label)}</option>`).join('')}
+        </select>
+        <select data-realm-field="language_family_mode"
+                title="Prefer may yield to geographic sharing; Lock is exact"
+                ${realm.language_family ? '' : 'disabled'}>
+          <option value="prefer" ${(realm.language_family_mode || 'prefer') === 'prefer' ? 'selected' : ''}>Prefer family</option>
+          <option value="lock" ${realm.language_family_mode === 'lock' ? 'selected' : ''}>Lock family</option>
+        </select>
       </div>
     </div>`).join('') || '<p class="side-note">No realms yet.</p>';
 }
@@ -10297,7 +10376,10 @@ function setupNationBrief() {
   if (state.activeWorldId) {
     fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/nation-brief`)
       .then(r => r.json())
-      .then(data => { nationBrief.identities = data.identities || []; })
+      .then(data => {
+        nationBrief.identities = data.identities || [];
+        nationBrief.languageFamilies = data.language_families || [];
+      })
       .catch(() => null)
       .finally(renderNationBriefRealms);
   }
@@ -10310,10 +10392,17 @@ function setupNationBrief() {
       { id: 'industrial', label: 'Industrial' }, { id: 'magical', label: 'Magical' },
     ];
   }
+  if (!nationBrief.languageFamilies.length) {
+    nationBrief.languageFamilies = [
+      ['vahlen', 'Vahlen'], ['aeloria', 'Aeloria'], ['qadir', 'Qadir'],
+      ['shen', 'Shen'], ['motu', 'Motu'], ['khorash', 'Khorash'],
+    ].map(([id, label]) => ({ id, label }));
+  }
   renderNationBriefRealms();
 
   document.getElementById('btn-add-realm')?.addEventListener('click', () => {
-    nationBrief.realms.push({ name: '', capital: '', identity: '' });
+    nationBrief.realms.push({ name: '', capital: '', identity: '',
+                              language_family: '', language_family_mode: 'prefer' });
     saveNationBrief();
     renderNationBriefRealms();
   });
@@ -10340,13 +10429,16 @@ function setupNationBrief() {
     }
   });
   host.addEventListener('change', event => {
-    if (event.target.dataset.realmField === 'identity') {
-      const index = Number(event.target.closest('[data-realm-index]')?.dataset.realmIndex);
-      if (nationBrief.realms[index]) {
-        nationBrief.realms[index].identity = event.target.value;
-        saveNationBrief();
-      }
+    const field = event.target.dataset.realmField;
+    if (!field) return;
+    const index = Number(event.target.closest('[data-realm-index]')?.dataset.realmIndex);
+    if (!nationBrief.realms[index]) return;
+    nationBrief.realms[index][field] = event.target.value;
+    if (field === 'language_family' && !event.target.value) {
+      nationBrief.realms[index].language_family_mode = 'prefer';
     }
+    saveNationBrief();
+    if (field === 'language_family') renderNationBriefRealms();
   });
   host.addEventListener('click', event => {
     if (!event.target.closest('[data-realm-remove]')) return;

@@ -42,7 +42,7 @@ import numpy as np
 
 from . import annotations as anno
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 BRIEF_FILE = "nation_brief.json"
 
@@ -91,6 +91,7 @@ MAX_REALMS = 40
 MAX_CITIES = 12
 
 VERDICTS = ("satisfied", "compromised", "impossible")
+LANGUAGE_FAMILY_MODES = ("prefer", "lock")
 
 
 def _identity(value: Any) -> Optional[str]:
@@ -100,6 +101,12 @@ def _identity(value: Any) -> Optional[str]:
 
 def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
     homeland = value.get("homeland") or {}
+    from .names import FAMILY_ORDER
+    requested_family = anno.text(value.get("language_family"), 40).lower()
+    language_family = requested_family if requested_family in FAMILY_ORDER else None
+    requested_mode = anno.text(value.get("language_family_mode"), 20).lower()
+    language_family_mode = (
+        requested_mode if requested_mode in LANGUAGE_FAMILY_MODES else "prefer")
     realm: Dict[str, Any] = {
         "id": anno.text(value.get("id"), 80) or anno.identifier("realm"),
         "name": anno.text(value.get("name"), 120),
@@ -108,6 +115,8 @@ def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
         "identity": _identity(value.get("identity")),
         "culture_theme": anno.text(value.get("culture_theme"), 400),
         "language_theme": anno.text(value.get("language_theme"), 200),
+        "language_family": language_family,
+        "language_family_mode": language_family_mode if language_family else None,
         "prefer_biomes": anno.unique_strings(value.get("prefer_biomes"), 12),
         "avoid_biomes": anno.unique_strings(value.get("avoid_biomes"), 12),
         "wants_resources": anno.unique_strings(value.get("wants_resources"), 12),
@@ -117,6 +126,10 @@ def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
         "homeland": None,
         "warnings": [],
     }
+    if requested_family and not language_family:
+        realm["warnings"].append(
+            f"{requested_family!r} is not an installed language family, so "
+            "the realm will use World Brief and geographic language rules.")
     if not realm["name"]:
         raise ValueError("A realm in the brief needs a name")
     if homeland.get("lat") is not None and homeland.get("lon") is not None:
@@ -326,6 +339,23 @@ def reconcile_realm(realm: Mapping[str, Any], ground: Ground) -> Dict[str, Any]:
             f"{IDENTITIES[identity]['label']} cannot be checked without a "
             "homeland, so it is taken on trust.",
             "Pin a homeland to have it answered against the ground."))
+
+    language_family = realm.get("language_family")
+    language_mode = realm.get("language_family_mode")
+    if language_family:
+        label = language_family.title()
+        if language_mode == "lock":
+            findings.append(_finding(
+                f"language_family:{language_family}", "satisfied",
+                f"{label} is locked to this realm's founding hearth.",
+                "A realm lock overrides broader World Brief exclusions; "
+                "review any conflict in the language-intent report."))
+        else:
+            findings.append(_finding(
+                f"language_family:{language_family}", "satisfied",
+                f"{label} is preferred for this realm. Nearby hearths may "
+                "still share a family and borrow words geographically.",
+                "Use Lock when this family must be exact."))
 
     for biome in realm.get("prefer_biomes") or []:
         present = biome.lower() in [name.lower()

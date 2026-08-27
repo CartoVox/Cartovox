@@ -469,6 +469,29 @@
               <label class="brief-field"><span>Magic cost</span>
                 <select id="brief-magic-cost"><option value="low">Low</option><option value="moderate">Moderate</option><option value="high" selected>High</option><option value="catastrophic">Catastrophic</option></select>
               </label>
+              <div class="brief-grid-section">
+                <strong>Language families</strong>
+                <span>Set the world's linguistic scope before individual realms.</span>
+              </div>
+              <label class="brief-field"><span>Relationship</span>
+                <select id="brief-family-relation"><option value="one_family">One family</option><option value="related_cluster" selected>Related cluster</option><option value="varied_world">Varied world</option></select>
+              </label>
+              <label class="brief-field"><span>Minimum families</span>
+                <select id="brief-family-min"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
+              </label>
+              <label class="brief-field"><span>Maximum families</span>
+                <select id="brief-family-max"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option><option value="6">6</option></select>
+              </label>
+              <label class="brief-field"><span>Allowed (optional)</span>
+                <select id="brief-family-allowed" class="brief-family-select" multiple size="3" title="Leave empty to allow any installed family">
+                  <option value="" selected>Any installed family</option><option value="vahlen">Vahlen</option><option value="aeloria">Aeloria</option><option value="qadir">Qadir</option><option value="shen">Shen</option><option value="motu">Motu</option><option value="khorash">Khorash</option>
+                </select>
+              </label>
+              <label class="brief-field"><span>Forbidden (optional)</span>
+                <select id="brief-family-forbidden" class="brief-family-select" multiple size="3">
+                  <option value="" selected>No forbidden families</option><option value="vahlen">Vahlen</option><option value="aeloria">Aeloria</option><option value="qadir">Qadir</option><option value="shen">Shen</option><option value="motu">Motu</option><option value="khorash">Khorash</option>
+                </select>
+              </label>
               <label class="brief-field"><span>Name length</span>
                 <select id="brief-name-length"><option value="3">Short</option><option value="4" selected>Novel-friendly</option><option value="5">Ceremonial</option></select>
               </label>

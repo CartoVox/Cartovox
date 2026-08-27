@@ -384,6 +384,24 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         grid, cfg, elev, land, tec, clim, hyd, surface,
         glaciation=glacial).run()
 
+    # Re-simulation must preserve both pinned homelands and per-realm language
+    # intent. Rebuild the same anchors as first generation against the changed
+    # ground before selecting hearths.
+    from .nation_brief import Ground as NationGround
+    from .nation_brief import anchors as nation_anchors, load_brief
+    from .biomes import BIOME_NAMES
+    nation_brief = load_brief(out_dir)
+    brief_anchors = []
+    if nation_brief.get("realms"):
+        pre_civ = Civilization(
+            grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
+            surface=surface, resources=resources)
+        pre_civ.score()
+        brief_anchors = nation_anchors(nation_brief, NationGround(
+            grid, land, suitability=pre_civ.suitability,
+            biome_id=biome_id, biome_names=BIOME_NAMES,
+            resource=getattr(resources, "prospectivity", None)))
+
     # Wild crops, natural regions and aquifers.
     #
     # These four stages were added to the build in Waves 3 and 4 and never to
@@ -410,7 +428,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         # Passed unconditionally, exactly as the build does. Civilization
         # itself checks `use_domestication_hearths` before letting it decide
         # anything, and duplicating that gate here is how the two paths drift.
-        farming=domestication["farming_potential"]).run()
+        farming=domestication["farming_potential"],
+        anchors=brief_anchors).run()
 
     fant = None
     if cfg.fantasy_enabled:
@@ -463,7 +482,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # 8. Naming & Lore Forge
     step("naming & lore: forging updated chronicles and Obsidian vault...",
          phase="names")
-    forge = NameForge(grid, cfg, civ, seed)
+    forge = NameForge(grid, cfg, civ, seed, nation_brief=nation_brief)
     # The natural regions are named in the language spoken where they sit, the
     # same way the build names them.
     name_regions(forge, physiography["regions"], grid)
@@ -489,6 +508,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         "magic_cost": cfg.magic_cost,
         "name_max_syllables": cfg.name_max_syllables,
         "name_apostrophe_policy": cfg.name_apostrophe_policy,
+        "language_families": named.get("language_intent"),
     }
     stats["surface_geology"] = surface.summary
     stats["glacial_history"] = glacial.summary

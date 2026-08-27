@@ -528,6 +528,15 @@ class PlanetConfig:
     # ================================================================
     name_max_syllables: int = 4                # candidates longer than this are redrawn
     name_apostrophe_policy: str = "rare"       # rare keeps language rules; forbid removes apostrophes
+    # Linguistic scope is chosen before hearths receive individual languages.
+    # A range instead of one fixed number lets seed search keep some variation
+    # while avoiding the old default where a large world inevitably used every
+    # family in the catalogue.
+    name_family_min: int = 2
+    name_family_max: int = 4
+    name_family_relation: str = "related_cluster"  # one_family, related_cluster, varied_world
+    name_allowed_families: tuple = ()           # empty means any installed family
+    name_forbidden_families: tuple = ()         # removed after the allow-list is applied
 
     # ================================================================
     # OUTPUT
@@ -766,6 +775,8 @@ LIMITS = {
     "w_resources": (0.0, 0.5),
     "port_share": (0.0, 1.0),
     "name_max_syllables": (2, 8),
+    "name_family_min": (1, 6),
+    "name_family_max": (1, 6),
 
     # output -- these two cost memory quadratically; see atlas_supersample
     "atlas_supersample": (1, 4),
@@ -982,7 +993,8 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    the migration report names them under `unknown_fields`.
 #: 10 adds atlas_label_profile, the scale-aware editorial label hierarchy.
 #: 11 adds lake_display_profile, a presentation-only lake generalisation rule.
-CONFIG_SCHEMA_VERSION = 11
+#: 12 adds explicit language-family range, relationship and allow/forbid intent.
+CONFIG_SCHEMA_VERSION = 12
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

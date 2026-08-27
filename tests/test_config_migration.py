@@ -47,6 +47,20 @@ class LoadSavedConfigTests(unittest.TestCase):
                          removed)
         self.assertEqual(cfg.climate_samples_per_year, removed)
 
+    def test_pre_language_intent_config_reports_every_filled_default(self):
+        saved = full_config()
+        language_fields = (
+            "name_family_min", "name_family_max", "name_family_relation",
+            "name_allowed_families", "name_forbidden_families",
+        )
+        for name in language_fields:
+            saved.pop(name)
+        cfg, report = load_saved_config(saved)
+        self.assertEqual(set(language_fields),
+                         set(report["filled_defaults"]) & set(language_fields))
+        self.assertEqual(cfg.name_family_min, CONFIG.name_family_min)
+        self.assertIn("5 new settings", describe_config_migration(report))
+
     def test_a_field_atlas_no_longer_has_is_reported_not_crashed_on(self):
         saved = full_config()
         saved["an_ancient_removed_knob"] = 7

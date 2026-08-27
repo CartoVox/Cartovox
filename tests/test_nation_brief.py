@@ -78,6 +78,18 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(brief["realms"][0]["identity"], "maritime")
         self.assertIsNone(brief["realms"][1]["identity"])
 
+    def test_language_family_preference_and_lock_are_normalised(self):
+        brief = nb.normalise({"realms": [
+            {"name": "A", "language_family": "Motu"},
+            {"name": "B", "language_family": "shen",
+             "language_family_mode": "lock"},
+            {"name": "C", "language_family": "unknown"}]})
+        self.assertEqual(brief["realms"][0]["language_family"], "motu")
+        self.assertEqual(brief["realms"][0]["language_family_mode"], "prefer")
+        self.assertEqual(brief["realms"][1]["language_family_mode"], "lock")
+        self.assertIsNone(brief["realms"][2]["language_family"])
+        self.assertTrue(brief["realms"][2]["warnings"])
+
     def test_a_name_claimed_twice_is_recorded_as_a_clash(self):
         # One name can only stand for one thing in the registry.
         brief = nb.normalise({"realms": [{"name": "Vant"},
@@ -153,6 +165,14 @@ class ReconcileTests(unittest.TestCase):
         verdicts = {f["request"]: f for f in report["realms"][0]["findings"]}
         self.assertEqual(
             verdicts["prefer:Temperate grassland"]["verdict"], "satisfied")
+
+    def test_language_lock_gets_an_explicit_verdict(self):
+        report = nb.reconcile(self._brief(
+            language_family="motu", language_family_mode="lock"), self.ground)
+        finding = next(row for row in report["realms"][0]["findings"]
+                       if row["request"] == "language_family:motu")
+        self.assertEqual(finding["verdict"], "satisfied")
+        self.assertIn("locked", finding["detail"])
 
     def test_a_relationship_naming_nobody_is_impossible(self):
         brief = nb.normalise({"realms": [

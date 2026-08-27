@@ -9,7 +9,12 @@ from .config import PlanetConfig, apply_dict_overrides
 from .presets import PRESETS, get_preset_config
 
 
-BRIEF_SCHEMA_VERSION = 1
+BRIEF_SCHEMA_VERSION = 2
+
+LANGUAGE_FAMILIES = (
+    "vahlen", "aeloria", "qadir", "shen", "motu", "khorash",
+)
+LANGUAGE_RELATIONS = ("one_family", "related_cluster", "varied_world")
 
 ARCHETYPE_NAMES = {
     "balanced": "Balanced Continents",
@@ -36,8 +41,15 @@ DEFAULT_BRIEF: Dict[str, Any] = {
     "hydrology": {"great_rivers": "several", "lakes": "some"},
     "civilisation": {"density": "balanced", "contact": "old_trade_web", "maritime": "mixed"},
     "magic": {"prevalence": "rare", "source": "geological", "cost": "high"},
-    "naming": {"readability": "novel_friendly", "max_syllables": 4,
-               "apostrophes": "rare", "related_languages": True},
+    "naming": {
+        "readability": "novel_friendly",
+        "max_syllables": 4,
+        "apostrophes": "rare",
+        "family_count": [2, 4],
+        "family_relation": "related_cluster",
+        "allowed_families": [],
+        "forbidden_families": [],
+    },
     "must_have": [],
     "prefer": [],
     "avoid": [],
@@ -80,6 +92,38 @@ def normalize_brief(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     archetype = out.get("topology", {}).get("archetype", "balanced")
     if archetype not in PRESETS:
         out["topology"]["archetype"] = "balanced"
+
+    # Schema-1 briefs only recorded a boolean hint. Preserve its intent while
+    # filling the new bounded controls: related=True becomes the coherent
+    # cluster default; False asks for the deliberately varied assignment.
+    raw_naming = raw.get("naming") if isinstance(raw.get("naming"), dict) else {}
+    naming = out["naming"]
+    if "family_relation" not in raw_naming and "related_languages" in raw_naming:
+        naming["family_relation"] = (
+            "related_cluster" if raw_naming.get("related_languages")
+            else "varied_world")
+    relation = str(naming.get("family_relation") or "related_cluster")
+    naming["family_relation"] = (
+        relation if relation in LANGUAGE_RELATIONS else "related_cluster")
+    count = naming.get("family_count", [2, 4])
+    try:
+        if not isinstance(count, (list, tuple)) or len(count) != 2:
+            raise ValueError
+        lo, hi = int(count[0]), int(count[1])
+    except (TypeError, ValueError):
+        lo, hi = 2, 4
+    lo = max(1, min(len(LANGUAGE_FAMILIES), lo))
+    hi = max(lo, min(len(LANGUAGE_FAMILIES), hi))
+    if naming["family_relation"] == "one_family":
+        lo = hi = 1
+    naming["family_count"] = [lo, hi]
+    allowed = [str(key) for key in naming.get("allowed_families") or []
+               if str(key) in LANGUAGE_FAMILIES]
+    forbidden = [str(key) for key in naming.get("forbidden_families") or []
+                 if str(key) in LANGUAGE_FAMILIES]
+    naming["allowed_families"] = list(dict.fromkeys(allowed))
+    naming["forbidden_families"] = list(dict.fromkeys(forbidden))
+    naming.pop("related_languages", None)
     out["schema_version"] = BRIEF_SCHEMA_VERSION
     return out
 
@@ -115,6 +159,21 @@ def validate_brief(raw: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
     if archetype == "pangaea" and brief["civilisation"].get("maritime") == "dominant":
         messages.append({"level": "warning", "field": "civilisation.maritime",
                          "message": "A single compact continent offers fewer independent maritime theatres."})
+    naming = brief["naming"]
+    available = (set(naming.get("allowed_families") or LANGUAGE_FAMILIES)
+                 - set(naming.get("forbidden_families") or []))
+    if not available:
+        messages.append({
+            "level": "error", "field": "naming.allowed_families",
+            "message": "At least one language family must remain available.",
+        })
+    family_max = int((naming.get("family_count") or [2, 4])[1])
+    if available and family_max > len(available):
+        messages.append({
+            "level": "warning", "field": "naming.family_count",
+            "message": ("The family range is wider than the allowed pool; "
+                        "Atlas will use every available family at most."),
+        })
     return messages
 
 
@@ -204,6 +263,15 @@ def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]
     overrides["name_max_syllables"] = int(naming.get("max_syllables") or 4)
     overrides["name_apostrophe_policy"] = str(
         naming.get("apostrophes") or "rare")
+    count = naming.get("family_count") or [2, 4]
+    overrides["name_family_min"] = int(count[0])
+    overrides["name_family_max"] = int(count[1])
+    overrides["name_family_relation"] = str(
+        naming.get("family_relation") or "related_cluster")
+    overrides["name_allowed_families"] = tuple(
+        naming.get("allowed_families") or ())
+    overrides["name_forbidden_families"] = tuple(
+        naming.get("forbidden_families") or ())
     return archetype, overrides
 
 

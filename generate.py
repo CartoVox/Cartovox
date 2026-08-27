@@ -373,7 +373,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         save_name_choices(cfg.out_dir, _choices)
 
     step("naming the world", phase="names")
-    forge = NameForge(grid, cfg, civ, cfg.seed)
+    forge = NameForge(grid, cfg, civ, cfg.seed, nation_brief=_nation_brief)
     name_regions(forge, physiography["regions"], grid)
 
     # ---- 6. render ----------------------------------------------------
@@ -595,6 +595,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         "magic_cost": cfg.magic_cost,
         "name_max_syllables": cfg.name_max_syllables,
         "name_apostrophe_policy": cfg.name_apostrophe_policy,
+        "language_families": named.get("language_intent"),
     }
     stats["surface_geology"] = surface.summary
     from world.manifest import atomic_write_json as _write_json

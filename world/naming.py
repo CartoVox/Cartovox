@@ -289,6 +289,11 @@ def build_name_registry(named: Dict[str, Any], seed: int,
                 "phonetic_key": phonetic_key(canonical),
                 "alternatives": [],
                 "conflicts": [],
+                # Choosing a canonical alternative is the author's review.
+                # Keep the warning only while the generated form is still the
+                # undecided canonical value.
+                "review_warnings": (list(etymology.get("review_warnings") or [])
+                                    if not choice.get("selected") else []),
             }
             if bucket == "cultures":
                 record["alternatives"] = _culture_alternative_records(
@@ -338,7 +343,7 @@ def build_name_registry(named: Dict[str, Any], seed: int,
                         for conflict in item["conflicts"])
             )
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "seed": int(seed),
         "world": named.get("world"),
         "records": records,
@@ -352,6 +357,8 @@ def build_name_registry(named: Dict[str, Any], seed: int,
                                         any(c["severity"] == "high" for c in item["conflicts"])),
             "locked": sum(1 for item in records if item["status"] == "locked"),
             "locked_conflicts": len(locked_conflicts),
+            "review_required": sum(
+                1 for item in records if item.get("review_warnings")),
             "conflict_groups": conflict_groups,
         },
         "locked_conflicts": locked_conflicts,

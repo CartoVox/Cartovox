@@ -241,6 +241,21 @@ KIND_NOUNS = {
     "continent": ("land", "country", "continent", "world"),
 }
 
+# Some translated roots name a generic by describing its physical meaning
+# rather than using its modern English category word. These phrases are kept
+# narrow on purpose: ``morning dew`` is watery but is not itself a river,
+# while a ``drowned valley`` is literally the landform behind a gulf or bay.
+TRANSLATED_GENERIC_CONCEPTS = {
+    "drowned valley": ("gulf", "bay", "sea"),
+    "deep inlet": ("gulf", "bay"),
+    "hidden water road": ("river", "strait"),
+    "river province": ("river",),
+    "bare mountain": ("range",),
+    "mountain hold": ("range",),
+    "date grove": ("forest",),
+    "strangling wood": ("forest",),
+}
+
 _ARTICLE_RE = re.compile(r"^(the|a|an|of the|of|from|to|that which is|that which)\s+", re.I)
 
 
@@ -318,9 +333,32 @@ def _compose_gloss(parts):
     return f"{head} of the {mod}"
 
 
-def _gloss_says_kind(gloss, kind):
-    words = set(re.findall(r"[a-z]+", str(gloss).lower()))
-    return bool(words & set(KIND_NOUNS.get(kind, ())))
+def _meaning_concepts(value):
+    """Return feature concepts named by an English translation.
+
+    Morpheme forms are invented or borrowed, so comparing their spelling with
+    an English map generic cannot catch semantic doubling. Their stored gloss
+    is the translation. Normalising both that translation and display terms to
+    concepts catches ``drowned water + Black Water`` and ``mere + Lake`` just
+    as reliably as the literal ``river + River`` case.
+    """
+    normalised = " ".join(re.findall(r"[a-z]+", str(value).lower()))
+    words = set(normalised.split())
+    concepts = {feature_kind for feature_kind, nouns in KIND_NOUNS.items()
+                if words & set(nouns)}
+    for phrase, feature_kinds in TRANSLATED_GENERIC_CONCEPTS.items():
+        if phrase in normalised:
+            concepts.update(feature_kinds)
+    return concepts
+
+
+def _generic_doubles_translation(gloss, generic, kind):
+    stem_concepts = _meaning_concepts(gloss)
+    generic_concepts = _meaning_concepts(generic)
+    # A family generic comes from the feature-kind bank even when its poetic
+    # English label ("Race", "Vein", "Maw") is not in the noun lexicon.
+    generic_concepts.add(kind)
+    return kind in stem_concepts and kind in generic_concepts
 
 
 # ---------------------------------------------------------------------------
@@ -369,7 +407,9 @@ def _starts_vowel(s):
 # an invented world breaks the fiction on sight. This is not a gazetteer and is
 # not meant to be: it is the short list of names recognisable enough that a
 # reader would stop at them, drawn from the words these six families actually
-# hold. A collision is redrawn, not mangled, so the world loses nothing.
+# hold. It is deliberately a review list, not a universal blacklist: the same
+# spelling may be intentional or coincidental in an author's setting, so the
+# generated name remains available and the Naming Studio asks for a decision.
 _REAL_PLACES = frozenset("""
 beijing nanjing shanghai tianjin chongqing chengdu wuhan xian shenzhen harbin
 qingdao kunming lhasa hunan hubei henan hebei shandong shanxi sichuan yunnan
@@ -405,6 +445,28 @@ utumno rlyeh yuggoth kadath arkham innsmouth dunwich
 
 def _is_real_place(word):
     return _letters(word) in _REAL_PLACES
+
+
+def _famous_name_warnings(stem, parts=()):
+    """Author-review warnings for recognisable assembled names or roots."""
+    matches = []
+    stem_key = _letters(stem)
+    if stem_key in _REAL_PLACES:
+        matches.append(stem_key)
+    for part in parts or ():
+        root = _letters(part.get("form", ""))
+        if root in _REAL_PLACES and root not in matches:
+            matches.append(root)
+    if not matches:
+        return []
+    return [{
+        "code": "famous_root_match",
+        "severity": "review",
+        "matches": matches,
+        "message": ("This invented form matches a famous real or fictional "
+                    "place. Keep it only after author review."),
+        "resolution": "author_action_required",
+    }]
 
 
 def _tidy(w):
@@ -1351,6 +1413,17 @@ lun|drowned water|water,dark
 
 FAMILY_ORDER = list(FAMILIES)
 
+
+def family_catalog():
+    """Stable author-facing language-family choices."""
+    labels = {
+        "vahlen": "Vahlen", "aeloria": "Aeloria", "qadir": "Qadir",
+        "shen": "Shen", "motu": "Motu", "khorash": "Khorash",
+    }
+    return [{"id": key, "label": labels.get(key, key.title()),
+             "description": FAMILIES[key]["blurb"]}
+            for key in FAMILY_ORDER]
+
 # How many places one root may head before the world starts sounding like a
 # generator. Two is too tight for a tongue naming two hundred features out of a
 # fifty-word dictionary; four stops reading as a language.
@@ -1470,7 +1543,7 @@ class Language:
             name = _title(raw)
             if first is None:
                 first = (name, parts)
-            if _is_ugly(name, self.spec) or _is_real_place(name):
+            if _is_ugly(name, self.spec):
                 continue
             if sayable is None:
                 sayable = (name, parts)
@@ -1532,6 +1605,7 @@ class Language:
             "say": readable,
             "ipa": ipa,
             "exonym": exonym(stem),
+            "review_warnings": _famous_name_warnings(stem, parts),
         }
 
     def _decorate(self, rng, stem, gloss, kind):
@@ -1566,7 +1640,9 @@ class Language:
         if not gens:
             return stem
         # The stem already says "running water"; it does not also need "River".
-        if _gloss_says_kind(gloss, kind):
+        # Compare the translated meaning of the invented stem with the
+        # concept expressed by each poetic generic, not their surface text.
+        if any(_generic_doubles_translation(gloss, gen, kind) for gen in gens):
             if kind == "river":
                 return f"The {stem}"
             return stem
@@ -1741,7 +1817,7 @@ class NameForge:
     whichever hearth is nearest.
     """
 
-    def __init__(self, grid, cfg, civ, seed):
+    def __init__(self, grid, cfg, civ, seed, nation_brief=None):
         self.g = grid
         self.cfg = cfg
         self.civ = civ
@@ -1749,34 +1825,186 @@ class NameForge:
         rng = np.random.default_rng(self.seed ^ 0x5EED)
 
         cradles = civ.cradles
-        keys = list(FAMILY_ORDER)
-        rng.shuffle(keys)
+        brief_realms = [realm for realm in
+                        ((nation_brief or {}).get("realms") or [])
+                        if isinstance(realm, dict)]
+        realms_by_id = {str(realm.get("id")): realm for realm in brief_realms
+                        if realm.get("id")}
+        realm_constraints = [None] * len(cradles)
+        used_realm_ids = set()
+        for index, cradle in enumerate(cradles):
+            realm_id = str(cradle.get("nation_realm_id") or "")
+            if realm_id and realm_id in realms_by_id:
+                realm_constraints[index] = realms_by_id[realm_id]
+                used_realm_ids.add(realm_id)
+        # A realm without a pinned homeland still corresponds to a founding
+        # hearth. Fill the remaining slots in brief order after exact anchor
+        # identities have been matched.
+        remaining_realms = [realm for realm in brief_realms
+                            if str(realm.get("id") or "") not in used_realm_ids]
+        for index in range(len(realm_constraints)):
+            if realm_constraints[index] is None and remaining_realms:
+                realm_constraints[index] = remaining_realms.pop(0)
+
+        def family_values(value):
+            values = value if isinstance(value, (list, tuple)) else str(
+                value or "").split(",")
+            return [key for key in FAMILY_ORDER if key in {
+                str(item).strip().lower() for item in values}]
+
+        relation = str(getattr(
+            cfg, "name_family_relation", "related_cluster") or
+            "related_cluster").lower()
+        if relation not in ("one_family", "related_cluster", "varied_world"):
+            relation = "related_cluster"
+        allowed = family_values(getattr(cfg, "name_allowed_families", ()))
+        forbidden = set(family_values(
+            getattr(cfg, "name_forbidden_families", ())))
+        available = [key for key in (allowed or FAMILY_ORDER)
+                     if key not in forbidden]
+        intent_warnings = []
+        if not available:
+            available = list(FAMILY_ORDER)
+            intent_warnings.append({
+                "code": "empty_family_pool",
+                "message": ("Every language family was excluded; Atlas used "
+                            "the complete catalogue so naming could continue."),
+                "resolution": "review_world_brief",
+            })
+
+        requested_lo = max(1, int(getattr(cfg, "name_family_min", 2)))
+        requested_hi = max(requested_lo, int(getattr(
+            cfg, "name_family_max", 4)))
+        lo, hi = requested_lo, requested_hi
+        lo, hi = min(lo, len(available)), min(hi, len(available))
+        if cradles:
+            lo, hi = min(lo, len(cradles)), min(hi, len(cradles))
+        if relation == "one_family":
+            lo = hi = 1
+
+        locked = []
+        preferred = []
+        for realm in realm_constraints:
+            if not realm:
+                continue
+            family = str(realm.get("language_family") or "").lower()
+            mode = str(realm.get("language_family_mode") or "prefer").lower()
+            if family not in FAMILY_ORDER:
+                continue
+            if mode == "lock":
+                if family not in locked:
+                    locked.append(family)
+                if family not in available:
+                    intent_warnings.append({
+                        "code": "realm_lock_overrides_world_brief",
+                        "realm_id": realm.get("id"),
+                        "family": family,
+                        "message": ("A realm lock uses a family excluded by "
+                                    "the World Brief; the explicit realm lock won."),
+                        "resolution": "review_language_intent",
+                    })
+            elif mode == "prefer" and family in available and family not in preferred:
+                preferred.append(family)
+
+        shuffled = list(available)
+        rng.shuffle(shuffled)
+        if relation == "varied_world":
+            target = hi
+        elif hi > lo:
+            target = int(rng.integers(lo, hi + 1))
+        else:
+            target = lo
+        target = max(target, len(locked))
+        selected = []
+        for family in locked + preferred + shuffled:
+            if family not in selected:
+                selected.append(family)
+            if len(selected) >= target:
+                break
+        if len(locked) > hi:
+            intent_warnings.append({
+                "code": "realm_locks_exceed_family_range",
+                "message": ("Distinct realm locks exceed the World Brief's "
+                            "family maximum; all explicit locks were kept."),
+                "resolution": "review_language_intent",
+            })
 
         # Hearths within this distance of one already assigned inherit its
         # family: neighbours should sound related, a continent away should not.
         SHARE_KM = 4200.0
+        share_chance = {"one_family": 1.0, "related_cluster": 0.7,
+                        "varied_world": 0.25}[relation]
         xyz = grid.xyz
         self.hearth_lang = []
+        assignments = []
         for i, c in enumerate(cradles):
-            fam, loan = None, None
+            fam, loan, inherited = None, None, False
+            realm = realm_constraints[i]
+            requested = str((realm or {}).get("language_family") or "").lower()
+            mode = str((realm or {}).get("language_family_mode") or "prefer").lower()
             pi = xyz[c["row"], c["col"]]
+            nearby = None
             for j in range(i):
                 pj = xyz[cradles[j]["row"], cradles[j]["col"]]
                 dist = float(np.arccos(np.clip(np.dot(pi, pj), -1, 1)) * grid.radius_km)
-                if dist < SHARE_KM and rng.random() < 0.7:
-                    fam = self.hearth_lang[j].key
-                    # A daughter speech keeps its parent's dictionary and picks
-                    # up a handful of words from somewhere else, so the two
-                    # hearths read as kin rather than as a copy-paste.
-                    loan = keys[(i + 1) % len(keys)]
+                if dist < SHARE_KM and rng.random() < share_chance:
+                    nearby = self.hearth_lang[j].key
                     break
-            if fam is None:
-                fam = keys[i % len(keys)]
+
+            spoken = {language.key for language in self.hearth_lang}
+            missing = [key for key in selected if key not in spoken]
+            remaining_slots = len(cradles) - i
+            must_introduce = missing and len(missing) >= remaining_slots
+            if mode == "lock" and requested in FAMILY_ORDER:
+                fam = requested
+            elif must_introduce:
+                fam = missing[0]
+            elif mode == "prefer" and requested in selected and (
+                    nearby is None or rng.random() < 0.7):
+                fam = requested
+            elif nearby is not None:
+                fam, inherited = nearby, True
+            else:
+                fam = selected[i % len(selected)]
+
+            if inherited:
+                # A daughter speech keeps its parent's dictionary and picks up
+                # a handful of words from another selected family, so the two
+                # hearths read as kin rather than as a copy-paste.
+                loan = next((key for key in selected if key != fam), None)
             self.hearth_lang.append(
                 Language(fam, self.seed + 1000 * i + _stable_hash(fam) % 997,
                          loan_from=loan))
+            assignments.append({
+                "hearth_id": f"C{i + 1}",
+                "realm_id": (realm or {}).get("id"),
+                "realm": (realm or {}).get("name"),
+                "requested_family": requested or None,
+                "request_mode": mode if requested else None,
+                "family": fam,
+                "inherited_geographically": inherited,
+                "loan_from": loan,
+            })
 
-        self.ancient = Language("khorash", self.seed + 77)
+        spoken = [key for key in FAMILY_ORDER
+                  if any(language.key == key for language in self.hearth_lang)]
+        self.language_intent = {
+            "relation": relation,
+            "requested_range": [requested_lo, requested_hi],
+            "effective_range": [lo, hi],
+            "available_families": available,
+            "selected_families": selected,
+            "spoken_families": spoken,
+            "assignments": assignments,
+            "warnings": intent_warnings,
+        }
+
+        # The old tongue obeys the same allow/forbid contract. Khorash remains
+        # the default when selected; otherwise another selected family fills
+        # the role without reintroducing an excluded one.
+        ancient_family = ("khorash" if "khorash" in selected else selected[-1])
+        self.ancient = Language(ancient_family, self.seed + 77)
+        self.language_intent["ancient_family"] = ancient_family
         self._cache = {}
         self.etymology = {}
         self._skeletons = set()
@@ -1948,7 +2176,8 @@ class NameForge:
         out = {"world": None, "languages": {}, "continents": {}, "oceans": {},
                "waters": {}, "ranges": {}, "rivers": {}, "lakes": {},
                "deserts": {}, "cities": {}, "realms": {}, "powers": {},
-               "demonyms": {}, "peoples": {}, "cultures": {}}
+               "demonyms": {}, "peoples": {}, "cultures": {},
+               "language_intent": self.language_intent}
 
         if self.hearth_lang:
             rec = self._fresh(self.hearth_lang[0], ("world", 0), "world")
@@ -2130,7 +2359,7 @@ class NameForge:
         out["etymology"] = self.etymology
         # What each tongue is, for the gazetteer's lexicon appendix and the
         # codex's Tongues page. Only the families actually spoken here.
-        spoken = {lg.key for lg in self.hearth_lang} | {"khorash"}
+        spoken = {lg.key for lg in self.hearth_lang} | {self.ancient.key}
         out["tongues"] = {}
         for k in FAMILY_ORDER:
             if k not in spoken:
