@@ -30,7 +30,13 @@ import os
 import platform
 from typing import Any, Dict, List, Mapping, Optional
 
-SCHEMA_VERSION = 2
+#: 2  adds the atlas finish, supersampling, sheet selection and plate counts
+#:    that tell a real publication batch from a tiny test plate
+#: 3  adds `atlas_source` — whether the run also saved the deferred-atlas
+#:    source. Measured at 16.3 MB against a 70 MB world, so a run that writes
+#:    one is a different size from a run that does not, and a shape that
+#:    cannot say which it was is not evidence about either.
+SCHEMA_VERSION = 3
 
 #: Kept short deliberately. The useful signal is what this machine does *now* —
 #: an old record from before a hardware change or a slow stage being optimised
@@ -88,6 +94,7 @@ def record(seconds: float, *, quick: bool = False, atlas: bool = False,
            requested_plate_count: int = 0, completed_plate_count: int = 0,
            render_bundles: Optional[List[str]] = None,
            output_bytes: int = 0,
+           atlas_source: bool = False,
            data_root: Optional[str] = None) -> bool:
     """Add one finished build. Returns whether it was written.
 
@@ -104,6 +111,12 @@ def record(seconds: float, *, quick: bool = False, atlas: bool = False,
             "height": int(height),
             "samples_per_year": int(samples_per_year),
             "output_bytes": max(0, int(output_bytes)),
+            # Whether the run also saved `atlas_source.json`, which is what
+            # lets plates be drawn later without re-simulating. It is roughly a
+            # quarter of a Quick world on its own, so a run that writes one is
+            # not the same shape as a run that does not — measured at 16.3 MB
+            # against a 70 MB world, which is what made the estimate miss.
+            "atlas_source": bool(atlas_source),
             "machine": {
                 "platform": platform.system() or "unknown",
                 "architecture": platform.machine() or "unknown",

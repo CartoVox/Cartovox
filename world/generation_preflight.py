@@ -93,7 +93,8 @@ def render_bundles(atlas: bool) -> list[Dict[str, str]]:
 
 
 def selected_shape(cfg: Any, *, quick: bool, atlas: bool,
-                   atlas_options: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                   atlas_options: Optional[Mapping[str, Any]] = None,
+                   atlas_source: Optional[bool] = None) -> Dict[str, Any]:
     options = normalise_atlas_options(atlas_options)
     types = sheet_types(options) if atlas else []
     counts = {
@@ -121,6 +122,12 @@ def selected_shape(cfg: Any, *, quick: bool, atlas: bool,
             "text": f"{int(getattr(cfg, 'width', 0))}×{int(getattr(cfg, 'height', 0))} grid",
         },
         "atlas": bool(atlas),
+        # A non-atlas run still saves the source that lets plates be drawn
+        # later without re-simulating, and that file is about a quarter of a
+        # Quick world. It is a cost lever, so the shape has to carry it or the
+        # storage estimate compares runs that write it against runs that do
+        # not — which is exactly how it under-predicted by 11%.
+        "atlas_source": (not atlas) if atlas_source is None else bool(atlas_source),
         "quality": options["quality"] if atlas else "none",
         "supersample": supersample,
         "sheet_types": types,
@@ -146,6 +153,10 @@ def _same_history_shape(row: Mapping[str, Any], shape: Mapping[str, Any]) -> boo
     if int(row.get("height") or 0) != int(grid["height"]):
         return False
     if bool(row.get("atlas")) != bool(shape["atlas"]):
+        return False
+    if bool(row.get("atlas_source")) != bool(shape.get("atlas_source")):
+        # Rows written before this was recorded cannot say either way, so they
+        # are not evidence about a run whose size depends on it.
         return False
     if not shape["atlas"]:
         return True
@@ -374,7 +385,8 @@ def preflight(*, cfg: Any, quick: bool = False, atlas: bool = False,
               overrides: Optional[Mapping[str, Any]] = None,
               history: Optional[Sequence[Mapping[str, Any]]] = None,
               samples_per_year: int = 4, storage_path=None,
-              width: int = 0, height: int = 0) -> Dict[str, Any]:
+              width: int = 0, height: int = 0,
+              atlas_source: Optional[bool] = None) -> Dict[str, Any]:
     from world.config import apply_dict_overrides
     from world.generation_quality import apply_atlas_finish, enforce_studio_quality
 
@@ -397,7 +409,8 @@ def preflight(*, cfg: Any, quick: bool = False, atlas: bool = False,
         )
 
     shape = selected_shape(effective_cfg, quick=quick, atlas=atlas,
-                           atlas_options=atlas_options)
+                           atlas_options=atlas_options,
+                           atlas_source=atlas_source)
     timing = time_estimate(history, cfg=effective_cfg, shape=shape,
                            samples_per_year=samples_per_year)
     storage = storage_estimate(history, cfg=effective_cfg, shape=shape,

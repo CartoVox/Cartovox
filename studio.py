@@ -234,6 +234,66 @@ def generation_jobs_snapshot():
     }
 
 
+def _query_flag(query, name: str, default: bool = False) -> bool:
+    """One reading of a boolean query parameter, for every endpoint.
+
+    This existed twice with two different spellings — ``== "true"`` on the
+    creation checklist and ``== "1"`` on the search index — so `?quick=1`
+    silently meant *not* quick and returned a confidently wrong preflight with
+    a 200. A caller that spells a flag the other way now gets what it asked
+    for rather than the opposite, and an unrecognised value falls back to the
+    endpoint's own default instead of quietly reading as false.
+    """
+    values = query.get(name) or []
+    if not values:
+        return default
+    raw = str(values[0]).strip().lower()
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    # An empty `?quick=` is the flag named with no argument, which every other
+    # CLI in this project reads as "on". Anything else is not a boolean at all.
+    return True if raw == "" else default
+
+
+def _saved_world_seed(world_dir: str):
+    """The seed a saved world was built with, or None if it cannot be known.
+
+    The manifest is authoritative, and `world_config.json` answers for a world
+    that has not been adopted yet — the same fallback `world.manager` uses to
+    list one. This used to fall back to the shipped default seed whenever the
+    manifest could not answer, for a world whose real seed was sitting on disk
+    all along. Re-deriving an existing world under a different seed is exactly
+    the silent change of geography Atlas promises not to make, so a caller
+    that cannot establish the seed is expected to refuse rather than guess.
+    """
+    manifest = load_manifest(world_dir) or {}
+    seed = manifest.get("seed")
+    if seed is None:
+        from world.manager import _saved_seed
+        seed = _saved_seed(world_dir)
+    try:
+        return None if seed is None else int(seed)
+    except (TypeError, ValueError):
+        return None
+
+
+def _atlas_source_missing_response(world_dir: str):
+    """The precondition both later-plate routes share, checked before starting.
+
+    Both used to answer `200 started` and then fail the job on this, so the
+    client was told a rebuild had begun for something that could never work.
+    """
+    if os.path.isfile(os.path.join(world_dir, "atlas_source.json")):
+        return None
+    return {
+        "error": ("This world predates deferred-atlas sources; re-simulate it "
+                  "once to enable later plate rendering"),
+        "reason": "no_atlas_source",
+    }
+
+
 def _studio_grid(cfg, quick: bool):
     """The grid a committed Studio run would actually use.
 
@@ -722,7 +782,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             from world.manager import rebuild_search_index
             from world.search_index import load_index, search
             index = load_index(worlds_dir())
-            if not index or (query.get("refresh") or [""])[0] == "1":
+            if not index or _query_flag(query, "refresh"):
                 index = rebuild_search_index()
             limit, ok = self._number_field(
                 {"limit": (query.get("limit") or ["40"])[0]}, "limit", 40)
@@ -821,14 +881,14 @@ class StudioHandler(BaseHTTPRequestHandler):
             from world.creation_checklist import plan as checklist_plan
             preset = query.get("preset", [None])[0]
             cfg = get_preset_config(preset) if preset else CONFIG
-            quick = query.get("quick", [""])[0] == "true"
+            quick = _query_flag(query, "quick")
             grid = _studio_grid(cfg, quick)
             return self._send_json(checklist_plan(
                 path_id=query.get("path", [""])[0],
                 purpose_id=query.get("purpose", [""])[0],
                 preset_config=cfg,
                 quick=quick,
-                atlas=query.get("atlas", [""])[0] == "true",
+                atlas=_query_flag(query, "atlas"),
                 history=load_build_history(),
                 width=grid[0], height=grid[1],
                 storage_path=worlds_dir()))
@@ -2076,7 +2136,16 @@ class StudioHandler(BaseHTTPRequestHandler):
             if world_dir is None:
                 return
             manifest = load_manifest(world_dir) or {}
-            seed = int(manifest.get("seed") or 60613)
+            blocked = _atlas_source_missing_response(world_dir)
+            if blocked:
+                return self._send_json(blocked, 409)
+            seed = _saved_world_seed(world_dir)
+            if seed is None:
+                return self._send_json({
+                    "error": ("This world does not record the seed it was built "
+                              "with, so its plates cannot be redrawn from it."),
+                    "reason": "no_seed",
+                }, 409)
             preset = str(manifest.get("preset") or "balanced")
             with JOBS_LOCK:
                 existing = JOBS.get(world_id)
@@ -2137,7 +2206,16 @@ class StudioHandler(BaseHTTPRequestHandler):
             if world_dir is None:
                 return
             manifest = load_manifest(world_dir) or {}
-            seed = int(manifest.get("seed") or 60613)
+            blocked = _atlas_source_missing_response(world_dir)
+            if blocked:
+                return self._send_json(blocked, 409)
+            seed = _saved_world_seed(world_dir)
+            if seed is None:
+                return self._send_json({
+                    "error": ("This world does not record the seed it was built "
+                              "with, so its plates cannot be redrawn from it."),
+                    "reason": "no_seed",
+                }, 409)
             preset = str(manifest.get("preset") or "balanced")
             # A plate deferred for want of memory would fail identically if it
             # were retried at the size that already failed, so the retry can
@@ -3033,7 +3111,17 @@ class StudioHandler(BaseHTTPRequestHandler):
             if not any(item.get("id") == revision_id
                        for item in manifest.get("revisions", [])):
                 return self._send_json({"error": "Revision not found"}, 404)
-            seed = int(manifest.get("seed") or 60613)
+            seed = _saved_world_seed(world_dir)
+            if seed is None:
+                # Restoring re-runs the whole cascade. Without the world's own
+                # seed that would rebuild a different planet under the same
+                # name, which is worse than declining to restore at all.
+                return self._send_json({
+                    "error": ("This world does not record the seed it was built "
+                              "with, so a revision cannot be restored without "
+                              "rebuilding a different world."),
+                    "reason": "no_seed",
+                }, 409)
             preset = manifest.get("preset") or "balanced"
             with JOBS_LOCK:
                 _retire_finished_jobs()

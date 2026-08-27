@@ -942,8 +942,11 @@ def _write_novel_scaffold(novels_dir: str, world_name: str, lore: dict):
         "> One sentence: protagonist, goal, obstacle.",
         "",
         "## Setting",
-        "- Realm: [[]]",
-        "- Key locations: [[]], [[]]",
+        # Left blank rather than `[[]]`, which Obsidian renders as a broken
+        # link rather than as an empty field. The sibling prompts in these
+        # templates are plain blanks, so these are too.
+        "- Realm: *(link the realm page, e.g. `[[Name]]`)*",
+        "- Key locations: *(link each place page)*",
         "- Era: (see [[Timeline]])",
         "",
         "## Synopsis (3 paragraphs)",
@@ -962,14 +965,15 @@ def _write_novel_scaffold(novels_dir: str, world_name: str, lore: dict):
         "",
         "## Protagonist",
         "- **Name**:",
-        "- **Culture**: [[]]  (names should follow the culture's language family)",
+        "- **Culture**: *(link the culture page — names should follow its "
+        "language family)*",
         "- **Want / Need**:",
         "- **Flaw**:",
         "- **Voice**:",
         "",
         "## Antagonist",
         "- **Name**:",
-        "- **Realm / faction**: [[]]",
+        "- **Realm / faction**: *(link the realm page)*",
         "- **Want / Need**:",
         "",
         "## Supporting cast",

@@ -197,6 +197,7 @@ const elements = {
   btnExportObsidianZip: document.getElementById('btn-export-obsidian-zip'),
   generationModal: document.getElementById('generation-modal'),
   textInputModal: document.getElementById('text-input-modal'),
+  textInputEyebrow: document.getElementById('text-input-eyebrow'),
   textInputForm: document.getElementById('text-input-form'),
   textInputTitle: document.getElementById('text-input-title'),
   textInputDescription: document.getElementById('text-input-description'),
@@ -847,6 +848,11 @@ function setupDelegatedActions() {
 
 let textInputResolver = null;
 let textInputReturnFocus = null;
+// 'text' resolves the typed value or null; 'confirm' resolves true or false.
+// One dialog serves both so confirmation gets the focus handling, Escape,
+// backdrop dismissal and aria wiring this modal already had — which the
+// native confirm() it replaces could not be given at all.
+let textInputMode = 'text';
 
 function closeTextInputModal(value = null) {
   if (!elements.textInputModal || !textInputResolver) return;
@@ -854,7 +860,7 @@ function closeTextInputModal(value = null) {
   textInputResolver = null;
   elements.textInputModal.classList.add('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'true');
-  resolve(value);
+  resolve(textInputMode === 'confirm' ? value === true : value);
   const focusTarget = textInputReturnFocus;
   textInputReturnFocus = null;
   focusTarget?.focus?.();
@@ -864,6 +870,7 @@ function setupTextInputModal() {
   if (!elements.textInputModal || !elements.textInputForm) return;
   elements.textInputForm.addEventListener('submit', event => {
     event.preventDefault();
+    if (textInputMode === 'confirm') return closeTextInputModal(true);
     const control = elements.textInputTextarea.classList.contains('hidden')
       ? elements.textInputValue : elements.textInputTextarea;
     closeTextInputModal(control.value);
@@ -882,9 +889,56 @@ function setupTextInputModal() {
   });
 }
 
+function requestConfirmation({ title, description, confirmLabel = 'Continue',
+                              eyebrow = 'Confirm' }) {
+  // The app styles every other surface itself; these were the last native
+  // dialogs. A native confirm() also cannot be styled, cannot carry the
+  // app's own copy formatting, and blocks assistive and automated use — a
+  // click on "Adopt safely" simply did nothing with no feedback at all.
+  if (!elements.textInputModal) return Promise.resolve(false);
+  if (textInputResolver) closeTextInputModal(null);
+  textInputMode = 'confirm';
+  textInputReturnFocus = document.activeElement;
+  if (elements.textInputEyebrow) elements.textInputEyebrow.textContent = eyebrow;
+  elements.textInputTitle.textContent = title || 'Are you sure?';
+  elements.textInputDescription.textContent = description || '';
+  elements.textInputSubmit.textContent = confirmLabel;
+  elements.textInputValue.classList.add('hidden');
+  elements.textInputTextarea.classList.add('hidden');
+  elements.textInputModal.classList.remove('hidden');
+  elements.textInputModal.setAttribute('aria-hidden', 'false');
+  focusWhenShown(elements.textInputSubmit);
+  return new Promise(resolve => { textInputResolver = resolve; });
+}
+window.requestConfirmation = requestConfirmation;
+
+function focusWhenShown(control, select = false) {
+  // Focus the moment the dialog is shown, not a frame later.
+  //
+  // `.hidden` is a plain `display: none` toggle with no transition, so the
+  // control is focusable as soon as the class comes off — synchronously. The
+  // old code deferred to requestAnimationFrame, and the callback did not take:
+  // both this dialog and the text one opened with focus left on <body>, which
+  // is a keyboard trap in a modal. Retried on a frame only as a fallback for
+  // a caller that shows the dialog after this returns.
+  if (!control) return;
+  const apply = () => {
+    control.focus();
+    if (select && typeof control.setSelectionRange === 'function') {
+      control.setSelectionRange(control.value.length, control.value.length);
+    }
+  };
+  apply();
+  if (document.activeElement !== control) requestAnimationFrame(apply);
+}
+
 function requestTextInput({ title, description, initial = '', confirmLabel = 'Save', multiline = false }) {
   if (!elements.textInputModal) return Promise.resolve(null);
   if (textInputResolver) closeTextInputModal(null);
+  textInputMode = 'text';
+  if (elements.textInputEyebrow) {
+    elements.textInputEyebrow.textContent = 'Author input';
+  }
   textInputReturnFocus = document.activeElement;
   elements.textInputTitle.textContent = title || 'Author input';
   elements.textInputDescription.textContent = description || 'Enter a value';
@@ -895,10 +949,7 @@ function requestTextInput({ title, description, initial = '', confirmLabel = 'Sa
   control.value = initial || '';
   elements.textInputModal.classList.remove('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'false');
-  requestAnimationFrame(() => {
-    control.focus();
-    control.setSelectionRange(control.value.length, control.value.length);
-  });
+  focusWhenShown(control, true);
   return new Promise(resolve => { textInputResolver = resolve; });
 }
 window.requestTextInput = requestTextInput;
@@ -1180,8 +1231,13 @@ function setupBriefComposer() {
     saveCandidateWorkspace();
     updateTasteSummary();
   });
-  document.getElementById('btn-clear-curation')?.addEventListener('click', () => {
-    if (!confirm('Clear favourites, rejection reasons, notes, and Compare selections for these candidates?')) return;
+  document.getElementById('btn-clear-curation')?.addEventListener('click', async () => {
+    if (!await requestConfirmation({
+      title: 'Clear this shortlist?',
+      description: 'Favourites, rejection reasons, notes and Compare selections '
+        + 'for these candidates are all discarded. The candidates themselves stay.',
+      confirmLabel: 'Clear shortlist',
+    })) return;
     state.candidateCuration = {};
     state.compareSeeds.clear();
     saveCandidateWorkspace();
@@ -1925,7 +1981,12 @@ window.createCheckpoint = async () => {
 
 window.restoreRevision = async (revisionId) => {
   if (!state.activeWorldId || state.isGenerating) return;
-  if (!confirm(`Restore ${revisionId}?\n\nThe current canon will be checkpointed first, then all dependent maps and lore will be rebuilt.`)) return;
+  if (!await requestConfirmation({
+    title: `Restore ${revisionId}?`,
+    description: 'The current canon is checkpointed first, then all dependent '
+      + 'maps and lore are rebuilt from that revision.',
+    confirmLabel: 'Restore revision',
+  })) return;
   state.isGenerating = true;
   elements.generationModal.classList.remove('hidden');
   elements.generationProgressBar.style.width = '0%';
@@ -6073,8 +6134,12 @@ function setupTrash() {
     const total = formatBytes(state.trashData?.total_bytes || 0);
     const count = state.trashData?.entries?.length || 0;
     if (!count) return;
-    if (!confirm(`Permanently delete ${count} project${count === 1 ? '' : 's'} `
-      + `and free ${total}?\n\nThis cannot be undone.`)) return;
+    if (!await requestConfirmation({
+      eyebrow: 'Permanent deletion',
+      title: `Permanently delete ${count} project${count === 1 ? '' : 's'}?`,
+      description: `This frees ${total} and cannot be undone.`,
+      confirmLabel: 'Delete permanently',
+    })) return;
     const result = await trashCommand('empty');
     if (result && el.status) {
       el.status.textContent =
@@ -6103,8 +6168,13 @@ function setupTrash() {
     const entryId = remove.getAttribute('data-trash-delete');
     const entry = (state.trashData?.entries || [])
       .find(row => row.entry_id === entryId);
-    if (!confirm(`Permanently delete “${entry?.name || entryId}” and free `
-      + `${formatBytes(entry?.size_bytes)}?\n\nThis cannot be undone.`)) return;
+    if (!await requestConfirmation({
+      eyebrow: 'Permanent deletion',
+      title: `Permanently delete “${entry?.name || entryId}”?`,
+      description: `This frees ${formatBytes(entry?.size_bytes)} and cannot `
+        + 'be undone.',
+      confirmLabel: 'Delete permanently',
+    })) return;
     await trashCommand('delete', { entry_id: entryId });
   });
 }
@@ -6130,9 +6200,17 @@ function renderArchiveGrid(worlds) {
     const statusLabel = w.project_status === 'generating' ? 'Generation in progress'
       : w.project_status === 'failed' ? 'Generation failed'
       : w.project_status === 'incomplete' ? 'Incomplete project'
-      : w.legacy ? 'Migration ready' : (w.active_revision || 'Committed');
+      : w.legacy ? 'Migration ready' : 'Committed';
     const continentLabel = Number(s.continent_count) === 1 ? 'Continent' : 'Continents';
-    const revisionLabel = Number(w.revision_count) === 1 ? 'Revision' : 'Revisions';
+    // The revision identifier belongs to the revision figure. It used to be
+    // shown under "Status", where an adopted world reported `r0001` as though
+    // that were a state, while a legacy world in the same slot correctly said
+    // "Migration ready".
+    const revisionLabel = w.legacy ? 'Revisions'
+      : (w.active_revision ? 'Revision'
+        : (Number(w.revision_count) === 1 ? 'Revision' : 'Revisions'));
+    const revisionValue = w.legacy ? 'legacy'
+      : (w.active_revision || w.revision_count || 0);
     return `
       <article class="world-card${pending ? ' world-card-pending' : ''}">
         <div class="card-media">
@@ -6152,12 +6230,13 @@ function renderArchiveGrid(worlds) {
         <div class="card-body">
           <div class="card-title-row">
             <h3 class="card-title">${escapeHtml(w.name)}</h3>
-            <span class="card-sub">#${escapeHtml(w.seed)}</span>
+            ${w.seed === null || w.seed === undefined ? ''
+              : `<span class="card-sub">#${escapeHtml(w.seed)}</span>`}
           </div>
           <div class="figures">
             ${figure(continentLabel, num(s.continent_count))}
             ${figure('Land area', num(s.total_land_mkm2, 'M km²'))}
-            ${figure(revisionLabel, num(w.revision_count || (w.legacy ? 'legacy' : 0)))}
+            ${figure(revisionLabel, num(revisionValue))}
             ${figure('Status', statusLabel)}
           </div>
           <div class="card-actions">
@@ -6200,7 +6279,21 @@ function renderArchiveGrid(worlds) {
 }
 
 window.migrateLegacyWorld = async (worldId) => {
-  if (!confirm('Adopt this legacy world into the revision system?\n\nIts source files will be backed up inside the world folder first. Rendered maps will not be changed.')) return;
+  // What adoption cannot fix is said before the author commits to it, not
+  // when they later go looking for a plate and find the entry greyed out.
+  // A world built outside Studio never saved the deferred-atlas source.
+  const entry = (state.savedWorlds || []).find(w => w.id === worldId);
+  const platesCaveat = entry && entry.has_atlas_source === false
+    ? ' This world has no saved atlas source, so illustrated plates will still '
+      + 'need one re-simulation; everything else works immediately.'
+    : '';
+  if (!await requestConfirmation({
+    eyebrow: 'Adopt world',
+    title: 'Adopt this legacy world into the revision system?',
+    description: 'Its source files are backed up inside the world folder '
+      + 'first, and rendered maps are not changed.' + platesCaveat,
+    confirmLabel: 'Adopt safely',
+  })) return;
   try {
     const response = await fetch(`/api/worlds/${worldId}/migrate`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
@@ -6310,7 +6403,12 @@ window.toggleFavorite = async (worldId, isFavorite) => {
 };
 
 window.deleteArchivedWorld = async (worldId) => {
-  if (!confirm(`Move '${worldId}' to the project's recoverable trash?`)) return;
+  if (!await requestConfirmation({
+    title: 'Move this project to trash?',
+    description: `${worldId} goes to the project's recoverable trash, where it `
+      + 'can be restored until it ages out.',
+    confirmLabel: 'Move to trash',
+  })) return;
   try {
     const response = await fetch(`/api/worlds/${worldId}`, { method: 'DELETE' });
     const result = await response.json();
@@ -7815,7 +7913,11 @@ function setupCampaignStudio() {
         return;
       }
       if (button.dataset.snapshotDelete) {
-        if (!confirm('Delete this discovery snapshot? The campaign itself is not changed.')) return;
+        if (!await requestConfirmation({
+          title: 'Delete this discovery snapshot?',
+          description: 'The campaign itself is not changed.',
+          confirmLabel: 'Delete snapshot',
+        })) return;
         await campaignCommand({ action: 'delete_snapshot',
           campaign_id: campaign.id,
           snapshot_id: button.dataset.snapshotDelete });
@@ -7834,7 +7936,12 @@ function setupCampaignStudio() {
   });
   el.remove?.addEventListener('click', async () => {
     const campaign = activeCampaign();
-    if (!campaign || !confirm(`Delete the '${campaign.name}' campaign profile? The simulated world will not be changed.`)) return;
+    if (!campaign) return;
+    if (!await requestConfirmation({
+      title: `Delete the “${campaign.name}” campaign profile?`,
+      description: 'The simulated world is not changed.',
+      confirmLabel: 'Delete campaign',
+    })) return;
     try { await campaignCommand({ action: 'delete', campaign_id: campaign.id }); }
     catch (error) { setCampaignStatus(error.message, true); }
   });
@@ -8276,7 +8383,12 @@ function setupRegionalProjects() {
   });
   el.remove?.addEventListener('click', async () => {
     const project = activeRegionalProject();
-    if (!project || !confirm(`Delete the '${project.title}' regional child map? The parent world will not change.`)) return;
+    if (!project) return;
+    if (!await requestConfirmation({
+      title: `Delete the “${project.title}” regional child map?`,
+      description: 'The parent world is not changed.',
+      confirmLabel: 'Delete child map',
+    })) return;
     try { await regionalProjectCommand({ action: 'delete', project_id: project.id }); }
     catch (error) { setRegionalProjectStatus(error.message, true); }
   });
@@ -8724,7 +8836,12 @@ function setupChronicle() {
   });
   document.getElementById('chronicle-delete-era')?.addEventListener('click', async () => {
     const era = activeHistoricalEra();
-    if (!era || !confirm(`Delete the '${era.title}' historical era? The simulated world will not change.`)) return;
+    if (!era) return;
+    if (!await requestConfirmation({
+      title: `Delete the “${era.title}” historical era?`,
+      description: 'The simulated world is not changed.',
+      confirmLabel: 'Delete era',
+    })) return;
     try { await historicalMapCommand({ action: 'delete_era', era_id: era.id }); }
     catch (error) { setChronicleStatus(error.message, true); }
   });

@@ -69,6 +69,34 @@ def create_world_identity() -> str:
             return world_id
 
 
+def _placeholder_name(seed: Any) -> str:
+    """The name this module invents when the world's own files cannot say.
+
+    Kept as one function because it is also used to *recognise* the result: a
+    placeholder that reached the index must never outrank the real name once
+    the world's summary can supply one. `seed` is frequently None here, and
+    an f-string would render that as the word "None".
+    """
+    return f"World {seed}".strip() if seed is not None else "World"
+
+
+def _saved_seed(world_dir: str) -> Optional[int]:
+    """The seed the world was actually built with, from its own saved config.
+
+    `world_config.json` is written by every path that produces a world,
+    including the command line, so this is recoverable long before a manifest
+    exists. Without it a CLI-generated world sat in the library with no seed
+    at all — and the seed is how a world is reproduced.
+    """
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    if not isinstance(config, dict):
+        return None
+    try:
+        return int(config["seed"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def _summary_facts(world_dir: str) -> Dict[str, Any]:
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     if not isinstance(summary, dict):
@@ -110,12 +138,31 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
     cached = dict(cached or {})
     manifest = load_manifest(world_dir)
     facts = _summary_facts(world_dir)
+
+    # The seed is a fact, not a preference, so the world's own files outrank
+    # the cache. A manifest wins only because migration copies the same value
+    # out of world_config.json into it.
+    seed = (manifest or {}).get("seed")
+    if seed is None:
+        seed = _saved_seed(world_dir)
+    if seed is None:
+        seed = cached.get("seed")
+
     # A legacy index may contain an author-chosen display name even though the
     # old world summary still carries its generated one. Preserve that human
     # choice until migration puts it into the manifest.
+    #
+    # But only a *choice*. Indexing a world whose summary is not written yet —
+    # opening the library while a build is running is enough — used to cache
+    # the placeholder below, and from then on the cache outranked the real name
+    # forever, because a rebuild feeds itself its own previous answer. A
+    # placeholder is this module's own fallback, so it never outranks facts.
+    cached_name = cached.get("name")
+    if cached_name and cached_name == _placeholder_name(cached.get("seed")):
+        cached_name = None
     name = ((manifest or {}).get("name") or facts.get("name")
-            if manifest else cached.get("name") or facts.get("name"))
-    name = name or f"World {cached.get('seed', '')}".strip()
+            if manifest else cached_name or facts.get("name"))
+    name = name or _placeholder_name(seed)
     if manifest:
         project_status = manifest.get("project_status")
         if not project_status:
@@ -132,7 +179,7 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         (manifest or {}).get("active_revision"))
     entry = {
         "id": world_id,
-        "seed": (manifest or {}).get("seed", cached.get("seed")),
+        "seed": seed,
         "name": name,
         "preset": (manifest or {}).get("preset", cached.get("preset", "balanced")),
         "created_at": (manifest or {}).get("created_at", cached.get("created_at", 0)),
@@ -148,6 +195,12 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
                       os.path.exists(os.path.join(world_dir, "16_atlas_world.png"))),
         "has_codex": os.path.isdir(os.path.join(world_dir, "codex")),
         "has_vault_zip": os.path.exists(os.path.join(world_dir, "codex_vault.zip")),
+        # Whether illustrated plates can be drawn later from the finished
+        # world, or whether that needs one re-simulation first. Known here so
+        # the answer can be given before an author commits to adopting a world,
+        # rather than only when they go looking for a plate.
+        "has_atlas_source": os.path.exists(
+            os.path.join(world_dir, "atlas_source.json")),
         "legacy": manifest is None,
         "project_status": project_status,
         "ready": ready,
@@ -310,9 +363,11 @@ def migrate_legacy_world(world_id: str) -> Optional[Dict[str, Any]]:
                    if item.get("id") == world_id), {})
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     facts = _summary_facts(world_dir)
-    seed = config.get("seed", cached.get("seed"))
+    seed = _saved_seed(world_dir)
+    if seed is None:
+        seed = cached.get("seed")
     preset = cached.get("preset", "balanced")
-    name = facts.get("name") or cached.get("name") or f"World {seed}"
+    name = facts.get("name") or cached.get("name") or _placeholder_name(seed)
 
     # Keep a byte-for-byte copy of the small source-of-truth files before
     # adding modern metadata. Rendered images are left untouched in place.
@@ -330,7 +385,43 @@ def migrate_legacy_world(world_id: str) -> Optional[Dict[str, Any]]:
                     extra={"backup": os.path.relpath(backup_dir, world_dir)})
     rebuild_index()
     invalidate_search_index()
-    return _entry_from_dir(world_id)
+    entry = _entry_from_dir(world_id)
+    entry["adoption"] = {
+        "backup": os.path.relpath(backup_dir, world_dir),
+        "limits": adoption_limits(world_dir),
+    }
+    return entry
+
+
+def adoption_limits(world_dir: str) -> List[Dict[str, str]]:
+    """What an adopted world still cannot do, said at the moment of adopting.
+
+    A world built outside Studio — `generate.py` writes to a scratch `out/`
+    directory and never registers anything — has no `atlas_source.json`, so
+    the cheap later-plate path is closed to it and only a re-simulation opens
+    it. The map catalog already says so, but not until the author has gone
+    looking for a plate and found the entry greyed out. Adoption is the moment
+    they are asking what this world can do.
+    """
+    limits: List[Dict[str, str]] = []
+    if not os.path.isfile(os.path.join(world_dir, "atlas_source.json")):
+        limits.append({
+            "id": "no_atlas_source",
+            "title": "Publication plates need one re-simulation",
+            "text": ("This world was not built by Studio, so it did not save "
+                     "the source that lets illustrated plates be drawn later "
+                     "from the finished world. Everything else works now; "
+                     "plates need one re-simulation first."),
+        })
+    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        limits.append({
+            "id": "no_numerical_archive",
+            "title": "No saved numerical fields",
+            "text": ("Without world_data.npz the high-density map views and "
+                     "the Regional Lens cannot redraw this world from its "
+                     "own measurements."),
+        })
+    return limits
 
 
 def delete_world(world_id: str) -> bool:

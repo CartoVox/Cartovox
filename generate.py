@@ -923,6 +923,8 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                      completed_plate_count=int(simulated_plate_count(plates_meta)),
                      render_bundles=["maps", "vectors", "record", "writing"]
                      + (["atlas"] if _atlas_requested else []),
+                     atlas_source=os.path.exists(
+                         os.path.join(o, "atlas_source.json")),
                      output_bytes=directory_size(o))
     except Exception as exc:                      # noqa: BLE001 - never fatal
         print(f"Warning: could not record build time: {exc}")
@@ -945,6 +947,12 @@ def main():
     ap.add_argument("--atlas", action="store_true",
                     help="render the full illustrated atlas: world, continent "
                          "and regional plates, framed automatically")
+    ap.add_argument("--prepare-atlas-source", action="store_true",
+                    help="save the deferred-atlas source alongside the world so "
+                         "illustrated plates can be drawn later without "
+                         "re-simulating. Studio does this for you; it is opt-in "
+                         "here because it adds roughly a quarter to the size of "
+                         "a world you may only be sketching. Implied by --atlas")
     ap.add_argument("--atlas-region", default=None,
                     metavar="LAT0,LAT1,LON0,LON1",
                     help="render an illustrated regional map of this window")
@@ -969,7 +977,8 @@ def main():
         list_config(cfg)
         return
 
-    build_world(cfg, atlas_enabled=args.atlas, atlas_region=args.atlas_region)
+    build_world(cfg, atlas_enabled=args.atlas, atlas_region=args.atlas_region,
+                prepare_deferred_atlas=args.prepare_atlas_source)
     if args.mercator:
         from world.projection import export_mercator_bundle
         manifest = export_mercator_bundle(cfg.out_dir)

@@ -1121,13 +1121,43 @@ class LoreForge:
 
             rainfall = round(float(pressures.get("annual_rainfall_mm") or 0))
             coast_distance = round(float(pressures.get("coast_distance_km") or 0))
-            water_feature = next((feature for feature in
-                                  pressures.get("nearby_features") or []
-                                  if str(feature.get("id") or "").startswith(("R", "K"))), None)
-            water_relation = (f"; {water_feature['name']} lies about "
-                              f"{round(float(water_feature.get('distance_km') or 0)):,} km away"
-                              if water_feature else
-                              f" and the coast is about {coast_distance:,} km away")
+            # The nearest *named* water, and only if it is genuinely nearer
+            # than the sea.
+            #
+            # `nearby_features` is ordered by the realm's own listing, not by
+            # distance, so taking the first river-or-lake could name one 1,634
+            # km away as the water context for a capital 94 km from the coast —
+            # and the old wording then dropped the coast from the sentence
+            # entirely. Measured on seed 424242, two of seven realms cited the
+            # same distant river that way. A causal chain that reaches fifteen
+            # times past the thing that actually matters is not a causal chain.
+            water_candidates = [
+                feature for feature in pressures.get("nearby_features") or []
+                if str(feature.get("id") or "").startswith(("R", "K"))
+            ]
+
+            def _distance_km(feature):
+                """Unknown is not zero. A missing distance must never win the
+                comparison below by reading as a feature nought km away."""
+                raw = feature.get("distance_km")
+                if raw is None:
+                    return float("inf")
+                try:
+                    return float(raw)
+                except (TypeError, ValueError):
+                    return float("inf")
+
+            water_feature = min(water_candidates, key=_distance_km, default=None)
+            if water_feature is not None and _distance_km(water_feature) > coast_distance:
+                water_feature = None
+            if water_feature is not None:
+                water_relation = (
+                    f"; {water_feature['name']} lies about "
+                    f"{round(_distance_km(water_feature)):,} km away, nearer than "
+                    f"the coast at about {coast_distance:,} km")
+            else:
+                water_relation = (
+                    f" and the coast is about {coast_distance:,} km away")
             water_evidence = [
                 {"label": "Annual rainfall", "value": f"{rainfall:,} mm/year",
                  "source": "realm.pressures.annual_rainfall_mm"},
