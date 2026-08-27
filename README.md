@@ -322,6 +322,30 @@ underlying geography does not.
 
 ![The generated world projected onto four globes](docs/screenshots/world-globes.png)
 
+### One illustrated geography, with and without names
+
+These are durable 4800 × 2721 outputs from the same saved Anoren world. The
+no-label plate is redrawn from the saved atlas source without re-running the
+simulation: it removes place names and named legend/cartouche text while
+retaining the illustrated geography and useful map furniture.
+
+| Named publication sheet | No-label painting base |
+| --- | --- |
+| ![Named illustrated world plate](docs/screenshots/world-atlas-named.jpg) | ![The same illustrated world plate without names](docs/screenshots/world-atlas-unlabelled.jpg) |
+
+### Same simulated cells, sharper drawing
+
+Both crops show the same geographic window at the same 1200 × 800 display
+size. On the left, a 600 × 400 crop from the Original 1440 × 720 drawing is
+enlarged; on the right, the corresponding 2400 × 1600 crop from the 5760 ×
+2880 **4×** drawing is reduced to fit. Both use the same 1440 × 720 simulation
+(about 26.6 km per cell): **4× smooths the drawing, but does not add simulation
+detail.**
+
+| Original drawing enlarged | 4× drawing at the same view |
+| --- | --- |
+| ![Original-resolution relief crop enlarged for inspection](docs/screenshots/relief-detail-original.jpg) | ![Four-times drawing-density relief crop at the same geographic extent](docs/screenshots/relief-detail-4x.jpg) |
+
 ## What to expect
 
 - **Fast previews, deliberate full builds.** Candidate previews are lightweight;
