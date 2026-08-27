@@ -1,0 +1,403 @@
+"""What an edit actually costs, and what it leaves alone.
+
+A world takes thirty to seventy minutes to build. UX5's point is that it should
+then behave like a durable project rather than a disposable result — and the
+thing standing in the way is not that revision is slow, it is that **every edit
+is priced the same**. Atlas re-runs the whole cascade from plate tectonics
+whether the author raised a mountain or dropped a story pin, and the interface
+says the same sentence either way: *"will rebuild every dependent world layer"*.
+
+For a mountain that is true. For a pin it is not, and this module is where the
+difference is worked out.
+
+**The classification is read from the code, not asserted.** Each edit kind
+declares the stage it *enters* the pipeline at, and that was established by
+reading `world/override.py`:
+
+* an **elevation nudge** is applied to the elevation array immediately after
+  tectonics and before climate, so everything downstream genuinely is
+  different;
+* a **story pin** is appended to ``fant.regions`` *after* ``Fantasy.run()`` and
+  *after* ``Settlements.run()`` have both finished — it cannot move a
+  settlement, a realm or a road, because they were already decided when it
+  arrives. It reaches the written world and the maps, and nothing else.
+
+That is a measurable difference of eleven pipeline stages, and it is the whole
+argument for a selective rebuild.
+
+Nothing here rebuilds anything. This module describes; `world/override.py`
+still does the work, and a test asserts the separation.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+SCHEMA_VERSION = 1
+
+
+# ---------------------------------------------------------------------------
+# The pipeline, as an ordered list of things that can go stale
+# ---------------------------------------------------------------------------
+# Deliberately the same ordering `setting_help.SYSTEMS` uses, and derived from
+# it, so an edit and a setting that reach the same stage are described the same
+# way. The names here are the author's, not the module's.
+
+def _stages() -> List[Dict[str, Any]]:
+    from world.setting_help import SYSTEMS
+    return [
+        {"id": row["id"], "name": row["name"], "stage": row["stage"],
+         "kind": row["kind"]}
+        for row in SYSTEMS
+        if row["stage"] is not None
+    ]
+
+
+def stage_order() -> Dict[str, int]:
+    return {row["id"]: row["stage"] for row in _stages()}
+
+
+def downstream_of(stage_id: str) -> List[Dict[str, Any]]:
+    """Everything from this stage onward — what a change here invalidates."""
+    order = stage_order()
+    if stage_id not in order:
+        return []
+    floor = order[stage_id]
+    return [row for row in _stages() if row["stage"] >= floor]
+
+
+def upstream_of(stage_id: str) -> List[Dict[str, Any]]:
+    """Everything before this stage — what a change here provably leaves alone."""
+    order = stage_order()
+    if stage_id not in order:
+        return []
+    floor = order[stage_id]
+    return [row for row in _stages() if row["stage"] < floor]
+
+
+# ---------------------------------------------------------------------------
+# The edit kinds Atlas actually supports
+# ---------------------------------------------------------------------------
+# Every one was read in the code before it was written here, and `evidence`
+# says where to look, because an unsourced claim about a dependency is the kind
+# of thing that rots quietly.
+#
+#: ``needs`` is the earliest stage the edit could possibly affect. ``applied_via``
+#: is what Atlas does about it **today**. Keeping the two apart is the whole
+#: point: a story pin *needs* the lore stage and is *applied by* a full
+#: re-simulation, and an interface that quoted the first as the price would be
+#: telling the author a forty-minute rebuild was instant.
+EDIT_KINDS: Tuple[Dict[str, Any], ...] = (
+    {
+        "id": "elevation_nudges",
+        "name": "Terrain brush",
+        "summary": "Raising, lowering or smoothing the ground.",
+        "needs": "climate",
+        "applied_via": "resimulation",
+        "evidence": "override.py applies the nudges to the elevation array "
+                    "straight after tectonics and before the climate solve, so "
+                    "every later stage sees different ground.",
+    },
+    {
+        "id": "custom_pois",
+        "name": "Story pin",
+        "summary": "An authored place of power, landmark or site.",
+        "needs": "lore",
+        "applied_via": "resimulation",
+        "evidence": "override.py appends the pin to fant.regions after both "
+                    "Fantasy.run() and Settlements.run() have returned. It "
+                    "cannot move a settlement, realm or road, because those "
+                    "were already decided when it arrives.",
+    },
+    {
+        "id": "renames",
+        "name": "Renaming a place",
+        "summary": "A locked name for a realm, settlement or feature.",
+        "needs": "names",
+        "applied_via": "immediate",
+        "evidence": "The name choice is written to name_choices.json and the "
+                    "lore is reapplied in place. No simulation runs.",
+    },
+    {
+        "id": "lore_overrides",
+        "name": "Editing the written world",
+        "summary": "Rewriting a realm, culture, religion or hook.",
+        "needs": "lore",
+        "applied_via": "immediate",
+        "evidence": "lore_override.reapply_to_world rewrites the saved lore "
+                    "without touching any solved field.",
+    },
+    {
+        "id": "annotations",
+        "name": "Campaign and chronicle marks",
+        "summary": "Tracks, regions, pins, events and what players can see.",
+        "needs": None,
+        "applied_via": "immediate",
+        "evidence": "Annotations are stored beside the world and read at "
+                    "display time. They are not part of the pipeline at all.",
+    },
+    {
+        "id": "settings",
+        "name": "Changing a setting",
+        "summary": "Any control from Advanced Settings.",
+        "needs": None,          # resolved per field from its measured reach
+        "applied_via": "resimulation",
+        "evidence": "The stage comes from the same measured reach the settings "
+                    "help panel shows, per field.",
+    },
+)
+
+EDIT_INDEX = {row["id"]: row for row in EDIT_KINDS}
+
+#: Edit kinds ``overrides.json`` declares and nothing applies. There are none.
+#:
+#: There was one — ``custom_realms``, declared in ``get_world_overrides`` and
+#: merged by ``_merge_overrides`` and then read by nobody, with no producer in
+#: the editor either. It is gone from the file shape rather than listed here,
+#: because naming an absence is what you do while the feature is still coming,
+#: and this one was not: describing realms is `nation_brief`, which was built
+#: and works. A plan can only price an edit that exists, which is now every
+#: edit there is.
+UNIMPLEMENTED_EDITS: Tuple[str, ...] = ()
+
+
+def entry_stage(kind: str, fields: Sequence[str] = ()) -> Optional[str]:
+    """The earliest stage this edit could possibly affect, or None."""
+    row = EDIT_INDEX.get(kind)
+    if row is None:
+        raise KeyError(f"There is no edit kind called {kind}")
+    if kind != "settings":
+        return row["needs"]
+    # A settings edit is only as deep as the deepest field it changes, and
+    # which stage that is has already been measured once.
+    from world.setting_help import systems_for
+    order = stage_order()
+    reached = [system for field in fields for system in systems_for(field)
+               if system in order]
+    if not reached:
+        return None
+    return min(reached, key=lambda system: order[system])
+
+
+# ---------------------------------------------------------------------------
+# What it costs
+# ---------------------------------------------------------------------------
+
+COSTS: Dict[str, Dict[str, str]] = {
+    "none": {
+        "id": "none",
+        "label": "Instant",
+        "detail": "Nothing is re-simulated and no map changes. This is saved "
+                  "as soon as you make it.",
+    },
+    "redraw": {
+        "id": "redraw",
+        "label": "Instant, maps go stale",
+        "detail": "Nothing is re-simulated. The written world updates at once; "
+                  "the drawn sheets still show the old text until they are "
+                  "redrawn.",
+    },
+    "late": {
+        "id": "late",
+        "label": "The written world and the maps",
+        "detail": "The physical planet, its people and their borders are all "
+                  "unaffected. Only what is written and drawn would change.",
+    },
+    "full": {
+        "id": "full",
+        "label": "The whole world",
+        "detail": "This reaches the simulation, so terrain, climate, water, "
+                  "biomes, settlements and everything downstream are solved "
+                  "again from the start.",
+    },
+}
+
+#: The stage from which a rebuild is no longer about the planet or its people.
+_LATE_STAGE = 70
+
+
+def cost_for(stage_id: Optional[str], *, simulated: bool,
+             stale_maps: bool = False) -> Dict[str, str]:
+    if stage_id is None:
+        return dict(COSTS["redraw"] if stale_maps else COSTS["none"])
+    order = stage_order()
+    if not simulated:
+        return dict(COSTS["redraw"] if stale_maps else COSTS["late"])
+    return dict(COSTS["full"] if order[stage_id] < _LATE_STAGE else COSTS["late"])
+
+
+# ---------------------------------------------------------------------------
+# The plan for a batch of pending edits
+# ---------------------------------------------------------------------------
+
+def plan(edits: Optional[Mapping[str, Any]] = None, *,
+         settings_fields: Sequence[str] = (),
+         history: Optional[Sequence[Mapping[str, Any]]] = None,
+         width: int = 0, height: int = 0,
+         quick: bool = False, atlas: bool = False) -> Dict[str, Any]:
+    """What applying this batch would rebuild, leave alone, and cost.
+
+    ``edits`` is the pending batch in ``overrides.json`` shape — the same
+    dictionary the editor already keeps — plus any settings the author changed.
+    """
+    edits = dict(edits or {})
+    present = []
+    for kind, row in EDIT_INDEX.items():
+        if kind == "settings":
+            if settings_fields:
+                present.append((kind, len(settings_fields)))
+            continue
+        count = len(edits.get(kind) or [])
+        if count:
+            present.append((kind, count))
+
+    order = stage_order()
+    entries = []
+    for kind, count in present:
+        stage = entry_stage(kind, settings_fields)
+        entries.append({
+            "kind": kind,
+            "name": EDIT_INDEX[kind]["name"],
+            "summary": EDIT_INDEX[kind]["summary"],
+            "count": count,
+            "needs": stage,
+            "needs_name": next(
+                (row["name"] for row in _stages() if row["id"] == stage), None),
+            "applied_via": EDIT_INDEX[kind]["applied_via"],
+            "evidence": EDIT_INDEX[kind]["evidence"],
+        })
+
+    # What this batch genuinely requires…
+    needed = [row["needs"] for row in entries if row["needs"]]
+    shallowest = min(needed, key=lambda stage: order[stage]) if needed else None
+
+    # …and what applying it costs today, which is a different question. Any
+    # edit that goes through the re-simulation costs a full rebuild, whatever
+    # it needed, because that is the only path there is.
+    resimulated = [row for row in entries
+                   if row["applied_via"] == "resimulation"]
+    if resimulated:
+        cost = dict(COSTS["full"])
+        rebuilds = _stages()
+        untouched = []
+    elif entries:
+        cost = dict(COSTS["redraw"] if shallowest else COSTS["none"])
+        rebuilds = downstream_of(shallowest) if shallowest else []
+        untouched = upstream_of(shallowest) if shallowest else []
+    else:
+        cost = dict(COSTS["none"])
+        rebuilds, untouched = [], []
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "edits": entries,
+        "total": sum(row["count"] for row in entries),
+        "applied_via": "resimulation" if resimulated else "immediate",
+        "cost": cost,
+        "rebuilds": rebuilds,
+        "untouched": untouched,
+        # The minimum this batch actually requires, kept separate from the
+        # price so the gap between them is visible rather than implied.
+        "needs": {
+            "stage": shallowest,
+            "stage_name": next(
+                (row["name"] for row in _stages() if row["id"] == shallowest),
+                None),
+            "rebuilds": downstream_of(shallowest) if shallowest else [],
+            "untouched": upstream_of(shallowest) if shallowest else [],
+        },
+        "checkpoint": _checkpoint_note(bool(resimulated)),
+        "estimate": _estimate(bool(resimulated), history, width=width,
+                              height=height, quick=quick, atlas=atlas),
+        "waste": _waste_note(entries, bool(resimulated), shallowest),
+        "browsing": "The map, the codex and every export stay usable while "
+                    "edits are pending. Nothing is applied until you say so.",
+        "unimplemented": list(UNIMPLEMENTED_EDITS),
+    }
+
+
+def _checkpoint_note(resimulated: bool) -> Dict[str, Any]:
+    """Every simulation-changing edit has to leave a way back.
+
+    Precisely: the way back is the revision the world is on *now*. Revisions
+    copy ``overrides.json`` among their authoritative files, and sculpt edits
+    accumulate rather than replace, so the current revision still holds the
+    smaller set of edits that made the world as it stands. A new revision is
+    written after the rebuild, not before it — which is worth stating plainly
+    rather than describing this as a snapshot taken at the moment you press
+    Apply, because those are not the same promise if the rebuild fails.
+    """
+    return {
+        "created": True,
+        "restorable": True,
+        "before": resimulated,
+        "text": ("The revision you are on stays restorable, and a new one is "
+                 "recorded when the rebuild finishes. If it goes wrong, or you "
+                 "simply prefer what you had, restoring the previous revision "
+                 "brings the world back."
+                 if resimulated else
+                 "This is recorded as a revision, so it can be undone."),
+    }
+
+
+def _estimate(resimulated: bool,
+              history: Optional[Sequence[Mapping[str, Any]]],
+              *, width: int, height: int, quick: bool, atlas: bool
+              ) -> Dict[str, Any]:
+    """How long applying this would take, from this machine's own builds.
+
+    A re-simulation runs the same cascade a build does, so the same recorded
+    history answers both. An edit that never reaches the simulation has nothing
+    to estimate, and says so.
+    """
+    if not resimulated:
+        return {"known": True, "seconds": 0,
+                "text": "Applies immediately — nothing is re-simulated."}
+    from world.creation_checklist import estimate as build_estimate
+    record = build_estimate(history, quick=quick, atlas=atlas,
+                            width=width, height=height)
+    record["text"] = ("Re-simulating runs the same cascade a build does. "
+                      + record["text"])
+    return record
+
+
+def _waste_note(entries: Sequence[Mapping[str, Any]], resimulated: bool,
+                shallowest: Optional[str]) -> Optional[Dict[str, Any]]:
+    """What the rebuild redoes that this batch could not have changed.
+
+    Stated because it is true, and because it is the argument for the work that
+    is not done yet. A story pin arrives after the settlements have already
+    been placed, and Atlas still re-solves the plates to apply it. Quoting the
+    cheap price this edit *deserves* would be a lie; saying nothing would hide
+    the finding. So it says both.
+    """
+    if not resimulated or not shallowest or not entries:
+        return None
+    redone = upstream_of(shallowest)
+    if not redone:
+        return None
+    return {
+        "stages": len(redone),
+        "from": redone[0]["name"],
+        "text": (f"Nothing in this batch could have changed the first "
+                 f"{len(redone)} stages — everything from "
+                 f"{redone[0]['name'].lower()} up to "
+                 f"{redone[-1]['name'].lower()} comes out identical. Atlas "
+                 f"re-solves them anyway, because rebuilding from partway "
+                 f"through is not built yet."),
+    }
+
+
+def validate() -> List[str]:
+    """Problems a test should fail on rather than a user discovering."""
+    problems = []
+    order = stage_order()
+    for row in EDIT_KINDS:
+        stage = row["needs"]
+        if stage is not None and stage not in order:
+            problems.append(f"{row['id']} needs unknown stage {stage}")
+        if row["applied_via"] not in ("immediate", "resimulation"):
+            problems.append(f"{row['id']} is applied by an unknown route")
+        if not row["evidence"].strip():
+            problems.append(f"{row['id']} claims a stage with no evidence")
+    return problems

@@ -336,15 +336,23 @@ def inert_fields() -> Tuple[str, ...]:
     return tuple(name for name in exposed if name not in reads)
 
 
-#: Controls the studio offers that nothing reads. Changing one of these does
-#: nothing at all, and the help says so rather than letting an author spend an
-#: hour tuning a number with no effect. Locked by a test so a third cannot
-#: appear silently — if this list grows, either wire the field up or take it
-#: out of the studio.
-KNOWN_INERT: Tuple[str, ...] = (
-    "atlas_river_meander",
-    "lake_seasonal_storage_years",
-)
+#: Controls the studio offers that nothing reads. There are none, and a test
+#: holds it at none: an author is entitled to assume every number in front of
+#: them does something.
+#:
+#: It held two, and both were taken out of PlanetConfig rather than wired up,
+#: because measuring what wiring them would have done is what settled it.
+#: `lake_seasonal_storage_years` could not bind — every lake this model keeps
+#: already holds years of its own throughput, so a dry-season storage test
+#: never fires. `atlas_river_meander` had been superseded upstream, by the
+#: solved cubic geometry every reach now carries. A field that would do
+#: nothing once connected is not an unfinished feature, it is an answered
+#: question.
+#:
+#: If this list grows, that is the finding: wire the field up, or take it out
+#: of PlanetConfig and bump ``CONFIG_SCHEMA_VERSION``. Naming it here is the
+#: last resort, for a control that genuinely must stay visible while it waits.
+KNOWN_INERT: Tuple[str, ...] = ()
 
 
 # ---------------------------------------------------------------------------
@@ -850,9 +858,6 @@ DEFINITIONS: Dict[str, str] = {
     "saltpan_evaporative_threshold": "How arid a closed basin must be before "
                                      "it dries to salt rather than holding "
                                      "water.",
-    "lake_seasonal_storage_years": "Intended as the stored water a lake needs "
-                                   "to survive its dry season. Nothing in this "
-                                   "build reads it.",
 
     # --- glacial history ---
     "glaciation_enabled": "Whether a cold phase is reconstructed at all. Off "
@@ -960,8 +965,6 @@ DEFINITIONS: Dict[str, str] = {
     "plate_width_region": "The delivered pixel width of a regional atlas plate.",
     "plate_max_continents": "The most continent plates the atlas will draw.",
     "plate_max_regions": "The most regional plates the atlas will draw.",
-    "atlas_river_meander": "Intended as sub-cell channel wander on the atlas "
-                           "plates. Nothing in this build reads it.",
 }
 
 

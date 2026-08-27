@@ -1344,8 +1344,14 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         trunk = (int(riv.get("stream_order", 1)) >= 4
                  or riv.get("drainage_km2", 0.0) >= cfg.major_river_threshold_km2)
 
-        phase = float((int(riv.get("mouth", 0)) % 977) * 0.0643)
-
+        # No decorative meander here, deliberately. A reach arrives with
+        # `geometry_xy` -- a cubic curve through the flow field whose sinuosity
+        # the simulation solved from morphology, confinement and
+        # `channel_meander_scale`. Adding a second sine on top of a measured
+        # one would be inventing curvature over a curve that was earned. That
+        # is what `_meander` is for, and why `styles.py` is its only caller:
+        # the style sheets still draw the raw D8 `path`, which genuinely is a
+        # 45-degree staircase.
         def flush():
             if len(pts) >= 2:
                 _stroke(d, pts, widths,

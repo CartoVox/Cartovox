@@ -1,0 +1,349 @@
+/* The creation sequence at the top of Create.
+ *
+ * Its own sheet for the same reason settings-help.css is: it belongs to one
+ * surface, it is additive — with this file absent the steps still render as a
+ * readable list — and it can be read or removed as a unit.
+ *
+ * Nothing here restyles the Create toolbar, the brief panel or the settings
+ * sheet. The checklist sits above them and routes to them; the dense sheet is
+ * Expert view and is deliberately untouched. */
+
+.creation-checklist {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-panel);
+  margin: 0 0 14px;
+  overflow: hidden;
+}
+
+/* Create is a flex column, so a child that does not say otherwise gets shrunk
+   to share the height. With `overflow: hidden` above, that turned an open
+   step into a 59px window scrolling its own 1,027px of content — the step
+   looked truncated and there was nothing to grab. The banners either side of
+   it pin themselves the same way. */
+#tab-explorer > .creation-checklist { flex: 0 0 auto; }
+
+.checklist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-raised);
+}
+.checklist-head .eyebrow { display: block; }
+.checklist-head strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+.checklist-modes { display: flex; gap: 4px; }
+
+/* Expert view keeps the sequence on screen as a spine but stops it competing
+   with the dense sheet the author has deliberately asked for. */
+.creation-checklist.is-expert .checklist-steps { display: none; }
+
+.checklist-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: none;
+}
+
+.checklist-step { border-bottom: 1px solid var(--line); }
+.checklist-step:last-child { border-bottom: none; }
+
+.checklist-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 16px;
+  background: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+.checklist-summary:hover { background: var(--bg-hover); }
+.checklist-step.is-open > .checklist-summary { background: var(--bg-hover); }
+
+/* The mark carries the state, and it carries it as a shape as well as a
+   colour: a tick when done, the step number when not. */
+.checklist-mark {
+  flex: 0 0 auto;
+  width: 22px; height: 22px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-strong);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  margin-top: 1px;
+}
+.checklist-step.is-done .checklist-mark {
+  border-color: rgba(116, 185, 138, .5);
+  color: var(--ok);
+  background: rgba(116, 185, 138, .10);
+}
+.checklist-step.is-blocking .checklist-mark {
+  border-color: var(--accent-line);
+  color: var(--accent-hi);
+  background: var(--accent-dim);
+}
+/* Optional and untouched is the resting state: neither a tick it has not
+   earned nor a warning it does not deserve. */
+.checklist-step.is-optional .checklist-mark { border-style: dashed; }
+
+.checklist-titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.checklist-titles strong {
+  font-size: 13px;
+  color: var(--ink);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.checklist-titles > span {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+/* Required versus optional, said in words on every step rather than left to a
+   convention the reader has to learn. */
+.checklist-need, .checklist-opt {
+  font-style: normal;
+  font-size: 9.5px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+}
+.checklist-need { color: var(--accent); border-color: var(--accent-line); }
+.checklist-opt { color: var(--ink-3); }
+
+.checklist-body {
+  padding: 4px 16px 18px 50px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.checklist-question { margin: 0; font-size: 13px; color: var(--ink); }
+.checklist-why, .checklist-optional {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.checklist-optional { color: var(--ink-3); font-style: italic; }
+.checklist-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+
+/* --- the step's own decisions ------------------------------------------- */
+.checklist-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 2px 18px;
+  margin-top: 2px;
+  align-items: start;
+}
+.checklist-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 108px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 8px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  position: relative;
+}
+.checklist-field:hover { background: var(--bg-raised); }
+.checklist-field.dirty { background: rgba(216, 177, 99, .05); }
+.checklist-field.dirty::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 6px; bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.checklist-field-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.checklist-field-name {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+}
+.checklist-field.dirty .checklist-field-name { color: var(--accent-hi); }
+/* Clamped so one long definition cannot set the height of a whole row of
+   short ones. The full sentence is a hover away, and it is never the only
+   copy: Advanced Settings shows it in full beside the same control. */
+.checklist-field-note {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.checklist-field input[type=number],
+.checklist-field input[type=text] {
+  width: 100%;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.checklist-field input[type=checkbox] {
+  justify-self: start;
+  width: 17px; height: 17px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.checklist-rest {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+/* What does not apply is a finding, not a footnote: it is the answer to "do I
+   have to read all of this". */
+.checklist-na {
+  margin-top: 6px;
+  padding: 9px 11px;
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  border-left: 2px solid var(--line-strong);
+}
+.checklist-na strong { font-size: 11.5px; color: var(--ink-2); font-weight: 600; }
+.checklist-na ul { margin: 5px 0 0; padding-left: 16px; }
+.checklist-na li {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  margin-bottom: 2px;
+}
+.checklist-na code {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink-2);
+}
+
+/* --- step five ----------------------------------------------------------- */
+.checklist-review {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+  margin-top: 4px;
+}
+.checklist-review .checklist-actions { grid-column: 1 / -1; }
+.review-block h4 {
+  margin: 0 0 5px;
+  font-size: 10px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+.review-block p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.review-list {
+  margin-top: 4px !important;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink-3);
+  word-break: break-word;
+}
+/* An estimate with nothing behind it is styled as the admission it is. */
+.review-known { color: var(--ink); }
+.review-unknown { color: var(--ink-3); font-style: italic; }
+
+.review-shape, .review-outputs { margin: 6px 0 0; padding-left: 15px; }
+.review-shape li, .review-outputs li {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  margin-bottom: 3px;
+}
+.review-outputs { list-style: none; padding-left: 0; }
+.review-outputs li { display: flex; flex-direction: column; }
+.review-outputs strong { color: var(--ink-2); font-size: 11.5px; font-weight: 600; }
+.review-outputs li.is-absent strong { color: var(--ink-3); }
+.review-outputs li.is-absent { opacity: .78; }
+
+.review-conflicts ul { margin: 0; padding-left: 15px; }
+.review-conflicts li {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+@media (max-width: 900px) {
+  .checklist-body { padding-left: 16px; }
+  .checklist-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------------------------------------------------------------------------
+   The pending-edit plan (UX5)
+   ---------------------------------------------------------------------------
+   Lives here rather than in a fourth stylesheet because it is the same idea as
+   the checklist's own cost badges: what a thing will rebuild, said before it
+   is done. */
+
+.edit-plan:empty { display: none; }
+.edit-plan-card {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left-width: 2px;
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+}
+.edit-plan-card.cost-full { border-left-color: var(--accent); }
+.edit-plan-card.cost-redraw,
+.edit-plan-card.cost-late { border-left-color: var(--line-strong); }
+.edit-plan-card.cost-none { border-left-color: var(--ok); }
+
+.edit-plan-head { display: flex; flex-direction: column; gap: 2px; }
+.edit-plan-head strong { font-size: 12px; color: var(--ink); }
+.edit-plan-head span { font-size: 11px; color: var(--ink-2); }
+
+.edit-plan-list { margin: 8px 0 0; padding: 0; list-style: none; }
+.edit-plan-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+.edit-plan-list strong { font-size: 11.5px; color: var(--ink-2); }
+.edit-plan-list span { font-size: 11px; color: var(--ink-3); }
+.edit-plan-list em { font-size: 10.5px; color: var(--ink-3); font-style: normal; }
+
+.edit-plan-waste,
+.edit-plan-safe,
+.edit-plan-checkpoint,
+.edit-plan-browse {
+  margin: 7px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+/* The gap between what an edit needs and what it costs is the finding, so it
+   is the one line here that is not grey. */
+.edit-plan-waste { color: var(--ink-2); }
+.edit-plan-safe { color: var(--ok); }

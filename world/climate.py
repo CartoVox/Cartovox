@@ -860,3 +860,42 @@ class Climate:
             axes=(0, 0))
         beat(10)
         return self
+
+
+# ---------------------------------------------------------------------------
+# Saving the year
+# ---------------------------------------------------------------------------
+#: Seasonal climate is solved and rendered but was never saved, so nothing
+#: downstream could scrub through the year. Kept at half resolution in
+#: float16 because a scrubber is for reading the pattern — the cell inspector
+#: still answers exact values from the full-resolution annual fields. Full
+#: precision would have doubled the data bundle; this costs about a tenth.
+#:
+#: This lives beside the climate model rather than in the build script because
+#: the re-simulation needs it too, and the version that lived only in
+#: `generate.py` is exactly why a sculpt edit used to strip a world's seasonal
+#: frames out and leave the Climate Lab scrubber with nothing to read.
+SEASONAL_FRAME_FIELDS = ("temperature", "pressure", "wind_u", "wind_v",
+                         "precip_raw")
+SEASONAL_FRAME_DIVISOR = 2
+
+
+def seasonal_frames(climate):
+    """Per-season climate fields, halved and stored compactly."""
+    out = {}
+    divisor = SEASONAL_FRAME_DIVISOR
+    for name, season in (getattr(climate, "seasons", None) or {}).items():
+        for field in SEASONAL_FRAME_FIELDS:
+            values = season.get(field)
+            if values is None:
+                continue
+            values = np.asarray(values, dtype=np.float32)
+            height, width = values.shape
+            rows, columns = height // divisor, width // divisor
+            if rows < 2 or columns < 2:
+                small = values
+            else:
+                small = values[:rows * divisor, :columns * divisor].reshape(
+                    rows, divisor, columns, divisor).mean(axis=(1, 3))
+            out[f"season_{name}_{field}"] = small.astype(np.float16)
+    return out

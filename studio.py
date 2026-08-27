@@ -127,19 +127,93 @@ def _retire_finished_jobs(keep: int = 12) -> None:
         JOBS.pop(world_id, None)
 
 
+def _job_card(world_id, job):
+    """One job as the progress dock needs it — never its transcript.
+
+    The dock is drawn from this on every workspace and after every reload, so
+    it carries what it takes to say *what* is running and *how far in*, and
+    stops short of the logs, which are the detail view's job and are large.
+    """
+    return {
+        "world_id": world_id,
+        "status": job.get("status"),
+        "current_step": job.get("current_step"),
+        "progress": job.get("progress"),
+        "cancellable": bool(job.get("cancellable")),
+        "atlas_phase": bool(job.get("atlas_phase")),
+        "seed": job.get("seed"),
+        "preset": job.get("preset"),
+        "elapsed": job.get("elapsed"),
+        "eta": job.get("eta"),
+        "started_at": job.get("started_at"),
+        "error": job.get("error") or "",
+    }
+
+
 def active_jobs_snapshot():
-    """Return a small, immutable view of work unsafe to interrupt on app close."""
+    """Return a small, immutable view of work unsafe to interrupt on app close.
+
+    The desktop shell reads this to decide whether closing is safe, so the
+    original four keys stay exactly where they were; the rest are additions the
+    progress dock needs.
+    """
     with JOBS_LOCK:
-        return [
-            {
-                "world_id": world_id,
-                "current_step": job.get("current_step"),
-                "progress": job.get("progress"),
-                "cancellable": bool(job.get("cancellable")),
-            }
-            for world_id, job in JOBS.items()
-            if job.get("status") == "running"
-        ]
+        return [_job_card(world_id, job)
+                for world_id, job in JOBS.items()
+                if job.get("status") == "running"]
+
+
+def generation_in_progress():
+    """The running generation, if there is one, as ``(world_id, job)``.
+
+    One full simulation at a time: two of them compete for memory and CPU and
+    make an already-long build unpredictable. The client has its own guard, but
+    that guard is a variable a page reload resets — which is exactly the moment
+    an author has most reason to believe nothing is running — so the rule is
+    kept here too.
+
+    Callers must already hold JOBS_LOCK.
+    """
+    for world_id, job in JOBS.items():
+        if job.get("status") == "running":
+            return world_id, job
+    return None
+
+
+def generation_jobs_snapshot():
+    """Running jobs, and the ones that finished recently enough to still report.
+
+    A build can outlive the page that started it — that is the entire point of
+    UX4 — so a client coming back has two questions, not one: is something
+    running, and did the thing I started finish while I was away? Finished jobs
+    are already retained (``_retire_finished_jobs`` keeps the last twelve), so
+    answering the second costs nothing.
+    """
+    with JOBS_LOCK:
+        running, finished = [], []
+        for world_id, job in JOBS.items():
+            card = _job_card(world_id, job)
+            (running if job.get("status") == "running" else finished).append(card)
+    finished.sort(key=lambda row: row.get("started_at") or 0.0, reverse=True)
+    return {
+        "running": running,
+        "finished": finished,
+        "busy": bool(running),
+        "note": "One full simulation at a time. Everything else in Atlas stays "
+                "usable while it runs, and navigating away will not stop it.",
+    }
+
+
+def _studio_grid(cfg, quick: bool):
+    """The grid a committed Studio run would actually use.
+
+    A build time is mostly a function of how many cells there are, so the
+    runtime estimate compares against builds of the same grid. Studio floors
+    every committed run at one of two sizes, which is also what keeps the
+    project's own 180x90 test fixtures out of an author's estimate.
+    """
+    resolved, _ = enforce_studio_quality(cfg, quick=quick)
+    return int(resolved.width), int(resolved.height)
 
 
 def _history_dir(history_id: str) -> str:
@@ -690,6 +764,34 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return self._send_json({"error": self._error_text(exc)}, 404)
             except (TypeError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
+
+        elif path == "/api/creation-checklist":
+            # The five steps of making a world, resolved against how far the
+            # author has got. GET answers with nothing chosen; POST adds their
+            # answers so the summaries and the estimate are about their run.
+            from world.build_history import load as load_build_history
+            from world.creation_checklist import plan as checklist_plan
+            preset = query.get("preset", [None])[0]
+            cfg = get_preset_config(preset) if preset else CONFIG
+            quick = query.get("quick", [""])[0] == "true"
+            grid = _studio_grid(cfg, quick)
+            return self._send_json(checklist_plan(
+                path_id=query.get("path", [""])[0],
+                purpose_id=query.get("purpose", [""])[0],
+                preset_config=cfg,
+                quick=quick,
+                atlas=query.get("atlas", [""])[0] == "true",
+                history=load_build_history(),
+                width=grid[0], height=grid[1]))
+
+        elif path == "/api/generate/active":
+            # What the progress dock draws itself from, and how a reloaded
+            # page finds the run it started before it was reloaded.
+            return self._send_json(generation_jobs_snapshot())
+
+        elif path == "/api/build-history":
+            from world.build_history import summary as build_history
+            return self._send_json(build_history())
 
         elif path == "/api/worlds":
             return self._send_json({"worlds": list_worlds()})
@@ -2188,6 +2290,59 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "markdown": written["markdown"],
                 "folder": f"{tester_report_mod.REPORTS_DIRNAME}/{written['name']}"})
 
+        elif path == "/api/edit-plan":
+            # What a batch of pending edits would rebuild, what it provably
+            # leaves alone, what it costs today, and what it would cost if
+            # Atlas could rebuild from partway through. Read-only: nothing here
+            # applies an edit.
+            edits = body.get("edits")
+            if edits is not None and not isinstance(edits, dict):
+                return self._send_json(
+                    {"error": "Pending edits must be an object"}, 400)
+            fields = body.get("settings_fields")
+            if fields is not None and not isinstance(fields, list):
+                return self._send_json(
+                    {"error": "Settings fields must be a list"}, 400)
+            quick = bool(body.get("quick"))
+            grid = _studio_grid(CONFIG, quick)
+            from world.build_history import load as load_build_history
+            from world.edit_plan import plan as edit_plan
+            return self._send_json(edit_plan(
+                edits or {},
+                settings_fields=[str(f) for f in (fields or [])],
+                history=load_build_history(),
+                width=grid[0], height=grid[1],
+                quick=quick, atlas=bool(body.get("atlas"))))
+
+        elif path == "/api/creation-checklist":
+            # The same five steps, plus what the author has actually answered:
+            # their settings, which steps they have opened, and the shape of
+            # the run — which is what the summaries and the estimate are about.
+            values = body.get("values")
+            if values is not None and not isinstance(values, dict):
+                return self._send_json(
+                    {"error": "Settings values must be an object"}, 400)
+            visited = body.get("visited")
+            if visited is not None and not isinstance(visited, list):
+                return self._send_json(
+                    {"error": "Visited steps must be a list"}, 400)
+            preset = body.get("preset") or None
+            cfg = get_preset_config(preset) if preset else CONFIG
+            from world.build_history import load as load_build_history
+            from world.creation_checklist import plan as checklist_plan
+            quick = bool(body.get("quick"))
+            grid = _studio_grid(cfg, quick)
+            return self._send_json(checklist_plan(
+                path_id=str(body.get("path") or ""),
+                purpose_id=str(body.get("purpose") or ""),
+                values=values or {},
+                preset_config=cfg,
+                quick=quick,
+                atlas=bool(body.get("atlas")),
+                history=load_build_history(),
+                visited=[str(v) for v in (visited or [])],
+                width=grid[0], height=grid[1]))
+
         elif path == "/api/settings-help":
             # The same description as the GET, plus the author's current sheet
             # so a gated setting can say it is switched off *now* rather than
@@ -2417,6 +2572,17 @@ class StudioHandler(BaseHTTPRequestHandler):
                        + (", quick" if quick else "")
                        + ((f", with {atlas_options['quality']} atlas") if atlas else ""))
             with JOBS_LOCK:
+                busy = generation_in_progress()
+                if busy is not None:
+                    other_id, job = busy
+                    return self._send_json({
+                        "error": ("Atlas builds one world at a time. "
+                                  f"{other_id} is still running — wait for it "
+                                  "to finish, or cancel it first."),
+                        "world_id": other_id,
+                        "current_step": job.get("current_step"),
+                        "progress": job.get("progress"),
+                        "status": "generation_in_progress"}, 409)
                 _retire_finished_jobs()
                 JOBS[world_id] = _new_job(world_id, seed, preset, opening,
                                           "Preparing the simulation…",

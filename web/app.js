@@ -4689,6 +4689,169 @@ function appendLogLines(lines) {
   if (pinned) term.scrollTop = term.scrollHeight;
 }
 
+// ---------------------------------------------------------------------------
+// The progress dock
+//
+// Generation was already asynchronous on the server, and closing the modal
+// already left the run going — but nothing said so. The author saw a dialog
+// with a close button, and closing it left no trace that a forty-minute build
+// was still in progress, so the safe thing to assume was "don't touch
+// anything". That is a modal lock made of doubt rather than of code.
+//
+// The dock is the missing half: one persistent strip, outside every workspace,
+// that says what is running, how far in it is, and that navigating away will
+// not stop it. It is also how a reloaded page finds a run it has forgotten.
+// ---------------------------------------------------------------------------
+
+const dock = {
+  worldId: null,
+  status: null,     // running | completed | failed | cancelled
+  dismissed: false,
+};
+
+function dockElements() {
+  return {
+    root: document.getElementById('generation-dock'),
+    title: document.getElementById('dock-title'),
+    step: document.getElementById('dock-step'),
+    clock: document.getElementById('dock-clock'),
+    bar: document.getElementById('dock-progress-bar'),
+    spinner: document.getElementById('dock-spinner'),
+    open: document.getElementById('btn-dock-open'),
+    details: document.getElementById('btn-dock-details'),
+    dismiss: document.getElementById('btn-dock-dismiss'),
+    reassurance: document.getElementById('dock-reassurance'),
+  };
+}
+
+function hideDock() {
+  dock.worldId = null;
+  dock.status = null;
+  dockElements().root?.classList.add('hidden');
+  document.body.classList.remove('has-generation-dock');
+  updateGenerationConflicts(false);
+}
+
+// `job` is a card from /api/generate/active, or the shape the poller already
+// holds. Both carry the same keys, so the dock never learns two vocabularies.
+function showDock(job) {
+  const el = dockElements();
+  if (!el.root || !job) return;
+  if (dock.dismissed && dock.worldId === job.world_id
+      && job.status !== 'running') return;
+  dock.worldId = job.world_id;
+  dock.status = job.status;
+  const running = job.status === 'running';
+
+  el.root.classList.remove('hidden');
+  el.root.classList.toggle('is-running', running);
+  el.root.classList.toggle('is-failed', job.status === 'failed');
+  el.root.classList.toggle('is-done', job.status === 'completed');
+  document.body.classList.add('has-generation-dock');
+
+  el.title.textContent = running
+    ? `Building ${job.world_id || 'a world'}`
+    : job.status === 'completed' ? 'World generated'
+    : job.status === 'cancelled' ? 'Run cancelled'
+    : 'Generation failed';
+  el.step.textContent = running
+    ? (job.current_step || 'Working…')
+    : (job.status === 'failed'
+        ? (job.error || 'Unknown error')
+        : (job.current_step || ''));
+
+  const pct = Number(job.progress || 0);
+  el.bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  el.spinner.classList.toggle('hidden', !running);
+
+  const elapsed = Number(job.elapsed || 0);
+  el.clock.textContent = running
+    ? `${Math.round(pct)}%` + (elapsed ? ` · ${formatDuration(elapsed)}` : '')
+      + (job.eta ? ` · about ${formatDuration(job.eta)} left` : '')
+    : (elapsed ? formatDuration(elapsed) : '');
+
+  // Only a finished world is worth an Open button, and only a finished run is
+  // worth a dismiss — dismissing a running build would hide the one thing
+  // telling the author it is running.
+  el.open.classList.toggle('hidden', job.status !== 'completed');
+  el.dismiss.classList.toggle('hidden', running);
+  el.reassurance.classList.toggle('hidden', !running);
+  updateGenerationConflicts(running);
+}
+
+// What genuinely conflicts with a running build, and nothing else. Reading is
+// safe, every other world is safe, and the whole point of the item is that
+// they stay usable — so this disables the controls that would start a second
+// simulation and leaves the rest alone.
+const CONFLICTING_CONTROLS = [
+  'btn-generate-full', 'btn-settings-generate', 'btn-quick-preview',
+];
+
+function updateGenerationConflicts(running) {
+  CONFLICTING_CONTROLS.forEach(id => {
+    const control = document.getElementById(id);
+    if (!control) return;
+    control.disabled = !!running;
+    control.classList.toggle('is-blocked-by-job', !!running);
+    if (running) {
+      control.title = 'Atlas builds one world at a time. '
+        + 'The run in progress has to finish or be cancelled first.';
+    } else if (control.title.startsWith('Atlas builds one world')) {
+      control.title = '';
+    }
+  });
+}
+
+// On load, ask what is already running. Without this a reload orphaned the
+// run: the server kept building, the page forgot, and `state.isGenerating`
+// came back false — so the author could start a second full simulation at the
+// exact moment they had most reason to think nothing was happening.
+async function restoreGenerationState() {
+  try {
+    const response = await fetch('/api/generate/active');
+    if (!response.ok) return;
+    const data = await response.json();
+    const running = (data.running || [])[0];
+    if (running) {
+      state.isGenerating = true;
+      state.activeJobId = running.world_id;
+      showDock(running);
+      // Reattach rather than restart: the transcript is redrawn from the
+      // server's own log, which the poller already handles.
+      pollGenerationLogs(running.world_id, { reattached: true });
+      return;
+    }
+    // Nothing running. Did the run this page started finish while it was gone?
+    const finished = (data.finished || [])[0];
+    if (finished && finished.status === 'completed'
+        && sessionStorage.getItem('atlas.lastJob') === finished.world_id) {
+      showDock(finished);
+    }
+  } catch (error) {
+    // No dock is the old behaviour, which is survivable.
+  }
+}
+
+function setupGenerationDock() {
+  const el = dockElements();
+  el.details?.addEventListener('click', () => {
+    elements.generationModal.classList.remove('hidden');
+  });
+  el.open?.addEventListener('click', () => {
+    if (dock.worldId) loadWorldIntoStudio(dock.worldId);
+    switchTab('studio');
+    hideDock();
+  });
+  el.dismiss?.addEventListener('click', () => {
+    dock.dismissed = true;
+    hideDock();
+  });
+  document.getElementById('btn-work-elsewhere')?.addEventListener('click', () => {
+    elements.generationModal.classList.add('hidden');
+  });
+  restoreGenerationState();
+}
+
 // The bar carries a cosmetic minimum width so its sheen has somewhere to run
 // during the first phase; the number here is the real one.
 function setGenerationClock(pct, elapsed, eta) {
@@ -4701,6 +4864,10 @@ function setGenerationClock(pct, elapsed, eta) {
 
 function setGenerationCancellationAvailable(available, atlasPhase = false) {
   const button = elements.btnCancelGeneration;
+  // "Work elsewhere" belongs beside Cancel and only while there is something
+  // to walk away from, so the two appear and disappear together.
+  document.getElementById('btn-work-elsewhere')
+    ?.classList.toggle('hidden', !available);
   if (!button) return;
   button.classList.toggle('hidden', !available);
   button.hidden = !available;
@@ -4793,6 +4960,11 @@ window.triggerFullGeneration = async (seed, preset, options) => {
 async function pollGenerationLogs(worldId, opts) {
   opts = opts || {};
   state.activeJobId = worldId;
+  dock.dismissed = false;
+  // Remembered per tab, so a reload can tell "a build finished while I was
+  // away" from "somebody else's finished build is still in the registry".
+  try { sessionStorage.setItem('atlas.lastJob', String(worldId)); }
+  catch (error) { /* private browsing: the notice is a convenience */ }
   let seen = 0;              // log lines already on screen
   let elapsed = 0;           // server's elapsed, advanced locally between polls
   let eta = null;
@@ -4841,6 +5013,11 @@ async function pollGenerationLogs(worldId, opts) {
       if (typeof data.elapsed === 'number') elapsed = data.elapsed;
       eta = (typeof data.eta === 'number') ? data.eta : null;
       setGenerationClock(pct, elapsed, eta);
+      // The dock is fed from the same poll, so it can never drift from the
+      // modal or keep spinning after a run has ended.
+      showDock({ world_id: worldId, status: data.status, progress: pct,
+                 current_step: data.current_step, elapsed, eta,
+                 error: data.error });
 
       if (data.status === 'completed') {
         stop();
@@ -4859,7 +5036,14 @@ async function pollGenerationLogs(worldId, opts) {
 
         await loadArchive();
         if (opts.onComplete) opts.onComplete(data);
-        loadWorldIntoStudio(data.world_id || worldId);
+        // Only take the author to the new world if they were watching it
+        // being made. If they walked away — which this whole item exists to
+        // let them do — arriving back in a different world than the one they
+        // were reading is the modal lock reappearing as a surprise. The dock
+        // offers it instead.
+        if (!elements.generationModal.classList.contains('hidden')) {
+          loadWorldIntoStudio(data.world_id || worldId);
+        }
       } else if (data.status === 'failed') {
         stop();
         state.isGenerating = false;
@@ -8490,6 +8674,9 @@ async function applyCreateRoute(options = {}) {
   // line in this client, and `setStatus?.()` would have thrown on an
   // undeclared name rather than doing nothing.
   el.route?.setAttribute('data-just-set', options.silent ? 'false' : 'true');
+  // The path decides which settings apply at all, so the sequence has to be
+  // re-resolved rather than left describing the previous answer.
+  if (typeof loadCreationChecklist === 'function') loadCreationChecklist();
 }
 
 // Take the author to a control, not to the tab that contains it.
@@ -8603,7 +8790,315 @@ function setupCreateRoute() {
 document.addEventListener('DOMContentLoaded', () => {
   setupCreateRoute();
   loadCreateRoute();
+  setupCreationChecklist();
+  setupGenerationDock();
 });
+
+// ---------------------------------------------------------------------------
+// The creation checklist
+//
+// Create used to be a character sheet handed over before the author knew the
+// rules: a recipe, a seed, and 288 controls behind one button, with nothing
+// saying what order to do them in or when you were done.
+//
+// The steps, which settings belong to each, and what does not apply on a given
+// path all come from the server — the same measured reach the settings help
+// panel shows, so the checklist and the help can never disagree. This file
+// draws it and remembers where you were.
+// ---------------------------------------------------------------------------
+
+const CHECKLIST_KEY = 'atlas.creationChecklist';
+
+const checklist = {
+  plan: null,
+  open: null,          // which step is expanded
+  visited: [],         // steps the author has actually opened
+  expert: false,       // Expert view shows the classic dense sheet instead
+  pending: false,
+};
+
+function readChecklistState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHECKLIST_KEY) || 'null');
+    if (!saved || typeof saved !== 'object') return;
+    checklist.open = saved.open || null;
+    checklist.visited = Array.isArray(saved.visited) ? saved.visited : [];
+    checklist.expert = !!saved.expert;
+  } catch (error) { /* private browsing: progress is a convenience */ }
+}
+
+function saveChecklistState() {
+  try {
+    localStorage.setItem(CHECKLIST_KEY, JSON.stringify({
+      open: checklist.open,
+      visited: checklist.visited,
+      expert: checklist.expert,
+    }));
+  } catch (error) { /* as above */ }
+}
+
+async function loadCreationChecklist() {
+  const host = document.getElementById('creation-checklist');
+  if (!host || checklist.pending) return;
+  checklist.pending = true;
+  try {
+    const response = await fetch('/api/creation-checklist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        path: createRoute.path === SKIPPED ? '' : (createRoute.path || ''),
+        purpose: createRoute.purpose === SKIPPED ? '' : (createRoute.purpose || ''),
+        preset: state.settingsPreset
+          || document.getElementById('header-preset-select')?.value || 'balanced',
+        values: collectSettingsOverrides(),
+        quick: !!document.getElementById('header-quick')?.checked,
+        atlas: !!document.getElementById('header-atlas')?.checked,
+        visited: checklist.visited,
+      }),
+    });
+    if (!response.ok) return;
+    checklist.plan = await response.json();
+    renderCreationChecklist();
+  } catch (error) {
+    // An unguided Create is exactly what shipped before this; it is not worth
+    // a banner over the thing the author came here to use.
+  } finally {
+    checklist.pending = false;
+  }
+}
+
+function renderCreationChecklist() {
+  const host = document.getElementById('creation-checklist');
+  const list = document.getElementById('checklist-steps');
+  if (!host || !list || !checklist.plan) return;
+  host.classList.remove('hidden');
+  host.classList.toggle('is-expert', checklist.expert);
+
+  const steps = checklist.plan.steps || [];
+  // Counts what the author actually did, not what is merely out of their way.
+  const done = (checklist.plan.answered || []).length;
+  const blocking = (checklist.plan.blocking || []).length;
+  const progress = document.getElementById('checklist-progress');
+  if (progress) {
+    progress.textContent = checklist.plan.ready
+      ? `Ready to build — ${done} of ${steps.length} steps answered`
+      : blocking === 1
+      ? `${done} of ${steps.length} answered — one step still needed`
+      : `${done} of ${steps.length} answered — ${blocking} steps still needed`;
+  }
+  document.getElementById('btn-checklist-mode')
+    ?.setAttribute('aria-pressed', String(!checklist.expert));
+  document.getElementById('btn-expert-mode')
+    ?.setAttribute('aria-pressed', String(checklist.expert));
+
+  list.innerHTML = steps.map(step => renderChecklistStep(step)).join('');
+  wireChecklistStep(list);
+}
+
+function renderChecklistStep(step) {
+  const open = checklist.open === step.id;
+  return `
+    <li class="checklist-step is-${step.state} ${open ? 'is-open' : ''}"
+        data-step="${step.id}">
+      <button type="button" class="checklist-summary" data-step-toggle="${step.id}"
+              aria-expanded="${open}">
+        <span class="checklist-mark" aria-hidden="true">${step.state === 'done' ? '✓' : step.number}</span>
+        <span class="checklist-titles">
+          <strong>${escapeHtml(step.name)}
+            ${step.required
+              ? '<em class="checklist-need">required</em>'
+              : '<em class="checklist-opt">optional</em>'}</strong>
+          <span>${escapeHtml(step.summary || '')}</span>
+        </span>
+      </button>
+      ${open ? `<div class="checklist-body">${renderChecklistBody(step)}</div>` : ''}
+    </li>`;
+}
+
+function renderChecklistBody(step) {
+  const parts = [`<p class="checklist-question">${escapeHtml(step.question)}</p>`,
+                 `<p class="checklist-why">${escapeHtml(step.why)}</p>`];
+  if (step.optional_note) {
+    parts.push(`<p class="checklist-optional">${escapeHtml(step.optional_note)}</p>`);
+  }
+  if (step.id === 'begin' || step.id === 'goal') {
+    parts.push(`<div class="checklist-actions">
+      <button type="button" class="btn btn-ghost btn-sm"
+              data-step-goto="${step.tab}" data-step-element="${step.element}">
+        ${step.id === 'begin' ? 'Choose how to begin' : 'Set the purpose and brief'}
+      </button></div>`);
+  }
+  if (step.settings) parts.push(renderChecklistSettings(step));
+  if (step.id === 'review') parts.push(renderChecklistReview());
+  return parts.join('');
+}
+
+// The step's own decisions, inline. These are the settings whose type says
+// they are a choice rather than a calibration — a switch, a count or a named
+// option — which is what takes this step from 43 controls to 18.
+function renderChecklistSettings(step) {
+  const s = step.settings;
+  const fields = s.headline.map(f => renderChecklistField(f)).join('');
+  const rest = [];
+  if (s.tuning_count) {
+    rest.push(`${s.tuning_count} finer setting${s.tuning_count === 1 ? '' : 's'}
+               are at their recommended default`);
+  }
+  const notApplicable = s.not_applicable.length ? `
+    <div class="checklist-na">
+      <strong>${s.not_applicable.length} setting${s.not_applicable.length === 1 ? '' : 's'}
+        do not apply to how you began</strong>
+      <ul>${s.not_applicable.map(f => `
+        <li><code>${escapeHtml(f.name)}</code> — ${escapeHtml(f.why_not)}</li>`).join('')}</ul>
+    </div>` : '';
+  return `
+    <div class="checklist-fields">${fields}</div>
+    ${rest.length ? `<p class="checklist-rest">${rest.join('. ')}.
+      <button type="button" class="text-btn" data-step-expert>Open Expert view</button></p>` : ''}
+    ${notApplicable}`;
+}
+
+function renderChecklistField(field) {
+  const value = state.settingsValues[field.name];
+  const help = state.settingsHelp[field.name];
+  const id = `ck-${cssId(field.name)}`;
+  let control;
+  if (field.type === 'bool') {
+    control = `<input type="checkbox" id="${id}" data-setting="${field.name}"
+                 data-type="bool" ${value ? 'checked' : ''}>`;
+  } else if (field.type === 'int') {
+    control = `<input type="number" id="${id}" data-setting="${field.name}"
+                 data-type="int" value="${value}" step="1"
+                 ${field.min !== null ? `min="${field.min}" max="${field.max}"` : ''}>`;
+  } else {
+    control = `<input type="text" id="${id}" data-setting="${field.name}"
+                 data-type="str" value="${value == null ? '' : escapeHtml(String(value))}">`;
+  }
+  const dirty = String(value) !== String(state.settingsBaseline[field.name]);
+  const note = (help && help.definition) || field.note || '';
+  return `
+    <label class="checklist-field ${dirty ? 'dirty' : ''}" for="${id}"
+           title="${escapeHtml(note)}">
+      <span class="checklist-field-text">
+        <span class="checklist-field-name">${escapeHtml(field.name)}</span>
+        <span class="checklist-field-note">${escapeHtml(note)}</span>
+      </span>
+      ${control}
+    </label>`;
+}
+
+// Step five: what you changed, what it conflicts with, what comes out, and
+// roughly how long. The counts come from the settings help so this panel and
+// the sheet can never quote different numbers.
+function renderChecklistReview() {
+  const plan = checklist.plan;
+  const overrides = collectSettingsOverrides();
+  const names = Object.keys(overrides);
+  const deep = names.filter(n => (state.settingsHelp[n] || {}).cost
+    && state.settingsHelp[n].cost.id === 'deep');
+  const estimate = plan.estimate || {};
+  return `
+    <div class="checklist-review">
+      <div class="review-block">
+        <h4>What you changed</h4>
+        <p>${names.length
+          ? `${names.length} setting${names.length === 1 ? '' : 's'}, `
+            + `${deep.length} of which `
+            + `${deep.length === 1 ? 'reaches' : 'reach'} the physical simulation.`
+          : 'Nothing — this is the preset exactly as it ships.'}</p>
+        ${names.length ? `<p class="review-list">${names.map(escapeHtml).join(', ')}</p>` : ''}
+      </div>
+      <div class="review-block">
+        <h4>How long it takes</h4>
+        <p class="${estimate.known ? 'review-known' : 'review-unknown'}">${escapeHtml(estimate.text || '')}</p>
+        <ul class="review-shape">${(estimate.shape || []).map(
+          line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>
+      </div>
+      <div class="review-block">
+        <h4>What comes out</h4>
+        <ul class="review-outputs">${(plan.outputs || []).map(o => `
+          <li class="${o.absent ? 'is-absent' : ''}">
+            <strong>${escapeHtml(o.name)}</strong>
+            <span>${escapeHtml(o.detail)}</span></li>`).join('')}</ul>
+      </div>
+      ${(plan.exclusions || []).length ? `
+      <div class="review-block review-conflicts">
+        <h4>Combinations Atlas refuses</h4>
+        <ul>${plan.exclusions.map(x => `<li>${escapeHtml(x.text)}</li>`).join('')}</ul>
+      </div>` : ''}
+      <div class="checklist-actions">
+        <button type="button" class="btn btn-ghost btn-sm"
+                data-step-goto="explorer" data-step-element="btn-quick-preview">
+          Preview a few seeds first</button>
+        <button type="button" class="btn btn-primary btn-sm"
+                data-step-goto="explorer" data-step-element="btn-generate-full">
+          Go to Generate</button>
+      </div>
+    </div>`;
+}
+
+function wireChecklistStep(list) {
+  list.querySelectorAll('[data-step-toggle]').forEach(button => {
+    button.addEventListener('click', () => {
+      const id = button.dataset.stepToggle;
+      checklist.open = checklist.open === id ? null : id;
+      if (checklist.open && !checklist.visited.includes(id)) {
+        checklist.visited.push(id);
+      }
+      saveChecklistState();
+      loadCreationChecklist();
+    });
+  });
+  list.querySelectorAll('[data-step-goto]').forEach(button => {
+    button.addEventListener('click', () => {
+      switchTab(button.dataset.stepGoto);
+      revealControl(button.dataset.stepElement);
+    });
+  });
+  list.querySelectorAll('[data-step-expert]').forEach(button => {
+    button.addEventListener('click', () => {
+      switchTab('settings');
+      revealControl('settings-body');
+    });
+  });
+  // The inline controls are the same values the dense sheet edits, so they go
+  // through the same handler rather than a second copy of it.
+  list.querySelectorAll('[data-setting]').forEach(input => {
+    input.addEventListener('change', event => {
+      onSettingChange(event);
+      renderSettings();
+      scheduleChecklistRefresh();
+    });
+  });
+}
+
+let checklistTimer = null;
+function scheduleChecklistRefresh() {
+  clearTimeout(checklistTimer);
+  checklistTimer = setTimeout(loadCreationChecklist, 250);
+}
+
+function setupCreationChecklist() {
+  readChecklistState();
+  document.getElementById('btn-checklist-mode')?.addEventListener('click', () => {
+    checklist.expert = false;
+    saveChecklistState();
+    renderCreationChecklist();
+  });
+  document.getElementById('btn-expert-mode')?.addEventListener('click', () => {
+    checklist.expert = true;
+    saveChecklistState();
+    renderCreationChecklist();
+    switchTab('settings');
+  });
+  // The shape of the run changes the estimate and what comes out, so the two
+  // controls that decide it refresh the review.
+  ['header-quick', 'header-atlas', 'header-preset-select'].forEach(id => {
+    document.getElementById(id)?.addEventListener(
+      'change', scheduleChecklistRefresh);
+  });
+  loadCreationChecklist();
+}
 
 // ---------------------------------------------------------------------------
 // The import workshop

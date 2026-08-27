@@ -342,7 +342,6 @@ class PlanetConfig:
     lake_evaporation_scale: float = 1.0        # open/closed lake water-balance loss
     lake_seepage_mm_yr: float = 90.0           # annual leakage through lake beds
     lake_closed_salinity_aridity: float = 0.48 # aridity threshold for saline closed lakes
-    lake_seasonal_storage_years: float = 0.20  # storage needed to survive the dry season
     river_threshold_km2: float = 9000.0        # drainage needed to draw a river
     major_river_threshold_km2: float = 220000.0
 
@@ -595,7 +594,6 @@ class PlanetConfig:
     atlas_coast_detail: float = 0.30           # sub-cell crinkle on the shoreline
     atlas_lake_shore_detail: float = 0.22      # sub-cell irregularity on inland water
     atlas_ground_softness: float = 0.55        # biome-edge blur, in grid cells
-    atlas_river_meander: float = 0.38          # channel wander, in grid cells
     plate_region_km: float = 1500.0            # height of an auto-framed regional plate
     plate_max_continents: int = 5
     plate_max_regions: int = 6
@@ -739,7 +737,6 @@ LIMITS = {
     "lake_evaporation_scale": (0.1, 4.0),
     "lake_seepage_mm_yr": (0.0, 5000.0),
     "lake_closed_salinity_aridity": (0.0, 1.0),
-    "lake_seasonal_storage_years": (0.01, 5.0),
     "river_threshold_km2": (1.0, 1.0e7),
     "lake_shore_depth_m": (1.0, 200.0),
     "lake_min_depth_m": (1.0, 8000.0),
@@ -972,7 +969,16 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 5  adds use_domestication_hearths
 #: 6  adds extensions_enabled
 #: 7  adds biome_vocabulary
-CONFIG_SCHEMA_VERSION = 8
+#: 9  removes lake_seasonal_storage_years and atlas_river_meander, two controls
+#:    nothing ever read. The first could not bind: measured across three seeds,
+#:    every lake this model keeps holds between 2 and 730 years of its own
+#:    throughput, so a dry-season storage test never fires anywhere in the
+#:    field's range. The second was superseded upstream -- `_reach_geometry`
+#:    gives every reach a real cubic curve whose sinuosity comes from
+#:    `channel_meander_scale`, and a decorative sine on top of a measured one
+#:    would be double-counting. A world saved with either field still loads;
+#:    the migration report names them under `unknown_fields`.
+CONFIG_SCHEMA_VERSION = 9
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

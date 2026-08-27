@@ -13,6 +13,12 @@
   <!-- The "what does this change?" panel on Advanced Settings. Additive: the
        sheet renders correctly without this file, only unexplained. -->
   <link rel="stylesheet" href="settings-help.css">
+  <!-- The vertical creation sequence at the top of Create. Additive in the
+       same way: without this file the steps render as a plain list. -->
+  <link rel="stylesheet" href="creation-checklist.css">
+  <!-- The persistent background-generation dock, visible from every
+       workspace. Additive: without it the dock is an unstyled strip. -->
+  <link rel="stylesheet" href="generation-dock.css">
   <!-- The dashboard shell is deliberately separate from feature styling.
        New workspaces, tutorials and map surfaces can opt into the shell with
        data attributes without coupling themselves to the simulation UI. -->
@@ -213,6 +219,31 @@
           <div id="create-route-steps" class="create-route-steps"></div>
           <button type="button" id="create-route-change"
                   class="btn btn-ghost btn-sm">Change</button>
+        </div>
+
+        <!-- The sequence. Create used to open as a character sheet: a recipe,
+             a seed and 288 controls behind one button, with nothing to say
+             what order to do them in or when you were done. Every control it
+             shows still lives where it always did — Expert view is the same
+             dense sheet, unchanged. -->
+        <!-- A labelled region rather than a nested <section>: the tab's own
+             markup is sliced to its first closing section tag elsewhere, and
+             role="region" with a label is the same thing to a screen reader. -->
+        <div id="creation-checklist" class="creation-checklist hidden"
+             role="region" aria-label="Creation checklist">
+          <header class="checklist-head">
+            <div>
+              <span class="eyebrow">Making a world</span>
+              <strong id="checklist-progress">Five steps</strong>
+            </div>
+            <div class="checklist-modes" role="group" aria-label="Setup view">
+              <button type="button" id="btn-checklist-mode"
+                      class="pill-btn active" aria-pressed="true">Checklist</button>
+              <button type="button" id="btn-expert-mode"
+                      class="pill-btn" aria-pressed="false">Expert view</button>
+            </div>
+          </header>
+          <ol id="checklist-steps" class="checklist-steps"></ol>
         </div>
 
         <div class="create-workspace">
@@ -857,6 +888,10 @@
                 <div id="editor-impact-preview" class="editor-impact-preview" aria-live="polite">
                   No pending edits. Terrain edits rebuild climate, rivers, biomes, settlements, routes, names, lore, and maps.
                 </div>
+                <!-- What the pending batch would actually rebuild, what it
+                     leaves alone, what it costs, and the way back. Filled from
+                     /api/edit-plan; empty until there is something pending. -->
+                <div id="editor-edit-plan" class="edit-plan" aria-live="polite"></div>
                 <div class="btn-row">
                   <button id="btn-undo-edit" class="btn btn-ghost btn-sm" disabled>Undo</button>
                   <button id="btn-redo-edit" class="btn btn-ghost btn-sm" disabled>Redo</button>
@@ -1731,6 +1766,33 @@
 
     </main>
 
+    <!-- ============================================ Progress dock ==== -->
+    <!-- Outside <main> on purpose: a build outlives the screen that started
+         it, so the one thing that says so has to be visible from every
+         workspace rather than parented to Create. -->
+    <div id="generation-dock" class="generation-dock hidden" role="status"
+         aria-live="polite" aria-label="Background generation">
+      <div class="dock-bar">
+        <span id="dock-spinner" class="dock-spinner" aria-hidden="true"></span>
+        <div class="dock-text">
+          <strong id="dock-title">Building a world</strong>
+          <span id="dock-step">Preparing…</span>
+        </div>
+        <span id="dock-clock" class="dock-clock"></span>
+        <div class="dock-actions">
+          <button type="button" id="btn-dock-open" class="btn btn-primary btn-sm hidden">Open generated world</button>
+          <button type="button" id="btn-dock-details" class="btn btn-ghost btn-sm">Show details</button>
+          <button type="button" id="btn-dock-dismiss" class="icon-btn hidden"
+                  aria-label="Dismiss">&times;</button>
+        </div>
+      </div>
+      <div class="dock-progress"><div id="dock-progress-bar" class="dock-progress-bar"></div></div>
+      <p id="dock-reassurance" class="dock-reassurance">
+        This keeps running while you work elsewhere. Moving around Atlas will
+        not stop it — only Cancel run does.
+      </p>
+    </div>
+
     <!-- ================================================ Generation ==== -->
     <div id="generation-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-content">
@@ -1752,6 +1814,9 @@
         <div class="modal-foot">
           <button id="btn-cancel-generation" class="btn btn-danger hidden" hidden
                   aria-hidden="true" disabled>Cancel run</button>
+          <!-- The close button reads as "stop". This says what it does. -->
+          <button id="btn-work-elsewhere" class="btn btn-ghost hidden" type="button">
+            Work elsewhere while this runs</button>
           <button id="btn-view-generated-world" class="btn btn-primary hidden">Open in studio</button>
         </div>
       </div>

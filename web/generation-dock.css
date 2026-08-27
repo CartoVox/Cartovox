@@ -1,0 +1,127 @@
+/* The background-generation dock.
+ *
+ * Its own sheet for the same reasons as the other two: it belongs to one
+ * surface, it is additive, and it can be read or removed as a unit.
+ *
+ * The dock is deliberately a strip along the bottom rather than a floating
+ * card in a corner. A build is forty minutes of the author's afternoon; a
+ * toast that has to be hunted for is not the right weight for it, and a corner
+ * card would sit over the bottom-right of every map. */
+
+.generation-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-3);
+}
+
+/* The dock covers the foot of every workspace, so the page gets that height
+   back as padding rather than losing whatever was underneath. */
+body.has-generation-dock .main-content { padding-bottom: 84px; }
+
+.dock-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 18px 8px;
+}
+
+.dock-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.dock-text strong { font-size: 13px; color: var(--ink); }
+.dock-text span {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dock-clock {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dock-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+
+/* Motion is the signal that something is still happening, so it stops the
+   moment the run does. */
+.dock-spinner {
+  flex: 0 0 auto;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  animation: dock-spin 900ms linear infinite;
+}
+.dock-spinner.hidden { display: none; }
+@keyframes dock-spin { to { transform: rotate(360deg); } }
+
+/* Anyone who has asked not to see motion still gets the state — from the
+   words, the bar and the colour, which is why none of those are decoration. */
+@media (prefers-reduced-motion: reduce) {
+  .dock-spinner { animation: none; border-top-color: var(--accent); }
+}
+
+.dock-progress {
+  height: 3px;
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+.dock-progress-bar {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width .4s ease;
+}
+.generation-dock.is-done .dock-progress-bar { background: var(--ok); }
+.generation-dock.is-failed .dock-progress-bar { background: var(--danger); }
+.generation-dock.is-failed .dock-text strong { color: var(--danger); }
+.generation-dock.is-done .dock-text strong { color: var(--ok); }
+
+/* The reassurance is the point of the dock as much as the progress is: the
+   old behaviour was safe and simply never said so. */
+.dock-reassurance {
+  margin: 0;
+  padding: 0 18px 9px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+.dock-reassurance.hidden { display: none; }
+
+/* A control that cannot be used while a build runs says why on hover, and
+   looks unavailable rather than broken. */
+.is-blocked-by-job {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+/* Below 820px the dashboard shell moves its workspace nav to a fixed bar along
+   the bottom, which is exactly where the dock was. Same breakpoint and same
+   62px + safe-area as the shell declares, so the two cannot drift apart and
+   start overlapping again. The nav keeps the higher z-index: if anything ever
+   does overlap, the thing you navigate with should win. */
+@media (max-width: 820px) {
+  .generation-dock {
+    bottom: calc(62px + env(safe-area-inset-bottom, 0px));
+    z-index: 120;
+  }
+  .dock-bar { flex-wrap: wrap; gap: 8px 12px; padding: 9px 14px 6px; }
+  .dock-text { flex: 1 1 100%; order: 1; }
+  .dock-clock { order: 2; }
+  .dock-actions { order: 3; margin-left: auto; }
+  .dock-reassurance { padding: 0 14px 8px; }
+  body.has-generation-dock .main-content { padding-bottom: 132px; }
+}

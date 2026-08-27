@@ -392,12 +392,71 @@ class MapEditor {
         preview.classList.remove('has-edits');
       } else {
         const parts = [];
-        if (terrainCount) parts.push(`${terrainCount} terrain brush${terrainCount === 1 ? '' : 'es'} will rebuild every dependent world layer`);
-        if (pinCount) parts.push(`${pinCount} story pin${pinCount === 1 ? '' : 's'} will enter the fantasy atlas and Codex`);
-        preview.textContent = `${parts.join('; ')}. The current revision remains restorable.`;
+        if (terrainCount) parts.push(`${terrainCount} terrain brush${terrainCount === 1 ? '' : 'es'}`);
+        if (pinCount) parts.push(`${pinCount} story pin${pinCount === 1 ? '' : 's'}`);
+        preview.textContent = `${parts.join(' and ')} pending.`;
         preview.classList.add('has-edits');
       }
     }
+    // What that actually costs is a question about the pipeline, so it is
+    // answered by the server rather than by a sentence written here. The old
+    // one said a story pin "will enter the fantasy atlas and Codex", which is
+    // true and left out that applying it re-solves the whole planet first.
+    this.refreshEditPlan();
+  }
+
+  async refreshEditPlan() {
+    const host = document.getElementById('editor-edit-plan');
+    if (!host) return;
+    const edits = {
+      elevation_nudges: this.pendingEdits.elevation_nudges || [],
+      custom_pois: this.pendingEdits.custom_pois || [],
+    };
+    if (!edits.elevation_nudges.length && !edits.custom_pois.length) {
+      host.innerHTML = '';
+      return;
+    }
+    clearTimeout(this._planTimer);
+    this._planTimer = setTimeout(async () => {
+      try {
+        const response = await fetch('/api/edit-plan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            edits,
+            quick: !!document.getElementById('header-quick')?.checked,
+            atlas: !!document.getElementById('header-atlas')?.checked,
+          }),
+        });
+        if (!response.ok) return;
+        host.innerHTML = this.renderEditPlan(await response.json());
+      } catch (error) {
+        host.innerHTML = '';
+      }
+    }, 200);
+  }
+
+  renderEditPlan(plan) {
+    const esc = (value) => String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const rows = (plan.edits || []).map(edit => `
+      <li><strong>${esc(edit.count)} × ${esc(edit.name)}</strong>
+        <span>${esc(edit.summary)}</span>
+        <em>Reaches ${esc(edit.needs_name || 'nothing in the pipeline')}.</em></li>`
+    ).join('');
+    const untouched = (plan.needs?.untouched || []).length;
+    return `
+      <div class="edit-plan-card cost-${esc(plan.cost.id)}">
+        <div class="edit-plan-head">
+          <strong>Applying this rebuilds: ${esc(plan.cost.label)}</strong>
+          <span>${esc(plan.estimate?.text || '')}</span>
+        </div>
+        <ul class="edit-plan-list">${rows}</ul>
+        ${plan.waste ? `<p class="edit-plan-waste">${esc(plan.waste.text)}</p>` : ''}
+        ${untouched ? `<p class="edit-plan-safe">${untouched} earlier stage${untouched === 1 ? '' : 's'} come out identical.</p>` : ''}
+        <p class="edit-plan-checkpoint">${esc(plan.checkpoint?.text || '')}</p>
+        <p class="edit-plan-browse">${esc(plan.browsing || '')}</p>
+      </div>`;
   }
 
   flashFeedback(msg) {

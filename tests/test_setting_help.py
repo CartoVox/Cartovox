@@ -143,22 +143,40 @@ def test_a_gate_says_how_much_it_switches_off():
 # Controls that do nothing
 # ---------------------------------------------------------------------------
 
-def test_the_inert_list_cannot_grow_silently():
-    """Two studio controls are read by nothing at all.
+def test_no_studio_control_is_read_by_nothing():
+    """Every number the studio puts in front of an author does something.
 
-    They are reported rather than hidden, because an author is entitled to
-    know that a number they are tuning does nothing. If this fails, a third
-    has appeared: either wire it up or take it out of the studio.
+    This list held two, and both were removed from PlanetConfig rather than
+    wired up, because measuring what wiring them would have done is what
+    settled it. If this fails, a control has appeared that nothing reads:
+    wire it up, or take it out and bump CONFIG_SCHEMA_VERSION.
     """
-    assert sorted(sh.inert_fields()) == sorted(sh.KNOWN_INERT)
+    assert sorted(sh.inert_fields()) == sorted(sh.KNOWN_INERT) == []
 
 
-def test_an_inert_setting_says_so_plainly():
-    for field in sh.KNOWN_INERT:
-        record = sh.help_for(field)
-        assert record["cost"]["id"] == "none"
-        assert record["affects"] == []
-        assert any(w["kind"] == "inert" for w in record["warnings"])
+def test_the_two_removed_controls_are_gone_rather_than_hidden():
+    """Not moved to _HIDDEN_IN_STUDIO — removed from the model.
+
+    Hiding an unread field silences `inert_fields`, which only looks at what
+    the studio exposes, and leaves the field in PlanetConfig for the next
+    reader to wonder about. Deletion is what the migration path is for.
+    """
+    known = {f.name for f in __import__("dataclasses").fields(CONFIG)}
+    for gone in ("atlas_river_meander", "lake_seasonal_storage_years"):
+        assert gone not in known
+        assert gone not in sh.DEFINITIONS
+
+
+def test_an_inert_setting_would_still_say_so_plainly():
+    """The machinery that reports one is kept, even with nothing to report.
+
+    `warnings_for` answers for any field, including one that is inert because
+    nothing reads it rather than because it is named in KNOWN_INERT — which is
+    how the next one would be caught.
+    """
+    warnings = sh.warnings_for("a_field_no_module_reads")
+    assert any(w["kind"] == "inert" for w in warnings)
+    assert sh.cost_for("a_field_no_module_reads")["id"] == "none"
 
 
 # ---------------------------------------------------------------------------

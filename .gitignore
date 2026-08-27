@@ -23,6 +23,10 @@ outputs/
 !docs/screenshots/*.jpg
 
 # Runtime logs and local configuration
+# build_history.json is how long this machine's own builds took. It is local
+# measurement, useless to anyone else, and in the development layout it lands
+# in the repository root.
+build_history.json
 .atlas-studio/
 .atlas-private/
 desktop/.build/

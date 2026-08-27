@@ -17,7 +17,7 @@ from .config import (CONFIG, PlanetConfig, apply_dict_overrides,
                      describe_config_migration)
 from .sphere import Grid, Noise3D, best_seam_shift, recenter_fields
 from .tectonics import Tectonics
-from .climate import Climate
+from .climate import Climate, seasonal_frames as _seasonal_climate_frames
 from .glaciation import Glaciation
 from .hydrology import Hydrology
 from .tides import Tides
@@ -44,7 +44,20 @@ from worldbook import write_worldbook, measure_only
 
 
 def get_world_overrides(world_dir: str) -> Dict[str, Any]:
-    """Load overrides.json from world directory."""
+    """Load overrides.json from world directory.
+
+    The two kinds here are the two the editor draws and the two the
+    re-simulation applies. There used to be a third, ``custom_realms``, which
+    was declared and merged and then read by nobody — no producer in
+    `web/editor.js`, no consumer here. Author-described realms have a real
+    home in `nation_brief`, which anchors hearths, answers each request
+    against the measured ground and survives a re-simulation. An empty slot
+    beside it was not that feature half-built; it was a promise this file's
+    shape made and nothing kept.
+
+    An `overrides.json` still carrying the key loads and re-saves unharmed:
+    `_merge_overrides` copies through every key it is given.
+    """
     path = os.path.join(world_dir, "overrides.json")
     if os.path.exists(path):
         try:
@@ -52,7 +65,7 @@ def get_world_overrides(world_dir: str) -> Dict[str, Any]:
                 return json.load(f)
         except Exception:
             pass
-    return {"elevation_nudges": [], "custom_pois": [], "custom_realms": []}
+    return {"elevation_nudges": [], "custom_pois": []}
 
 
 def _merge_overrides(stored: Dict[str, Any], incoming: Dict[str, Any]) -> Dict[str, Any]:
@@ -70,7 +83,7 @@ def _merge_overrides(stored: Dict[str, Any], incoming: Dict[str, Any]) -> Dict[s
             out[key] = list(out.get(key) or []) + value
         else:
             out[key] = value
-    for key in ("elevation_nudges", "custom_pois", "custom_realms"):
+    for key in ("elevation_nudges", "custom_pois"):
         out.setdefault(key, [])
     return out
 
@@ -364,12 +377,33 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         grid, cfg, elev, land, tec, clim, hyd, surface,
         glaciation=glacial).run()
 
+    # Wild crops, natural regions and aquifers.
+    #
+    # These four stages were added to the build in Waves 3 and 4 and never to
+    # the re-simulation, so every sculpt edit silently stripped their fields
+    # out of world_data.npz and left aquifers.json, physiography.json and
+    # domestication.json on disk describing the terrain the author had just
+    # changed. Stale is worse than absent: the aquifer view still answered,
+    # and answered about a world that no longer existed.
+    step("domestication: rebuilding wild crop packages and farming reach")
+    from world.domestication import build_domestication
+    domestication = build_domestication(
+        grid, land, temp_annual=clim.temp_annual,
+        temp_coldest=clim.temp_coldest, precip_mm=clim.precip_annual,
+        moisture=aridity, elevation=elev, biome_id=biome_id,
+        soil_fertility=getattr(surface, "fertility", None),
+        slope=getattr(hyd, "max_slope", None))
+
     # 6. Civilization, then fantasy (so blight can tax travel), then roads
     step("civilization: recalculating cradles & road networks...",
          phase="civilisation")
     civ = Civilization(
         grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
-        surface=surface, resources=resources).run()
+        surface=surface, resources=resources,
+        # Passed unconditionally, exactly as the build does. Civilization
+        # itself checks `use_domestication_hearths` before letting it decide
+        # anything, and duplicating that gate here is how the two paths drift.
+        farming=domestication["farming_potential"]).run()
 
     fant = None
     if cfg.fantasy_enabled:
@@ -395,10 +429,37 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 "custom_lore": cpoi.get("description", "")
             })
 
+    step("physiography: rebuilding the world's natural regions")
+    from world.physiography import build_physiography, name_regions
+    physiography = build_physiography(
+        grid, elev, land,
+        moisture=aridity, temperature=clim.temp_annual, biome_id=biome_id,
+        bedrock_id=getattr(surface, "bedrock_id", None),
+        drainage_km2=getattr(hyd, "drainage_km2", None),
+        is_river=getattr(hyd, "is_river", None))
+
+    step("aquifers: rebuilding water-bearing bodies")
+    from world.aquifers import build_aquifers
+    from world.surface import BEDROCK_INDEX
+    aquifers = build_aquifers(
+        grid, elev, land,
+        permeability=getattr(hyd, "substrate_permeability", None),
+        storage_mm=getattr(hyd, "groundwater_storage_mm", None),
+        bedrock_id=surface.bedrock_id, bedrock_index=BEDROCK_INDEX,
+        recharge_mm=(getattr(hyd, "runoff_annual_mm", None) * 0.25
+                     if getattr(hyd, "runoff_annual_mm", None) is not None
+                     else None),
+        moisture=aridity,
+        surface_water=(np.asarray(hyd.is_river, dtype=bool)
+                       | np.asarray(hyd.lake, dtype=bool)))
+
     # 8. Naming & Lore Forge
     step("naming & lore: forging updated chronicles and Obsidian vault...",
          phase="names")
     forge = NameForge(grid, cfg, civ, seed)
+    # The natural regions are named in the language spoken where they sit, the
+    # same way the build names them.
+    name_regions(forge, physiography["regions"], grid)
     _pre = measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id, aridity, fantasy=fant)
     named = forge.name_world(_pre, hyd, fantasy=fant, settle=settle)
     from .naming import (write_name_registry, load_name_choices,
@@ -655,6 +716,21 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             biome_id=biome_id,
             canopy=canopy.astype(np.float32),
             aridity=aridity.astype(np.float32),
+            # The same fields the build writes. Without these a re-simulated
+            # world lost its seasonal frames — which is what the Climate Lab
+            # scrubber reads — along with its aquifers, natural regions,
+            # farming layer and flood-basalt intensity.
+            **_seasonal_climate_frames(clim),
+            physiographic_region=physiography["region_map"].astype(np.int16),
+            aquifer_id=aquifers["aquifer_map"].astype(np.int16),
+            depth_to_water_m=aquifers["depth_to_water_m"].astype(np.float32),
+            aquifer_thickness_m=aquifers["saturated_thickness_m"].astype(np.float32),
+            farming_potential=domestication["farming_potential"].astype(np.float32),
+            farming_origin=domestication["farming_origin"].astype(np.int16),
+            wild_crop_count=domestication["stand_count"].astype(np.int16),
+            igneous_province_intensity=np.asarray(
+                getattr(tec, "igneous_province_intensity",
+                        np.zeros_like(elev)), dtype=np.float32),
             bedrock_id=surface.bedrock_id,
             soil_id=surface.soil_id,
             soil_depth_m=surface.soil_depth_m.astype(np.float32),
@@ -693,6 +769,24 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                else np.zeros(biome_id.shape, np.float32)),
             **geologic_arrays,
         )
+
+    # The three reports the endpoints serve. Left unwritten they did not
+    # disappear — they stayed on disk describing the terrain the author had
+    # just changed, so the aquifer view went on answering, about a world that
+    # no longer existed.
+    atomic_write_json(f"{o}/physiography.json",
+                      {key: value for key, value in physiography.items()
+                       if key != "region_map"})
+    atomic_write_json(f"{o}/aquifers.json",
+                      {key: value for key, value in aquifers.items()
+                       if key not in ("aquifer_map", "depth_to_water_m",
+                                      "saturated_thickness_m",
+                                      "productivity_field")})
+    from .domestication import summarise as _summarise_domestication
+    _domestication_report = _summarise_domestication(domestication)
+    _domestication_report["influenced_hearths"] = bool(
+        cfg.use_domestication_hearths)
+    atomic_write_json(f"{o}/domestication.json", _domestication_report)
 
     # Save summary json
     atomic_write_json(f"{o}/world_summary.json", stats)

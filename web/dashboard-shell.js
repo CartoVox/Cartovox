@@ -16,6 +16,38 @@
     play: { label: 'Play', defaultTab: 'travel' },
   });
   const PANEL_STORE = 'atlasStudio.collapsedPanels.v1';
+  const LAYOUT_STORE = 'atlasStudio.layoutPreferences.v1';
+  const LAYOUT_GROUP_LABELS = Object.freeze({
+    app: 'App chrome',
+    home: 'Home',
+    create: 'Create',
+    world: 'World',
+    write: 'Write',
+    play: 'Play',
+  });
+  const LAYOUT_REGION_CATALOG = Object.freeze([
+    { key: 'home.welcome', selector: '#tab-archive .home-hero', label: 'Welcome and shortcuts' },
+    { key: 'home.library-heading', selector: '#tab-archive .page-head', label: 'World Library heading' },
+    { key: 'home.library', selector: '#archive-grid', label: 'World library' },
+    { key: 'home.trash', selector: '#tab-archive .trash-section', label: 'Trash' },
+    { key: 'create.start', selector: '#create-start', label: 'How to begin' },
+    { key: 'create.route', selector: '#create-route', label: 'Creation path' },
+    { key: 'create.checklist', selector: '#creation-checklist', label: 'Creation checklist' },
+    { key: 'create.generation', selector: '#tab-explorer .create-toolbar', label: 'Generation setup' },
+    { key: 'create.candidates', selector: '#seed-grid', label: 'Candidate results' },
+    { key: 'create.history-results', selector: '#history-result', label: 'Deep Time results' },
+    { key: 'create.comparison', selector: '#compare-grid', label: 'Candidate comparison' },
+    { key: 'world.empty-state', selector: '#world-empty-state', label: 'Empty-world guidance' },
+    { key: 'world.preview-note', selector: '#candidate-preview-context', label: 'Candidate preview notice' },
+    { key: 'world.map-legend', selector: '#map-layer-legend', label: 'Map legend' },
+    { key: 'create.settings-return', selector: '#tab-settings .settings-return-bar', label: 'Settings return bar' },
+    { key: 'create.settings-groups', selector: '#settings-body', label: 'Advanced setting groups' },
+    { key: 'write.codex-content', selector: '#dossier-content', label: 'Codex content' },
+    { key: 'write.chronicle-timeline', selector: '#tab-chronicle .chronicle-timeline-panel', label: 'Chronicle timeline' },
+    { key: 'write.chronicle-details', selector: '#tab-chronicle .chronicle-lower', label: 'Chronicle details' },
+    { key: 'play.travel-results', selector: '#travel-results', label: 'Journey results' },
+    { key: 'play.campaign-footer', selector: '#tab-campaign .campaign-player-footer', label: 'Campaign knowledge lists' },
+  ]);
   const MAP_TOOL_PANELS = Object.freeze({
     'btn-lore-overlay': 'lore-overlay-panel',
     'btn-region-lens': 'region-explorer',
@@ -24,6 +56,9 @@
     'btn-erosion-lab': 'erosion-lab-panel',
   });
   let fallbackSurface = null;
+  let layoutHidden = readLayoutState();
+  const layoutZones = new Map();
+  let layoutDiscoveryTimer = null;
 
   function readPanelState() {
     try { return JSON.parse(localStorage.getItem(PANEL_STORE) || '{}'); }
@@ -33,6 +68,23 @@
   function writePanelState(state) {
     try { localStorage.setItem(PANEL_STORE, JSON.stringify(state)); }
     catch (_error) { /* Storage is a convenience, not a requirement. */ }
+  }
+
+  function readLayoutState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LAYOUT_STORE) || '{}');
+      return new Set(Array.isArray(saved.hidden)
+        ? saved.hidden.filter(key => typeof key === 'string') : []);
+    } catch (_error) { return new Set(); }
+  }
+
+  function writeLayoutState() {
+    try {
+      localStorage.setItem(LAYOUT_STORE, JSON.stringify({
+        version: 1,
+        hidden: Array.from(layoutHidden).sort(),
+      }));
+    } catch (_error) { /* A custom layout is optional in private browsing. */ }
   }
 
   function workspaceForTab(tabId) {
@@ -53,6 +105,10 @@
     });
     const label = document.getElementById('workspace-context-label');
     if (label) label.textContent = workspace.label;
+    if (document.body.classList.contains('layout-drawer-open')) {
+      discoverLayoutZones();
+      renderLayoutGroups();
+    }
   }
 
   function openTab(tabId) {
@@ -201,6 +257,447 @@
 
   function setupCollapsiblePanels() {
     document.querySelectorAll('[data-collapsible]').forEach(enhanceCollapsiblePanel);
+  }
+
+  function cleanLayoutLabel(value, fallback = 'Untitled item') {
+    const text = String(value || '').replace(/\s+/g, ' ').trim();
+    return (text || fallback).slice(0, 96);
+  }
+
+  function layoutSlug(value) {
+    return cleanLayoutLabel(value, 'item').toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item';
+  }
+
+  function layoutGroupForElement(element) {
+    const tabId = element.closest('.tab-view')?.id?.replace(/^tab-/, '');
+    return workspaceForTab(tabId) || 'app';
+  }
+
+  function regionLabel(element) {
+    return cleanLayoutLabel(
+      element.dataset.layoutLabel
+      || element.dataset.collapseLabel
+      || element.dataset.mapLabel
+      || element.getAttribute('aria-label')
+      || element.querySelector(':scope > summary')?.textContent
+      || element.querySelector(':scope > h1, :scope > h2, :scope > header h1, :scope > header h2')?.textContent
+      || element.querySelector('h1, h2')?.textContent
+      || element.querySelector('.eyebrow')?.textContent,
+      'Workspace area');
+  }
+
+  function controlLabel(control) {
+    const labelled = control.getAttribute('aria-labelledby');
+    const labelledText = labelled && document.getElementById(labelled)?.textContent;
+    const explicit = control.labels?.[0]?.textContent;
+    return cleanLayoutLabel(
+      control.getAttribute('aria-label')
+      || labelledText
+      || explicit
+      || control.title
+      || control.textContent
+      || control.placeholder
+      || control.name
+      || control.id,
+      'Control');
+  }
+
+  function registerLayoutZone({ key, label, group, kind = 'region', note = '',
+    element = null, bodyClass = '' }) {
+    if (!key) return;
+    let actualKey = key;
+    if (element?.dataset.layoutKey) actualKey = element.dataset.layoutKey;
+    else if (element) element.dataset.layoutKey = actualKey;
+    let zone = layoutZones.get(actualKey);
+    if (!zone) {
+      zone = {
+        key: actualKey,
+        label: cleanLayoutLabel(label),
+        group: group || (element ? layoutGroupForElement(element) : 'app'),
+        kind,
+        note,
+        bodyClass,
+        elements: new Set(),
+      };
+      layoutZones.set(actualKey, zone);
+    }
+    if (element) {
+      Array.from(zone.elements).forEach(saved => {
+        if (!saved.isConnected) zone.elements.delete(saved);
+      });
+      zone.elements.add(element);
+    }
+    applyLayoutZone(zone);
+  }
+
+  function applyLayoutZone(zone) {
+    const hidden = layoutHidden.has(zone.key);
+    if (zone.bodyClass) document.body.classList.toggle(zone.bodyClass, hidden);
+    zone.elements.forEach(element => {
+      if (!element.isConnected) return;
+      element.classList.toggle('layout-zone-hidden', hidden);
+      if (element.classList.contains('collapsible-side')) {
+        const parent = element.parentElement;
+        parent?.classList.toggle('has-layout-hidden-sidebar',
+          !!parent.querySelector(':scope > .collapsible-side.layout-zone-hidden'));
+      }
+    });
+  }
+
+  function applyLayoutState() {
+    layoutZones.forEach(applyLayoutZone);
+    updateLayoutLauncher();
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  function registerLayoutRegions() {
+    LAYOUT_REGION_CATALOG.forEach(definition => {
+      const element = document.querySelector(definition.selector);
+      if (!element) return;
+      registerLayoutZone({ ...definition, element,
+        group: layoutGroupForElement(element) });
+    });
+
+    document.querySelectorAll('.tab-view [data-collapsible]').forEach((element, index) => {
+      const fallback = `${element.closest('.tab-view')?.id || 'tab'}-${index + 1}`;
+      registerLayoutZone({
+        key: `panel:${element.dataset.collapseKey || panelKey(element, index) || fallback}`,
+        label: regionLabel(element),
+        group: layoutGroupForElement(element),
+        element,
+      });
+    });
+
+    document.querySelectorAll('.tab-view [data-map-surface]').forEach((element, index) => {
+      registerLayoutZone({
+        key: `map:${element.id || layoutSlug(element.dataset.mapLabel || `map-${index + 1}`)}`,
+        label: regionLabel(element),
+        group: layoutGroupForElement(element),
+        kind: 'region',
+        note: 'Map surface',
+        element,
+      });
+    });
+
+    document.querySelectorAll(
+      '.tab-view .page-head, .tab-view details[id], #settings-body > .settings-group'
+    ).forEach((element, index) => {
+      const tab = element.closest('.tab-view')?.id?.replace(/^tab-/, '') || 'workspace';
+      const label = regionLabel(element);
+      registerLayoutZone({
+        key: `region:${element.id || `${tab}-${layoutSlug(label)}-${index + 1}`}`,
+        label,
+        group: layoutGroupForElement(element),
+        element,
+      });
+    });
+  }
+
+  function registerLayoutNavigation() {
+    document.querySelectorAll('.workspace-btn[data-workspace]').forEach(button => {
+      registerLayoutZone({
+        key: `navigation:workspace:${button.dataset.workspace}`,
+        label: `${cleanLayoutLabel(button.textContent)} workspace shortcut`,
+        group: 'app',
+        kind: 'control',
+        note: 'Individual navigation item',
+        element: button,
+      });
+    });
+    document.querySelectorAll('.tab-btn[data-tab]').forEach(button => {
+      registerLayoutZone({
+        key: `navigation:submenu:${button.dataset.tab}`,
+        label: `${cleanLayoutLabel(button.textContent)} submenu item`,
+        group: button.dataset.workspace || workspaceForTab(button.dataset.tab) || 'app',
+        kind: 'control',
+        note: 'Individual navigation item',
+        element: button,
+      });
+    });
+  }
+
+  function registerLayoutControls() {
+    const targets = new Set();
+    document.querySelectorAll(
+      '.tab-view button[id], .tab-view input[id], .tab-view select[id], '
+      + '.tab-view textarea[id], .tab-view a[id]'
+    ).forEach(control => {
+      if (control.closest('#layout-drawer')) return;
+      const target = control.matches('input, select, textarea')
+        ? (control.closest('label') || control) : control;
+      if (targets.has(target) || target.dataset.layoutKey) return;
+      targets.add(target);
+      registerLayoutZone({
+        key: `control:${control.id}`,
+        label: controlLabel(control),
+        group: layoutGroupForElement(control),
+        kind: 'control',
+        note: 'Individual control',
+        element: target,
+      });
+    });
+  }
+
+  function discoverLayoutZones() {
+    registerLayoutZone({
+      key: 'chrome:topbar',
+      label: 'Top bar',
+      group: 'app',
+      kind: 'chrome',
+      note: 'The mobile workspace bar remains available',
+      bodyClass: 'layout-hide-topbar',
+    });
+    registerLayoutZone({
+      key: 'chrome:submenu',
+      label: 'Workspace submenu',
+      group: 'app',
+      kind: 'chrome',
+      note: 'The row of tools below the top bar',
+      bodyClass: 'layout-hide-submenu',
+    });
+    registerLayoutRegions();
+    registerLayoutNavigation();
+    registerLayoutControls();
+  }
+
+  function setLayoutHidden(key, hidden) {
+    if (hidden) layoutHidden.add(key);
+    else layoutHidden.delete(key);
+    writeLayoutState();
+    applyLayoutState();
+    const row = document.querySelector(`[data-layout-row-key="${key}"]`);
+    row?.classList.toggle('is-hidden-choice', hidden);
+    updateLayoutGroupCounts();
+  }
+
+  function visibleLayoutZones() {
+    return Array.from(layoutZones.values()).filter(zone =>
+      zone.bodyClass || Array.from(zone.elements).some(element => element.isConnected));
+  }
+
+  function updateLayoutLauncher() {
+    const count = layoutHidden.size;
+    const launcher = document.getElementById('layout-launcher');
+    const badge = document.getElementById('layout-hidden-count');
+    const summary = document.getElementById('layout-summary');
+    if (launcher) {
+      launcher.setAttribute('aria-label', count
+        ? `Layout, ${count} ${count === 1 ? 'item' : 'items'} hidden`
+        : 'Customize layout');
+    }
+    if (badge) {
+      badge.textContent = String(count);
+      badge.hidden = count === 0;
+    }
+    if (summary) {
+      summary.textContent = count
+        ? `${count} ${count === 1 ? 'item is' : 'items are'} hidden. Layout always stays available here.`
+        : 'Everything is visible. Hide only what you do not need.';
+    }
+  }
+
+  function updateLayoutGroupCounts() {
+    document.querySelectorAll('[data-layout-group-count]').forEach(count => {
+      const group = count.dataset.layoutGroupCount;
+      const zones = visibleLayoutZones().filter(zone => zone.group === group);
+      const hidden = zones.filter(zone => layoutHidden.has(zone.key)).length;
+      count.textContent = hidden ? `${hidden} hidden` : 'all visible';
+    });
+    updateLayoutLauncher();
+  }
+
+  function makeLayoutRow(zone) {
+    const row = document.createElement('label');
+    row.className = 'layout-option';
+    row.dataset.layoutRowKey = zone.key;
+    row.classList.toggle('is-hidden-choice', layoutHidden.has(zone.key));
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = !layoutHidden.has(zone.key);
+    checkbox.dataset.layoutToggle = zone.key;
+    const track = document.createElement('span');
+    track.className = 'layout-option-track';
+    track.setAttribute('aria-hidden', 'true');
+    const copy = document.createElement('span');
+    copy.className = 'layout-option-copy';
+    const strong = document.createElement('strong');
+    strong.textContent = zone.label;
+    const note = document.createElement('small');
+    note.textContent = zone.note || (zone.kind === 'control'
+      ? 'Individual control' : zone.kind === 'chrome' ? 'App chrome' : 'Workspace area');
+    copy.append(strong, note);
+    row.append(checkbox, track, copy);
+    return row;
+  }
+
+  function renderLayoutGroups() {
+    const host = document.getElementById('layout-groups');
+    if (!host) return;
+    const query = document.getElementById('layout-search')?.value.trim().toLowerCase() || '';
+    const detailed = document.getElementById('layout-show-controls')?.checked || !!query;
+    const active = document.body.dataset.activeWorkspace || 'home';
+    const order = ['app', active, ...Object.keys(WORKSPACES).filter(key => key !== active)];
+    host.replaceChildren();
+
+    order.forEach(group => {
+      const zones = visibleLayoutZones().filter(zone => {
+        if (zone.group !== group) return false;
+        if (zone.kind === 'control' && !detailed) return false;
+        if (!query) return true;
+        return `${zone.label} ${zone.note} ${LAYOUT_GROUP_LABELS[group] || group}`
+          .toLowerCase().includes(query);
+      }).sort((a, b) => {
+        const kindOrder = { chrome: 0, region: 1, control: 2 };
+        return (kindOrder[a.kind] - kindOrder[b.kind]) || a.label.localeCompare(b.label);
+      });
+      if (!zones.length) return;
+      const section = document.createElement('details');
+      section.className = 'layout-group';
+      section.dataset.layoutGroup = group;
+      section.open = !!query || group === 'app' || group === active;
+      const summary = document.createElement('summary');
+      const title = document.createElement('strong');
+      title.textContent = LAYOUT_GROUP_LABELS[group] || group;
+      const count = document.createElement('span');
+      count.dataset.layoutGroupCount = group;
+      summary.append(title, count);
+      const list = document.createElement('div');
+      list.className = 'layout-option-list';
+      let previousKind = '';
+      zones.forEach(zone => {
+        if (zone.kind === 'control' && previousKind !== 'control') {
+          const divider = document.createElement('span');
+          divider.className = 'layout-option-divider';
+          divider.textContent = 'Individual controls';
+          list.appendChild(divider);
+        }
+        list.appendChild(makeLayoutRow(zone));
+        previousKind = zone.kind;
+      });
+      section.append(summary, list);
+      host.appendChild(section);
+    });
+    if (!host.children.length) {
+      const empty = document.createElement('p');
+      empty.className = 'layout-no-results';
+      empty.textContent = 'No layout items match that search.';
+      host.appendChild(empty);
+    }
+    updateLayoutGroupCounts();
+  }
+
+  function openLayoutDrawer() {
+    discoverLayoutZones();
+    renderLayoutGroups();
+    document.body.classList.add('layout-drawer-open');
+    const drawer = document.getElementById('layout-drawer');
+    const launcher = document.getElementById('layout-launcher');
+    drawer?.setAttribute('aria-hidden', 'false');
+    launcher?.setAttribute('aria-expanded', 'true');
+    window.setTimeout(() => document.getElementById('layout-search')?.focus(), 0);
+  }
+
+  function closeLayoutDrawer({ restoreFocus = true } = {}) {
+    document.body.classList.remove('layout-drawer-open');
+    document.getElementById('layout-drawer')?.setAttribute('aria-hidden', 'true');
+    document.getElementById('layout-launcher')?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) document.getElementById('layout-launcher')?.focus();
+  }
+
+  function buildLayoutCustomizer() {
+    const launcher = document.createElement('button');
+    launcher.id = 'layout-launcher';
+    launcher.className = 'layout-launcher';
+    launcher.type = 'button';
+    launcher.setAttribute('aria-controls', 'layout-drawer');
+    launcher.setAttribute('aria-expanded', 'false');
+    launcher.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-panel"></use></svg>'
+      + '<span>Layout</span><span id="layout-hidden-count" class="layout-hidden-count" hidden></span>';
+
+    const backdrop = document.createElement('button');
+    backdrop.type = 'button';
+    backdrop.className = 'layout-drawer-backdrop';
+    backdrop.setAttribute('aria-label', 'Close layout controls');
+    backdrop.tabIndex = -1;
+
+    const drawer = document.createElement('aside');
+    drawer.id = 'layout-drawer';
+    drawer.className = 'layout-drawer';
+    drawer.setAttribute('role', 'dialog');
+    drawer.setAttribute('aria-modal', 'false');
+    drawer.setAttribute('aria-hidden', 'true');
+    drawer.setAttribute('aria-labelledby', 'layout-title');
+    drawer.innerHTML = `
+      <header class="layout-drawer-head">
+        <div><span class="eyebrow">Your workspace</span><h2 id="layout-title">Customize layout</h2></div>
+        <button type="button" class="icon-btn" data-layout-close aria-label="Close layout controls">&times;</button>
+      </header>
+      <div class="layout-drawer-intro">
+        <p id="layout-summary">Everything is visible. Hide only what you do not need.</p>
+        <button type="button" class="btn btn-ghost btn-sm" data-layout-reset>Show everything</button>
+      </div>
+      <label class="layout-search-field">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+        <input id="layout-search" type="search" placeholder="Find a panel or control" autocomplete="off">
+      </label>
+      <label class="layout-detail-toggle">
+        <input id="layout-show-controls" type="checkbox">
+        <span><strong>Include individual controls</strong><small>Buttons and fields stay out of this list until you need them.</small></span>
+      </label>
+      <div id="layout-groups" class="layout-groups"></div>
+      <footer class="layout-drawer-foot"><span>Quick access</span><kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} ⇧ L</kbd></footer>`;
+    document.body.append(backdrop, drawer, launcher);
+  }
+
+  function setupLayoutCustomizer() {
+    buildLayoutCustomizer();
+    discoverLayoutZones();
+    applyLayoutState();
+
+    document.getElementById('layout-launcher')?.addEventListener('click', () => {
+      if (document.body.classList.contains('layout-drawer-open')) closeLayoutDrawer();
+      else openLayoutDrawer();
+    });
+    document.querySelector('.layout-drawer-backdrop')?.addEventListener('click', () => closeLayoutDrawer());
+    document.getElementById('layout-drawer')?.addEventListener('click', event => {
+      if (event.target.closest('[data-layout-close]')) closeLayoutDrawer();
+      if (event.target.closest('[data-layout-reset]')) {
+        layoutHidden.clear();
+        writeLayoutState();
+        applyLayoutState();
+        renderLayoutGroups();
+      }
+    });
+    document.getElementById('layout-drawer')?.addEventListener('change', event => {
+      if (event.target.matches('[data-layout-toggle]')) {
+        setLayoutHidden(event.target.dataset.layoutToggle, !event.target.checked);
+      }
+      if (event.target.id === 'layout-show-controls') renderLayoutGroups();
+    });
+    document.getElementById('layout-search')?.addEventListener('input', renderLayoutGroups);
+    document.addEventListener('keydown', event => {
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'l') {
+        event.preventDefault();
+        if (document.body.classList.contains('layout-drawer-open')) closeLayoutDrawer();
+        else openLayoutDrawer();
+        return;
+      }
+      if (event.key === 'Escape' && document.body.classList.contains('layout-drawer-open')) {
+        closeLayoutDrawer();
+      }
+    });
+
+    const main = document.querySelector('.main-content');
+    if (main && typeof MutationObserver !== 'undefined') {
+      new MutationObserver(() => {
+        window.clearTimeout(layoutDiscoveryTimer);
+        layoutDiscoveryTimer = window.setTimeout(() => {
+          discoverLayoutZones();
+          if (document.body.classList.contains('layout-drawer-open')) renderLayoutGroups();
+        }, 80);
+      }).observe(main, { childList: true, subtree: true });
+    }
   }
 
   function isFullscreenSurface(surface) {
@@ -375,6 +872,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     setupNavigation();
     setupCollapsiblePanels();
+    setupLayoutCustomizer();
     setupFullscreenMaps();
     setupSingleMapInspector();
     setupSearchableTravel();
