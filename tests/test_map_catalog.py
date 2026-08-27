@@ -301,6 +301,15 @@ class MapCatalogTests(unittest.TestCase):
                              {"width": 8, "height": 4})
             self.assertEqual(biomes["current_scale"], 1)
             self.assertFalse(biomes["current_file_above_1x"])
+            biome_view = views["biomes"]
+            self.assertTrue(biome_view["url"].startswith(
+                "/api/worlds/world_test/dynamic-map"))
+            self.assertEqual(
+                biome_view["original_url"],
+                "/api/worlds/world_test/file/02_biomes.png",
+            )
+            self.assertEqual(
+                biome_view["original_download_name"], "02_biomes.png")
 
     def test_numeric_world_can_recover_a_missing_relief_through_the_endpoint(self):
         with tempfile.TemporaryDirectory() as world_dir:

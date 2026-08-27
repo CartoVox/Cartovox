@@ -1,0 +1,91 @@
+/*
+ * Atlas Studio dashboard map-density policy.
+ *
+ * Kept free of DOM access so the Auto/DPR and filter-compatibility rules can
+ * run under Node as well as in the browser. The renderer still owns what a
+ * scale means; this module only chooses one of the scales advertised by the
+ * map catalogue.
+ */
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasMapDensity = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const AUTO_DOWNSHIFT_RATIO = 0.9;
+
+  function normaliseScales(values) {
+    return Array.from(new Set((Array.isArray(values) ? values : [])
+      .map(Number)
+      .filter(value => Number.isInteger(value) && value > 0)))
+      .sort((left, right) => left - right);
+  }
+
+  function requiredScaleRatio(options = {}) {
+    const viewportWidth = Math.max(0, Number(options.viewportWidth) || 0);
+    const mapZoom = Math.max(0, Number(options.mapZoom) || 0);
+    const devicePixelRatio = Math.max(
+      1, Number(options.devicePixelRatio) || 1);
+    const simulationWidth = Math.max(
+      1, Number(options.simulationWidth) || 1);
+    return viewportWidth * mapZoom * devicePixelRatio / simulationWidth;
+  }
+
+  /**
+   * Smallest advertised scale that covers the display demand. Upshifts happen
+   * at the exact boundary; downshifts wait until demand is ten percent below
+   * the previous boundary so trackpads cannot alternate requests at one zoom.
+   */
+  function autoScale(options = {}) {
+    const scales = normaliseScales(options.supportedScales);
+    if (!scales.length) return null;
+    const demand = requiredScaleRatio(options);
+    let candidate = scales.find(scale => scale >= demand);
+    if (candidate == null) candidate = scales[scales.length - 1];
+
+    const current = Number(options.currentScale);
+    const currentIndex = scales.indexOf(current);
+    if (currentIndex > 0 && candidate < current) {
+      const lowerBoundary = scales[currentIndex - 1];
+      const downshiftRatio = Number.isFinite(Number(options.downshiftRatio))
+        ? Number(options.downshiftRatio) : AUTO_DOWNSHIFT_RATIO;
+      if (demand > lowerBoundary * downshiftRatio) return current;
+    }
+    return candidate;
+  }
+
+  function filterIsDefault(view, filter) {
+    if (!view?.dynamic || !filter) return true;
+    const expectedCategories = (view.dynamic.categories || [])
+      .filter(category => category.default !== false)
+      .map(category => String(category.key))
+      .sort();
+    const selected = Array.from(filter.selected || [], String).sort();
+    if (selected.length !== expectedCategories.length
+        || selected.some((value, index) => value !== expectedCategories[index])) {
+      return false;
+    }
+    return (view.dynamic.overlays || []).every(overlay =>
+      Boolean(filter.overlays?.[overlay.key]) === (overlay.default !== false));
+  }
+
+  function scaledUrl(endpoint, view, scale) {
+    if (!endpoint || !view || !Number.isInteger(Number(scale))) return null;
+    const isAbsolute = /^[a-z][a-z0-9+.-]*:/i.test(String(endpoint));
+    const url = new URL(String(endpoint), 'http://atlas.local');
+    url.searchParams.set('view', String(view));
+    url.searchParams.set('scale', String(Number(scale)));
+    return isAbsolute ? url.href : `${url.pathname}${url.search}`;
+  }
+
+  return {
+    AUTO_DOWNSHIFT_RATIO,
+    normaliseScales,
+    requiredScaleRatio,
+    autoScale,
+    filterIsDefault,
+    scaledUrl,
+  };
+}));

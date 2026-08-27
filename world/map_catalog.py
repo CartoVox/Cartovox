@@ -499,6 +499,12 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
         row["url"] = _file_url(world_id, filename)
         row["download_name"] = os.path.basename(filename)
 
+    # Dynamic filtering can replace the dashboard source below, but Original
+    # must continue to mean the durable product generated with the world.
+    if filename:
+        row["original_url"] = _file_url(world_id, filename)
+        row["original_download_name"] = os.path.basename(filename)
+
     dynamic = dynamic_map_spec(world_dir, definition["id"])
     if dynamic:
         endpoint = (

@@ -840,13 +840,25 @@
                 </div>
                 <div class="map-browser-actions">
                   <span id="map-view-count" class="badge">No world open</span>
+                  <label id="map-detail-control" class="map-detail-control">
+                    <span>Map detail</span>
+                    <select id="map-detail-select" aria-label="Map detail" disabled>
+                      <option value="auto">Auto</option>
+                      <option value="original" selected>Original</option>
+                      <option value="2">2x</option>
+                      <option value="3">3x</option>
+                      <option value="4">4x</option>
+                    </select>
+                  </label>
+                  <span id="map-detail-status" class="map-detail-status hidden"
+                        role="status" aria-live="polite"></span>
                   <a id="btn-open-current-map" class="btn btn-ghost btn-sm disabled"
                      href="#" target="_blank" rel="noopener" aria-disabled="true">
                     <svg class="icon"><use href="#i-open"/></svg> Original
                   </a>
                   <a id="btn-download-current-map" class="btn btn-ghost btn-sm disabled"
                      href="#" download aria-disabled="true">
-                    <svg class="icon"><use href="#i-download"/></svg> PNG
+                    <svg class="icon"><use href="#i-download"/></svg> <span>Original PNG</span>
                   </a>
                 </div>
               </div>
@@ -2110,6 +2122,7 @@
   <!-- One shared answer to "where is the world on screen", used by the lore
        overlay, the cell inspector and the terrain editor alike. -->
   <script src="map-geometry.js"></script>
+  <script src="map-density.js"></script>
   <script src="globe.js"></script>
   <script src="editor.js"></script>
   <script src="dashboard-shell.js"></script>

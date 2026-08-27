@@ -1,0 +1,147 @@
+"""Dashboard Auto/Original/2x/3x/4x density policy and UI contract."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+NODE = shutil.which("node")
+INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+
+
+def _run_density(script):
+    module = (ROOT / "web" / "map-density.js").as_posix()
+    source = textwrap.dedent(f"""
+        const density = require({json.dumps(module)});
+        {script}
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@unittest.skipUnless(NODE, "node is required to exercise the browser module")
+class MapDensityPolicyTests(unittest.TestCase):
+    def test_auto_uses_viewport_zoom_and_device_pixel_ratio(self):
+        result = _run_density("""
+            const base = {
+              viewportWidth: 900, simulationWidth: 1440,
+              supportedScales: [1, 2, 3, 4], currentScale: 1,
+            };
+            process.stdout.write(JSON.stringify({
+              dpr1: density.autoScale({...base, mapZoom: 1, devicePixelRatio: 1}),
+              dpr2: density.autoScale({...base, mapZoom: 1, devicePixelRatio: 2}),
+              zoom4: density.autoScale({...base, mapZoom: 4, devicePixelRatio: 2}),
+            }));
+        """)
+        self.assertEqual(result, {"dpr1": 1, "dpr2": 2, "zoom4": 4})
+
+    def test_auto_downshift_hysteresis_prevents_threshold_thrashing(self):
+        result = _run_density("""
+            const base = {
+              viewportWidth: 1440, simulationWidth: 1440,
+              supportedScales: [1, 2, 3, 4], currentScale: 3,
+              devicePixelRatio: 1,
+            };
+            process.stdout.write(JSON.stringify({
+              near: density.autoScale({...base, mapZoom: 1.95}),
+              clear: density.autoScale({...base, mapZoom: 1.75}),
+              up: density.autoScale({...base, mapZoom: 3.01}),
+            }));
+        """)
+        self.assertEqual(result, {"near": 3, "clear": 2, "up": 4})
+
+    def test_scale_is_capped_by_server_advertisement(self):
+        result = _run_density("""
+            process.stdout.write(JSON.stringify(density.autoScale({
+              viewportWidth: 2000, simulationWidth: 500, mapZoom: 6,
+              devicePixelRatio: 2, supportedScales: [1, 2, 3, 4],
+              currentScale: 4,
+            })));
+        """)
+        self.assertEqual(result, 4)
+
+    def test_scaled_url_preserves_endpoint_query_and_encodes_view(self):
+        result = _run_density("""
+            process.stdout.write(JSON.stringify(
+              density.scaledUrl('/api/worlds/a/scaled-map?cache=1', 'biomes', 3)
+            ));
+        """)
+        self.assertEqual(
+            result, "/api/worlds/a/scaled-map?cache=1&view=biomes&scale=3")
+
+    def test_custom_categories_or_overlays_are_not_scaled_silently(self):
+        result = _run_density("""
+            const view = {dynamic: {
+              categories: [{key: 'forest'}, {key: 'desert'}],
+              overlays: [{key: 'rivers', default: true},
+                         {key: 'graticule', default: false}],
+            }};
+            const filter = (selected, rivers, graticule) => ({
+              selected: new Set(selected), overlays: {rivers, graticule},
+            });
+            process.stdout.write(JSON.stringify({
+              defaults: density.filterIsDefault(
+                view, filter(['desert', 'forest'], true, false)),
+              category: density.filterIsDefault(
+                view, filter(['forest'], true, false)),
+              overlay: density.filterIsDefault(
+                view, filter(['forest', 'desert'], false, false)),
+            }));
+        """)
+        self.assertEqual(
+            result, {"defaults": True, "category": False, "overlay": False})
+
+
+class MapDensityDashboardContractTests(unittest.TestCase):
+    def test_world_dashboard_exposes_all_required_choices(self):
+        self.assertIn('id="map-detail-select"', INDEX)
+        for value, label in (
+            ("auto", "Auto"), ("original", "Original"),
+            ("2", "2x"), ("3", "3x"), ("4", "4x"),
+        ):
+            self.assertIn(f'<option value="{value}"', INDEX)
+            self.assertIn(f'>{label}</option>', INDEX)
+
+    def test_density_swap_is_preloaded_and_does_not_call_full_display_path(self):
+        request_body = APP[
+            APP.index("function requestMapDetail"):
+            APP.index("function scheduleAutoMapDetail")
+        ]
+        self.assertIn("const preload = new Image()", request_body)
+        self.assertIn("preload.onload", request_body)
+        self.assertNotIn("displayMapView", request_body)
+        self.assertNotIn("planetGlobe.updateTexture", request_body)
+        self.assertIn("preload.onerror", request_body)
+        self.assertIn("fallbackToOriginalMapSource", request_body)
+        self.assertNotIn("state.mapZoom =", request_body)
+        self.assertNotIn("state.mapPan =", request_body)
+
+    def test_wheel_requests_are_debounced_and_globe_source_is_fixed_at_1x(self):
+        self.assertIn("}, 180);", APP)
+        globe_body = APP[
+            APP.index("function mapGlobeTextureUrl"):
+            APP.index("function updateMapViewDetails")
+        ]
+        self.assertRegex(globe_body, r"view\.id, 1\)")
+
+    def test_original_action_uses_the_durable_catalog_product(self):
+        details_body = APP[
+            APP.index("function updateMapViewDetails"):
+            APP.index("function displayMapView")
+        ]
+        self.assertIn("view.original_url || activeUrl", details_body)
+        self.assertIn("view.original_download_name", details_body)
+        self.assertIn("Original PNG", details_body)
+
+
+if __name__ == "__main__":
+    unittest.main()

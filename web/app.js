@@ -44,6 +44,14 @@ const state = {
   mapCatalog: [],
   mapCatalogGroups: [],
   dynamicMapFilters: {},
+  mapDetailSelections: {},
+  mapDetailActiveScale: null,
+  mapDetailActiveUrl: null,
+  mapDetailRequestToken: 0,
+  mapDetailDebounceTimer: null,
+  mapDetailStatusTimer: null,
+  mapDetailPending: false,
+  mapDetailFailedUrl: null,
   activeWorldData: null,
   loreOverrides: null,
   candidateWorlds: [],
@@ -159,6 +167,9 @@ const elements = {
   activeMapViewTitle: document.getElementById('active-map-view-title'),
   activeMapViewDescription: document.getElementById('active-map-view-description'),
   mapViewCount: document.getElementById('map-view-count'),
+  mapDetailControl: document.getElementById('map-detail-control'),
+  mapDetailSelect: document.getElementById('map-detail-select'),
+  mapDetailStatus: document.getElementById('map-detail-status'),
   btnOpenCurrentMap: document.getElementById('btn-open-current-map'),
   btnDownloadCurrentMap: document.getElementById('btn-download-current-map'),
   mapLayerLegend: document.getElementById('map-layer-legend'),
@@ -1902,6 +1913,7 @@ function setupPanZoom() {
   };
   img.addEventListener('load', syncMobileMapAspect);
   window.addEventListener('resize', syncMobileMapAspect, { passive: true });
+  window.addEventListener('resize', scheduleAutoMapDetail, { passive: true });
 
   // Keep the marker plane registered on the plate. Pan and zoom do not need a
   // resync — they are one transform on the shared stage — but a new sheet, a
@@ -2302,6 +2314,7 @@ function updateMapTransform() {
   if (stage) stage.style.transform = transform;
   elements.activeMapImg.style.transform = '';
   if (elements.loreMapOverlay) elements.loreMapOverlay.style.transform = '';
+  scheduleAutoMapDetail();
 }
 
 function focusWorldMapCoordinate(latitude, longitude, layer = 'relief',
@@ -2393,6 +2406,7 @@ function setMapActionLink(link, href, downloadName = null) {
 }
 
 function clearMapCatalog(label = 'No world open', options = {}) {
+  cancelMapDetailRequest();
   state.mapCatalog = [];
   state.mapCatalogGroups = [];
   state.activeMapGroup = 'terrain';
@@ -2417,6 +2431,13 @@ function clearMapCatalog(label = 'No world open', options = {}) {
   }
   setMapActionLink(elements.btnOpenCurrentMap, null);
   setMapActionLink(elements.btnDownloadCurrentMap, null);
+  if (elements.mapDetailSelect) {
+    elements.mapDetailSelect.value = 'original';
+    elements.mapDetailSelect.disabled = true;
+  }
+  if (elements.mapDetailControl) {
+    elements.mapDetailControl.title = 'Open a saved world to choose map detail.';
+  }
   renderMapLayerLegend(null);
   if (elements.activeMapImg && state.activeWorldId) {
     elements.activeMapImg.removeAttribute('src');
@@ -2585,13 +2606,269 @@ function mapViewUrl(view) {
   return `${url.pathname}${url.search}`;
 }
 
+function mapDetailKey(view) {
+  return `${state.activeWorldId || 'preview'}:${view?.id || 'none'}`;
+}
+
+function mapDetailCapability(view) {
+  const capability = view?.resolution;
+  return capability?.selector && capability?.mode === 'saved_field_rerender'
+    ? capability : null;
+}
+
+function mapDetailSelection(view) {
+  const key = mapDetailKey(view);
+  if (!state.mapDetailSelections[key]) {
+    state.mapDetailSelections[key] = mapDetailCapability(view)
+      ? 'auto' : 'original';
+  }
+  return state.mapDetailSelections[key];
+}
+
+function mapDetailFilterIsCompatible(view) {
+  if (!view?.dynamic) return true;
+  const filter = dynamicMapFilter(view);
+  return window.AtlasMapDensity?.filterIsDefault(view, filter) !== false;
+}
+
+function mapDetailOriginalScale(view) {
+  const scale = Number(view?.resolution?.current_scale);
+  return Number.isInteger(scale) && scale > 0 ? scale : 1;
+}
+
+function mapDetailUnavailableCopy(view) {
+  if (view?.resolution?.note) return view.resolution.note;
+  const reasons = {
+    dynamic_view_not_yet_supported: 'This filterable view is currently available only at its original drawing density.',
+    composite_sheet: 'This composite sheet is available only at its authored resolution.',
+    illustrated_product: 'This illustrated plate is available only at its authored resolution.',
+    alternate_projection: 'This alternate projection is available only at its rendered resolution.',
+    cartographic_style_not_yet_supported: 'This cartographic style is currently available only at its original drawing density.',
+    imported_product_not_rerenderable: 'This imported product cannot be redrawn from saved simulation fields.',
+    static_product_not_rerenderable: 'This saved sheet is available only at its original resolution.',
+    not_rerenderable: 'This saved product is available only at its original resolution.',
+  };
+  return reasons[view?.resolution?.reason]
+    || 'This saved product is available only at its original resolution.';
+}
+
+function setMapDetailStatus(message = '', kind = '') {
+  if (!elements.mapDetailStatus) return;
+  if (state.mapDetailStatusTimer) {
+    window.clearTimeout(state.mapDetailStatusTimer);
+    state.mapDetailStatusTimer = null;
+  }
+  elements.mapDetailStatus.textContent = message;
+  elements.mapDetailStatus.classList.toggle('hidden', !message);
+  elements.mapDetailStatus.classList.toggle('is-error', kind === 'error');
+}
+
+function hideMapDetailStatusSoon() {
+  if (!elements.mapDetailStatus) return;
+  if (state.mapDetailStatusTimer) window.clearTimeout(state.mapDetailStatusTimer);
+  state.mapDetailStatusTimer = window.setTimeout(() => {
+    if (!state.mapDetailPending) setMapDetailStatus('');
+  }, 1600);
+}
+
+function cancelMapDetailRequest(clearStatus = true) {
+  state.mapDetailRequestToken += 1;
+  state.mapDetailPending = false;
+  if (state.mapDetailDebounceTimer) {
+    window.clearTimeout(state.mapDetailDebounceTimer);
+    state.mapDetailDebounceTimer = null;
+  }
+  if (clearStatus) setMapDetailStatus('');
+}
+
+function updateMapDetailControl(view) {
+  const select = elements.mapDetailSelect;
+  if (!select) return;
+  const capability = mapDetailCapability(view);
+  const compatible = mapDetailFilterIsCompatible(view);
+  const supported = new Set(
+    window.AtlasMapDensity?.normaliseScales(
+      capability?.supported_scales || []) || []);
+  for (const option of select.options) {
+    if (option.value === 'original') option.disabled = false;
+    else if (option.value === 'auto') option.disabled = !capability;
+    else option.disabled = !capability || !supported.has(Number(option.value));
+  }
+  select.value = mapDetailSelection(view);
+  select.disabled = !capability || !compatible;
+  if (elements.mapDetailControl) {
+    elements.mapDetailControl.title = !capability
+      ? mapDetailUnavailableCopy(view)
+      : !compatible
+        ? 'Original is shown while biome filters or overlays differ from their defaults.'
+        : 'Choose the drawing density. This does not change simulation resolution.';
+  }
+  if (!state.mapDetailPending) {
+    if (capability && !compatible) {
+      setMapDetailStatus('Original while custom filters are active');
+    } else if (!capability) {
+      setMapDetailStatus('');
+    }
+  }
+}
+
+function autoMapDetailScale(view) {
+  const capability = mapDetailCapability(view);
+  const viewport = document.getElementById('map-viewport');
+  if (!capability || !viewport || !window.AtlasMapDensity) return null;
+  return window.AtlasMapDensity.autoScale({
+    viewportWidth: viewport.clientWidth,
+    mapZoom: state.mapZoom,
+    devicePixelRatio: window.devicePixelRatio || 1,
+    simulationWidth: capability.simulation_dimensions?.width,
+    supportedScales: capability.supported_scales,
+    currentScale: state.mapDetailActiveScale,
+  });
+}
+
+function mapDetailTarget(view) {
+  const capability = mapDetailCapability(view);
+  const originalUrl = mapViewUrl(view);
+  const originalScale = mapDetailOriginalScale(view);
+  const selection = mapDetailSelection(view);
+  if (!capability || selection === 'original' || !mapDetailFilterIsCompatible(view)) {
+    return { url: originalUrl, scale: originalScale, original: true };
+  }
+  const scale = selection === 'auto'
+    ? autoMapDetailScale(view) : Number(selection);
+  if (!Number.isInteger(scale)) {
+    return { url: originalUrl, scale: originalScale, original: true };
+  }
+  if (scale === originalScale) {
+    return { url: originalUrl, scale, original: true };
+  }
+  return {
+    url: window.AtlasMapDensity.scaledUrl(
+      capability.endpoint, capability.view || view.id, scale),
+    scale,
+    original: false,
+  };
+}
+
+function finishMapDetailSwap(view, target, token) {
+  if (token !== state.mapDetailRequestToken
+      || state.activeLayer !== view.id
+      || state.activeWorldId !== view._mapDetailWorldId) return;
+  state.mapDetailActiveScale = target.scale;
+  state.mapDetailActiveUrl = target.url;
+  state.mapDetailPending = false;
+  if (!target.preserveStatus) {
+    setMapDetailStatus(target.original
+      ? 'Original drawing ready' : `${target.scale}x drawing ready`);
+    hideMapDetailStatusSoon();
+  }
+}
+
+function swapToPreloadedMapSource(view, target, token) {
+  const img = elements.activeMapImg;
+  if (!img || token !== state.mapDetailRequestToken
+      || state.activeLayer !== view.id
+      || state.activeWorldId !== view._mapDetailWorldId) return;
+  if (img.getAttribute('src') === target.url) {
+    finishMapDetailSwap(view, target, token);
+    return;
+  }
+  img.addEventListener('load', () => {
+    if (img.getAttribute('src') === target.url) {
+      finishMapDetailSwap(view, target, token);
+    }
+  }, { once: true });
+  img.src = target.url;
+}
+
+function fallbackToOriginalMapSource(view, token) {
+  const original = {
+    url: mapViewUrl(view),
+    scale: mapDetailOriginalScale(view),
+    original: true,
+    preserveStatus: true,
+  };
+  if (elements.activeMapImg?.getAttribute('src') === original.url) return;
+  const preload = new Image();
+  preload.onload = () => swapToPreloadedMapSource(view, original, token);
+  preload.src = original.url;
+}
+
+function requestMapDetail(view = currentMapView(), options = {}) {
+  if (!view || state.activeLayer !== view.id || !state.activeWorldId) return;
+  updateMapDetailControl(view);
+  const target = mapDetailTarget(view);
+  if (!target?.url) return;
+  if (!options.force && target.url === state.mapDetailFailedUrl) return;
+  if (target.url === state.mapDetailActiveUrl
+      && elements.activeMapImg?.getAttribute('src') === target.url) return;
+
+  cancelMapDetailRequest(false);
+  const token = state.mapDetailRequestToken;
+  view._mapDetailWorldId = state.activeWorldId;
+  state.mapDetailPending = true;
+  setMapDetailStatus(target.original
+    ? 'Loading the original drawing…'
+    : `Drawing ${target.scale}x view from the saved world…`);
+
+  const preload = new Image();
+  preload.onload = () => swapToPreloadedMapSource(view, target, token);
+  preload.onerror = () => {
+    if (token !== state.mapDetailRequestToken
+        || state.activeLayer !== view.id
+        || state.activeWorldId !== view._mapDetailWorldId) return;
+    state.mapDetailPending = false;
+    state.mapDetailFailedUrl = target.url;
+    if (target.original) {
+      setMapDetailStatus(
+        'The original map could not be reached; keeping the current view',
+        'error');
+    } else {
+      setMapDetailStatus(
+        `Could not draw ${target.scale}x; keeping the original map`, 'error');
+      fallbackToOriginalMapSource(view, token);
+    }
+  };
+  preload.src = target.url;
+}
+
+function scheduleAutoMapDetail() {
+  const view = currentMapView();
+  if (!view || mapDetailSelection(view) !== 'auto'
+      || !mapDetailCapability(view) || !mapDetailFilterIsCompatible(view)) return;
+  if (state.mapDetailDebounceTimer) {
+    window.clearTimeout(state.mapDetailDebounceTimer);
+  }
+  state.mapDetailDebounceTimer = window.setTimeout(() => {
+    state.mapDetailDebounceTimer = null;
+    requestMapDetail(view);
+  }, 180);
+}
+
+function mapGlobeTextureUrl(view) {
+  const capability = mapDetailCapability(view);
+  if (capability && window.AtlasMapDensity) {
+    return window.AtlasMapDensity.scaledUrl(
+      capability.endpoint, capability.view || view.id, 1);
+  }
+  return mapViewUrl(view);
+}
+
 function updateMapViewDetails(view, activeUrl = mapViewUrl(view)) {
   if (elements.activeMapViewTitle) elements.activeMapViewTitle.textContent = view.title;
   if (elements.activeMapViewDescription) {
     elements.activeMapViewDescription.textContent = view.description || '';
   }
-  setMapActionLink(elements.btnOpenCurrentMap, activeUrl);
-  setMapActionLink(elements.btnDownloadCurrentMap, activeUrl, view.download_name || `${view.id}.png`);
+  const originalUrl = view.original_url || activeUrl;
+  const originalName = view.original_download_name
+    || view.download_name || `${view.id}.png`;
+  setMapActionLink(elements.btnOpenCurrentMap, originalUrl);
+  setMapActionLink(elements.btnDownloadCurrentMap, originalUrl, originalName);
+  const downloadCopy = elements.btnDownloadCurrentMap?.querySelector('span');
+  if (downloadCopy) {
+    downloadCopy.textContent = view.original_url
+      ? 'Original PNG' : view.dynamic ? 'Filtered PNG' : 'Original PNG';
+  }
   elements.activeMapImg.alt = `${view.title} for the active world`;
   elements.mapMouseCoords.textContent = view.inspectable === false
     ? 'Composite or illustrated sheet · cell inspection is unavailable'
@@ -2600,13 +2877,18 @@ function updateMapViewDetails(view, activeUrl = mapViewUrl(view)) {
 
 function displayMapView(view) {
   if (!state.activeWorldId || !view?.available || !view.url) return;
+  cancelMapDetailRequest();
   const activeUrl = mapViewUrl(view);
+  view._mapDetailWorldId = state.activeWorldId;
+  state.mapDetailActiveScale = mapDetailOriginalScale(view);
+  state.mapDetailActiveUrl = activeUrl;
+  state.mapDetailFailedUrl = null;
   updateMapViewDetails(view, activeUrl);
+  updateMapDetailControl(view);
   renderMapLayerLegend(view);
   const img = elements.activeMapImg;
   img.classList.toggle('is-filtering', Boolean(view.dynamic));
-  img.onerror = () => {
-    img.onerror = null;
+  img.addEventListener('error', () => {
     img.classList.remove('is-filtering');
     // A stopped/restarting local server is not evidence that this durable map
     // disappeared.  Keep the catalogue intact so selecting the layer again
@@ -2615,14 +2897,18 @@ function displayMapView(view) {
       elements.activeMapViewDescription.textContent =
         'The map file could not be reached. Restart Atlas Studio if needed, then select this layer again.';
     }
-  };
-  img.onload = () => img.classList.remove('is-filtering');
+  }, { once: true });
+  img.addEventListener('load', () => {
+    img.classList.remove('is-filtering');
+    scheduleAutoMapDetail();
+  }, { once: true });
   img.src = activeUrl;
 
   // Composite climate sheets and atlas plates are not valid equirectangular
   // globe textures. Keep the planet readable while the 2D stage shows them.
   const relief = state.mapCatalog.find(item => item.id === 'relief' && item.available);
-  const globeUrl = view.layout === 'world-map' ? activeUrl : relief?.url;
+  const globeView = view.layout === 'world-map' ? view : relief;
+  const globeUrl = globeView ? mapGlobeTextureUrl(globeView) : null;
   if (window.planetGlobe && globeUrl) window.planetGlobe.updateTexture(globeUrl);
 
   state.mapZoom = 1.0;
@@ -2634,12 +2920,21 @@ function displayMapView(view) {
 function refreshActiveDynamicMap() {
   const view = state.mapCatalog.find(item => item.id === state.activeLayer);
   if (!view?.dynamic) return;
+  cancelMapDetailRequest();
   const activeUrl = mapViewUrl(view);
+  state.mapDetailActiveScale = mapDetailOriginalScale(view);
+  state.mapDetailActiveUrl = activeUrl;
+  state.mapDetailFailedUrl = null;
   updateMapViewDetails(view, activeUrl);
   renderMapLayerLegend(view);
+  updateMapDetailControl(view);
   const img = elements.activeMapImg;
   img.classList.add('is-filtering');
-  img.onload = () => img.classList.remove('is-filtering');
+  img.addEventListener('load', () => {
+    img.classList.remove('is-filtering');
+    updateMapDetailControl(view);
+    scheduleAutoMapDetail();
+  }, { once: true });
   img.src = activeUrl;
   if (window.planetGlobe && view.layout === 'world-map') {
     window.planetGlobe.updateTexture(activeUrl);
@@ -2758,6 +3053,13 @@ async function loadMapCatalog() {
 }
 
 function setupLayerSwitcher() {
+  elements.mapDetailSelect?.addEventListener('change', (event) => {
+    const view = currentMapView();
+    if (!view) return;
+    state.mapDetailSelections[mapDetailKey(view)] = event.target.value;
+    state.mapDetailFailedUrl = null;
+    requestMapDetail(view, { force: true });
+  });
   elements.layerBar?.addEventListener('click', (event) => {
     const button = event.target.closest('.layer-btn');
     if (!button || button.disabled) return;
