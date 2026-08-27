@@ -13,12 +13,14 @@ import re
 from urllib.parse import quote
 
 from .dynamic_maps import dynamic_map_spec
+from .manifest import read_json
 from .map_frame import plate_frame
+from .plates import WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME
 
 
 # 4 adds `geo_frame`: where the world sits inside a rendered sheet that is not
 # a bare edge-to-edge plate.
-MAP_CATALOG_SCHEMA_VERSION = 4
+MAP_CATALOG_SCHEMA_VERSION = 5
 
 PRECIPITATION_BANDS_FILE = "07_precipitation_bands_v1.png"
 
@@ -356,13 +358,84 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
         })
 
     plates_dir = os.path.join(world_dir, "plates")
-    found_world_plate = False
+    named_world_path = os.path.join(plates_dir, WORLD_PLATE_FILENAME)
+    unlabelled_world_path = os.path.join(
+        plates_dir, WORLD_UNLABELLED_FILENAME)
+    found_world_plate = os.path.isfile(named_world_path)
+
+    if found_world_plate:
+        relative = os.path.join("plates", WORLD_PLATE_FILENAME)
+        views.append({
+            "id": "atlas_world_named",
+            "group": "atlas",
+            "title": "Illustrated world — named",
+            "description": "The canonical illustrated world sheet with its cartographic names and title.",
+            "available": True,
+            "inspectable": False,
+            "layout": "atlas-plate",
+            "url": _file_url(world_id, relative),
+            "download_name": WORLD_PLATE_FILENAME,
+            "kind": "world",
+            "variant": "named",
+            "label_mode": "full",
+        })
+
+    unlabelled_available = os.path.isfile(unlabelled_world_path)
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    has_world_record = any(
+        row.get("kind") == "world"
+        and str(row.get("variant") or "named") != "unlabelled"
+        for row in [*(summary.get("atlas_plates") or []),
+                    *((summary.get("atlas_render") or {}).get("deferred") or [])]
+    )
+    can_create_unlabelled = (
+        not unlabelled_available
+        and found_world_plate
+        and os.path.isfile(os.path.join(world_dir, "atlas_source.json"))
+        and has_numeric_world
+        and has_world_record
+    )
+    unlabelled_relative = os.path.join("plates", WORLD_UNLABELLED_FILENAME)
+    unlabelled_view = {
+        "id": "atlas_world_unlabelled",
+        "group": "atlas",
+        "title": "Illustrated world — no labels",
+        "description": (
+            "The same illustrated geography and apparatus without names, "
+            "named legend rows, or cartouche text."
+            if unlabelled_available else
+            "Create the no-label companion from saved fields without "
+            "re-running the simulation."
+            if can_create_unlabelled else
+            "This older world has no saved atlas source for a no-label "
+            "companion; re-simulate it once with the current version."
+        ),
+        "available": unlabelled_available,
+        "inspectable": False,
+        "layout": "atlas-plate",
+        "url": (_file_url(world_id, unlabelled_relative)
+                if unlabelled_available else None),
+        "download_name": WORLD_UNLABELLED_FILENAME,
+        "kind": "world",
+        "variant": "unlabelled",
+        "label_mode": "none",
+    }
+    if can_create_unlabelled:
+        unlabelled_view["create_action"] = {
+            "label": "Create no-label version",
+            "endpoint": (
+                f"/api/worlds/{quote(world_id, safe='')}/atlas/render-unlabelled"
+            ),
+        }
+    views.append(unlabelled_view)
+
     if os.path.isdir(plates_dir):
         for filename in sorted(os.listdir(plates_dir)):
             if not filename.lower().endswith(".png"):
                 continue
+            if filename in {WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME}:
+                continue
             title, kind = _atlas_title(filename)
-            found_world_plate = found_world_plate or kind == "world"
             relative = os.path.join("plates", filename)
             views.append({
                 "id": f"atlas_{_safe_id(os.path.splitext(filename)[0])}",
@@ -380,21 +453,23 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
     legacy_atlas = "16_atlas_world.png"
     if not found_world_plate and os.path.isfile(os.path.join(world_dir, legacy_atlas)):
         views.append({
-            "id": "atlas_legacy_world", "group": "atlas",
-            "title": "Illustrated world", "kind": "world",
+            "id": "atlas_world_named", "group": "atlas",
+            "title": "Illustrated world — named", "kind": "world",
             "description": "Whole-world illustrated atlas from an earlier Atlas format.",
             "available": True, "inspectable": False, "layout": "atlas-plate",
             "url": _file_url(world_id, legacy_atlas),
             "download_name": legacy_atlas,
+            "variant": "named", "label_mode": "full",
         })
         found_world_plate = True
     if not found_world_plate:
         views.append({
-            "id": "atlas_world", "group": "atlas",
-            "title": "Illustrated world", "kind": "world",
+            "id": "atlas_world_named", "group": "atlas",
+            "title": "Illustrated world — named", "kind": "world",
             "description": "Whole-world illustrated atlas; generate with the Full atlas option to create it.",
             "available": False, "inspectable": False, "layout": "atlas-plate",
-            "url": None, "download_name": "00-world.png",
+            "url": None, "download_name": WORLD_PLATE_FILENAME,
+            "variant": "named", "label_mode": "full",
         })
 
     projection_dir = os.path.join(world_dir, "projections")

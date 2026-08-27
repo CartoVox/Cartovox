@@ -19,8 +19,11 @@ from PIL import Image
 
 from generate import build_world
 from verify import DEFAULT_SEEDS
+from world import atlas
 from world.config import CONFIG
-from world.deferred_atlas import render_deferred_atlas, write_atlas_source
+from world.deferred_atlas import (render_deferred_atlas,
+                                  render_unlabelled_world_plate,
+                                  write_atlas_source)
 from world.names import Language
 
 
@@ -300,6 +303,36 @@ def test_compact_atlas_fixture_exercises_named_world_continent_and_deferred_path
         width = int(kwargs["width_px"])
         Image.new("RGB", (width, max(1, width // 2)), (30, 60, 90)).save(
             output_path)
+        atlas.PLATE_AUDITS[str(output_path)] = {
+            "schema_version": 1,
+            "profile": "balanced",
+            "mode": kwargs["mode"],
+            "offered": 3,
+            "placed": 2,
+            "dropped_count": 1,
+            "by_class": {"water": {"offered": 3, "placed": 2,
+                                      "dropped": 1}},
+            "clipped": 0,
+            "overlaps": 0,
+            "misplaced": [],
+        }
+        companion_path = kwargs.get("companion_path")
+        if companion_path:
+            Image.new("RGB", (width, max(1, width // 2)), (30, 60, 90)).save(
+                companion_path)
+            atlas.PLATE_AUDITS[str(companion_path)] = {
+                "schema_version": 1,
+                "profile": "balanced",
+                "mode": kwargs["mode"],
+                "label_mode": "none",
+                "offered": 0,
+                "placed": 0,
+                "dropped_count": 0,
+                "by_class": {},
+                "clipped": 0,
+                "overlaps": 0,
+                "misplaced": [],
+            }
 
     with patch("world.deferred_atlas.atlas.render_atlas", fake_render):
         result = render_deferred_atlas(str(tmp_path))
@@ -308,9 +341,23 @@ def test_compact_atlas_fixture_exercises_named_world_continent_and_deferred_path
     assert [call["path"] for call in calls] == [
         "plates/00-world.png", "plates/01-gundland.png"]
     assert all(call["world_name"] == "Fixture Atlas" for call in calls)
-    assert len(result["completed"]) == 2
+    assert len(result["completed"]) == 3
+    assert result["completed_plate_count"] == 2
     assert result["deferred"] == []
     assert result["atlas_render"]["complete"] is True
+    assert result["atlas_render"]["label_profile"] == "balanced"
+    assert all(row["label_audit"]["profile"] == "balanced"
+               for row in result["completed"])
+    saved = json.loads(
+        (tmp_path / "world_summary.json").read_text(encoding="utf-8"))
+    assert [(row["variant"], row["label_mode"], row["path"])
+            for row in saved["atlas_plates"]] == [
+        ("named", "full", "plates/00-world.png"),
+        ("unlabelled", "none", "plates/00-world-unlabelled.png"),
+        ("named", "full", "plates/01-gundland.png"),
+    ]
+    assert saved["atlas_render"]["completed_count"] == 2
+    assert saved["atlas_render"]["output_count"] == 3
 
 
 def test_compact_atlas_fixture_pins_named_and_unlabelled_world_contract():
@@ -321,3 +368,44 @@ def test_compact_atlas_fixture_pins_named_and_unlabelled_world_contract():
         ("named", "full", "plates/00-world.png"),
         ("unlabelled", "none", "plates/00-world-unlabelled.png"),
     ]
+
+
+def test_saved_world_can_create_only_the_unlabelled_variant(tmp_path):
+    spec = _fixture("compact-atlas.json")
+    _write_compact_atlas_world(tmp_path, spec)
+    named_path = tmp_path / "plates" / "00-world.png"
+    named_path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (32, 16), (20, 40, 60)).save(named_path)
+    calls = []
+
+    def fake_render(*args, **kwargs):
+        output_path = Path(args[7])
+        calls.append({
+            "path": output_path.relative_to(tmp_path).as_posix(),
+            "label_mode": kwargs.get("label_mode"),
+            "companion_path": kwargs.get("companion_path"),
+        })
+        Image.new("RGB", (32, 16), (20, 40, 60)).save(output_path)
+        atlas.PLATE_AUDITS[str(output_path)] = {
+            "schema_version": 1, "profile": "balanced", "mode": "world",
+            "label_mode": "none", "offered": 0, "placed": 0,
+            "dropped_count": 0, "by_class": {}, "dropped": [],
+            "clipped": 0, "overlaps": 0, "misplaced": [],
+        }
+
+    with patch("world.deferred_atlas.atlas.render_atlas", fake_render):
+        result = render_unlabelled_world_plate(str(tmp_path))
+
+    assert calls == [{
+        "path": "plates/00-world-unlabelled.png",
+        "label_mode": "none",
+        "companion_path": None,
+    }]
+    assert result["record"]["variant"] == "unlabelled"
+    assert result["record"]["label_mode"] == "none"
+    saved = json.loads(
+        (tmp_path / "world_summary.json").read_text(encoding="utf-8"))
+    assert saved["atlas_render"]["completed_count"] == 1
+    assert saved["atlas_render"]["output_count"] == 2
+    assert [row["variant"] for row in saved["atlas_plates"]] == [
+        "named", "unlabelled"]

@@ -25,6 +25,57 @@ import numpy as np
 from .analysis import label_components
 
 
+WORLD_PLATE_FILENAME = "00-world.png"
+WORLD_UNLABELLED_FILENAME = "00-world-unlabelled.png"
+
+
+def plate_progress_label(plate):
+    """Human-readable plate product without changing the plate count."""
+    label = str(plate.get("file") or "plate")[3:]
+    if plate.get("kind") == "world":
+        return f"{label} (named + no labels)"
+    return label
+
+
+def plate_variant_records(plate, world_dir, named_path, audits=None):
+    """Summary records for the files emitted by one simulated atlas plate."""
+    audits = audits or {}
+    named = dict(plate)
+    named.update({
+        "variant": "named",
+        "label_mode": "full",
+        "path": os.path.relpath(named_path, world_dir),
+    })
+    audit = audits.get(str(named_path))
+    if isinstance(audit, dict):
+        named["label_audit"] = audit
+    records = [named]
+
+    if plate.get("kind") == "world":
+        companion_path = os.path.join(
+            os.path.dirname(named_path), WORLD_UNLABELLED_FILENAME)
+        if os.path.isfile(companion_path):
+            companion = dict(plate)
+            companion.update({
+                "file": os.path.splitext(WORLD_UNLABELLED_FILENAME)[0],
+                "source_file": plate.get("file"),
+                "variant": "unlabelled",
+                "label_mode": "none",
+                "path": os.path.relpath(companion_path, world_dir),
+            })
+            audit = audits.get(str(companion_path))
+            if isinstance(audit, dict):
+                companion["label_audit"] = audit
+            records.append(companion)
+    return records
+
+
+def simulated_plate_count(records):
+    """Count authored sheets, not their named/no-label file variants."""
+    return sum(1 for row in records
+               if str(row.get("variant") or "named") != "unlabelled")
+
+
 def reset_plate_dir(pdir):
     """
     Wipe previous plates so a new run cannot leave Liannrio next to Ilati.

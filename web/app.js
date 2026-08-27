@@ -2493,16 +2493,20 @@ function renderMapCatalog() {
   if (elements.layerBar) {
     elements.layerBar.innerHTML = groupViews.map(view => {
       const kind = mapViewKindLabel(view);
-      const unavailable = view.available ? '' : 'disabled';
-      const title = view.available
-        ? view.description
-        : `${view.title} is not present in this saved world. Re-simulate it with the current version to create this view.`;
-      return `<button type="button" class="layer-btn ${view.id === state.activeLayer ? 'active' : ''}"
+      const canCreate = Boolean(!view.available && view.create_action?.endpoint);
+      const unavailable = (view.available || canCreate) ? '' : 'disabled';
+      const title = view.description || (view.available
+        ? view.title
+        : `${view.title} is not present in this saved world. Re-simulate it with the current version to create this view.`);
+      return `<button type="button" class="layer-btn ${view.id === state.activeLayer ? 'active' : ''} ${canCreate ? 'can-create' : ''}"
                       data-layer="${escapeHtml(view.id)}" role="tab"
+                      ${canCreate ? `data-create-map-view="${escapeHtml(view.id)}"` : ''}
                       aria-selected="${view.id === state.activeLayer}" ${unavailable}
                       aria-label="${escapeHtml(view.title)}${kind ? ` (${escapeHtml(kind)})` : ''}"
                       title="${escapeHtml(title || view.title)}">
-                ${escapeHtml(view.title)}${kind ? `<span class="view-kind">${escapeHtml(kind)}</span>` : ''}
+                ${escapeHtml(view.title)}${canCreate
+                  ? `<span class="view-kind">${escapeHtml(view.create_action.label || 'create')}</span>`
+                  : (kind ? `<span class="view-kind">${escapeHtml(kind)}</span>` : '')}
               </button>`;
     }).join('');
   }
@@ -2643,6 +2647,46 @@ function selectMapView(viewId) {
   displayMapView(view);
 }
 
+async function createMapView(view) {
+  if (!state.activeWorldId || state.isGenerating || !view?.create_action?.endpoint) return;
+  state.isGenerating = true;
+  elements.generationModal.classList.remove('hidden');
+  elements.generationProgressBar.style.width = '0%';
+  elements.generationProgressBar.classList.add('working');
+  elements.generationProgressBar.classList.remove('failed');
+  elements.generationStepText.textContent = 'Loading the saved atlas source…';
+  elements.generationSubtitle.textContent = `${state.activeWorldId} · no-label world plate only`;
+  elements.generationClock.textContent = '0%  ·  elapsed 0s';
+  elements.generationLogTerminal.innerHTML = '';
+  elements.btnViewGeneratedWorld.classList.add('hidden');
+  setGenerationCancellationAvailable(false);
+  try {
+    const response = await fetch(view.create_action.endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not create the no-label plate');
+    state.activeJobId = result.world_id;
+    pollGenerationLogs(result.world_id, {
+      doneText: 'The no-label world plate is ready.',
+      onComplete: async () => {
+        await loadMapCatalog();
+        await loadAtlasPlates();
+        selectMapView('atlas_world_unlabelled');
+      },
+    });
+  } catch (error) {
+    state.isGenerating = false;
+    state.activeJobId = null;
+    setGenerationCancellationAvailable(false);
+    elements.generationProgressBar.classList.remove('working');
+    elements.generationProgressBar.classList.add('failed');
+    elements.generationStepText.textContent = `Could not create the no-label plate: ${error.message}`;
+  }
+}
+
 async function loadMapCatalog() {
   if (!state.activeWorldId) {
     clearMapCatalog('Preview only');
@@ -2703,6 +2747,11 @@ function setupLayerSwitcher() {
   elements.layerBar?.addEventListener('click', (event) => {
     const button = event.target.closest('.layer-btn');
     if (!button || button.disabled) return;
+    if (button.dataset.createMapView) {
+      const view = state.mapCatalog.find(item => item.id === button.dataset.createMapView);
+      createMapView(view);
+      return;
+    }
     selectMapView(button.dataset.layer);
   });
   elements.mapCategoryBar?.addEventListener('click', (event) => {
@@ -4550,7 +4599,8 @@ function saveGenerationPreferences() {
       quick: Boolean(quick?.checked),
       atlas: atlas ? Boolean(atlas.checked) : true,
       atlasQuality: document.getElementById('header-atlas-quality')?.value || 'publication',
-      atlasVillageDensity: document.getElementById('header-atlas-village-density')?.value || '0.55',
+      atlasLabelProfile: document.getElementById('header-atlas-label-profile')?.value || 'balanced',
+      lakeDisplayProfile: document.getElementById('header-lake-display-profile')?.value || 'balanced',
       atlasWorld: Boolean(document.getElementById('header-atlas-world')?.checked),
       atlasContinents: Boolean(document.getElementById('header-atlas-continents')?.checked),
       atlasRegions: Boolean(document.getElementById('header-atlas-regions')?.checked),
@@ -4567,9 +4617,21 @@ function restoreGenerationPreferences() {
     if (atlas && typeof saved.atlas === 'boolean') atlas.checked = saved.atlas;
     const quality = document.getElementById('header-atlas-quality');
     if (quality && ['draft', 'publication'].includes(saved.atlasQuality)) quality.value = saved.atlasQuality;
-    const villageDensity = document.getElementById('header-atlas-village-density');
-    if (villageDensity && ['0', '0.3', '0.55', '0.8', '1'].includes(String(saved.atlasVillageDensity))) {
-      villageDensity.value = String(saved.atlasVillageDensity);
+    const labelProfile = document.getElementById('header-atlas-label-profile');
+    if (labelProfile) {
+      if (['quiet', 'balanced', 'reference'].includes(saved.atlasLabelProfile)) {
+        labelProfile.value = saved.atlasLabelProfile;
+      } else if (saved.atlasVillageDensity !== undefined) {
+        // Migrate the retired header slider without discarding the author's
+        // preference. The exact density control remains available in Advanced.
+        const density = Number(saved.atlasVillageDensity);
+        labelProfile.value = density <= 0.3 ? 'quiet'
+          : density >= 0.8 ? 'reference' : 'balanced';
+      }
+    }
+    const lakeProfile = document.getElementById('header-lake-display-profile');
+    if (lakeProfile && ['scientific', 'balanced', 'major'].includes(saved.lakeDisplayProfile)) {
+      lakeProfile.value = saved.lakeDisplayProfile;
     }
     for (const [id, key] of [
       ['header-atlas-world', 'atlasWorld'],
@@ -4588,7 +4650,8 @@ function restoreGenerationPreferences() {
     saveGenerationPreferences();
   };
   atlas?.addEventListener('change', syncAtlasOptions);
-  document.querySelectorAll('#header-atlas-options input, #header-atlas-options select')
+  document.querySelectorAll(
+    '#header-map-options select, #header-atlas-options input, #header-atlas-options select')
     .forEach(control => control.addEventListener('change', saveGenerationPreferences));
   syncAtlasOptions();
 }
@@ -4599,7 +4662,8 @@ function collectAtlasOptions() {
     include_world: Boolean(document.getElementById('header-atlas-world')?.checked),
     include_continents: Boolean(document.getElementById('header-atlas-continents')?.checked),
     include_regions: Boolean(document.getElementById('header-atlas-regions')?.checked),
-    village_label_density: Number(document.getElementById('header-atlas-village-density')?.value || 0.55),
+    label_profile: document.getElementById('header-atlas-label-profile')?.value || 'balanced',
+    lake_profile: document.getElementById('header-lake-display-profile')?.value || 'balanced',
   };
 }
 

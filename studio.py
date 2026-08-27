@@ -88,6 +88,22 @@ def _config_migration_note(world_dir: str) -> dict:
     return report
 SESSION_HEADER = "X-Atlas-Session"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+# Python supplements its built-in MIME table from the Windows registry. A
+# machine-level .js association can therefore make the same frozen build serve
+# scripts as text/plain. WebView2 correctly refuses that response because Atlas
+# also sends X-Content-Type-Options: nosniff, leaving every dashboard control
+# without its JavaScript handler. These are application assets, so their types
+# must be deterministic rather than inherited from the host machine.
+STATIC_CONTENT_TYPES = {
+    ".css": "text/css; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".md": "text/markdown; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".ttf": "font/ttf",
+    ".webmanifest": "application/manifest+json; charset=utf-8",
+}
 # A style key is interpolated into a filename, so bound it to the shape the
 # renderers actually produce rather than trusting the request path.
 STYLE_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
@@ -98,6 +114,20 @@ CLIENT_DISCONNECTS = (BrokenPipeError, ConnectionResetError, ConnectionAbortedEr
 # In-memory generation jobs tracker
 JOBS: Dict[str, Dict[str, Any]] = {}
 JOBS_LOCK = threading.Lock()
+
+
+def static_content_type(file_path: str) -> str:
+    """Return a stable MIME type for executable and text web assets.
+
+    Binary map and download formats still use Python's platform table. The
+    browser-facing shell formats are fixed here so Windows file associations
+    cannot decide whether WebView2 is allowed to execute the dashboard.
+    """
+    suffix = os.path.splitext(file_path)[1].lower()
+    if suffix in STATIC_CONTENT_TYPES:
+        return STATIC_CONTENT_TYPES[suffix]
+    mime_type, _ = mimetypes.guess_type(file_path)
+    return mime_type or "application/octet-stream"
 
 # Renders get their own registry rather than sharing the generation one. A
 # render only ever writes into the world's ``renders/`` folder, so it is not
@@ -590,8 +620,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         if not os.path.exists(file_path) or not os.path.isfile(file_path):
             self.send_error(404, "File Not Found")
             return
-        mime_type, _ = mimetypes.guess_type(file_path)
-        mime_type = content_type or mime_type or "application/octet-stream"
+        mime_type = content_type or static_content_type(file_path)
         
         file_size = os.path.getsize(file_path)
         try:
@@ -1444,10 +1473,22 @@ class StudioHandler(BaseHTTPRequestHandler):
                     kind = "world" if fn.startswith("00-") else (
                         "region" if fn[:2].isdigit() and int(fn[:2]) >= 10
                         else "continent")
+                    if fn == "00-world.png":
+                        title = "Illustrated world — named"
+                        variant = "named"
+                    elif fn == "00-world-unlabelled.png":
+                        title = "Illustrated world — no labels"
+                        variant = "unlabelled"
+                    else:
+                        title = (fn[3:-4].replace("-", " ").title()
+                                 if len(fn) > 7 else fn)
+                        variant = "named"
                     plates.append({
                         "file": fn,
                         "kind": kind,
-                        "title": fn[3:-4].replace("-", " ").title() if len(fn) > 7 else fn,
+                        "title": title,
+                        "variant": variant,
+                        "label_mode": "none" if variant == "unlabelled" else "full",
                         "url": f"/api/worlds/{world_id}/file/plates/{fn}",
                     })
             styles = []
@@ -1946,6 +1987,67 @@ class StudioHandler(BaseHTTPRequestHandler):
                 job["current_step"] = "Cancellation requested; finishing the current safe unit…"
             return self._send_json({"status": "cancelling", "world_id": world_id})
 
+        if path.startswith("/api/worlds/") and path.endswith("/atlas/render-unlabelled"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            manifest = load_manifest(world_dir) or {}
+            seed = int(manifest.get("seed") or 60613)
+            preset = str(manifest.get("preset") or "balanced")
+            with JOBS_LOCK:
+                existing = JOBS.get(world_id)
+                if existing and existing.get("status") == "running":
+                    return self._send_json(
+                        {"error": "This world already has an active job"}, 409)
+                _retire_finished_jobs()
+                JOBS[world_id] = _new_job(
+                    world_id, seed, preset,
+                    f"[   0.0s] creating the no-label world plate for {world_id}",
+                    "Loading the saved atlas source…", cancellable=False)
+            log_cb, progress_cb, _cancel_cb = _job_reporters(world_id)
+
+            def run_unlabelled_atlas():
+                from world.deferred_atlas import render_unlabelled_world_plate
+                started = time.time()
+                try:
+                    result = render_unlabelled_world_plate(
+                        world_dir, progress_callback=progress_cb,
+                        log_callback=log_cb)
+                    log_cb("created plates/00-world-unlabelled.png")
+                    current = load_manifest(world_dir) or {}
+                    record_revision(
+                        world_dir, kind="atlas_render",
+                        label="Created no-label world plate",
+                        resolved_config=read_json(
+                            os.path.join(world_dir, "world_config.json"), {}),
+                        brief=current.get("brief"),
+                        extra={"atlas_render": result.get("atlas_render")},
+                    )
+                    with JOBS_LOCK:
+                        job = JOBS[world_id]
+                        job["status"] = "completed"
+                        job["progress"] = 100
+                        job["elapsed"] = round(time.time() - started, 1)
+                        job["eta"] = 0
+                        job["current_step"] = "The no-label world plate is ready"
+                        job["outputs"] = {
+                            "atlas_requested": True,
+                            "atlas_render": result.get("atlas_render") or {},
+                        }
+                except Exception as exc:
+                    import traceback
+                    with JOBS_LOCK:
+                        job = JOBS[world_id]
+                        job["status"] = "failed"
+                        job["error"] = str(exc)
+                        job["eta"] = None
+                        job["current_step"] = f"No-label plate failed: {exc}"
+                        job["logs"].append(f"[ERROR] {traceback.format_exc()}")
+
+            threading.Thread(target=run_unlabelled_atlas, daemon=True).start()
+            return self._send_json({"status": "started", "world_id": world_id})
+
         if path.startswith("/api/worlds/") and path.endswith("/atlas/render-deferred"):
             world_id = path.split("/")[3]
             world_dir = self._resolve_world_dir(world_id)
@@ -1987,9 +2089,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                         stop_callback=stop_atlas, log_callback=log_cb,
                         quality=retry_quality)
                     remaining = len(result.get("deferred") or [])
+                    completed_count = int(result.get("completed_plate_count") or 0)
                     log_cb(
-                        f"rendered {len(result.get('completed') or [])} deferred plate"
-                        f"{'s' if len(result.get('completed') or []) != 1 else ''}; "
+                        f"rendered {completed_count} deferred plate"
+                        f"{'s' if completed_count != 1 else ''}; "
                         f"{remaining} remaining")
                     current = load_manifest(world_dir) or {}
                     record_revision(
@@ -2467,20 +2570,46 @@ class StudioHandler(BaseHTTPRequestHandler):
             preset = body.get("preset", "balanced")
             atlas = bool(body.get("atlas", True))
             raw_atlas_options = body.get("atlas_options") or {}
-            try:
-                village_label_density = max(0.0, min(
-                    1.0, float(raw_atlas_options.get(
-                        "village_label_density", 0.55))))
-            except (TypeError, ValueError):
+            village_label_density = None
+            if "village_label_density" in raw_atlas_options:
+                try:
+                    village_label_density = max(0.0, min(
+                        1.0, float(raw_atlas_options["village_label_density"])))
+                except (TypeError, ValueError):
+                    return self._send_json(
+                        {"error": "Atlas village-label density must be between 0 and 1"},
+                        400)
+            if "label_profile" in raw_atlas_options:
+                label_profile = str(
+                    raw_atlas_options["label_profile"]).strip().lower()
+            elif village_label_density is not None:
+                # Compatibility for a cached pre-profile Studio client.
+                label_profile = ("quiet" if village_label_density <= 0.3 else
+                                 "reference" if village_label_density >= 0.8 else
+                                 "balanced")
+            else:
+                label_profile = "balanced"
+            if label_profile not in ("quiet", "balanced", "reference"):
                 return self._send_json(
-                    {"error": "Atlas village-label density must be between 0 and 1"},
+                    {"error": "Atlas label profile must be quiet, balanced, or reference"},
                     400)
+            raw_lake_profile = str(raw_atlas_options.get(
+                "lake_profile", "balanced")).strip().lower()
+            if raw_lake_profile not in (
+                    "all", "scientific", "balanced", "major"):
+                return self._send_json({
+                    "error": "Lake detail must be scientific, balanced, or major"
+                }, 400)
+            from world.lake_display import normalise_lake_display_profile
+            lake_profile = normalise_lake_display_profile(raw_lake_profile)
             atlas_options = {
                 "quality": ("draft" if raw_atlas_options.get("quality") == "draft"
                             else "publication"),
                 "include_world": bool(raw_atlas_options.get("include_world", True)),
                 "include_continents": bool(raw_atlas_options.get("include_continents", True)),
                 "include_regions": bool(raw_atlas_options.get("include_regions", True)),
+                "label_profile": label_profile,
+                "lake_profile": lake_profile,
                 "village_label_density": village_label_density,
             }
             if atlas and not any(atlas_options[key] for key in (
@@ -2623,10 +2752,22 @@ class StudioHandler(BaseHTTPRequestHandler):
                         cfg, terrain_heightmap_path=terrain_filename)
                 cfg, quality_adjustments = enforce_studio_quality(
                     cfg, quick=quick)
+                # This is a renderer policy shared by relief and illustrated
+                # sheets, so it remains meaningful when the atlas itself is
+                # disabled.
+                cfg = dataclasses.replace(
+                    cfg, lake_display_profile=atlas_options["lake_profile"])
                 if atlas:
-                    cfg = dataclasses.replace(
-                        cfg, atlas_village_label_density=(
-                            atlas_options["village_label_density"]))
+                    atlas_updates = {
+                        "atlas_label_profile": atlas_options["label_profile"],
+                    }
+                    # Old clients may still send the former header value. It
+                    # remains a compatible Advanced multiplier, but is no
+                    # longer the product-level label policy.
+                    if atlas_options["village_label_density"] is not None:
+                        atlas_updates["atlas_village_label_density"] = (
+                            atlas_options["village_label_density"])
+                    cfg = dataclasses.replace(cfg, **atlas_updates)
                 if atlas and atlas_options["quality"] == "draft":
                     cfg = dataclasses.replace(
                         cfg,

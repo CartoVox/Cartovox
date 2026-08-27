@@ -39,7 +39,9 @@ from world.civilization import Civilization
 from world import render, analysis, atlas
 from world.atlas import atlas_memory_report
 from world.plate_memory import deferred_plate, out_of_memory_note
-from world.plates import choose_plates, reset_plate_dir
+from world.plates import (WORLD_UNLABELLED_FILENAME, choose_plates,
+                          plate_progress_label, plate_variant_records,
+                          reset_plate_dir, simulated_plate_count)
 from world.fantasy import Fantasy
 from world.settlement import Settlements
 from world.names import NameForge
@@ -393,7 +395,8 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     o = cfg.out_dir
     relief = render.render_relief(grid, cfg, elev, land, hyd,
                                   f"{o}/01_relief.png",
-                                  title="Physical relief, rivers and lakes")
+                                  title="Physical relief, rivers and lakes",
+                                  names=named)
     biome_img = render.render_biomes(grid, cfg, elev, land, hyd, biome_id, canopy,
                                      f"{o}/02_biomes.png", title="Biomes and vegetation")
     projection_sources = os.path.join(o, "projection_sources")
@@ -502,14 +505,18 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             # a minute or more, and a bar that only moves on completion looks
             # stalled for exactly as long as the work actually takes.
             prog.sub(i, len(plates),
-                     f"plate {i + 1} of {len(plates)}, {pl['file'][3:]}")
+                     f"plate {i + 1} of {len(plates)}, {plate_progress_label(pl)}")
             path = os.path.join(pdir, pl["file"] + ".png")
+            companion_path = (os.path.join(pdir, WORLD_UNLABELLED_FILENAME)
+                              if pl["kind"] == "world" else None)
             try:
                 atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
                                    path, civ=civ, fantasy=fant, settle=settle,
                                    tec=tec, names=named, region=pl["region"],
                                    width_px=pl["width_px"], title=pl["title"],
-                                   mode=pl["mode"], seed=cfg.seed)
+                                   mode=pl["mode"], seed=cfg.seed,
+                                   label_mode="full",
+                                   companion_path=companion_path)
             except MemoryError as exc:
                 # One plate, not the whole generation. The world is finished
                 # and saved; this sheet is marked for a later, smaller retry.
@@ -519,12 +526,13 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                 prog.sub(i + 1, len(plates),
                          f"deferred plate {i + 1} of {len(plates)}: {pl['file'][3:]}")
                 continue
-            rec = dict(pl)
-            rec["path"] = os.path.relpath(path, o)
-            plates_meta.append(rec)
-            step(f"  {pl['kind']:<9} {pl['file']}")
+            records = plate_variant_records(pl, o, path, atlas.PLATE_AUDITS)
+            plates_meta.extend(records)
+            variants = " + no labels" if len(records) == 2 else ""
+            step(f"  {pl['kind']:<9} {pl['file']}{variants}")
             prog.sub(i + 1, len(plates),
-                     f"completed plate {i + 1} of {len(plates)}: {pl['file'][3:]}")
+                     f"completed plate {i + 1} of {len(plates)}: "
+                     f"{plate_progress_label(pl)}")
             if (atlas_stop_callback is not None and atlas_stop_callback()
                     and i + 1 < len(plates)):
                 deferred_plates.extend(deferred_plate(p) for p in plates[i + 1:])
@@ -543,14 +551,22 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     stats["atlas_render"] = {
         "quality": str((atlas_plan or {}).get("quality") or "publication"),
         "requested_count": requested_plate_count,
-        "completed_count": len(plates_meta),
+        "completed_count": simulated_plate_count(plates_meta),
+        "output_count": len(plates_meta),
         # Already reduced to the record that can rebuild each plate, including
         # why it was left — a pause and an out-of-memory plate are both
         # "deferred", and the author should be able to tell them apart.
         "deferred": list(deferred_plates),
         "complete": not deferred_plates,
         "memory": atlas_memory,
+        "label_profile": str(getattr(cfg, "atlas_label_profile", "balanced")),
+        "lake_display_profile": str(getattr(
+            cfg, "lake_display_profile", "balanced")),
     }
+    from world.lake_display import select_lakes_for_display
+    stats["lake_display"] = select_lakes_for_display(
+        grid, hyd, names=named,
+        profile=getattr(cfg, "lake_display_profile", "balanced")).provenance
     stats["generation_intent"] = {
         "magic_source": cfg.magic_source,
         "magic_cost": cfg.magic_cost,

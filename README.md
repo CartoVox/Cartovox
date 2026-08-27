@@ -98,9 +98,10 @@ editable atlas, naming system, history, and writing workspace.
 
 Requires **Python 3.10+**. The application runs locally and does not require an
 account, API key, database, or external service. The dashboard makes no
-network request at all: every script, style and font it uses is either bundled
-or already on the machine. `web/vendor/fonts/README.md` explains how to bundle
-the intended display type, which is otherwise substituted from system faces.
+network request at all: every script, style and font it uses is bundled with
+the application. Its local Inter, Newsreader, and Cinzel variable fonts ship
+with their SIL OFL 1.1 license texts; `web/vendor/fonts/README.md` records the
+exact files, sources, hashes, and installer checks.
 
 ### Tester builds
 
@@ -1151,10 +1152,13 @@ Things that are approximated, in case you build lore that leans on them:
   The binding cost is memory, not seconds — see `atlas_supersample` in
   `world/config.py`, and the note the renderer prints when a plate looks too
   big for the machine.
-- **No bundled type.** Faces are searched for in `assets/fonts/`, then the
+- **No bundled illustrated-plate type.** Faces drawn onto map plates are
+  searched for in `assets/fonts/`, then the
   host's library, then the ones matplotlib installs. Drop EB Garamond or IM
   Fell into `assets/fonts/` and every plate picks them up; see the README
-  there. Nothing is committed, because fetching a font is the author's call.
+  there. These are separate from the licensed Inter, Newsreader, and Cinzel
+  faces already bundled for the dashboard. Nothing is committed to the plate
+  folder, because choosing illustrated-map lettering is the author's call.
 
 ## It doesn't have to obey Earth
 

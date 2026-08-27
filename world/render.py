@@ -347,7 +347,7 @@ def _detail_sheet(rgb, land, grid, cfg, stream, coast_darkening=0.42):
                         coast_darkening=coast_darkening)
 
 
-def render_relief(grid, cfg, elev, land, hydro, out_path, title=None):
+def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None):
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
     rgb = np.where(land[..., None], LAND_RAMP(np.maximum(elev, 0.0)),
                    SEA_RAMP(np.minimum(elev, 0.0)))
@@ -360,9 +360,14 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None):
     shelf = (~land) & (elev > -260.0)
     rgb = np.where(shelf[..., None], rgb * 0.85 + np.array([110, 168, 190]) * 0.15, rgb)
 
-    # Water
-    rgb = np.where(hydro.lake[..., None], np.array([64, 118, 176]) * (0.7 + 0.5 * sh[..., None]), rgb)
-    rgb = np.where(hydro.salt_pan[..., None], np.array([226, 222, 208]) * (0.7 + 0.5 * sh[..., None]), rgb)
+    # General-purpose relief uses a cartographic selection. The raw masks stay
+    # on ``hydro`` for river clipping, inspection and every scientific export.
+    from .lake_display import select_lakes_for_display
+    displayed = select_lakes_for_display(
+        grid, hydro, names=names,
+        profile=getattr(cfg, "lake_display_profile", "balanced"))
+    rgb = np.where(displayed.lake[..., None], np.array([64, 118, 176]) * (0.7 + 0.5 * sh[..., None]), rgb)
+    rgb = np.where(displayed.salt_pan[..., None], np.array([226, 222, 208]) * (0.7 + 0.5 * sh[..., None]), rgb)
 
     # Coastline
     nb = grid.neighbors8(land.astype(np.int8))

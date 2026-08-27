@@ -565,8 +565,10 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         lake_nodes.append({
             "id": int(node.id), "basin_id": int(node.basin_id),
             "regime": str(node.regime), "area_km2": float(node.area_km2),
+            "hydrologically_open": bool(node.hydrologically_open),
             "volume_km3": float(node.volume_km3),
             "maximum_depth_m": float(node.maximum_depth_m),
+            "outlet_cell": int(node.outlet_cell),
             "outflow_m3yr": float(node.outflow_m3yr),
             "residence_time_years": float(node.residence_time_years),
         })

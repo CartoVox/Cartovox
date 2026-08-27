@@ -160,13 +160,18 @@ class FeedbackImprovementTests(unittest.TestCase):
         self.assertIn('id="text-input-modal"', markup)
         self.assertIn("requestTextInput", script)
 
-    def test_atlas_controls_expose_label_density_and_deferred_rendering(self):
+    def test_atlas_controls_expose_label_profiles_and_deferred_rendering(self):
         with open("web/index.html", "r", encoding="utf-8") as handle:
             markup = handle.read()
         with open("web/app.js", "r", encoding="utf-8") as handle:
             script = handle.read()
-        self.assertIn('id="header-atlas-village-density"', markup)
-        self.assertIn("village_label_density", script)
+        with open("world/config.py", "r", encoding="utf-8") as handle:
+            config = handle.read()
+        self.assertIn('id="header-atlas-label-profile"', markup)
+        self.assertIn("atlasLabelProfile", script)
+        self.assertIn("label_profile", script)
+        self.assertNotIn('id="header-atlas-village-density"', markup)
+        self.assertIn("atlas_village_label_density", config)
         self.assertIn("Render remaining plates", script)
 
     def test_generation_composer_is_scoped_to_create_not_global_header(self):

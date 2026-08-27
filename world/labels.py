@@ -24,8 +24,215 @@ plate resolution is six megabytes, and every question asked of it here is
 answered well enough by the cell field the simulation already computed.
 """
 
+import math
+
 import numpy as np
 from PIL import Image, ImageDraw
+
+
+LABEL_AUDIT_SCHEMA_VERSION = 1
+LABEL_PROFILES = ("quiet", "balanced", "reference")
+LABEL_CLASSES = (
+    "continent", "realm", "water", "range", "river", "power",
+    "capital", "city", "town", "village", "lane",
+)
+
+# The authored hierarchy at a reference-sized plate. These are offers to the
+# placer, not promises that every label will fit. A zero is deliberate: a
+# balanced continent sheet is a geographic overview, not a gazetteer, so its
+# villages wait for the explicit reference profile.
+LABEL_PROFILE_CONTRACT = {
+    "quiet": {
+        "world": {
+            "continent": 4, "realm": 2, "water": 6, "range": 2,
+            "river": 2, "power": 1, "capital": 4, "city": 3,
+            "town": 0, "village": 0, "lane": 0,
+        },
+        "continent": {
+            "continent": 1, "realm": 2, "water": 6, "range": 4,
+            "river": 4, "power": 2, "capital": 4, "city": 5,
+            "town": 2, "village": 0, "lane": 1,
+        },
+        "region": {
+            "continent": 0, "realm": 1, "water": 4, "range": 5,
+            "river": 6, "power": 3, "capital": 2, "city": 6,
+            "town": 8, "village": 3, "lane": 0,
+        },
+    },
+    "balanced": {
+        "world": {
+            "continent": 7, "realm": 3, "water": 11, "range": 4,
+            "river": 3, "power": 3, "capital": 7, "city": 8,
+            "town": 0, "village": 0, "lane": 2,
+        },
+        "continent": {
+            "continent": 1, "realm": 3, "water": 11, "range": 7,
+            "river": 7, "power": 5, "capital": 7, "city": 10,
+            "town": 6, "village": 0, "lane": 3,
+        },
+        "region": {
+            "continent": 0, "realm": 1, "water": 8, "range": 10,
+            "river": 12, "power": 8, "capital": 3, "city": 12,
+            "town": 20, "village": 12, "lane": 0,
+        },
+    },
+    "reference": {
+        "world": {
+            "continent": 9, "realm": 5, "water": 18, "range": 7,
+            "river": 6, "power": 6, "capital": 12, "city": 16,
+            "town": 5, "village": 3, "lane": 5,
+        },
+        "continent": {
+            "continent": 2, "realm": 6, "water": 20, "range": 13,
+            "river": 15, "power": 10, "capital": 12, "city": 24,
+            "town": 20, "village": 12, "lane": 8,
+        },
+        "region": {
+            "continent": 0, "realm": 2, "water": 15, "range": 18,
+            "river": 24, "power": 16, "capital": 5, "city": 24,
+            "town": 44, "village": 32, "lane": 0,
+        },
+    },
+}
+
+
+def normalise_label_profile(value):
+    """One stable profile name, with compatibility aliases for old UI copy."""
+    value = str(value or "balanced").strip().lower()
+    aliases = {"sparse": "quiet", "dense": "reference", "full": "reference"}
+    value = aliases.get(value, value)
+    return value if value in LABEL_PROFILES else "balanced"
+
+
+def label_budget_contract(mode, profile="balanced", *, width_px, height_px,
+                          margin_px=0.0, km_per_px=0.0,
+                          village_density=0.55):
+    """Resolve label offers from plate purpose, scale, and usable paper area.
+
+    ``mode`` supplies the cartographic purpose. Pixel area captures how much
+    paper the author asked for, while ``km_per_px`` distinguishes a close
+    reference sheet from a broad overview at the same dimensions. The legacy
+    village-density value remains a final advanced multiplier, never the whole
+    hierarchy.
+    """
+    mode = str(mode or "world").lower()
+    if mode not in ("world", "continent", "region"):
+        mode = "world"
+    profile = normalise_label_profile(profile)
+    width = max(1.0, float(width_px))
+    height = max(1.0, float(height_px))
+    margin = max(0.0, float(margin_px))
+    usable_width = max(1.0, width - 2.0 * margin)
+    usable_height = max(1.0, height - 2.0 * margin)
+    usable_area = usable_width * usable_height
+    reference_area = {
+        "world": 8_000_000.0,
+        "continent": 7_000_000.0,
+        "region": 5_000_000.0,
+    }[mode]
+    area_scale = min(1.45, max(0.60, math.sqrt(usable_area / reference_area)))
+    reference_scale = {"world": 14.0, "continent": 5.0, "region": 1.8}[mode]
+    measured_scale = max(0.05, float(km_per_px or reference_scale))
+    detail_scale = min(1.35, max(0.72, reference_scale / measured_scale))
+    density = min(1.0, max(0.0, float(village_density)))
+    lower_tiers = {"capital", "city", "town", "village", "lane"}
+
+    limits = {}
+    for label_class in LABEL_CLASSES:
+        base = int(LABEL_PROFILE_CONTRACT[profile][mode][label_class])
+        if base <= 0:
+            limits[label_class] = 0
+            continue
+        scale = area_scale * (detail_scale if label_class in lower_tiers else 1.0)
+        if label_class == "village":
+            scale *= density
+        limits[label_class] = (0 if scale <= 0.0 else
+                               max(1, int(math.floor(base * scale + 0.5))))
+
+    return {
+        "schema_version": LABEL_AUDIT_SCHEMA_VERSION,
+        "profile": profile,
+        "mode": mode,
+        "limits": limits,
+        "authored_scale": {
+            "km_per_px": round(measured_scale, 4),
+            "detail_scale": round(detail_scale, 4),
+        },
+        "usable_map": {
+            "width_px": round(usable_width),
+            "height_px": round(usable_height),
+            "area_px": round(usable_area),
+            "area_scale": round(area_scale, 4),
+        },
+        "village_density": round(density, 4),
+    }
+
+
+class LabelBudgetLedger:
+    """Track which names a resolved plate budget offered and accepted.
+
+    Rendering remains responsible for deciding whether a name physically fits.
+    This ledger owns the earlier editorial decision: whether that class has
+    already received its fair share of the sheet. Keeping those two causes
+    separate makes a crowded plate diagnosable from its saved audit.
+    """
+
+    def __init__(self, contract):
+        self.contract = dict(contract)
+        limits = dict(self.contract.get("limits") or {})
+        self.by_class = {
+            label_class: {
+                "limit": max(0, int(limits.get(label_class, 0))),
+                "candidates": 0,
+                "offered": 0,
+                "placed": 0,
+                "dropped": 0,
+                "budget_dropped": 0,
+                "placement_dropped": 0,
+            }
+            for label_class in LABEL_CLASSES
+        }
+
+    def offer(self, label_class):
+        """Count one viable named feature and say whether it may be placed."""
+        if label_class not in self.by_class:
+            raise ValueError(f"Unknown atlas label class: {label_class}")
+        row = self.by_class[label_class]
+        row["candidates"] += 1
+        if row["offered"] >= row["limit"]:
+            row["budget_dropped"] += 1
+            row["dropped"] += 1
+            return False
+        row["offered"] += 1
+        return True
+
+    def record(self, label_class, placed):
+        """Record the placer's verdict for one name admitted by ``offer``."""
+        row = self.by_class[label_class]
+        if placed:
+            row["placed"] += 1
+        else:
+            row["placement_dropped"] += 1
+            row["dropped"] += 1
+
+    def audit(self):
+        rows = {key: dict(value) for key, value in self.by_class.items()}
+        return {
+            "schema_version": int(self.contract.get(
+                "schema_version", LABEL_AUDIT_SCHEMA_VERSION)),
+            "profile": self.contract.get("profile", "balanced"),
+            "mode": self.contract.get("mode", "world"),
+            "budget": dict(self.contract),
+            "by_class": rows,
+            "candidates": sum(row["candidates"] for row in rows.values()),
+            "offered": sum(row["offered"] for row in rows.values()),
+            "placed": sum(row["placed"] for row in rows.values()),
+            "dropped_count": sum(row["dropped"] for row in rows.values()),
+            "budget_dropped": sum(
+                row["budget_dropped"] for row in rows.values()),
+            "placement_dropped": sum(
+                row["placement_dropped"] for row in rows.values()),
+        }
 
 # Cartographic preference order for a name hung off a point symbol. Right and
 # slightly high is the classical first choice; straight below is last, because

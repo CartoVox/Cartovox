@@ -37,7 +37,9 @@ from .styles import STYLE_RENDERERS
 from .manager import register_world, worlds_dir
 import world.render as render
 import world.atlas as atlas
-from .plates import choose_plates, reset_plate_dir
+from .plates import (WORLD_UNLABELLED_FILENAME, choose_plates,
+                     plate_progress_label, plate_variant_records,
+                     reset_plate_dir, simulated_plate_count)
 from .progress import Progress, RESIM_PIPELINE
 from .manifest import atomic_write_json, read_json
 from worldbook import write_worldbook, measure_only
@@ -540,7 +542,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     o = out_dir
     relief = render.render_relief(grid, cfg, elev, land, hyd,
                                   f"{o}/01_relief.png",
-                                  title="Physical relief, rivers and lakes")
+                                  title="Physical relief, rivers and lakes",
+                                  names=named)
     biome_img = render.render_biomes(
         grid, cfg, elev, land, hyd, biome_id, canopy,
         f"{o}/02_biomes.png", title="Biomes and vegetation")
@@ -619,14 +622,19 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 step(f"  {line}")
             for i, pl in enumerate(plates):
                 prog.sub(i, len(plates),
-                         f"plate {i + 1} of {len(plates)}, {pl['file'][3:]}")
+                         f"plate {i + 1} of {len(plates)}, "
+                         f"{plate_progress_label(pl)}")
                 path = os.path.join(pdir, pl["file"] + ".png")
+                companion_path = (os.path.join(pdir, WORLD_UNLABELLED_FILENAME)
+                                  if pl["kind"] == "world" else None)
                 try:
                     atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
                                        path, civ=civ, fantasy=fant, settle=settle,
                                        tec=tec, names=named, region=pl["region"],
                                        width_px=pl["width_px"], title=pl["title"],
-                                       mode=pl["mode"], seed=cfg.seed)
+                                       mode=pl["mode"], seed=cfg.seed,
+                                       label_mode="full",
+                                       companion_path=companion_path)
                 except MemoryError as exc:
                     # One plate, not the rest of them. The outer handler used
                     # to catch this and abandon every remaining sheet with a
@@ -635,21 +643,28 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                     step(f"  {pl['file']} deferred — {note}")
                     deferred_plates.append(deferred_plate(pl, note))
                     continue
-                rec = dict(pl)
-                rec["path"] = os.path.relpath(path, o)
-                plates_meta.append(rec)
+                plates_meta.extend(plate_variant_records(
+                    pl, o, path, atlas.PLATE_AUDITS))
         except Exception as e:
             print(f"Warning: atlas plate rendering failed: {e}")
     stats["atlas_plates"] = plates_meta
     if has_plates:
         stats["atlas_render"] = {
             "quality": "publication",
-            "requested_count": len(plates_meta) + len(deferred_plates),
-            "completed_count": len(plates_meta),
+            "requested_count": simulated_plate_count(plates_meta) + len(deferred_plates),
+            "completed_count": simulated_plate_count(plates_meta),
+            "output_count": len(plates_meta),
             "deferred": deferred_plates,
             "complete": not deferred_plates,
             "memory": atlas_memory,
+            "label_profile": str(getattr(cfg, "atlas_label_profile", "balanced")),
+            "lake_display_profile": str(getattr(
+                cfg, "lake_display_profile", "balanced")),
         }
+    from .lake_display import select_lakes_for_display
+    stats["lake_display"] = select_lakes_for_display(
+        grid, hyd, names=named,
+        profile=getattr(cfg, "lake_display_profile", "balanced")).provenance
 
     # Render every cartographic style from the same measured world.
     step("rendering visual styles and vector exports", phase="styles")

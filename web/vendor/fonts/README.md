@@ -1,57 +1,39 @@
 # Dashboard type
 
-Atlas Studio ships with **no webfont request**. The interface used to pull
-Cinzel, Inter and Newsreader from Google Fonts on every launch, which meant a
-third party learned each time the app was opened, and a machine with no network
-waited on a stylesheet that would never arrive. Neither is acceptable for an
-application whose whole claim is that it runs locally.
+Atlas Studio bundles its dashboard typography locally. The browser never asks
+Google Fonts or another remote host for a stylesheet or font file, and the
+intended hierarchy does not depend on fonts installed on the tester's machine.
 
-Without those faces the dashboard uses the next entry in each stack — Georgia
-for display type, the platform UI sans for everything else. Layout is
-unaffected: the stacks are metric-compatible enough that nothing reflows.
+These are the unmodified variable TrueType files distributed by the
+[Google Fonts repository](https://github.com/google/fonts) on 2026-08-26:
 
-## Restoring the intended type
+| role | bundled file | variable axes | SHA-256 |
+|---|---|---|---|
+| interface | `Inter-Variable.ttf` | optical size 14–32; weight 100–900 | `29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031` |
+| editorial serif | `Newsreader-Variable.ttf` | optical size 6–72; weight 200–800 | `8a08d13f8a6c0d51be379a60af84f945f65369a67e509ee3c3bdcc421254d7c1` |
+| editorial serif italic | `Newsreader-Italic-Variable.ttf` | optical size 6–72; weight 200–800 | `796668611f80b64d5adf182fde3b6f29ed83b4e7cbec7b96937e84ac01364792` |
+| display and wordmark | `Cinzel-Variable.ttf` | weight 400–900 | `f4d83d34d1f6c741193e4acf4b3dff9531e5a67b6aa65228d00a7db72a4e0f34` |
 
-Both faces are SIL Open Font License and redistributable. Drop the `.woff2`
-files here:
+The exact source directories are
+[Inter](https://github.com/google/fonts/tree/main/ofl/inter),
+[Newsreader](https://github.com/google/fonts/tree/main/ofl/newsreader), and
+[Cinzel](https://github.com/google/fonts/tree/main/ofl/cinzel). Each family is
+licensed under the SIL Open Font License 1.1; the complete family-specific
+license texts are retained beside the font files as `OFL-Inter.txt`,
+`OFL-Newsreader.txt`, and `OFL-Cinzel.txt`.
 
-| role | file | source |
-|---|---|---|
-| display (headings, the wordmark) | `Cinzel-Regular.woff2`, `Cinzel-SemiBold.woff2` | <https://github.com/NDISCOVER/Cinzel> |
-| body (everything else) | `Inter-Regular.woff2`, `Inter-Medium.woff2`, `Inter-SemiBold.woff2` | <https://github.com/rsms/inter> |
-| optional serif | `Newsreader-Regular.woff2` | <https://github.com/productiontype/Newsreader> |
+`web/styles.css` is the only place that declares the local `@font-face` rules.
+System serif and sans-serif names remain at the end of each stack as a visible
+failure mode for an incomplete development checkout, not as the normal product
+appearance.
 
-Then add this to the top of `web/styles.css`:
+## Packaging contract
 
-```css
-@font-face {
-  font-family: 'Cinzel';
-  src: url('vendor/fonts/Cinzel-Regular.woff2') format('woff2');
-  font-weight: 500;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Cinzel';
-  src: url('vendor/fonts/Cinzel-SemiBold.woff2') format('woff2');
-  font-weight: 600;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Inter';
-  src: url('vendor/fonts/Inter-Regular.woff2') format('woff2');
-  font-weight: 400;
-  font-display: swap;
-}
-```
+`desktop/build/atlas_studio.spec` includes the complete `web/` directory in
+macOS, Windows, and Linux builds. `desktop/build/build.py` then compares every
+source dashboard asset with the frozen copy byte-for-byte, including all four
+fonts and all three licenses. The release workflow also opens each platform's
+finished application or installer and checks these files explicitly.
 
-…and the matching rules for the remaining weights. The stacks in
-`styles.css` already name these families first, so nothing else changes.
-
-The rules are deliberately **not** included by default: a `@font-face` pointing
-at a file that is not there produces a 404 on every page load, and shipping a
-guaranteed failed request to say "these fonts are optional" is worse than
-saying it here.
-
-This is the same arrangement as `assets/fonts/README.md`, which covers the
-TrueType faces used to letter the atlas plates. Fetching a font is a download,
-and that is the author's call rather than the generator's.
+The separate `assets/fonts/` directory controls type drawn onto illustrated
+atlas plates. Those optional author-supplied fonts do not affect the dashboard.

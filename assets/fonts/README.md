@@ -1,5 +1,9 @@
 # Type for the atlas plates
 
+This folder affects lettering rendered into illustrated map images only. The
+dashboard's bundled Inter, Newsreader, and Cinzel files and their licenses live
+under `web/vendor/fonts/`.
+
 Drop TrueType files in this directory and every plate picks them up, on any
 machine, with no code change. `world/atlas.py` looks here **first**, before the
 host's font library and before the faces matplotlib installs.

@@ -5,6 +5,7 @@ instance before it was fixed, so the assertions describe the exploit rather
 than the implementation.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -350,6 +351,29 @@ class OfflineAssetTests(unittest.TestCase):
         self.assertIn("ATLAS_MISSING_VENDOR_ASSETS", self.index)
         self.assertIn("vendor/marked.min.js", self.index)
         self.assertIn("vendor/three.min.js", self.index)
+        self.assertIn("data-atlas-vendor-warning", self.index)
+        self.assertIn("Close warning", self.index)
+        self.assertNotIn("position:fixed;inset:0 0 auto 0", self.index)
+
+    def test_dashboard_asset_mime_types_do_not_depend_on_the_windows_registry(self):
+        with mock.patch.object(
+            studio.mimetypes, "guess_type", return_value=("text/plain", None)
+        ) as platform_guess:
+            self.assertEqual(
+                studio.static_content_type("C:/Atlas/web/app.js"),
+                "application/javascript; charset=utf-8",
+            )
+            self.assertEqual(
+                studio.static_content_type("C:/Atlas/web/vendor/three.min.js"),
+                "application/javascript; charset=utf-8",
+            )
+            self.assertEqual(
+                studio.static_content_type(
+                    "C:/Atlas/web/vendor/fonts/Inter-Variable.ttf"
+                ),
+                "font/ttf",
+            )
+        platform_guess.assert_not_called()
 
     def test_vendored_libraries_are_present_in_the_checkout(self):
         for name in ("marked.min.js", "three.min.js"):
@@ -370,17 +394,35 @@ class OfflineAssetTests(unittest.TestCase):
         self.assertNotIn("fonts.googleapis.com", self.index)
         self.assertNotIn("fonts.gstatic.com", self.index)
 
-    def test_type_falls_back_without_a_webfont_request(self):
-        # The stacks still name the intended families first, so a machine that
-        # has them installed — or an author who vendors them — gets them.
+    def test_dashboard_bundles_licensed_local_type_without_remote_requests(self):
         styles = (REPO / "web" / "styles.css").read_text(encoding="utf-8")
         self.assertIn("--display: 'Cinzel'", styles)
         self.assertIn("Georgia, serif", styles)
         self.assertIn("--sans: 'Inter'", styles)
         self.assertIn("sans-serif", styles)
-        # And a @font-face pointing at absent files would 404 on every load.
-        self.assertNotIn("@font-face", styles)
-        self.assertTrue((REPO / "web" / "vendor" / "fonts" / "README.md").is_file())
+        expected_fonts = {
+            "Inter-Variable.ttf": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
+            "Newsreader-Variable.ttf": "8a08d13f8a6c0d51be379a60af84f945f65369a67e509ee3c3bdcc421254d7c1",
+            "Newsreader-Italic-Variable.ttf": "796668611f80b64d5adf182fde3b6f29ed83b4e7cbec7b96937e84ac01364792",
+            "Cinzel-Variable.ttf": "f4d83d34d1f6c741193e4acf4b3dff9531e5a67b6aa65228d00a7db72a4e0f34",
+        }
+        font_dir = REPO / "web" / "vendor" / "fonts"
+        self.assertEqual(styles.count("@font-face"), len(expected_fonts))
+        for name, expected_digest in expected_fonts.items():
+            asset = font_dir / name
+            self.assertTrue(asset.is_file(), f"{name} must ship with the dashboard")
+            self.assertEqual(hashlib.sha256(asset.read_bytes()).hexdigest(), expected_digest)
+            self.assertIn(f"url('vendor/fonts/{name}')", styles)
+        for family in ("Inter", "Newsreader", "Cinzel"):
+            license_text = (font_dir / f"OFL-{family}.txt").read_text(encoding="utf-8")
+            self.assertIn("SIL OPEN FONT LICENSE Version 1.1", license_text)
+        font_sources = re.findall(r"@font-face\s*\{.*?url\(['\"]?([^)'\"]+)", styles, re.S)
+        self.assertEqual(len(font_sources), len(expected_fonts))
+        self.assertTrue(all(source.startswith("vendor/fonts/") for source in font_sources))
+        self.assertFalse(any(source.startswith(("http:", "https:", "//")) for source in font_sources))
+        readme = (font_dir / "README.md").read_text(encoding="utf-8")
+        self.assertIn("SIL Open Font License 1.1", readme)
+        self.assertIn("Packaging contract", readme)
 
 
 if __name__ == "__main__":

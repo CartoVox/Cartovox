@@ -558,6 +558,8 @@ class PlanetConfig:
     plate_max_dimension: int = 12000           # longest delivered edge of any plate
     atlas_memory_guard: bool = True            # size each plate to fit the machine
     atlas_memory_headroom: float = 0.70        # share of free memory one plate may use
+    atlas_label_profile: str = "balanced"      # quiet | balanced | reference
+    lake_display_profile: str = "balanced"     # scientific | balanced | major; drawing only
     atlas_village_label_density: float = 0.55  # share of minor settlement labels offered to the placer
 
     atlas_margin: bool = True                  # legend and scale on paper, not on the map
@@ -978,7 +980,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    `channel_meander_scale`, and a decorative sine on top of a measured one
 #:    would be double-counting. A world saved with either field still loads;
 #:    the migration report names them under `unknown_fields`.
-CONFIG_SCHEMA_VERSION = 9
+#: 10 adds atlas_label_profile, the scale-aware editorial label hierarchy.
+#: 11 adds lake_display_profile, a presentation-only lake generalisation rule.
+CONFIG_SCHEMA_VERSION = 11
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

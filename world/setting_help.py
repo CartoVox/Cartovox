@@ -959,6 +959,10 @@ DEFINITIONS: Dict[str, str] = {
     "graticule_step_deg": "How many degrees apart the graticule lines are.",
     "draw_titles": "Whether map sheets carry their title block. Off is what "
                    "you want if the sheet is a base for your own artwork.",
+    "lake_display_profile": "Which solved lakes are painted on general-purpose "
+                            "relief and illustrated maps. Scientific keeps all; "
+                            "Balanced and Major hide only small unnamed lakes "
+                            "without changing hydrology or exported data.",
     "plate_width_world": "The delivered pixel width of a world atlas plate.",
     "plate_width_continent": "The delivered pixel width of a continent atlas "
                              "plate.",

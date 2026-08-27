@@ -23,19 +23,16 @@
        New workspaces, tutorials and map surfaces can opt into the shell with
        data attributes without coupling themselves to the simulation UI. -->
   <link rel="stylesheet" href="dashboard-shell.css">
-  <!-- No remote stylesheet, and no webfont request.
-       Atlas used to fetch Cinzel, Inter and Newsreader from Google on every
-       launch, which contradicted "runs locally and does not require an
-       external service" and told a third party each time the app was opened.
-       The type stacks in styles.css name those families first, so they are
-       used when present on the machine and fall through to the system serif
-       and sans when they are not. web/vendor/fonts/README.md has the two-step
-       recipe for bundling them locally. -->
+  <!-- No remote stylesheet or webfont request. Cinzel, Inter and Newsreader
+       are bundled under web/vendor/fonts with their SIL OFL license texts, so
+       the intended hierarchy is identical online, offline and in every
+       desktop installer. The system faces in styles.css remain failure-safe
+       fallbacks for an incomplete development checkout. -->
   <!-- JS libraries are vendored locally and are never fetched remotely. -->
   <script src="vendor/three.min.js"></script>
   <script src="vendor/marked.min.js"></script>
   <script>
-    // Atlas runs offline. A missing vendored library used to be repaired by
+    // Atlas runs offline. A vendored library that failed to load used to be repaired by
     // pulling an unpinned, unhashed script from a public CDN into the origin
     // that holds the session token — a supply-chain hole opened by a build
     // packaging mistake. Say so plainly instead; an incomplete install is a
@@ -49,13 +46,25 @@
       document.addEventListener('DOMContentLoaded', function () {
         var banner = document.createElement('div');
         banner.setAttribute('role', 'alert');
-        banner.style.cssText = 'position:fixed;inset:0 0 auto 0;z-index:9999;'
-          + 'padding:12px 18px;background:#5b1d1d;color:#fbeaea;'
-          + 'font:14px/1.5 system-ui,sans-serif;text-align:center;';
-        banner.textContent = 'Atlas Studio is missing bundled files ('
-          + missing.join(', ') + '). This install is incomplete — reinstall '
-          + 'from the official release rather than continuing. Some views will '
-          + 'not render.';
+        banner.setAttribute('data-atlas-vendor-warning', '');
+        banner.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:9999;'
+          + 'display:flex;align-items:flex-start;gap:12px;max-width:520px;'
+          + 'padding:12px 14px;border:1px solid #a84a4a;border-radius:10px;'
+          + 'background:#5b1d1d;color:#fbeaea;box-shadow:0 12px 36px #0008;'
+          + 'font:14px/1.5 system-ui,sans-serif;text-align:left;';
+        var message = document.createElement('span');
+        message.textContent = 'Atlas could not load local dashboard scripts ('
+          + missing.join(', ') + '). The dashboard may be limited. Close and '
+          + 'reopen Atlas Studio; if this continues, install the latest official build.';
+        var close = document.createElement('button');
+        close.type = 'button';
+        close.setAttribute('aria-label', 'Close warning');
+        close.textContent = '\u00d7';
+        close.style.cssText = 'flex:0 0 auto;border:0;background:transparent;'
+          + 'color:inherit;font:700 20px/1 system-ui,sans-serif;cursor:pointer;';
+        close.addEventListener('click', function () { banner.remove(); });
+        banner.appendChild(message);
+        banner.appendChild(close);
         document.body.appendChild(banner);
       });
     })();
@@ -277,6 +286,17 @@
                       <em>Half resolution. Much faster, coarser coastlines.</em>
                     </span>
                   </label>
+                  <div id="header-map-options" class="atlas-generation-options">
+                    <label>
+                      <span>Lake detail</span>
+                      <select id="header-lake-display-profile">
+                        <option value="scientific">Scientific · show every solved lake</option>
+                        <option value="balanced" selected>Balanced · named and significant</option>
+                        <option value="major">Major · landmarks only</option>
+                      </select>
+                    </label>
+                    <small>This changes relief and illustrated-map drawing only. Lake data and scientific views stay complete.</small>
+                  </div>
                   <label class="switch">
                     <input type="checkbox" id="header-atlas" checked>
                     <span class="switch-track"><span class="switch-thumb"></span></span>
@@ -294,13 +314,11 @@
                       </select>
                     </label>
                     <label>
-                      <span>Village labels</span>
-                      <select id="header-atlas-village-density">
-                        <option value="0">None · clean geography</option>
-                        <option value="0.3">Sparse · major villages only</option>
-                        <option value="0.55" selected>Balanced · recommended</option>
-                        <option value="0.8">Dense · local detail</option>
-                        <option value="1">All · maximum annotation</option>
+                      <span>Label detail</span>
+                      <select id="header-atlas-label-profile">
+                        <option value="quiet">Quiet · geographic overview</option>
+                        <option value="balanced" selected>Balanced · recommended</option>
+                        <option value="reference">Reference · dense annotation</option>
                       </select>
                     </label>
                     <fieldset>

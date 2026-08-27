@@ -141,6 +141,8 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
             "world_data.npz is required to re-render this world")
 
     cfg, saved = load_saved_config(world_dir)
+    from .manifest import read_json
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     with np.load(data_path, allow_pickle=False) as data:
         def field(name, default=None):
             if name in data.files:
@@ -168,6 +170,21 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
                   if field("lake") is not None else blank_b),
             salt_pan=(upsample_mask(field("salt_pan").astype(bool), scale)
                       if field("salt_pan") is not None else blank_b),
+            lake_id=(upsample_categorical(
+                field("lake_id").astype(np.int32), scale)
+                if field("lake_id") is not None else None),
+            lake_regime_id=(upsample_categorical(
+                field("lake_regime_id").astype(np.int8), scale)
+                if field("lake_regime_id") is not None else None),
+            lake_depth_m=(upsample_continuous(
+                field("lake_depth_m").astype(float), scale)
+                if field("lake_depth_m") is not None else None),
+            lake_outlet=(upsample_mask(
+                field("lake_outlet").astype(bool), scale)
+                if field("lake_outlet") is not None else None),
+            lake_nodes=list((summary.get("standing_water") or {}).get(
+                "nodes") or []),
+            names=summary.get("names") or {},
             land=land,
             rivers=[],
         )
@@ -221,7 +238,8 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
 
     os.makedirs(source_dir, exist_ok=True)
     if source_key == "relief":
-        render_relief(grid, cfg, elevation, land, hydro, output_path)
+        render_relief(grid, cfg, elevation, land, hydro, output_path,
+                      names=hydro.names)
     else:
         render_biomes(grid, cfg, elevation, land, hydro, biome_id, canopy,
                       output_path)

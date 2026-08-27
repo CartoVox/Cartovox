@@ -77,6 +77,11 @@ def render_saved_projection_source(world_dir: str, source_key: str) -> str:
         with open(config_path, encoding="utf-8") as handle:
             saved_config = json.load(handle)
     cfg = apply_dict_overrides(CONFIG, saved_config or {})
+    summary = {}
+    summary_path = os.path.join(world_dir, "world_summary.json")
+    if os.path.isfile(summary_path):
+        with open(summary_path, encoding="utf-8") as handle:
+            summary = json.load(handle) or {}
 
     with np.load(data_path) as data:
         elevation = np.asarray(data["elevation"], dtype=float)
@@ -86,6 +91,17 @@ def render_saved_projection_source(world_dir: str, source_key: str) -> str:
             is_river=np.asarray(data["is_river"], dtype=bool),
             lake=np.asarray(data["lake"], dtype=bool),
             salt_pan=np.asarray(data["salt_pan"], dtype=bool),
+            lake_id=(np.asarray(data["lake_id"], dtype=np.int32)
+                     if "lake_id" in data.files else None),
+            lake_regime_id=(np.asarray(data["lake_regime_id"], dtype=np.int8)
+                            if "lake_regime_id" in data.files else None),
+            lake_depth_m=(np.asarray(data["lake_depth_m"], dtype=float)
+                          if "lake_depth_m" in data.files else None),
+            lake_outlet=(np.asarray(data["lake_outlet"], dtype=bool)
+                         if "lake_outlet" in data.files else None),
+            lake_nodes=list((summary.get("standing_water") or {}).get(
+                "nodes") or []),
+            names=summary.get("names") or {},
             land=land,
         )
         biome_id = (np.asarray(data["biome_id"], dtype=np.int64)
@@ -100,7 +116,8 @@ def render_saved_projection_source(world_dir: str, source_key: str) -> str:
     filename = "01_relief.png" if source_key == "relief" else "02_biomes.png"
     output_path = os.path.join(source_dir, filename)
     if source_key == "relief":
-        render_relief(grid, cfg, elevation, land, hydro, output_path)
+        render_relief(grid, cfg, elevation, land, hydro, output_path,
+                      names=hydro.names)
     else:
         render_biomes(
             grid, cfg, elevation, land, hydro, biome_id, canopy, output_path)

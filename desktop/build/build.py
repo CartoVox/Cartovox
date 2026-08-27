@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import platform
 import shutil
@@ -104,6 +105,43 @@ def linux_architecture_tags(machine: str | None = None) -> tuple[str, str]:
     raise RuntimeError(f"Unsupported Linux build architecture: {machine or 'unknown'}")
 
 
+def verify_frozen_web_assets(
+    output: Path, source_web: Path | None = None
+) -> Path:
+    """Verify that PyInstaller preserved every dashboard asset byte-for-byte."""
+    output = Path(output)
+    source_web = Path(source_web) if source_web is not None else ROOT / "web"
+    if output.suffix.lower() == ".app":
+        bundled_web = output / "Contents" / "Resources" / "web"
+    else:
+        bundled_web = output.parent / "_internal" / "web"
+
+    missing: list[str] = []
+    changed: list[str] = []
+    for source in source_web.rglob("*"):
+        if not source.is_file():
+            continue
+        relative = source.relative_to(source_web)
+        bundled = bundled_web / relative
+        if not bundled.is_file():
+            missing.append(relative.as_posix())
+            continue
+        source_digest = hashlib.sha256(source.read_bytes()).digest()
+        bundled_digest = hashlib.sha256(bundled.read_bytes()).digest()
+        if source_digest != bundled_digest:
+            changed.append(relative.as_posix())
+    if missing or changed:
+        details = []
+        if missing:
+            details.append("missing: " + ", ".join(missing))
+        if changed:
+            details.append("changed: " + ", ".join(changed))
+        raise RuntimeError(
+            "Frozen dashboard asset verification failed (" + "; ".join(details) + ")"
+        )
+    return bundled_web
+
+
 def freeze() -> Path:
     """Create the platform-native one-folder application bundle."""
     # Keep release-tag validation dependency-free in the publishing job.
@@ -131,6 +169,7 @@ def freeze() -> Path:
         output = APP_DIST / APP_DISPLAY_NAME / APP_DISPLAY_NAME
     if not output.exists():
         raise FileNotFoundError(f"PyInstaller did not create {output}")
+    verify_frozen_web_assets(output)
     return output
 
 

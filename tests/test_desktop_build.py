@@ -11,6 +11,7 @@ from desktop.build.build import (
     stage_linux_package,
     stage_linux_portable,
     validate_release_tag,
+    verify_frozen_web_assets,
     write_windows_version_info,
 )
 from desktop.build.verify_linux_compat import parse_glibc_versions, version_tuple
@@ -202,6 +203,30 @@ def test_frozen_app_bundles_the_beta_public_key():
     assert (root / "desktop" / "beta_access" / "public_key.json").is_file()
 
 
+def test_frozen_web_asset_verification_catches_missing_vendor_files(tmp_path):
+    source_web = tmp_path / "source-web"
+    (source_web / "vendor").mkdir(parents=True)
+    (source_web / "index.html").write_text("dashboard", encoding="utf-8")
+    (source_web / "vendor" / "three.min.js").write_text("three", encoding="utf-8")
+    (source_web / "vendor" / "marked.min.js").write_text("marked", encoding="utf-8")
+
+    executable = tmp_path / "Atlas Studio" / "Atlas Studio.exe"
+    executable.parent.mkdir()
+    executable.write_bytes(b"exe")
+    bundled_web = executable.parent / "_internal" / "web"
+    bundled_web.mkdir(parents=True)
+    for source in source_web.rglob("*"):
+        if source.is_file():
+            target = bundled_web / source.relative_to(source_web)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read_bytes())
+
+    assert verify_frozen_web_assets(executable, source_web) == bundled_web
+    (bundled_web / "vendor" / "marked.min.js").unlink()
+    with pytest.raises(RuntimeError, match="missing: vendor/marked.min.js"):
+        verify_frozen_web_assets(executable, source_web)
+
+
 def test_release_workflow_builds_linux_and_uses_versioned_notes():
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github" / "workflows" / "build-desktop.yml").read_text(
@@ -213,6 +238,20 @@ def test_release_workflow_builds_linux_and_uses_versioned_notes():
     assert '${ATLAS_RELEASE_TAG}.txt' in workflow
     assert "CURRENT TESTER BUILD — Atlas Studio $ATLAS_RELEASE_TAG" in workflow
     assert "v0.1.6.txt" not in workflow
+    assert "atlas-install-check" in workflow
+    assert "_internal\\web\\vendor\\three.min.js" in workflow
+    assert "_internal\\web\\vendor\\marked.min.js" in workflow
+    for name in (
+        "Inter-Variable.ttf",
+        "Newsreader-Variable.ttf",
+        "Newsreader-Italic-Variable.ttf",
+        "Cinzel-Variable.ttf",
+        "OFL-Inter.txt",
+        "OFL-Newsreader.txt",
+        "OFL-Cinzel.txt",
+    ):
+        assert workflow.count(name) == 3
+        assert f"_internal\\web\\vendor\\fonts\\{name}" in workflow
 
 
 def test_portable_linux_workflow_enforces_old_glibc_and_publishes_checksums():

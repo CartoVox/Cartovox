@@ -404,6 +404,24 @@ class PerPlateDeferralTests(unittest.TestCase):
         self.assertEqual(widths["01-tall"], 2100)
         self.assertEqual(widths["00-world"], 600)
 
+    def test_a_failed_world_retry_removes_a_stale_unlabelled_companion(self):
+        with tempfile.TemporaryDirectory() as folder:
+            world_dir = Path(folder)
+            world_plate = [self.DEFERRED[0]]
+            _write_deferred_world(world_dir, world_plate)
+            plates = world_dir / "plates"
+            plates.mkdir()
+            stale = plates / "00-world-unlabelled.png"
+            Image.new("RGB", (8, 4), (255, 0, 0)).save(stale)
+
+            with patch("world.deferred_atlas.atlas.render_atlas",
+                       side_effect=MemoryError("retry failed")):
+                result = render_deferred_atlas(str(world_dir))
+
+            self.assertFalse(stale.exists())
+            self.assertEqual([row["file"] for row in result["deferred"]],
+                             ["00-world"])
+
 
 class DeferralRecordTests(unittest.TestCase):
     def test_a_record_keeps_only_what_rebuilds_the_plate(self):

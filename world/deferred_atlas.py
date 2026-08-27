@@ -14,6 +14,8 @@ from . import atlas
 from .config import CONFIG, apply_dict_overrides
 from .manifest import atomic_write_json, read_json
 from .plate_memory import deferred_plate, out_of_memory_note
+from .plates import (WORLD_UNLABELLED_FILENAME, plate_progress_label,
+                     plate_variant_records, simulated_plate_count)
 from .sphere import Grid
 
 
@@ -37,11 +39,26 @@ def _plain(value: Any) -> Any:
 def write_atlas_source(world_dir: str, hydrology: Any, civilization: Any,
                        settlement: Any, fantasy: Any) -> str:
     """Save non-raster linework and point records used by atlas rendering."""
+    lake_nodes = []
+    for node in getattr(hydrology, "lake_nodes", []) or []:
+        lake_nodes.append({
+            "id": int(getattr(node, "id", -1)),
+            "regime": str(getattr(node, "regime", "unknown")),
+            "hydrologically_open": bool(getattr(
+                node, "hydrologically_open", False)),
+            "area_km2": float(getattr(node, "area_km2", 0.0)),
+            "maximum_depth_m": float(getattr(
+                node, "maximum_depth_m", 0.0)),
+            "outlet_cell": int(getattr(node, "outlet_cell", -1)),
+            "residence_time_years": float(getattr(
+                node, "residence_time_years", 0.0)),
+        })
     payload = {
-        "schema_version": 1,
+        "schema_version": 2,
         "hydrology": {
             "river_reaches": _plain(getattr(hydrology, "river_reaches", []) or []),
             "deltas": _plain(getattr(hydrology, "deltas", []) or []),
+            "lake_nodes": lake_nodes,
         },
         "civilization": {
             "cradles": _plain(getattr(civilization, "cradles", []) or []),
@@ -76,31 +93,14 @@ def _records(rows: list[dict]) -> list[dict]:
     return converted
 
 
-def render_deferred_atlas(
-        world_dir: str,
-        *,
-        progress_callback: Callable[[float, str], None] | None = None,
-        stop_callback: Callable[[], bool] | None = None,
-        log_callback: Callable[[str], None] | None = None,
-        quality: str = "",
-) -> dict:
-    """Render deferred plate definitions from authoritative saved fields.
-
-    ``quality="draft"`` retries at one sample per pixel and smaller sheets,
-    which is what a plate deferred for want of memory needs: the same plate at
-    the same settings would fail the same way.
-    """
-    summary_path = os.path.join(world_dir, "world_summary.json")
-    summary = read_json(summary_path, {}) or {}
-    render_state = dict(summary.get("atlas_render") or {})
-    deferred = list(render_state.get("deferred") or [])
-    if not deferred:
-        return {"completed": [], "deferred": [], "atlas_render": render_state}
-
+def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
+    """Rebuild the light renderer object graph from authoritative saved data."""
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     source = read_json(os.path.join(world_dir, SOURCE_FILE), {}) or {}
     if not source:
         raise FileNotFoundError(
-            "This world predates deferred-atlas sources; re-simulate it once to enable later plate rendering")
+            "This world predates deferred-atlas sources; re-simulate it once "
+            "to enable later plate rendering")
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     cfg = apply_dict_overrides(CONFIG, config)
     if str(quality).lower() == "draft":
@@ -119,15 +119,22 @@ def render_deferred_atlas(
         land = np.asarray(saved["land"], dtype=bool)
         height, width = land.shape
         grid = Grid(width, height, float(config.get("radius_km", cfg.radius_km)))
-        elevation = np.asarray(saved["elevation"], dtype=float)
-        biome_id = np.asarray(saved["biome_id"])
-        canopy = np.asarray(saved["canopy"], dtype=float)
         hyd_source = source.get("hydrology") or {}
         hydrology = SimpleNamespace(
             is_river=np.asarray(saved["is_river"], dtype=bool),
             drainage_km2=np.asarray(saved["drainage_km2"], dtype=float),
             lake=np.asarray(saved["lake"], dtype=bool),
             salt_pan=np.asarray(saved["salt_pan"], dtype=bool),
+            lake_id=(np.asarray(saved["lake_id"], dtype=np.int32)
+                     if "lake_id" in saved.files else None),
+            lake_regime_id=(np.asarray(saved["lake_regime_id"], dtype=np.int8)
+                            if "lake_regime_id" in saved.files else None),
+            lake_depth_m=(np.asarray(saved["lake_depth_m"], dtype=float)
+                          if "lake_depth_m" in saved.files else None),
+            lake_outlet=(np.asarray(saved["lake_outlet"], dtype=bool)
+                         if "lake_outlet" in saved.files else None),
+            lake_nodes=list(hyd_source.get("lake_nodes") or
+                            (summary.get("standing_water") or {}).get("nodes") or []),
             river_reaches=_records(hyd_source.get("river_reaches") or []),
             deltas=list(hyd_source.get("deltas") or []),
         )
@@ -155,8 +162,57 @@ def render_deferred_atlas(
         )
         tectonics = SimpleNamespace(
             btype=np.asarray(saved["boundary_type"]), hotspot_mask=None)
+        return {
+            "summary": summary,
+            "cfg": cfg,
+            "grid": grid,
+            "elevation": np.asarray(saved["elevation"], dtype=float),
+            "land": land,
+            "biome_id": np.asarray(saved["biome_id"]),
+            "canopy": np.asarray(saved["canopy"], dtype=float),
+            "hydrology": hydrology,
+            "civilization": civilization,
+            "settlement": settlement,
+            "fantasy": fantasy,
+            "tectonics": tectonics,
+            "names": summary.get("names") or {},
+        }
 
-    names = summary.get("names") or {}
+
+def render_deferred_atlas(
+        world_dir: str,
+        *,
+        progress_callback: Callable[[float, str], None] | None = None,
+        stop_callback: Callable[[], bool] | None = None,
+        log_callback: Callable[[str], None] | None = None,
+        quality: str = "",
+) -> dict:
+    """Render deferred plate definitions from authoritative saved fields.
+
+    ``quality="draft"`` retries at one sample per pixel and smaller sheets,
+    which is what a plate deferred for want of memory needs: the same plate at
+    the same settings would fail the same way.
+    """
+    summary_path = os.path.join(world_dir, "world_summary.json")
+    summary = read_json(summary_path, {}) or {}
+    render_state = dict(summary.get("atlas_render") or {})
+    deferred = list(render_state.get("deferred") or [])
+    if not deferred:
+        return {"completed": [], "deferred": [], "atlas_render": render_state}
+
+    inputs = _saved_atlas_inputs(world_dir, quality)
+    cfg = inputs["cfg"]
+    grid = inputs["grid"]
+    elevation = inputs["elevation"]
+    land = inputs["land"]
+    biome_id = inputs["biome_id"]
+    canopy = inputs["canopy"]
+    hydrology = inputs["hydrology"]
+    civilization = inputs["civilization"]
+    settlement = inputs["settlement"]
+    fantasy = inputs["fantasy"]
+    tectonics = inputs["tectonics"]
+    names = inputs["names"]
     completed = []
     still_deferred = []
     plates_dir = os.path.join(world_dir, "plates")
@@ -186,8 +242,16 @@ def render_deferred_atlas(
             break
         if progress_callback:
             progress_callback(index / max(total, 1),
-                              f"Rendering the atlas plates — plate {index + 1} of {total}, {plate['file'][3:]}")
+                              f"Rendering the atlas plates — plate {index + 1} of {total}, "
+                              f"{plate_progress_label(plate)}")
         output_path = os.path.join(plates_dir, plate["file"] + ".png")
+        companion_path = (os.path.join(plates_dir, WORLD_UNLABELLED_FILENAME)
+                          if plate.get("kind") == "world" else None)
+        if companion_path and os.path.isfile(companion_path):
+            # A retried world plate is authoritative for both variants.  Do
+            # not let a companion from an earlier render survive if this retry
+            # is deferred again before it can replace the file.
+            os.unlink(companion_path)
         try:
             atlas.render_atlas(
                 grid, cfg, elevation, land, hydrology, biome_id, canopy,
@@ -196,6 +260,7 @@ def render_deferred_atlas(
                 region=tuple(plate.get("region") or (-90, 90, -180, 180)),
                 width_px=plate["width_px"],
                 title=plate.get("title"), mode=plate.get("mode"), seed=cfg.seed,
+                label_mode="full", companion_path=companion_path,
             )
         except MemoryError as exc:
             # Keep it deferred rather than losing it, and say why. The other
@@ -208,26 +273,129 @@ def render_deferred_atlas(
                 progress_callback((index + 1) / max(total, 1),
                                   f"Rendering the atlas plates — deferred plate {index + 1} of {total}")
             continue
-        record = dict(plate)
-        record["path"] = os.path.relpath(output_path, world_dir)
-        completed.append(record)
+        completed.extend(plate_variant_records(
+            plate, world_dir, output_path, atlas.PLATE_AUDITS))
         if progress_callback:
             progress_callback((index + 1) / max(total, 1),
-                              f"Rendering the atlas plates — completed plate {index + 1} of {total}: {plate['file'][3:]}")
+                              f"Rendering the atlas plates — completed plate "
+                              f"{index + 1} of {total}: {plate_progress_label(plate)}")
         if stop_callback and stop_callback() and index + 1 < total:
             still_deferred.extend(deferred[index + 1:])
             break
 
-    previous = list(summary.get("atlas_plates") or [])
-    by_file = {str(row.get("file")): row for row in [*previous, *completed]}
+    previous = []
+    for row in summary.get("atlas_plates") or []:
+        current = dict(row)
+        current.setdefault("variant", "named")
+        current.setdefault("label_mode", "full")
+        previous.append(current)
+    by_file = {
+        (str(row.get("file")), str(row.get("variant") or "named")): row
+        for row in [*previous, *completed]
+    }
     summary["atlas_plates"] = list(by_file.values())
     render_state.update({
-        "completed_count": len(summary["atlas_plates"]),
+        "completed_count": simulated_plate_count(summary["atlas_plates"]),
+        "output_count": len(summary["atlas_plates"]),
         "deferred": still_deferred,
         "complete": not still_deferred,
         "memory": memory,
+        "label_profile": str(getattr(cfg, "atlas_label_profile", "balanced")),
+        "lake_display_profile": str(getattr(
+            cfg, "lake_display_profile", "balanced")),
     })
     summary["atlas_render"] = render_state
     atomic_write_json(summary_path, summary)
-    return {"completed": completed, "deferred": still_deferred,
+    return {"completed": completed,
+            "completed_plate_count": simulated_plate_count(completed),
+            "deferred": still_deferred,
             "atlas_render": render_state}
+
+
+def render_unlabelled_world_plate(
+        world_dir: str,
+        *,
+        progress_callback: Callable[[float, str], None] | None = None,
+        log_callback: Callable[[str], None] | None = None,
+        quality: str = "",
+) -> dict:
+    """Create the no-label world plate from saved fields, without simulation."""
+    inputs = _saved_atlas_inputs(world_dir, quality)
+    summary = inputs["summary"]
+    records = list(summary.get("atlas_plates") or [])
+    render_state = dict(summary.get("atlas_render") or {})
+    candidates = [
+        row for row in [*records, *(render_state.get("deferred") or [])]
+        if row.get("kind") == "world"
+        and str(row.get("variant") or "named") != "unlabelled"
+    ]
+    if not candidates:
+        raise FileNotFoundError(
+            "This world has no saved world-plate framing; re-simulate it once "
+            "to create the no-label version")
+    plate = dict(candidates[0])
+    plate["file"] = "00-world"
+    plate["mode"] = "world"
+
+    cfg = inputs["cfg"]
+    width = int(plate.get("width_px") or cfg.plate_width_world)
+    if str(quality).lower() == "draft":
+        width = min(width, int(cfg.plate_width_world))
+    plate["width_px"] = width
+    plates_dir = os.path.join(world_dir, "plates")
+    os.makedirs(plates_dir, exist_ok=True)
+    output_path = os.path.join(plates_dir, WORLD_UNLABELLED_FILENAME)
+    if progress_callback:
+        progress_callback(0.0, "Rendering the no-label world plate from saved fields…")
+    if log_callback:
+        log_callback("rendering the no-label world plate without re-simulating the world")
+
+    atlas.render_atlas(
+        inputs["grid"], cfg, inputs["elevation"], inputs["land"],
+        inputs["hydrology"], inputs["biome_id"], inputs["canopy"],
+        output_path, civ=inputs["civilization"], fantasy=inputs["fantasy"],
+        settle=inputs["settlement"], tec=inputs["tectonics"],
+        names=inputs["names"],
+        region=tuple(plate.get("region") or (-90, 90, -180, 180)),
+        width_px=width, title=plate.get("title"), mode="world", seed=cfg.seed,
+        label_mode="none",
+    )
+
+    named_path = os.path.join(plates_dir, "00-world.png")
+    variants = plate_variant_records(
+        plate, world_dir, named_path, atlas.PLATE_AUDITS)
+    unlabelled = next(
+        row for row in variants if row.get("variant") == "unlabelled")
+
+    # Normalize the legacy named record while adding the new companion.  The
+    # two records describe two files, but completed_count still describes the
+    # one simulated/authored world sheet.
+    normalized = []
+    for row in records:
+        if row.get("kind") == "world" and str(
+                row.get("variant") or "named") == "unlabelled":
+            continue
+        current = dict(row)
+        current.setdefault("variant", "named")
+        current.setdefault("label_mode", "full")
+        normalized.append(current)
+    if (os.path.isfile(named_path)
+            and not any(row.get("kind") == "world"
+                        and row.get("variant") == "named"
+                        for row in normalized)):
+        normalized.append(variants[0])
+    normalized.append(unlabelled)
+    summary["atlas_plates"] = normalized
+    render_state.update({
+        "completed_count": simulated_plate_count(normalized),
+        "output_count": len(normalized),
+        "label_profile": str(getattr(cfg, "atlas_label_profile", "balanced")),
+        "lake_display_profile": str(getattr(
+            cfg, "lake_display_profile", "balanced")),
+    })
+    summary["atlas_render"] = render_state
+    atomic_write_json(os.path.join(world_dir, "world_summary.json"), summary)
+    if progress_callback:
+        progress_callback(1.0, "The no-label world plate is ready.")
+    return {"record": unlabelled, "atlas_render": render_state,
+            "path": output_path}

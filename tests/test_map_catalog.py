@@ -1,5 +1,6 @@
 """Regression coverage for the dashboard's complete generated-map library."""
 
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -36,7 +37,9 @@ class MapCatalogTests(unittest.TestCase):
             self.assertTrue(views["seasonal_precipitation"]["available"])
             self.assertTrue(views["wind_midwinter"]["available"])
             self.assertFalse(views["wind_spring"]["available"])
-            self.assertFalse(views["atlas_world"]["available"])
+            self.assertFalse(views["atlas_world_named"]["available"])
+            self.assertFalse(views["atlas_world_unlabelled"]["available"])
+            self.assertNotIn("create_action", views["atlas_world_unlabelled"])
             self.assertFalse(views["seasonal_temperature"]["inspectable"])
             self.assertEqual(views["seasonal_temperature"]["layout"],
                              "seasonal-panel")
@@ -51,6 +54,8 @@ class MapCatalogTests(unittest.TestCase):
             )
             _png(os.path.join(world_dir, "styles", "style_modern.png"))
             _png(os.path.join(world_dir, "plates", "00-world.png"))
+            _png(os.path.join(
+                world_dir, "plates", "00-world-unlabelled.png"))
             _png(os.path.join(world_dir, "plates", "11-north-reach.png"))
             _png(os.path.join(
                 world_dir, "projections", "mercator", "01_relief.png"))
@@ -69,7 +74,17 @@ class MapCatalogTests(unittest.TestCase):
             self.assertTrue(views["style_realms"]["available"])
             self.assertEqual(views["style_political"]["title"],
                              "Clean land & water base")
-            self.assertIn("atlas_00_world", views)
+            self.assertIn("atlas_world_named", views)
+            self.assertIn("atlas_world_unlabelled", views)
+            self.assertEqual(views["atlas_world_named"]["title"],
+                             "Illustrated world — named")
+            self.assertEqual(views["atlas_world_named"]["download_name"],
+                             "00-world.png")
+            self.assertEqual(views["atlas_world_unlabelled"]["title"],
+                             "Illustrated world — no labels")
+            self.assertEqual(
+                views["atlas_world_unlabelled"]["download_name"],
+                "00-world-unlabelled.png")
             self.assertIn("atlas_11_north_reach", views)
             self.assertTrue(any(
                 view["group"] == "projections" and view["available"]
@@ -90,6 +105,55 @@ class MapCatalogTests(unittest.TestCase):
                     self.assertFalse(views["soils"]["available"])
                     self.assertNotIn("dynamic", views["relief"])
 
+    def test_saved_atlas_source_offers_no_label_companion_without_resimulation(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"),
+                elevation=np.zeros((4, 8), dtype=np.float32),
+                land=np.ones((4, 8), dtype=bool),
+            )
+            # A non-empty source document is required by the renderer.
+            Path(world_dir, "atlas_source.json").write_text(
+                '{"schema_version": 1}\n', encoding="utf-8")
+            Path(world_dir, "world_summary.json").write_text(json.dumps({
+                "atlas_plates": [{
+                    "kind": "world", "file": "00-world",
+                    "mode": "world", "region": [-80, 80, -180, 180],
+                    "width_px": 1200,
+                }],
+            }), encoding="utf-8")
+            _png(os.path.join(world_dir, "plates", "00-world.png"))
+
+            views = {
+                view["id"]: view
+                for view in build_map_catalog("world_test", world_dir)["views"]
+            }
+            companion = views["atlas_world_unlabelled"]
+            self.assertFalse(companion["available"])
+            self.assertEqual(companion["create_action"]["label"],
+                             "Create no-label version")
+            self.assertTrue(companion["create_action"]["endpoint"].endswith(
+                "/atlas/render-unlabelled"))
+
+    def test_old_world_without_atlas_source_explains_resimulation_boundary(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"),
+                elevation=np.zeros((4, 8), dtype=np.float32),
+                land=np.ones((4, 8), dtype=bool),
+            )
+            Path(world_dir, "world_summary.json").write_text(json.dumps({
+                "atlas_plates": [{"kind": "world", "file": "00-world"}],
+            }), encoding="utf-8")
+            _png(os.path.join(world_dir, "plates", "00-world.png"))
+
+            companion = next(
+                view for view in build_map_catalog("world_test", world_dir)["views"]
+                if view["id"] == "atlas_world_unlabelled")
+            self.assertFalse(companion["available"])
+            self.assertNotIn("create_action", companion)
+            self.assertIn("re-simulate", companion["description"])
+
     def test_studio_maps_route_returns_catalog_contract(self):
         import studio
 
@@ -109,7 +173,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 4)
+            self.assertEqual(captured["data"]["schema_version"], 5)
             self.assertGreater(captured["data"]["total_count"], 20)
             self.assertTrue(any(
                 view["id"] == "seasonal_temperature"
