@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Mapping, Optional
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 #: Tabs the client can be routed to. Named here so a path pointing somewhere
 #: that does not exist is a failing test rather than a dead button.
@@ -195,6 +195,60 @@ PURPOSES: tuple = (
     },
 )
 
+#: A short discovery route for capabilities that already exist but sit beyond
+#: the first committed-world loop.  Each item is phrased as an author task and
+#: ends on a real control.  The client may prepare a disclosure or menu before
+#: revealing the element, but it must never substitute explanatory copy for
+#: the destination itself.
+CAPABILITY_TOUR: tuple = (
+    {
+        "id": "import_map",
+        "label": "Bring in an existing map",
+        "summary": "Choose a heightfield or simple land-and-water image, then "
+                   "let Atlas simulate everything downstream.",
+        "tab": "settings",
+        "element": "heightfield-drop",
+    },
+    {
+        "id": "explain_climate",
+        "label": "Explain a local climate",
+        "summary": "Arm the explanation tool, then choose a map cell to see "
+                   "the measured causes of its temperature and rainfall.",
+        "tab": "studio",
+        "element": "btn-climate-explain",
+        "requires_world": True,
+    },
+    {
+        "id": "regional_lens",
+        "label": "Study one region closely",
+        "summary": "Choose a centre and open a measured regional brief with "
+                   "a sharper local crop.",
+        "tab": "studio",
+        "element": "btn-region-lens",
+        "requires_world": True,
+    },
+    {
+        "id": "vector_export",
+        "label": "Take out a clean vector base",
+        "summary": "Open the export menu on the scalable SVG so coastlines "
+                   "and rivers stay editable paths.",
+        "tab": "studio",
+        "element": "btn-dl-svg",
+        "prepare": "export_menu",
+        "requires_world": True,
+    },
+    {
+        "id": "render_studio",
+        "label": "Compose a large finished map",
+        "summary": "Open Render Studio for honest large-format size, layer, "
+                   "texture and bundle controls.",
+        "tab": "studio",
+        "element": "render-studio-summary",
+        "prepare": "render_studio",
+        "requires_world": True,
+    },
+)
+
 PATH_INDEX = {row["id"]: row for row in PATHS}
 PURPOSE_INDEX = {row["id"]: row for row in PURPOSES}
 
@@ -212,6 +266,7 @@ def catalog() -> Dict[str, Any]:
              for key, value in row.items()}
             for row in PURPOSES
         ],
+        "capability_tour": [dict(row) for row in CAPABILITY_TOUR],
         "default_path": DEFAULT_PATH,
         "default_purpose": DEFAULT_PURPOSE,
         "note": ("A routing layer, not a replacement for Advanced Settings. "
@@ -334,6 +389,12 @@ def validate() -> List[str]:
                 problems.append(f"purpose {row['id']} action "
                                 f"{action['label']!r} points at unknown tab "
                                 f"{action['tab']!r}")
+    for task in CAPABILITY_TOUR:
+        if task["tab"] not in TABS:
+            problems.append(f"tour task {task['id']} points at unknown tab "
+                            f"{task['tab']!r}")
+        if not task.get("element"):
+            problems.append(f"tour task {task['id']} has no live control")
     from .config import CONFIG, _HIDDEN_IN_STUDIO
     for row in PURPOSES:
         for name, value in row["config"].items():

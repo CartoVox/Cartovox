@@ -65,6 +65,13 @@ class DestinationTests(unittest.TestCase):
                 self.assertIn(f'id="{element}"', markup,
                               f"{row['id']} points at missing #{element}")
 
+    def test_every_tour_task_ends_on_a_live_control(self):
+        markup = (WEB / "index.html").read_text(encoding="utf-8")
+        for task in wf.CAPABILITY_TOUR:
+            self.assertIn(task["tab"], wf.TABS, task["id"])
+            self.assertTrue(task["element"], task["id"])
+            self.assertIn(f'id="{task["element"]}"', markup, task["id"])
+
     def test_every_route_ends_on_a_live_control(self):
         markup = (WEB / "index.html").read_text(encoding="utf-8")
         for path_id in wf.PATH_INDEX:
@@ -213,6 +220,21 @@ class ResolveTests(unittest.TestCase):
     def test_it_says_it_is_not_a_replacement_for_advanced_settings(self):
         self.assertIn("Advanced Settings", wf.catalog()["note"])
 
+    def test_the_short_tour_covers_the_five_hidden_tasks(self):
+        self.assertEqual(
+            [row["id"] for row in wf.CAPABILITY_TOUR],
+            ["import_map", "explain_climate", "regional_lens",
+             "vector_export", "render_studio"],
+        )
+        self.assertEqual(wf.catalog()["capability_tour"],
+                         [dict(row) for row in wf.CAPABILITY_TOUR])
+
+    def test_tour_steps_are_tasks_not_feature_names(self):
+        for task in wf.CAPABILITY_TOUR:
+            self.assertGreater(len(task["summary"]), 40, task["id"])
+            self.assertRegex(task["label"],
+                             r"^(Bring|Explain|Study|Take|Compose)\b")
+
 
 class ClientTests(unittest.TestCase):
     """Client behaviour the Python side cannot exercise directly."""
@@ -277,6 +299,43 @@ class ClientTests(unittest.TestCase):
         self.assertLess(markup.index('id="nation-brief-panel"'),
                         markup.index('class="brief-grid"'))
         self.assertIn("el.nationBrief.open = surfaced", self.source)
+
+    def test_capability_tour_routes_then_reveals_the_live_control(self):
+        code = self.source[self.source.index("function goToCapabilityTask"):]
+        code = code[:code.index("function setupCapabilityTour")]
+        self.assertIn("switchTab(task.tab)", code)
+        self.assertIn("prepareCapabilityTask(task)", code)
+        self.assertIn("revealControl(task.element)", code)
+
+    def test_world_tasks_land_on_a_live_prerequisite_when_no_world_is_open(self):
+        code = self.source[self.source.index("function goToCapabilityPrerequisite"):]
+        code = code[:code.index("function setupCapabilityTour")]
+        self.assertIn("task.requires_world && !state.activeWorldId", code)
+        self.assertIn("#archive-grid [data-ui-action=\"open-world\"]", code)
+        self.assertIn("target.focus", code)
+
+    def test_capability_tour_is_dismissible_and_restartable_from_help(self):
+        markup = (WEB / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="capability-tour-dismiss"', markup)
+        self.assertIn("CAPABILITY_TOUR_KEY", self.source)
+        self.assertIn("localStorage.setItem(CAPABILITY_TOUR_KEY, 'true')",
+                      self.source)
+        self.assertIn("data-start-capability-tour", markup)
+
+    def test_crosslinks_are_short_routes_in_create_world_and_export(self):
+        markup = (WEB / "index.html").read_text(encoding="utf-8")
+        for surface in ("create", "world", "export"):
+            self.assertEqual(
+                markup.count(f'data-capability-crosslink="{surface}"'), 1)
+        self.assertNotIn('class="modal capability-tour', markup)
+
+    def test_climate_explanation_has_a_real_armed_map_action(self):
+        markup = (WEB / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="btn-climate-explain"', markup)
+        self.assertIn("setClimateExplainArmed", self.source)
+        self.assertIn("{ explainClimate: true }", self.source)
+        self.assertIn("if (options.explainClimate) await explainCellClimate",
+                      self.source)
 
 
 if __name__ == "__main__":

@@ -662,6 +662,54 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
 .manual-workspace-tour strong { color: var(--accent-hi); font-size: 12px; }
 .manual-workspace-tour span { margin-top: 3px; color: var(--ink-3); font-size: 10.5px; line-height: 1.4; }
 
+/* The capability tour is a compact route card, not another feature modal.
+   Its primary action always leaves focus on the real tool it describes. */
+.capability-tour {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 85;
+  width: min(360px, calc(100vw - 36px));
+  padding: 17px 18px 15px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--bg-panel) 96%, transparent);
+  box-shadow: var(--shadow-3);
+}
+.capability-tour-dismiss {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 20px;
+  cursor: pointer;
+}
+.capability-tour-dismiss:hover,
+.capability-tour-dismiss:focus-visible { background: var(--bg-hover); color: var(--ink); }
+.capability-tour > strong { display: block; margin: 3px 28px 0 0; font-size: 13px; }
+.capability-tour-progress { display: block; margin-top: 9px; color: var(--ink-3); font-size: 10.5px; }
+.capability-tour h3 { margin: 5px 0 4px; font: 600 17px/1.25 var(--display); }
+.capability-tour p { margin: 0; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
+.capability-tour-actions { display: flex; align-items: center; gap: 7px; margin-top: 13px; }
+.capability-tour-actions #capability-tour-go { flex: 1 1 auto; }
+
+.capability-crosslink {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.capability-crosslink .text-btn { padding: 0; font-size: inherit; }
+.create-route > .capability-crosslink { flex: 1 0 100%; padding-top: 9px; border-top: 1px solid var(--line); }
+.capability-crosslink-world { padding: 7px 14px 8px; border-bottom: 1px solid var(--line); background: var(--bg-raised); }
+#export-dropdown-menu { min-width: 300px; }
+#export-dropdown-menu .capability-crosslink { padding: 8px 10px 9px; border-bottom: 1px solid var(--line); }
+
 /* Reusable panel disclosure. The same button hides and restores the panel. */
 [data-collapsible] { --collapse-label: 'Panel'; }
 .panel-collapse-bar {
@@ -1083,6 +1131,7 @@ body.has-map-surface-fallback { overflow: hidden; }
   .map-hud-tools > * {
     flex: 0 0 auto;
   }
+  .capability-tour { right: 8px; bottom: 72px; width: calc(100vw - 16px); }
   .home-hero h1 { font-size: 25px; }
   .workspace-empty-state .btn-row { width: 100%; align-items: stretch; flex-direction: column; }
   .workspace-empty-state .btn { width: 100%; }

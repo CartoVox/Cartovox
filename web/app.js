@@ -80,6 +80,7 @@ const state = {
   regionCatalog: null,
   activeRegion: null,
   regionLensArmed: false,
+  climateExplainArmed: false,
   campaignData: null,
   campaignPlayerMode: false,
   campaignTrackDrag: null,
@@ -396,6 +397,7 @@ function setupTabs() {
         state.previewReturnWorldId = null;
         loadWorldIntoStudio(returnWorldId, { restoreTab: false });
       }
+      window.setTimeout(renderCapabilityTour, 0);
     });
   });
 
@@ -411,6 +413,7 @@ function switchTab(tabId, options = {}) {
   const btn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
   if (btn) {
     btn.click();
+    window.setTimeout(renderCapabilityTour, 0);
     return;
   }
   // Advanced Settings is intentionally not a primary lifecycle tab, but it is
@@ -423,6 +426,7 @@ function switchTab(tabId, options = {}) {
     // Settings is a child workspace of Create, so retain that lifecycle cue in
     // the primary navigation (especially important in the mobile bottom bar).
     document.querySelector('.tab-btn[data-tab="explorer"]')?.classList.add('active');
+    window.setTimeout(renderCapabilityTour, 0);
     return loadSettingsSchema(options.settings || {});
   }
   if (tabId === 'region-project') {
@@ -2027,6 +2031,10 @@ function setupPanZoom() {
   };
 
   img.addEventListener('mousemove', (e) => {
+    if (state.climateExplainArmed) {
+      elements.mapMouseCoords.textContent = 'Choose a map cell to explain its climate';
+      return;
+    }
     if (state.regionLensArmed) {
       elements.mapMouseCoords.textContent = 'Choose the centre of the regional lens';
       return;
@@ -2060,6 +2068,11 @@ function setupPanZoom() {
       loadRegionAt(point.lat, point.lon);
       return;
     }
+    if (state.climateExplainArmed) {
+      setClimateExplainArmed(false);
+      inspectMapCell(point.lat, point.lon, { explainClimate: true });
+      return;
+    }
     inspectMapCell(point.lat, point.lon);
   });
 
@@ -2080,7 +2093,7 @@ function cellRows(rows) {
   ).join('');
 }
 
-async function inspectMapCell(lat, lon) {
+async function inspectMapCell(lat, lon, options = {}) {
   if (!state.activeWorldId || !elements.cellInspector) return;
   // Remembered so "Report this place" reports the cell being looked at,
   // rather than asking the tester to type the coordinates back in.
@@ -2190,6 +2203,7 @@ async function inspectMapCell(lat, lon) {
     // planet, which is not worth doing for every idle click on the map.
     document.getElementById('cell-why-run')?.addEventListener(
       'click', () => explainCellClimate(lat, lon));
+    if (options.explainClimate) await explainCellClimate(lat, lon);
   } catch (error) {
     elements.cellInspectorBody.innerHTML = `<p class="cell-error">Could not inspect this cell: ${escapeHtml(error.message)}</p>`;
   }
@@ -3600,6 +3614,7 @@ function setLoreOverlayEnabled(enabled) {
 }
 
 function setRegionLensArmed(armed) {
+  if (armed && state.climateExplainArmed) setClimateExplainArmed(false);
   state.regionLensArmed = Boolean(armed && state.activeWorldId);
   const button = document.getElementById('btn-region-lens');
   button?.setAttribute('aria-pressed', String(state.regionLensArmed));
@@ -3608,6 +3623,24 @@ function setRegionLensArmed(armed) {
     const view = currentMapView();
     if (!view || view.layout !== 'world-map' || view.inspectable === false) selectMapView('relief');
     elements.mapMouseCoords.textContent = 'Choose the centre of the regional lens';
+  }
+}
+
+function setClimateExplainArmed(armed) {
+  if (armed && state.regionLensArmed) setRegionLensArmed(false);
+  state.climateExplainArmed = Boolean(armed && state.activeWorldId);
+  const button = document.getElementById('btn-climate-explain');
+  button?.setAttribute('aria-pressed', String(state.climateExplainArmed));
+  if (button) {
+    button.textContent = state.climateExplainArmed
+      ? 'Choose climate cell…' : 'Explain climate';
+  }
+  if (state.climateExplainArmed) {
+    const view = currentMapView();
+    if (!view || view.layout !== 'world-map' || view.inspectable === false) {
+      selectMapView('relief');
+    }
+    elements.mapMouseCoords.textContent = 'Choose a map cell to explain its climate';
   }
 }
 
@@ -3723,6 +3756,8 @@ function setupWorldExploration() {
     setLoreOverlayEnabled(false));
   document.getElementById('btn-region-lens')?.addEventListener('click', () =>
     setRegionLensArmed(!state.regionLensArmed));
+  document.getElementById('btn-climate-explain')?.addEventListener('click', () =>
+    setClimateExplainArmed(!state.climateExplainArmed));
   document.getElementById('btn-close-region')?.addEventListener('click', () =>
     elements.regionExplorer?.classList.add('hidden'));
   document.getElementById('btn-close-lore-feature')?.addEventListener('click', closeLoreFeature);
@@ -5905,6 +5940,7 @@ window.loadWorldIntoStudio = async (worldId, options = {}) => {
     loadAtlasPlates();
     
     if (options.restoreTab !== false) switchTab('studio');
+    renderCapabilityTour();
   } catch (err) {
     console.error('Failed to load world into studio:', err);
   }
@@ -9080,6 +9116,7 @@ function setCreateRouteSurface(mode, resolved = null) {
     el.nationBrief.open = surfaced;
     el.nationBrief.classList.toggle('is-purpose-surfaced', surfaced);
   }
+  window.setTimeout(renderCapabilityTour, 0);
 }
 
 function readSavedRoute() {
@@ -9132,6 +9169,7 @@ async function loadCreateRoute() {
   try {
     const response = await fetch('/api/workflows');
     createRoute.catalog = await response.json();
+    renderCapabilityTour();
   } catch (error) {
     // The routing layer is a convenience; Create still works without it.
     el.start.classList.add('hidden');
@@ -9304,6 +9342,148 @@ function revealControl(elementId) {
   }, 0);
 }
 
+// A small task tour, not a second manual. Each step sends the author to the
+// existing control and leaves focus there; the card only supplies the missing
+// route. Dismissal is remembered, while Help can always restart it.
+const CAPABILITY_TOUR_KEY = 'atlas.capabilityTourDismissed.v1';
+const capabilityTour = { index: 0, requested: true };
+
+function capabilityTourTasks() {
+  return createRoute.catalog?.capability_tour || [];
+}
+
+function capabilityTourIsSuppressed() {
+  const create = document.getElementById('tab-explorer');
+  return Boolean(create?.classList.contains('active')
+    && ['loading', 'asking'].includes(create.dataset.createRouteState));
+}
+
+function renderCapabilityTour() {
+  const panel = document.getElementById('capability-tour');
+  const tasks = capabilityTourTasks();
+  if (!panel) return;
+  const visible = capabilityTour.requested && tasks.length
+    && !capabilityTourIsSuppressed();
+  panel.classList.toggle('hidden', !visible);
+  panel.setAttribute('aria-hidden', String(!visible));
+  if (!visible) return;
+
+  capabilityTour.index = Math.max(0, Math.min(
+    capabilityTour.index, tasks.length - 1));
+  const task = tasks[capabilityTour.index];
+  document.getElementById('capability-tour-progress').textContent =
+    `${capabilityTour.index + 1} of ${tasks.length}`;
+  document.getElementById('capability-tour-task').textContent = task.label;
+  const needsWorld = Boolean(task.requires_world && !state.activeWorldId);
+  document.getElementById('capability-tour-summary').textContent = task.summary
+    + (needsWorld ? ' Open or create a world first; this step will stay ready.' : '');
+  const back = document.getElementById('capability-tour-back');
+  const go = document.getElementById('capability-tour-go');
+  const next = document.getElementById('capability-tour-next');
+  if (back) back.disabled = capabilityTour.index === 0;
+  if (go) go.textContent = needsWorld
+    ? (state.savedWorlds.length ? 'Open a world first' : 'Create a world first')
+    : 'Show me';
+  if (next) next.textContent = capabilityTour.index === tasks.length - 1
+    ? 'Done' : 'Next';
+}
+
+function dismissCapabilityTour() {
+  capabilityTour.requested = false;
+  try { localStorage.setItem(CAPABILITY_TOUR_KEY, 'true'); }
+  catch (_error) { /* dismissal is only a convenience */ }
+  renderCapabilityTour();
+}
+
+function prepareCapabilityTask(task) {
+  if (task.prepare === 'export_menu') {
+    document.getElementById('export-dropdown-menu')?.classList.remove('hidden');
+  }
+  if (task.prepare === 'render_studio') {
+    const studio = document.getElementById('render-studio');
+    if (studio) studio.open = true;
+  }
+}
+
+function goToCapabilityPrerequisite() {
+  switchTab('archive');
+  window.setTimeout(() => {
+    const target = document.querySelector(
+      '#archive-grid [data-ui-action="open-world"]')
+      || document.querySelector('#tab-archive [data-open-tab="explorer"]');
+    if (!target) return;
+    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    target.classList.add('route-highlight');
+    setTimeout(() => target.classList.remove('route-highlight'), 2200);
+    target.focus({ preventScroll: true });
+  }, 0);
+}
+
+function goToCapabilityTask(taskId) {
+  const task = capabilityTourTasks().find(row => row.id === taskId);
+  if (!task) return;
+  if (task.requires_world && !state.activeWorldId) {
+    goToCapabilityPrerequisite();
+    return;
+  }
+  switchTab(task.tab);
+  // Let tab navigation and its document-level click handlers settle first;
+  // otherwise the Export menu is immediately closed by the click that asked
+  // to open it.
+  window.setTimeout(() => {
+    prepareCapabilityTask(task);
+    revealControl(task.element);
+  }, 0);
+}
+
+function setupCapabilityTour() {
+  try {
+    capabilityTour.requested = localStorage.getItem(CAPABILITY_TOUR_KEY) !== 'true';
+  } catch (_error) { capabilityTour.requested = true; }
+
+  document.getElementById('capability-tour-dismiss')
+    ?.addEventListener('click', dismissCapabilityTour);
+  document.getElementById('capability-tour-go')?.addEventListener('click', () => {
+    const task = capabilityTourTasks()[capabilityTour.index];
+    if (task) goToCapabilityTask(task.id);
+  });
+  document.getElementById('capability-tour-back')?.addEventListener('click', () => {
+    capabilityTour.index -= 1;
+    renderCapabilityTour();
+  });
+  document.getElementById('capability-tour-next')?.addEventListener('click', () => {
+    if (capabilityTour.index >= capabilityTourTasks().length - 1) {
+      dismissCapabilityTour();
+      return;
+    }
+    capabilityTour.index += 1;
+    renderCapabilityTour();
+  });
+  document.addEventListener('click', event => {
+    const jump = event.target.closest('[data-capability-task]');
+    if (!jump) return;
+    event.preventDefault();
+    goToCapabilityTask(jump.dataset.capabilityTask);
+  });
+  document.querySelectorAll('[data-start-capability-tour]').forEach(control => {
+    control.addEventListener('click', () => {
+      capabilityTour.index = 0;
+      capabilityTour.requested = true;
+      try { localStorage.removeItem(CAPABILITY_TOUR_KEY); }
+      catch (_error) { /* restart still works for this session */ }
+      setManualOpen(false);
+      renderCapabilityTour();
+    });
+  });
+  // The styled chooser hides its file input inside a label. Make the tour's
+  // keyboard destination activate the same picker as a pointer click.
+  document.getElementById('heightfield-drop')?.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    document.getElementById('terrain-heightfield-file')?.click();
+  });
+}
+
 // The author declined the questions. Say only that, configure nothing, and
 // keep a way back — hiding the bar entirely would leave no route to it.
 function renderSkippedRoute() {
@@ -9373,6 +9553,7 @@ function setupCreateRoute() {
 
 document.addEventListener('DOMContentLoaded', () => {
   setupCreateRoute();
+  setupCapabilityTour();
   loadCreateRoute();
   setupCreationChecklist();
   setupGenerationDock();
