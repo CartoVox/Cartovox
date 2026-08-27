@@ -2159,7 +2159,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return
             return self._send_json(controlled_variations(
                 parent_seed, body.get("brief"),
-                count=body.get("count", 6),
+                count=body.get("count", 24),
                 width=body.get("width", 240),
                 height=body.get("height", 120),
                 expert_overrides=body.get("overrides") or {},

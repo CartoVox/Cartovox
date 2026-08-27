@@ -37,7 +37,7 @@ from world.preview import image_to_base64
 from world.projection import (WEB_MERCATOR_MAX_LAT, mercator_y,
                               reproject_equirectangular_image,
                               render_saved_projection_source)
-from world.search import search_candidates
+from world.search import controlled_variations, search_candidates
 from world.sphere import Grid, recenter_fields
 from world.styles import (render_grimdark_style, render_ink_style,
                           render_political_base_style,
@@ -475,6 +475,44 @@ class TasteGuidanceTests(unittest.TestCase):
             candidate["contract"]["passed"]
             for candidate in result["results"]))
         self.assertTrue(result["taste_summary"]["enabled"])
+
+
+class CandidateVisibilityTests(unittest.TestCase):
+    def test_controlled_variations_return_all_24_evaluated_structures(self):
+        def fake_preview(seed, archetype, width, height, overrides,
+                         include_image):
+            return {
+                "seed": int(seed),
+                "preset": archetype,
+                "metrics": {
+                    "shape_signature": [int(seed) % 15] * 16,
+                    "coast_complexity": 18,
+                    "largest_land_share": .5,
+                    "major_continent_count": 4,
+                    "island_count": 8,
+                },
+                "stats": {},
+                "thumbnail": "data:image/jpeg;base64,test"
+                if include_image else None,
+            }
+
+        with patch("world.search._cached_preview", side_effect=fake_preview), \
+                patch("world.search.evaluate_brief_contract", return_value={
+                    "passed": True, "score": 100.0, "checks": []}), \
+                patch("world.search.story_affordances", return_value=[]), \
+                patch("world.search.assess_candidate_taste", return_value={
+                    "applied": False, "bonus": 0.0}):
+            result = controlled_variations(
+                60613, starter_brief("balanced"), count=24,
+                width=48, height=24)
+
+        self.assertEqual(result["budget"], 24)
+        self.assertEqual(result["pass_count"], 24)
+        self.assertEqual(result["result_count"], 24)
+        self.assertEqual(len(result["results"]), 24)
+        self.assertTrue(all(
+            candidate["parent_seed"] == 60613
+            for candidate in result["results"]))
 
 
 class NamingTests(unittest.TestCase):

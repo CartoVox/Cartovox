@@ -1092,6 +1092,7 @@ function saveCandidateWorkspace() {
       search_seed: state.searchResult.search_seed,
       budget: state.searchResult.budget,
       pass_count: state.searchResult.pass_count,
+      result_count: state.candidateWorlds.length,
       parent_seed: state.searchResult.parent_seed,
       messages: state.searchResult.messages,
     } : null,
@@ -1138,12 +1139,25 @@ function restoreCandidateWorkspace() {
     if (elements.compareCount) elements.compareCount.textContent = state.compareSeeds.size;
     const summary = document.getElementById('candidate-search-summary');
     if (summary && state.searchResult) {
-      summary.textContent = `${state.searchResult.pass_count ?? 0} of ${state.searchResult.budget ?? 0} passed measurable hard checks`;
+      summary.textContent = candidateSearchSummary(state.searchResult);
     }
     updateTasteSummary();
   } catch (_) {
     localStorage.removeItem('fantasymap.candidateWorkspace');
   }
+}
+
+function candidateSearchSummary(result) {
+  const checked = Math.max(0, Number(result?.budget) || 0);
+  const passed = Math.max(0, Number(result?.pass_count) || 0);
+  const shown = Array.isArray(result?.results)
+    ? result.results.length
+    : Math.max(0, Number(result?.result_count) || state.candidateWorlds.length || 0);
+  const checkedText = `${passed} of ${checked} structures passed the brief's hard checks`;
+  if (!shown) return checkedText;
+  return shown === checked
+    ? `${checkedText} · showing all ${shown}`
+    : `${checkedText} · showing ${shown} best matches`;
 }
 
 function candidateTasteExample(candidate) {
@@ -1196,7 +1210,7 @@ async function rollBatch(count = 6, baseSeed = null) {
   const searchSeed = parseInt(elements.headerSeedInput.value, 10) || 60613;
   elements.scanStatusText.textContent = baseSeed === null
     ? `Searching ${budget} structures for ${count} strong, distinct matches…`
-    : `Searching controlled variations around seed ${baseSeed}…`;
+    : `Building ${count} controlled variations around seed ${baseSeed}…`;
 
   try {
     const endpoint = baseSeed === null ? '/api/search' : '/api/variations';
@@ -1219,7 +1233,7 @@ async function rollBatch(count = 6, baseSeed = null) {
     saveCandidateWorkspace();
     renderSeedGrid(state.candidateWorlds);
     const summary = document.getElementById('candidate-search-summary');
-    if (summary) summary.textContent = `${data.pass_count ?? 0} of ${data.budget ?? budget} passed measurable hard checks`;
+    if (summary) summary.textContent = candidateSearchSummary(data);
     updateTasteSummary();
     const messages = document.getElementById('brief-messages');
     if (messages) messages.innerHTML = (data.messages || []).map(item =>
@@ -4687,7 +4701,7 @@ function setupActions() {
 
   elements.btnRollSimilar.addEventListener('click', () => {
     const seed = parseInt(elements.headerSeedInput.value) || 60613;
-    rollBatch(6, seed);
+    rollBatch(24, seed);
   });
 
   elements.btnCloseModal.addEventListener('click', () => {

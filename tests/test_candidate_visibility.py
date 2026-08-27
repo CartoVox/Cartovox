@@ -1,0 +1,22 @@
+"""Candidate counts shown in Create must match the cards an author receives."""
+
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+MARKUP = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+SERVER = (ROOT / "studio.py").read_text(encoding="utf-8")
+
+
+def test_controlled_variations_request_and_describe_all_24_cards():
+    assert "rollBatch(24, seed)" in APP
+    assert "Show 24 controlled variations" in MARKUP
+    assert "count=body.get(\"count\", 24)" in SERVER
+
+
+def test_candidate_summary_distinguishes_checked_from_shown():
+    assert "function candidateSearchSummary(result)" in APP
+    assert "showing all ${shown}" in APP
+    assert "showing ${shown} best matches" in APP
+    assert "passed measurable hard checks" not in APP

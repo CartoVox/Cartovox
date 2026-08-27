@@ -81,7 +81,10 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 6,
     brief = normalize_brief(raw_brief)
     archetype, compiled = brief_overrides(brief)
     compiled.update(expert_overrides or {})
-    count = max(1, min(int(count), 12))
+    # The standard search still asks for six, but controlled variations show
+    # the complete 24-member neighbourhood. Keep that distinction in the
+    # result instead of evaluating 24 structures and silently discarding 18.
+    count = max(1, min(int(count), 24))
     budget = max(count, min(int(budget), 120))
     rng = np.random.default_rng(int(search_seed))
     seeds = [int(value) for value in rng.integers(1, 2_147_483_647, size=budget)]
@@ -112,6 +115,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 6,
         "search_seed": int(search_seed),
         "budget": budget,
         "pass_count": len(passing),
+        "result_count": len(selected),
         "messages": validate_brief(brief),
         "compiled_overrides": compiled,
         "taste_summary": {
@@ -125,12 +129,14 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 6,
 
 
 def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
-                          *, count: int = 6, width: int = 240, height: int = 120,
+                          *, count: int = 24, width: int = 240, height: int = 120,
                           expert_overrides: Optional[Dict[str, Any]] = None,
                           taste_profile: Optional[Dict[str, Any]] = None,
                           ) -> Dict[str, Any]:
     """Search a deterministic local seed family and record its lineage."""
-    result = search_candidates(raw_brief, count=count, budget=max(count * 4, 24),
+    # Every neighbour is useful when the author is deliberately exploring a
+    # local family, so the evaluated set and displayed set are the same size.
+    result = search_candidates(raw_brief, count=count, budget=max(count, 24),
                                search_seed=int(parent_seed) ^ 0x5F3759DF,
                                width=width, height=height,
                                expert_overrides=expert_overrides,
