@@ -59,6 +59,7 @@
   let layoutHidden = readLayoutState();
   const layoutZones = new Map();
   let layoutDiscoveryTimer = null;
+  let layoutLastLauncher = null;
 
   function readPanelState() {
     try { return JSON.parse(localStorage.getItem(PANEL_STORE) || '{}'); }
@@ -468,6 +469,7 @@
     applyLayoutState();
     const row = document.querySelector(`[data-layout-row-key="${key}"]`);
     row?.classList.toggle('is-hidden-choice', hidden);
+    row?.setAttribute('aria-checked', String(!hidden));
     updateLayoutGroupCounts();
   }
 
@@ -478,18 +480,19 @@
 
   function updateLayoutLauncher() {
     const count = layoutHidden.size;
-    const launcher = document.getElementById('layout-launcher');
-    const badge = document.getElementById('layout-hidden-count');
     const summary = document.getElementById('layout-summary');
-    if (launcher) {
+    document.querySelectorAll('[data-layout-launcher]').forEach(launcher => {
       launcher.setAttribute('aria-label', count
         ? `Layout, ${count} ${count === 1 ? 'item' : 'items'} hidden`
         : 'Customize layout');
-    }
-    if (badge) {
+      launcher.title = count
+        ? `Customize layout · ${count} hidden`
+        : 'Customize layout';
+    });
+    document.querySelectorAll('[data-layout-hidden-count]').forEach(badge => {
       badge.textContent = String(count);
       badge.hidden = count === 0;
-    }
+    });
     if (summary) {
       summary.textContent = count
         ? `${count} ${count === 1 ? 'item is' : 'items are'} hidden. Layout always stays available here.`
@@ -508,14 +511,14 @@
   }
 
   function makeLayoutRow(zone) {
-    const row = document.createElement('label');
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.setAttribute('role', 'switch');
+    row.setAttribute('aria-checked', String(!layoutHidden.has(zone.key)));
     row.className = 'layout-option';
     row.dataset.layoutRowKey = zone.key;
+    row.dataset.layoutToggle = zone.key;
     row.classList.toggle('is-hidden-choice', layoutHidden.has(zone.key));
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';
-    checkbox.checked = !layoutHidden.has(zone.key);
-    checkbox.dataset.layoutToggle = zone.key;
     const track = document.createElement('span');
     track.className = 'layout-option-track';
     track.setAttribute('aria-hidden', 'true');
@@ -527,7 +530,7 @@
     note.textContent = zone.note || (zone.kind === 'control'
       ? 'Individual control' : zone.kind === 'chrome' ? 'App chrome' : 'Workspace area');
     copy.append(strong, note);
-    row.append(checkbox, track, copy);
+    row.append(track, copy);
     return row;
   }
 
@@ -592,28 +595,42 @@
     renderLayoutGroups();
     document.body.classList.add('layout-drawer-open');
     const drawer = document.getElementById('layout-drawer');
-    const launcher = document.getElementById('layout-launcher');
     drawer?.setAttribute('aria-hidden', 'false');
-    launcher?.setAttribute('aria-expanded', 'true');
+    document.querySelectorAll('[data-layout-launcher]')
+      .forEach(launcher => launcher.setAttribute('aria-expanded', 'true'));
     window.setTimeout(() => document.getElementById('layout-search')?.focus(), 0);
   }
 
   function closeLayoutDrawer({ restoreFocus = true } = {}) {
     document.body.classList.remove('layout-drawer-open');
     document.getElementById('layout-drawer')?.setAttribute('aria-hidden', 'true');
-    document.getElementById('layout-launcher')?.setAttribute('aria-expanded', 'false');
-    if (restoreFocus) document.getElementById('layout-launcher')?.focus();
+    const launchers = Array.from(document.querySelectorAll('[data-layout-launcher]'));
+    launchers.forEach(launcher => launcher.setAttribute('aria-expanded', 'false'));
+    if (restoreFocus) {
+      const target = layoutLastLauncher?.getClientRects().length
+        ? layoutLastLauncher : launchers.find(launcher => launcher.getClientRects().length);
+      target?.focus();
+    }
   }
 
   function buildLayoutCustomizer() {
-    const launcher = document.createElement('button');
-    launcher.id = 'layout-launcher';
-    launcher.className = 'layout-launcher';
-    launcher.type = 'button';
-    launcher.setAttribute('aria-controls', 'layout-drawer');
-    launcher.setAttribute('aria-expanded', 'false');
-    launcher.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-panel"></use></svg>'
-      + '<span>Layout</span><span id="layout-hidden-count" class="layout-hidden-count" hidden></span>';
+    const makeLauncher = (id, className, label = true) => {
+      const button = document.createElement('button');
+      button.id = id;
+      button.className = className;
+      button.type = 'button';
+      button.dataset.layoutLauncher = 'true';
+      button.setAttribute('aria-controls', 'layout-drawer');
+      button.setAttribute('aria-expanded', 'false');
+      button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-panel"></use></svg>'
+        + (label ? '<span>Layout</span>' : '')
+        + '<span class="layout-hidden-count" data-layout-hidden-count hidden></span>';
+      return button;
+    };
+    const launcher = makeLauncher('layout-launcher', 'layout-launcher');
+    const mobileLauncher = makeLauncher('layout-mobile-launcher', 'layout-mobile-launcher');
+    const recoveryLauncher = makeLauncher(
+      'layout-recovery-launcher', 'layout-recovery-launcher', false);
 
     const backdrop = document.createElement('button');
     backdrop.type = 'button';
@@ -647,7 +664,11 @@
       </label>
       <div id="layout-groups" class="layout-groups"></div>
       <footer class="layout-drawer-foot"><span>Quick access</span><kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} ⇧ L</kbd></footer>`;
-    document.body.append(backdrop, drawer, launcher);
+    const headerActions = document.querySelector('.header-actions');
+    if (headerActions) headerActions.prepend(launcher);
+    else document.body.appendChild(launcher);
+    document.querySelector('.workspace-nav')?.appendChild(mobileLauncher);
+    document.body.append(backdrop, drawer, recoveryLauncher);
   }
 
   function setupLayoutCustomizer() {
@@ -655,12 +676,21 @@
     discoverLayoutZones();
     applyLayoutState();
 
-    document.getElementById('layout-launcher')?.addEventListener('click', () => {
-      if (document.body.classList.contains('layout-drawer-open')) closeLayoutDrawer();
-      else openLayoutDrawer();
+    document.querySelectorAll('[data-layout-launcher]').forEach(launcher => {
+      launcher.addEventListener('click', event => {
+        layoutLastLauncher = event.currentTarget;
+        if (document.body.classList.contains('layout-drawer-open')) closeLayoutDrawer();
+        else openLayoutDrawer();
+      });
     });
     document.querySelector('.layout-drawer-backdrop')?.addEventListener('click', () => closeLayoutDrawer());
     document.getElementById('layout-drawer')?.addEventListener('click', event => {
+      const toggle = event.target.closest('[data-layout-toggle]');
+      if (toggle) {
+        setLayoutHidden(toggle.dataset.layoutToggle,
+          toggle.getAttribute('aria-checked') === 'true');
+        return;
+      }
       if (event.target.closest('[data-layout-close]')) closeLayoutDrawer();
       if (event.target.closest('[data-layout-reset]')) {
         layoutHidden.clear();
@@ -670,15 +700,14 @@
       }
     });
     document.getElementById('layout-drawer')?.addEventListener('change', event => {
-      if (event.target.matches('[data-layout-toggle]')) {
-        setLayoutHidden(event.target.dataset.layoutToggle, !event.target.checked);
-      }
       if (event.target.id === 'layout-show-controls') renderLayoutGroups();
     });
     document.getElementById('layout-search')?.addEventListener('input', renderLayoutGroups);
     document.addEventListener('keydown', event => {
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'l') {
         event.preventDefault();
+        layoutLastLauncher = Array.from(document.querySelectorAll('[data-layout-launcher]'))
+          .find(launcher => launcher.getClientRects().length) || null;
         if (document.body.classList.contains('layout-drawer-open')) closeLayoutDrawer();
         else openLayoutDrawer();
         return;
