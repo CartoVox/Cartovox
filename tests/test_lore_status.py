@@ -211,3 +211,14 @@ def test_dashboard_uses_status_aware_sparse_lore_helpers():
         "['Factions', h.factions_involved || '—']",
     ):
         assert old_direct_render not in app
+
+
+def test_lore_reapply_refreshes_the_map_header_revision_badge():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    refresh = app[
+        app.index("async function refreshWorldData()"):
+        app.index("async function saveLoreOverrides()")
+    ]
+
+    assert "elements.activeWorldTitle.textContent = world.name;" in refresh
+    assert "updateActiveWorldBadge(world);" in refresh

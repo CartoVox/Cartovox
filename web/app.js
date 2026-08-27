@@ -6560,6 +6560,8 @@ async function refreshWorldData() {
   const res = await fetch(`/api/worlds/${state.activeWorldId}`);
   const world = await res.json();
   state.activeWorldData = world;
+  elements.activeWorldTitle.textContent = world.name;
+  updateActiveWorldBadge(world);
   renderActiveCodexView();
   renderWorldDashboard(world);
   populateLoreEditor();
