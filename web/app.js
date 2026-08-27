@@ -9162,20 +9162,39 @@ async function loadClimatePlausibility(worldId) {
   }
 }
 
+//: How long Create may render nothing while the catalogue loads. Locally this
+//: is milliseconds; the ceiling exists because the alternative to answering
+//: late is an empty tab with no way out of it.
+const CREATE_ROUTE_TIMEOUT_MS = 4000;
+
 async function loadCreateRoute() {
   const el = createRouteElements();
   if (!el.start) return;
   setCreateRouteSurface('loading');
+  // The `loading` surface hides the whole dense workspace and shows no wizard
+  // yet, so a request that never settles left Create blank permanently. Give
+  // the author the full manual surface instead, and let a late answer be too
+  // late rather than reopening a question they have moved past.
+  let abandoned = false;
+  const giveUp = window.setTimeout(() => {
+    abandoned = true;
+    el.start.classList.add('hidden');
+    setCreateRouteSurface('manual');
+  }, CREATE_ROUTE_TIMEOUT_MS);
   try {
     const response = await fetch('/api/workflows');
     createRoute.catalog = await response.json();
     renderCapabilityTour();
   } catch (error) {
     // The routing layer is a convenience; Create still works without it.
+    window.clearTimeout(giveUp);
+    if (abandoned) return;
     el.start.classList.add('hidden');
     setCreateRouteSurface('manual');
     return;
   }
+  window.clearTimeout(giveUp);
+  if (abandoned) return;
   const saved = readSavedRoute();
   if (saved && saved.purpose === SKIPPED) {
     // Declining to answer is an answer. Resolving it anyway fell back to the
@@ -9229,8 +9248,23 @@ async function applyCreateRoute(options = {}) {
   try {
     const response = await fetch(`/api/workflows?${params}`);
     resolved = (await response.json()).resolved;
-  } catch (error) { return; }
-  if (!resolved) return;
+  } catch (error) { resolved = null; }
+  if (!resolved) {
+    // Failing silently here had two costs. Restoring a saved route left Create
+    // in `loading` forever — a blank tab from one failed request. And on a
+    // fresh answer it absorbed the click: the author pressed a purpose and the
+    // wizard simply sat there, with nothing said and nothing to do next.
+    if (options.silent) {
+      el.start?.classList.add('hidden');
+      setCreateRouteSurface('manual');
+      return;
+    }
+    if (el.note) {
+      el.note.textContent = 'That answer could not be applied — Atlas Studio '
+        + 'did not respond. Try again, or skip and set Create up by hand.';
+    }
+    return;
+  }
 
   saveRoute({ path: createRoute.path, purpose: createRoute.purpose });
 

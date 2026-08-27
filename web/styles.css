@@ -1066,7 +1066,25 @@ a { color: inherit; text-decoration: none; }
   pointer-events: none;
 }
 
-.map-panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+/* The map shares this column with Sculpt terrain and Render Studio. Both are
+   disclosures, so opening them used to take their height straight out of the
+   map: `flex: 1; min-height: 0` let the viewport shrink towards nothing with
+   no way to scroll, because the shell clips at viewport height. Give the map
+   a floor and let the column scroll past it instead. */
+.map-panel {
+  display: flex; flex-direction: column;
+  min-height: 0; min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+/* The title, style and Export controls must not scroll away from the map. */
+.map-panel > .map-head {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  background: var(--bg-raised);
+}
 .map-head { flex-wrap: wrap; }
 .world-panel-toggle { flex: none; gap: 6px; }
 .world-panel-toggle .icon { transition: transform .15s ease; }
@@ -1548,7 +1566,10 @@ input[type=range]::-moz-range-thumb {
 .map-viewport {
   position: relative;
   flex: 1;
-  min-height: 0;
+  /* A floor, not a fixed height: the map still takes all the room it can get,
+     but it stops being the only thing that gives way when a tool opens above
+     it. Below this the panel scrolls rather than squeezing the map further. */
+  min-height: min(520px, 62vh);
   overflow: hidden;
   background:
     linear-gradient(45deg, rgba(255,255,255,.014) 25%, transparent 25%, transparent 75%, rgba(255,255,255,.014) 75%),

@@ -833,11 +833,17 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
 
 /* Fullscreen is opt-in for every map type, including future map modules. */
 [data-map-surface] { position: relative; min-width: 0; }
+/* Top-left, under the inspectors. Every floating map panel — cell inspector,
+   Regional Lens, Climate Lab, Erosion Lab, lore card — docks to the top-right
+   at z-index 6-9, so a toggle at top-right and z-index 40 sat on top of the
+   open panel and covered its own close and action buttons. The left corner is
+   free on all seven map surfaces, and the lower stacking keeps the loading
+   overlay above it. */
 .map-fullscreen-toggle {
   position: absolute;
-  z-index: 40;
+  z-index: 5;
   top: 10px;
-  right: 10px;
+  left: 10px;
   display: inline-flex;
   align-items: center;
   gap: 7px;

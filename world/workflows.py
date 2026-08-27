@@ -200,6 +200,12 @@ PURPOSES: tuple = (
 #: ends on a real control.  The client may prepare a disclosure or menu before
 #: revealing the element, but it must never substitute explanatory copy for
 #: the destination itself.
+#:
+#: `requires_world` is stated by every task rather than defaulted, because the
+#: client changes what the step offers on the strength of it: a task that needs
+#: a committed world sends the author to open one instead of to a control that
+#: cannot do anything yet. A task that quietly omitted the flag would claim it
+#: works from an empty library, so `validate` insists on an explicit answer.
 CAPABILITY_TOUR: tuple = (
     {
         "id": "import_map",
@@ -208,6 +214,7 @@ CAPABILITY_TOUR: tuple = (
                    "let Atlas simulate everything downstream.",
         "tab": "settings",
         "element": "heightfield-drop",
+        "requires_world": False,
     },
     {
         "id": "explain_climate",
@@ -395,6 +402,10 @@ def validate() -> List[str]:
                             f"{task['tab']!r}")
         if not task.get("element"):
             problems.append(f"tour task {task['id']} has no live control")
+        if not isinstance(task.get("requires_world"), bool):
+            problems.append(f"tour task {task['id']} does not say whether it "
+                            "requires a committed world, so the client cannot "
+                            "tell whether its control can do anything yet")
     from .config import CONFIG, _HIDDEN_IN_STUDIO
     for row in PURPOSES:
         for name, value in row["config"].items():

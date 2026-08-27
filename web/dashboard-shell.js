@@ -40,6 +40,12 @@
     { key: 'world.empty-state', selector: '#world-empty-state', label: 'Empty-world guidance' },
     { key: 'world.preview-note', selector: '#candidate-preview-context', label: 'Candidate preview notice' },
     { key: 'world.map-legend', selector: '#map-layer-legend', label: 'Map legend' },
+    /* Tool bars carry no id and match none of the structural selectors below,
+       so they could only ever be hidden one button at a time. They are named
+       here because a bar is the unit an author actually wants gone. */
+    { key: 'world.map-tools', selector: '#tab-studio .map-hud-tools', label: 'Map tool bar' },
+    { key: 'world.map-toolbar', selector: '#tab-studio .map-head .btn-row', label: 'Map style and export bar' },
+    { key: 'world.atlas-zoom', selector: '#tab-atlas .panel-head .btn-row', label: 'Atlas zoom bar' },
     { key: 'create.settings-return', selector: '#tab-settings .settings-return-bar', label: 'Settings return bar' },
     { key: 'create.settings-groups', selector: '#settings-body', label: 'Advanced setting groups' },
     { key: 'write.codex-content', selector: '#dossier-content', label: 'Codex content' },
@@ -265,6 +271,15 @@
     return (text || fallback).slice(0, 96);
   }
 
+  // `textContent` concatenates nested elements with no separator, so a settings
+  // field built from <span>radius_km<span>800 - 40000</span></span> read as
+  // "radius_km800 - 40000" in the drawer. Join the parts instead.
+  function readableText(node) {
+    if (!node) return '';
+    return Array.from(node.childNodes).map(child =>
+      child.nodeType === 3 ? child.nodeValue : readableText(child)).join(' ');
+  }
+
   function layoutSlug(value) {
     return cleanLayoutLabel(value, 'item').toLowerCase()
       .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item';
@@ -281,27 +296,39 @@
       || element.dataset.collapseLabel
       || element.dataset.mapLabel
       || element.getAttribute('aria-label')
-      || element.querySelector(':scope > summary')?.textContent
-      || element.querySelector(':scope > h1, :scope > h2, :scope > header h1, :scope > header h2')?.textContent
-      || element.querySelector('h1, h2')?.textContent
-      || element.querySelector('.eyebrow')?.textContent,
+      || readableText(element.querySelector(':scope > summary'))
+      || readableText(element.querySelector(':scope > h1, :scope > h2, :scope > header h1, :scope > header h2'))
+      || readableText(element.querySelector('h1, h2'))
+      || readableText(element.querySelector('.eyebrow')),
       'Workspace area');
   }
 
   function controlLabel(control) {
     const labelled = control.getAttribute('aria-labelledby');
-    const labelledText = labelled && document.getElementById(labelled)?.textContent;
-    const explicit = control.labels?.[0]?.textContent;
+    const labelledText = labelled && readableText(document.getElementById(labelled));
+    const explicit = readableText(control.labels?.[0]);
     return cleanLayoutLabel(
       control.getAttribute('aria-label')
       || labelledText
       || explicit
       || control.title
-      || control.textContent
+      || readableText(control)
       || control.placeholder
       || control.name
       || control.id,
       'Control');
+  }
+
+  /* What "hide this option" has to remove.
+     A field's visible name lives in its row or in a sibling <label for=...>,
+     never inside the control itself, so hiding the bare <input> left the
+     option's name, range and note sitting there above an empty slot. Hide the
+     whole field group when the markup provides one. */
+  const LAYOUT_FIELD_GROUPS = '[data-setting-row], .setting-row, .travel-field, label';
+
+  function layoutControlTarget(control) {
+    if (!control.matches('input, select, textarea')) return control;
+    return control.closest(LAYOUT_FIELD_GROUPS) || control;
   }
 
   function registerLayoutZone({ key, label, group, kind = 'region', note = '',
@@ -352,7 +379,37 @@
     window.dispatchEvent(new Event('resize'));
   }
 
+  /* A zone with no id has to derive its key. That key used to carry the
+     element's position in a document-wide NodeList, so adding one panel
+     anywhere renumbered every zone after it — and a saved choice then pointed
+     at nothing, or worse, at a different panel. Derive from the element's own
+     tab and label instead, and number only against same-named siblings seen in
+     the same pass, which is the one case where nothing else can tell them
+     apart. */
+  function derivedLayoutKey(prefix, parts, seen) {
+    const base = `${prefix}:${parts.filter(Boolean).join('-')}`;
+    const seenBefore = (seen.get(base) || 0) + 1;
+    seen.set(base, seenBefore);
+    const key = seenBefore === 1 ? base : `${base}-${seenBefore}`;
+    adoptLegacyLayoutKey(key);
+    return key;
+  }
+
+  /* Choices saved under the old document-wide numbering would otherwise be
+     stranded on keys no element claims any more. Move the first such entry
+     onto the stable key once, rather than making authors hide it again. */
+  function adoptLegacyLayoutKey(key) {
+    if (layoutHidden.has(key)) return;
+    const legacy = Array.from(layoutHidden).find(saved =>
+      saved !== key && saved.replace(/-\d+$/, '') === key);
+    if (!legacy) return;
+    layoutHidden.delete(legacy);
+    layoutHidden.add(key);
+    writeLayoutState();
+  }
+
   function registerLayoutRegions() {
+    const seen = new Map();
     LAYOUT_REGION_CATALOG.forEach(definition => {
       const element = document.querySelector(definition.selector);
       if (!element) return;
@@ -360,19 +417,33 @@
         group: layoutGroupForElement(element) });
     });
 
-    document.querySelectorAll('.tab-view [data-collapsible]').forEach((element, index) => {
-      const fallback = `${element.closest('.tab-view')?.id || 'tab'}-${index + 1}`;
+    document.querySelectorAll('.tab-view [data-collapsible]').forEach(element => {
+      // `collapseKey` is the panel's own id or label slug, except when the
+      // panel has neither and it falls back to a position. Take the first two
+      // and derive the third, so no layout key is ever positional.
+      const named = element.id
+        || (element.dataset.collapseLabel && layoutSlug(element.dataset.collapseLabel));
       registerLayoutZone({
-        key: `panel:${element.dataset.collapseKey || panelKey(element, index) || fallback}`,
+        key: named ? `panel:${named}` : derivedLayoutKey('panel', [
+          element.closest('.tab-view')?.id || 'tab',
+          layoutSlug(regionLabel(element)),
+        ], seen),
         label: regionLabel(element),
         group: layoutGroupForElement(element),
         element,
       });
     });
 
-    document.querySelectorAll('.tab-view [data-map-surface]').forEach((element, index) => {
+    document.querySelectorAll('.tab-view [data-map-surface]').forEach(element => {
+      // An id or an author-given map label already names this surface without
+      // reference to anything around it; only the unnamed case has to derive.
+      const named = element.id || (element.dataset.mapLabel
+        && layoutSlug(element.dataset.mapLabel));
       registerLayoutZone({
-        key: `map:${element.id || layoutSlug(element.dataset.mapLabel || `map-${index + 1}`)}`,
+        key: named ? `map:${named}` : derivedLayoutKey('map', [
+          element.closest('.tab-view')?.id || 'tab',
+          layoutSlug(regionLabel(element)),
+        ], seen),
         label: regionLabel(element),
         group: layoutGroupForElement(element),
         kind: 'region',
@@ -383,11 +454,12 @@
 
     document.querySelectorAll(
       '.tab-view .page-head, .tab-view details[id], #settings-body > .settings-group'
-    ).forEach((element, index) => {
+    ).forEach(element => {
       const tab = element.closest('.tab-view')?.id?.replace(/^tab-/, '') || 'workspace';
       const label = regionLabel(element);
       registerLayoutZone({
-        key: `region:${element.id || `${tab}-${layoutSlug(label)}-${index + 1}`}`,
+        key: element.id ? `region:${element.id}`
+          : derivedLayoutKey('region', [tab, layoutSlug(label)], seen),
         label,
         group: layoutGroupForElement(element),
         element,
@@ -425,18 +497,23 @@
       + '.tab-view textarea[id], .tab-view a[id]'
     ).forEach(control => {
       if (control.closest('#layout-drawer')) return;
-      const target = control.matches('input, select, textarea')
-        ? (control.closest('label') || control) : control;
+      const target = layoutControlTarget(control);
       if (targets.has(target) || target.dataset.layoutKey) return;
       targets.add(target);
-      registerLayoutZone({
+      const definition = {
         key: `control:${control.id}`,
         label: controlLabel(control),
         group: layoutGroupForElement(control),
         kind: 'control',
         note: 'Individual control',
-        element: target,
-      });
+      };
+      registerLayoutZone({ ...definition, element: target });
+      // No field group to hide, but the name still sits outside the control.
+      // Carrying the label in the same zone keeps them hidden together.
+      const named = control.labels?.[0];
+      if (named && !target.contains(named)) {
+        registerLayoutZone({ ...definition, element: named });
+      }
     });
   }
 

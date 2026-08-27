@@ -13,6 +13,7 @@ import dataclasses
 import re
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from world import workflows as wf
 from world.config import CONFIG
@@ -71,6 +72,19 @@ class DestinationTests(unittest.TestCase):
             self.assertIn(task["tab"], wf.TABS, task["id"])
             self.assertTrue(task["element"], task["id"])
             self.assertIn(f'id="{task["element"]}"', markup, task["id"])
+
+    def test_every_tour_task_states_whether_it_needs_a_world(self):
+        # The client sends world-dependent steps to the library instead of to a
+        # control that cannot act yet. A task that omitted the flag would be
+        # offered from an empty library and end on nothing, so the catalogue
+        # requires an explicit answer rather than defaulting to False.
+        for task in wf.CAPABILITY_TOUR:
+            self.assertIsInstance(task.get("requires_world"), bool, task["id"])
+        broken = dict(wf.CAPABILITY_TOUR[0])
+        broken.pop("requires_world")
+        with mock.patch.object(wf, "CAPABILITY_TOUR", (broken,)):
+            self.assertTrue(any("requires a committed world" in problem
+                                for problem in wf.validate()))
 
     def test_every_route_ends_on_a_live_control(self):
         markup = (WEB / "index.html").read_text(encoding="utf-8")
@@ -274,6 +288,28 @@ class ClientTests(unittest.TestCase):
         # Opens collapsed disclosures and walks out to something with a box.
         self.assertIn("DETAILS", code)
         self.assertIn("getBoundingClientRect", code)
+
+    def test_create_can_never_be_left_blank_by_an_unanswered_catalogue(self):
+        # `loading` hides the whole workspace and shows no wizard yet, so any
+        # path that leaves Create in that state strands the author on an empty
+        # tab. Both the hung request and the failed saved-route restore have to
+        # land on the full manual surface instead.
+        loading = self.source[self.source.index("async function loadCreateRoute"):]
+        loading = loading[:loading.index("function renderCreateRoute")]
+        self.assertIn("CREATE_ROUTE_TIMEOUT_MS", loading)
+        self.assertIn("abandoned = true", loading)
+        self.assertIn("setCreateRouteSurface('manual')", loading)
+
+        applying = self.source[self.source.index("async function applyCreateRoute"):]
+        applying = applying[:applying.index("function revealControl")]
+        self.assertIn("if (options.silent)", applying)
+        self.assertIn("setCreateRouteSurface('manual')", applying)
+
+    def test_an_unresolved_answer_says_so_instead_of_absorbing_the_click(self):
+        applying = self.source[self.source.index("async function applyCreateRoute"):]
+        applying = applying[:applying.index("function revealControl")]
+        self.assertIn("could not be applied", applying)
+        self.assertNotIn("catch (error) { return; }", applying)
 
     def test_the_purpose_pre_fills_advanced_settings_rather_than_bypassing_it(self):
         self.assertIn("loadSettingsSchema({ values: resolved.overrides })",
