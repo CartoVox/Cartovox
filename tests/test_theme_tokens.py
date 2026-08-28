@@ -25,6 +25,88 @@ STYLES = (WEB / "styles.css").read_text(encoding="utf-8")
 CHROME_SHEETS = ("styles.css", "dashboard-shell.css", "creation-checklist.css",
                  "generation-dock.css", "settings-help.css")
 
+#: Files that may declare a custom property. A token can be introduced by a
+#: stylesheet, by the inline theme bootstrap in index.html, or at runtime by
+#: the custom-theme code in app-settings.js — so all three are consulted
+#: before a reference is called undeclared.
+TOKEN_SOURCES = ("*.css", "*.js", "*.html")
+
+
+def _declared_tokens():
+    """Every custom property this app defines, from any source."""
+    declared = set()
+    for pattern in TOKEN_SOURCES:
+        for path in sorted(WEB.glob(pattern)):
+            text = path.read_text(encoding="utf-8")
+            if path.suffix == ".css":
+                text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+            declared |= set(re.findall(r"(--[A-Za-z0-9_-]+)\s*:", text))
+            # Custom themes are applied with setProperty, never as CSS text.
+            declared |= set(re.findall(
+                r"setProperty\(\s*['\"](--[A-Za-z0-9_-]+)", text))
+    return declared
+
+
+def _token_references():
+    """Every `var(--token)` in the stylesheets, with where it was found."""
+    found = []
+    for path in sorted(WEB.glob("*.css")):
+        text = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"),
+                      flags=re.S)
+        for line_no, line in enumerate(text.splitlines(), start=1):
+            for match in re.finditer(r"var\(\s*(--[A-Za-z0-9_-]+)", line):
+                found.append((match.group(1), path.name, line_no))
+    return found
+
+
+class DeclaredTokenTests(unittest.TestCase):
+    """A `var()` on a token nobody defines is silent.
+
+    This has now happened three times. `var(--success, …)` was written in four
+    rules against a token that never existed, and each quietly used its
+    literal fallback — so a second theme could not have reached them. Then
+    `--ink-1` appeared in two rules with no fallback at all, where `color`
+    resolved to unset and the text inherited instead. A sweep found three
+    more: `--bg-deep` on three form controls that were rendering with no
+    background, `--ink-muted`, `--panel-2`, `--shadow` and `--shadow-lg`.
+
+    None of these fail a build, a linter, or the eye of someone who only
+    looks at the dark theme. Only a scan catches them.
+    """
+
+    def test_every_referenced_token_is_declared_somewhere(self):
+        declared = _declared_tokens()
+        orphans = sorted({
+            f"{token} ({name}:{line})"
+            for token, name, line in _token_references()
+            if token not in declared
+        })
+        self.assertEqual(orphans, [], "these `var()` references name a custom "
+                         "property that is declared nowhere in web/, so they "
+                         "silently resolve to their fallback — or, with no "
+                         "fallback, to unset")
+
+    def test_the_scan_would_notice_a_new_orphan(self):
+        # A guard that cannot fail is not a guard. This proves the scanner
+        # reads the real files rather than a cached or empty set.
+        declared = _declared_tokens()
+        self.assertIn("--ink", declared)
+        self.assertIn("--shadow-2", declared)
+        self.assertNotIn("--ink-1", declared)
+        self.assertNotIn("--shadow-lg", declared)
+        # And that it is actually looking at a meaningful number of rules.
+        self.assertGreater(len(_token_references()), 200)
+
+    def test_runtime_only_tokens_are_still_counted_as_declared(self):
+        # Custom themes set their values with setProperty and never appear in
+        # a stylesheet. Missing that would make the scan cry wolf.
+        sources = (WEB / "app-settings.js").read_text(encoding="utf-8")
+        self.assertIn("setProperty", sources)
+        self.assertTrue(
+            _declared_tokens() >= set(re.findall(
+                r"setProperty\(\s*['\"](--[A-Za-z0-9_-]+)", sources)))
+
+
 #: Groups from section 7.1 of the plan. A theme must define all of these.
 REQUIRED_TOKENS = {
     "canvas": ["--bg", "--bg-sunken"],
@@ -242,6 +324,96 @@ class ParchmentLightTests(unittest.TestCase):
         self.assertLess(canvas[2], canvas[0],
                         "the canvas should be warmer than neutral, not white")
         self.assertLess(max(canvas), 250, "stark white was explicitly rejected")
+
+
+#: The panels that dock over the rendered map. Their surfaces are scrims, so
+#: they stay dark in every theme — and so must their text.
+DOCK_PANELS = (".cell-inspector", ".lore-overlay-panel", ".lore-feature-card",
+               ".region-explorer", ".climate-lab-panel", ".director-audit-panel",
+               ".erosion-lab-panel")
+
+DOCK_INKS = ("--dock-ink", "--dock-ink-2", "--dock-ink-3", "--dock-accent",
+             "--dock-danger")
+
+
+def _composite(rgba, under):
+    """Flatten one `rgba()` layer onto an opaque colour."""
+    parts = [float(n) for n in re.findall(r"[\d.]+", rgba)]
+    r, g, b = parts[:3]
+    alpha = parts[3] if len(parts) > 3 else 1.0
+    return tuple(c * alpha + u * (1 - alpha) for c, u in zip((r, g, b), under))
+
+
+class MapDockContrastTests(unittest.TestCase):
+    """Text on the map dock, measured against the dock rather than the theme.
+
+    Parchment Light made every one of these panels unreadable and no test
+    noticed: the surfaces are scrims, correctly exempt from theming, but the
+    text on them was still drawing from the themed ramp. Measured in the
+    browser before the fix, the cell inspector ran from 1.04:1 (value) to
+    2.33:1 (heading) — nothing in it reached even 3:1 — while every one of
+    those same pairs cleared AA in the dark default, which is why looking at
+    it in the shipped theme proved nothing.
+
+    Section 7.3 already said scrims keep their contrast partner outside the
+    theme. This holds the other half of that sentence.
+    """
+
+    #: The opaque surfaces the dock's text actually lands on, once the panel's
+    #: own translucency is flattened onto the map canvas beneath it.
+    SURFACES = ("rgba(18, 20, 24, .94)", "rgba(18, 20, 24, .95)",
+                "rgba(18, 20, 24, .98)")
+
+    def test_the_dock_palette_exists(self):
+        tokens = _tokens()
+        for token in DOCK_INKS + ("--dock-line",):
+            self.assertIn(token, tokens, f"{token} is what the dock reads")
+
+    def test_no_theme_may_redefine_the_dock_palette(self):
+        # The same rule the scrims live under: a theme that recoloured these
+        # would put the panel's text back on the wrong side of its surface.
+        for theme, marker in THEME_SELECTORS.items():
+            if theme == "atlas-dark":
+                continue
+            start = STYLES.index(marker)
+            block = STYLES[start:STYLES.index("\n}", start)]
+            for token in DOCK_INKS + ("--dock-line",):
+                self.assertNotIn(f"{token}:", block,
+                                 f"{token} must not follow the theme")
+
+    def test_every_dock_ink_clears_aa_on_every_dock_surface(self):
+        tokens = _tokens()
+        canvas = _rgb(tokens["--map-canvas"], tokens)
+        failures = []
+        surfaces = list(self.SURFACES) + [tokens["--map-scrim"]]
+        for surface in surfaces:
+            under = _composite(surface, canvas)
+            for token in DOCK_INKS:
+                ink = _rgb(tokens[token], tokens)
+                ratio = _contrast(ink, under)
+                if ratio < 4.5:
+                    failures.append(f"{token} on {surface}: {ratio:.2f}:1")
+        self.assertEqual(failures, [], "text on the map dock must clear AA")
+
+    def test_the_dock_aliases_the_themed_names_for_every_panel(self):
+        # Aliasing once beats rewriting sixty declarations, but only if the
+        # alias actually covers the panels — a missing one fails silently and
+        # only under a light theme.
+        source = _without_comments(STYLES)
+        start = source.index("--ink:    var(--dock-ink)")
+        selector = source[:start].rsplit("}", 1)[-1]
+        for panel in DOCK_PANELS:
+            self.assertIn(panel, selector,
+                          f"{panel} docks over the map but is not aliased")
+
+    def test_the_dock_states_its_own_text_colour(self):
+        # Two of these panels set no colour of their own, so their body text
+        # resolved --ink against the page instead of the panel: the alias
+        # cannot reach text that never asked for it.
+        source = _without_comments(STYLES)
+        start = source.index("--ink:    var(--dock-ink)")
+        body = source[start:source.index("}", start)]
+        self.assertIn("color: var(--ink)", body)
 
 
 class TypeAndSpaceScaleTests(unittest.TestCase):

@@ -105,6 +105,25 @@
   --map-canvas:     #0e1218;
   --surface-veil:   rgba(255, 255, 255, .02);
 
+  /* --- map dock: the palette of the panels that sit on the scrims -------
+     The scrims above stay dark in every theme, which is the right call: their
+     contrast partner is the rendered image, not a surface. But the text on
+     them was still drawing from the themed ramp, so Parchment Light flipped
+     it to near-black and left the whole inspector between 1.04:1 and 2.33:1 —
+     a panel nobody could read, on a panel nobody had re-measured, because
+     every one of those pairs clears AA in the dark default.
+
+     A themed token cannot be the answer here: the surface deliberately does
+     not follow the theme, so its text must not either. These carry the Atlas
+     Dark values as their own literals for the same reason --map-scrim does,
+     and are aliased over the themed names once, below, for the whole dock. */
+  --dock-ink:       #eceef2;
+  --dock-ink-2:     #a7adb9;
+  --dock-ink-3:     #9299a6;
+  --dock-accent:    #d8b163;
+  --dock-danger:    #e08b86;
+  --dock-line:      rgba(255, 255, 255, .07);
+
   /* Chrome that is not over the map but was still written as a literal, and
      so would have stayed dark under a light theme. Each keeps the exact value
      it replaced, including alpha: consolidating these was about making them
@@ -713,7 +732,7 @@ a { color: inherit; text-decoration: none; }
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
   background: #07111c;
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-3);
 }
 .history-frame-shell img {
   display: block;
@@ -2029,6 +2048,26 @@ input[type=range]::-moz-range-thumb {
   color: var(--ink);
   cursor: default;
 }
+/* Every panel docked over the map renders in the dark ramp, whatever the
+   theme. Aliasing the themed names here rather than rewriting each rule means
+   the sixty-odd declarations inside these panels stay readable as written —
+   and a rule added to the dock tomorrow is correct without anyone
+   remembering this. */
+.cell-inspector, .lore-overlay-panel, .lore-feature-card, .region-explorer,
+.climate-lab-panel, .director-audit-panel, .erosion-lab-panel {
+  --ink:    var(--dock-ink);
+  --ink-2:  var(--dock-ink-2);
+  --ink-3:  var(--dock-ink-3);
+  --accent: var(--dock-accent);
+  --danger: var(--dock-danger);
+  --line:   var(--dock-line);
+  /* Stated here, not left to inheritance. Two of these panels set no colour
+     of their own, so their body text was resolving --ink against the page
+     rather than against the panel — the alias above cannot reach text that
+     never asked for it. */
+  color: var(--ink);
+}
+
 .lore-overlay-panel { top: 14px; left: 14px; width: min(270px, calc(100% - 28px)); }
 .lore-feature-card { top: 14px; right: 14px; width: min(340px, calc(100% - 28px)); }
 .lore-overlay-categories { display: grid; gap: 4px; padding: 10px 12px 5px; }
@@ -2125,7 +2164,7 @@ input[type=range]::-moz-range-thumb {
 }
 .cell-reading { display: flex; justify-content: space-between; gap: 14px; padding: 2px 0; font-size: 0.71875rem; }
 .cell-reading > span { color: var(--ink-3); }
-.cell-reading > strong { color: var(--ink-1); font-weight: 500; text-align: right; }
+.cell-reading > strong { color: var(--ink); font-weight: 500; text-align: right; }
 .cell-empty { color: var(--ink-3); font-style: italic; font-weight: 400; }
 .cell-grid-note { margin: 10px 0 0; color: var(--ink-3); font-size: 0.625rem; line-height: 1.45; }
 .cell-loading, .cell-error { margin: 12px 0 2px; color: var(--ink-2); font-size: 0.75rem; }
@@ -2761,7 +2800,7 @@ input[type=range]::-moz-range-thumb {
   height: 32px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
-  background: var(--bg-deep);
+  background: var(--bg-sunken);
   color: var(--ink-2);
   font: inherit;
   font-size: 0.6875rem;
@@ -2799,7 +2838,7 @@ input[type=range]::-moz-range-thumb {
   width: 100%;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
-  background: var(--bg-deep);
+  background: var(--bg-sunken);
   color: var(--ink);
   font: inherit;
   line-height: 1.45;
@@ -3537,7 +3576,7 @@ input[type=range]::-moz-range-thumb {
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
   background: var(--map-canvas);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-2);
 }
 
 .travel-map > img,
@@ -3734,7 +3773,7 @@ input[type=range]::-moz-range-thumb {
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
   background: var(--map-canvas);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-2);
 }
 .campaign-map > img,
 .campaign-map > svg {
@@ -3887,7 +3926,7 @@ body.campaign-player-presenting .campaign-player-note { display: none; }
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
   background: var(--map-canvas);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-2);
 }
 .regional-project-map > img,
 .regional-project-map > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -4003,7 +4042,7 @@ body.campaign-player-presenting .campaign-player-note { display: none; }
 .chronicle-map {
   position: relative; width: 100%; aspect-ratio: 2 / 1; overflow: hidden;
   border: 1px solid var(--line-strong); border-radius: var(--r-lg);
-  background: var(--map-canvas); box-shadow: var(--shadow);
+  background: var(--map-canvas); box-shadow: var(--shadow-2);
 }
 .chronicle-map > img,
 .chronicle-map > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -4119,7 +4158,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   border-radius: var(--r-sm);
   background: rgba(208,170,94,.07);
 }
-.dashboard-atlas-action strong { color: var(--ink-1); font-size: 0.6875rem; }
+.dashboard-atlas-action strong { color: var(--ink); font-size: 0.6875rem; }
 .dashboard-atlas-action span { color: var(--ink-3); font-size: 0.625rem; line-height: 1.45; }
 .dashboard-atlas-action .btn { justify-self: start; }
 .world-health { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
@@ -4764,7 +4803,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .campaign-snapshot-list { max-height: 260px; overflow-y: auto; padding: 0 10px 8px; }
 .campaign-snapshot {
   border: 1px solid var(--line); border-radius: 8px;
-  padding: 8px 10px; margin-bottom: 8px; background: var(--panel-2, transparent);
+  padding: 8px 10px; margin-bottom: 8px; background: var(--bg-raised);
 }
 .campaign-snapshot-head {
   display: flex; justify-content: space-between; align-items: baseline;
@@ -4894,7 +4933,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   grid-column: 1 / -1; display: flex; justify-content: space-between;
   gap: 8px; align-items: baseline; margin-top: 4px; color: var(--ink);
 }
-.brief-grid-section span { color: var(--ink-muted); font-size: 0.72rem; text-align: right; }
+.brief-grid-section span { color: var(--ink-3); font-size: 0.72rem; text-align: right; }
 .brief-family-select { min-height: 74px; }
 .nation-brief-verdicts { display: grid; gap: 4px; margin-top: 8px; }
 .verdict {
@@ -4998,7 +5037,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   width: 100%; box-sizing: border-box;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
-  background: var(--bg-deep);
+  background: var(--bg-sunken);
   color: var(--ink);
   font: inherit;
   line-height: 1.45;
