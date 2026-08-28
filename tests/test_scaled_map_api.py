@@ -207,3 +207,68 @@ class ConditionalFileResponseTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_a_repeat_map_request_is_answered_with_304():
+    """The dashboard loads every map twice on purpose.
+
+    `requestMapDetail` preloads into a detached Image so the swap does not
+    flash, then sets the same URL on the visible element. Without a validator
+    the browser had nothing to revalidate against, so the second load
+    re-rendered and re-transferred the whole PNG -- 1.1 MB for the natural
+    regions view.
+    """
+    import studio
+
+    body = b"\x89PNG\r\n\x1a\n" + b"pretend pixels"
+    etag = studio.StudioHandler._body_etag(body)
+
+    class _Recorder(studio.StudioHandler):
+        def __init__(self, if_none_match):
+            self.headers = {"If-None-Match": if_none_match} if if_none_match else {}
+            self.sent = {"headers": {}}
+
+        def send_response(self, status):
+            self.sent["status"] = status
+
+        def send_header(self, key, value):
+            self.sent["headers"][key] = value
+
+        def end_headers(self):
+            pass
+
+        def wfile_write(self, data):
+            pass
+
+        @property
+        def wfile(self):
+            class _W:
+                @staticmethod
+                def write(data):
+                    return len(data)
+            return _W()
+
+    fresh = _Recorder(None)
+    fresh._send_bytes(body, "image/png", etag=etag)
+    assert fresh.sent["status"] == 200
+    assert fresh.sent["headers"]["ETag"] == etag
+
+    repeat = _Recorder(etag)
+    repeat._send_bytes(body, "image/png", etag=etag)
+    assert repeat.sent["status"] == 304, "a matching ETag must not resend the body"
+    assert "Content-Length" not in repeat.sent["headers"]
+
+    stale = _Recorder('"something-else"')
+    stale._send_bytes(body, "image/png", etag=etag)
+    assert stale.sent["status"] == 200, "a stale validator must get fresh bytes"
+
+
+def test_the_validator_follows_the_bytes_not_the_query():
+    """A parameter-derived stamp would serve a stale map after a re-simulate."""
+    import studio
+
+    first = studio.StudioHandler._body_etag(b"one")
+    second = studio.StudioHandler._body_etag(b"two")
+    assert first != second
+    assert first == studio.StudioHandler._body_etag(b"one")
+    assert first.startswith('"') and first.endswith('"')

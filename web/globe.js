@@ -85,7 +85,7 @@ class PlanetGlobe {
     this._hideStatus();
 
     if (this.pendingTexture) {
-      this.updateTexture(this.pendingTexture);
+      this.updateTexture(this.pendingTexture, this.pendingTextureSource);
     }
   }
 
@@ -168,24 +168,50 @@ class PlanetGlobe {
     this.renderer.setSize(width, height);
   }
 
-  updateTexture(imageUrl) {
+  /* `source` may be an already-loaded <img> showing the same URL.
+   *
+   * The globe and the flat map want identical pixels, and the loader used to
+   * fetch them independently: choosing a filter on a world-map view issued
+   * two concurrent requests for the same 1.1 MB render. Concurrent, so no
+   * cache or validator could collapse them -- the second was already in
+   * flight before the first had finished. Handing over the element the map
+   * has loaded costs one decode instead of a whole second round trip. */
+  updateTexture(imageUrl, source = null) {
     if (!imageUrl) return;
     if (!this.ready || !this.textureLoader || !this.material) {
       this.pendingTexture = imageUrl;
+      this.pendingTextureSource = source;
       return;
     }
     this._showStatus('Wrapping map onto the globe…');
+
+    const apply = (texture) => {
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.ClampToEdgeWrapping;
+      if (THREE.sRGBEncoding !== undefined) texture.encoding = THREE.sRGBEncoding;
+      this.material.map = texture;
+      this.material.color.setHex(0xffffff);
+      this.material.needsUpdate = true;
+      this._hideStatus();
+    };
+
+    // Only when the element really is decoded and really is this image;
+    // a half-loaded or stale element would wrap the previous map.
+    //
+    // Compared as resolved URLs. `currentSrc` is always absolute while these
+    // callers pass a root-relative path, so a raw === is false every time and
+    // silently costs the second fetch this branch exists to avoid.
+    if (source && source.complete && source.naturalWidth > 0
+        && source.currentSrc === new URL(imageUrl, window.location.href).href) {
+      const texture = new THREE.Texture(source);
+      texture.needsUpdate = true;
+      apply(texture);
+      return;
+    }
+
     this.textureLoader.load(
       imageUrl,
-      (texture) => {
-        texture.wrapS = THREE.RepeatWrapping;
-        texture.wrapT = THREE.ClampToEdgeWrapping;
-        if (THREE.sRGBEncoding !== undefined) texture.encoding = THREE.sRGBEncoding;
-        this.material.map = texture;
-        this.material.color.setHex(0xffffff);
-        this.material.needsUpdate = true;
-        this._hideStatus();
-      },
+      apply,
       undefined,
       () => {
         this._showStatus('Could not load map texture');

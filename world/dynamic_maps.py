@@ -672,15 +672,39 @@ def _paint_natural_regions(rgb: np.ndarray, shade: np.ndarray,
         row["key"]: np.asarray(ImageColor_getrgb(row["color"]), dtype=float)
         for row in categories if row["key"] in selected
     }
+
+    # One lookup and one pass, rather than one pass per region.
+    #
+    # This loop used to walk all 830 regions of a full world, and each turn
+    # built two whole 720x1440x3 float grids -- the lit colour and a fresh
+    # `np.where` copy -- to paint the handful of cells belonging to one
+    # region. That is about 41 GB of allocation churn for a single frame, and
+    # it cost 6.6 s at 1x and 27 s at 2x. The filter panel re-pays that on
+    # every toggle, because the render cache is keyed on the exact parameter
+    # set: unchecking one of seventeen classes took 7.2 s in the app.
+    #
+    # A region's colour depends only on its index, so a palette indexed by
+    # that id turns the whole thing into one gather. The lit term is hoisted
+    # because it never varied between iterations in the first place.
+    region_count = len(regions)
+    palette = np.zeros((region_count + 1, 3), dtype=float)
+    painted = np.zeros(region_count + 1, dtype=bool)
     for region_index, region in enumerate(regions):
         if not isinstance(region, dict):
             continue
         color = color_by_key.get(_physiography_key(region))
         if color is None:
             continue
-        mask = land & (region_ids == region_index)
-        lit = color * (0.74 + 0.34 * shade[..., None])
-        rgb = np.where(mask[..., None], lit, rgb)
+        palette[region_index] = color
+        painted[region_index] = True
+
+    # The trailing slot is the "no region" bucket, so out-of-range and
+    # negative ids land somewhere harmless instead of wrapping.
+    ids = np.where((region_ids >= 0) & (region_ids < region_count),
+                   region_ids, region_count)
+    fill = land & painted[ids]
+    lit = palette[ids] * (0.74 + 0.34 * shade)[..., None]
+    rgb = np.where(fill[..., None], lit, rgb)
 
     # A region map answers a different question from a landform heatmap only
     # if the contiguous places themselves remain visible. Draw both sides of

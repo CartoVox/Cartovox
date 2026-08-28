@@ -1,6 +1,7 @@
 """Pure map-workspace state transitions and dashboard integration contract."""
 
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -172,3 +173,58 @@ def test_dashboard_loads_the_module_and_delegates_controller_decisions():
         assert call in APP
     assert "Math.max(0, (width - viewportWidth) / 2)" in WORKSPACE
     assert "const requested = views.find" in WORKSPACE
+
+
+GLOBE = (ROOT / "web" / "globe.js").read_text(encoding="utf-8")
+
+
+def _uncommented(source: str) -> str:
+    """Assertions kept matching the comment explaining the rule asserted."""
+    source = re.sub(r"/\*.*?\*/", "", source, flags=re.S)
+    return re.sub(r"//[^\n]*", "", source)
+
+
+def test_the_globe_reuses_the_map_image_instead_of_fetching_it_again():
+    """One render, one transfer, two consumers.
+
+    The globe and the flat map want identical pixels on a world-map view, and
+    the texture loader used to fetch them independently. The two requests were
+    concurrent -- the second was in flight before the first finished -- so no
+    cache, and no ETag, could collapse them. Choosing one filter cost 2.2 MB
+    where 1.1 MB was needed.
+    """
+    globe = _uncommented(GLOBE)
+    assert "updateTexture(imageUrl, source = null)" in globe
+    assert "new THREE.Texture(source)" in globe
+    # Guarded: a half-loaded or stale element would wrap the previous map.
+    assert "source.complete" in globe
+    assert "source.naturalWidth > 0" in globe
+
+
+def test_the_shared_element_is_matched_on_a_resolved_url():
+    """`currentSrc` is absolute; these callers pass a root-relative path.
+
+    Compared raw, the check is false every single time and silently falls back
+    to the second fetch it exists to prevent -- which is exactly what happened
+    on the first attempt, and only the request count revealed it.
+    """
+    globe = _uncommented(GLOBE)
+    app = _uncommented(APP)
+    assert "new URL(imageUrl, window.location.href).href" in globe
+    assert "new URL(url, window.location.href).href" in app
+    assert "img.currentSrc === url" not in app, "raw comparison is back"
+    assert "source.currentSrc === imageUrl" not in globe, "raw comparison is back"
+
+
+def test_an_already_decoded_image_is_handed_over_immediately():
+    """Re-assigning the same `src` fires no load event.
+
+    Waiting for one would leave the globe showing the previous world.
+    """
+    app = _uncommented(APP)
+    helper = app[app.index("function updateGlobeTextureFrom"):]
+    helper = helper[:helper.index("\n}")]
+    assert "img.complete" in helper
+    assert "addEventListener(" in helper
+    # And a caller with no element of its own still gets a normal load.
+    assert "if (!img) {" in helper

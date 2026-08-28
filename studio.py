@@ -14,6 +14,7 @@ import argparse
 import base64
 import binascii
 import dataclasses
+import hashlib
 import hmac
 import html
 import io
@@ -487,10 +488,43 @@ class StudioHandler(BaseHTTPRequestHandler):
             # state: the dashboard survived while every live map request died.
             cache_control="no-store")
 
+    @staticmethod
+    def _body_etag(body: bytes) -> str:
+        """A validator for a rendered image, derived from the bytes it sends.
+
+        Content-derived rather than parameter-derived on purpose: it is
+        automatically right when the world is re-simulated or sculpted, where
+        a stamp built from the query string would happily serve a stale map.
+        """
+        return '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+
     def _send_bytes(self, body: bytes, content_type: str,
                     status: int = 200, *, cache_control: str | None = "no-cache",
-                    extra_headers: Dict[str, str] | None = None):
-        """Send a complete response without logging routine browser aborts."""
+                    extra_headers: Dict[str, str] | None = None,
+                    etag: str | None = None):
+        """Send a complete response without logging routine browser aborts.
+
+        `etag` makes a repeat request cheap. The dashboard loads a map twice
+        on purpose -- once into a detached Image so the swap does not flash,
+        then onto the visible element -- and without a validator the browser
+        has nothing to revalidate against, so the second load re-rendered and
+        re-transferred the whole PNG.
+        """
+        if etag:
+            supplied = str(getattr(self, "headers", {}).get(
+                "If-None-Match", ""))
+            candidates = {item.strip() for item in supplied.split(",")}
+            if etag in candidates or "*" in candidates:
+                try:
+                    self.send_response(304)
+                    self.send_header("ETag", etag)
+                    if cache_control:
+                        self.send_header("Cache-Control", cache_control)
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    return True
+                except CLIENT_DISCONNECTS:
+                    return False
         try:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
@@ -498,6 +532,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             if cache_control:
                 self.send_header("Cache-Control", cache_control)
             self.send_header("X-Content-Type-Options", "nosniff")
+            if etag:
+                self.send_header("ETag", etag)
             for key, value in (extra_headers or {}).items():
                 self.send_header(key, value)
             self.end_headers()
@@ -1359,7 +1395,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                     float(query.get("radius_km", ["1200"])[0]),
                     str(query.get("view", ["relief"])[0]),
                 )
-                return self._send_bytes(body, "image/png")
+                return self._send_bytes(body, "image/png",
+                                        etag=self._body_etag(body))
             except FileNotFoundError as exc:
                 return self._send_json({"error": str(exc)}, 404)
             except (OSError, KeyError, TypeError, ValueError) as exc:
@@ -1654,7 +1691,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                         "arid_support",
                         overlay_defaults.get("arid_support", False)),
                 )
-                return self._send_bytes(body, "image/png")
+                return self._send_bytes(body, "image/png",
+                                        etag=self._body_etag(body))
             except FileNotFoundError as exc:
                 return self._send_json({"error": str(exc)}, 404)
             except (OSError, KeyError, ValueError) as exc:

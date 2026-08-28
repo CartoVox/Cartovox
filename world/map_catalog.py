@@ -173,7 +173,7 @@ STATIC_MAP_VIEWS = (
         "id": "sea_ice", "group": "climate",
         "title": "Sea ice & winter extent",
         "filename": "__dynamic_sea_ice.png", "inspectable": True,
-        "description": "Annual modeled sea-ice cover plus the potential maximum winter fringe where the locally coldest phase reaches the salinity-adjusted freezing point; this is not a seasonal ice-dynamics simulation.",
+        "description": "The freezing boundary, plus the annual ice cap inside it. The fringe comes from the coldest-phase temperature, which carries the ocean-current signal, so it bends with warm and cold currents. The inner annual cover is the solver's albedo field, solved before ocean heat transport, so its edges follow latitude. This is not a seasonal ice-dynamics simulation.",
     },
     {
         "id": "seasonal_temperature", "group": "climate",

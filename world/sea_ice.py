@@ -5,6 +5,30 @@ temperature from twelve orbital phases.  They answer different questions, so
 this view keeps them separate: annual ice is shown at explicit cover thresholds
 and the outer winter fringe means freezing-temperature exposure, not simulated
 seasonal ice dynamics.
+
+The two also differ in shape, and the difference is worth stating because it
+is visible and easy to misread in either direction.
+
+``ice_fraction`` is solved from the baseline latitudinal temperature, before
+ocean heat transport exists in the solve; over sea the elevation term is
+exactly zero, so the field has no zonal variation whatsoever and the annual
+classes are a latitude band interrupted only by coastlines.  It is albedo
+bookkeeping, not an ice-extent model, and it is the small inner cap here.
+
+``temp_coldest`` is the opposite, and it is what the outer fringe is drawn
+from.  The SST anomaly is added to all twelve phases before the minimum is
+taken, so the coldest-phase temperature carries the full ocean-current signal
+and the freezing boundary bends with warm and cold currents -- 28 degrees of
+latitude on the reference world, against roughly 15 to 20 on Earth.  A reader
+who sees straight edges is looking at the inner cap, or at a downsampled
+image: at 1440x720 the bend is about 110 rows, and a 800 px preview crushes
+it to 35.
+
+So the ice edge already responds to currents.  Making ``ice_fraction`` itself
+current-aware would mean feeding SST back into a field that the currents
+depend on through the albedo term -- a fixed-point iteration on a positive
+feedback, changing every generated world, to move a cap that is already
+labelled for what it is.
 """
 
 from __future__ import annotations

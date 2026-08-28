@@ -3687,7 +3687,9 @@ function displayMapView(view) {
   const relief = state.mapCatalog.find(item => item.id === 'relief' && item.available);
   const globeView = view.layout === 'world-map' ? view : relief;
   const globeUrl = globeView ? mapGlobeTextureUrl(globeView) : null;
-  if (window.planetGlobe && globeUrl) window.planetGlobe.updateTexture(globeUrl);
+  // Only the same URL can share the element; a relief texture under a
+  // thematic view is a different image and still needs its own load.
+  updateGlobeTextureFrom(globeUrl === activeUrl ? img : null, globeUrl);
 
   const reset = window.AtlasMapWorkspace.resetView();
   state.mapZoom = reset.zoom;
@@ -3695,6 +3697,27 @@ function displayMapView(view) {
   updateMapTransform();
   refreshLoreOverlayVisibility();
   refreshMapMeasurementVisibility();
+}
+
+/* Give the globe the pixels the flat map has, without fetching them twice.
+
+   Re-assigning the same `src` fires no load event, so an image that is
+   already decoded has to be handed over immediately or the globe keeps the
+   previous world's texture. */
+function updateGlobeTextureFrom(img, url) {
+  if (!window.planetGlobe || !url) return;
+  // Resolved, not raw: `currentSrc` is absolute and `url` is root-relative.
+  const resolved = new URL(url, window.location.href).href;
+  if (img && img.complete && img.naturalWidth > 0 && img.currentSrc === resolved) {
+    window.planetGlobe.updateTexture(url, img);
+    return;
+  }
+  if (!img) {
+    window.planetGlobe.updateTexture(url);
+    return;
+  }
+  img.addEventListener(
+    'load', () => window.planetGlobe.updateTexture(url, img), { once: true });
 }
 
 function refreshActiveDynamicMap() {
@@ -3717,9 +3740,9 @@ function refreshActiveDynamicMap() {
     scheduleAutoMapDetail();
   }, { once: true });
   img.src = activeUrl;
-  if (window.planetGlobe && view.layout === 'world-map') {
-    window.planetGlobe.updateTexture(activeUrl);
-  }
+  // The globe wants exactly these pixels; handing over the decoded element
+  // saves a second concurrent request for the same render.
+  if (view.layout === 'world-map') updateGlobeTextureFrom(img, activeUrl);
 }
 
 function selectMapView(viewId) {

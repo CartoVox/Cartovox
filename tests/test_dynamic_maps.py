@@ -1,16 +1,20 @@
 """Regression coverage for filterable dashboard scientific maps."""
 
 from io import BytesIO
+import inspect
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 import unittest
+from unittest import mock
 from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
 
+from world import dynamic_maps
 from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
 from world.resources import RESOURCE_KEYS
 
@@ -480,9 +484,11 @@ class DynamicMapTests(unittest.TestCase):
                 "&include=iron&rivers=0&lakes=0"
             )
             captured = {}
-            handler._send_bytes = lambda body, content_type, status=200: (
-                captured.update(body=body, content_type=content_type,
-                                status=status)
+            handler._send_bytes = (
+                lambda body, content_type, status=200, **headers: (
+                    captured.update(body=body, content_type=content_type,
+                                    status=status, **headers)
+                )
             )
             handler._send_json = lambda data, status=200: (
                 captured.update(data=data, status=status)
@@ -492,6 +498,13 @@ class DynamicMapTests(unittest.TestCase):
                 handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
+            # A validator, so the dashboard's preload-then-swap costs one
+            # render and one transfer rather than two of each.
+            self.assertTrue(captured.get("etag"),
+                            "a rendered map must carry an ETag")
+            self.assertEqual(
+                captured["etag"],
+                studio.StudioHandler._body_etag(captured["body"]))
             self.assertEqual(captured["content_type"], "image/png")
             self.assertEqual(Image.open(BytesIO(captured["body"])).size,
                              (24, 12))
@@ -543,3 +556,95 @@ class DynamicMapTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_natural_regions_paints_in_one_pass_not_one_per_region():
+    """830 regions must not mean 830 full-grid passes.
+
+    The original loop rebuilt two whole 720x1440x3 float grids per region --
+    about 41 GB of allocation churn for one frame -- to paint the cells of a
+    single region. It cost 6.6 s at 1x and 27 s at 2x, and the render cache is
+    keyed on the exact parameter set, so the filter panel re-paid it on every
+    toggle: unchecking one of seventeen classes took 7.2 s in the app.
+    """
+    source = inspect.getsource(dynamic_maps._paint_natural_regions)
+    body = re.sub(r"#[^\n]*", "", source)
+    loop = body[body.index("for region_index"):]
+    loop = loop[:loop.index("\n\n")]
+    # The per-region loop may only fill a lookup table now.
+    assert "palette[region_index] = color" in loop
+    assert "np.where" not in loop, "a full-grid copy is back inside the loop"
+    assert "region_ids ==" not in loop, "a full-grid compare is back in the loop"
+    # And the lit term is computed once, outside it.
+    assert body.count("0.34 * shade") == 1
+
+
+def test_natural_regions_colouring_is_unchanged_by_the_lookup_table():
+    """The speed-up has to be invisible: same pixels, or it is not a fix."""
+    rng = np.random.default_rng(7)
+    shape = (24, 48)
+    land = rng.random(shape) > 0.4
+    region_ids = rng.integers(-1, 6, shape).astype(np.int32)
+    shade = rng.random(shape)
+    rgb = rng.random(shape + (3,)) * 255.0
+    categories = [{"key": f"k{i}", "color": c} for i, c in enumerate(
+        ("#ff0000", "#00ff00", "#0000ff", "#ffff00", "#00ffff", "#ff00ff"))]
+    regions = [{"landform": "plain", "character": f"c{i % 6}"} for i in range(6)]
+
+    def reference(selected):
+        """The pre-change implementation, kept here as the oracle."""
+        out = rgb.copy()
+        colours = {row["key"]: np.asarray(
+            dynamic_maps.ImageColor_getrgb(row["color"]), dtype=float)
+            for row in categories if row["key"] in selected}
+        for index in range(len(regions)):
+            colour = colours.get(f"k{index}")
+            if colour is None:
+                continue
+            mask = land & (region_ids == index)
+            out = np.where(mask[..., None],
+                           colour * (0.74 + 0.34 * shade[..., None]), out)
+        return out
+
+    with mock.patch.object(dynamic_maps, "_read_physiography",
+                           return_value={"regions": regions}), \
+         mock.patch.object(dynamic_maps, "_physiography_key",
+                           side_effect=lambda region: "k" + region["character"][1:]):
+        for selected in ({"k0", "k1", "k2", "k3", "k4", "k5"}, {"k2"}, set(),
+                         {"k0", "k5"}):
+            got = dynamic_maps._paint_natural_regions(
+                rgb.copy(), shade, region_ids, categories, selected, land, "/x")
+            want = reference(selected)
+            # Boundaries are drawn after the fill and are untouched by this
+            # change, so compare the fill directly.
+            edge = np.zeros(shape, bool)
+            valid = land & (region_ids >= 0)
+            east = np.roll(region_ids, -1, axis=1)
+            changed = (valid & np.roll(valid, -1, axis=1)) & (region_ids != east)
+            edge |= changed | np.roll(changed, 1, axis=1)
+            changed = valid[:-1] & valid[1:] & (region_ids[:-1] != region_ids[1:])
+            edge[:-1] |= changed
+            edge[1:] |= changed
+            want[edge] *= 0.58
+            assert np.array_equal(got, want), f"pixels changed for {selected}"
+
+
+def test_out_of_range_region_ids_stay_unpainted():
+    """A negative or stale id must land in the no-region bucket, not wrap."""
+    shape = (4, 4)
+    land = np.ones(shape, bool)
+    region_ids = np.full(shape, -1, np.int32)
+    region_ids[0, 0] = 0
+    region_ids[1, 1] = 99          # beyond the region list
+    rgb = np.zeros(shape + (3,))
+    categories = [{"key": "k0", "color": "#ff0000"}]
+    with mock.patch.object(dynamic_maps, "_read_physiography",
+                           return_value={"regions": [{"c": "k0"}]}), \
+         mock.patch.object(dynamic_maps, "_physiography_key",
+                           return_value="k0"):
+        out = dynamic_maps._paint_natural_regions(
+            rgb.copy(), np.ones(shape), region_ids, categories, {"k0"},
+            land, "/x")
+    assert out[0, 0].max() > 0, "the real region should be painted"
+    assert out[1, 1].max() == 0, "id 99 has no region and must stay unpainted"
+    assert out[2, 2].max() == 0, "id -1 has no region and must stay unpainted"
