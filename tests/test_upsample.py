@@ -126,6 +126,8 @@ class ResolutionContractTests(unittest.TestCase):
             "temp_coldest": "continuous",
             "aridity": "continuous",
             "ice_fraction": "continuous",
+            "depth_to_water_m": "continuous",
+            "aquifer_thickness_m": "continuous",
             "farming_potential": "continuous",
             "season_midwinter_temperature": "continuous",
             "season_spring_temperature": "continuous",
@@ -145,6 +147,7 @@ class ResolutionContractTests(unittest.TestCase):
             "physiographic_region": "categorical",
             "farming_origin": "categorical",
             "wild_crop_count": "categorical",
+            "aquifer_id": "categorical",
             "lake_id": "categorical",
             "lake_regime_id": "categorical",
             "lake": "binary_boundary",
@@ -195,6 +198,9 @@ class ResolutionContractTests(unittest.TestCase):
                          "koppen")
         self.assertEqual(SCALED_VIEW_REGISTRY["sea_ice"]["computed"],
                          "sea_ice")
+        self.assertEqual(
+            SCALED_VIEW_REGISTRY["groundwater"]["required_files"],
+            ("aquifers.json",))
         self.assertNotIn("tectonics", SCALED_VIEW_REGISTRY)
         self.assertNotIn("seasonal_temperature", SCALED_VIEW_REGISTRY)
 

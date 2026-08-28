@@ -185,7 +185,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 12)
+            self.assertEqual(captured["data"]["schema_version"], 13)
             self.assertEqual(
                 captured["data"]["resolution_contract"]["supported_scales"],
                 [1, 2, 3, 4])
@@ -415,6 +415,51 @@ class MapCatalogTests(unittest.TestCase):
             self.assertEqual(unavailable["resolution"]["reason"],
                              "required_saved_fields_missing")
 
+    def test_catalog_exposes_groundwater_only_with_its_body_report(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            shape = (4, 8)
+            land = np.ones(shape, dtype=bool)
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"),
+                elevation=np.full(shape, 100.0, dtype=np.float32),
+                land=land,
+                aquifer_id=np.zeros(shape, dtype=np.int16),
+                depth_to_water_m=np.full(shape, 35.0, dtype=np.float32),
+                aquifer_thickness_m=np.full(
+                    shape, 420.0, dtype=np.float32),
+            )
+            report_path = Path(world_dir, "aquifers.json")
+            report_path.write_text(json.dumps({
+                "aquifers": [{
+                    "id": "aq_0000", "area_km2": 1000.0,
+                    "centroid": {"latitude_deg": 0.0,
+                                 "longitude_deg": 0.0},
+                    "renewable": True,
+                    "supports_arid_settlement": True,
+                }],
+            }), encoding="utf-8")
+
+            view = next(
+                row for row in build_map_catalog("world_test", world_dir)["views"]
+                if row["id"] == "groundwater")
+            self.assertTrue(view["available"])
+            self.assertEqual(view["resolution"]["mode"],
+                             "saved_field_rerender")
+            self.assertEqual(
+                {row["key"] for row in view["dynamic"]["categories"]},
+                {"renewable"})
+            self.assertTrue({"labels", "arid_support"}.issubset({
+                row["key"] for row in view["dynamic"]["overlays"]
+            }))
+
+            report_path.unlink()
+            unavailable = next(
+                row for row in build_map_catalog("world_test", world_dir)["views"]
+                if row["id"] == "groundwater")
+            self.assertFalse(unavailable["available"])
+            self.assertEqual(unavailable["resolution"]["reason"],
+                             "required_saved_reports_missing")
+
     def test_catalog_advertises_exact_rerender_dimensions_and_ground_scale(self):
         with tempfile.TemporaryDirectory() as world_dir:
             shape = (4, 8)
@@ -438,7 +483,7 @@ class MapCatalogTests(unittest.TestCase):
             relief = views["relief"]["resolution"]
             biomes = views["biomes"]["resolution"]
 
-            self.assertEqual(catalog["schema_version"], 12)
+            self.assertEqual(catalog["schema_version"], 13)
             self.assertEqual(relief["mode"], "saved_field_rerender")
             self.assertTrue(relief["selector"])
             self.assertEqual(relief["supported_scales"], [1, 2, 3, 4])

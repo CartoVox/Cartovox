@@ -54,7 +54,7 @@ class FeedbackFeatureTests(unittest.TestCase):
                 with patch.object(studio.StudioHandler, "_trusted_host", return_value=True):
                     handler.do_GET()
                 self.assertEqual(captured["status"], 200)
-                self.assertEqual(captured["data"]["schema_version"], 5)
+                self.assertEqual(captured["data"]["schema_version"], 6)
                 self.assertIn("coordinates", captured["data"])
                 self.assertIn("surface", captured["data"])
 
@@ -93,7 +93,10 @@ class FeedbackFeatureTests(unittest.TestCase):
                 season_midwinter_precip_raw=np.ones(shape, np.float32),
                 season_spring_precip_raw=np.ones(shape, np.float32),
                 season_midsummer_precip_raw=np.ones(shape, np.float32),
-                season_autumn_precip_raw=np.ones(shape, np.float32))
+                season_autumn_precip_raw=np.ones(shape, np.float32),
+                aquifer_id=np.zeros(shape, np.int16),
+                depth_to_water_m=np.full(shape, 18.0, np.float32),
+                aquifer_thickness_m=np.full(shape, 420.0, np.float32))
             with open(os.path.join(root, "world_summary.json"), "w") as handle:
                 json.dump({"names": {"realms": {"C1": "Aster"}}}, handle)
             with open(os.path.join(root, "physiography.json"), "w") as handle:
@@ -117,8 +120,16 @@ class FeedbackFeatureTests(unittest.TestCase):
                         "habitat_mosaic": 0.8,
                     }],
                 }, handle)
+            with open(os.path.join(root, "aquifers.json"), "w") as handle:
+                json.dump({"aquifers": [{
+                    "id": "aq_0000", "renewable": False,
+                    "supports_arid_settlement": True,
+                    "area_km2": 125000.0, "stored_water_km3": 850.0,
+                    "annual_recharge_km3": 0.2, "productivity": 0.72,
+                    "estimated_well_yield_m3_day": 440.0,
+                }]}, handle)
             cell = inspect_world_cell(root, 67.5, -157.5)
-            self.assertEqual(cell["schema_version"], 5)
+            self.assertEqual(cell["schema_version"], 6)
             self.assertEqual(cell["coordinates"]["row"], 0)
             self.assertEqual(cell["coordinates"]["column"], 0)
             self.assertEqual(cell["civilization"]["realm"], "Aster")
@@ -135,6 +146,10 @@ class FeedbackFeatureTests(unittest.TestCase):
                 cell["domestication"]["influenced_settlement"])
             self.assertEqual(cell["climate"]["koppen"]["code"], "Cfa")
             self.assertEqual(cell["climate"]["temperature_annual_c"], 15.0)
+            self.assertEqual(cell["hydrology"]["aquifer"]["id"], "aq_0000")
+            self.assertFalse(cell["hydrology"]["aquifer"]["renewable"])
+            self.assertEqual(cell["hydrology"]["depth_to_water_m"], 18.0)
+            self.assertEqual(cell["hydrology"]["aquifer_thickness_m"], 420.0)
 
     def test_land_water_import_preserves_dark_border_ink_as_land(self):
         with tempfile.TemporaryDirectory() as root:

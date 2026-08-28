@@ -112,6 +112,16 @@ def _read_domestication(world_dir: str) -> dict:
         return {}
 
 
+def _read_aquifers(world_dir: str) -> dict:
+    try:
+        with open(os.path.join(world_dir, "aquifers.json"),
+                  encoding="utf-8") as handle:
+            report = json.load(handle)
+        return report if isinstance(report, dict) else {}
+    except (OSError, TypeError, ValueError):
+        return {}
+
+
 _PHYSIOGRAPHY_FORMS = (
     "coastal_plain", "plain", "basin", "plateau", "hills", "mountains")
 _PHYSIOGRAPHY_CHARACTERS = ("frozen", "arid", "temperate", "humid")
@@ -217,6 +227,34 @@ def _sea_ice_categories(world_dir: str) -> list[dict]:
     ]
 
 
+_GROUNDWATER_CLASSES = (
+    ("renewable", "Renewable aquifers", (46, 170, 160), 1),
+    ("fossil", "Fossil aquifers", (221, 151, 63), 2),
+    ("unknown", "Recharge status unknown", (132, 145, 151), 3),
+)
+
+
+def _aquifer_status_key(body: dict) -> str:
+    if body.get("renewable") is True:
+        return "renewable"
+    if body.get("renewable") is False:
+        return "fossil"
+    return "unknown"
+
+
+def _groundwater_categories(world_dir: str) -> list[dict]:
+    statuses = {
+        _aquifer_status_key(body)
+        for body in (_read_aquifers(world_dir).get("aquifers") or [])
+        if isinstance(body, dict)
+    }
+    return [
+        _category(key, label, color, value)
+        for key, label, color, value in _GROUNDWATER_CLASSES
+        if key in statuses
+    ]
+
+
 def _precipitation_categories() -> list[dict]:
     rows = []
     colors = list(PRECIPITATION_COLORS) + [PRECIPITATION_OVER_COLOR]
@@ -252,6 +290,8 @@ def _view_categories(world_dir: str, view_id: str,
         return _koppen_categories(world_dir)
     if view_id == "sea_ice":
         return _sea_ice_categories(world_dir)
+    if view_id == "groundwater":
+        return _groundwater_categories(world_dir)
     if view_id == "precipitation":
         return _precipitation_categories()
     if view_id == "biomes":
@@ -354,12 +394,24 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                 "default": True,
             },
         ])
+    if view_id == "groundwater":
+        overlays.extend([
+            {
+                "key": "arid_support",
+                "label": "Arid settlement-supporting bodies",
+                "default": True,
+            },
+            {
+                "key": "labels", "label": "Aquifer IDs",
+                "default": True,
+            },
+        ])
     if {"is_river", "drainage_km2"}.issubset(fields):
         overlays.append({
             "key": "rivers", "label": "Rivers",
             "default": view_id not in {
                 "river_regimes", "stream_order", "domestication", "koppen",
-                "sea_ice"},
+                "sea_ice", "groundwater"},
         })
     if "lake" in fields:
         overlays.append({
@@ -498,6 +550,54 @@ def _paint_domestication(rgb: np.ndarray, shade: np.ndarray,
         outline = _inner_boundary(land & (crop_count >= 4))
         rgb[outline] = (
             rgb[outline] * 0.25 + np.asarray((245, 209, 96)) * 0.75)
+    return rgb
+
+
+def _paint_groundwater(rgb: np.ndarray, shade: np.ndarray,
+                       data: _FieldBundle, categories: list[dict],
+                       selected: set[str], land: np.ndarray,
+                       world_dir: str, *, arid_support: bool) -> np.ndarray:
+    """Draw aquifer bodies while preserving depth and thickness evidence."""
+    aquifer_ids = np.asarray(data["aquifer_id"], dtype=np.int32)
+    depth = np.maximum(
+        np.asarray(data["depth_to_water_m"], dtype=float), 0.0)
+    thickness = np.maximum(
+        np.asarray(data["aquifer_thickness_m"], dtype=float), 0.0)
+    bodies = _read_aquifers(world_dir).get("aquifers") or []
+    colors = {
+        row["key"]: np.asarray(ImageColor_getrgb(row["color"]), dtype=float)
+        for row in categories if row["key"] in selected
+    }
+    outlined = np.zeros(land.shape, dtype=bool)
+    bulk = np.clip(thickness / 600.0, 0.0, 1.0)
+    accessibility = np.exp(-depth / 240.0)
+    alpha = 0.30 + 0.58 * bulk
+    light = 0.62 + 0.23 * shade + 0.18 * accessibility
+
+    for index, body in enumerate(bodies):
+        if not isinstance(body, dict):
+            continue
+        status = _aquifer_status_key(body)
+        color = colors.get(status)
+        if color is None:
+            continue
+        mask = land & (aquifer_ids == index)
+        if not mask.any():
+            continue
+
+        # Saturated thickness controls how strongly the body reads, while a
+        # shallow water table is brighter than an equally thick deep body.
+        local_alpha = alpha[mask, None]
+        painted = np.clip(color * light[mask, None], 0.0, 255.0)
+        rgb[mask] = rgb[mask] * (1.0 - local_alpha) \
+            + painted * local_alpha
+        rgb[_inner_boundary(mask)] *= 0.58
+        if arid_support and body.get("supports_arid_settlement"):
+            outlined |= _inner_boundary(mask)
+
+    if outlined.any():
+        accent = np.asarray((191, 91, 205), dtype=float)
+        rgb[outlined] = rgb[outlined] * 0.18 + accent * 0.82
     return rgb
 
 
@@ -684,6 +784,79 @@ def _draw_natural_region_labels(image: Image.Image,
             )
 
 
+def _aquifer_label_anchor(aquifer_ids: np.ndarray, aquifer_index: int,
+                          body: dict) -> tuple[int, int] | None:
+    height, width = aquifer_ids.shape
+    centroid = body.get("centroid") or {}
+    try:
+        latitude = float(centroid["latitude_deg"])
+        longitude = float(centroid["longitude_deg"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    target_y = min(height - 1, max(
+        0, int(round((90.0 - latitude) / 180.0 * (height - 1)))))
+    target_x = int(round((longitude + 180.0) / 360.0 * width)) % width
+    if aquifer_ids[target_y, target_x] == aquifer_index:
+        return target_x, target_y
+
+    rows, columns = np.nonzero(aquifer_ids == aquifer_index)
+    if not rows.size:
+        return None
+    dx = np.abs(columns - target_x)
+    dx = np.minimum(dx, width - dx)
+    best = int(np.argmin((rows - target_y) ** 2 + dx ** 2))
+    return int(columns[best]), int(rows[best])
+
+
+def _draw_groundwater_labels(image: Image.Image, aquifer_ids: np.ndarray,
+                             selected: set[str], world_dir: str,
+                             scale: int) -> None:
+    bodies = _read_aquifers(world_dir).get("aquifers") or []
+    ranked = sorted(
+        ((index, body) for index, body in enumerate(bodies)
+         if isinstance(body, dict)
+         and _aquifer_status_key(body) in selected),
+        key=lambda item: (
+            bool(item[1].get("supports_arid_settlement")),
+            item[1].get("renewable") is False,
+            float(item[1].get("area_km2") or 0.0),
+        ),
+        reverse=True,
+    )
+    if not ranked:
+        return
+
+    draw = ImageDraw.Draw(image)
+    width, _height = image.size
+    placed: list[tuple[float, float, float, float]] = []
+    font = _region_label_font(max(8, 9 * scale))
+    for aquifer_index, body in ranked[:32]:
+        anchor = _aquifer_label_anchor(aquifer_ids, aquifer_index, body)
+        if anchor is None:
+            continue
+        label = str(body.get("id") or f"aq_{aquifer_index:04d}") \
+            .upper().replace("_", "-")
+        text_box = draw.textbbox((0, 0), label, font=font, stroke_width=1)
+        text_width = text_box[2] - text_box[0]
+        text_height = text_box[3] - text_box[1]
+        left = anchor[0] - text_width / 2
+        top = anchor[1] - text_height / 2
+        box = (left, top, left + text_width, top + text_height)
+        if any(_boxes_overlap_wrapped(box, other, width, padding=4.0)
+               for other in placed):
+            continue
+        placed.append(box)
+        for shift in (-width, 0, width):
+            shifted_left = left + shift
+            if shifted_left >= width or shifted_left + text_width < 0:
+                continue
+            draw.text(
+                (shifted_left, top), label, font=font,
+                fill=(28, 42, 48), stroke_width=max(1, scale),
+                stroke_fill=(229, 244, 242),
+            )
+
+
 def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
                   land: np.ndarray) -> np.ndarray:
     """Paint a clean field plate, rerendered rather than resizing a sheet."""
@@ -854,7 +1027,7 @@ def _render_cached(data_path: str, data_mtime_ns: int,
                    river_enabled: bool, lake_enabled: bool,
                    graticule_enabled: bool, label_enabled: bool,
                    spread_enabled: bool, wild_crops_enabled: bool,
-                   cradles_enabled: bool,
+                   cradles_enabled: bool, arid_support_enabled: bool,
                    scale: int) -> bytes:
     del data_mtime_ns, dependency_stamps  # cache-busting inputs
     world_dir = os.path.dirname(data_path)
@@ -889,6 +1062,15 @@ def _render_cached(data_path: str, data_mtime_ns: int,
             rgb = _paint_domestication(
                 rgb, shade, render_data, categories, selected, land,
                 spread=spread_enabled, wild_crops=wild_crops_enabled)
+        elif view_id == "groundwater":
+            values = np.asarray(
+                render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
+            if values.shape != elevation.shape:
+                raise ValueError(
+                    "saved aquifer field does not match the world grid")
+            rgb = _paint_groundwater(
+                rgb, shade, render_data, categories, selected, land,
+                world_dir, arid_support=arid_support_enabled)
         elif view_id == "natural_regions":
             values = np.asarray(
                 render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
@@ -914,6 +1096,9 @@ def _render_cached(data_path: str, data_mtime_ns: int,
         if view_id == "natural_regions" and label_enabled:
             _draw_natural_region_labels(
                 image, values, selected, world_dir, scale)
+        if view_id == "groundwater" and label_enabled:
+            _draw_groundwater_labels(
+                image, values, selected, world_dir, scale)
         if view_id == "domestication" and cradles_enabled:
             _draw_domestication_cradles(image, world_dir, scale)
 
@@ -931,6 +1116,7 @@ def render_dynamic_map(world_dir: str, view_id: str,
                        spread: bool | None = None,
                        wild_crops: bool | None = None,
                        cradles: bool | None = None,
+                       arid_support: bool | None = None,
                        scale: int = 1) -> bytes:
     """Render one filtered PNG without mutating the saved world."""
     if view_id not in DYNAMIC_VIEW_IDS:
@@ -960,12 +1146,14 @@ def render_dynamic_map(world_dir: str, view_id: str,
         wild_crops = bool(overlay_defaults.get("wild_crops", False))
     if cradles is None:
         cradles = bool(overlay_defaults.get("cradles", False))
+    if arid_support is None:
+        arid_support = bool(overlay_defaults.get("arid_support", False))
     if spec.get("mode") == "scalar":
         # Scalar plates intentionally expose no contextual overlay controls;
         # their 1x dynamic source and cached density redraw must therefore use
         # the same clean field-only presentation.
         rivers = lakes = graticule = labels = False
-        spread = wild_crops = cradles = False
+        spread = wild_crops = cradles = arid_support = False
     if selected_keys is None:
         selected_keys = [row["key"] for row in spec["categories"]
                          if row.get("default", True)]
@@ -974,4 +1162,5 @@ def render_dynamic_map(world_dir: str, view_id: str,
         data_path, os.stat(data_path).st_mtime_ns,
         _dynamic_dependency_stamps(world_dir, view_id), view_id, selected,
         bool(rivers), bool(lakes), bool(graticule), bool(labels),
-        bool(spread), bool(wild_crops), bool(cradles), scale)
+        bool(spread), bool(wild_crops), bool(cradles), bool(arid_support),
+        scale)

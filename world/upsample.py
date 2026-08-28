@@ -53,7 +53,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 2
-SCALED_RENDER_VERSION = 7
+SCALED_RENDER_VERSION = 9
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -100,6 +100,14 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "wild_crop_count"),
         "required_files": ("domestication.json",),
         "primary_field": "farming_potential", "dynamic_filter": True,
+    },
+    "groundwater": {
+        "output": "__scaled_groundwater.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "aquifer_id", "depth_to_water_m",
+            "aquifer_thickness_m"),
+        "required_files": ("aquifers.json",),
+        "primary_field": "aquifer_id", "dynamic_filter": True,
     },
     "precipitation": {
         "output": "__scaled_precipitation.png", "renderer": "dynamic",
@@ -211,6 +219,8 @@ FIELD_RESAMPLING = MappingProxyType({
     "temp_coldest": "continuous",
     "aridity": "continuous",
     "ice_fraction": "continuous",
+    "depth_to_water_m": "continuous",
+    "aquifer_thickness_m": "continuous",
     "farming_potential": "continuous",
     "season_midwinter_temperature": "continuous",
     "season_spring_temperature": "continuous",
@@ -223,6 +233,7 @@ FIELD_RESAMPLING = MappingProxyType({
     "physiographic_region": "categorical",
     "farming_origin": "categorical",
     "wild_crop_count": "categorical",
+    "aquifer_id": "categorical",
     "soil_id": "categorical",
     "bedrock_id": "categorical",
     "biome_id": "categorical",

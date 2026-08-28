@@ -35,6 +35,15 @@ def _saved_world(world_dir):
     wild_crop_count = np.where(
         land, np.where(np.indices(shape)[1] < 12, 3, 5), 0
     ).astype(np.int16)
+    aquifer_id = np.where(
+        land, np.where(np.indices(shape)[1] < 12, 0, 1), -1
+    ).astype(np.int16)
+    depth_to_water = np.where(
+        land, np.where(np.indices(shape)[1] < 12, 35.0, 180.0), 0.0
+    ).astype(np.float32)
+    aquifer_thickness = np.where(
+        land, np.where(np.indices(shape)[1] < 12, 520.0, 240.0), 0.0
+    ).astype(np.float32)
     temp_coldest = np.where(land, 4.0, 2.0).astype(np.float32)
     temp_coldest[:, 0] = -2.0
     ice_fraction = np.zeros(shape, dtype=np.float32)
@@ -66,6 +75,9 @@ def _saved_world(world_dir):
         "farming_potential": farming_potential,
         "farming_origin": farming_origin,
         "wild_crop_count": wild_crop_count,
+        "aquifer_id": aquifer_id,
+        "depth_to_water_m": depth_to_water,
+        "aquifer_thickness_m": aquifer_thickness,
     }
     seasonal_shape = (height // 2, width // 2)
     for season, temperature in (
@@ -135,6 +147,32 @@ def _saved_world(world_dir):
                 },
             ],
         }, handle)
+    with open(os.path.join(world_dir, "aquifers.json"), "w",
+              encoding="utf-8") as handle:
+        json.dump({
+            "schema_version": 1,
+            "minimum_aquifer_km2": 1.0,
+            "aquifers": [
+                {
+                    "id": "aq_0000", "area_km2": 1200.0,
+                    "centroid": {"latitude_deg": -7.5,
+                                 "longitude_deg": -120.0},
+                    "renewable": True,
+                    "supports_arid_settlement": True,
+                    "stored_water_km3": 45.0,
+                    "estimated_well_yield_m3_day": 380.0,
+                },
+                {
+                    "id": "aq_0001", "area_km2": 900.0,
+                    "centroid": {"latitude_deg": -7.5,
+                                 "longitude_deg": 60.0},
+                    "renewable": False,
+                    "supports_arid_settlement": False,
+                    "stored_water_km3": 30.0,
+                    "estimated_well_yield_m3_day": 210.0,
+                },
+            ],
+        }, handle)
 
 
 def _image(body):
@@ -156,6 +194,7 @@ class DynamicMapTests(unittest.TestCase):
             domestication = dynamic_map_spec(world_dir, "domestication")
             koppen = dynamic_map_spec(world_dir, "koppen")
             sea_ice = dynamic_map_spec(world_dir, "sea_ice")
+            groundwater = dynamic_map_spec(world_dir, "groundwater")
 
             self.assertIn("rivers", {
                 row["key"] for row in bedrock["overlays"]
@@ -189,6 +228,15 @@ class DynamicMapTests(unittest.TestCase):
             self.assertEqual(
                 {row["key"] for row in sea_ice["categories"]},
                 {"winter_fringe", "annual_partial", "annual_heavy"})
+            self.assertEqual(
+                {row["key"] for row in groundwater["categories"]},
+                {"renewable", "fossil"})
+            self.assertTrue({"arid_support", "labels"}.issubset({
+                row["key"] for row in groundwater["overlays"]
+            }))
+            self.assertFalse({
+                row["key"]: row for row in groundwater["overlays"]
+            }["rivers"]["default"])
             river_overlay = {
                 row["key"]: row for row in regimes["overlays"]
             }["rivers"]
@@ -217,6 +265,31 @@ class DynamicMapTests(unittest.TestCase):
                 scale=2))
             self.assertEqual(visible.shape[:2], (24, 48))
             self.assertFalse(np.array_equal(visible, hidden))
+
+    def test_groundwater_renders_status_depth_thickness_and_story_outline(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            renewable = _image(render_dynamic_map(
+                world_dir, "groundwater", ["renewable"], rivers=False,
+                lakes=False, labels=False, arid_support=False, scale=2))
+            fossil = _image(render_dynamic_map(
+                world_dir, "groundwater", ["fossil"], rivers=False,
+                lakes=False, labels=False, arid_support=False, scale=2))
+            outlined = _image(render_dynamic_map(
+                world_dir, "groundwater", ["renewable"], rivers=False,
+                lakes=False, labels=False, arid_support=True, scale=2))
+            labelled = _image(render_dynamic_map(
+                world_dir, "groundwater", ["renewable", "fossil"],
+                rivers=False, lakes=False, labels=True,
+                arid_support=False, scale=2))
+            plain = _image(render_dynamic_map(
+                world_dir, "groundwater", ["renewable", "fossil"],
+                rivers=False, lakes=False, labels=False,
+                arid_support=False, scale=2))
+            self.assertEqual(renewable.shape[:2], (24, 48))
+            self.assertFalse(np.array_equal(renewable, fossil))
+            self.assertFalse(np.array_equal(renewable, outlined))
+            self.assertFalse(np.array_equal(labelled, plain))
 
     def test_domestication_separates_potential_reach_crops_and_cradles(self):
         with tempfile.TemporaryDirectory() as world_dir:

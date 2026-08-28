@@ -2699,7 +2699,7 @@ async function inspectMapCell(lat, lon, options = {}) {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'cell query failed');
     if (!data || Number(data.schema_version || 0) < 1
-        || Number(data.schema_version || 0) > 5
+        || Number(data.schema_version || 0) > 6
         || !data.coordinates || !data.surface) {
       throw new Error(
         'Atlas components are out of sync. Fully close Atlas Studio, reopen it, and try again.'
@@ -2781,6 +2781,13 @@ async function inspectMapCell(lat, lon, options = {}) {
         ['Tidal range', cellValue(h.coastal_tidal_range_m ?? h.tidal_range_m, ' m', 2)],
       ])}</section>
       <section><h4>Runoff &amp; storage</h4>${cellRows([
+        ['Aquifer', cellValue(h.aquifer?.id ? h.aquifer.id.toUpperCase().replace('_', '-') : null)],
+        ['Recharge status', cellValue(h.aquifer ? (h.aquifer.renewable === true ? 'Renewable' : h.aquifer.renewable === false ? 'Fossil' : 'Unknown') : null)],
+        ['Water-table depth', cellValue(h.depth_to_water_m, ' m', 1)],
+        ['Saturated thickness', cellValue(h.aquifer_thickness_m, ' m', 1)],
+        ['Stored water', cellValue(h.aquifer?.stored_water_km3, ' km³', 2)],
+        ['Estimated well yield', cellValue(h.aquifer?.estimated_well_yield_m3_day, ' m³/day', 1)],
+        ['Arid settlement support', h.aquifer?.supports_arid_settlement ? 'Yes' : cellValue(h.aquifer ? 'No' : null)],
         ['Annual runoff', cellValue(h.runoff_annual_mm, ' mm', 0)],
         ['Seasonal runoff', h.seasonal_runoff_mm?.midwinter == null ? cellValue(null) : `${cellValue(h.seasonal_runoff_mm.midwinter, '', 0)} / ${cellValue(h.seasonal_runoff_mm.spring, '', 0)} / ${cellValue(h.seasonal_runoff_mm.midsummer, '', 0)} / ${cellValue(h.seasonal_runoff_mm.autumn, ' mm', 0)}`],
         ['Seasonal discharge', h.seasonal_discharge_m3s?.midwinter == null ? cellValue(null) : `${cellValue(h.seasonal_discharge_m3s.midwinter, '', 2)} / ${cellValue(h.seasonal_discharge_m3s.spring, '', 2)} / ${cellValue(h.seasonal_discharge_m3s.midsummer, '', 2)} / ${cellValue(h.seasonal_discharge_m3s.autumn, ' m³/s', 2)}`],

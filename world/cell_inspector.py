@@ -24,7 +24,7 @@ from .hydrology import (
 )
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 5
+CELL_RESPONSE_SCHEMA_VERSION = 6
 
 CHANNEL_MORPHOLOGY_NAMES = {
     value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()
@@ -120,6 +120,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
         for crop in (domestication_report.get("crops") or [])
         if isinstance(crop, dict) and crop.get("id")
     }
+    aquifer_report = _read_json(os.path.join(world_dir, "aquifers.json"))
+    aquifer_bodies = aquifer_report.get("aquifers") or []
 
     with np.load(data_path, allow_pickle=False) as data:
         if "elevation" not in data.files or data["elevation"].ndim != 2:
@@ -159,6 +161,28 @@ def inspect_world_cell(world_dir: str, latitude: float,
             data, "channel_regime_id", row, col, shape, 0))
         morphology_id = int(_cell(
             data, "channel_morphology_id", row, col, shape, 0))
+        aquifer_id = int(_cell(data, "aquifer_id", row, col, shape, -1))
+        aquifer = None
+        if 0 <= aquifer_id < len(aquifer_bodies):
+            source_aquifer = aquifer_bodies[aquifer_id]
+            if isinstance(source_aquifer, dict):
+                aquifer = {
+                    "id": source_aquifer.get("id"),
+                    "renewable": source_aquifer.get("renewable"),
+                    "supports_arid_settlement": bool(
+                        source_aquifer.get("supports_arid_settlement")),
+                    "area_km2": _round(
+                        source_aquifer.get("area_km2"), 1),
+                    "stored_water_km3": _round(
+                        source_aquifer.get("stored_water_km3"), 2),
+                    "annual_recharge_km3": _round(
+                        source_aquifer.get("annual_recharge_km3"), 3),
+                    "productivity": _round(
+                        source_aquifer.get("productivity"), 4),
+                    "estimated_well_yield_m3_day": _round(
+                        source_aquifer.get(
+                            "estimated_well_yield_m3_day"), 1),
+                }
         natural_region_id = int(_cell(
             data, "physiographic_region", row, col, shape, -1))
         natural_region = None
@@ -290,6 +314,12 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "sst_anomaly", row, col, shape), 2),
             },
             "hydrology": {
+                "aquifer": aquifer,
+                "aquifer_id": aquifer_id if aquifer_id >= 0 else None,
+                "depth_to_water_m": _round(_cell(
+                    data, "depth_to_water_m", row, col, shape), 1),
+                "aquifer_thickness_m": _round(_cell(
+                    data, "aquifer_thickness_m", row, col, shape), 1),
                 "drainage_km2": _round(_cell(
                     data, "drainage_km2", row, col, shape), 1),
                 "drainage_basin_id": basin_id if basin_id > 0 else None,

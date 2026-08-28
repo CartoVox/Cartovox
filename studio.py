@@ -1649,6 +1649,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                         overlay_defaults.get("wild_crops", False)),
                     cradles=query_flag(
                         "cradles", overlay_defaults.get("cradles", False)),
+                    arid_support=query_flag(
+                        "arid_support",
+                        overlay_defaults.get("arid_support", False)),
                 )
                 return self._send_bytes(body, "image/png")
             except FileNotFoundError as exc:
