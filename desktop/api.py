@@ -256,6 +256,13 @@ class DesktopApi:
                     "environment_variables_included": False,
                     "absolute_paths_redacted_from_logs": True,
                     "display_cache_report_contains_world_content": False,
+                    # App settings, custom themes and every other preference
+                    # live in browser storage. This bundle is assembled in
+                    # Python and never reads it, so there is no path by which a
+                    # theme could arrive here. Stated so the absence is a
+                    # promise rather than an accident of the current code.
+                    "app_preferences_included": False,
+                    "custom_themes_included": False,
                 },
             }
             readme = (

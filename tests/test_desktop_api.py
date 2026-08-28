@@ -102,6 +102,15 @@ def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypa
     assert "world_secret" not in json.dumps(
         report["library"]["display_cache"], sort_keys=True)
     assert report["privacy"]["world_files_included"] is False
+    # App settings and custom themes live in browser storage; this bundle is
+    # assembled in Python and never reads it, so a theme cannot reach a support
+    # archive. Asserted, not assumed, because the absence is the promise.
+    assert report["privacy"]["app_preferences_included"] is False
+    assert report["privacy"]["custom_themes_included"] is False
+    serialised = json.dumps(report, sort_keys=True)
+    for leaked in ("appPreferences", "customThemes", "data-app-theme",
+                   "parchment-light", "atlas-dark", "textScale"):
+        assert leaked not in serialised, leaked
     assert str(private_world) not in log
     assert str(Path.home()) not in log
     assert "<ATLAS_WORLDS>" in log

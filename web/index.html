@@ -9,6 +9,79 @@
   <link rel="icon" href="app-icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="app-icon-180.png">
   <link rel="manifest" href="app.webmanifest">
+  <script data-atlas-theme-bootstrap>
+    // First-paint appearance, before a single stylesheet is fetched.
+    //
+    // This is inline on purpose. A <script src> here would add a blocking
+    // round trip inside exactly the window the bootstrap exists to protect,
+    // which is self-defeating even on a local origin. The cost is that the
+    // whitelists below restate the ones in app-settings.js; the parity is held
+    // by a test rather than by a shared import, because there is no way to
+    // import anything this early.
+    //
+    // Nothing here may throw. A preferences record is a convenience, and no
+    // failure to read one is a reason Atlas cannot open.
+    (function () {
+      'use strict';
+      var KEY = 'atlasStudio.appPreferences.v1';
+      var THEMES = ['atlas-dark', 'parchment-light', 'system'];
+      var DENSITIES = ['comfortable', 'compact'];
+      var TEXT_SCALES = [1, 1.1, 1.25];
+      var MOTIONS = ['system', 'reduced'];
+      var THEME_COLORS = {
+        'atlas-dark': '#131417',
+        'parchment-light': '#f4ece0'
+      };
+      function pick(allowed, value, fallback) {
+        for (var i = 0; i < allowed.length; i += 1) {
+          if (allowed[i] === value) return allowed[i];
+          if (typeof allowed[i] === 'number' && typeof value === 'number'
+              && isFinite(value) && Math.abs(allowed[i] - value) < 1e-6) {
+            return allowed[i];
+          }
+        }
+        return fallback;
+      }
+      function media(queryText) {
+        try {
+          return window.matchMedia ? window.matchMedia(queryText) : null;
+        } catch (_error) { return null; }
+      }
+      var appearance = {};
+      try {
+        var raw = window.localStorage.getItem(KEY);
+        var parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && typeof parsed === 'object' && parsed.appearance
+            && typeof parsed.appearance === 'object') {
+          appearance = parsed.appearance;
+        }
+      } catch (_error) { appearance = {}; }
+
+      var choice = pick(THEMES, appearance.theme, 'atlas-dark');
+      var light = media('(prefers-color-scheme: light)');
+      var resolved = choice === 'system'
+        ? (light && light.matches ? 'parchment-light' : 'atlas-dark')
+        : (choice === 'parchment-light' ? 'parchment-light' : 'atlas-dark');
+      var reduce = media('(prefers-reduced-motion: reduce)');
+      var motion = pick(MOTIONS, appearance.motion, 'system');
+
+      var root = document.documentElement;
+      root.setAttribute('data-app-theme', resolved);
+      root.setAttribute('data-theme-choice', choice);
+      root.setAttribute('data-ui-density',
+        pick(DENSITIES, appearance.density, 'comfortable'));
+      root.setAttribute('data-text-scale',
+        String(pick(TEXT_SCALES, appearance.textScale, 1)));
+      root.setAttribute('data-motion',
+        (motion === 'reduced' || (reduce && reduce.matches))
+          ? 'reduced' : 'full');
+      root.style.colorScheme = resolved === 'parchment-light' ? 'light' : 'dark';
+      try {
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', THEME_COLORS[resolved]);
+      } catch (_error) { /* the meta tag is cosmetic */ }
+    }());
+  </script>
   <link rel="stylesheet" href="styles.css">
   <!-- The "what does this change?" panel on Advanced Settings. Additive: the
        sheet renders correctly without this file, only unexplained. -->
@@ -23,6 +96,9 @@
        New workspaces, tutorials and map surfaces can opt into the shell with
        data attributes without coupling themselves to the simulation UI. -->
   <link rel="stylesheet" href="dashboard-shell.css">
+  <!-- The global preferences surface. Additive: without this file the settings
+       dialog renders as a plain, still-usable list of controls. -->
+  <link rel="stylesheet" href="app-settings.css">
   <!-- No remote stylesheet or webfont request. Cinzel, Inter and Newsreader
        are bundled under web/vendor/fonts with their SIL OFL license texts, so
        the intended hierarchy is identical online, offline and in every
@@ -134,6 +210,12 @@
       </nav>
 
       <div class="header-actions" data-extension-slot="header-actions">
+        <button type="button" id="app-settings-launcher" class="app-settings-launcher"
+                data-app-settings-launcher aria-controls="app-settings"
+                aria-expanded="false" title="App settings (⌘,)">
+          <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
+          <span>Settings</span>
+        </button>
         <button type="button" class="btn btn-ghost btn-sm" data-open-manual>
           Help &amp; learn
         </button>
@@ -209,6 +291,422 @@
         <button type="button" id="capability-tour-next"
                 class="btn btn-ghost btn-sm">Next</button>
       </div>
+    </aside>
+
+    <!-- ============================================== App settings ==== -->
+    <!-- Global, and deliberately not a fifth author destination: it changes
+         how this installation looks, never what a world is. Every control here
+         applies immediately, because a Save button that can disagree with what
+         is already on screen is worse than no Save button. -->
+    <div id="app-settings-backdrop" class="app-settings-backdrop" hidden></div>
+    <aside id="app-settings" class="app-settings" role="dialog" aria-modal="true"
+           aria-labelledby="app-settings-title"
+           aria-describedby="app-settings-scope" hidden>
+      <header class="app-settings-head">
+        <div>
+          <span class="eyebrow">This installation</span>
+          <h2 id="app-settings-title">App settings</h2>
+        </div>
+        <button type="button" class="icon-btn" data-app-settings-close
+                aria-label="Close app settings">&times;</button>
+      </header>
+      <p id="app-settings-scope" class="app-settings-scope">
+        These change how Atlas Studio looks and behaves on this computer. They
+        never change a saved world, its maps, its canon, or anything you export.
+      </p>
+
+      <div class="app-settings-body">
+        <nav class="app-settings-rail" aria-label="Settings sections">
+          <button type="button" class="app-settings-tab is-current"
+                  data-settings-section="appearance"
+                  aria-controls="settings-panel-appearance" aria-current="page">
+            Appearance
+          </button>
+          <button type="button" class="app-settings-tab"
+                  data-settings-section="accessibility"
+                  aria-controls="settings-panel-accessibility">
+            Accessibility
+          </button>
+          <button type="button" class="app-settings-tab"
+                  data-settings-section="workspace"
+                  aria-controls="settings-panel-workspace">
+            Workspace &amp; layout
+          </button>
+          <button type="button" class="app-settings-tab"
+                  data-settings-section="creation"
+                  aria-controls="settings-panel-creation">
+            Creation defaults
+          </button>
+          <button type="button" class="app-settings-tab"
+                  data-settings-section="data"
+                  aria-controls="settings-panel-data">
+            Data &amp; privacy
+          </button>
+          <button type="button" class="app-settings-tab"
+                  data-settings-section="updates"
+                  aria-controls="settings-panel-updates">
+            Updates &amp; support
+          </button>
+        </nav>
+
+        <div class="app-settings-panels">
+          <section id="settings-panel-appearance" class="app-settings-panel"
+                   data-settings-panel="appearance"
+                   aria-labelledby="settings-heading-appearance">
+            <h3 id="settings-heading-appearance">Appearance</h3>
+
+            <fieldset class="settings-field">
+              <legend>Theme</legend>
+              <p class="settings-hint">Chrome only. Maps, plates and exports are
+                drawn from the world and never follow the theme.</p>
+              <div class="theme-choices">
+                <label class="theme-choice" data-theme-preview="atlas-dark">
+                  <input type="radio" name="app-theme" value="atlas-dark">
+                  <span class="theme-swatch" aria-hidden="true"></span>
+                  <span class="theme-choice-copy">
+                    <strong>Atlas Dark</strong>
+                    <small>Warm charcoal and brass</small>
+                  </span>
+                </label>
+                <label class="theme-choice" data-theme-preview="parchment-light">
+                  <input type="radio" name="app-theme" value="parchment-light">
+                  <span class="theme-swatch" aria-hidden="true"></span>
+                  <span class="theme-choice-copy">
+                    <strong>Parchment Light</strong>
+                    <small>Warm paper, not white</small>
+                  </span>
+                </label>
+                <label class="theme-choice" data-theme-preview="system">
+                  <input type="radio" name="app-theme" value="system">
+                  <span class="theme-swatch" aria-hidden="true"></span>
+                  <span class="theme-choice-copy">
+                    <strong>Follow system</strong>
+                    <small id="app-theme-system-note">Matches this computer</small>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend>Interface density</legend>
+              <p class="settings-hint">Adjusts chrome spacing and control height.
+                Never map detail, and never below a reachable touch target.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="ui-density" value="comfortable">
+                  <span>Comfortable</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="ui-density" value="compact">
+                  <span>Compact</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend>Custom themes</legend>
+              <p class="settings-hint">A theme is a set of colours, saved as
+                JSON. It cannot add styles, fonts, images or scripts, and it
+                never touches maps or exports. Contrast is checked before one
+                can be saved.</p>
+              <div id="custom-theme-list" class="custom-theme-list"></div>
+              <div class="settings-options">
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-theme-action="create">New theme</button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-theme-action="import">Import…</button>
+                <input type="file" id="custom-theme-file" accept="application/json,.json"
+                       aria-label="Choose a theme file to import" hidden>
+              </div>
+              <p id="custom-theme-report" class="settings-hint custom-theme-report"
+                 role="status" aria-live="polite"></p>
+            </fieldset>
+
+            <div id="custom-theme-editor" class="custom-theme-editor" hidden>
+              <div class="custom-theme-editor-head">
+                <label class="settings-field">
+                  <span class="custom-theme-name-label">Theme name</span>
+                  <input type="text" id="custom-theme-name" maxlength="48"
+                         class="custom-theme-name">
+                </label>
+                <p class="settings-hint">Editing a draft. The dashboard keeps
+                  the theme you already had until you apply this one.</p>
+              </div>
+              <div id="custom-theme-fields" class="custom-theme-fields"></div>
+              <div class="settings-options">
+                <button type="button" class="btn btn-primary btn-sm"
+                        data-theme-action="apply">Apply theme</button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-theme-action="cancel">Cancel preview</button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-theme-action="reset-draft">Reset draft</button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-theme-action="export">Export</button>
+              </div>
+            </div>
+
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-settings-reset-section="appearance">
+              Restore appearance defaults
+            </button>
+          </section>
+
+          <section id="settings-panel-accessibility" class="app-settings-panel"
+                   data-settings-panel="accessibility"
+                   aria-labelledby="settings-heading-accessibility" hidden>
+            <h3 id="settings-heading-accessibility">Accessibility</h3>
+
+            <fieldset class="settings-field">
+              <legend>Text size</legend>
+              <p class="settings-hint">Scales dashboard text. Map pixels and
+                anything drawn into a map stay where they are.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="text-scale" value="1"><span>100%</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="text-scale" value="1.1"><span>110%</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="text-scale" value="1.25"><span>125%</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend>Motion</legend>
+              <p class="settings-hint">If this computer already asks for reduced
+                motion, Atlas honours that whatever is chosen here.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="ui-motion" value="system">
+                  <span>Follow system</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="ui-motion" value="reduced">
+                  <span>Reduced</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-settings-reset-section="accessibility">
+              Restore accessibility defaults
+            </button>
+          </section>
+
+          <section id="settings-panel-workspace" class="app-settings-panel"
+                   data-settings-panel="workspace"
+                   aria-labelledby="settings-heading-workspace" hidden>
+            <h3 id="settings-heading-workspace">Workspace &amp; layout</h3>
+
+            <fieldset class="settings-field">
+              <legend>Startup destination</legend>
+              <p class="settings-hint">Where Atlas opens. Resume falls back to
+                the Library if the remembered destination is gone.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="startup" value="library"><span>Library</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="startup" value="create"><span>Create</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="startup" value="resume"><span>Resume last</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend>Remember the section in each destination</legend>
+              <p class="settings-hint">Off ignores what you had open; it does not
+                erase it, so turning it back on restores your sections.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="remember-tabs" value="on"><span>On</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="remember-tabs" value="off"><span>Off</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend>Hidden panels and controls</legend>
+              <p class="settings-hint" id="settings-layout-summary">Layout is the
+                fast way to hide dashboard regions. It stays where it is; these
+                open and reset it.</p>
+              <div class="settings-options">
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-settings-layout="open">Customize layout…</button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-settings-layout="show-everything">Show everything</button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-settings-layout="expand-panels">Expand default panels</button>
+              </div>
+            </fieldset>
+
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-settings-reset-section="workspace">
+              Restore workspace defaults
+            </button>
+          </section>
+
+          <section id="settings-panel-creation" class="app-settings-panel"
+                   data-settings-panel="creation"
+                   aria-labelledby="settings-heading-creation" hidden>
+            <h3 id="settings-heading-creation">Creation defaults</h3>
+            <!-- These are the controls Create already owns, shown here rather
+                 than copied. Editing either surface moves the same record. -->
+            <p class="settings-hint app-settings-callout">
+              <strong>Defaults for new generation runs.</strong> Changing these
+              never alters a world you have already built, its saved
+              configuration, or anything you exported from it.
+            </p>
+
+            <fieldset class="settings-field">
+              <legend>First build</legend>
+              <p class="settings-hint">Quick skips the illustrated atlas, which
+                is most of the run time.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="checkbox" name="gen-quick"><span>Quick world</span>
+                </label>
+                <label class="settings-option">
+                  <input type="checkbox" name="gen-atlas"><span>Illustrated atlas</span>
+                </label>
+              </div>
+              <p class="settings-hint" id="settings-generation-cost"></p>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend>Atlas plates</legend>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="checkbox" name="gen-atlas-world"><span>World plate</span>
+                </label>
+                <label class="settings-option">
+                  <input type="checkbox" name="gen-atlas-continents"><span>Continents</span>
+                </label>
+                <label class="settings-option">
+                  <input type="checkbox" name="gen-atlas-regions"><span>Regions</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <p class="settings-hint">Seed, physical parameters, climate and
+              tectonics stay in Create and Advanced world settings. They belong
+              to a world, not to this installation.</p>
+          </section>
+
+          <section id="settings-panel-data" class="app-settings-panel"
+                   data-settings-panel="data"
+                   aria-labelledby="settings-heading-data" hidden>
+            <h3 id="settings-heading-data">Data &amp; privacy</h3>
+            <p class="settings-hint app-settings-callout">
+              <strong>Everything stays on this computer.</strong> Atlas collects
+              no telemetry and sends nothing anywhere. The only network request
+              it makes on its own is the update check below, and that can be
+              turned off.
+            </p>
+            <div id="settings-data-paths" class="settings-paths"></div>
+            <p class="settings-hint" id="settings-data-browser-note" hidden>
+              Folder locations are available in the installed app, which knows
+              where it put them. In a browser tab, Atlas stores worlds wherever
+              the server was started.
+            </p>
+            <p class="settings-hint">Preferences on this page are stored by this
+              browser or installation alone. There is no account and no
+              synchronisation, so they do not follow you to another computer.</p>
+          </section>
+
+          <section id="settings-panel-updates" class="app-settings-panel"
+                   data-settings-panel="updates"
+                   aria-labelledby="settings-heading-updates" hidden>
+            <h3 id="settings-heading-updates">Updates &amp; support</h3>
+
+            <fieldset class="settings-field">
+              <legend>Check for updates automatically</legend>
+              <p class="settings-hint">Atlas checks published GitHub Releases at
+                most once a day when it starts. Turning this off stops that
+                request; <strong>Check now</strong> keeps working either way.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="auto-updates" value="on"><span>On</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="auto-updates" value="off"><span>Off</span>
+                </label>
+              </div>
+            </fieldset>
+
+        <section id="desktop-support" class="manual-limits desktop-support hidden">
+          <div class="desktop-support-head">
+            <div>
+              <h3>Installed app &amp; support</h3>
+              <p id="desktop-build-summary">Atlas Studio desktop</p>
+            </div>
+            <span id="desktop-world-count" class="support-count"></span>
+          </div>
+          <div class="desktop-path-row">
+            <span>Your worlds</span>
+            <code id="desktop-worlds-path"></code>
+          </div>
+          <div id="desktop-beta-row" class="desktop-path-row hidden">
+            <span>Beta tester ID</span>
+            <code id="desktop-beta-id"></code>
+          </div>
+          <div class="desktop-update-row">
+            <div>
+              <span class="eyebrow">Application updates</span>
+              <p id="desktop-update-summary">Atlas checks published GitHub Releases at most once per day.</p>
+            </div>
+            <div class="desktop-update-actions">
+              <button type="button" id="btn-desktop-check-update" class="btn btn-ghost btn-sm">Check now</button>
+              <button type="button" class="btn btn-primary btn-sm hidden" data-update-action>Download &amp; verify</button>
+              <button type="button" class="btn btn-ghost btn-sm hidden" data-update-release>View release</button>
+            </div>
+          </div>
+          <div class="desktop-support-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="worlds">Open worlds folder</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="logs">Open logs</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="data">Open app data</button>
+            <button type="button" id="btn-desktop-diagnostics" class="btn btn-primary btn-sm">Create diagnostics</button>
+            <button type="button" id="btn-desktop-feedback" class="btn btn-ghost btn-sm">Report a bug</button>
+          </div>
+          <p class="desktop-privacy">The diagnostics archive contains build details and
+            redacted app logs—never generated worlds, maps, lore, briefs, shortlist notes,
+            or environment variables. You can inspect it before sharing.</p>
+          <p id="desktop-support-status" class="desktop-support-status" role="status" aria-live="polite"></p>
+        </section>
+
+            <p class="settings-hint" id="settings-updates-browser-note" hidden>
+              Update installation, folder shortcuts and diagnostics are part of
+              the installed app. In a browser tab Atlas cannot reach the file
+              system or run an installer, so those actions are not shown rather
+              than shown broken.
+            </p>
+
+            <fieldset class="settings-field">
+              <legend>About</legend>
+              <dl class="settings-about" id="settings-about"></dl>
+              <button type="button" class="btn btn-ghost btn-sm"
+                      data-settings-copy-app-info>Copy app info</button>
+              <p class="settings-hint">Copies name, version, build mode and
+                platform for a bug report. Never paths, keys, environment
+                variables, world names or anything you have written.</p>
+            </fieldset>
+          </section>
+        </div>
+      </div>
+
+      <footer class="app-settings-foot">
+        <span id="app-settings-status" class="app-settings-status"
+              role="status" aria-live="polite">Saved automatically</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-settings-reset-all>
+          Reset all app settings
+        </button>
+      </footer>
     </aside>
 
     <!-- ====================================================== Main ==== -->
@@ -1148,10 +1646,22 @@
                 <strong>Building preview…</strong>
                 <small>Measuring the low-resolution world structure.</small>
               </div>
+              <!-- The measurement stays visible at all times: it is the claim
+                   that this drawing is not a higher-resolution simulation, and
+                   it is not the author's to switch off. The paragraph that
+                   explains it is a different thing, and reading it once is
+                   enough, so it collapses. -->
               <div id="map-resolution-badge" class="map-resolution-badge"
                    role="status" aria-live="polite">
-                <strong id="map-resolution-summary">Drawing resolution unavailable</strong>
-                <span id="map-resolution-explanation">Open a saved world to compare drawing and simulation resolution.</span>
+                <div class="map-resolution-line">
+                  <strong id="map-resolution-summary">Drawing resolution unavailable</strong>
+                  <button type="button" id="map-resolution-toggle"
+                          class="map-resolution-toggle"
+                          aria-expanded="false"
+                          aria-controls="map-resolution-explanation"
+                          title="What this measurement means">What this means</button>
+                </div>
+                <span id="map-resolution-explanation" hidden>Open a saved world to compare drawing and simulation resolution.</span>
               </div>
               <aside id="cell-inspector" class="cell-inspector hidden" aria-live="polite">
                 <div class="cell-inspector-head">
@@ -2241,44 +2751,59 @@
             </section>
           </div>
 
-          <section id="desktop-support" class="manual-limits desktop-support hidden">
-            <div class="desktop-support-head">
-              <div>
-                <h3>Installed app &amp; support</h3>
-                <p id="desktop-build-summary">Atlas Studio desktop</p>
-              </div>
-              <span id="desktop-world-count" class="support-count"></span>
-            </div>
-            <div class="desktop-path-row">
-              <span>Your worlds</span>
-              <code id="desktop-worlds-path"></code>
-            </div>
-            <div id="desktop-beta-row" class="desktop-path-row hidden">
-              <span>Beta tester ID</span>
-              <code id="desktop-beta-id"></code>
-            </div>
-            <div class="desktop-update-row">
-              <div>
-                <span class="eyebrow">Application updates</span>
-                <p id="desktop-update-summary">Atlas checks published GitHub Releases at most once per day.</p>
-              </div>
-              <div class="desktop-update-actions">
-                <button type="button" id="btn-desktop-check-update" class="btn btn-ghost btn-sm">Check now</button>
-                <button type="button" class="btn btn-primary btn-sm hidden" data-update-action>Download &amp; verify</button>
-                <button type="button" class="btn btn-ghost btn-sm hidden" data-update-release>View release</button>
-              </div>
-            </div>
-            <div class="desktop-support-actions">
-              <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="worlds">Open worlds folder</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="logs">Open logs</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="data">Open app data</button>
-              <button type="button" id="btn-desktop-diagnostics" class="btn btn-primary btn-sm">Create diagnostics</button>
-              <button type="button" id="btn-desktop-feedback" class="btn btn-ghost btn-sm">Report a bug</button>
-            </div>
-            <p class="desktop-privacy">The diagnostics archive contains build details and
-              redacted app logs—never generated worlds, maps, lore, briefs, shortlist notes,
-              or environment variables. You can inspect it before sharing.</p>
-            <p id="desktop-support-status" class="desktop-support-status" role="status" aria-live="polite"></p>
+          <section class="manual-limits">
+            <h3>Installed app &amp; support</h3>
+            <p>Version, update checks, folders, diagnostics and bug reporting
+              live in App settings, so there is one place to fix rather than
+              two that drift apart.</p>
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-open-app-settings-section="updates">
+              Open Updates &amp; support
+            </button>
+          </section>
+
+          <section class="manual-limits">
+            <h3>App settings</h3>
+            <p>The gear beside <strong>Help &amp; learn</strong>, or
+              <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>,</kbd>. It changes how Atlas
+              Studio looks and behaves on this computer, and nothing else.</p>
+            <ul>
+              <li><strong>Appearance</strong> — Atlas Dark, Parchment Light, or
+                follow the system. Custom themes live here too.</li>
+              <li><strong>Accessibility</strong> — text size and reduced motion.
+                If this computer already asks for reduced motion, Atlas honours
+                that whatever is set here.</li>
+              <li><strong>Workspace &amp; layout</strong> — where Atlas opens,
+                whether it remembers the section in each destination, and the
+                buttons that open or reset Layout.</li>
+              <li><strong>Creation defaults</strong> — the same generation
+                choices Create owns, shown in one more place. They apply to the
+                next run and never alter a world you have already built.</li>
+              <li><strong>Data &amp; privacy</strong> — where things are stored,
+                and what Atlas does and does not send.</li>
+              <li><strong>Updates &amp; support</strong> — version, update
+                checks, folders, diagnostics, and reporting a bug.</li>
+            </ul>
+            <p><strong>Three kinds of memory, kept apart.</strong> App settings
+              belong to this installation. Layout and remembered sections belong
+              to this browser or app. A world's seed, physical settings,
+              climate, tectonics, lore and canon belong to the world, and stay
+              in Create and Advanced world settings where a world can own them.
+              <em>Reset all app settings</em> clears the first two and never
+              touches the third: your worlds, maps, lore, revisions, drafts,
+              unsaved sculpt edits and project backups all survive it.</p>
+            <p><strong>Themes change chrome only.</strong> Maps, illustrated
+              plates, vector and scientific exports, and project backups are
+              drawn from the world, never from the theme. Panels that float over
+              a map keep a dark backing in every theme, because what they have
+              to stay readable against is the map.</p>
+            <p><strong>Custom themes are colours, not stylesheets.</strong> A
+              theme is a small JSON file of named colours. It cannot add styles,
+              fonts, images, links or scripts, and it cannot reach the file
+              system or a world. Atlas checks contrast before a theme can be
+              applied and will refuse one whose text cannot be read, naming the
+              pair to correct. Up to twelve themes, 64&nbsp;KB each. Exporting a
+              theme carries its name and colours and nothing else.</p>
           </section>
 
           <section class="manual-limits">
@@ -2312,6 +2837,7 @@
 
   <!-- One shared answer to "where is the world on screen", used by the lore
        overlay, the cell inspector and the terrain editor alike. -->
+  <script src="app-settings.js"></script>
   <script src="map-geometry.js"></script>
   <script src="sculpt-preview.js"></script>
   <script src="map-density.js"></script>

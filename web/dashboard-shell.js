@@ -107,14 +107,42 @@
     try {
       const saved = JSON.parse(localStorage.getItem(WORKSPACE_TAB_STORE) || '{}');
       return Object.fromEntries(Object.entries(saved).filter(
-        ([workspaceId, tabId]) => WORKSPACES[workspaceId]
-          && typeof tabId === 'string'));
+        ([key, value]) => typeof value === 'string'
+          // `__last` is the reserved destination key, not a workspace-to-tab
+          // pair, so it has to survive a filter that only knows about pairs.
+          && (WORKSPACES[key] || (key === '__last' && WORKSPACES[value]))));
     } catch (_error) { return {}; }
   }
 
   function writeWorkspaceTabState() {
     try { localStorage.setItem(WORKSPACE_TAB_STORE, JSON.stringify(workspaceTabs)); }
     catch (_error) { /* Remembering a section is optional in private browsing. */ }
+  }
+
+  /* "Resume where I was" needs a destination as well as a section, and the
+     existing store only ever held the section. It goes in the same record
+     under a reserved key rather than in a new one, so a settings reset that
+     clears remembered tabs clears this with them. */
+  const LAST_WORKSPACE_KEY = '__last';
+
+  /* Captured at load, before anything navigates. `setActiveWorkspace` records
+     the destination as it changes, and the shell's own first sync sets `home`
+     — so reading this at startup time would always answer "home" and Resume
+     would silently become Library. */
+  const BOOT_WORKSPACE = (() => {
+    const saved = workspaceTabs[LAST_WORKSPACE_KEY];
+    return WORKSPACES[saved] ? saved : 'home';
+  })();
+
+  function readLastWorkspace() {
+    return BOOT_WORKSPACE;
+  }
+
+  function rememberLastWorkspace(workspaceId) {
+    if (!WORKSPACES[workspaceId]
+        || workspaceTabs[LAST_WORKSPACE_KEY] === workspaceId) return;
+    workspaceTabs[LAST_WORKSPACE_KEY] = workspaceId;
+    writeWorkspaceTabState();
   }
 
   function rememberWorkspaceTab(workspaceId, tabId) {
@@ -144,6 +172,7 @@
     const workspace = WORKSPACES[workspaceId];
     if (!workspace) return;
     document.body.dataset.activeWorkspace = workspaceId;
+    rememberLastWorkspace(workspaceId);
     document.querySelectorAll('.workspace-btn').forEach(button => {
       const active = button.dataset.workspace === workspaceId;
       button.classList.toggle('active', active);
@@ -826,7 +855,10 @@
         <span><strong>Include individual controls</strong><small>Buttons and fields stay out of this list until you need them.</small></span>
       </label>
       <div id="layout-groups" class="layout-groups"></div>
-      <footer class="layout-drawer-foot"><span>Quick access</span><kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} ⇧ L</kbd></footer>`;
+      <footer class="layout-drawer-foot">
+        <button type="button" class="text-btn" data-open-app-settings>App settings</button>
+        <span><kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} ⇧ L</kbd></span>
+      </footer>`;
     const headerActions = document.querySelector('.header-actions');
     if (headerActions) headerActions.prepend(launcher);
     else document.body.appendChild(launcher);
@@ -852,6 +884,13 @@
       if (toggle) {
         setLayoutHidden(toggle.dataset.layoutToggle,
           toggle.getAttribute('aria-checked') === 'true');
+        return;
+      }
+      // Hiding the top bar hides the settings launcher with it. This handle is
+      // fixed to the viewport, so it stays the way back to both.
+      if (event.target.closest('[data-open-app-settings]')) {
+        closeLayoutDrawer({ restoreFocus: false });
+        window.atlasAppSettingsSurface?.open();
         return;
       }
       if (event.target.closest('[data-layout-close]')) closeLayoutDrawer();
@@ -1062,11 +1101,61 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    // The bootstrap already painted the correct appearance. This takes
+    // ownership of it: same attributes, plus the system listeners and the
+    // change event that later phases build the settings UI on.
+    window.atlasAppSettings = window.AtlasAppSettings?.install(window) || null;
+    window.atlasAppSettingsSurface = window.AtlasAppSettings
+      ?.mountSurface(window, window.atlasAppSettings) || null;
     setupNavigation();
     setupCollapsiblePanels();
     setupLayoutCustomizer();
     setupFullscreenMaps();
     setupSingleMapInspector();
     setupSearchableTravel();
+
+    /* The narrowest surface App settings needs, and nothing more. `layoutHidden`
+       and `layoutZones` stay private: a second module holding a reference to
+       those sets is how two features end up disagreeing about what is hidden.
+       These are verbs, and each one leaves this file the single writer. */
+    window.atlasLayout = Object.freeze({
+      open() { openLayoutDrawer(); },
+      hiddenCount() { return layoutHidden.size; },
+      showEverything() {
+        layoutHidden.clear();
+        writeLayoutState();
+        applyLayoutState();
+        if (document.body.classList.contains('layout-drawer-open')) {
+          renderLayoutGroups();
+        }
+      },
+      resetCollapsedPanels() {
+        writePanelState({});
+        document.querySelectorAll('[data-collapsible]').forEach(panel => {
+          const button = panel.querySelector(':scope > .panel-collapse-bar button');
+          const wanted = panel.dataset.collapseDefault === 'true';
+          if (button) setPanelCollapsed(panel, button, wanted, { persist: false });
+        });
+      },
+      applyStartupDestination(choice) {
+        // `library` is the current behaviour and the default, so an author who
+        // never opens settings sees no change. `resume` falls back to it when
+        // the remembered destination no longer exists.
+        const wanted = choice === 'resume' ? readLastWorkspace() : choice;
+        const target = WORKSPACES[wanted] ? wanted : 'home';
+        if (target === 'home') return false;
+        const tab = preferredWorkspaceTab(target);
+        return tab ? openTab(tab) : false;
+      },
+      forgetRememberedTabs() {
+        Object.keys(workspaceTabs).forEach(key => delete workspaceTabs[key]);
+        writeWorkspaceTabState();
+      },
+    });
+
+    const startup = window.atlasAppSettings?.get().workspace.startup;
+    if (startup && startup !== 'library') {
+      window.setTimeout(() => window.atlasLayout.applyStartupDestination(startup), 0);
+    }
   });
 })();

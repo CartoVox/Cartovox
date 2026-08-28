@@ -794,6 +794,137 @@ class StudioHandler(BaseHTTPRequestHandler):
                 world_id=(query.get("world_id") or [""])[0],
                 kinds=kinds or None))
 
+        elif path.startswith("/api/worlds/") and path.endswith("/build-record"):
+            # How this world was built, for an author looking at it later.
+            #
+            # `world_config.json` holds all 336 resolved fields, and printing
+            # them would answer nothing: almost none of them were chosen. What
+            # an author wants is the short list they are responsible for — the
+            # seed, the preset, and the settings that differ from what that
+            # preset asked for.
+            #
+            # The run shape is reported from what is on disk rather than from
+            # the record, because the record does not hold it: Quick versus
+            # full and the atlas toggles are studio run options, not config
+            # fields. Saying "plates present" is true; saying "you chose Quick"
+            # would be a guess dressed as provenance.
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            # `dataclasses` and `get_preset_config` are module-level imports.
+            # Re-importing them here would make both names local to this whole
+            # dispatch function, so every earlier branch that uses them — the
+            # preset route among them — would raise UnboundLocalError.
+            from world.config import load_saved_config
+            from world.setting_help import provenance
+
+            manifest = load_manifest(world_dir) or {}
+            saved_raw = read_json(
+                os.path.join(world_dir, "world_config.json"), {}) or {}
+            if not saved_raw:
+                return self._send_json({
+                    "world_id": world_id,
+                    "recorded": False,
+                    "note": ("This world has no saved configuration, so what it "
+                             "was built with cannot be recovered."),
+                })
+            saved_cfg, migration = load_saved_config(saved_raw)
+            preset_key = str(manifest.get("preset") or "balanced")
+            preset_cfg = get_preset_config(preset_key)
+
+            # Two kinds of field are not author decisions and must not be
+            # listed as though they were.
+            #
+            # Paths are bookkeeping, and `out_dir` is an absolute path on this
+            # machine — echoing it to the client would put the author's
+            # directory layout in a panel about world design. What those files
+            # mean is already reported as the `sources` booleans below.
+            #
+            # The grid and its iteration counts are how a Quick run manifests.
+            # They differ from the preset, but the author chose "Quick", not
+            # "moisture_iterations: 140". Reported as run shape instead, which
+            # is the true statement.
+            SHAPE_FIELDS = {"width", "height", "moisture_iterations",
+                            "current_iterations"}
+            skipped = 0
+            changed, from_preset = [], []
+            for field in dataclasses.fields(saved_cfg):
+                name = field.name
+                if name == "out_dir" or name.endswith("_path"):
+                    skipped += 1
+                    continue
+                preset_value = getattr(preset_cfg, name, None)
+                author_value = getattr(saved_cfg, name, None)
+                record = provenance(name, preset_value, author_value)
+                if name in SHAPE_FIELDS:
+                    continue
+                entry = {"field": name, "value": record.get(
+                    "value", record["preset"]), "default": record["default"],
+                    "preset": record["preset"]}
+                if record["changed"]:
+                    changed.append(entry)
+                elif record["from_preset"]:
+                    from_preset.append(entry)
+
+            width = getattr(saved_cfg, "width", None)
+            height = getattr(saved_cfg, "height", None)
+            full_width = getattr(preset_cfg, "width", None)
+            resolution = {
+                "width": width,
+                "height": height,
+                "full_width": full_width,
+                "full_height": getattr(preset_cfg, "height", None),
+                # Said as an observation, not as a recovered choice: the run
+                # option itself is not in the record.
+                "reduced": bool(width and full_width and width < full_width),
+            }
+
+            plates_dir = os.path.join(world_dir, "atlas")
+            plate_files = []
+            if os.path.isdir(plates_dir):
+                plate_files = [name for name in os.listdir(plates_dir)
+                               if name.lower().endswith(".png")]
+            return self._send_json({
+                "world_id": world_id,
+                "recorded": True,
+                "seed": _saved_world_seed(world_dir),
+                "preset": preset_key,
+                "changed": changed,
+                "from_preset": from_preset,
+                "resolution": resolution,
+                "field_count": len(dataclasses.fields(saved_cfg)) - skipped,
+                "migration": migration,
+                "sources": {
+                    "terrain_import": bool(saved_raw.get("terrain_heightmap_path")),
+                    "tectonic_intent": bool(saved_raw.get("tectonic_intent_path")),
+                    "geologic_foundation": bool(
+                        saved_raw.get("geologic_foundation_path")),
+                },
+                "atlas": {
+                    "plate_count": len(plate_files),
+                    "source_available": os.path.isfile(
+                        os.path.join(world_dir, "atlas_source.json")),
+                },
+            })
+
+        elif path == "/api/app-info":
+            # Which version is this? In the installed shell the native bridge
+            # answers, but in an ordinary browser nothing did, so an author
+            # running Atlas in a tab had no way to find out at all. That is not
+            # a native capability to explain away — it was simply unplumbed.
+            #
+            # Deliberately three fields. Paths, architecture, tester identity
+            # and update state stay behind the native bridge, where the shell
+            # can decide what is safe to show; this route exists so that the
+            # version is not a desktop-only fact.
+            from desktop.version import APP_DISPLAY_NAME, APP_VERSION
+            return self._send_json({
+                "name": APP_DISPLAY_NAME,
+                "version": APP_VERSION,
+                "mode": "browser",
+            })
+
         elif path == "/api/workflows":
             from world.workflows import catalog, resolve
             chosen_path = (query.get("path") or [""])[0]

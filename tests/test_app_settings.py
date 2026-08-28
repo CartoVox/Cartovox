@@ -1,0 +1,689 @@
+"""Who owns which piece of remembered state.
+
+Atlas remembers things in three quite different senses, and the App settings
+work is the first feature that has to tell them apart:
+
+* **app / workspace preference** — how this installation looks and behaves.
+  These are the things a settings page may show, change, and reset.
+* **world or work state** — an active selection, an unsaved draft, a brief in
+  progress. A settings reset that cleared these would destroy authored work
+  while claiming to restore defaults.
+* **session state** — deliberately not persisted across a restart.
+
+The table below is the answer, and this module exists so the answer cannot
+quietly go stale: the scanner reads every `localStorage`/`sessionStorage` call
+in `web/*.js`, resolves the constants they go through, and fails if the keys it
+finds are not exactly the keys described here. Adding a key to the client and
+not classifying it is therefore a failing test rather than a settings page that
+silently forgets a third of what the author changed.
+
+Written during Phase 0 of the App settings plan, before any setting exists.
+"""
+
+import json
+import re
+import shutil
+import subprocess
+import textwrap
+import unittest
+from pathlib import Path
+
+from conftest import code_between, strip_comments
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+# Shared with the other source-asserting suites; see tests/conftest.py for why.
+_code = strip_comments
+_between = code_between
+
+
+def _run_settings(script):
+    """Exercise web/app-settings.js under Node and read back JSON."""
+    module = (WEB / "app-settings.js").as_posix()
+    source = textwrap.dedent(f"""
+        const settings = require({json.dumps(module)});
+        {script}
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True,
+                            text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+#: category -> what the App settings reset is allowed to do with it.
+CLEAR = "clear on reset"
+RETAIN = "retain on reset"
+
+#: Every fixed key the web client persists, with its owner and disposition.
+#: `reason` is filled in only where retaining is the surprising answer.
+STATE_OWNERSHIP = {
+    # --- appearance / workspace preferences: the settings page owns these ---
+    "atlasStudio.appPreferences.v1": ("app-settings.js", CLEAR, ""),
+    "atlasStudio.customThemes.v1": ("app-settings.js", CLEAR, ""),
+    "atlasStudio.layoutPreferences.v1": ("dashboard-shell.js", CLEAR, ""),
+    "atlasStudio.collapsedPanels.v1": ("dashboard-shell.js", CLEAR, ""),
+    "atlasStudio.workspaceTabs.v1": ("dashboard-shell.js", CLEAR, ""),
+    "atlasStudio.worldPanelCollapsed": ("app.js", CLEAR, ""),
+    "atlasStudio.openSettingsGroups": ("app.js", CLEAR, ""),
+    "atlasStudio.generationOptions": ("app.js", CLEAR, ""),
+    "atlas.creationChecklist": ("app.js", CLEAR, ""),
+    "atlas.createRoute": ("app.js", CLEAR, ""),
+    "atlas.capabilityTourDismissed.v1": ("app.js", CLEAR, ""),
+    "atlasStudio.dismissedUpdateVersion": ("app.js", CLEAR, ""),
+    "atlasStudio.desktopWelcomeVersion": ("app.js", CLEAR, ""),
+    # --- authored work and live selection: never cleared by a preference reset
+    "atlas.nationBrief": (
+        "app.js", RETAIN, "an authored draft, not a preference"),
+    "atlas.tectonicIntent": (
+        "app.js", RETAIN, "authored tectonic intent"),
+    "atlas.tectonicIntentDraft": (
+        "app.js", RETAIN, "unsaved authored intent"),
+    "fantasymap.worldBrief": (
+        "app.js", RETAIN, "the author's brief text"),
+    "fantasymap.activeWorldId": (
+        "app.js", RETAIN, "which world is open, not how the app looks"),
+    "fantasymap.candidateWorkspace": (
+        "app.js", RETAIN, "an in-progress shortlist, not a preference"),
+    "atlasStudio.playerMode": (
+        "app.js", RETAIN,
+        "presentation safety state; clearing it mid-session could reveal "
+        "author-only UI"),
+}
+
+#: Keys built per world at runtime. Same rules, but the scanner cannot see a
+#: literal, so they are matched by the template that produces them.
+PREFIXED_STATE_OWNERSHIP = {
+    "atlasStudio.loreOverlay.": ("app.js", CLEAR, "per-world overlay choices"),
+    "fantasymap.pendingEdits.": (
+        "editor.js", RETAIN, "unsaved sculpt edits — authored work"),
+}
+
+#: Deliberately session-scoped: gone on restart, so a reset need not touch it.
+SESSION_STATE_OWNERSHIP = {
+    "atlas.lastJob": ("app.js", "session only", ""),
+}
+
+
+def _resolve_storage_keys(kind):
+    """Every `kind` key the client uses, resolved through its constants.
+
+    The receiver is matched loosely on purpose. `app-settings.js` takes its
+    store as an argument so the failure modes are testable, so a scanner that
+    only recognised a literal `localStorage.` would have declared the app
+    preference record absent — exactly the blind spot this guard exists to
+    close. Anything not literally `sessionStorage` is treated as persisted.
+    """
+    consts, found, dynamic = {}, {}, []
+    sources = sorted(WEB.glob("*.js"))
+    for path in sources:
+        src = path.read_text(encoding="utf-8")
+        for match in re.finditer(
+                r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*"
+                r"['\"]([^'\"]+)['\"]", src):
+            consts[match.group(1)] = match.group(2)
+    for path in sources:
+        src = path.read_text(encoding="utf-8")
+        for match in re.finditer(
+                r"([A-Za-z_$][\w$.]*)\.(?:getItem|setItem|removeItem)"
+                r"\(\s*([^,)\s]+)", src):
+            receiver, token = match.group(1), match.group(2).strip()
+            is_session = receiver.split(".")[-1] == "sessionStorage"
+            if (kind == "sessionStorage") != is_session:
+                continue
+            if token[:1] in "'\"":
+                found[token.strip("'\"")] = path.name
+            elif token in consts:
+                found[consts[token]] = path.name
+            else:
+                dynamic.append((token, path.name))
+    return found, dynamic
+
+
+class StateOwnershipTests(unittest.TestCase):
+    """The ownership table is the contract; the client must match it."""
+
+    def test_every_persisted_key_is_classified(self):
+        found, _ = _resolve_storage_keys("localStorage")
+        undocumented = sorted(set(found) - set(STATE_OWNERSHIP))
+        self.assertEqual(
+            undocumented, [],
+            "these keys are persisted but not classified in STATE_OWNERSHIP; "
+            "add each one and decide whether a settings reset may clear it")
+
+    def test_the_table_describes_no_key_the_client_stopped_using(self):
+        found, _ = _resolve_storage_keys("localStorage")
+        stale = sorted(set(STATE_OWNERSHIP) - set(found))
+        self.assertEqual(
+            stale, [],
+            "these keys are in the table but no longer written by the client")
+
+    def test_each_key_is_owned_by_the_file_the_table_names(self):
+        found, _ = _resolve_storage_keys("localStorage")
+        for key, owner in sorted(found.items()):
+            self.assertEqual(STATE_OWNERSHIP[key][0], owner, key)
+
+    def test_runtime_built_keys_are_accounted_for(self):
+        _, dynamic = _resolve_storage_keys("localStorage")
+        self.assertTrue(dynamic, "expected per-world keys to exist")
+        templates = "".join(
+            path.read_text(encoding="utf-8") for path in sorted(WEB.glob("*.js")))
+        for prefix in PREFIXED_STATE_OWNERSHIP:
+            self.assertIn(
+                prefix, templates,
+                f"{prefix} is documented but no code builds a key from it")
+
+    def test_session_only_state_is_not_persisted(self):
+        session, _ = _resolve_storage_keys("sessionStorage")
+        self.assertEqual(sorted(session), sorted(SESSION_STATE_OWNERSHIP))
+        persisted, _ = _resolve_storage_keys("localStorage")
+        for key in SESSION_STATE_OWNERSHIP:
+            self.assertNotIn(
+                key, persisted,
+                f"{key} is documented as session-only but is also persisted")
+
+    def test_authored_work_is_never_scheduled_for_a_preference_reset(self):
+        # The point of the table: a reset that promises "restore defaults" must
+        # not be able to delete a brief, an intent draft, or unsaved edits.
+        protected = {
+            "atlas.nationBrief", "atlas.tectonicIntent",
+            "atlas.tectonicIntentDraft", "fantasymap.worldBrief",
+            "fantasymap.candidateWorkspace",
+        }
+        for key in protected:
+            self.assertEqual(STATE_OWNERSHIP[key][1], RETAIN, key)
+            self.assertTrue(STATE_OWNERSHIP[key][2], f"{key} needs a reason")
+        self.assertEqual(
+            PREFIXED_STATE_OWNERSHIP["fantasymap.pendingEdits."][1], RETAIN)
+
+    def test_the_new_preference_record_is_classified_like_everything_else(self):
+        # Phase 1 added it, so it has to appear in the table like any other key
+        # rather than being special-cased by the feature that introduced it.
+        self.assertIn("atlasStudio.appPreferences.v1", STATE_OWNERSHIP)
+        self.assertEqual(
+            STATE_OWNERSHIP["atlasStudio.appPreferences.v1"][1], CLEAR)
+
+
+@unittest.skipUnless(NODE, "node is required to exercise the browser module")
+class PreferenceSchemaTests(unittest.TestCase):
+    """web/app-settings.js: what a malformed record may and may not cost."""
+
+    def test_defaults_are_complete_and_callers_cannot_mutate_them(self):
+        result = _run_settings("""
+            const a = settings.defaults();
+            a.appearance.theme = 'vandalised';
+            process.stdout.write(JSON.stringify({
+                first: a.appearance.theme,
+                second: settings.defaults().appearance.theme,
+                frozen: Object.isFrozen(settings.DEFAULTS),
+            }));
+        """)
+        self.assertEqual(result["first"], "vandalised")
+        self.assertEqual(result["second"], "atlas-dark",
+                         "defaults() handed out a shared object")
+        self.assertTrue(result["frozen"])
+
+    def test_a_valid_record_round_trips_without_changing_a_value(self):
+        record = {
+            "version": 1,
+            "appearance": {"theme": "system", "density": "compact",
+                           "textScale": 1.25, "motion": "reduced"},
+            "workspace": {"startup": "create", "rememberWorkspaceTabs": False},
+            "updates": {"automaticChecks": False},
+        }
+        result = _run_settings(f"""
+            const input = {json.dumps(record)};
+            process.stdout.write(JSON.stringify(settings.normalize(input)));
+        """)
+        self.assertEqual(result, record)
+
+    def test_malformed_json_falls_back_without_throwing(self):
+        result = _run_settings("""
+            const store = { getItem: () => '{not json at all', setItem() {} };
+            process.stdout.write(JSON.stringify(settings.read(store)));
+        """)
+        self.assertEqual(result, json.loads(json.dumps(
+            _run_settings("process.stdout.write("
+                          "JSON.stringify(settings.defaults()))"))))
+
+    def test_one_bad_field_does_not_discard_the_other_choices(self):
+        # The whole point of per-field fallback: a corrupt theme should cost
+        # the author their theme, not their density and text size too.
+        result = _run_settings("""
+            process.stdout.write(JSON.stringify(settings.normalize({
+                appearance: { theme: 'chartreuse', density: 'compact',
+                              textScale: 1.25, motion: 'reduced' },
+            }).appearance));
+        """)
+        self.assertEqual(result, {"theme": "atlas-dark", "density": "compact",
+                                  "textScale": 1.25, "motion": "reduced"})
+
+    def test_unknown_and_future_values_fall_back_but_are_not_destroyed(self):
+        result = _run_settings("""
+            process.stdout.write(JSON.stringify(settings.normalize({
+                version: 99,
+                appearance: { theme: 'holographic', experimentalGlow: true },
+                somethingFromLater: { keep: 'me' },
+            })));
+        """)
+        self.assertEqual(result["appearance"]["theme"], "atlas-dark")
+        self.assertTrue(result["appearance"]["experimentalGlow"],
+                        "an unknown key inside a known section was dropped")
+        self.assertEqual(result["somethingFromLater"], {"keep": "me"},
+                         "an unknown section was dropped")
+        self.assertEqual(result["version"], 1)
+
+    def test_a_storage_that_throws_on_every_call_cannot_stop_startup(self):
+        result = _run_settings("""
+            const hostile = {
+                getItem() { throw new Error('private browsing'); },
+                setItem() { throw new Error('quota exceeded'); },
+                removeItem() { throw new Error('no'); },
+            };
+            process.stdout.write(JSON.stringify({
+                read: settings.read(hostile).appearance.theme,
+                wrote: settings.write(hostile, {
+                    appearance: { density: 'compact' } }).appearance.density,
+                cleared: settings.clear(hostile).appearance.theme,
+                missing: settings.read(null).appearance.theme,
+            }));
+        """)
+        self.assertEqual(result, {"read": "atlas-dark", "wrote": "compact",
+                                  "cleared": "atlas-dark",
+                                  "missing": "atlas-dark"})
+
+    def test_following_the_system_is_stored_as_a_choice_not_a_result(self):
+        result = _run_settings("""
+            process.stdout.write(JSON.stringify({
+                stored: settings.normalize(
+                    { appearance: { theme: 'system' } }).appearance.theme,
+                dark: settings.resolveTheme('system', true),
+                light: settings.resolveTheme('system', false),
+                unknownSystem: settings.resolveTheme('system', undefined),
+                fixed: settings.resolveTheme('parchment-light', true),
+            }));
+        """)
+        self.assertEqual(result["stored"], "system",
+                         "a resolved value was written back over the choice")
+        self.assertEqual(result["dark"], "atlas-dark")
+        self.assertEqual(result["light"], "parchment-light")
+        self.assertEqual(result["unknownSystem"], "atlas-dark")
+        self.assertEqual(result["fixed"], "parchment-light",
+                         "a fixed choice must ignore the system preference")
+
+    def test_a_system_request_to_reduce_motion_can_never_be_overridden(self):
+        result = _run_settings("""
+            process.stdout.write(JSON.stringify({
+                savedReduced: settings.resolveMotion('reduced', false),
+                systemReduced: settings.resolveMotion('system', true),
+                neither: settings.resolveMotion('system', false),
+            }));
+        """)
+        self.assertEqual(result["savedReduced"], "reduced")
+        self.assertEqual(result["systemReduced"], "reduced",
+                         "the operating system asked for reduced motion")
+        self.assertEqual(result["neither"], "full")
+
+    def test_the_document_root_description_matches_the_resolved_theme(self):
+        result = _run_settings("""
+            const attrs = settings.rootAttributes(
+                { appearance: { theme: 'system', density: 'compact',
+                                textScale: 1.1, motion: 'system' } },
+                { prefersDark: false, prefersReducedMotion: true });
+            process.stdout.write(JSON.stringify({
+                attrs,
+                scheme: settings.colorScheme(attrs['data-app-theme']),
+                color: settings.themeColor(attrs['data-app-theme']),
+            }));
+        """)
+        self.assertEqual(result["attrs"], {
+            "data-app-theme": "parchment-light",
+            "data-theme-choice": "system",
+            "data-ui-density": "compact",
+            "data-text-scale": "1.1",
+            "data-motion": "reduced",
+        })
+        self.assertEqual(result["scheme"], "light")
+        self.assertEqual(result["color"], "#f4ece0")
+
+
+class FirstPaintBootstrapTests(unittest.TestCase):
+    """The inline bootstrap, and the drift it is allowed to have: none."""
+
+    def setUp(self):
+        self.index = (WEB / "index.html").read_text(encoding="utf-8")
+        self.module = (WEB / "app-settings.js").read_text(encoding="utf-8")
+        start = self.index.index("<script data-atlas-theme-bootstrap>")
+        self.bootstrap = self.index[start:self.index.index("</script>", start)]
+
+    def test_the_bootstrap_runs_before_any_stylesheet_is_requested(self):
+        # After the first stylesheet link it would be too late to prevent the
+        # flash it exists to prevent.
+        self.assertLess(
+            self.index.index("<script data-atlas-theme-bootstrap>"),
+            self.index.index('<link rel="stylesheet"'))
+
+    def test_the_bootstrap_is_inline_rather_than_a_blocking_request(self):
+        self.assertNotIn("theme-bootstrap.js", self.index)
+        self.assertNotIn("src=", self.bootstrap.split(">", 1)[0])
+
+    def test_the_bootstrap_and_the_module_allow_exactly_the_same_values(self):
+        # There is no way to import anything this early, so the whitelists are
+        # necessarily restated. This is the test that keeps them honest.
+        def listed(source, name):
+            # Tolerates both `NAME = [...]` and `NAME = Object.freeze([...])`.
+            start = source.index(f"{name} =")
+            opened = source.index("[", start)
+            body = source[opened + 1:source.index("]", opened)]
+            return {value.strip().strip("'\"")
+                    for value in body.split(",") if value.strip()}
+
+        for name in ("THEMES", "DENSITIES", "TEXT_SCALES", "MOTIONS"):
+            self.assertEqual(
+                listed(self.bootstrap, name), listed(self.module, name),
+                f"{name} has drifted between the bootstrap and app-settings.js")
+
+    def test_the_bootstrap_uses_the_same_key_and_colours_as_the_module(self):
+        self.assertIn("'atlasStudio.appPreferences.v1'", self.bootstrap)
+        for theme in ("atlas-dark", "parchment-light"):
+            colour = re.search(
+                rf"'{theme}': '(#[0-9a-f]{{6}})'", self.module).group(1)
+            self.assertIn(f"'{theme}': '{colour}'", self.bootstrap,
+                          f"{theme} theme-color drifted from the module")
+
+    def test_the_bootstrap_sets_every_attribute_the_module_would(self):
+        for attribute in ("data-app-theme", "data-theme-choice",
+                          "data-ui-density", "data-text-scale", "data-motion"):
+            self.assertIn(attribute, self.bootstrap)
+            self.assertIn(attribute, self.module)
+        self.assertIn("colorScheme", self.bootstrap)
+        self.assertIn('meta[name="theme-color"]', self.bootstrap)
+
+    def test_nothing_in_the_bootstrap_can_throw_past_its_own_guard(self):
+        # Every read of storage, matchMedia, or the meta tag is wrapped, because
+        # a throw here happens before any error handling exists.
+        for risky in ("localStorage.getItem", "JSON.parse", "matchMedia"):
+            self.assertIn(risky, self.bootstrap)
+        self.assertGreaterEqual(self.bootstrap.count("try {"), 3)
+        self.assertEqual(self.bootstrap.count("try {"),
+                         self.bootstrap.count("catch"))
+
+    def test_the_reset_list_matches_the_keys_classified_as_clearable(self):
+        # The plan promises a reset that restores defaults without touching
+        # authored work. That promise is only kept if the list the client
+        # actually clears is the list the table says it clears.
+        module = (WEB / "app-settings.js").read_text(encoding="utf-8")
+        block = code_between(module, "const RESET_KEYS = [", "]")
+        # Entries may be literals or module constants; resolve both, so adding
+        # a key by constant cannot slip past this guard.
+        constants = dict(re.findall(
+            r"const\s+([A-Z][A-Z0-9_]*)\s*=\s*'([^']+)'", module))
+        listed = set(re.findall(r"'([^']+)'", block))
+        for name in re.findall(r"^\s*([A-Z][A-Z0-9_]*),\s*$", block, re.M):
+            self.assertIn(name, constants, f"{name} is not a string constant")
+            listed.add(constants[name])
+        expected = {key for key, (_, disposition, _) in STATE_OWNERSHIP.items()
+                    if disposition == CLEAR}
+        self.assertEqual(listed, expected)
+
+    def test_reset_cannot_reach_authored_work(self):
+        module = (WEB / "app-settings.js").read_text(encoding="utf-8")
+        block = module[module.index("const RESET_KEYS = ["):]
+        block = block[:block.index("]")]
+        for protected in ("atlas.nationBrief", "atlas.tectonicIntent",
+                          "fantasymap.worldBrief", "fantasymap.pendingEdits",
+                          "fantasymap.activeWorldId", "atlasStudio.playerMode"):
+            self.assertNotIn(protected, block)
+
+    def test_the_module_is_loaded_before_the_controllers_that_use_it(self):
+        self.assertLess(self.index.index('src="app-settings.js"'),
+                        self.index.index('src="dashboard-shell.js"'))
+        shell = (WEB / "dashboard-shell.js").read_text(encoding="utf-8")
+        self.assertIn("AtlasAppSettings?.install(window)", shell)
+
+
+class SettingsSurfaceTests(unittest.TestCase):
+    """The dialog: a global utility, not a fifth author destination."""
+
+    def setUp(self):
+        self.index = (WEB / "index.html").read_text(encoding="utf-8")
+        self.module = (WEB / "app-settings.js").read_text(encoding="utf-8")
+        self.css = (WEB / "app-settings.css").read_text(encoding="utf-8")
+        start = self.index.index('<aside id="app-settings"')
+        self.dialog = self.index[start:self.index.index("</aside>", start)]
+
+    def test_it_is_a_modal_dialog_with_a_name_and_a_description(self):
+        for attribute in ('role="dialog"', 'aria-modal="true"',
+                          'aria-labelledby="app-settings-title"',
+                          'aria-describedby="app-settings-scope"'):
+            self.assertIn(attribute, self.dialog)
+
+    def test_it_says_what_it_does_and_does_not_touch(self):
+        scope = self.index[self.index.index('id="app-settings-scope"'):]
+        scope = scope[:scope.index("</p>")]
+        for promise in ("this computer", "never change a saved world"):
+            self.assertIn(promise, scope)
+
+    def test_it_is_not_a_workspace(self):
+        # It must not appear in the workspace navigation or the layout
+        # customiser's destination list.
+        nav = self.index[self.index.index('<nav class="workspace-nav"'):]
+        nav = nav[:nav.index("</nav>")]
+        self.assertNotIn("app-settings", nav)
+        shell = (WEB / "dashboard-shell.js").read_text(encoding="utf-8")
+        self.assertNotIn("'settings'", shell.split("WORKSPACES")[1][:400])
+
+    def test_every_control_is_a_real_input_with_a_visible_label(self):
+        # Styled spans that only look like a choice are not reachable by
+        # keyboard or announced as a group.
+        for name in ("app-theme", "ui-density", "text-scale", "ui-motion"):
+            self.assertIn(f'name="{name}"', self.dialog)
+        self.assertGreaterEqual(self.dialog.count("<legend>"), 4)
+        self.assertGreaterEqual(self.dialog.count('type="radio"'), 9)
+
+    def test_focus_is_trapped_moved_in_and_given_back(self):
+        surface = self.module[self.module.index("function mountSurface"):]
+        self.assertIn("event.key === 'Escape'", surface)
+        self.assertIn("event.key !== 'Tab'", surface)
+        self.assertIn("lastLauncher = source || doc.activeElement", surface)
+        # A click does not always move focus, so the launcher is passed in
+        # rather than read back from the document.
+        self.assertIn("open(null, launcher)", surface)
+
+    def test_the_platform_shortcut_is_bound(self):
+        surface = self.module[self.module.index("function mountSurface"):]
+        self.assertIn("event.metaKey || event.ctrlKey", surface)
+        self.assertIn("event.key === ','", surface)
+
+    def test_player_safe_presentation_cannot_reveal_it(self):
+        surface = self.module[self.module.index("function mountSurface"):]
+        self.assertIn("campaign-player-presenting", surface,
+                      "the shortcut must be blocked, not only the button")
+        self.assertIn("body.campaign-player-presenting .app-settings-launcher",
+                      self.css)
+
+    def test_changes_apply_immediately_and_say_so(self):
+        self.assertIn("Saved automatically", self.index)
+        # No global Save button that could disagree with what is on screen.
+        self.assertNotIn("data-settings-save", self.index)
+
+    def test_the_reset_confirmation_names_what_survives(self):
+        surface = self.module[self.module.index("function mountSurface"):]
+        self.assertIn("will not", surface)
+        self.assertIn("worlds, maps, lore, revisions and project backups",
+                      surface)
+
+    def test_phone_layouts_reach_the_44px_touch_target(self):
+        # Measured at 390x844 during Phase 7: the rail tabs and radio pills came
+        # in at 34px and the small buttons at 40, against the 44 section 9 asks
+        # for. Raised inside the settings surface only — `--control-h-sm` is
+        # correct at a pointer and is shared by the whole dashboard.
+        phone = self.css[self.css.index("@media (max-width: 720px)"):]
+        self.assertIn("min-height: 44px", phone)
+        for selector in (".app-settings-tab", ".app-settings .settings-option",
+                         ".app-settings .btn", ".app-settings .icon-btn"):
+            self.assertIn(selector, phone)
+        self.assertIn("min-width: 44px", phone)
+
+    def test_reduced_motion_is_honoured_by_the_stylesheet_not_only_stored(self):
+        self.assertIn(':root[data-motion="reduced"]', self.css)
+        self.assertIn("transition-duration: .001ms !important", self.css)
+
+
+class WorkspaceAndCreationDefaultsTests(unittest.TestCase):
+    """Phase 4: adapters, not second copies."""
+
+    def setUp(self):
+        self.index = (WEB / "index.html").read_text(encoding="utf-8")
+        self.module = (WEB / "app-settings.js").read_text(encoding="utf-8")
+        self.shell = (WEB / "dashboard-shell.js").read_text(encoding="utf-8")
+
+    def test_layout_is_reached_through_verbs_not_a_shared_mutable_set(self):
+        # Two modules holding a reference to the same Set is how two features
+        # end up disagreeing about what is hidden.
+        api = self.shell[self.shell.index("window.atlasLayout = Object.freeze({"):]
+        api = api[:api.index("\n    });")]
+        for verb in ("open()", "hiddenCount()", "showEverything()",
+                     "resetCollapsedPanels()", "applyStartupDestination(",
+                     "forgetRememberedTabs()"):
+            self.assertIn(verb, api)
+        # `layoutHidden.size` is a number and fine to hand out; the Set itself
+        # is not.
+        self.assertRegex(api, r"return layoutHidden\.size")
+        self.assertNotRegex(api, r"return layoutHidden\s*[;,)]")
+        self.assertNotIn("layoutZones", api)
+
+    def test_generation_defaults_have_exactly_one_owner(self):
+        # The settings section drives the Create controls; it must not read or
+        # write the generation record itself.
+        surface = self.module[self.module.index("function mountSurface"):]
+        self.assertIn("GENERATION_BINDINGS", surface)
+        self.assertIn("header-quick", surface)
+        self.assertIn("source.dispatchEvent", surface)
+        # The surface never touches the generation record. The reset list names
+        # it, which is a different thing: clearing a key is not owning it.
+        # Comments are stripped first — prose explaining the rule is not a
+        # breach of it.
+        self.assertNotIn("atlasStudio.generationOptions", _code(surface))
+        self.assertIn("'atlasStudio.generationOptions',",
+                      self.module[self.module.index("const RESET_KEYS = ["):])
+
+    def test_both_surfaces_follow_each_other(self):
+        surface = self.module[self.module.index("function mountSurface"):]
+        self.assertIn("Object.values(GENERATION_BINDINGS).forEach", surface)
+        self.assertIn("if (isOpen()) syncGenerationControls()", surface)
+
+    def test_creation_defaults_say_they_do_not_touch_a_built_world(self):
+        panel = self.index[self.index.index('data-settings-panel="creation"'):]
+        panel = panel[:panel.index("</section>")]
+        self.assertIn("Defaults for new generation runs", panel)
+        self.assertIn("never alters a world you have already built", panel)
+        # The reproducible fields stay where a world can own them.
+        self.assertIn("stay in Create and Advanced world settings", panel)
+
+    def test_reset_names_the_fields_it_owns_not_the_record_shape(self):
+        # Accessibility shows text size and motion, which live under
+        # `appearance`. Assuming section names match record sections would have
+        # made "Restore accessibility defaults" do nothing.
+        block = self.module[self.module.index("const OWNS = {"):]
+        block = block[:block.index("};")]
+        self.assertIn("accessibility: { appearance: ['textScale', 'motion'] }",
+                      block)
+        self.assertIn("appearance: { appearance: ['theme', 'density'] }", block)
+
+    def test_resume_reads_the_destination_before_anything_navigates(self):
+        # The shell's first sync sets `home`, so reading the remembered
+        # destination lazily would make Resume always mean Library.
+        self.assertIn("const BOOT_WORKSPACE = (() => {", self.shell)
+        self.assertIn("return BOOT_WORKSPACE;", self.shell)
+
+    def test_turning_remembering_off_ignores_rather_than_destroys(self):
+        surface = self.module[self.module.index("function mountSurface"):]
+        self.assertIn("forgetRememberedTabs", surface)
+        shell_api = self.shell[self.shell.index("forgetRememberedTabs()"):]
+        self.assertIn("delete workspaceTabs[key]", shell_api[:300])
+
+    def test_app_settings_survives_hidden_chrome(self):
+        # Section 4.1: hiding the top bar hides the launcher, so the fixed
+        # recovery handle has to offer a way back to settings as well.
+        self.assertIn("data-open-app-settings", self.shell)
+        self.assertIn("window.atlasAppSettingsSurface?.open()", self.shell)
+
+
+class DataPrivacyAndSupportTests(unittest.TestCase):
+    """Phase 5: one support panel, an honest browser mode, and a version."""
+
+    def setUp(self):
+        self.index = (WEB / "index.html").read_text(encoding="utf-8")
+        self.module = (WEB / "app-settings.js").read_text(encoding="utf-8")
+        self.app = (WEB / "app.js").read_text(encoding="utf-8")
+        self.studio = (ROOT / "studio.py").read_text(encoding="utf-8")
+
+    def test_the_version_is_available_without_the_native_bridge(self):
+        # `get_app_info()` is a pywebview method, so a browser tab had no way
+        # to learn the version. That is not a native capability — it is a
+        # constant that was never served.
+        self.assertIn('elif path == "/api/app-info":', self.studio)
+        route = self.studio[self.studio.index('elif path == "/api/app-info":'):]
+        route = route[:route.index("elif path ==", 20)]
+        self.assertIn("from desktop.version import", route)
+        self.assertIn("APP_VERSION", route)
+        # One source of truth: the route must not restate the number.
+        self.assertNotRegex(route, r'"version":\s*"\d')
+
+    def test_the_version_route_answers_with_only_what_it_should(self):
+        route = self.studio[self.studio.index('elif path == "/api/app-info":'):]
+        route = route[:route.index("elif path ==", 20)]
+        for leaked in ("path", "environ", "logs", "worlds_path", "tester"):
+            self.assertNotIn(f'"{leaked}"', route)
+
+    def test_support_lives_in_exactly_one_place(self):
+        # Two full support panels drift. The Manual keeps a pointer.
+        self.assertEqual(self.index.count('id="desktop-support"'), 1)
+        settings_start = self.index.index('id="settings-panel-updates"')
+        settings_end = self.index.index("</section>", self.index.index(
+            'data-settings-copy-app-info'))
+        self.assertLess(settings_start, self.index.index('id="desktop-support"'))
+        self.assertLess(self.index.index('id="desktop-support"'), settings_end)
+        self.assertIn('data-open-app-settings-section="updates"', self.index)
+
+    def test_turning_off_automatic_checks_gates_only_the_startup_request(self):
+        block = self.app[self.app.index("const automaticChecks ="):]
+        block = block[:block.index("\n  })();")]
+        self.assertIn("if (automaticChecks !== false) checkDesktopUpdate(false, true)",
+                      block)
+        # Check now is a separate, always-available call.
+        self.assertIn("checkDesktopUpdate(true, false)", self.app)
+
+    def test_browser_mode_explains_rather_than_showing_broken_controls(self):
+        surface = self.module[self.module.index("function renderAbout"):]
+        self.assertIn("appInfo.mode === 'Browser'", surface)
+        self.assertIn("settings-updates-browser-note", surface)
+        for note in ("settings-updates-browser-note", "settings-data-browser-note"):
+            self.assertIn(f'id="{note}"', self.index)
+
+    def test_copied_app_info_carries_nothing_sensitive(self):
+        block = _between(self.module, "function copyAppInfo", "\n    }")
+        # Version and build only; the tester identity and every path are
+        # excluded by construction rather than by hoping they are absent.
+        self.assertIn("label === 'Tester ID'", block)
+        for leaked in ("worlds_path", "data_path", "logs_path", "beta"):
+            self.assertNotIn(leaked, block)
+
+    def test_about_values_are_rendered_as_text_not_markup(self):
+        block = _between(self.module, "function renderAbout", "function copyAppInfo")
+        self.assertIn("detail.textContent = String(value)", block)
+        self.assertNotIn("innerHTML", block)
+
+    def test_the_privacy_statement_describes_the_only_request_atlas_makes(self):
+        panel = self.index[self.index.index('data-settings-panel="data"'):]
+        panel = panel[:panel.index("</section>")]
+        self.assertIn("no telemetry", panel)
+        self.assertIn("stays on this computer", panel)
+        self.assertIn("update check", panel)
+
+
+if __name__ == "__main__":
+    unittest.main()

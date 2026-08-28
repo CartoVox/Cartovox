@@ -530,6 +530,10 @@ async function callDesktop(method, ...args) {
 
 function renderDesktopInfo(info) {
   state.desktopInfo = info;
+  // App settings needs this for its About block. Announced rather than
+  // assigned to a global: this file deliberately exports only the fetch guard
+  // and the editor bridge, and a test holds it to that.
+  window.dispatchEvent(new CustomEvent('atlas:desktop-info', { detail: info }));
   elements.desktopSupport?.classList.remove('hidden');
   const mode = info.packaged ? 'installed build' : 'source launcher';
   if (elements.desktopBuildSummary) {
@@ -687,7 +691,14 @@ async function initializeDesktopIntegration() {
     }
     // This uses a 24-hour native cache, so normal launches do not repeatedly
     // contact GitHub. Failure stays quiet until the tester opens support.
-    checkDesktopUpdate(false, true);
+    //
+    // The preference gates only this automatic check. Turning it off must stop
+    // the startup network request without disabling "Check now" — an author
+    // who does not want Atlas reaching the network unprompted still needs a
+    // way to ask it to.
+    const automaticChecks =
+      window.atlasAppSettings?.get().updates.automaticChecks;
+    if (automaticChecks !== false) checkDesktopUpdate(false, true);
   })();
   return desktopInitPromise;
 }
@@ -1831,6 +1842,10 @@ function renderWorldDashboard(world) {
       <button type="button" class="btn btn-primary btn-sm"
               data-ui-action="create-publication-atlas">Create publication atlas</button>
     </div>` : ''}
+    ${state.activeWorldId ? `<details class="build-record-panel">
+      <summary>How this world was built</summary>
+      <div id="world-build-record"></div>
+    </details>` : ''}
     ${state.activeWorldId && !world.legacy ? `<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" data-ui-action="create-checkpoint">Create named checkpoint</button>` : ''}
     ${revisions.length ? `<details class="revision-picker">
       <summary>Revision history</summary>
@@ -1845,6 +1860,99 @@ function renderWorldDashboard(world) {
         </button>`;
       }).join('')}</div>
     </details>` : ''}`;
+}
+
+/* What this world was built with.
+ *
+ * `world_config.json` holds every resolved field, and showing them all would
+ * answer nothing: almost none of them were chosen by anyone. The short list an
+ * author is responsible for is the seed, the preset, and whatever differs from
+ * what that preset asked for — usually a handful of rows out of three hundred.
+ *
+ * The grid is reported as an observation rather than a recovered choice. The
+ * record does not store "Quick"; it stores the resolution a Quick run produced.
+ */
+async function loadWorldBuildRecord(worldId) {
+  const host = document.getElementById('world-build-record');
+  if (!host || !worldId) return;
+  if (host.dataset.loadedFor === worldId) return;
+  host.dataset.loadedFor = worldId;
+  host.innerHTML = '<p class="side-note">Reading the saved configuration…</p>';
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(worldId)}/build-record`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not read it');
+    host.innerHTML = renderWorldBuildRecord(data);
+  } catch (error) {
+    host.innerHTML = `<p class="side-note">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+function renderWorldBuildRecord(data) {
+  if (!data.recorded) {
+    return `<p class="side-note">${escapeHtml(data.note
+      || 'This world did not save the configuration it was built with.')}</p>`;
+  }
+  const res = data.resolution || {};
+  const grid = res.width && res.height
+    ? `${res.width} × ${res.height}${res.reduced && res.full_width
+      ? ` · reduced from ${res.full_width} × ${res.full_height}` : ''}`
+    : 'not recorded';
+  const changed = (data.changed || []).filter(row => row.field !== 'seed');
+  const sources = Object.entries(data.sources || {})
+    .filter(([, used]) => used)
+    .map(([name]) => ({
+      terrain_import: 'Built on an imported heightfield',
+      tectonic_intent: 'Built with a Tectonic Director intent',
+      geologic_foundation: 'Built on a saved geological history',
+    }[name] || name));
+
+  return `
+    <dl class="build-record">
+      <dt>Seed</dt><dd>${escapeHtml(String(data.seed ?? 'not recorded'))}</dd>
+      <dt>Preset</dt><dd>${escapeHtml(String(data.preset || 'balanced'))}</dd>
+      <dt>Grid</dt><dd>${escapeHtml(grid)}</dd>
+    </dl>
+    ${sources.length ? `<ul class="build-record-sources">${sources.map(s =>
+      `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : ''}
+    ${changed.length ? `
+      <p class="side-note">${changed.length} setting${changed.length === 1
+        ? '' : 's'} differ${changed.length === 1 ? 's' : ''} from the
+        ${escapeHtml(String(data.preset || 'balanced'))} preset, out of
+        ${escapeHtml(String(data.field_count))}.</p>
+      <dl class="build-record build-record-changed">${changed.slice(0, 24).map(row => `
+        <dt>${escapeHtml(row.field)}</dt>
+        <dd>${escapeHtml(String(row.value))}
+          <span>was ${escapeHtml(String(row.preset))}</span></dd>`).join('')}
+      </dl>
+      ${changed.length > 24 ? `<p class="side-note">and ${changed.length - 24}
+        more.</p>` : ''}`
+      : `<p class="side-note">Nothing was changed from the
+         ${escapeHtml(String(data.preset || 'balanced'))} preset apart from the
+         seed. All ${escapeHtml(String(data.field_count))} other settings are as
+         that preset left them.</p>`}
+    ${renderBuildRecordAtlas(data.atlas || {})}`;
+}
+
+/* The question this answers is "can I still make the illustrated atlas?", and
+ * the previous answer was silence in every case where the answer was no. A
+ * world with plates, a world that can still grow them, and a world that never
+ * saved the source are three different situations and only one of them has a
+ * button. */
+function renderBuildRecordAtlas(atlas) {
+  if (atlas.plate_count) {
+    return `<p class="side-note">Illustrated atlas: ${atlas.plate_count}
+      plate${atlas.plate_count === 1 ? '' : 's'} already drawn.</p>`;
+  }
+  if (atlas.source_available) {
+    return `<p class="side-note">No illustrated plates yet. They can still be
+      drawn from the saved fields — see <strong>Create publication atlas</strong>
+      above, or the Atlas tab.</p>`;
+  }
+  return `<p class="side-note">No illustrated plates, and this world did not
+    save the atlas source needed to add them later. Re-simulating it once with
+    the illustrated atlas enabled creates them.</p>`;
 }
 
 function renderSimulationHealth(report, canLoad) {
@@ -3153,6 +3261,27 @@ function updateMapResolutionBadge(view = currentMapView()) {
   }) || 'Drawing and simulation resolution unavailable';
   elements.mapResolutionExplanation.textContent = resolution.honesty?.notice
     || 'This product does not claim detail below the saved simulation grid.';
+}
+
+// The explanation used to be printed permanently beside the measurement, which
+// put a paragraph across the top of the map on every view with no way to put it
+// away — it read as a popup that would not close. The measurement is a claim
+// about what the drawing is and stays; the paragraph explaining it collapses
+// once read.
+function setupMapResolutionBadge() {
+  const toggle = document.getElementById('map-resolution-toggle');
+  const explanation = elements.mapResolutionExplanation;
+  if (!toggle || !explanation) return;
+  const setExpanded = expanded => {
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.textContent = expanded ? 'Hide explanation' : 'What this means';
+    explanation.hidden = !expanded;
+    elements.mapResolutionBadge?.classList.toggle('is-expanded', expanded);
+  };
+  toggle.addEventListener('click', () => {
+    setExpanded(toggle.getAttribute('aria-expanded') !== 'true');
+  });
+  setExpanded(false);
 }
 
 function mapDetailUnavailableCopy(view) {
@@ -10094,12 +10223,20 @@ function setupCreateRoute() {
   });
 }
 
+document.addEventListener('click', event => {
+  if (!event.target.closest('.build-record-panel > summary')) return;
+  const panel = event.target.closest('.build-record-panel');
+  if (panel.open) return;   // clicking an open summary closes it
+  loadWorldBuildRecord(state.activeWorldId);
+});
+
 document.addEventListener('DOMContentLoaded', () => {
   setupCreateRoute();
   setupCapabilityTour();
   loadCreateRoute();
   setupCreationChecklist();
   setupGenerationDock();
+  setupMapResolutionBadge();
 });
 
 // ---------------------------------------------------------------------------
