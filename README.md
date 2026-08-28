@@ -111,9 +111,10 @@ workflow.
 
 ### Tester builds
 
-Published Apple Silicon macOS, Intel macOS, Windows, and Linux x64 builds appear
+Published Apple Silicon macOS, Windows, and Linux x64 builds appear
 on the project's [public beta Releases page](https://github.com/harsit14/FantasyMapGenerator-Beta/releases).
 Each release states its supported operating systems and processor architecture.
+Intel (`x64`) macOS is not a supported release target.
 Early technical-alpha builds may be unsigned and trigger an unknown-developer
 warning; do not download Atlas Studio installers from mirrors or third-party
 links. The app stores generated worlds locally and never includes them in its
@@ -248,14 +249,19 @@ Host and Origin and requires a random per-process token for every state-changing
 request; it does not expose the world library as a network service.
 
 To publish an update, change `APP_VERSION` in `desktop/version.py`, commit and
-test that version, then push a matching tag such as `v0.6.0`. The tagged desktop
-workflow rejects mismatched version metadata, builds all platform installers, creates a
-`SHA256SUMS.txt` manifest, and attaches everything to the private development
-release. If the private repository has a fine-grained `BETA_RELEASE_TOKEN` with
-Contents write access only to `FantasyMapGenerator-Beta`, the same verified
-assets are also published to the public beta portal. The in-app updater reads
-that public portal rather than private branch files or short-lived Actions
-artifacts. Never use a broad developer token for this automation.
+test that version, then push a matching tag such as `v0.6.0`. Build the Apple
+Silicon macOS installer locally, build both Linux x64 packages in their pinned
+Docker environments, and build the Windows installer on Windows. Stage those
+four exact assets together and run `desktop/build/release_checksums.py` with
+`--write --require-desktop-matrix --require-portable`. Create the public beta
+release as a draft, upload the verified assets and `SHA256SUMS.txt`, and publish
+only after every required asset is present. The in-app updater reads that public
+portal rather than private branch files or short-lived Actions artifacts.
+
+The desktop workflow is deliberately manual-dispatch only. It can provide an
+additional clean-run validation when private-repository Actions capacity is
+available, but it is not the release publication path and pushing a tag does not
+invoke it.
 
 The manually dispatched portable-Linux workflow builds inside the
 `manylinux_2_28` container, rejects any ELF dependency that requires a newer

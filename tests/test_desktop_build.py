@@ -324,6 +324,15 @@ def test_release_checksum_manifest_is_complete_sorted_and_verified(tmp_path):
     assert list(parse_manifest(manifest)) == names
 
 
+def test_release_matrix_supports_apple_silicon_macos_only():
+    names = desktop_matrix_names()
+
+    assert f"Atlas-Studio-{APP_VERSION}-macOS-arm64.dmg" in names
+    assert f"Atlas-Studio-{APP_VERSION}-macOS-x64.dmg" not in names
+    assert f"Atlas-Studio-{APP_VERSION}-Windows-Setup.exe" in names
+    assert f"Atlas-Studio-{APP_VERSION}-Linux-x64.deb" in names
+
+
 def test_release_checksum_manifest_rejects_missing_stale_and_changed_assets(tmp_path):
     names = sorted(desktop_matrix_names())
     for name in names:
@@ -369,6 +378,8 @@ def test_release_workflow_builds_linux_and_uses_versioned_notes():
         encoding="utf-8"
     )
     assert "atlas-studio-linux-x64" in workflow
+    assert "macos-15-intel" not in workflow
+    assert 'tags:\n      - "v*"' not in workflow
     assert "Validate Linux artifacts" in workflow
     assert "ldd \"$QXCB\"" in workflow
     assert "_internal/libpython3.12.so.1.0" in workflow

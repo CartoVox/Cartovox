@@ -24,7 +24,6 @@ SHA256_RE = re.compile(r"[0-9a-f]{64}")
 def desktop_matrix_names(version: str = APP_VERSION) -> set[str]:
     return {
         f"Atlas-Studio-{version}-macOS-arm64.dmg",
-        f"Atlas-Studio-{version}-macOS-x64.dmg",
         f"Atlas-Studio-{version}-Windows-Setup.exe",
         f"Atlas-Studio-{version}-Linux-x64.deb",
     }
