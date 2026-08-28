@@ -1,6 +1,6 @@
-Atlas Studio 0.6.1 — App settings, a second theme, accessibility controls, and world provenance
+Atlas Studio 0.6.1 — App settings, saved recipes, accessibility controls, and world provenance
 
-Atlas Studio gains a global App settings surface: appearance, accessibility, workspace behaviour, creation defaults, data and privacy, and installed-app support, in one place instead of spread between the Manual, the Layout drawer and the Create header. The World tab also gains a record of what each world was built with, and says plainly whether its illustrated atlas can still be created. Nothing about how a world is built, saved or exported changes in this release. Existing worlds open unchanged and no migration runs.
+Atlas Studio gains a global App settings surface, a Parchment Light theme, accessibility controls, and saved recipes for combinations you tune in Advanced Settings. The World tab also gains a record of what each world was built with, and says plainly whether its illustrated atlas can still be created. Existing worlds open unchanged and no migration runs.
 
 ## App settings
 
@@ -30,6 +30,22 @@ Atlas Studio gains a global App settings surface: appearance, accessibility, wor
 - Open or reset the Layout customiser from settings. The Layout drawer remains the fast route and is unchanged; existing hidden-region choices survive this release untouched.
 - Hiding the top bar hides the settings button with it, so the fixed Layout handle now also offers a way back to App settings.
 - The generation defaults from Create appear here too, editing the same record rather than a copy. Changing either surface updates the other. They are labelled as defaults for new generation runs and never alter a world you have already built.
+
+## Saved recipes and safer iteration
+
+- Save the current Advanced Settings sheet as a named recipe: the built-in preset plus only the settings you changed. Recipes appear under Your recipes in the World shape picker and can be exported or imported as bounded, validated JSON.
+- The World tab's build record now offers Build another like this. It loads the world's recipe into Create without copying the seed, so the next run follows the same choices without recreating the same world.
+- Atlas preserves the settings used by a run before generation begins, including failed or cancelled runs. The completion panel offers Adjust these settings as a direct route back to the sheet.
+- Draft settings and the selected recipe survive a reload or desktop restart. The Advanced settings button shows the number of active overrides so restored choices are never invisible.
+- Switching presets, loading another recipe, or clearing overrides now asks before discarding unsaved changes and states how many settings would be lost. Deleting a recipe leaves its current values on the sheet.
+- Recipes are authored work rather than app preferences, so Reset all app settings does not remove them. Up to 24 named recipes can be stored locally; export is the way to move one between installations.
+
+## Workflow and interface fixes
+
+- Create now gives the World Brief and candidate grid a usable minimum height and lets the page scroll on shorter displays instead of crushing the brief into a small internal viewport.
+- The Advanced Settings sheet stays intact across reloads and generation runs, and the completion panel provides a clear way back to the settings that produced the run.
+- Map inspectors and lab panels keep a readable dark-on-map palette under Parchment Light. Missing colour, background and shadow tokens were replaced with defined semantic tokens and are now guarded by tests.
+- The map-resolution notice now lives in the Render Studio bar instead of permanently covering the map. It returns to the map only while that map is fullscreen.
 
 ## Custom themes
 
