@@ -1,0 +1,285 @@
+"""The Atlas Dark token set, and the contrast it is required to meet.
+
+Phase 2 of the App settings plan made the interface themeable without adding a
+theme: semantic tokens, a relative type scale, and density-bearing spacing, all
+landed against the existing appearance so the refactor could be reviewed on its
+own. These tests hold the three things that would otherwise rot quietly.
+
+1. Every token a theme must define is defined. A second theme that omits one
+   inherits Atlas Dark's value and looks nearly right, which is worse than
+   looking wrong.
+2. Every text colour clears WCAG AA against every surface it can sit on. The
+   contrast is computed here rather than asserted as a remembered number.
+3. No app-chrome type or colour is written as a literal that a theme cannot
+   reach. Map and data colours are exempt and are named explicitly, so the
+   exemption is a decision rather than whatever the sweep happened to miss.
+"""
+
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+STYLES = (WEB / "styles.css").read_text(encoding="utf-8")
+CHROME_SHEETS = ("styles.css", "dashboard-shell.css", "creation-checklist.css",
+                 "generation-dock.css", "settings-help.css")
+
+#: Groups from section 7.1 of the plan. A theme must define all of these.
+REQUIRED_TOKENS = {
+    "canvas": ["--bg", "--bg-sunken"],
+    "surfaces": ["--bg-raised", "--bg-panel", "--bg-hover", "--bg-active"],
+    "lines": ["--line", "--line-strong"],
+    "text": ["--ink", "--ink-2", "--ink-3", "--ink-inverse"],
+    "accent": ["--accent", "--accent-hi", "--accent-dim", "--accent-line"],
+    "status": ["--danger", "--warning", "--info", "--ok", "--success"],
+    "focus": ["--focus-ring", "--focus-width", "--focus-offset"],
+    "elevation": ["--shadow-1", "--shadow-2", "--shadow-3"],
+    "typography": ["--sans", "--serif", "--display", "--mono", "--text-scale"],
+    "geometry": ["--r-sm", "--r", "--r-lg", "--r-pill", "--header-h",
+                 "--control-h", "--control-h-sm",
+                 "--space-1", "--space-2", "--space-3", "--space-4", "--space-5"],
+}
+
+#: Text tokens that must clear AA against every surface below.
+TEXT_TOKENS = ["--ink", "--ink-2", "--ink-3", "--accent", "--accent-hi",
+               "--danger", "--warning", "--info", "--ok"]
+SURFACE_TOKENS = ["--bg", "--bg-sunken", "--bg-raised", "--bg-panel",
+                  "--bg-hover", "--bg-active"]
+
+#: Fixed pixel type that belongs to rendered output, not to dashboard chrome,
+#: and must therefore not move with the reader's text-size preference.
+TYPE_EXEMPTIONS = ("director-map-label",)
+
+#: The one custom property that is legitimately allowed a literal fallback: it
+#: is not a theme token but an author-chosen pin colour, written as an inline
+#: style per pin by app.js, with a default for pins that have none.
+FALLBACK_EXEMPTIONS = ("--pin-colour",)
+
+
+def _without_comments(source):
+    """CSS with /* … */ stripped, so prose about a pattern is not the pattern."""
+    return re.sub(r"/\*.*?\*/", "", source, flags=re.S)
+
+
+def _root_block(source):
+    start = source.index(":root {")
+    return source[start:source.index("\n}", start)]
+
+
+#: Every built-in theme, as the selector that switches it on. Atlas Dark is the
+#: base `:root`; anything else layers over it.
+THEME_SELECTORS = {
+    "atlas-dark": ":root {",
+    "parchment-light": ':root[data-app-theme="parchment-light"]',
+}
+
+
+def _tokens(theme="atlas-dark"):
+    values = {}
+    for name in CHROME_SHEETS:
+        source = (WEB / name).read_text(encoding="utf-8")
+        if ":root" not in source:
+            continue
+        for match in re.finditer(r"(--[\w-]+):\s*([^;]+);", _root_block(source)):
+            values[match.group(1)] = match.group(2).strip()
+    if theme != "atlas-dark":
+        marker = THEME_SELECTORS[theme]
+        start = STYLES.index(marker)
+        overrides = STYLES[start:STYLES.index("\n}", start)]
+        for match in re.finditer(r"(--[\w-]+):\s*([^;]+);", overrides):
+            values[match.group(1)] = match.group(2).strip()
+    return values
+
+
+def _rgb(value, tokens, depth=0):
+    """Resolve a token value to (r, g, b), following one var() indirection."""
+    value = value.strip()
+    if value.startswith("var(") and depth < 4:
+        inner = value[4:value.rindex(")")].split(",")[0].strip()
+        return _rgb(tokens[inner], tokens, depth + 1)
+    match = re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", value)
+    if not match:
+        return None
+    digits = match.group(1)
+    if len(digits) == 3:
+        digits = "".join(c * 2 for c in digits)
+    return tuple(int(digits[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _luminance(rgb):
+    def channel(value):
+        value /= 255
+        return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+    r, g, b = (channel(c) for c in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _contrast(first, second):
+    a, b = _luminance(first), _luminance(second)
+    return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+
+
+class TokenCompletenessTests(unittest.TestCase):
+    def test_every_group_the_plan_names_is_defined(self):
+        tokens = _tokens()
+        missing = {group: [t for t in names if t not in tokens]
+                   for group, names in REQUIRED_TOKENS.items()}
+        missing = {g: m for g, m in missing.items() if m}
+        self.assertEqual(missing, {},
+                         "a theme cannot be complete without these")
+
+    def test_colour_tokens_are_defined_in_exactly_one_place(self):
+        # --ink-3 was declared in styles.css and corrected in
+        # dashboard-shell.css, so the first definition a reader found was the
+        # wrong one, and an audit reported a defect that had already been fixed.
+        seen = {}
+        for name in CHROME_SHEETS:
+            source = (WEB / name).read_text(encoding="utf-8")
+            if ":root" not in source:
+                continue
+            for match in re.finditer(r"(--[\w-]+):", _root_block(source)):
+                seen.setdefault(match.group(1), []).append(name)
+        duplicated = {t: files for t, files in seen.items() if len(files) > 1}
+        self.assertEqual(duplicated, {},
+                         "define each token once; a later override is invisible")
+
+    def test_no_token_reference_carries_a_literal_fallback(self):
+        # `var(--success, #76b990)` appeared in four rules against a token that
+        # was never defined, so every one silently used its literal fallback
+        # and would have kept doing so under a second theme. A fallback colour
+        # inside var() is exactly that trap, so none are allowed.
+        self.assertIn("--success", _tokens())
+        offenders = []
+        for name in CHROME_SHEETS:
+            source = _without_comments((WEB / name).read_text(encoding="utf-8"))
+            for line_number, line in enumerate(source.splitlines(), 1):
+                if any(exempt in line for exempt in FALLBACK_EXEMPTIONS):
+                    continue
+                if re.search(r"var\(\s*--[\w-]+\s*,\s*(#|rgb|hsl)", line):
+                    offenders.append(f"{name}:{line_number} {line.strip()[:60]}")
+        self.assertEqual(offenders, [])
+
+    def test_map_scrims_are_named_and_kept_out_of_the_theme(self):
+        # Section 7.3: chrome that floats over the map keeps a fixed dark
+        # scrim, because its contrast partner is the image and no token-pair
+        # check can validate it.
+        tokens = _tokens()
+        for scrim in ("--map-scrim", "--map-scrim-soft"):
+            self.assertIn(scrim, tokens)
+        self.assertNotIn("--map-scrim", REQUIRED_TOKENS["surfaces"],
+                         "a scrim is not a themeable surface")
+
+
+class ContrastTests(unittest.TestCase):
+    """Computed, not remembered, and for every built-in theme."""
+
+    def test_every_text_colour_clears_aa_on_every_surface(self):
+        failures = []
+        for theme in THEME_SELECTORS:
+            tokens = _tokens(theme)
+            for text in TEXT_TOKENS:
+                ink = _rgb(tokens[text], tokens)
+                self.assertIsNotNone(ink, f"{theme}: {text} is not a colour")
+                for surface in SURFACE_TOKENS:
+                    ratio = _contrast(ink, _rgb(tokens[surface], tokens))
+                    if ratio < 4.5:
+                        failures.append((theme, text, surface, round(ratio, 2)))
+        self.assertEqual(failures, [], "below 4.5:1 for normal text")
+
+    def test_the_inverse_ink_is_measured_against_the_accent_it_sits_on(self):
+        # It reads as a failure against the surfaces because it is never used
+        # on one: it is the label on the accent. In Atlas Dark that means dark
+        # text on brass; in Parchment Light the accent goes dark and this goes
+        # pale. The pairing is what has to hold, not the direction.
+        for theme in THEME_SELECTORS:
+            tokens = _tokens(theme)
+            ratio = _contrast(_rgb(tokens["--ink-inverse"], tokens),
+                              _rgb(tokens["--accent"], tokens))
+            self.assertGreaterEqual(ratio, 4.5, theme)
+
+    def test_the_focus_ring_is_visible_against_every_surface(self):
+        for theme in THEME_SELECTORS:
+            tokens = _tokens(theme)
+            ring = _rgb(tokens["--focus-ring"], tokens)
+            for surface in SURFACE_TOKENS:
+                ratio = _contrast(ring, _rgb(tokens[surface], tokens))
+                self.assertGreaterEqual(ratio, 3.0, f"{theme}: ring on {surface}")
+
+
+class ParchmentLightTests(unittest.TestCase):
+    """The light theme is designed, not inverted."""
+
+    def setUp(self):
+        start = STYLES.index(THEME_SELECTORS["parchment-light"])
+        self.block = STYLES[start:STYLES.index("\n}", start)]
+        self.tokens = _tokens("parchment-light")
+
+    def test_it_redefines_every_colour_group_rather_than_inheriting_dark_ones(self):
+        for token in (TEXT_TOKENS + SURFACE_TOKENS
+                      + ["--ink-inverse", "--line", "--line-strong",
+                         "--accent-dim", "--accent-line", "--focus-ring"]):
+            self.assertIn(f"{token}:", self.block,
+                          f"{token} would inherit its Atlas Dark value")
+
+    def test_it_defines_its_own_shadows_instead_of_reusing_black_ones(self):
+        # Black shadow on paper reads as dirt.
+        for level in ("--shadow-1", "--shadow-2", "--shadow-3"):
+            self.assertIn(f"{level}:", self.block)
+        self.assertNotIn("rgba(0,0,0", self.block)
+        self.assertNotIn("rgba(0, 0, 0", self.block)
+
+    def test_map_scrims_stay_dark_in_the_light_theme(self):
+        # Section 7.3: their contrast partner is the rendered map, not a
+        # surface, so a light theme must not touch them.
+        for scrim in ("--map-scrim", "--map-scrim-soft"):
+            self.assertNotIn(scrim, self.block,
+                             f"{scrim} must not be redefined by a theme")
+            self.assertEqual(self.tokens[scrim], _tokens()[scrim])
+
+    def test_the_paper_is_warm_rather_than_white(self):
+        canvas = _rgb(self.tokens["--bg"], self.tokens)
+        self.assertLess(canvas[2], canvas[0],
+                        "the canvas should be warmer than neutral, not white")
+        self.assertLess(max(canvas), 250, "stark white was explicitly rejected")
+
+
+class TypeAndSpaceScaleTests(unittest.TestCase):
+    def test_no_app_chrome_type_is_written_in_fixed_pixels(self):
+        offenders = []
+        for name in CHROME_SHEETS:
+            source = (WEB / name).read_text(encoding="utf-8")
+            body = re.sub(r":root[^{]*\{[^}]*\}", "", source)
+            for line in body.splitlines():
+                if any(exempt in line for exempt in TYPE_EXEMPTIONS):
+                    continue
+                if re.search(r"font-size:\s*[\d.]+px", line) or \
+                        re.search(r"font:\s*(?:[\w-]+\s+)*?[\d.]+px", line):
+                    offenders.append(f"{name}: {line.strip()[:70]}")
+        self.assertEqual(offenders, [],
+                         "a root type scale cannot move a fixed pixel size")
+
+    def test_the_exempted_fixed_type_is_map_content_and_says_so(self):
+        for exempt in TYPE_EXEMPTIONS:
+            index = STYLES.index(exempt)
+            preceding = STYLES[max(0, index - 260):index]
+            self.assertIn("Fixed px on purpose", preceding,
+                          f"{exempt} is exempt but does not explain why")
+
+    def test_the_scale_drives_the_root_and_the_choices_are_bounded(self):
+        self.assertIn("font-size: calc(100% * var(--text-scale))", STYLES)
+        for scale in ("1.1", "1.25"):
+            self.assertIn(f':root[data-text-scale="{scale}"]', STYLES)
+        self.assertIn(':root[data-ui-density="compact"]', STYLES)
+
+    def test_compact_density_keeps_a_reachable_touch_target(self):
+        block = STYLES[STYLES.index(':root[data-ui-density="compact"]'):]
+        block = block[:block.index("}")]
+        for match in re.finditer(r"--control-h[\w-]*:\s*(\d+)px", block):
+            self.assertGreaterEqual(int(match.group(1)), 30,
+                                    "compact must not shrink a control to a "
+                                    "size the phone layout cannot pad to 44px")
+
+
+if __name__ == "__main__":
+    unittest.main()

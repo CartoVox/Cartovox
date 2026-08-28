@@ -1008,6 +1008,164 @@ Common levers:
 | no graticule or titles | `draw_graticule=false`, `draw_titles=false` |
 | different hearths | `n_cradles`, `n_secondary`, `cradle_min_separation_km` |
 
+## How this world was built
+
+Every saved world records the full resolved configuration it was built with —
+336 fields. Almost none of them were chosen by anyone, so the World tab does
+not list them. **How this world was built**, a disclosure in the world panel,
+shows the short answer instead:
+
+- the **seed** and the **preset**;
+- the **grid**, and whether it was reduced from that preset's full resolution;
+- whether the world was built on an imported heightfield, a Tectonic Director
+  intent, or a saved geological history;
+- and the settings that **differ from the preset** — usually a handful of rows,
+  each showing the value and what the preset had asked for.
+
+Two deliberate omissions. Filesystem paths are not reported: `out_dir` differs
+from the default on every run and is bookkeeping, not design. And the grid is
+described as an observation rather than a recovered choice — the record stores
+the resolution a Quick run produced, not the fact that Quick was chosen, so
+claiming the latter would be a guess dressed as provenance.
+
+The panel also answers the question it sits next to: whether the illustrated
+atlas can still be made.
+
+### Creating the illustrated atlas later
+
+A world built without the illustrated atlas can usually still grow one. The
+plates are drawn from the saved fields and plate framing, so **terrain,
+climate, rivers, settlements, names and lore are not re-run** — only the sheets
+are drawn.
+
+Look for **Create publication atlas** in the World tab, or open World → Atlas,
+where the same action appears alongside the plate browser with a draft-quality
+alternative.
+
+Three situations, and the panel distinguishes them:
+
+| State | What you see |
+|---|---|
+| Plates already drawn | How many |
+| No plates, atlas source saved | A pointer to **Create publication atlas** |
+| No plates, no atlas source | That re-simulating once with the atlas enabled is what creates them |
+
+The last case covers worlds imported or built outside Atlas Studio, and worlds
+predating deferred-atlas sources. Atlas refuses those before starting a job
+rather than reporting a rebuild that could never work.
+
+## App settings
+
+The gear beside **Help & learn**, or `Ctrl`/`⌘` `,`. It changes how Atlas
+Studio looks and behaves on this computer, and nothing else: **Appearance**,
+**Accessibility**, **Workspace & layout**, **Creation defaults**, **Data &
+privacy**, and **Updates & support**. Changes apply immediately; there is no
+Save button that could disagree with what is on screen.
+
+### Three kinds of memory, kept apart
+
+Atlas remembers things in three different senses, and the settings surface only
+touches the first two.
+
+| What | Where it lives | Does *Reset all app settings* clear it? |
+|---|---|---|
+| Theme, text size, density, motion, startup destination, update checks | This browser or installation | Yes |
+| Hidden layout regions, collapsed panels, remembered sections, generation defaults, the creation guide | This browser or installation | Yes |
+| Seed, physical settings, climate, tectonics, lore, canon, revisions, briefs, unsaved sculpt edits | Saved with the world | **No** |
+
+The reset confirmation names what it clears. Your worlds, maps, lore,
+revisions, drafts and project backups all survive it — including an unsaved
+sculpt edit or a brief you were part-way through.
+
+Preferences are local to one browser or one installed copy. There is no
+account and no synchronisation, so they do not follow you to another machine.
+Exporting a theme is the only way to carry anything across, and it carries only
+that theme.
+
+### Themes change chrome, never output
+
+Maps, illustrated plates, vector and scientific exports, PNG products and
+project backups are drawn from the world. Nothing that produces them can see
+the theme: no Python module reads an appearance preference, and the settings
+surface makes exactly one network request — `GET /api/app-info` — with no body.
+This was measured rather than assumed: a generated world's 121 files hash
+byte-for-byte identical across theme, text-size and density changes.
+
+Panels that float over a map — the cell inspector, Regional Lens, Climate Lab,
+Erosion Lab, the map HUD — keep a dark backing in every theme, because the
+thing they must stay readable against is the map, not the interface.
+
+### Built-in themes
+
+- **Atlas Dark** — the original warm charcoal and brass.
+- **Parchment Light** — warm paper, deliberately not a white inversion. The
+  accent goes dark so it reads on paper, and shadows and lines are warm and
+  shallow.
+- **Follow system** — resolves to one of the two and re-resolves live. The
+  choice is stored, not the result, so following the system stays following it.
+
+Every text colour in both themes clears WCAG AA (4.5:1) against every surface
+it can sit on. This is computed in the test suite rather than recorded as a
+number, so it cannot quietly stop being true.
+
+### Custom themes are colours, not stylesheets
+
+A custom theme is a small JSON file of named colours:
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "My Atlas Theme",
+  "base": "dark",
+  "tokens": { "--bg": "#131417", "--ink": "#eceef2", "--accent": "#d8b163" }
+}
+```
+
+Every value must be a six- or eight-digit hex colour, and each is applied
+individually as a CSS custom property. A `url()`, a `var()` reference, a
+gradient, a selector, a property name, a script string and a `javascript:` URL
+are none of them that shape, so they are all refused by the same rule rather
+than by a blocklist. A theme cannot add styles, fonts, images or links, cannot
+reach the file system, and cannot alter a world or anything you export.
+
+Other limits worth knowing:
+
+- Up to **12** saved themes, **64 KB** per imported file.
+- Colours you leave out inherit from the base theme you declared.
+- Names Atlas does not recognise are ignored and reported, not silently kept.
+- Map backings cannot be themed even by naming them correctly.
+- An imported id never overwrites a theme you already have.
+- **Contrast is checked before a theme can be applied.** Eight critical text
+  pairs must clear 4.5:1, and a theme that fails is refused with the pair and
+  the ratio named — "Body text on the app background is 1.01:1. It needs
+  4.5:1." A weak focus ring warns without blocking.
+- Choosing a file previews it as a draft. Nothing is saved until you apply it,
+  and the dashboard keeps the theme you already had until then.
+- Deleting the theme in use returns you to Atlas Dark.
+- An unreadable or corrupt saved theme is dropped on load rather than applied.
+
+Exporting writes the schema version, name, base and colours. No paths, no
+worlds, no other preferences, no tester identity.
+
+### Updates and support
+
+Atlas checks published GitHub Releases at most once a day at startup. That
+check can be turned off in **Updates & support**; **Check now** keeps working
+either way, so turning it off stops Atlas reaching the network on its own
+without taking away your ability to ask.
+
+**About** shows the running version and build mode. In the installed app it
+also shows platform, architecture, folders and tester id from the native
+bridge; in an ordinary browser tab it shows name, version and mode from a small
+read-only endpoint, so the version is answerable either way. **Copy app info**
+copies name, version, build mode and platform for a bug report — never paths,
+keys, environment variables, world names or anything you have written.
+
+Diagnostics bundles are assembled in Python from build and system information
+plus redacted logs. App settings and custom themes live in browser storage and
+are never read when a bundle is built, so no theme can end up in a support
+archive.
+
 ## Modules
 
 | file | responsibility |

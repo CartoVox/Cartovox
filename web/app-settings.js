@@ -1,0 +1,1282 @@
+/*
+ * Atlas Studio app preferences.
+ *
+ * How the installation looks and behaves — not what a world is. Nothing in
+ * here may reach a saved world's geography, configuration, canon, or exported
+ * map content; the record below is display state and only display state.
+ *
+ * The core is deliberately free of DOM access so the normalisation rules can
+ * run under Node as well as in the browser, in the same shape as
+ * `map-density.js`. `install()` is the only part that touches a document, and
+ * the browser is the only caller.
+ *
+ * Three rules earn their keep here, because each one is a way a preferences
+ * layer usually breaks:
+ *
+ *   1. Fall back per field, never by discarding the record. One bad value
+ *      should cost the author that value, not every choice they ever made.
+ *   2. Keep unknown keys. A record written by a newer Atlas must survive a
+ *      round trip through an older one rather than being quietly truncated.
+ *   3. Never let storage stop the app. Private browsing, a full quota, and a
+ *      fallback origin all present as a throwing localStorage, and none of
+ *      them is a reason Atlas cannot open.
+ */
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasAppSettings = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const STORAGE_KEY = 'atlasStudio.appPreferences.v1';
+  const SCHEMA_VERSION = 1;
+  const CHANGE_EVENT = 'atlas:preferences-changed';
+
+  /* The allowed values, in one place. The inline first-paint bootstrap in
+     index.html necessarily restates these — it runs before this file loads —
+     so a test compares the two and fails if they drift apart. */
+  const THEMES = Object.freeze(['atlas-dark', 'parchment-light', 'system']);
+  const DENSITIES = Object.freeze(['comfortable', 'compact']);
+  const TEXT_SCALES = Object.freeze([1, 1.1, 1.25]);
+  const MOTIONS = Object.freeze(['system', 'reduced']);
+  const STARTUPS = Object.freeze(['library', 'create', 'resume']);
+
+  /* Only Atlas Dark has a token set today; Parchment Light is designed in
+     Phase 3. The schema accepts it now so the record does not need a migration
+     when the tokens land, and the resolved value is reported honestly in the
+     meantime. */
+  const THEME_COLORS = Object.freeze({
+    'atlas-dark': '#131417',
+    'parchment-light': '#f4ece0',
+  });
+
+  const DEFAULTS = Object.freeze({
+    version: SCHEMA_VERSION,
+    appearance: Object.freeze({
+      theme: 'atlas-dark',
+      density: 'comfortable',
+      textScale: 1,
+      motion: 'system',
+    }),
+    workspace: Object.freeze({
+      startup: 'library',
+      rememberWorkspaceTabs: true,
+    }),
+    updates: Object.freeze({
+      automaticChecks: true,
+    }),
+  });
+
+  const FIELDS = Object.freeze({
+    'appearance.theme': THEMES,
+    'appearance.density': DENSITIES,
+    'appearance.textScale': TEXT_SCALES,
+    'appearance.motion': MOTIONS,
+    'workspace.startup': STARTUPS,
+    'workspace.rememberWorkspaceTabs': Object.freeze([true, false]),
+    'updates.automaticChecks': Object.freeze([true, false]),
+  });
+
+  function defaults() {
+    return {
+      version: SCHEMA_VERSION,
+      appearance: Object.assign({}, DEFAULTS.appearance),
+      workspace: Object.assign({}, DEFAULTS.workspace),
+      updates: Object.assign({}, DEFAULTS.updates),
+    };
+  }
+
+  function isPlainObject(value) {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+  }
+
+  /* A value is taken only if it is one of the values we published. Numbers get
+     a tolerance because JSON round-trips 1.1 exactly but an author-edited file
+     may carry 1.10000001, and rejecting that would be pedantry rather than
+     safety. */
+  function pick(allowed, value, fallback) {
+    for (let index = 0; index < allowed.length; index += 1) {
+      const candidate = allowed[index];
+      if (candidate === value) return candidate;
+      if (typeof candidate === 'number' && typeof value === 'number'
+          && Number.isFinite(value) && Math.abs(candidate - value) < 1e-6) {
+        return candidate;
+      }
+    }
+    return fallback;
+  }
+
+  /* Unknown keys are carried through rather than dropped: a record written by
+     a newer Atlas must survive being opened by an older one. Known keys are
+     replaced by their normalised value; the section objects themselves are
+     rebuilt so a caller cannot hold a reference into our state. */
+  function normalizeSection(name, raw, fallback) {
+    const source = isPlainObject(raw) ? raw : {};
+    const result = Object.assign({}, source);
+    Object.keys(fallback).forEach(key => {
+      const allowed = FIELDS[`${name}.${key}`];
+      result[key] = allowed
+        ? pick(allowed, source[key], fallback[key])
+        : (Object.prototype.hasOwnProperty.call(source, key)
+          ? source[key] : fallback[key]);
+    });
+    return result;
+  }
+
+  function normalize(raw) {
+    const source = isPlainObject(raw) ? raw : {};
+    const result = Object.assign({}, source);
+    result.version = SCHEMA_VERSION;
+    result.appearance = normalizeSection(
+      'appearance', source.appearance, DEFAULTS.appearance);
+    result.workspace = normalizeSection(
+      'workspace', source.workspace, DEFAULTS.workspace);
+    result.updates = normalizeSection(
+      'updates', source.updates, DEFAULTS.updates);
+    return result;
+  }
+
+  /* `storage` is injected rather than reached for, so the failure modes are
+     testable and a missing store is the same code path as a throwing one. */
+  function read(storage) {
+    try {
+      const raw = storage && storage.getItem(STORAGE_KEY);
+      if (!raw) return defaults();
+      return normalize(JSON.parse(raw));
+    } catch (_error) {
+      return defaults();
+    }
+  }
+
+  function write(storage, preferences) {
+    const normalized = normalize(preferences);
+    try {
+      if (storage) storage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    } catch (_error) {
+      /* Private browsing or a full quota. The choice still applies to this
+         session; it simply will not outlive it. */
+    }
+    return normalized;
+  }
+
+  function clear(storage) {
+    try {
+      if (storage) storage.removeItem(STORAGE_KEY);
+    } catch (_error) { /* as above */ }
+    return defaults();
+  }
+
+  /* `system` is stored, never the value it currently resolves to — otherwise
+     following the system would silently become a fixed choice the first time
+     it was read. */
+  function resolveTheme(theme, prefersDark) {
+    if (theme === 'system') {
+      return prefersDark === false ? 'parchment-light' : 'atlas-dark';
+    }
+    return pick(THEMES, theme, 'atlas-dark') === 'parchment-light'
+      ? 'parchment-light' : 'atlas-dark';
+  }
+
+  function resolveMotion(motion, prefersReducedMotion) {
+    // A saved "reduced" always wins. Following the system can only ever add a
+    // reduction, never override one the operating system asked for.
+    return motion === 'reduced' || prefersReducedMotion === true
+      ? 'reduced' : 'full';
+  }
+
+  function colorScheme(resolvedTheme) {
+    return resolvedTheme === 'parchment-light' ? 'light' : 'dark';
+  }
+
+  function themeColor(resolvedTheme) {
+    return THEME_COLORS[resolvedTheme] || THEME_COLORS['atlas-dark'];
+  }
+
+  /* --- custom themes -----------------------------------------------------
+     A custom theme is data, never a stylesheet. Nothing an author imports may
+     become a CSS declaration, a selector, a URL, a font, or a string the
+     browser will execute: every value is parsed as a colour and applied with
+     `setProperty` on the root element, so the worst a hostile file can do is
+     fail validation.
+
+     The whitelist below is deliberately shorter than the built-in token set.
+     Map scrims are absent because section 7.3 keeps them fixed in every theme,
+     and geometry, type and elevation are absent because a theme that could
+     move them could hide a control rather than recolour it. */
+  const CUSTOM_THEME_KEY = 'atlasStudio.customThemes.v1';
+  const CUSTOM_THEME_SCHEMA = 1;
+  const MAX_CUSTOM_THEMES = 12;
+  const MAX_THEME_BYTES = 64 * 1024;
+  const MAX_NAME_LENGTH = 48;
+
+  const CUSTOM_THEME_TOKENS = Object.freeze([
+    '--bg', '--bg-sunken', '--bg-raised', '--bg-panel', '--bg-hover',
+    '--bg-active', '--ink', '--ink-2', '--ink-3', '--ink-inverse',
+    '--accent', '--accent-hi', '--danger', '--warning', '--info', '--ok',
+    '--focus-ring',
+  ]);
+
+  //: Pairs that must clear AA, and the plain sentence to show when they do not.
+  const CRITICAL_PAIRS = Object.freeze([
+    ['--ink', '--bg', 'Body text on the app background'],
+    ['--ink', '--bg-panel', 'Body text on panels'],
+    ['--ink-2', '--bg-panel', 'Secondary text on panels'],
+    ['--ink-3', '--bg-active', 'Muted text on the lightest surface'],
+    ['--accent', '--bg', 'Accent text on the app background'],
+    ['--ink-inverse', '--accent', 'Text on a primary button'],
+    ['--danger', '--bg-panel', 'Error text on panels'],
+    ['--ok', '--bg-panel', 'Success text on panels'],
+  ]);
+  const FOCUS_PAIRS = Object.freeze([
+    ['--focus-ring', '--bg', 'Focus ring on the app background'],
+    ['--focus-ring', '--bg-panel', 'Focus ring on panels'],
+  ]);
+
+  /* Six- or eight-digit hex, and nothing else. `url(`, `var(`, `expression(`,
+     a gradient, a selector, a property name and a script string are all simply
+     not this shape, so they are rejected by the same rule rather than by a
+     blocklist that has to anticipate them. */
+  const HEX_COLOUR = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
+  function parseHex(value) {
+    if (typeof value !== 'string' || !HEX_COLOUR.test(value.trim())) return null;
+    const hex = value.trim().slice(1);
+    return {
+      value: `#${hex.toLowerCase()}`,
+      rgb: [0, 2, 4].map(index => parseInt(hex.slice(index, index + 2), 16)),
+      alpha: hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1,
+    };
+  }
+
+  function relativeLuminance(rgb) {
+    const channel = component => {
+      const scaled = component / 255;
+      return scaled <= 0.04045
+        ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
+    };
+    const [red, green, blue] = rgb.map(channel);
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  }
+
+  function contrastRatio(first, second) {
+    const a = relativeLuminance(first);
+    const b = relativeLuminance(second);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }
+
+  function cleanThemeName(value) {
+    // Plain text, bounded, and never inserted as markup anywhere.
+    return String(value == null ? '' : value)
+      .replace(/[ -]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, MAX_NAME_LENGTH);
+  }
+
+  function newThemeId(existing) {
+    const taken = new Set((existing || []).map(theme => theme.id));
+    let index = 1;
+    while (taken.has(`custom-${index}`)) index += 1;
+    return `custom-${index}`;
+  }
+
+  /* Validate an incoming theme. Returns the theme it is safe to keep, the
+     problems that block saving, and the notes worth showing anyway. Never
+     throws: a hostile file is an input, not an exception. */
+  function validateTheme(raw, options) {
+    const settings = options || {};
+    const existing = settings.existing || [];
+    const problems = [];
+    const notes = [];
+
+    if (typeof raw === 'string' && raw.length > MAX_THEME_BYTES) {
+      return { theme: null, problems: [`That file is larger than the ${
+        Math.round(MAX_THEME_BYTES / 1024)} KB a theme may be.`], notes };
+    }
+    let source = raw;
+    if (typeof raw === 'string') {
+      try { source = JSON.parse(raw); }
+      catch (_error) {
+        return { theme: null, problems: ['That file is not valid JSON.'], notes };
+      }
+    }
+    if (!isPlainObject(source)) {
+      return { theme: null, problems: ['A theme must be a JSON object.'], notes };
+    }
+    if (existing.length >= MAX_CUSTOM_THEMES && !settings.replacing) {
+      problems.push(`You already have ${MAX_CUSTOM_THEMES} custom themes. `
+        + 'Delete one before adding another.');
+    }
+
+    const base = source.base === 'light' ? 'light' : 'dark';
+    const name = cleanThemeName(source.name) || 'Untitled theme';
+    const tokens = {};
+    const rawTokens = isPlainObject(source.tokens) ? source.tokens : {};
+
+    Object.keys(rawTokens).forEach(key => {
+      if (!CUSTOM_THEME_TOKENS.includes(key)) {
+        // Ignored rather than rejected, and said out loud rather than silently.
+        notes.push(`${cleanThemeName(key) || 'An unnamed entry'} is not a theme `
+          + 'colour Atlas knows, so it was ignored.');
+        return;
+      }
+      const parsed = parseHex(rawTokens[key]);
+      if (!parsed) {
+        problems.push(`${key} is not a six- or eight-digit hex colour.`);
+        return;
+      }
+      tokens[key] = parsed.value;
+    });
+
+    const inherited = settings.baseTokens || {};
+    const resolved = {};
+    CUSTOM_THEME_TOKENS.forEach(key => {
+      const value = tokens[key] || inherited[key];
+      if (value) resolved[key] = value;
+      else if (!tokens[key]) {
+        notes.push(`${key} was not given, so the ${base === 'light'
+          ? 'Parchment Light' : 'Atlas Dark'} value is used.`);
+      }
+    });
+
+    // Contrast is computed, not trusted. A theme that cannot be read is not a
+    // theme, so critical pairs block saving; focus is a warning.
+    const failures = [];
+    CRITICAL_PAIRS.forEach(([ink, paper, description]) => {
+      const a = parseHex(resolved[ink]);
+      const b = parseHex(resolved[paper]);
+      if (!a || !b) return;
+      const ratio = contrastRatio(a.rgb, b.rgb);
+      if (ratio < 4.5) {
+        failures.push(`${description} is ${ratio.toFixed(2)}:1. It needs 4.5:1.`);
+      }
+    });
+    FOCUS_PAIRS.forEach(([ring, paper, description]) => {
+      const a = parseHex(resolved[ring]);
+      const b = parseHex(resolved[paper]);
+      if (!a || !b) return;
+      const ratio = contrastRatio(a.rgb, b.rgb);
+      if (ratio < 3) {
+        notes.push(`${description} is ${ratio.toFixed(2)}:1, below the 3:1 a `
+          + 'focus indicator needs to be visible.');
+      }
+    });
+    problems.push(...failures);
+
+    // An imported id is never trusted: it is normalised, and replaced outright
+    // if it would collide with a theme already saved.
+    const wanted = typeof source.id === 'string'
+      ? source.id.replace(/[^a-z0-9-]/gi, '').slice(0, 40) : '';
+    const collides = existing.some(theme => theme.id === wanted);
+    const id = (!wanted || collides) && !settings.replacing
+      ? newThemeId(existing) : (wanted || newThemeId(existing));
+    // Say this only when the id was actually changed. Re-opening your own
+    // saved theme collides with itself, and reporting that as an overwrite
+    // averted would be a warning about nothing.
+    if (wanted && id !== wanted) {
+      notes.push('A theme with that id already existed, so this one was given '
+        + 'a new id. Nothing was overwritten.');
+    }
+
+    return {
+      theme: problems.length ? null : {
+        schemaVersion: CUSTOM_THEME_SCHEMA,
+        id,
+        name,
+        base,
+        tokens: resolved,
+      },
+      problems,
+      notes,
+    };
+  }
+
+  /* What to hand to `setProperty`. Returns pairs, never a CSS string, so there
+     is no point at which a value could become a declaration. */
+  function themeProperties(theme) {
+    if (!theme || !isPlainObject(theme.tokens)) return [];
+    return CUSTOM_THEME_TOKENS
+      .filter(key => parseHex(theme.tokens[key]))
+      .map(key => [key, parseHex(theme.tokens[key]).value]);
+  }
+
+  function readCustomThemes(storage) {
+    try {
+      const saved = JSON.parse(storage && storage.getItem(CUSTOM_THEME_KEY) || '[]');
+      if (!Array.isArray(saved)) return [];
+      return saved
+        .map(entry => validateTheme(entry, { replacing: true }).theme)
+        .filter(Boolean)
+        .slice(0, MAX_CUSTOM_THEMES);
+    } catch (_error) { return []; }
+  }
+
+  function writeCustomThemes(storage, themes) {
+    const safe = (themes || []).slice(0, MAX_CUSTOM_THEMES);
+    try {
+      if (storage) storage.setItem(CUSTOM_THEME_KEY, JSON.stringify(safe));
+    } catch (_error) { /* as with every other preference */ }
+    return safe;
+  }
+
+  /* The single description of what the document root should say, shared by the
+     first-paint bootstrap and the full controller so they cannot disagree. */
+  function rootAttributes(preferences, system) {
+    const prefs = normalize(preferences);
+    const hints = system || {};
+    const resolved = resolveTheme(prefs.appearance.theme, hints.prefersDark);
+    return {
+      'data-app-theme': resolved,
+      'data-theme-choice': prefs.appearance.theme,
+      'data-ui-density': prefs.appearance.density,
+      'data-text-scale': String(prefs.appearance.textScale),
+      'data-motion': resolveMotion(
+        prefs.appearance.motion, hints.prefersReducedMotion),
+    };
+  }
+
+  // --- browser wiring -----------------------------------------------------
+  // Everything above runs under Node. Everything below needs a document.
+
+  function install(context) {
+    const doc = context && context.document;
+    const win = context;
+    if (!doc || !win) return null;
+    const storage = (() => {
+      try { return win.localStorage; } catch (_error) { return null; }
+    })();
+
+    let current = read(storage);
+    const queries = {};
+    const query = name => {
+      if (!(name in queries)) {
+        queries[name] = typeof win.matchMedia === 'function'
+          ? win.matchMedia(name) : null;
+      }
+      return queries[name];
+    };
+    const systemHints = () => ({
+      prefersDark: query('(prefers-color-scheme: light)')
+        ? !query('(prefers-color-scheme: light)').matches : undefined,
+      prefersReducedMotion: query('(prefers-reduced-motion: reduce)')
+        ? query('(prefers-reduced-motion: reduce)').matches : undefined,
+    });
+
+    function apply() {
+      const attributes = rootAttributes(current, systemHints());
+      Object.keys(attributes).forEach(name => {
+        doc.documentElement.setAttribute(name, attributes[name]);
+      });
+      const resolved = attributes['data-app-theme'];
+      doc.documentElement.style.colorScheme = colorScheme(resolved);
+      const meta = doc.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', themeColor(resolved));
+      return attributes;
+    }
+
+    function announce(attributes) {
+      try {
+        win.dispatchEvent(new win.CustomEvent(CHANGE_EVENT, {
+          detail: { preferences: normalize(current), root: attributes },
+        }));
+      } catch (_error) { /* CustomEvent is unavailable in no browser we ship */ }
+    }
+
+    // Only listen while the saved preference actually follows the system.
+    // A fixed choice must not be re-resolved when the operating system flips.
+    const watch = (name, follows) => {
+      const media = query(name);
+      if (!media || typeof media.addEventListener !== 'function') return;
+      media.addEventListener('change', () => {
+        if (!follows()) return;
+        announce(apply());
+      });
+    };
+    watch('(prefers-color-scheme: light)',
+      () => current.appearance.theme === 'system');
+    watch('(prefers-reduced-motion: reduce)',
+      () => current.appearance.motion === 'system');
+
+    /* Keys the "reset all app settings" action clears. This is the first table
+       in section 4.4 of the plan, and `tests/test_app_settings.py` asserts it
+       against the set of keys the client actually persists — a key added later
+       and left unclassified fails that test rather than quietly surviving a
+       reset the author was told would restore defaults.
+
+       What is absent matters more: briefs, tectonic intent, pending sculpt
+       edits, the open world and player-safe presentation state are authored
+       work or live state, and a preference reset must not touch them. */
+    const RESET_KEYS = [
+      STORAGE_KEY,
+      CUSTOM_THEME_KEY,
+      'atlasStudio.layoutPreferences.v1',
+      'atlasStudio.collapsedPanels.v1',
+      'atlasStudio.workspaceTabs.v1',
+      'atlasStudio.worldPanelCollapsed',
+      'atlasStudio.openSettingsGroups',
+      'atlasStudio.generationOptions',
+      'atlas.creationChecklist',
+      'atlas.createRoute',
+      'atlas.capabilityTourDismissed.v1',
+      'atlasStudio.dismissedUpdateVersion',
+      'atlasStudio.desktopWelcomeVersion',
+    ];
+
+    const controller = {
+      get() { return normalize(current); },
+      RESET_KEYS,
+      set(changes) {
+        const next = normalize(current);
+        if (isPlainObject(changes)) {
+          Object.keys(changes).forEach(section => {
+            if (!isPlainObject(changes[section])) return;
+            next[section] = Object.assign({}, next[section], changes[section]);
+          });
+        }
+        current = write(storage, next);
+        announce(apply());
+        return controller.get();
+      },
+      reset() {
+        current = clear(storage);
+        announce(apply());
+        return controller.get();
+      },
+      /* A settings section is not a record section: Accessibility shows text
+         size and motion, which live under `appearance` beside theme and
+         density. Reset therefore names the fields it owns rather than assuming
+         the two shapes line up — an assumption that would have made "Restore
+         accessibility defaults" a button that did nothing. */
+      resetSection(name) {
+        const OWNS = {
+          appearance: { appearance: ['theme', 'density'] },
+          accessibility: { appearance: ['textScale', 'motion'] },
+          workspace: { workspace: ['startup', 'rememberWorkspaceTabs'] },
+        };
+        const owned = OWNS[name];
+        if (!owned) return controller.get();
+        const next = normalize(current);
+        Object.entries(owned).forEach(([section, fields]) => {
+          fields.forEach(field => {
+            next[section][field] = DEFAULTS[section][field];
+          });
+        });
+        current = write(storage, next);
+        announce(apply());
+        return controller.get();
+      },
+      resetAll() {
+        RESET_KEYS.forEach(key => {
+          try { if (storage) storage.removeItem(key); }
+          catch (_error) { /* a reset that cannot persist still applies now */ }
+        });
+        current = defaults();
+        announce(apply());
+        return controller.get();
+      },
+      resolvedTheme() {
+        return resolveTheme(current.appearance.theme, systemHints().prefersDark);
+      },
+      apply,
+    };
+    apply();
+    return controller;
+  }
+
+  /* --- the settings surface ----------------------------------------------
+     Kept here rather than in dashboard-shell.js: this dialog is the only
+     consumer of the preference controller, and the shell already carries the
+     layout drawer. */
+  function mountSurface(context, controller) {
+    const doc = context && context.document;
+    const dialog = doc && doc.getElementById('app-settings');
+    if (!doc || !dialog || !controller) return null;
+    const backdrop = doc.getElementById('app-settings-backdrop');
+    const status = doc.getElementById('app-settings-status');
+    // `install()` has its own handle; this one is the surface's, resolved the
+    // same guarded way so a blocked store is a missing store, not a throw.
+    const storage = (() => {
+      try { return context.localStorage; } catch (_error) { return null; }
+    })();
+    let lastLauncher = null;
+
+    const launchers = () =>
+      Array.from(doc.querySelectorAll('[data-app-settings-launcher]'));
+    const focusable = () => Array.from(dialog.querySelectorAll(
+      'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'
+    )).filter(node => !node.disabled && node.getClientRects().length);
+
+    function say(message) {
+      if (status) status.textContent = message;
+    }
+
+    /* Generation defaults are not copied here. They live in the Create header
+       controls, with `atlasStudio.generationOptions` as their mirror, and this
+       section drives those same elements — so there is exactly one owner and
+       the Create popover updates as a consequence rather than as a second
+       write. `GENERATION_BINDINGS` maps a settings input to the control it
+       stands in for. */
+    const GENERATION_BINDINGS = {
+      'gen-quick': 'header-quick',
+      'gen-atlas': 'header-atlas',
+      'gen-atlas-world': 'header-atlas-world',
+      'gen-atlas-continents': 'header-atlas-continents',
+      'gen-atlas-regions': 'header-atlas-regions',
+    };
+
+    function syncGenerationControls() {
+      Object.entries(GENERATION_BINDINGS).forEach(([name, sourceId]) => {
+        const here = dialog.querySelector(`input[name="${name}"]`);
+        const source = doc.getElementById(sourceId);
+        if (!here) return;
+        if (!source) { here.disabled = true; return; }
+        here.checked = source.checked;
+      });
+      const cost = doc.getElementById('settings-generation-cost');
+      const atlas = doc.getElementById('header-atlas');
+      if (cost) {
+        cost.textContent = atlas && atlas.checked
+          ? 'The illustrated atlas is on. It is by far the slowest stage — '
+            + 'often twenty minutes or more on its own.'
+          : 'The illustrated atlas is off. A first build is the '
+            + 'one-minute-class Quick loop; plates can be added later from the '
+            + 'saved world without re-running the simulation.';
+      }
+    }
+
+    /* About: what is running, and where it came from.
+       `get_app_info()` is a native bridge method, so in an ordinary browser it
+       does not exist. Version is not a native capability though — it is just a
+       constant — so `/api/app-info` supplies it and only the genuinely native
+       facts degrade. */
+    let appInfo = null;
+
+    /* The installed shell announces its own details once the native bridge has
+       answered; until then, and always in a browser, the version comes from
+       the server route. */
+    let nativeInfo = null;
+    context.addEventListener?.('atlas:desktop-info', event => {
+      nativeInfo = event.detail || null;
+      loadAppInfo();
+    });
+
+    async function loadAppInfo() {
+      const native = nativeInfo;
+      if (native && native.version) {
+        appInfo = Object.assign({ mode: native.packaged
+          ? 'Installed app' : 'Running from source' }, native);
+      } else {
+        try {
+          const response = await context.fetch('/api/app-info');
+          const data = await response.json();
+          appInfo = { name: data.name, version: data.version, mode: 'Browser' };
+        } catch (_error) {
+          appInfo = { name: 'Atlas Studio', version: 'unknown', mode: 'Browser' };
+        }
+      }
+      renderAbout();
+    }
+
+    function aboutRows() {
+      if (!appInfo) return [];
+      const rows = [['Version', appInfo.version], ['Build', appInfo.mode]];
+      if (appInfo.platform) {
+        rows.push(['Platform',
+          [appInfo.platform, appInfo.architecture].filter(Boolean).join(' · ')]);
+      }
+      if (appInfo.testerId) rows.push(['Tester ID', appInfo.testerId]);
+      return rows;
+    }
+
+    function renderAbout() {
+      const host = doc.getElementById('settings-about');
+      if (!host) return;
+      host.replaceChildren();
+      aboutRows().forEach(([label, value]) => {
+        const term = doc.createElement('dt');
+        term.textContent = label;
+        const detail = doc.createElement('dd');
+        // Text nodes, never innerHTML: this renders values that came from the
+        // native bridge.
+        detail.textContent = String(value);
+        host.append(term, detail);
+      });
+      // Native-only actions explain themselves rather than sitting disabled.
+      const browser = !appInfo || appInfo.mode === 'Browser';
+      const support = doc.getElementById('desktop-support');
+      if (support) support.classList.toggle('hidden', browser);
+      ['settings-updates-browser-note', 'settings-data-browser-note']
+        .forEach(id => { const note = doc.getElementById(id);
+          if (note) note.hidden = !browser; });
+      const paths = doc.getElementById('settings-data-paths');
+      if (paths) {
+        paths.replaceChildren();
+        [['Worlds', appInfo?.worlds_path], ['App data', appInfo?.data_path],
+         ['Logs', appInfo?.logs_path]].forEach(([label, value]) => {
+          if (!value) return;
+          const row = doc.createElement('div');
+          row.className = 'settings-path-row';
+          const name = doc.createElement('span');
+          name.textContent = label;
+          const code = doc.createElement('code');
+          code.textContent = String(value);
+          row.append(name, code);
+          paths.appendChild(row);
+        });
+      }
+    }
+
+    function copyAppInfo() {
+      // Exactly the allowlist in section 5.7: no paths, no beta key, no
+      // environment, no world names, nothing authored.
+      const lines = [`${appInfo?.name || 'Atlas Studio'} ${appInfo?.version || ''}`.trim()];
+      aboutRows().forEach(([label, value]) => {
+        if (label === 'Version' || label === 'Tester ID') return;
+        lines.push(`${label}: ${value}`);
+      });
+      const text = lines.join('\n');
+      // `writeText` rejects rather than throws — an unfocused window and a
+      // denied clipboard permission both arrive that way — so a bare
+      // try/catch would report success and leak an unhandled rejection.
+      const failed = () => say('Could not copy — select the values above instead');
+      try {
+        const wrote = context.navigator?.clipboard?.writeText(text);
+        if (wrote && typeof wrote.then === 'function') {
+          wrote.then(() => say('App info copied'), failed);
+        } else {
+          failed();
+        }
+      } catch (_error) {
+        failed();
+      }
+      return text;
+    }
+
+    /* --- custom theme editor ---------------------------------------------
+       The draft is isolated. The dashboard keeps whatever theme it had until
+       **Apply theme**, because a half-edited palette applied one colour at a
+       time is a way to make the interface unreadable while you are still in
+       the middle of choosing. */
+    let customThemes = readCustomThemes(storage);
+    let draft = null;
+    let appliedCustomId = null;
+
+    const themeReport = () => doc.getElementById('custom-theme-report');
+
+    function report(lines) {
+      const host = themeReport();
+      if (!host) return;
+      // Text nodes only. Some of these strings came out of an imported file.
+      host.replaceChildren();
+      (Array.isArray(lines) ? lines : [lines]).filter(Boolean)
+        .forEach((line, index) => {
+          if (index) host.appendChild(doc.createElement('br'));
+          host.appendChild(doc.createTextNode(String(line)));
+        });
+    }
+
+    function baseTokensFor(base) {
+      const root = doc.documentElement;
+      const previous = root.getAttribute('data-app-theme');
+      root.setAttribute('data-app-theme',
+        base === 'light' ? 'parchment-light' : 'atlas-dark');
+      const computed = context.getComputedStyle(root);
+      const tokens = {};
+      CUSTOM_THEME_TOKENS.forEach(key => {
+        const value = computed.getPropertyValue(key).trim();
+        if (parseHex(value)) tokens[key] = parseHex(value).value;
+      });
+      if (previous) root.setAttribute('data-app-theme', previous);
+      return tokens;
+    }
+
+    function previewDraft() {
+      const root = doc.documentElement;
+      CUSTOM_THEME_TOKENS.forEach(key => root.style.removeProperty(key));
+      if (!draft) return;
+      // Applied as properties, one validated colour at a time — never as a
+      // stylesheet, so there is no point at which this could become a rule.
+      themeProperties(draft).forEach(([key, value]) =>
+        root.style.setProperty(key, value));
+    }
+
+    function renderThemeList() {
+      const host = doc.getElementById('custom-theme-list');
+      if (!host) return;
+      host.replaceChildren();
+      if (!customThemes.length) {
+        const empty = doc.createElement('p');
+        empty.className = 'settings-hint';
+        empty.textContent = 'No custom themes yet.';
+        host.appendChild(empty);
+        return;
+      }
+      customThemes.forEach(theme => {
+        const row = doc.createElement('div');
+        row.className = 'custom-theme-row';
+        const name = doc.createElement('strong');
+        name.textContent = theme.name;          // never innerHTML
+        row.appendChild(name);
+        [['edit', 'Edit'], ['duplicate', 'Duplicate'], ['delete', 'Delete']]
+          .forEach(([action, label]) => {
+            const button = doc.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-ghost btn-sm';
+            button.dataset.themeAction = action;
+            button.dataset.themeId = theme.id;
+            button.textContent = label;
+            row.appendChild(button);
+          });
+        host.appendChild(row);
+      });
+    }
+
+    function renderDraftFields() {
+      const editor = doc.getElementById('custom-theme-editor');
+      const fields = doc.getElementById('custom-theme-fields');
+      const nameInput = doc.getElementById('custom-theme-name');
+      if (!editor || !fields) return;
+      editor.hidden = !draft;
+      if (!draft) return;
+      if (nameInput && nameInput.value !== draft.name) nameInput.value = draft.name;
+      fields.replaceChildren();
+      CUSTOM_THEME_TOKENS.forEach(key => {
+        const label = doc.createElement('label');
+        label.className = 'custom-theme-field';
+        const caption = doc.createElement('span');
+        caption.textContent = key.replace(/^--/, '');
+        const input = doc.createElement('input');
+        input.type = 'color';
+        input.dataset.themeToken = key;
+        input.value = (draft.tokens[key] || '#000000').slice(0, 7);
+        label.append(input, caption);
+        fields.appendChild(label);
+      });
+    }
+
+    function openDraft(theme) {
+      draft = theme;
+      renderDraftFields();
+      previewDraft();
+      const check = validateTheme(draft, {
+        existing: customThemes, replacing: true,
+        baseTokens: baseTokensFor(draft.base),
+      });
+      report(check.problems.length
+        ? ['This theme cannot be applied yet:', ...check.problems]
+        : ['Previewing a draft. Nothing is saved until you apply it.',
+          ...check.notes]);
+    }
+
+    function closeDraft(message) {
+      draft = null;
+      previewDraft();
+      renderDraftFields();
+      report(message || '');
+    }
+
+    function persistThemes() {
+      customThemes = writeCustomThemes(storage, customThemes);
+      renderThemeList();
+    }
+
+    function syncControls() {
+      const prefs = controller.get();
+      const set = (name, value) => {
+        const input = dialog.querySelector(
+          `input[name="${name}"][value="${value}"]`);
+        if (input) input.checked = true;
+      };
+      set('app-theme', prefs.appearance.theme);
+      set('ui-density', prefs.appearance.density);
+      set('text-scale', String(prefs.appearance.textScale));
+      set('ui-motion', prefs.appearance.motion);
+      set('startup', prefs.workspace.startup);
+      set('remember-tabs', prefs.workspace.rememberWorkspaceTabs ? 'on' : 'off');
+      set('auto-updates', prefs.updates.automaticChecks ? 'on' : 'off');
+      syncGenerationControls();
+      const layoutNote = doc.getElementById('settings-layout-summary');
+      const hidden = context.atlasLayout?.hiddenCount?.();
+      if (layoutNote && typeof hidden === 'number') {
+        layoutNote.textContent = hidden
+          ? `${hidden} ${hidden === 1 ? 'item is' : 'items are'} hidden. `
+            + 'Layout stays the fast way to change that; these open and reset it.'
+          : 'Nothing is hidden. Layout is the fast way to hide dashboard '
+            + 'regions; these open and reset it.';
+      }
+      // Following the system is only honest if it says what it resolved to.
+      const note = doc.getElementById('app-theme-system-note');
+      if (note) {
+        note.textContent = prefs.appearance.theme === 'system'
+          ? `Currently ${controller.resolvedTheme() === 'parchment-light'
+            ? 'Parchment Light' : 'Atlas Dark'}`
+          : 'Matches this computer';
+      }
+    }
+
+    function showSection(name) {
+      dialog.querySelectorAll('[data-settings-section]').forEach(tab => {
+        const current = tab.dataset.settingsSection === name;
+        tab.classList.toggle('is-current', current);
+        if (current) tab.setAttribute('aria-current', 'page');
+        else tab.removeAttribute('aria-current');
+      });
+      dialog.querySelectorAll('[data-settings-panel]').forEach(panel => {
+        panel.hidden = panel.dataset.settingsPanel !== name;
+      });
+    }
+
+    function isOpen() { return !dialog.hidden; }
+
+    function open(section, source) {
+      // Player-safe presentation is showing a map to people who are not the
+      // author. Support paths and author-only controls stay out of it, and the
+      // keyboard shortcut must not be a way around that.
+      if (doc.body.classList.contains('campaign-player-presenting')) return;
+      // The launcher is passed in rather than read from `activeElement`: a
+      // click does not always move focus, so the element to give focus back to
+      // has to be the one that actually opened this. Opening by shortcut falls
+      // back to whatever was focused, which is the right answer there.
+      lastLauncher = source || doc.activeElement;
+      dialog.hidden = false;
+      if (backdrop) backdrop.hidden = false;
+      doc.body.classList.add('app-settings-open');
+      launchers().forEach(l => l.setAttribute('aria-expanded', 'true'));
+      if (section) showSection(section);
+      syncControls();
+      say('Saved automatically');
+      const first = focusable()[0];
+      if (first) first.focus();
+    }
+
+    function close() {
+      if (!isOpen()) return;
+      dialog.hidden = true;
+      if (backdrop) backdrop.hidden = true;
+      doc.body.classList.remove('app-settings-open');
+      launchers().forEach(l => l.setAttribute('aria-expanded', 'false'));
+      const usable = lastLauncher && lastLauncher !== doc.body
+        && typeof lastLauncher.focus === 'function'
+        && lastLauncher.getClientRects().length;
+      const target = usable ? lastLauncher
+        : launchers().find(l => l.getClientRects().length);
+      if (target && typeof target.focus === 'function') target.focus();
+    }
+
+    launchers().forEach(launcher => launcher.addEventListener('click', () => {
+      if (isOpen()) close(); else open(null, launcher);
+    }));
+    backdrop?.addEventListener('click', close);
+    dialog.addEventListener('click', event => {
+      const section = event.target.closest('[data-settings-section]');
+      if (section) { showSection(section.dataset.settingsSection); return; }
+      if (event.target.closest('[data-app-settings-close]')) { close(); return; }
+      const sectionReset = event.target.closest('[data-settings-reset-section]');
+      if (sectionReset) {
+        controller.resetSection(sectionReset.dataset.settingsResetSection);
+        syncControls();
+        say(`${sectionReset.dataset.settingsResetSection} defaults restored`);
+        return;
+      }
+      const layoutAction = event.target.closest('[data-settings-layout]');
+      if (layoutAction) {
+        const layout = context.atlasLayout;
+        const action = layoutAction.dataset.settingsLayout;
+        if (action === 'open') { close(); layout?.open?.(); return; }
+        if (action === 'show-everything') { layout?.showEverything?.(); }
+        if (action === 'expand-panels') { layout?.resetCollapsedPanels?.(); }
+        syncControls();
+        say(action === 'show-everything'
+          ? 'Every hidden item is visible again'
+          : 'Default panels expanded');
+        return;
+      }
+      const themeAction = event.target.closest('[data-theme-action]');
+      if (themeAction) {
+        handleThemeAction(themeAction.dataset.themeAction,
+          themeAction.dataset.themeId);
+        return;
+      }
+      if (event.target.closest('[data-settings-copy-app-info]')) {
+        copyAppInfo();
+        return;
+      }
+      if (event.target.closest('[data-settings-reset-all]')) {
+        const ok = typeof context.confirm !== 'function' || context.confirm(
+          'Reset every app setting on this computer?\n\n'
+          + 'This restores the theme, text size, density, motion, layout, '
+          + 'collapsed panels, remembered tabs and generation defaults.\n\n'
+          + 'Your worlds, maps, lore, revisions and project backups will not '
+          + 'be deleted.');
+        if (!ok) return;
+        controller.resetAll();
+        syncControls();
+        say('All app settings reset. No world was changed.');
+      }
+    });
+
+    function handleThemeAction(action, id) {
+      const found = customThemes.find(theme => theme.id === id);
+      if (action === 'create') {
+        const base = controller.resolvedTheme() === 'parchment-light'
+          ? 'light' : 'dark';
+        openDraft({ schemaVersion: CUSTOM_THEME_SCHEMA,
+          id: `custom-${Date.now().toString(36)}`, name: 'My theme', base,
+          tokens: baseTokensFor(base) });
+        return;
+      }
+      if (action === 'edit' && found) {
+        openDraft(JSON.parse(JSON.stringify(found)));
+        return;
+      }
+      if (action === 'duplicate' && found) {
+        const copy = JSON.parse(JSON.stringify(found));
+        copy.id = `custom-${Date.now().toString(36)}`;
+        copy.name = cleanThemeName(`${found.name} copy`);
+        openDraft(copy);
+        return;
+      }
+      if (action === 'delete' && found) {
+        customThemes = customThemes.filter(theme => theme.id !== id);
+        persistThemes();
+        // Deleting the theme in use cannot leave the interface wearing it.
+        if (appliedCustomId === id) {
+          appliedCustomId = null;
+          // The draft has to go too, or `previewDraft` immediately paints the
+          // theme back on and the message becomes untrue.
+          closeDraft();
+          controller.set({ appearance: { theme: 'atlas-dark' } });
+          report('That theme was in use, so Atlas Dark was restored.');
+        } else {
+          if (draft && draft.id === id) closeDraft();
+          report('Theme deleted.');
+        }
+        return;
+      }
+      if (action === 'reset-draft' && draft) {
+        openDraft({ ...draft, tokens: baseTokensFor(draft.base) });
+        return;
+      }
+      if (action === 'cancel') { closeDraft('Preview cancelled.'); return; }
+      if (action === 'export' && draft) { exportDraft(); return; }
+      if (action === 'import') {
+        doc.getElementById('custom-theme-file')?.click();
+        return;
+      }
+      if (action === 'apply' && draft) { applyDraft(); }
+    }
+
+    function applyDraft() {
+      const replacing = customThemes.some(theme => theme.id === draft.id);
+      const check = validateTheme(draft, {
+        existing: customThemes, replacing,
+        baseTokens: baseTokensFor(draft.base),
+      });
+      if (!check.theme) {
+        // Blocked, and told exactly which pairs to correct.
+        report(['This theme cannot be applied yet:', ...check.problems]);
+        return;
+      }
+      customThemes = replacing
+        ? customThemes.map(theme => theme.id === check.theme.id ? check.theme : theme)
+        : customThemes.concat([check.theme]);
+      persistThemes();
+      appliedCustomId = check.theme.id;
+      draft = check.theme;
+      previewDraft();
+      report(['Theme applied and saved.', ...check.notes]);
+    }
+
+    function exportDraft() {
+      const payload = JSON.stringify({
+        schemaVersion: CUSTOM_THEME_SCHEMA,
+        app: 'Atlas Studio',
+        id: draft.id, name: draft.name, base: draft.base, tokens: draft.tokens,
+      }, null, 2);
+      try {
+        const blob = new context.Blob([payload], { type: 'application/json' });
+        const url = context.URL.createObjectURL(blob);
+        const link = doc.createElement('a');
+        link.href = url;
+        link.download = `${draft.name.replace(/[^a-z0-9]+/gi, '-')
+          .toLowerCase() || 'atlas-theme'}.json`;
+        link.click();
+        context.URL.revokeObjectURL(url);
+        report('Theme exported. It contains colours and a name — no paths, '
+          + 'no worlds, no other preferences.');
+      } catch (_error) {
+        report('Could not start the download.');
+      }
+    }
+
+    doc.getElementById('custom-theme-file')?.addEventListener('change', event => {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+      if (file.size > MAX_THEME_BYTES) {
+        report(`That file is larger than the ${
+          Math.round(MAX_THEME_BYTES / 1024)} KB a theme may be.`);
+        return;
+      }
+      const reader = new context.FileReader();
+      reader.onerror = () => report('That file could not be read.');
+      reader.onload = () => {
+        // Parsed as data and previewed. Selecting a file never applies a theme.
+        const check = validateTheme(String(reader.result), {
+          existing: customThemes,
+          baseTokens: baseTokensFor('dark'),
+        });
+        if (!check.theme) {
+          report(['That theme was not imported:', ...check.problems]);
+          return;
+        }
+        openDraft(check.theme);
+        report(['Imported as a draft. Review it, then apply it.',
+          ...check.notes]);
+      };
+      reader.readAsText(file);
+    });
+
+    dialog.addEventListener('input', event => {
+      const swatch = event.target.closest('[data-theme-token]');
+      if (swatch && draft) {
+        draft.tokens[swatch.dataset.themeToken] = swatch.value;
+        previewDraft();
+        return;
+      }
+      if (event.target.id === 'custom-theme-name' && draft) {
+        draft.name = cleanThemeName(event.target.value);
+      }
+    });
+
+    dialog.addEventListener('change', event => {
+      const input = event.target;
+      if (!input.name) return;
+
+      // A generation default is not ours to store. Move the control Create
+      // already owns and let its own change handler persist and re-label.
+      const boundTo = GENERATION_BINDINGS[input.name];
+      if (boundTo) {
+        const source = doc.getElementById(boundTo);
+        if (source && source.checked !== input.checked) {
+          source.checked = input.checked;
+          source.dispatchEvent(new context.Event('change', { bubbles: true }));
+        }
+        syncGenerationControls();
+        say('Saved for new generation runs');
+        return;
+      }
+
+      const changes = {
+        'app-theme': () => ({ appearance: { theme: input.value } }),
+        'ui-density': () => ({ appearance: { density: input.value } }),
+        'text-scale': () => ({ appearance: { textScale: Number(input.value) } }),
+        'ui-motion': () => ({ appearance: { motion: input.value } }),
+        'startup': () => ({ workspace: { startup: input.value } }),
+        'remember-tabs': () => ({
+          workspace: { rememberWorkspaceTabs: input.value === 'on' } }),
+        'auto-updates': () => ({
+          updates: { automaticChecks: input.value === 'on' } }),
+      }[input.name];
+      if (!changes) return;
+      const applied = controller.set(changes());
+      // Turning remembering off ignores the saved sections rather than
+      // destroying them, so turning it back on restores what was there.
+      if (input.name === 'remember-tabs' && input.value === 'off') {
+        context.atlasLayout?.forgetRememberedTabs?.();
+      }
+      syncControls();
+      say(input.name === 'startup'
+        ? `Atlas will open on ${applied.workspace.startup === 'resume'
+          ? 'the destination you were last using' : input.value}`
+        : 'Saved automatically');
+    });
+
+    // Changing a generation control in Create must move this view too, so the
+    // two can never show different answers.
+    Object.values(GENERATION_BINDINGS).forEach(sourceId => {
+      doc.getElementById(sourceId)?.addEventListener('change', () => {
+        if (isOpen()) syncGenerationControls();
+      });
+    });
+
+    doc.addEventListener('keydown', event => {
+      if ((event.metaKey || event.ctrlKey) && event.key === ',') {
+        event.preventDefault();
+        if (isOpen()) close(); else open();
+        return;
+      }
+      if (!isOpen()) return;
+      if (event.key === 'Escape') { event.preventDefault(); close(); return; }
+      if (event.key !== 'Tab') return;
+      // A modal dialog keeps focus inside itself.
+      const nodes = focusable();
+      if (!nodes.length) return;
+      const first = nodes[0], last = nodes[nodes.length - 1];
+      if (event.shiftKey && doc.activeElement === first) {
+        event.preventDefault(); last.focus();
+      } else if (!event.shiftKey && doc.activeElement === last) {
+        event.preventDefault(); first.focus();
+      }
+    });
+
+    // The system may resolve differently while the dialog is open.
+    context.addEventListener?.(CHANGE_EVENT, () => { if (isOpen()) syncControls(); });
+
+    syncControls();
+    renderThemeList();
+    loadAppInfo();
+
+    // Anything in the page may ask for a specific section — the Manual's
+    // support cross-link is the first caller.
+    doc.addEventListener('click', event => {
+      const jump = event.target.closest('[data-open-app-settings-section]');
+      if (!jump) return;
+      event.preventDefault();
+      open(jump.dataset.openAppSettingsSection, jump);
+    });
+
+    return { open, close, isOpen, showSection, refreshAppInfo: loadAppInfo };
+  }
+
+  return {
+    STORAGE_KEY,
+    SCHEMA_VERSION,
+    CHANGE_EVENT,
+    THEMES,
+    DENSITIES,
+    TEXT_SCALES,
+    MOTIONS,
+    STARTUPS,
+    THEME_COLORS,
+    DEFAULTS,
+    FIELDS,
+    defaults,
+    normalize,
+    read,
+    write,
+    clear,
+    resolveTheme,
+    resolveMotion,
+    colorScheme,
+    themeColor,
+    rootAttributes,
+    install,
+    mountSurface,
+    CUSTOM_THEME_KEY,
+    CUSTOM_THEME_SCHEMA,
+    CUSTOM_THEME_TOKENS,
+    MAX_CUSTOM_THEMES,
+    MAX_THEME_BYTES,
+    MAX_NAME_LENGTH,
+    CRITICAL_PAIRS,
+    parseHex,
+    contrastRatio,
+    cleanThemeName,
+    validateTheme,
+    themeProperties,
+    readCustomThemes,
+    writeCustomThemes,
+  };
+}));

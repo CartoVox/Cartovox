@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+STYLES = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
 WORKSPACE = (ROOT / "web" / "map-workspace.js").read_text(encoding="utf-8")
 
 
@@ -159,6 +160,37 @@ class MapDensityDashboardContractTests(unittest.TestCase):
         self.assertIn('id="map-resolution-summary"', viewport)
         self.assertIn('id="map-resolution-explanation"', viewport)
         self.assertNotIn('map-resolution-badge hidden', viewport)
+
+    def test_the_measurement_stays_but_its_explanation_collapses(self):
+        # The paragraph used to print permanently beside the measurement, so a
+        # block of prose sat across the top of every map with no way to put it
+        # away. The claim stays; the explanation of the claim folds up.
+        viewport = INDEX[INDEX.index('id="map-viewport"'):]
+        badge = viewport[viewport.index('id="map-resolution-badge"'):
+                         viewport.index('id="cell-inspector"')]
+        self.assertIn('id="map-resolution-toggle"', badge)
+        self.assertIn('aria-controls="map-resolution-explanation"', badge)
+        self.assertIn('aria-expanded="false"', badge)
+        # The summary carries no hidden attribute; the explanation starts hidden.
+        summary = badge[badge.index('id="map-resolution-summary"'):]
+        self.assertNotIn("hidden", summary[:summary.index(">")])
+        explanation = badge[badge.index('id="map-resolution-explanation"'):]
+        self.assertIn("hidden", explanation[:explanation.index(">")])
+
+    def test_the_badge_toggle_is_wired_and_leaves_the_map_draggable(self):
+        setup = APP[APP.index("function setupMapResolutionBadge"):]
+        setup = setup[:setup.index("\n}\n") + 2]
+        self.assertIn("aria-expanded", setup)
+        self.assertIn("explanation.hidden = !expanded", setup)
+        self.assertIn("setExpanded(false)", setup)
+        self.assertIn("setupMapResolutionBadge();", APP)
+        # Only the toggle may take pointer events, or the map stops panning
+        # under the badge.
+        self.assertIn("pointer-events: none", STYLES[
+            STYLES.index(".map-resolution-badge {"):
+            STYLES.index(".map-resolution-line {")])
+        self.assertIn("pointer-events: auto", STYLES[
+            STYLES.index(".map-resolution-toggle {"):])
 
     def test_density_swap_is_preloaded_and_does_not_call_full_display_path(self):
         request_body = APP[
