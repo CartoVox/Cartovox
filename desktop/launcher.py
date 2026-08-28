@@ -13,6 +13,7 @@ import html
 import logging
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -31,6 +32,24 @@ APP_TITLE = "Atlas Studio"
 def _debug_enabled() -> bool:
     value = os.environ.get("ATLAS_STUDIO_DESKTOP_DEBUG", "").strip().lower()
     return value in {"1", "true", "yes", "on"}
+
+
+def _smoke_test_seconds() -> float | None:
+    """Return the bounded headless runtime-smoke duration requested by CI."""
+    value = os.environ.get("ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS", "").strip()
+    if not value:
+        return None
+    try:
+        seconds = float(value)
+    except ValueError as exc:
+        raise ValueError(
+            "ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS must be a number"
+        ) from exc
+    if not 1.0 <= seconds <= 120.0:
+        raise ValueError(
+            "ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS must be between 1 and 120"
+        )
+    return seconds
 
 
 def _webview_start_options() -> dict:
@@ -225,6 +244,25 @@ def _confirm_close_if_busy(window, session: DesktopSession) -> bool:
 
 def main() -> int:
     session = DesktopSession()
+    smoke_seconds = _smoke_test_seconds()
+    if smoke_seconds is not None:
+        try:
+            session.start()
+            logging.getLogger(LOGGER_NAME).info(
+                "Frozen runtime smoke test will remain available for %.1f seconds",
+                smoke_seconds,
+            )
+            time.sleep(smoke_seconds)
+            return 0
+        except BaseException as exc:
+            logging.getLogger(LOGGER_NAME).exception(
+                "Frozen runtime smoke test failed"
+            )
+            print(f"{APP_TITLE}: frozen runtime smoke test failed: {exc}", file=sys.stderr)
+            return 2
+        finally:
+            session.stop()
+
     licenses = BetaLicenseManager(session.app_data_dir)
     activation_required = (
         beta_gate_required() and licenses.current_license() is None

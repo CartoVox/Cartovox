@@ -1,4 +1,10 @@
-from desktop.launcher import _confirm_close_if_busy, _debug_enabled
+import pytest
+
+from desktop.launcher import (
+    _confirm_close_if_busy,
+    _debug_enabled,
+    _smoke_test_seconds,
+)
 
 
 class FakeSession:
@@ -37,3 +43,16 @@ def test_desktop_debug_flag_is_explicit(monkeypatch):
     assert _debug_enabled() is False
     monkeypatch.setenv("ATLAS_STUDIO_DESKTOP_DEBUG", "yes")
     assert _debug_enabled() is True
+
+
+def test_desktop_runtime_smoke_duration_is_explicit_and_bounded(monkeypatch):
+    monkeypatch.delenv("ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS", raising=False)
+    assert _smoke_test_seconds() is None
+
+    monkeypatch.setenv("ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS", "8")
+    assert _smoke_test_seconds() == 8.0
+
+    for invalid in ("invalid", "0.5", "121"):
+        monkeypatch.setenv("ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS", invalid)
+        with pytest.raises(ValueError):
+            _smoke_test_seconds()

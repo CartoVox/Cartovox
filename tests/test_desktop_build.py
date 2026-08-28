@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from urllib.error import URLError
 
 import pytest
 
@@ -19,6 +20,7 @@ from desktop.build.build import (
 )
 from desktop.build.verify_linux_compat import parse_glibc_versions, version_tuple
 from desktop.build.make_icons import generate_icons, render_icon
+from desktop.build.smoke_frozen_app import RUNTIME_ASSETS, verify_runtime_assets
 from desktop.version import APP_BUNDLE_ID, APP_DISPLAY_NAME, APP_VERSION
 
 
@@ -254,6 +256,49 @@ def test_frozen_web_asset_verification_catches_missing_vendor_files(tmp_path):
         verify_frozen_web_assets(executable, source_web)
 
 
+def test_frozen_runtime_smoke_verifies_local_asset_bytes_and_mime_types(
+    tmp_path, monkeypatch
+):
+    source_web = tmp_path / "web"
+    source_web.mkdir()
+    payloads = {"": b"<title>Atlas Studio</title>"}
+    content_types = {"": "text/html; charset=utf-8"}
+    for relative, content_type in RUNTIME_ASSETS.items():
+        source = source_web / relative
+        source.parent.mkdir(parents=True, exist_ok=True)
+        payloads[relative] = f"asset:{relative}".encode()
+        content_types[relative] = content_type
+        source.write_bytes(payloads[relative])
+
+    class Response:
+        def __init__(self, relative):
+            self.relative = relative
+            self.headers = {"Content-Type": content_types[relative]}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return payloads[self.relative]
+
+    def fake_open(url, timeout):
+        assert timeout == 5
+        relative = url.removeprefix("http://127.0.0.1:9999/")
+        if relative not in payloads:
+            raise URLError(relative)
+        return Response(relative)
+
+    monkeypatch.setattr("desktop.build.smoke_frozen_app.urlopen", fake_open)
+    verify_runtime_assets("http://127.0.0.1:9999", source_web)
+
+    content_types["dashboard-shell.js"] = "text/plain"
+    with pytest.raises(RuntimeError, match="Unexpected dashboard-shell.js"):
+        verify_runtime_assets("http://127.0.0.1:9999", source_web)
+
+
 def test_release_workflow_builds_linux_and_uses_versioned_notes():
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github" / "workflows" / "build-desktop.yml").read_text(
@@ -267,6 +312,7 @@ def test_release_workflow_builds_linux_and_uses_versioned_notes():
     assert "CURRENT TESTER BUILD — Atlas Studio $ATLAS_RELEASE_TAG" in workflow
     assert "v0.1.6.txt" not in workflow
     assert "atlas-install-check" in workflow
+    assert workflow.count("smoke_frozen_app.py") == 3
     assert "_internal\\web\\vendor\\three.min.js" in workflow
     assert "_internal\\web\\vendor\\marked.min.js" in workflow
     for name in (
@@ -300,6 +346,7 @@ def test_portable_linux_workflow_enforces_old_glibc_and_publishes_checksums():
     assert "QTWEBENGINE_DISABLE_SANDBOX" not in workflow
     assert "QT_QPA_PLATFORM=offscreen" not in workflow
     assert "xvfb-run -a" in workflow
+    assert "smoke_frozen_app.py" in workflow
     assert "--max-glibc 2.28" in workflow
     assert "--linux-portable" in workflow
     assert "check-runtime.sh" in workflow
