@@ -128,6 +128,11 @@ class ResolutionContractTests(unittest.TestCase):
             "ice_fraction": "continuous",
             "depth_to_water_m": "continuous",
             "aquifer_thickness_m": "continuous",
+            "soil_fertility": "continuous",
+            "soil_depth_m": "continuous",
+            "soil_drainage": "continuous",
+            "soil_rockiness": "continuous",
+            "soil_organic_carbon": "continuous",
             "farming_potential": "continuous",
             "season_midwinter_temperature": "continuous",
             "season_spring_temperature": "continuous",
@@ -201,6 +206,14 @@ class ResolutionContractTests(unittest.TestCase):
         self.assertEqual(
             SCALED_VIEW_REGISTRY["groundwater"]["required_files"],
             ("aquifers.json",))
+        self.assertEqual(
+            SCALED_VIEW_REGISTRY["soil_properties"]["dynamic_mode"],
+            "variants")
+        self.assertEqual(
+            {row["key"] for row in SCALED_VIEW_REGISTRY[
+                "soil_properties"]["variants"]},
+            {"fertility", "depth", "drainage", "rockiness",
+             "organic_carbon"})
         self.assertNotIn("tectonics", SCALED_VIEW_REGISTRY)
         self.assertNotIn("seasonal_temperature", SCALED_VIEW_REGISTRY)
 
@@ -483,11 +496,14 @@ class ScaledCacheLifecycleTests(unittest.TestCase):
         exported.write_bytes(b"author")
         scaled = self._entry("01_relief@2x.png", 10, 1_000_000_000)
         dynamic = self._entry("__scaled_soils.png", 10, 1_000_000_000)
+        variant = self._entry(
+            "__scaled_soil_properties--depth@3x.png", 10, 1_000_000_000)
         result = invalidate_scaled_cache(str(self.world))
 
-        self.assertGreaterEqual(result["removed_files"], 4)
+        self.assertGreaterEqual(result["removed_files"], 6)
         self.assertFalse(scaled[0].exists())
         self.assertFalse(dynamic[0].exists())
+        self.assertFalse(variant[0].exists())
         self.assertTrue(durable.exists())
         self.assertTrue(exported.exists())
 

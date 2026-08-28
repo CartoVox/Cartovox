@@ -1634,6 +1634,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     world_dir,
                     view_id,
                     selected,
+                    variant=(query.get("variant") or [None])[0],
                     rivers=query_flag(
                         "rivers", overlay_defaults.get("rivers", False)),
                     lakes=query_flag(
@@ -1687,7 +1688,7 @@ class StudioHandler(BaseHTTPRequestHandler):
 
             from world.upsample import (
                 SCALED_SOURCE_FILES, render_scaled_source,
-                scaled_source_etag, validate_scale,
+                scaled_source_etag, validate_scale, validate_view_variant,
             )
 
             view = (query.get("view") or [""])[0]
@@ -1701,6 +1702,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             raw_scale = (query.get("scale") or [""])[0]
             try:
                 scale = validate_scale(raw_scale)
+                variant = validate_view_variant(
+                    view, (query.get("variant") or [None])[0])
             except ValueError as exc:
                 return self._send_json({"error": str(exc)}, 400)
 
@@ -1716,8 +1719,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                 }, 409)
 
             try:
-                target = render_scaled_source(world_dir, view, scale)
-                etag = scaled_source_etag(world_dir, view, scale)
+                if variant is None:
+                    target = render_scaled_source(world_dir, view, scale)
+                    etag = scaled_source_etag(world_dir, view, scale)
+                else:
+                    target = render_scaled_source(
+                        world_dir, view, scale, variant=variant)
+                    etag = scaled_source_etag(
+                        world_dir, view, scale, variant=variant)
             except FileNotFoundError as exc:
                 return self._send_json({"error": str(exc)}, 409)
             except (EOFError, KeyError, TypeError, ValueError,

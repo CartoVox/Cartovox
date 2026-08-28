@@ -132,6 +132,34 @@ def test_density_target_uses_advertised_scale_and_globe_stays_at_one_x():
     assert result["globe"].endswith("view=biomes&scale=1")
 
 
+@pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
+def test_density_target_preserves_dynamic_property_for_map_and_globe():
+    result = _run_workspace("""
+        const capability = {
+          endpoint: '/api/worlds/a/scaled-map', view: 'soil_properties',
+          supported_scales: [1, 2, 3, 4],
+          simulation_dimensions: {width: 1440, height: 720},
+        };
+        const base = {
+          viewId: 'soil_properties', capability, variant: 'organic_carbon',
+          originalUrl: '/api/worlds/a/dynamic-map?view=soil_properties&variant=organic_carbon',
+          originalScale: 1, currentScale: 1,
+          viewportWidth: 900, mapZoom: 1, devicePixelRatio: 2,
+        };
+        process.stdout.write(JSON.stringify({
+          map: workspace.detailTarget({...base, selection: '3'}),
+          globe: workspace.globeTextureUrl(base),
+        }));
+    """)
+    assert result["map"] == {
+        "url": "/api/worlds/a/scaled-map?view=soil_properties&scale=3&variant=organic_carbon",
+        "scale": 3,
+        "original": False,
+    }
+    assert result["globe"].endswith(
+        "view=soil_properties&scale=1&variant=organic_carbon")
+
+
 def test_dashboard_loads_the_module_and_delegates_controller_decisions():
     assert INDEX.index('src="map-density.js"') < INDEX.index('src="map-workspace.js"')
     assert INDEX.index('src="map-workspace.js"') < INDEX.index('src="app.js"')
@@ -144,4 +172,3 @@ def test_dashboard_loads_the_module_and_delegates_controller_decisions():
         assert call in APP
     assert "Math.max(0, (width - viewportWidth) / 2)" in WORKSPACE
     assert "const requested = views.find" in WORKSPACE
-

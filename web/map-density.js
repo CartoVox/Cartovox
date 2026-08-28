@@ -71,12 +71,13 @@
       Boolean(filter.overlays?.[overlay.key]) === (overlay.default !== false));
   }
 
-  function scaledUrl(endpoint, view, scale) {
+  function scaledUrl(endpoint, view, scale, variant = null) {
     if (!endpoint || !view || !Number.isInteger(Number(scale))) return null;
     const isAbsolute = /^[a-z][a-z0-9+.-]*:/i.test(String(endpoint));
     const url = new URL(String(endpoint), 'http://atlas.local');
     url.searchParams.set('view', String(view));
     url.searchParams.set('scale', String(Number(scale)));
+    if (variant) url.searchParams.set('variant', String(variant));
     return isAbsolute ? url.href : `${url.pathname}${url.search}`;
   }
 

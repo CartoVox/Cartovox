@@ -185,7 +185,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 13)
+            self.assertEqual(captured["data"]["schema_version"], 14)
             self.assertEqual(
                 captured["data"]["resolution_contract"]["supported_scales"],
                 [1, 2, 3, 4])
@@ -226,6 +226,12 @@ class MapCatalogTests(unittest.TestCase):
                 "elevation": np.zeros(shape, dtype=np.float32),
                 "land": np.ones(shape, dtype=bool),
                 "soil_id": np.ones(shape, dtype=np.int16),
+                "soil_fertility": np.full(shape, 0.6, dtype=np.float32),
+                "soil_depth_m": np.full(shape, 1.4, dtype=np.float32),
+                "soil_drainage": np.full(shape, 0.7, dtype=np.float32),
+                "soil_rockiness": np.full(shape, 0.2, dtype=np.float32),
+                "soil_organic_carbon": np.full(
+                    shape, 0.35, dtype=np.float32),
                 "bedrock_id": np.ones(shape, dtype=np.int16),
                 "is_river": np.zeros(shape, dtype=bool),
                 "drainage_km2": np.ones(shape, dtype=np.float32),
@@ -243,8 +249,16 @@ class MapCatalogTests(unittest.TestCase):
                 for view in build_map_catalog("world_test", world_dir)["views"]
             }
             self.assertTrue(views["soils"]["available"])
+            self.assertTrue(views["soil_properties"]["available"])
             self.assertTrue(views["bedrock"]["available"])
             self.assertTrue(views["resources"]["available"])
+            self.assertEqual(views["soil_properties"]["dynamic"]["mode"],
+                             "variants")
+            self.assertEqual(
+                {row["key"] for row in
+                 views["soil_properties"]["dynamic"]["variants"]},
+                {"fertility", "depth", "drainage", "rockiness",
+                 "organic_carbon"})
             for view_id in ("soils", "bedrock", "resources"):
                 capability = views[view_id]["resolution"]
                 self.assertEqual(capability["mode"], "saved_field_rerender")
@@ -483,7 +497,7 @@ class MapCatalogTests(unittest.TestCase):
             relief = views["relief"]["resolution"]
             biomes = views["biomes"]["resolution"]
 
-            self.assertEqual(catalog["schema_version"], 13)
+            self.assertEqual(catalog["schema_version"], 14)
             self.assertEqual(relief["mode"], "saved_field_rerender")
             self.assertTrue(relief["selector"])
             self.assertEqual(relief["supported_scales"], [1, 2, 3, 4])

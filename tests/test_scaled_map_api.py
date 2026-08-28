@@ -62,7 +62,7 @@ class ScaledMapEndpointTests(unittest.TestCase):
             "bedrock", "resources", "realms", "river_regimes",
             "stream_order", "lake_regimes", "drainage_basins",
             "natural_regions", "domestication", "koppen", "sea_ice",
-            "groundwater",
+            "groundwater", "soil_properties",
         }.issubset(SCALED_SOURCE_FILES))
         self.assertTrue(set(SCALED_SOURCE_FILES).issubset(catalogued))
 
@@ -84,6 +84,33 @@ class ScaledMapEndpointTests(unittest.TestCase):
         self.assertEqual(options["content_type"], "image/png")
         self.assertEqual(options["etag"], '"atlas-scaled-test"')
         self.assertIn("must-revalidate", options["cache_control"])
+
+    def test_variant_request_is_validated_and_kept_in_render_and_etag(self):
+        target = str(
+            self.world / "projection_sources"
+            / "__scaled_soil_properties--depth@3x.png")
+        with patch(
+            "world.upsample.render_scaled_source", return_value=target
+        ) as render, patch(
+            "world.upsample.scaled_source_etag",
+            return_value='"atlas-scaled-soil-depth"',
+        ) as etag:
+            handler = self._dispatch(
+                "?view=soil_properties&scale=3&variant=depth")
+
+        render.assert_called_once_with(
+            os.path.realpath(self.world), "soil_properties", 3,
+            variant="depth")
+        etag.assert_called_once_with(
+            os.path.realpath(self.world), "soil_properties", 3,
+            variant="depth")
+        self.assertEqual(handler.file_responses[0][0], target)
+
+        invalid = self._dispatch(
+            "?view=soil_properties&scale=2&variant=salinity")
+        self.assertEqual(invalid.json_responses[-1][1], 400)
+        self.assertIn("map property must be one of",
+                      invalid.json_responses[-1][0]["error"])
 
     def test_only_registered_saved_field_views_are_supported(self):
         from world.upsample import SCALED_SOURCE_FILES

@@ -97,6 +97,17 @@ class MapDensityPolicyTests(unittest.TestCase):
         self.assertEqual(
             result, "/api/worlds/a/scaled-map?cache=1&view=biomes&scale=3")
 
+    def test_scaled_url_keeps_a_selected_property(self):
+        result = _run_density("""
+            process.stdout.write(JSON.stringify(
+              density.scaledUrl(
+                '/api/worlds/a/scaled-map', 'soil_properties', 4, 'depth')
+            ));
+        """)
+        self.assertEqual(
+            result,
+            "/api/worlds/a/scaled-map?view=soil_properties&scale=4&variant=depth")
+
     def test_custom_categories_or_overlays_are_not_scaled_silently(self):
         result = _run_density("""
             const view = {dynamic: {

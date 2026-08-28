@@ -41,10 +41,11 @@ from .upsample import (
     upsample_continuous,
     upsample_mask,
     validate_scale,
+    validate_view_variant,
 )
 
 
-DYNAMIC_MAP_SCHEMA_VERSION = 3
+DYNAMIC_MAP_SCHEMA_VERSION = 4
 DYNAMIC_VIEW_IDS = frozenset(
     view_id for view_id, spec in SCALED_VIEW_REGISTRY.items()
     if spec.get("dynamic_filter")
@@ -271,7 +272,8 @@ def _precipitation_categories() -> list[dict]:
 
 def _view_categories(world_dir: str, view_id: str,
                      data: np.lib.npyio.NpzFile) -> list[dict]:
-    if SCALED_VIEW_REGISTRY[view_id].get("dynamic_mode") == "scalar":
+    if SCALED_VIEW_REGISTRY[view_id].get("dynamic_mode") in {
+            "scalar", "variants"}:
         return []
     if view_id == "soils":
         return [_category(row[0], row[1], row[2], index)
@@ -371,13 +373,30 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     mode = str(
         SCALED_VIEW_REGISTRY[view_id].get("dynamic_mode") or "categories")
     overlays = []
-    if mode == "scalar":
-        return {
+    if mode in {"scalar", "variants"}:
+        result = {
             "schema_version": DYNAMIC_MAP_SCHEMA_VERSION,
             "mode": mode,
             "categories": [],
             "overlays": [],
         }
+        if mode == "variants":
+            rows = SCALED_VIEW_REGISTRY[view_id].get("variants") or ()
+            result["variants"] = [
+                {
+                    "key": str(row["key"]),
+                    "label": str(row["label"]),
+                    "unit": str(row.get("unit") or ""),
+                    "minimum": float((row.get("scalar") or {}).get(
+                        "vmin", 0.0)),
+                    "maximum": float((row.get("scalar") or {}).get(
+                        "vmax", 1.0)),
+                    "gradient": list(row.get("gradient") or ()),
+                    "default": index == 0,
+                }
+                for index, row in enumerate(rows)
+            ]
+        return result
     if view_id == "domestication":
         overlays.extend([
             {
@@ -858,13 +877,18 @@ def _draw_groundwater_labels(image: Image.Image, aquifer_ids: np.ndarray,
 
 
 def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
-                  land: np.ndarray) -> np.ndarray:
+                  land: np.ndarray,
+                  variant_key: str | None = None) -> np.ndarray:
     """Paint a clean field plate, rerendered rather than resizing a sheet."""
     from matplotlib import colormaps
 
     view_spec = SCALED_VIEW_REGISTRY[view_id]
-    scalar = view_spec.get("scalar") or {}
-    values = np.asarray(data[str(view_spec["primary_field"])], dtype=float)
+    variant = _variant_spec(view_id, variant_key)
+    scalar = (variant.get("scalar") if variant else view_spec.get("scalar")) \
+        or {}
+    field_name = str(
+        variant["field"] if variant else view_spec["primary_field"])
+    values = np.asarray(data[field_name], dtype=float)
     if scalar.get("log"):
         values = np.log10(np.maximum(values, 1e-3))
     finite = values[np.isfinite(values)]
@@ -953,12 +977,27 @@ class _FieldBundle:
         return self._fields[name]
 
 
+def _variant_spec(view_id: str, variant_key: str | None) -> dict | None:
+    rows = SCALED_VIEW_REGISTRY[view_id].get("variants") or ()
+    if not rows:
+        return None
+    chosen = str(variant_key or rows[0]["key"])
+    for row in rows:
+        if str(row.get("key")) == chosen:
+            return row
+    raise ValueError("unknown map property: " + chosen)
+
+
 def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
-                      scale: int, world_dir: str | None = None) -> _FieldBundle:
+                      scale: int, world_dir: str | None = None,
+                      variant_key: str | None = None) -> _FieldBundle:
     """Load only fields used by one dynamic drawing under the central rules."""
     scale = validate_scale(scale)
     computed = SCALED_VIEW_REGISTRY[view_id].get("computed")
     wanted = set(_REQUIRED_FIELDS[view_id])
+    variant = _variant_spec(view_id, variant_key)
+    if variant:
+        wanted = {"elevation", "land", str(variant["field"])}
     if computed in {"koppen", "sea_ice"}:
         # Threshold categories are classified once on the native simulation
         # grid, then enlarged with nearest-neighbour semantics. This prevents
@@ -1023,7 +1062,8 @@ def _dynamic_dependency_stamps(world_dir: str,
 @lru_cache(maxsize=36)
 def _render_cached(data_path: str, data_mtime_ns: int,
                    dependency_stamps: tuple[tuple, ...],
-                   view_id: str, selected_keys: tuple[str, ...],
+                   view_id: str, variant_key: str,
+                   selected_keys: tuple[str, ...],
                    river_enabled: bool, lake_enabled: bool,
                    graticule_enabled: bool, label_enabled: bool,
                    spread_enabled: bool, wild_crops_enabled: bool,
@@ -1042,7 +1082,8 @@ def _render_cached(data_path: str, data_mtime_ns: int,
         if unknown:
             raise ValueError("unknown map classes: " + ", ".join(sorted(unknown)))
 
-        render_data = _resampled_fields(data, view_id, scale, world_dir)
+        render_data = _resampled_fields(
+            data, view_id, scale, world_dir, variant_key or None)
         elevation = np.asarray(render_data["elevation"], dtype=float)
         land = np.asarray(render_data["land"], dtype=bool)
         if elevation.ndim != 2 or land.shape != elevation.shape:
@@ -1050,8 +1091,9 @@ def _render_cached(data_path: str, data_mtime_ns: int,
         grid = Grid(elevation.shape[1], elevation.shape[0], 6371.0)
         rgb, shade = _neutral_geography(grid, elevation, land)
 
-        if spec.get("mode") == "scalar":
-            rgb = _paint_scalar(rgb, render_data, view_id, land)
+        if spec.get("mode") in {"scalar", "variants"}:
+            rgb = _paint_scalar(
+                rgb, render_data, view_id, land, variant_key or None)
         elif view_id == "resources":
             rgb = _paint_resources(
                 rgb, shade, render_data, categories, selected, land)
@@ -1117,6 +1159,7 @@ def render_dynamic_map(world_dir: str, view_id: str,
                        wild_crops: bool | None = None,
                        cradles: bool | None = None,
                        arid_support: bool | None = None,
+                       variant: str | None = None,
                        scale: int = 1) -> bytes:
     """Render one filtered PNG without mutating the saved world."""
     if view_id not in DYNAMIC_VIEW_IDS:
@@ -1128,6 +1171,7 @@ def render_dynamic_map(world_dir: str, view_id: str,
     spec = dynamic_map_spec(world_dir, view_id)
     if not spec:
         raise ValueError(f"{view_id} is unavailable for this saved world")
+    variant_key = str(validate_view_variant(view_id, variant) or "")
     overlay_defaults = {
         row["key"]: row.get("default", True)
         for row in spec.get("overlays", [])
@@ -1148,7 +1192,7 @@ def render_dynamic_map(world_dir: str, view_id: str,
         cradles = bool(overlay_defaults.get("cradles", False))
     if arid_support is None:
         arid_support = bool(overlay_defaults.get("arid_support", False))
-    if spec.get("mode") == "scalar":
+    if spec.get("mode") in {"scalar", "variants"}:
         # Scalar plates intentionally expose no contextual overlay controls;
         # their 1x dynamic source and cached density redraw must therefore use
         # the same clean field-only presentation.
@@ -1160,7 +1204,8 @@ def render_dynamic_map(world_dir: str, view_id: str,
     selected = tuple(sorted({str(value) for value in selected_keys if value}))
     return _render_cached(
         data_path, os.stat(data_path).st_mtime_ns,
-        _dynamic_dependency_stamps(world_dir, view_id), view_id, selected,
+        _dynamic_dependency_stamps(world_dir, view_id), view_id, variant_key,
+        selected,
         bool(rivers), bool(lakes), bool(graticule), bool(labels),
         bool(spread), bool(wild_crops), bool(cradles), bool(arid_support),
         scale)

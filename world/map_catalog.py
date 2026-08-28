@@ -27,7 +27,8 @@ from .upsample import (SCALED_SOURCE_FILES, SUPPORTED_SCALES,
                        scaled_view_required_files)
 
 
-# Schema 13 adds groundwater bodies. Schema 12 adds annual sea ice and
+# Schema 14 adds selectable continuous soil properties. Schema 13 adds
+# groundwater bodies. Schema 12 adds annual sea ice and
 # potential winter extent. Schema 11 adds
 # Köppen climate codes. Schema 10 adds domestication and
 # agricultural reach. Schema 9 adds named
@@ -37,7 +38,7 @@ from .upsample import (SCALED_SOURCE_FILES, SUPPORTED_SCALES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 13
+MAP_CATALOG_SCHEMA_VERSION = 14
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
     "Vector linework stays sharp at any zoom, but the simulation did not "
@@ -106,6 +107,12 @@ STATIC_MAP_VIEWS = (
         "id": "soils", "group": "terrain", "title": "Soils",
         "filename": "17_soils.png", "inspectable": True, "legend": "soils",
         "description": "Filter soil classes and optionally remove rivers, lakes, or the map grid.",
+    },
+    {
+        "id": "soil_properties", "group": "terrain",
+        "title": "Soil properties",
+        "filename": "__dynamic_soil_properties.png", "inspectable": True,
+        "description": "Switch between fertility, profile depth, free drainage, rockiness, and organic carbon without replacing the categorical soil map.",
     },
     {
         "id": "bedrock", "group": "terrain", "title": "Bedrock",

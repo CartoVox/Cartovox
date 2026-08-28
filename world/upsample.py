@@ -52,8 +52,8 @@ from .sphere import Grid
 SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
-SCALED_RENDER_CACHE_SCHEMA_VERSION = 2
-SCALED_RENDER_VERSION = 9
+SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
+SCALED_RENDER_VERSION = 10
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -75,6 +75,51 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_soils.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "soil_id"),
         "primary_field": "soil_id", "dynamic_filter": True,
+    },
+    "soil_properties": {
+        "output": "__scaled_soil_properties.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "soil_fertility", "soil_depth_m",
+            "soil_drainage", "soil_rockiness", "soil_organic_carbon"),
+        "primary_field": "soil_fertility", "dynamic_filter": True,
+        "dynamic_mode": "variants",
+        "variants": (
+            {
+                "key": "fertility", "label": "Fertility",
+                "field": "soil_fertility", "unit": "relative index",
+                "scalar": {"cmap": "YlGn", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#ffffcc", "#78c679", "#006837"),
+            },
+            {
+                "key": "depth", "label": "Profile depth",
+                "field": "soil_depth_m", "unit": "metres",
+                "scalar": {"cmap": "YlOrBr", "vmin": 0.0, "vmax": 4.0,
+                           "mask_ocean": True},
+                "gradient": ("#ffffd4", "#fe9929", "#8c2d04"),
+            },
+            {
+                "key": "drainage", "label": "Free drainage",
+                "field": "soil_drainage", "unit": "relative index",
+                "scalar": {"cmap": "BrBG", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#8c510a", "#f5f5f5", "#01665e"),
+            },
+            {
+                "key": "rockiness", "label": "Rockiness",
+                "field": "soil_rockiness", "unit": "relative index",
+                "scalar": {"cmap": "copper", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#160b07", "#b36f45", "#ffc77f"),
+            },
+            {
+                "key": "organic_carbon", "label": "Organic carbon",
+                "field": "soil_organic_carbon", "unit": "relative index",
+                "scalar": {"cmap": "Greens", "vmin": 0.0, "vmax": 0.8,
+                           "mask_ocean": True},
+                "gradient": ("#f7fcf5", "#74c476", "#00441b"),
+            },
+        ),
     },
     "bedrock": {
         "output": "__scaled_bedrock.png", "renderer": "dynamic",
@@ -221,6 +266,11 @@ FIELD_RESAMPLING = MappingProxyType({
     "ice_fraction": "continuous",
     "depth_to_water_m": "continuous",
     "aquifer_thickness_m": "continuous",
+    "soil_fertility": "continuous",
+    "soil_depth_m": "continuous",
+    "soil_drainage": "continuous",
+    "soil_rockiness": "continuous",
+    "soil_organic_carbon": "continuous",
     "farming_potential": "continuous",
     "season_midwinter_temperature": "continuous",
     "season_spring_temperature": "continuous",
@@ -360,10 +410,37 @@ def _validate_source(source_key: str) -> str:
     return source_key
 
 
-def _scaled_output_path(world_dir: str, source_key: str, scale: int) -> str:
+def validate_view_variant(source_key: str,
+                          variant: str | None = None) -> str | None:
+    """Return a registered view variant, or reject an unknown property."""
+    source_key = _validate_source(source_key)
+    rows = SCALED_VIEW_REGISTRY[source_key].get("variants") or ()
+    if not rows:
+        if variant not in (None, ""):
+            raise ValueError(f"{source_key} does not accept a map property")
+        return None
+    chosen = str(variant or rows[0]["key"])
+    valid = {str(row["key"]) for row in rows}
+    if chosen not in valid:
+        raise ValueError("map property must be one of " + ", ".join(sorted(valid)))
+    return chosen
+
+
+def _view_variant_keys(source_key: str) -> tuple[str | None, ...]:
+    """Return every independently cached property for one registered view."""
+    rows = SCALED_VIEW_REGISTRY[_validate_source(source_key)].get("variants") or ()
+    return tuple(str(row["key"]) for row in rows) or (None,)
+
+
+def _scaled_output_path(world_dir: str, source_key: str, scale: int,
+                        variant: str | None = None) -> str:
     source_key = _validate_source(source_key)
     scale = validate_scale(scale)
+    variant = validate_view_variant(source_key, variant)
     filename = SCALED_SOURCE_FILES[source_key]
+    if variant:
+        stem, extension = os.path.splitext(filename)
+        filename = f"{stem}--{variant}{extension}"
     if scale > 1:
         stem, extension = os.path.splitext(filename)
         filename = f"{stem}@{scale}x{extension}"
@@ -392,10 +469,12 @@ def _scaled_dependency_records(world_dir: str,
 
 
 def scaled_source_cache_key(world_dir: str, source_key: str,
-                            scale: int) -> str:
+                            scale: int,
+                            variant: str | None = None) -> str:
     """Fingerprint every saved input that can change a scaled drawing."""
     source_key = _validate_source(source_key)
     scale = validate_scale(scale)
+    variant = validate_view_variant(source_key, variant)
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
         raise FileNotFoundError(
@@ -404,6 +483,7 @@ def scaled_source_cache_key(world_dir: str, source_key: str,
         "cache_schema_version": SCALED_RENDER_CACHE_SCHEMA_VERSION,
         "renderer_version": SCALED_RENDER_VERSION,
         "view": source_key,
+        "variant": variant,
         "scale": scale,
         "dependencies": _scaled_dependency_records(world_dir, source_key),
     }
@@ -435,30 +515,35 @@ def _cache_output_records(world_dir: str) -> list[dict]:
     records = []
     for view_id in SCALED_VIEW_REGISTRY:
         first_scale = 1 if _is_dynamic_cache_view(view_id) else 2
-        for scale in range(first_scale, MAX_SCALE + 1):
-            output = _scaled_output_path(world_dir, view_id, scale)
-            metadata = _scaled_metadata_path(output)
-            files = [path for path in (output, metadata) if os.path.isfile(path)]
-            if not files:
-                continue
-            size = 0
-            last_used_ns = 0
-            for path in files:
-                try:
-                    stat = os.stat(path)
-                except OSError:
+        for variant in _view_variant_keys(view_id):
+            for scale in range(first_scale, MAX_SCALE + 1):
+                output = _scaled_output_path(
+                    world_dir, view_id, scale, variant)
+                metadata = _scaled_metadata_path(output)
+                files = [
+                    path for path in (output, metadata) if os.path.isfile(path)
+                ]
+                if not files:
                     continue
-                size += int(stat.st_size)
-                last_used_ns = max(last_used_ns, int(stat.st_mtime_ns))
-            records.append({
-                "view": view_id,
-                "scale": scale,
-                "output": output,
-                "metadata": metadata,
-                "files": files,
-                "size_bytes": size,
-                "last_used_ns": last_used_ns,
-            })
+                size = 0
+                last_used_ns = 0
+                for path in files:
+                    try:
+                        stat = os.stat(path)
+                    except OSError:
+                        continue
+                    size += int(stat.st_size)
+                    last_used_ns = max(last_used_ns, int(stat.st_mtime_ns))
+                records.append({
+                    "view": view_id,
+                    "variant": variant,
+                    "scale": scale,
+                    "output": output,
+                    "metadata": metadata,
+                    "files": files,
+                    "size_bytes": size,
+                    "last_used_ns": last_used_ns,
+                })
     return records
 
 
@@ -474,15 +559,14 @@ def is_rebuildable_scaled_cache_path(relative_path: str) -> bool:
     filename = relative[len("projection_sources/"):]
     if "/" in filename:
         return False
-    for view_id, base in SCALED_SOURCE_FILES.items():
-        stem, extension = os.path.splitext(base)
-        if _is_dynamic_cache_view(view_id) and filename in {
-                base, base + ".cache.json"}:
-            return True
-        for scale in SUPPORTED_SCALES[1:]:
-            scaled = f"{stem}@{scale}x{extension}"
-            if filename in {scaled, scaled + ".cache.json"}:
-                return True
+    for view_id in SCALED_SOURCE_FILES:
+        first_scale = 1 if _is_dynamic_cache_view(view_id) else 2
+        for variant in _view_variant_keys(view_id):
+            for scale in range(first_scale, MAX_SCALE + 1):
+                output = os.path.basename(
+                    _scaled_output_path("", view_id, scale, variant))
+                if filename in {output, output + ".cache.json"}:
+                    return True
     # Metadata for the durable 1x relief/biome source is itself derived. The
     # source PNG remains in backups; a restored world simply rebuilds this
     # sidecar on the next density request.
@@ -626,13 +710,15 @@ def invalidate_scaled_cache(world_dir: str) -> dict:
     return {"removed_files": removed_files, "removed_bytes": removed_bytes}
 
 
-def scaled_source_etag(world_dir: str, source_key: str, scale: int) -> str:
+def scaled_source_etag(world_dir: str, source_key: str, scale: int,
+                       variant: str | None = None) -> str:
     """Return the strong HTTP validator for a rendered scaled source."""
-    output_path = _scaled_output_path(world_dir, source_key, scale)
+    output_path = _scaled_output_path(world_dir, source_key, scale, variant)
     metadata = _read_scaled_metadata(output_path)
     cache_key = metadata.get("cache_key")
     if not isinstance(cache_key, str) or len(cache_key) != 64:
-        cache_key = scaled_source_cache_key(world_dir, source_key, scale)
+        cache_key = scaled_source_cache_key(
+            world_dir, source_key, scale, variant)
     return f'"atlas-scaled-{cache_key}"'
 
 
@@ -791,7 +877,8 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
     return grid, cfg, elevation, land, hydro, biome_id, canopy
 
 
-def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str:
+def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
+                         variant: str | None = None) -> str:
     """Re-render one registered saved-field view at `scale`, and cache it.
 
     The output lives beside the 1x sheet in ``projection_sources/`` so the
@@ -800,8 +887,9 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
     """
     source_key = _validate_source(source_key)
     scale = validate_scale(scale)
+    variant = validate_view_variant(source_key, variant)
     view_spec = SCALED_VIEW_REGISTRY[source_key]
-    output_path = _scaled_output_path(world_dir, source_key, scale)
+    output_path = _scaled_output_path(world_dir, source_key, scale, variant)
     source_dir = os.path.dirname(output_path)
     os.makedirs(source_dir, exist_ok=True)
 
@@ -810,7 +898,8 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
     # worlds, views, and scales continue in parallel.
     with _scaled_render_lock(output_path):
         for attempt in range(2):
-            cache_key = scaled_source_cache_key(world_dir, source_key, scale)
+            cache_key = scaled_source_cache_key(
+                world_dir, source_key, scale, variant)
             metadata = _read_scaled_metadata(output_path)
             if (os.path.isfile(output_path)
                     and metadata.get("cache_key") == cache_key):
@@ -861,6 +950,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
                 software="Atlas Studio dashboard renderer",
                 extra={
                     "view": source_key,
+                    "variant": variant,
                     "scale": scale,
                     "simulation_resolution_unchanged": True,
                 },
@@ -882,7 +972,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
                 else:
                     from .dynamic_maps import render_dynamic_map
                     body = render_dynamic_map(
-                        world_dir, source_key, scale=scale)
+                        world_dir, source_key, variant=variant, scale=scale)
                     with Image.open(BytesIO(body)) as image:
                         image.save(
                             temporary_path, format="PNG", compress_level=4,
@@ -891,7 +981,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
                 # A re-simulation or author-visible config/name edit that
                 # lands during the draw invalidates it before publication.
                 final_key = scaled_source_cache_key(
-                    world_dir, source_key, scale)
+                    world_dir, source_key, scale, variant)
                 if final_key != cache_key:
                     if attempt == 0:
                         continue
@@ -906,6 +996,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
                     "cache_key": cache_key,
                     "renderer_version": SCALED_RENDER_VERSION,
                     "view": source_key,
+                    "variant": variant,
                     "scale": scale,
                     "dependencies": _scaled_dependency_records(
                         world_dir, source_key),

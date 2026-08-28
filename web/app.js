@@ -3287,6 +3287,7 @@ function dynamicMapFilter(view) {
   if (!view?.dynamic) return null;
   const key = dynamicMapFilterKey(view);
   if (!state.dynamicMapFilters[key]) {
+    const variants = view.dynamic.variants || [];
     state.dynamicMapFilters[key] = {
       selected: new Set(
         (view.dynamic.categories || [])
@@ -3298,6 +3299,7 @@ function dynamicMapFilter(view) {
           overlay.key, overlay.default !== false,
         ])
       ),
+      variant: (variants.find(row => row.default) || variants[0])?.key || null,
       expanded: false,
     };
   }
@@ -3310,6 +3312,7 @@ function mapViewUrl(view) {
   const url = new URL(view.dynamic.endpoint, window.location.origin);
   const selected = Array.from(filter.selected).sort();
   url.searchParams.set('include', selected.length ? selected.join(',') : '_none');
+  if (filter.variant) url.searchParams.set('variant', filter.variant);
   for (const overlay of view.dynamic.overlays || []) {
     url.searchParams.set(overlay.key, filter.overlays[overlay.key] ? '1' : '0');
   }
@@ -3513,6 +3516,7 @@ function mapDetailTarget(view) {
     mapZoom: state.mapZoom,
     devicePixelRatio: window.devicePixelRatio || 1,
     currentScale: state.mapDetailActiveScale,
+    variant: dynamicMapFilter(view)?.variant || null,
   });
 }
 
@@ -3617,6 +3621,7 @@ function mapGlobeTextureUrl(view) {
     viewId: view?.id,
     capability: mapDetailCapability(view),
     originalUrl: mapViewUrl(view),
+    variant: dynamicMapFilter(view)?.variant || null,
   });
 }
 
@@ -3876,7 +3881,10 @@ function setupLayerSwitcher() {
     const view = state.mapCatalog.find(item => item.id === state.activeLayer);
     const filter = dynamicMapFilter(view);
     if (!filter) return;
-    if (input.matches('[data-map-class]')) {
+    if (input.matches('[data-map-variant]')) {
+      filter.variant = input.dataset.mapVariant;
+      refreshActiveDynamicMap();
+    } else if (input.matches('[data-map-class]')) {
       if (input.checked) filter.selected.add(input.dataset.mapClass);
       else filter.selected.delete(input.dataset.mapClass);
       refreshActiveDynamicMap();
@@ -4093,6 +4101,43 @@ const MAP_LAYER_LEGENDS = {
 function renderMapLayerLegend(view) {
   const target = elements.mapLayerLegend;
   if (!target) return;
+  if (view?.dynamic?.mode === 'variants') {
+    const filter = dynamicMapFilter(view);
+    const variants = view.dynamic.variants || [];
+    const active = variants.find(row => row.key === filter.variant) || variants[0];
+    if (!active) {
+      target.classList.add('hidden');
+      target.innerHTML = '';
+      return;
+    }
+    const number = value => Number(value).toLocaleString(undefined, {
+      maximumFractionDigits: 2,
+    });
+    const range = `${number(active.minimum)}–${number(active.maximum)}`;
+    const gradient = `linear-gradient(90deg, ${(active.gradient || []).join(', ')})`;
+    target.innerHTML = `
+      <div class="map-property-head">
+        <strong>Property</strong>
+        <span>${escapeHtml(active.label)} · ${escapeHtml(range)} ${escapeHtml(active.unit || '')}</span>
+      </div>
+      <div class="map-property-options" role="radiogroup"
+           aria-label="Soil property shown">
+        ${variants.map(variant => `
+          <label class="map-filter-chip map-property-chip">
+            <input type="radio" name="map-property" data-map-variant="${escapeHtml(variant.key)}"
+                   ${variant.key === active.key ? 'checked' : ''}>
+            <span>${escapeHtml(variant.label)}</span>
+          </label>`).join('')}
+      </div>
+      <div class="map-property-scale" aria-label="${escapeHtml(active.label)} colour scale">
+        <span>${number(active.minimum)}</span>
+        <i style="--map-property-gradient:${escapeHtml(gradient)}"></i>
+        <span>${number(active.maximum)} ${escapeHtml(active.unit || '')}</span>
+      </div>`;
+    target.classList.add('is-interactive', 'is-variant');
+    target.classList.remove('hidden');
+    return;
+  }
   if (view?.dynamic && view.dynamic.mode !== 'scalar') {
     const filter = dynamicMapFilter(view);
     const categories = view.dynamic.categories || [];
@@ -4134,10 +4179,12 @@ function renderMapLayerLegend(view) {
             </label>`).join('')}
         </div>` : ''}`;
     target.classList.add('is-interactive');
+    target.classList.remove('is-variant');
     target.classList.remove('hidden');
     return;
   }
   target.classList.remove('is-interactive');
+  target.classList.remove('is-variant');
   const entries = MAP_LAYER_LEGENDS[view?.legend || view?.id];
   if (!entries) {
     target.classList.add('hidden');

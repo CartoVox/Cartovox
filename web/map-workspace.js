@@ -139,7 +139,8 @@
       return { ...original, scale: Number.isInteger(scale) ? scale : original.scale };
     }
     const url = density.scaledUrl(
-      capability.endpoint, capability.view || options.viewId, scale);
+      capability.endpoint, capability.view || options.viewId, scale,
+      options.variant);
     return url ? { url, scale, original: false } : original;
   }
 
@@ -147,7 +148,8 @@
     const capability = options.capability;
     if (!density || !capability) return options.originalUrl || null;
     return density.scaledUrl(
-      capability.endpoint, capability.view || options.viewId, 1)
+      capability.endpoint, capability.view || options.viewId, 1,
+      options.variant)
       || options.originalUrl || null;
   }
 

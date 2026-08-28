@@ -44,6 +44,7 @@ def _saved_world(world_dir):
     aquifer_thickness = np.where(
         land, np.where(np.indices(shape)[1] < 12, 520.0, 240.0), 0.0
     ).astype(np.float32)
+    columns = np.indices(shape)[1] / (width - 1)
     temp_coldest = np.where(land, 4.0, 2.0).astype(np.float32)
     temp_coldest[:, 0] = -2.0
     ice_fraction = np.zeros(shape, dtype=np.float32)
@@ -53,6 +54,12 @@ def _saved_world(world_dir):
         "elevation": np.where(land, 320.0, -1400.0).astype(np.float32),
         "land": land,
         "soil_id": np.where(np.indices(shape)[1] < 12, 1, 2).astype(np.int16),
+        "soil_fertility": np.where(land, columns, 0.0).astype(np.float32),
+        "soil_depth_m": np.where(land, 0.25 + columns * 3.5, 0.0).astype(np.float32),
+        "soil_drainage": np.where(land, 1.0 - columns, 0.0).astype(np.float32),
+        "soil_rockiness": np.where(land, columns ** 2, 0.0).astype(np.float32),
+        "soil_organic_carbon": np.where(
+            land, 0.08 + (1.0 - columns) * 0.62, 0.0).astype(np.float32),
         "bedrock_id": np.where(np.indices(shape)[1] < 12, 1, 4).astype(np.int16),
         "biome_id": np.where(land, 12, 0).astype(np.int16),
         "realm": np.where(land & (np.indices(shape)[1] >= 12), 0, -1).astype(np.int16),
@@ -195,6 +202,7 @@ class DynamicMapTests(unittest.TestCase):
             koppen = dynamic_map_spec(world_dir, "koppen")
             sea_ice = dynamic_map_spec(world_dir, "sea_ice")
             groundwater = dynamic_map_spec(world_dir, "groundwater")
+            soil_properties = dynamic_map_spec(world_dir, "soil_properties")
 
             self.assertIn("rivers", {
                 row["key"] for row in bedrock["overlays"]
@@ -237,6 +245,14 @@ class DynamicMapTests(unittest.TestCase):
             self.assertFalse({
                 row["key"]: row for row in groundwater["overlays"]
             }["rivers"]["default"])
+            self.assertEqual(soil_properties["mode"], "variants")
+            self.assertEqual(
+                [row["key"] for row in soil_properties["variants"]],
+                ["fertility", "depth", "drainage", "rockiness",
+                 "organic_carbon"])
+            self.assertTrue(soil_properties["variants"][0]["default"])
+            self.assertEqual(soil_properties["categories"], [])
+            self.assertEqual(soil_properties["overlays"], [])
             river_overlay = {
                 row["key"]: row for row in regimes["overlays"]
             }["rivers"]
@@ -290,6 +306,24 @@ class DynamicMapTests(unittest.TestCase):
             self.assertFalse(np.array_equal(renewable, fossil))
             self.assertFalse(np.array_equal(renewable, outlined))
             self.assertFalse(np.array_equal(labelled, plain))
+
+    def test_soil_properties_render_distinct_fixed_range_fields(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            fertility = _image(render_dynamic_map(
+                world_dir, "soil_properties", variant="fertility", scale=2))
+            depth = _image(render_dynamic_map(
+                world_dir, "soil_properties", variant="depth", scale=2))
+            carbon = _image(render_dynamic_map(
+                world_dir, "soil_properties", variant="organic_carbon",
+                scale=2))
+
+            self.assertEqual(fertility.shape[:2], (24, 48))
+            self.assertFalse(np.array_equal(fertility, depth))
+            self.assertFalse(np.array_equal(fertility, carbon))
+            with self.assertRaisesRegex(ValueError, "map property"):
+                render_dynamic_map(
+                    world_dir, "soil_properties", variant="salinity")
 
     def test_domestication_separates_potential_reach_crops_and_cradles(self):
         with tempfile.TemporaryDirectory() as world_dir:
@@ -443,10 +477,17 @@ class DynamicMapTests(unittest.TestCase):
 
             temperature = render_scaled_source(world_dir, "temperature", 2)
             soils = render_scaled_source(world_dir, "soils", 3)
+            fertility = render_scaled_source(
+                world_dir, "soil_properties", 2, variant="fertility")
+            depth = render_scaled_source(
+                world_dir, "soil_properties", 2, variant="depth")
             with Image.open(temperature) as image:
                 self.assertEqual(image.size, (48, 24))
             with Image.open(soils) as image:
                 self.assertEqual(image.size, (72, 36))
+            self.assertIn("--fertility@2x", fertility)
+            self.assertIn("--depth@2x", depth)
+            self.assertNotEqual(fertility, depth)
 
             # Scalar specs expose no context controls, so endpoint defaults
             # cannot silently add rivers or lakes to the clean field plate.
