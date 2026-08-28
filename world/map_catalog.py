@@ -27,13 +27,14 @@ from .upsample import (SCALED_SOURCE_FILES, SUPPORTED_SCALES,
                        scaled_view_required_files)
 
 
-# Schema 9 adds named natural regions. Schema 8 advertises every
+# Schema 10 adds domestication and agricultural reach. Schema 9 adds named
+# natural regions. Schema 8 advertises every
 # field-registry-backed dynamic redraw. Schema 7
 # added Render Studio-backed simulation honesty to every resolution
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 9
+MAP_CATALOG_SCHEMA_VERSION = 10
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
     "Vector linework stays sharp at any zoom, but the simulation did not "
@@ -235,6 +236,12 @@ STATIC_MAP_VIEWS = (
         "id": "civilization", "group": "life_society", "title": "Settlement",
         "filename": "12_civilisation.png", "inspectable": True, "framed": True,
         "description": "Settlement suitability, civilisation cradles, and secondary centres.",
+    },
+    {
+        "id": "domestication", "group": "life_society",
+        "title": "Domestication & farming",
+        "filename": "__dynamic_domestication.png", "inspectable": True,
+        "description": "Wild-crop package strength, actual agricultural cradles, and first-origin reach; settlement influence remains an explicit world choice.",
     },
 )
 

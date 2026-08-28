@@ -24,7 +24,7 @@ from .hydrology import (
 )
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 3
+CELL_RESPONSE_SCHEMA_VERSION = 4
 
 CHANNEL_MORPHOLOGY_NAMES = {
     value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()
@@ -68,6 +68,26 @@ def _round(value: Any, digits: int = 2) -> Any:
     return round(float(value), digits) if value is not None else None
 
 
+def _cradle_summary(centre: Any, index: int,
+                    crop_names: dict[str, str]) -> dict[str, Any] | None:
+    if not isinstance(centre, dict):
+        return None
+    founders = [
+        crop_names.get(str(crop_id), str(crop_id).replace("_", " ").title())
+        for crop_id in (centre.get("founder_crops") or [])
+    ]
+    return {
+        "id": centre.get("id"),
+        "number": index + 1,
+        "founder_crops": founders,
+        "roles": list(centre.get("roles") or []),
+        "package_strength": _round(centre.get("package_strength"), 4),
+        "habitat_mosaic": _round(centre.get("habitat_mosaic"), 4),
+        "latitude": _round(centre.get("latitude_deg"), 3),
+        "longitude": _round(centre.get("longitude_deg"), 3),
+    }
+
+
 def inspect_world_cell(world_dir: str, latitude: float,
                        longitude: float) -> dict[str, Any]:
     """Return the saved classification and measurements at ``lat/lon``.
@@ -92,6 +112,14 @@ def inspect_world_cell(world_dir: str, latitude: float,
     realm_names = names.get("realms") or {}
     physiography = _read_json(os.path.join(world_dir, "physiography.json"))
     natural_regions = physiography.get("regions") or []
+    domestication_report = _read_json(
+        os.path.join(world_dir, "domestication.json"))
+    farming_centres = domestication_report.get("centres") or []
+    crop_names = {
+        str(crop.get("id")): str(crop.get("name") or crop.get("id"))
+        for crop in (domestication_report.get("crops") or [])
+        if isinstance(crop, dict) and crop.get("id")
+    }
 
     with np.load(data_path, allow_pickle=False) as data:
         if "elevation" not in data.files or data["elevation"].ndim != 2:
@@ -146,6 +174,36 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     "area_km2": _round(source_region.get("area_km2"), 1),
                     "relief_m": _round(source_region.get("relief_m"), 1),
                 }
+        farming_potential = _cell(
+            data, "farming_potential", row, col, shape)
+        farming_origin_id = int(_cell(
+            data, "farming_origin", row, col, shape, -1))
+        wild_crop_count = _cell(
+            data, "wild_crop_count", row, col, shape)
+        domestication = None
+        if farming_potential is not None or wild_crop_count is not None:
+            first_origin = (
+                _cradle_summary(
+                    farming_centres[farming_origin_id], farming_origin_id,
+                    crop_names)
+                if 0 <= farming_origin_id < len(farming_centres) else None
+            )
+            local_cradle = None
+            for centre_index, centre in enumerate(farming_centres):
+                if (isinstance(centre, dict)
+                        and centre.get("row") == row
+                        and centre.get("column") == col):
+                    local_cradle = _cradle_summary(
+                        centre, centre_index, crop_names)
+                    break
+            domestication = {
+                "farming_potential": _round(farming_potential, 4),
+                "wild_crop_count": wild_crop_count,
+                "first_origin": first_origin,
+                "local_cradle": local_cradle,
+                "influenced_settlement": bool(
+                    domestication_report.get("influenced_hearths", False)),
+            }
 
         return {
             "schema_version": CELL_RESPONSE_SCHEMA_VERSION,
@@ -177,6 +235,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "geologic_crust_thickness_km", row, col, shape), 1),
             },
             "natural_region": natural_region,
+            "domestication": domestication,
             "climate": {
                 "temperature_annual_c": _round(_cell(
                     data, "temp_annual", row, col, shape), 1),

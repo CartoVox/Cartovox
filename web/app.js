@@ -2699,7 +2699,7 @@ async function inspectMapCell(lat, lon, options = {}) {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'cell query failed');
     if (!data || Number(data.schema_version || 0) < 1
-        || Number(data.schema_version || 0) > 3
+        || Number(data.schema_version || 0) > 4
         || !data.coordinates || !data.surface) {
       throw new Error(
         'Atlas components are out of sync. Fully close Atlas Studio, reopen it, and try again.'
@@ -2714,6 +2714,7 @@ async function inspectMapCell(lat, lon, options = {}) {
     const gr = data.geological_resources || {};
     const e = data.ecology || {};
     const civ = data.civilization || {};
+    const d = data.domestication || null;
     const f = data.fantasy || {};
     elements.cellInspectorTitle.textContent = `${nr.name || e.biome || 'Unclassified'} · ${s.kind || 'unknown'}`;
     elements.cellInspectorBody.innerHTML = `
@@ -2790,8 +2791,18 @@ async function inspectMapCell(lat, lon, options = {}) {
       <section><h4>Story layer</h4>${cellRows([
         ['Realm', cellValue(civ.realm)],
         ['Settlement fit', cellValue(civ.settlement_suitability == null ? null : civ.settlement_suitability * 100, '%', 0)],
+        ...(d ? [
+          ['Wild crop ancestors', cellValue(d.wild_crop_count)],
+          ['Farming package strength', cellValue(d.farming_potential == null ? null : d.farming_potential * 100, '%', 0)],
+          ['Settlement influence', d.influenced_settlement ? 'Used for this world' : 'Reference only'],
+          ['First farming source', cellValue(d.first_origin?.number ? `Cradle #${d.first_origin.number}` : 'Outside modelled spread')],
+          ...(d.local_cradle?.number ? [
+            ['This cell', `Agricultural cradle #${d.local_cradle.number}`],
+          ] : []),
+          ['Founder crops', cellValue((d.local_cradle || d.first_origin)?.founder_crops?.join(', '))],
+        ] : []),
         ['Fantasy intensity', cellValue(f.intensity == null ? null : f.intensity * 100, '%', 0)],
-      ])}</section>
+      ])}${d ? '<p class="cell-grid-note">First farming source is spread ancestry; numbered cradle cells are the modelled origins.</p>' : ''}</section>
       <section id="cell-why" class="cell-why">
         <h4>Why is the climate here?</h4>
         <button type="button" id="cell-why-run" class="btn btn-ghost btn-sm">Explain this cell</button>

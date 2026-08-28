@@ -79,6 +79,27 @@ class RecordTests(unittest.TestCase):
             self.assertEqual(row["world_name"], "Aurun")
             self.assertIn("_tokens", row)
 
+    def test_agricultural_cradles_are_searchable_with_founder_crops(self):
+        world_dir = write_world(self.tmp.name, "w1", name="Aurun")
+        with open(os.path.join(world_dir, "domestication.json"), "w",
+                  encoding="utf-8") as handle:
+            json.dump({
+                "crops": [{
+                    "id": "winter_cereal", "name": "Winter cereal",
+                }],
+                "centres": [{
+                    "id": "cradle_00", "latitude_deg": 12.5,
+                    "longitude_deg": -33.0,
+                    "founder_crops": ["winter_cereal"],
+                }],
+            }, handle)
+        records = si.build_world_records(world_dir, "w1")
+        cradle = next(
+            row for row in records if row["title"] == "Agricultural cradle 1")
+        self.assertEqual(cradle["reference"], "domestication")
+        self.assertIn("winter", cradle["_tokens"])
+        self.assertEqual(cradle["latitude_deg"], 12.5)
+
     def test_the_display_name_comes_from_the_manifest(self):
         # An author who renamed a world means the new name, not the
         # generated one still sitting in the summary.

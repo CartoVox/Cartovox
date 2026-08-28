@@ -249,6 +249,23 @@ def build_world_records(world_dir: str, world_id: str,
             lon=centroid.get("longitude_deg"),
             reference="physiography")
 
+    domestication = _json(
+        os.path.join(world_dir, "domestication.json"), {}) or {}
+    crop_names = {
+        str(crop.get("id")): str(crop.get("name") or crop.get("id"))
+        for crop in _rows(domestication.get("crops")) if crop.get("id")
+    }
+    for index, centre in enumerate(_rows(domestication.get("centres"))):
+        founders = [
+            crop_names.get(str(crop_id), str(crop_id).replace("_", " "))
+            for crop_id in (centre.get("founder_crops") or [])
+        ]
+        add("place", f"Agricultural cradle {index + 1}",
+            "Founder crops: " + ", ".join(founders),
+            lat=centre.get("latitude_deg"),
+            lon=centre.get("longitude_deg"),
+            reference="domestication")
+
     chronicle = _json(os.path.join(world_dir, "historical_map.json"), {}) or {}
     for era in _rows(chronicle.get("eras")):
         add("era", era.get("title"), _text(era.get("summary"), 600),

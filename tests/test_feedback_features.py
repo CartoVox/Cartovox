@@ -54,7 +54,7 @@ class FeedbackFeatureTests(unittest.TestCase):
                 with patch.object(studio.StudioHandler, "_trusted_host", return_value=True):
                     handler.do_GET()
                 self.assertEqual(captured["status"], 200)
-                self.assertEqual(captured["data"]["schema_version"], 3)
+                self.assertEqual(captured["data"]["schema_version"], 4)
                 self.assertIn("coordinates", captured["data"])
                 self.assertIn("surface", captured["data"])
 
@@ -77,7 +77,10 @@ class FeedbackFeatureTests(unittest.TestCase):
                 land=np.ones(shape, bool), biome_id=np.zeros(shape, np.int16),
                 realm=np.zeros(shape, np.int16), plate_id=np.zeros(shape, np.int16),
                 boundary_type=np.zeros(shape, np.int8),
-                physiographic_region=np.zeros(shape, np.int16))
+                physiographic_region=np.zeros(shape, np.int16),
+                farming_potential=np.full(shape, 0.65, np.float32),
+                farming_origin=np.zeros(shape, np.int16),
+                wild_crop_count=np.full(shape, 5, np.int16))
             with open(os.path.join(root, "world_summary.json"), "w") as handle:
                 json.dump({"names": {"realms": {"C1": "Aster"}}}, handle)
             with open(os.path.join(root, "physiography.json"), "w") as handle:
@@ -87,14 +90,36 @@ class FeedbackFeatureTests(unittest.TestCase):
                     "character": "temperate", "area_km2": 1200.0,
                     "relief_m": 75.0,
                 }]}, handle)
+            with open(os.path.join(root, "domestication.json"), "w") as handle:
+                json.dump({
+                    "influenced_hearths": True,
+                    "crops": [{
+                        "id": "winter_cereal", "name": "Winter cereal",
+                    }],
+                    "centres": [{
+                        "id": "cradle_00", "row": 0, "column": 0,
+                        "latitude_deg": 67.5, "longitude_deg": -157.5,
+                        "founder_crops": ["winter_cereal"],
+                        "roles": ["staple"], "package_strength": 0.65,
+                        "habitat_mosaic": 0.8,
+                    }],
+                }, handle)
             cell = inspect_world_cell(root, 67.5, -157.5)
-            self.assertEqual(cell["schema_version"], 3)
+            self.assertEqual(cell["schema_version"], 4)
             self.assertEqual(cell["coordinates"]["row"], 0)
             self.assertEqual(cell["coordinates"]["column"], 0)
             self.assertEqual(cell["civilization"]["realm"], "Aster")
             self.assertEqual(cell["ecology"]["biome"], "Open ocean")
             self.assertEqual(cell["natural_region"]["name"], "Green March")
             self.assertEqual(cell["natural_region"]["area_km2"], 1200.0)
+            self.assertEqual(cell["domestication"]["wild_crop_count"], 5)
+            self.assertEqual(
+                cell["domestication"]["first_origin"]["number"], 1)
+            self.assertEqual(
+                cell["domestication"]["local_cradle"]["founder_crops"],
+                ["Winter cereal"])
+            self.assertTrue(
+                cell["domestication"]["influenced_settlement"])
             self.assertIsNone(cell["climate"]["temperature_annual_c"])
 
     def test_land_water_import_preserves_dark_border_ink_as_land(self):

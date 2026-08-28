@@ -53,7 +53,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 2
-SCALED_RENDER_VERSION = 4
+SCALED_RENDER_VERSION = 5
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -92,6 +92,14 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "elevation", "land", "physiographic_region"),
         "required_files": ("physiography.json",),
         "primary_field": "physiographic_region", "dynamic_filter": True,
+    },
+    "domestication": {
+        "output": "__scaled_domestication.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "farming_potential", "farming_origin",
+            "wild_crop_count"),
+        "required_files": ("domestication.json",),
+        "primary_field": "farming_potential", "dynamic_filter": True,
     },
     "precipitation": {
         "output": "__scaled_precipitation.png", "renderer": "dynamic",
@@ -183,7 +191,10 @@ FIELD_RESAMPLING = MappingProxyType({
     "temp_warmest": "continuous",
     "temp_coldest": "continuous",
     "aridity": "continuous",
+    "farming_potential": "continuous",
     "physiographic_region": "categorical",
+    "farming_origin": "categorical",
+    "wild_crop_count": "categorical",
     "soil_id": "categorical",
     "bedrock_id": "categorical",
     "biome_id": "categorical",

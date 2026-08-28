@@ -1622,15 +1622,33 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return str(value).lower() not in {"0", "false", "no", "off"}
 
             try:
-                from world.dynamic_maps import render_dynamic_map
+                from world.dynamic_maps import (
+                    dynamic_map_spec, render_dynamic_map,
+                )
+                control_spec = dynamic_map_spec(world_dir, view_id) or {}
+                overlay_defaults = {
+                    row["key"]: row.get("default", True)
+                    for row in control_spec.get("overlays", [])
+                }
                 body = render_dynamic_map(
                     world_dir,
                     view_id,
                     selected,
-                    rivers=query_flag("rivers", True),
-                    lakes=query_flag("lakes", True),
-                    graticule=query_flag("graticule", False),
-                    labels=query_flag("labels", True),
+                    rivers=query_flag(
+                        "rivers", overlay_defaults.get("rivers", False)),
+                    lakes=query_flag(
+                        "lakes", overlay_defaults.get("lakes", False)),
+                    graticule=query_flag(
+                        "graticule", overlay_defaults.get("graticule", False)),
+                    labels=query_flag(
+                        "labels", overlay_defaults.get("labels", False)),
+                    spread=query_flag(
+                        "spread", overlay_defaults.get("spread", False)),
+                    wild_crops=query_flag(
+                        "wild_crops",
+                        overlay_defaults.get("wild_crops", False)),
+                    cradles=query_flag(
+                        "cradles", overlay_defaults.get("cradles", False)),
                 )
                 return self._send_bytes(body, "image/png")
             except FileNotFoundError as exc:

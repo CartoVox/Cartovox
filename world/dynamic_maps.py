@@ -102,6 +102,16 @@ def _read_physiography(world_dir: str) -> dict:
         return {}
 
 
+def _read_domestication(world_dir: str) -> dict:
+    try:
+        with open(os.path.join(world_dir, "domestication.json"),
+                  encoding="utf-8") as handle:
+            report = json.load(handle)
+        return report if isinstance(report, dict) else {}
+    except (OSError, TypeError, ValueError):
+        return {}
+
+
 _PHYSIOGRAPHY_FORMS = (
     "coastal_plain", "plain", "basin", "plateau", "hills", "mountains")
 _PHYSIOGRAPHY_CHARACTERS = ("frozen", "arid", "temperate", "humid")
@@ -120,6 +130,15 @@ _PHYSIOGRAPHY_FORM_LABELS = {
     "plateau": "plateau", "hills": "hills", "mountains": "mountains",
 }
 _RIVER_CORRIDOR_COLOR = (66, 130, 164)
+
+_FARMING_POTENTIAL_BANDS = (
+    ("very_low", "Very low (<5%)", (139, 132, 116)),
+    ("low", "Low (5-20%)", (205, 187, 119)),
+    ("moderate", "Moderate (20-40%)", (179, 174, 83)),
+    ("high", "High (40-60%)", (104, 153, 76)),
+    ("very_high", "Very high (60%+)", (42, 110, 73)),
+)
+_FARMING_POTENTIAL_THRESHOLDS = (0.05, 0.20, 0.40, 0.60)
 
 
 def _physiography_key(region: dict) -> str:
@@ -165,6 +184,13 @@ def _physiography_categories(world_dir: str) -> list[dict]:
     return rows
 
 
+def _domestication_categories() -> list[dict]:
+    return [
+        _category(key, label, color, index)
+        for index, (key, label, color) in enumerate(_FARMING_POTENTIAL_BANDS)
+    ]
+
+
 def _precipitation_categories() -> list[dict]:
     rows = []
     colors = list(PRECIPITATION_COLORS) + [PRECIPITATION_OVER_COLOR]
@@ -194,6 +220,8 @@ def _view_categories(world_dir: str, view_id: str,
                 for index, row in enumerate(RESOURCES) if row[0] != "none"]
     if view_id == "natural_regions":
         return _physiography_categories(world_dir)
+    if view_id == "domestication":
+        return _domestication_categories()
     if view_id == "precipitation":
         return _precipitation_categories()
     if view_id == "biomes":
@@ -280,10 +308,27 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             "categories": [],
             "overlays": [],
         }
+    if view_id == "domestication":
+        overlays.extend([
+            {
+                "key": "spread", "label": "First-origin farming reach",
+                "default": True,
+            },
+            {
+                "key": "wild_crops",
+                "label": "Four or more wild crop ancestors",
+                "default": False,
+            },
+            {
+                "key": "cradles", "label": "Agricultural cradles",
+                "default": True,
+            },
+        ])
     if {"is_river", "drainage_km2"}.issubset(fields):
         overlays.append({
             "key": "rivers", "label": "Rivers",
-            "default": view_id not in {"river_regimes", "stream_order"},
+            "default": view_id not in {
+                "river_regimes", "stream_order", "domestication"},
         })
     if "lake" in fields:
         overlays.append({
@@ -377,6 +422,87 @@ def _paint_precipitation(rgb: np.ndarray, data: np.lib.npyio.NpzFile,
     rgb[~land] = np.asarray(ImageColor_getrgb(PRECIPITATION_OCEAN_COLOR),
                             dtype=float)
     return rgb
+
+
+def _inner_boundary(mask: np.ndarray) -> np.ndarray:
+    """Cells inside a mask that touch its edge; longitude wraps."""
+    mask = np.asarray(mask, dtype=bool)
+    boundary = mask & ~np.roll(mask, 1, axis=1)
+    boundary |= mask & ~np.roll(mask, -1, axis=1)
+    boundary[1:] |= mask[1:] & ~mask[:-1]
+    boundary[:-1] |= mask[:-1] & ~mask[1:]
+    boundary[0] |= mask[0]
+    boundary[-1] |= mask[-1]
+    return boundary
+
+
+def _paint_domestication(rgb: np.ndarray, shade: np.ndarray,
+                         data: _FieldBundle, categories: list[dict],
+                         selected: set[str], land: np.ndarray,
+                         *, spread: bool, wild_crops: bool) -> np.ndarray:
+    """Draw package strength first, then evidence about origins and reach."""
+    potential = np.asarray(data["farming_potential"], dtype=float)
+    band = np.digitize(
+        potential, _FARMING_POTENTIAL_THRESHOLDS, right=False)
+    for row in categories:
+        if row["key"] not in selected:
+            continue
+        mask = land & (band == int(row["value"]))
+        color = np.asarray(ImageColor_getrgb(row["color"]), dtype=float)
+        lit = color * (0.75 + 0.33 * shade[..., None])
+        rgb = np.where(mask[..., None], lit, rgb)
+
+    if spread:
+        origin = np.asarray(data["farming_origin"], dtype=np.int32)
+        for origin_id in sorted(
+                int(value) for value in np.unique(origin) if int(value) >= 0):
+            mask = land & (origin == origin_id)
+            color = np.asarray(_realm_color(origin_id + 71), dtype=float)
+            rgb[mask] = rgb[mask] * 0.78 + color * 0.22
+            rgb[_inner_boundary(mask)] *= 0.62
+
+    if wild_crops:
+        crop_count = np.asarray(data["wild_crop_count"], dtype=np.int32)
+        outline = _inner_boundary(land & (crop_count >= 4))
+        rgb[outline] = (
+            rgb[outline] * 0.25 + np.asarray((245, 209, 96)) * 0.75)
+    return rgb
+
+
+def _draw_domestication_cradles(image: Image.Image, world_dir: str,
+                                 scale: int) -> None:
+    centres = _read_domestication(world_dir).get("centres") or []
+    if not centres:
+        return
+    draw = ImageDraw.Draw(image)
+    width, height = image.size
+    radius = max(6, 6 * scale)
+    font = _region_label_font(max(9, 9 * scale))
+    for index, centre in enumerate(centres):
+        if not isinstance(centre, dict):
+            continue
+        try:
+            x = int(round((float(centre["column"]) + 0.5) * scale)) % width
+            y = int(round((float(centre["row"]) + 0.5) * scale))
+        except (KeyError, TypeError, ValueError):
+            continue
+        y = min(height - 1, max(0, y))
+        fill = _realm_color(index + 71)
+        for shift in (-width, 0, width):
+            cx = x + shift
+            if cx + radius < 0 or cx - radius >= width:
+                continue
+            draw.ellipse(
+                (cx - radius, y - radius, cx + radius, y + radius),
+                fill=fill, outline=(249, 235, 185), width=max(2, scale),
+            )
+            label = str(index + 1)
+            box = draw.textbbox((0, 0), label, font=font)
+            draw.text(
+                (cx - (box[2] - box[0]) / 2,
+                 y - (box[3] - box[1]) / 2 - box[1]),
+                label, font=font, fill=(30, 28, 24),
+            )
 
 
 def _paint_natural_regions(rgb: np.ndarray, shade: np.ndarray,
@@ -677,6 +803,8 @@ def _render_cached(data_path: str, data_mtime_ns: int,
                    view_id: str, selected_keys: tuple[str, ...],
                    river_enabled: bool, lake_enabled: bool,
                    graticule_enabled: bool, label_enabled: bool,
+                   spread_enabled: bool, wild_crops_enabled: bool,
+                   cradles_enabled: bool,
                    scale: int) -> bytes:
     del data_mtime_ns, dependency_stamps  # cache-busting inputs
     world_dir = os.path.dirname(data_path)
@@ -707,6 +835,10 @@ def _render_cached(data_path: str, data_mtime_ns: int,
         elif view_id == "precipitation":
             rgb = _paint_precipitation(
                 rgb, render_data, categories, selected, land)
+        elif view_id == "domestication":
+            rgb = _paint_domestication(
+                rgb, shade, render_data, categories, selected, land,
+                spread=spread_enabled, wild_crops=wild_crops_enabled)
         elif view_id == "natural_regions":
             values = np.asarray(
                 render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
@@ -732,6 +864,8 @@ def _render_cached(data_path: str, data_mtime_ns: int,
         if view_id == "natural_regions" and label_enabled:
             _draw_natural_region_labels(
                 image, values, selected, world_dir, scale)
+        if view_id == "domestication" and cradles_enabled:
+            _draw_domestication_cradles(image, world_dir, scale)
 
     output = BytesIO()
     image.save(output, format="PNG", compress_level=4)
@@ -740,8 +874,13 @@ def _render_cached(data_path: str, data_mtime_ns: int,
 
 def render_dynamic_map(world_dir: str, view_id: str,
                        selected_keys: Iterable[str] | None = None,
-                       *, rivers: bool = True, lakes: bool = True,
-                       graticule: bool = False, labels: bool = True,
+                       *, rivers: bool | None = None,
+                       lakes: bool | None = None,
+                       graticule: bool | None = None,
+                       labels: bool | None = None,
+                       spread: bool | None = None,
+                       wild_crops: bool | None = None,
+                       cradles: bool | None = None,
                        scale: int = 1) -> bytes:
     """Render one filtered PNG without mutating the saved world."""
     if view_id not in DYNAMIC_VIEW_IDS:
@@ -753,11 +892,30 @@ def render_dynamic_map(world_dir: str, view_id: str,
     spec = dynamic_map_spec(world_dir, view_id)
     if not spec:
         raise ValueError(f"{view_id} is unavailable for this saved world")
+    overlay_defaults = {
+        row["key"]: row.get("default", True)
+        for row in spec.get("overlays", [])
+    }
+    if rivers is None:
+        rivers = bool(overlay_defaults.get("rivers", False))
+    if lakes is None:
+        lakes = bool(overlay_defaults.get("lakes", False))
+    if graticule is None:
+        graticule = bool(overlay_defaults.get("graticule", False))
+    if labels is None:
+        labels = bool(overlay_defaults.get("labels", False))
+    if spread is None:
+        spread = bool(overlay_defaults.get("spread", False))
+    if wild_crops is None:
+        wild_crops = bool(overlay_defaults.get("wild_crops", False))
+    if cradles is None:
+        cradles = bool(overlay_defaults.get("cradles", False))
     if spec.get("mode") == "scalar":
         # Scalar plates intentionally expose no contextual overlay controls;
         # their 1x dynamic source and cached density redraw must therefore use
         # the same clean field-only presentation.
         rivers = lakes = graticule = labels = False
+        spread = wild_crops = cradles = False
     if selected_keys is None:
         selected_keys = [row["key"] for row in spec["categories"]
                          if row.get("default", True)]
@@ -765,4 +923,5 @@ def render_dynamic_map(world_dir: str, view_id: str,
     return _render_cached(
         data_path, os.stat(data_path).st_mtime_ns,
         _dynamic_dependency_stamps(world_dir, view_id), view_id, selected,
-        bool(rivers), bool(lakes), bool(graticule), bool(labels), scale)
+        bool(rivers), bool(lakes), bool(graticule), bool(labels),
+        bool(spread), bool(wild_crops), bool(cradles), scale)

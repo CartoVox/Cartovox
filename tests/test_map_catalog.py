@@ -185,7 +185,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 9)
+            self.assertEqual(captured["data"]["schema_version"], 10)
             self.assertEqual(
                 captured["data"]["resolution_contract"]["supported_scales"],
                 [1, 2, 3, 4])
@@ -299,6 +299,45 @@ class MapCatalogTests(unittest.TestCase):
             self.assertEqual(unavailable["resolution"]["reason"],
                              "required_saved_reports_missing")
 
+    def test_catalog_exposes_domestication_only_with_its_report(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            shape = (4, 8)
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"),
+                elevation=np.ones(shape, dtype=np.float32),
+                land=np.ones(shape, dtype=bool),
+                farming_potential=np.full(shape, 0.5, dtype=np.float32),
+                farming_origin=np.zeros(shape, dtype=np.int16),
+                wild_crop_count=np.full(shape, 4, dtype=np.int16),
+            )
+            report_path = Path(world_dir, "domestication.json")
+            report_path.write_text(json.dumps({
+                "crops": [],
+                "centres": [{
+                    "id": "cradle_00", "row": 2, "column": 4,
+                    "latitude_deg": 0.0, "longitude_deg": 0.0,
+                    "founder_crops": [], "roles": [],
+                }],
+            }), encoding="utf-8")
+
+            view = next(
+                row for row in build_map_catalog("world_test", world_dir)["views"]
+                if row["id"] == "domestication")
+            self.assertTrue(view["available"])
+            self.assertEqual(view["resolution"]["mode"],
+                             "saved_field_rerender")
+            self.assertIn("cradles", {
+                row["key"] for row in view["dynamic"]["overlays"]
+            })
+
+            report_path.unlink()
+            unavailable = next(
+                row for row in build_map_catalog("world_test", world_dir)["views"]
+                if row["id"] == "domestication")
+            self.assertFalse(unavailable["available"])
+            self.assertEqual(unavailable["resolution"]["reason"],
+                             "required_saved_reports_missing")
+
     def test_catalog_advertises_exact_rerender_dimensions_and_ground_scale(self):
         with tempfile.TemporaryDirectory() as world_dir:
             shape = (4, 8)
@@ -322,7 +361,7 @@ class MapCatalogTests(unittest.TestCase):
             relief = views["relief"]["resolution"]
             biomes = views["biomes"]["resolution"]
 
-            self.assertEqual(catalog["schema_version"], 9)
+            self.assertEqual(catalog["schema_version"], 10)
             self.assertEqual(relief["mode"], "saved_field_rerender")
             self.assertTrue(relief["selector"])
             self.assertEqual(relief["supported_scales"], [1, 2, 3, 4])

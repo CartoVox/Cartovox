@@ -26,6 +26,15 @@ def _saved_world(world_dir):
     lake[5:7, 14:16] = True
     natural_regions = np.where(
         land, np.where(np.indices(shape)[1] < 12, 0, 1), -1).astype(np.int16)
+    farming_potential = np.where(
+        land, np.where(np.indices(shape)[1] < 12, 0.30, 0.70), 0.0
+    ).astype(np.float32)
+    farming_origin = np.where(
+        land, np.where(np.indices(shape)[1] < 12, 0, 1), -1
+    ).astype(np.int16)
+    wild_crop_count = np.where(
+        land, np.where(np.indices(shape)[1] < 12, 3, 5), 0
+    ).astype(np.int16)
     fields = {
         "elevation": np.where(land, 320.0, -1400.0).astype(np.float32),
         "land": land,
@@ -48,6 +57,9 @@ def _saved_world(world_dir):
         "drainage_basin_id": np.where(
             land, np.where(np.indices(shape)[1] < 12, 1, 2), 0).astype(np.int32),
         "physiographic_region": natural_regions,
+        "farming_potential": farming_potential,
+        "farming_origin": farming_origin,
+        "wild_crop_count": wild_crop_count,
     }
     for key in RESOURCE_KEYS:
         fields[f"resource_{key}"] = np.zeros(shape, dtype=np.float32)
@@ -83,6 +95,32 @@ def _saved_world(world_dir):
                 },
             ],
         }, handle)
+    with open(os.path.join(world_dir, "domestication.json"), "w",
+              encoding="utf-8") as handle:
+        json.dump({
+            "schema_version": 1,
+            "crops": [
+                {"id": "winter_cereal", "name": "Winter cereal",
+                 "role": "staple"},
+                {"id": "pulse", "name": "Pulse", "role": "protein"},
+            ],
+            "centres": [
+                {
+                    "id": "cradle_00", "row": 6, "column": 8,
+                    "latitude_deg": -7.5, "longitude_deg": -52.5,
+                    "founder_crops": ["winter_cereal", "pulse"],
+                    "roles": ["protein", "staple"],
+                    "package_strength": 0.3, "habitat_mosaic": 0.8,
+                },
+                {
+                    "id": "cradle_01", "row": 6, "column": 16,
+                    "latitude_deg": -7.5, "longitude_deg": 67.5,
+                    "founder_crops": ["winter_cereal", "pulse"],
+                    "roles": ["protein", "staple"],
+                    "package_strength": 0.7, "habitat_mosaic": 0.9,
+                },
+            ],
+        }, handle)
 
 
 def _image(body):
@@ -101,6 +139,7 @@ class DynamicMapTests(unittest.TestCase):
             lakes = dynamic_map_spec(world_dir, "lake_regimes")
             basins = dynamic_map_spec(world_dir, "drainage_basins")
             natural = dynamic_map_spec(world_dir, "natural_regions")
+            domestication = dynamic_map_spec(world_dir, "domestication")
 
             self.assertIn("rivers", {
                 row["key"] for row in bedrock["overlays"]
@@ -123,10 +162,48 @@ class DynamicMapTests(unittest.TestCase):
             self.assertIn("labels", {
                 row["key"] for row in natural["overlays"]
             })
+            self.assertEqual(
+                {row["key"] for row in domestication["categories"]},
+                {"very_low", "low", "moderate", "high", "very_high"})
+            self.assertTrue({"spread", "wild_crops", "cradles"}.issubset({
+                row["key"] for row in domestication["overlays"]
+            }))
             river_overlay = {
                 row["key"]: row for row in regimes["overlays"]
             }["rivers"]
             self.assertFalse(river_overlay["default"])
+
+    def test_domestication_separates_potential_reach_crops_and_cradles(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            moderate = _image(render_dynamic_map(
+                world_dir, "domestication", ["moderate"], rivers=False,
+                lakes=False, spread=False, wild_crops=False, cradles=False,
+                scale=2))
+            very_high = _image(render_dynamic_map(
+                world_dir, "domestication", ["very_high"], rivers=False,
+                lakes=False, spread=False, wild_crops=False, cradles=False,
+                scale=2))
+            self.assertFalse(np.array_equal(
+                moderate[:, 14], very_high[:, 14]))
+            self.assertFalse(np.array_equal(
+                moderate[:, 32], very_high[:, 32]))
+
+            plain = render_dynamic_map(
+                world_dir, "domestication", rivers=False, lakes=False,
+                spread=False, wild_crops=False, cradles=False, scale=2)
+            with_spread = render_dynamic_map(
+                world_dir, "domestication", rivers=False, lakes=False,
+                spread=True, wild_crops=False, cradles=False, scale=2)
+            with_crops = render_dynamic_map(
+                world_dir, "domestication", rivers=False, lakes=False,
+                spread=False, wild_crops=True, cradles=False, scale=2)
+            with_cradles = render_dynamic_map(
+                world_dir, "domestication", rivers=False, lakes=False,
+                spread=False, wild_crops=False, cradles=True, scale=2)
+            self.assertNotEqual(plain, with_spread)
+            self.assertNotEqual(plain, with_crops)
+            self.assertNotEqual(plain, with_cradles)
 
     def test_natural_regions_filter_named_places_and_labels(self):
         with tempfile.TemporaryDirectory() as world_dir:

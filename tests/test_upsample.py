@@ -125,6 +125,7 @@ class ResolutionContractTests(unittest.TestCase):
             "temp_warmest": "continuous",
             "temp_coldest": "continuous",
             "aridity": "continuous",
+            "farming_potential": "continuous",
             "soil_id": "categorical",
             "bedrock_id": "categorical",
             "biome_id": "categorical",
@@ -133,6 +134,8 @@ class ResolutionContractTests(unittest.TestCase):
             "stream_order": "categorical",
             "drainage_basin_id": "categorical",
             "physiographic_region": "categorical",
+            "farming_origin": "categorical",
+            "wild_crop_count": "categorical",
             "lake_id": "categorical",
             "lake_regime_id": "categorical",
             "lake": "binary_boundary",
@@ -176,6 +179,9 @@ class ResolutionContractTests(unittest.TestCase):
         self.assertEqual(
             SCALED_VIEW_REGISTRY["natural_regions"]["required_files"],
             ("physiography.json",))
+        self.assertEqual(
+            SCALED_VIEW_REGISTRY["domestication"]["required_files"],
+            ("domestication.json",))
         self.assertNotIn("tectonics", SCALED_VIEW_REGISTRY)
         self.assertNotIn("seasonal_temperature", SCALED_VIEW_REGISTRY)
 
