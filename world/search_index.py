@@ -240,7 +240,11 @@ def build_world_records(world_dir: str, world_id: str,
     for region in _rows(physiography.get("regions")):
         centroid = region.get("centroid") or {}
         add("region", region.get("name") or region.get("label"),
-            _text(region.get("label"), 200),
+            " ".join(filter(None, [
+                _text(region.get("label"), 200),
+                _text(region.get("character"), 80),
+                _text(region.get("landform"), 80),
+            ])),
             lat=centroid.get("latitude_deg"),
             lon=centroid.get("longitude_deg"),
             reference="physiography")

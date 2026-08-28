@@ -1630,6 +1630,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     rivers=query_flag("rivers", True),
                     lakes=query_flag("lakes", True),
                     graticule=query_flag("graticule", False),
+                    labels=query_flag("labels", True),
                 )
                 return self._send_bytes(body, "image/png")
             except FileNotFoundError as exc:

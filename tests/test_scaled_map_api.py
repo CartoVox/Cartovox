@@ -61,6 +61,7 @@ class ScaledMapEndpointTests(unittest.TestCase):
             "relief", "biomes", "temperature", "precipitation", "soils",
             "bedrock", "resources", "realms", "river_regimes",
             "stream_order", "lake_regimes", "drainage_basins",
+            "natural_regions",
         }.issubset(SCALED_SOURCE_FILES))
         self.assertTrue(set(SCALED_SOURCE_FILES).issubset(catalogued))
 

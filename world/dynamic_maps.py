@@ -17,9 +17,10 @@ import zipfile
 from typing import Iterable
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 from .biomes import BIOMES
+from .paths import resource_path
 from .render import (
     PRECIPITATION_BOUNDS_MM,
     PRECIPITATION_COLORS,
@@ -35,6 +36,7 @@ from .upsample import (
     SCALED_VIEW_REGISTRY,
     field_resampling_kind,
     scaled_view_required_fields,
+    scaled_view_required_files,
     upsample_categorical,
     upsample_continuous,
     upsample_mask,
@@ -42,7 +44,7 @@ from .upsample import (
 )
 
 
-DYNAMIC_MAP_SCHEMA_VERSION = 2
+DYNAMIC_MAP_SCHEMA_VERSION = 3
 DYNAMIC_VIEW_IDS = frozenset(
     view_id for view_id, spec in SCALED_VIEW_REGISTRY.items()
     if spec.get("dynamic_filter")
@@ -90,6 +92,79 @@ def _read_realm_names(world_dir: str) -> dict:
         return {}
 
 
+def _read_physiography(world_dir: str) -> dict:
+    try:
+        with open(os.path.join(world_dir, "physiography.json"),
+                  encoding="utf-8") as handle:
+            report = json.load(handle)
+        return report if isinstance(report, dict) else {}
+    except (OSError, TypeError, ValueError):
+        return {}
+
+
+_PHYSIOGRAPHY_FORMS = (
+    "coastal_plain", "plain", "basin", "plateau", "hills", "mountains")
+_PHYSIOGRAPHY_CHARACTERS = ("frozen", "arid", "temperate", "humid")
+_PHYSIOGRAPHY_BASE_COLORS = {
+    "frozen": (151, 181, 201),
+    "arid": (205, 162, 91),
+    "temperate": (124, 161, 102),
+    "humid": (67, 139, 119),
+}
+_PHYSIOGRAPHY_FORM_LIGHT = {
+    "coastal_plain": 1.13, "plain": 1.04, "basin": 0.90,
+    "plateau": 0.97, "hills": 0.82, "mountains": 0.69,
+}
+_PHYSIOGRAPHY_FORM_LABELS = {
+    "coastal_plain": "coast", "plain": "plain", "basin": "basin",
+    "plateau": "plateau", "hills": "hills", "mountains": "mountains",
+}
+_RIVER_CORRIDOR_COLOR = (66, 130, 164)
+
+
+def _physiography_key(region: dict) -> str:
+    if str(region.get("landform") or "") == "river_corridor":
+        return "river_corridor"
+    character = str(region.get("character") or "temperate")
+    landform = str(region.get("landform") or "plain")
+    return f"{character}_{landform}"
+
+
+def _physiography_color(key: str) -> tuple[int, int, int]:
+    if key == "river_corridor":
+        return _RIVER_CORRIDOR_COLOR
+    character, _, landform = key.partition("_")
+    base = _PHYSIOGRAPHY_BASE_COLORS.get(
+        character, _PHYSIOGRAPHY_BASE_COLORS["temperate"])
+    factor = _PHYSIOGRAPHY_FORM_LIGHT.get(landform, 1.0)
+    return tuple(int(round(np.clip(channel * factor, 0, 255)))
+                 for channel in base)
+
+
+def _physiography_categories(world_dir: str) -> list[dict]:
+    regions = _read_physiography(world_dir).get("regions") or []
+    present = {
+        _physiography_key(row) for row in regions if isinstance(row, dict)
+    }
+    ordered = [
+        f"{character}_{landform}"
+        for character in _PHYSIOGRAPHY_CHARACTERS
+        for landform in _PHYSIOGRAPHY_FORMS
+        if f"{character}_{landform}" in present
+    ]
+    if "river_corridor" in present:
+        ordered.append("river_corridor")
+    rows = []
+    for index, key in enumerate(ordered):
+        if key == "river_corridor":
+            label = "River corridors"
+        else:
+            character, _, landform = key.partition("_")
+            label = f"{character.title()} {_PHYSIOGRAPHY_FORM_LABELS.get(landform, landform)}"
+        rows.append(_category(key, label, _physiography_color(key), index))
+    return rows
+
+
 def _precipitation_categories() -> list[dict]:
     rows = []
     colors = list(PRECIPITATION_COLORS) + [PRECIPITATION_OVER_COLOR]
@@ -117,6 +192,8 @@ def _view_categories(world_dir: str, view_id: str,
     if view_id == "resources":
         return [_category(row[0], row[1], row[2], index)
                 for index, row in enumerate(RESOURCES) if row[0] != "none"]
+    if view_id == "natural_regions":
+        return _physiography_categories(world_dir)
     if view_id == "precipitation":
         return _precipitation_categories()
     if view_id == "biomes":
@@ -176,6 +253,9 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
         return None
+    if any(not os.path.isfile(os.path.join(world_dir, filename))
+           for filename in scaled_view_required_files(view_id)):
+        return None
     try:
         with np.load(data_path, allow_pickle=False) as data:
             if not _REQUIRED_FIELDS[view_id].issubset(data.files):
@@ -209,6 +289,10 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
         overlays.append({
             "key": "lakes", "label": "Lakes",
             "default": view_id != "lake_regimes",
+        })
+    if view_id == "natural_regions":
+        overlays.append({
+            "key": "labels", "label": "Region names", "default": True,
         })
     overlays.append({"key": "graticule", "label": "30 degree grid", "default": False})
     return {
@@ -293,6 +377,153 @@ def _paint_precipitation(rgb: np.ndarray, data: np.lib.npyio.NpzFile,
     rgb[~land] = np.asarray(ImageColor_getrgb(PRECIPITATION_OCEAN_COLOR),
                             dtype=float)
     return rgb
+
+
+def _paint_natural_regions(rgb: np.ndarray, shade: np.ndarray,
+                           region_ids: np.ndarray, categories: list[dict],
+                           selected: set[str], land: np.ndarray,
+                           world_dir: str) -> np.ndarray:
+    """Colour named regions by their landform/character family.
+
+    The filter intentionally has a few meaningful physiographic families,
+    rather than hundreds of checkboxes for individual named places. Region
+    identity remains legible through boundaries, labels, search, and the cell
+    inspector.
+    """
+    regions = _read_physiography(world_dir).get("regions") or []
+    color_by_key = {
+        row["key"]: np.asarray(ImageColor_getrgb(row["color"]), dtype=float)
+        for row in categories if row["key"] in selected
+    }
+    for region_index, region in enumerate(regions):
+        if not isinstance(region, dict):
+            continue
+        color = color_by_key.get(_physiography_key(region))
+        if color is None:
+            continue
+        mask = land & (region_ids == region_index)
+        lit = color * (0.74 + 0.34 * shade[..., None])
+        rgb = np.where(mask[..., None], lit, rgb)
+
+    # A region map answers a different question from a landform heatmap only
+    # if the contiguous places themselves remain visible. Draw both sides of
+    # every internal edge so narrow river-corridor regions are not lost.
+    valid = land & (region_ids >= 0)
+    boundary = np.zeros(valid.shape, dtype=bool)
+    east = np.roll(region_ids, -1, axis=1)
+    east_valid = valid & np.roll(valid, -1, axis=1)
+    changed = east_valid & (region_ids != east)
+    boundary |= changed | np.roll(changed, 1, axis=1)
+    changed = (valid[:-1] & valid[1:]
+               & (region_ids[:-1] != region_ids[1:]))
+    boundary[:-1] |= changed
+    boundary[1:] |= changed
+    rgb[boundary] *= 0.58
+    return rgb
+
+
+@lru_cache(maxsize=12)
+def _region_label_font(size: int) -> ImageFont.ImageFont:
+    try:
+        return ImageFont.truetype(
+            str(resource_path("web", "vendor", "fonts",
+                              "Newsreader-Variable.ttf")), size=size)
+    except OSError:
+        return ImageFont.load_default()
+
+
+def _boxes_overlap_wrapped(a: tuple[float, float, float, float],
+                           b: tuple[float, float, float, float],
+                           width: int, padding: float = 2.0) -> bool:
+    for shift in (-width, 0, width):
+        if (a[0] - padding < b[2] + shift
+                and a[2] + padding > b[0] + shift
+                and a[1] - padding < b[3]
+                and a[3] + padding > b[1]):
+            return True
+    return False
+
+
+def _region_label_anchor(region_ids: np.ndarray, region_index: int,
+                         region: dict, scale: int) -> tuple[int, int] | None:
+    """Return a centroid anchored inside the region, including seam regions."""
+    height, width = region_ids.shape
+    centroid = region.get("centroid") or {}
+    try:
+        latitude = float(centroid["latitude_deg"])
+        longitude = float(centroid["longitude_deg"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    target_y = int(round((90.0 - latitude) / 180.0 * (height - 1)))
+    target_x = int(round((longitude + 180.0) / 360.0 * width)) % width
+    if region_ids[target_y, target_x] == region_index:
+        return target_x, target_y
+
+    row_span = region.get("row_span") or (0, max(height // scale - 1, 0))
+    try:
+        first = max(0, int(row_span[0]) * scale)
+        last = min(height, (int(row_span[1]) + 1) * scale)
+    except (IndexError, TypeError, ValueError):
+        first, last = 0, height
+    rows, columns = np.nonzero(region_ids[first:last] == region_index)
+    if not rows.size:
+        return None
+    rows = rows + first
+    dx = np.abs(columns - target_x)
+    dx = np.minimum(dx, width - dx)
+    best = int(np.argmin((rows - target_y) ** 2 + dx ** 2))
+    return int(columns[best]), int(rows[best])
+
+
+def _draw_natural_region_labels(image: Image.Image,
+                                region_ids: np.ndarray,
+                                selected: set[str], world_dir: str,
+                                scale: int) -> None:
+    report = _read_physiography(world_dir)
+    regions = report.get("regions") or []
+    minimum_area = float(report.get("minimum_region_km2") or 0.0)
+    ranked = sorted(
+        ((index, row) for index, row in enumerate(regions)
+         if isinstance(row, dict)
+         and float(row.get("area_km2") or 0.0) >= minimum_area
+         and _physiography_key(row) in selected
+         and (row.get("name") or row.get("label"))),
+        key=lambda item: float(item[1].get("area_km2") or 0.0),
+        reverse=True,
+    )
+    if not ranked:
+        return
+
+    draw = ImageDraw.Draw(image)
+    width, height = image.size
+    placed: list[tuple[float, float, float, float]] = []
+    for rank, (region_index, region) in enumerate(ranked):
+        anchor = _region_label_anchor(region_ids, region_index, region, scale)
+        if anchor is None:
+            continue
+        label = str(region.get("name") or region.get("label")).strip()
+        if not label:
+            continue
+        font_size = max(8, int(round((10 if rank < 16 else 9) * scale)))
+        font = _region_label_font(font_size)
+        text_box = draw.textbbox((0, 0), label, font=font, stroke_width=1)
+        text_width = text_box[2] - text_box[0]
+        text_height = text_box[3] - text_box[1]
+        left = anchor[0] - text_width / 2
+        top = anchor[1] - text_height / 2
+        box = (left, top, left + text_width, top + text_height)
+        if any(_boxes_overlap_wrapped(box, other, width) for other in placed):
+            continue
+        placed.append(box)
+        for shift in (-width, 0, width):
+            shifted_left = left + shift
+            if shifted_left >= width or shifted_left + text_width < 0:
+                continue
+            draw.text(
+                (shifted_left, top), label, font=font,
+                fill=(43, 39, 32), stroke_width=max(1, scale),
+                stroke_fill=(239, 232, 210),
+            )
 
 
 def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
@@ -425,12 +656,29 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     return _FieldBundle(fields)
 
 
+def _dynamic_dependency_stamps(world_dir: str,
+                               view_id: str) -> tuple[tuple, ...]:
+    filenames = ["world_summary.json"]
+    filenames.extend(sorted(scaled_view_required_files(view_id)))
+    stamps = []
+    for filename in dict.fromkeys(filenames):
+        try:
+            stat = os.stat(os.path.join(world_dir, filename))
+        except FileNotFoundError:
+            stamps.append((filename, "missing"))
+        else:
+            stamps.append((filename, int(stat.st_size), int(stat.st_mtime_ns)))
+    return tuple(stamps)
+
+
 @lru_cache(maxsize=36)
-def _render_cached(data_path: str, data_mtime_ns: int, summary_mtime_ns: int,
+def _render_cached(data_path: str, data_mtime_ns: int,
+                   dependency_stamps: tuple[tuple, ...],
                    view_id: str, selected_keys: tuple[str, ...],
                    river_enabled: bool, lake_enabled: bool,
-                   graticule_enabled: bool, scale: int) -> bytes:
-    del data_mtime_ns, summary_mtime_ns  # cache-busting inputs
+                   graticule_enabled: bool, label_enabled: bool,
+                   scale: int) -> bytes:
+    del data_mtime_ns, dependency_stamps  # cache-busting inputs
     world_dir = os.path.dirname(data_path)
     with np.load(data_path, allow_pickle=False) as data:
         spec = dynamic_map_spec(world_dir, view_id)
@@ -459,6 +707,14 @@ def _render_cached(data_path: str, data_mtime_ns: int, summary_mtime_ns: int,
         elif view_id == "precipitation":
             rgb = _paint_precipitation(
                 rgb, render_data, categories, selected, land)
+        elif view_id == "natural_regions":
+            values = np.asarray(
+                render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
+            if values.shape != elevation.shape:
+                raise ValueError(
+                    "saved natural-regions field does not match the world grid")
+            rgb = _paint_natural_regions(
+                rgb, shade, values, categories, selected, land, world_dir)
         else:
             values = np.asarray(
                 render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
@@ -473,6 +729,9 @@ def _render_cached(data_path: str, data_mtime_ns: int, summary_mtime_ns: int,
             rgb, grid, render_data, river_enabled, land)
         rgb = _paint_graticule(rgb, graticule_enabled)
         image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+        if view_id == "natural_regions" and label_enabled:
+            _draw_natural_region_labels(
+                image, values, selected, world_dir, scale)
 
     output = BytesIO()
     image.save(output, format="PNG", compress_level=4)
@@ -482,7 +741,8 @@ def _render_cached(data_path: str, data_mtime_ns: int, summary_mtime_ns: int,
 def render_dynamic_map(world_dir: str, view_id: str,
                        selected_keys: Iterable[str] | None = None,
                        *, rivers: bool = True, lakes: bool = True,
-                       graticule: bool = False, scale: int = 1) -> bytes:
+                       graticule: bool = False, labels: bool = True,
+                       scale: int = 1) -> bytes:
     """Render one filtered PNG without mutating the saved world."""
     if view_id not in DYNAMIC_VIEW_IDS:
         raise ValueError(f"unsupported dynamic map view: {view_id}")
@@ -497,14 +757,12 @@ def render_dynamic_map(world_dir: str, view_id: str,
         # Scalar plates intentionally expose no contextual overlay controls;
         # their 1x dynamic source and cached density redraw must therefore use
         # the same clean field-only presentation.
-        rivers = lakes = graticule = False
+        rivers = lakes = graticule = labels = False
     if selected_keys is None:
         selected_keys = [row["key"] for row in spec["categories"]
                          if row.get("default", True)]
     selected = tuple(sorted({str(value) for value in selected_keys if value}))
-    summary_path = os.path.join(world_dir, "world_summary.json")
-    summary_mtime = (os.stat(summary_path).st_mtime_ns
-                     if os.path.isfile(summary_path) else 0)
     return _render_cached(
-        data_path, os.stat(data_path).st_mtime_ns, summary_mtime,
-        view_id, selected, bool(rivers), bool(lakes), bool(graticule), scale)
+        data_path, os.stat(data_path).st_mtime_ns,
+        _dynamic_dependency_stamps(world_dir, view_id), view_id, selected,
+        bool(rivers), bool(lakes), bool(graticule), bool(labels), scale)

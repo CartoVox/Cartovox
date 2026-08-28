@@ -54,7 +54,7 @@ class FeedbackFeatureTests(unittest.TestCase):
                 with patch.object(studio.StudioHandler, "_trusted_host", return_value=True):
                     handler.do_GET()
                 self.assertEqual(captured["status"], 200)
-                self.assertEqual(captured["data"]["schema_version"], 2)
+                self.assertEqual(captured["data"]["schema_version"], 3)
                 self.assertIn("coordinates", captured["data"])
                 self.assertIn("surface", captured["data"])
 
@@ -76,15 +76,25 @@ class FeedbackFeatureTests(unittest.TestCase):
                 os.path.join(root, "world_data.npz"), elevation=elevation,
                 land=np.ones(shape, bool), biome_id=np.zeros(shape, np.int16),
                 realm=np.zeros(shape, np.int16), plate_id=np.zeros(shape, np.int16),
-                boundary_type=np.zeros(shape, np.int8))
+                boundary_type=np.zeros(shape, np.int8),
+                physiographic_region=np.zeros(shape, np.int16))
             with open(os.path.join(root, "world_summary.json"), "w") as handle:
                 json.dump({"names": {"realms": {"C1": "Aster"}}}, handle)
+            with open(os.path.join(root, "physiography.json"), "w") as handle:
+                json.dump({"regions": [{
+                    "id": "phys_0000", "name": "Green March",
+                    "label": "temperate plain", "landform": "plain",
+                    "character": "temperate", "area_km2": 1200.0,
+                    "relief_m": 75.0,
+                }]}, handle)
             cell = inspect_world_cell(root, 67.5, -157.5)
-            self.assertEqual(cell["schema_version"], 2)
+            self.assertEqual(cell["schema_version"], 3)
             self.assertEqual(cell["coordinates"]["row"], 0)
             self.assertEqual(cell["coordinates"]["column"], 0)
             self.assertEqual(cell["civilization"]["realm"], "Aster")
             self.assertEqual(cell["ecology"]["biome"], "Open ocean")
+            self.assertEqual(cell["natural_region"]["name"], "Green March")
+            self.assertEqual(cell["natural_region"]["area_km2"], 1200.0)
             self.assertIsNone(cell["climate"]["temperature_annual_c"])
 
     def test_land_water_import_preserves_dark_border_ink_as_land(self):

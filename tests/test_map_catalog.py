@@ -185,7 +185,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 8)
+            self.assertEqual(captured["data"]["schema_version"], 9)
             self.assertEqual(
                 captured["data"]["resolution_contract"]["supported_scales"],
                 [1, 2, 3, 4])
@@ -260,6 +260,45 @@ class MapCatalogTests(unittest.TestCase):
             self.assertNotEqual(resource_colours["iron"],
                                 resource_colours["geothermal"])
 
+    def test_catalog_exposes_named_natural_regions_only_with_its_report(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            shape = (4, 8)
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"),
+                elevation=np.ones(shape, dtype=np.float32),
+                land=np.ones(shape, dtype=bool),
+                physiographic_region=np.zeros(shape, dtype=np.int16),
+            )
+            report_path = Path(world_dir, "physiography.json")
+            report_path.write_text(json.dumps({
+                "minimum_region_km2": 1.0,
+                "regions": [{
+                    "id": "phys_0000", "name": "Green March",
+                    "label": "temperate plain", "landform": "plain",
+                    "character": "temperate", "area_km2": 100.0,
+                    "centroid": {"latitude_deg": 0.0,
+                                 "longitude_deg": 0.0},
+                    "row_span": [0, 3],
+                }],
+            }), encoding="utf-8")
+
+            view = next(
+                row for row in build_map_catalog("world_test", world_dir)["views"]
+                if row["id"] == "natural_regions")
+            self.assertTrue(view["available"])
+            self.assertEqual(view["dynamic"]["categories"][0]["key"],
+                             "temperate_plain")
+            self.assertEqual(view["resolution"]["mode"],
+                             "saved_field_rerender")
+
+            report_path.unlink()
+            unavailable = next(
+                row for row in build_map_catalog("world_test", world_dir)["views"]
+                if row["id"] == "natural_regions")
+            self.assertFalse(unavailable["available"])
+            self.assertEqual(unavailable["resolution"]["reason"],
+                             "required_saved_reports_missing")
+
     def test_catalog_advertises_exact_rerender_dimensions_and_ground_scale(self):
         with tempfile.TemporaryDirectory() as world_dir:
             shape = (4, 8)
@@ -283,7 +322,7 @@ class MapCatalogTests(unittest.TestCase):
             relief = views["relief"]["resolution"]
             biomes = views["biomes"]["resolution"]
 
-            self.assertEqual(catalog["schema_version"], 8)
+            self.assertEqual(catalog["schema_version"], 9)
             self.assertEqual(relief["mode"], "saved_field_rerender")
             self.assertTrue(relief["selector"])
             self.assertEqual(relief["supported_scales"], [1, 2, 3, 4])

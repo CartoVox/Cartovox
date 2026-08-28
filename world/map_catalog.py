@@ -23,15 +23,17 @@ from .map_frame import plate_frame
 from .plates import WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME
 from .upsample import (SCALED_SOURCE_FILES, SUPPORTED_SCALES,
                        dashboard_resolution_contract,
-                       scaled_view_required_fields)
+                       scaled_view_required_fields,
+                       scaled_view_required_files)
 
 
-# Schema 8 advertises every field-registry-backed dynamic redraw. Schema 7
+# Schema 9 adds named natural regions. Schema 8 advertises every
+# field-registry-backed dynamic redraw. Schema 7
 # added Render Studio-backed simulation honesty to every resolution
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 8
+MAP_CATALOG_SCHEMA_VERSION = 9
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
     "Vector linework stays sharp at any zoom, but the simulation did not "
@@ -115,6 +117,12 @@ STATIC_MAP_VIEWS = (
         "id": "resources", "group": "terrain", "title": "Resource prospectivity",
         "filename": "19_resources.png", "inspectable": True, "legend": "resources",
         "description": "The strongest geological resource province, shaded by relative prospectivity.",
+    },
+    {
+        "id": "natural_regions", "group": "terrain",
+        "title": "Natural regions",
+        "filename": "__dynamic_natural_regions.png", "inspectable": True,
+        "description": "Named contiguous landscapes derived from landform and climate character, with regional boundaries and river corridors.",
     },
     {
         "id": "temperature", "group": "climate", "title": "Annual temperature",
@@ -341,6 +349,7 @@ def _saved_grid_context(world_dir: str) -> dict:
         honesty_report = report
 
     return {
+        "world_dir": world_dir,
         "archive_present": archive_present,
         "archive_valid": archive_valid,
         "fields": fields,
@@ -395,8 +404,6 @@ def _product_kind(view: dict, context: dict) -> str:
 
 
 def _original_only_reason(view: dict, product_kind: str, context: dict) -> str:
-    if not view.get("available"):
-        return "not_generated"
     if (view.get("id") in SCALED_SOURCE_FILES
             and not context["archive_valid"]):
         return (
@@ -404,8 +411,16 @@ def _original_only_reason(view: dict, product_kind: str, context: dict) -> str:
             else "no_saved_numerical_archive"
         )
     required_fields = scaled_view_required_fields(view.get("id"))
-    if required_fields and not required_fields.issubset(context["fields"]):
+    if (context["archive_valid"] and required_fields
+            and not required_fields.issubset(context["fields"])):
         return "required_saved_fields_missing"
+    required_files = scaled_view_required_files(view.get("id"))
+    if context["archive_valid"] and required_files and not all(
+            os.path.isfile(os.path.join(context["world_dir"], filename))
+            for filename in required_files):
+        return "required_saved_reports_missing"
+    if not view.get("available"):
+        return "not_generated"
     return {
         "dynamic": "dynamic_view_not_yet_supported",
         "composite": "composite_sheet",
@@ -458,10 +473,13 @@ def _resolution_capability(world_id: str, world_dir: str, view: dict,
 
     view_id = view.get("id")
     required_fields = scaled_view_required_fields(view_id)
+    required_files = scaled_view_required_files(view_id)
     can_rerender = bool(
         view_id in SCALED_SOURCE_FILES
         and context["archive_valid"]
         and required_fields.issubset(context["fields"])
+        and all(os.path.isfile(os.path.join(world_dir, filename))
+                for filename in required_files)
         and context["simulation_dimensions"]
     )
     if can_rerender:

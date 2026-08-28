@@ -24,6 +24,8 @@ def _saved_world(world_dir):
     river[:, 11] = True
     lake = np.zeros(shape, dtype=bool)
     lake[5:7, 14:16] = True
+    natural_regions = np.where(
+        land, np.where(np.indices(shape)[1] < 12, 0, 1), -1).astype(np.int16)
     fields = {
         "elevation": np.where(land, 320.0, -1400.0).astype(np.float32),
         "land": land,
@@ -45,6 +47,7 @@ def _saved_world(world_dir):
         "lake_regime_id": np.where(lake, 1, 0).astype(np.int8),
         "drainage_basin_id": np.where(
             land, np.where(np.indices(shape)[1] < 12, 1, 2), 0).astype(np.int32),
+        "physiographic_region": natural_regions,
     }
     for key in RESOURCE_KEYS:
         fields[f"resource_{key}"] = np.zeros(shape, dtype=np.float32)
@@ -54,6 +57,32 @@ def _saved_world(world_dir):
     with open(os.path.join(world_dir, "world_summary.json"), "w",
               encoding="utf-8") as handle:
         json.dump({"names": {"realms": {"C1": "The Ember Crown"}}}, handle)
+    with open(os.path.join(world_dir, "physiography.json"), "w",
+              encoding="utf-8") as handle:
+        json.dump({
+            "schema_version": 1,
+            "minimum_region_km2": 1.0,
+            "regions": [
+                {
+                    "id": "phys_0000", "name": "Green March",
+                    "label": "temperate plain", "landform": "plain",
+                    "character": "temperate", "area_km2": 1000.0,
+                    "relief_m": 90.0,
+                    "centroid": {"latitude_deg": -7.5,
+                                 "longitude_deg": -52.5},
+                    "row_span": [0, 11],
+                },
+                {
+                    "id": "phys_0001", "name": "Ash Barrens",
+                    "label": "arid mountains", "landform": "mountains",
+                    "character": "arid", "area_km2": 900.0,
+                    "relief_m": 1200.0,
+                    "centroid": {"latitude_deg": -7.5,
+                                 "longitude_deg": 67.5},
+                    "row_span": [0, 11],
+                },
+            ],
+        }, handle)
 
 
 def _image(body):
@@ -71,6 +100,7 @@ class DynamicMapTests(unittest.TestCase):
             orders = dynamic_map_spec(world_dir, "stream_order")
             lakes = dynamic_map_spec(world_dir, "lake_regimes")
             basins = dynamic_map_spec(world_dir, "drainage_basins")
+            natural = dynamic_map_spec(world_dir, "natural_regions")
 
             self.assertIn("rivers", {
                 row["key"] for row in bedrock["overlays"]
@@ -87,10 +117,56 @@ class DynamicMapTests(unittest.TestCase):
             self.assertTrue(orders["categories"])
             self.assertTrue(lakes["categories"])
             self.assertEqual(len(basins["categories"]), 2)
+            self.assertEqual(
+                {row["key"] for row in natural["categories"]},
+                {"temperate_plain", "arid_mountains"})
+            self.assertIn("labels", {
+                row["key"] for row in natural["overlays"]
+            })
             river_overlay = {
                 row["key"]: row for row in regimes["overlays"]
             }["rivers"]
             self.assertFalse(river_overlay["default"])
+
+    def test_natural_regions_filter_named_places_and_labels(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            plains = _image(render_dynamic_map(
+                world_dir, "natural_regions", ["temperate_plain"],
+                rivers=False, lakes=False, labels=False, scale=2))
+            mountains = _image(render_dynamic_map(
+                world_dir, "natural_regions", ["arid_mountains"],
+                rivers=False, lakes=False, labels=False, scale=2))
+            self.assertFalse(np.array_equal(plains[:, 14], mountains[:, 14]))
+            self.assertFalse(np.array_equal(plains[:, 32], mountains[:, 32]))
+
+            without_names = render_dynamic_map(
+                world_dir, "natural_regions", rivers=False, lakes=False,
+                labels=False, scale=3)
+            with_names = render_dynamic_map(
+                world_dir, "natural_regions", rivers=False, lakes=False,
+                labels=True, scale=3)
+            self.assertNotEqual(without_names, with_names)
+
+    def test_natural_region_name_edit_invalidates_dynamic_cache(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            first = render_dynamic_map(
+                world_dir, "natural_regions", rivers=False, lakes=False,
+                labels=True, scale=3)
+            report_path = os.path.join(world_dir, "physiography.json")
+            stat = os.stat(report_path)
+            with open(report_path, encoding="utf-8") as handle:
+                report = json.load(handle)
+            report["regions"][0]["name"] = "Verdant Reach"
+            with open(report_path, "w", encoding="utf-8") as handle:
+                json.dump(report, handle)
+            os.utime(report_path, ns=(stat.st_atime_ns,
+                                      stat.st_mtime_ns + 1_000_000))
+            second = render_dynamic_map(
+                world_dir, "natural_regions", rivers=False, lakes=False,
+                labels=True, scale=3)
+            self.assertNotEqual(first, second)
 
     def test_resource_filter_uses_overlapping_potential_fields(self):
         with tempfile.TemporaryDirectory() as world_dir:

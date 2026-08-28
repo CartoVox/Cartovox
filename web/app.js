@@ -2699,13 +2699,14 @@ async function inspectMapCell(lat, lon, options = {}) {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'cell query failed');
     if (!data || Number(data.schema_version || 0) < 1
-        || Number(data.schema_version || 0) > 2
+        || Number(data.schema_version || 0) > 3
         || !data.coordinates || !data.surface) {
       throw new Error(
         'Atlas components are out of sync. Fully close Atlas Studio, reopen it, and try again.'
       );
     }
     const s = data.surface || {};
+    const nr = data.natural_region || {};
     const c = data.climate || {};
     const h = data.hydrology || {};
     const sg = data.surface_geology || {};
@@ -2714,9 +2715,15 @@ async function inspectMapCell(lat, lon, options = {}) {
     const e = data.ecology || {};
     const civ = data.civilization || {};
     const f = data.fantasy || {};
-    elements.cellInspectorTitle.textContent = `${e.biome || 'Unclassified'} · ${s.kind || 'unknown'}`;
+    elements.cellInspectorTitle.textContent = `${nr.name || e.biome || 'Unclassified'} · ${s.kind || 'unknown'}`;
     elements.cellInspectorBody.innerHTML = `
       <section><h4>Ground &amp; plate</h4>${cellRows([
+        ...(nr.name || nr.label ? [
+          ['Natural region', cellValue(nr.name || nr.label)],
+          ['Region type', cellValue(nr.label)],
+          ['Region area', cellValue(nr.area_km2, ' km²', 0)],
+          ['Regional relief', cellValue(nr.relief_m, ' m', 0)],
+        ] : []),
         ['Elevation', cellValue(s.elevation_m, ' m', 0)],
         ['Plate', cellValue(s.plate_id == null ? null : `#${s.plate_id + 1}`)],
         ['Boundary', cellValue(s.boundary?.name)],

@@ -132,6 +132,7 @@ class ResolutionContractTests(unittest.TestCase):
             "channel_regime_id": "categorical",
             "stream_order": "categorical",
             "drainage_basin_id": "categorical",
+            "physiographic_region": "categorical",
             "lake_id": "categorical",
             "lake_regime_id": "categorical",
             "lake": "binary_boundary",
@@ -172,6 +173,9 @@ class ResolutionContractTests(unittest.TestCase):
             SCALED_VIEW_REGISTRY["temperature"]["dynamic_mode"], "scalar")
         self.assertEqual(
             SCALED_VIEW_REGISTRY["soils"]["primary_field"], "soil_id")
+        self.assertEqual(
+            SCALED_VIEW_REGISTRY["natural_regions"]["required_files"],
+            ("physiography.json",))
         self.assertNotIn("tectonics", SCALED_VIEW_REGISTRY)
         self.assertNotIn("seasonal_temperature", SCALED_VIEW_REGISTRY)
 

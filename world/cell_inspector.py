@@ -24,7 +24,7 @@ from .hydrology import (
 )
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 2
+CELL_RESPONSE_SCHEMA_VERSION = 3
 
 CHANNEL_MORPHOLOGY_NAMES = {
     value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()
@@ -90,6 +90,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
     summary = _read_json(os.path.join(world_dir, "world_summary.json"))
     names = summary.get("names") or {}
     realm_names = names.get("realms") or {}
+    physiography = _read_json(os.path.join(world_dir, "physiography.json"))
+    natural_regions = physiography.get("regions") or []
 
     with np.load(data_path, allow_pickle=False) as data:
         if "elevation" not in data.files or data["elevation"].ndim != 2:
@@ -129,6 +131,21 @@ def inspect_world_cell(world_dir: str, latitude: float,
             data, "channel_regime_id", row, col, shape, 0))
         morphology_id = int(_cell(
             data, "channel_morphology_id", row, col, shape, 0))
+        natural_region_id = int(_cell(
+            data, "physiographic_region", row, col, shape, -1))
+        natural_region = None
+        if 0 <= natural_region_id < len(natural_regions):
+            source_region = natural_regions[natural_region_id]
+            if isinstance(source_region, dict):
+                natural_region = {
+                    "id": source_region.get("id"),
+                    "name": source_region.get("name"),
+                    "label": source_region.get("label"),
+                    "landform": source_region.get("landform"),
+                    "character": source_region.get("character"),
+                    "area_km2": _round(source_region.get("area_km2"), 1),
+                    "relief_m": _round(source_region.get("relief_m"), 1),
+                }
 
         return {
             "schema_version": CELL_RESPONSE_SCHEMA_VERSION,
@@ -159,6 +176,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "crust_thickness_km": _round(_cell(
                     data, "geologic_crust_thickness_km", row, col, shape), 1),
             },
+            "natural_region": natural_region,
             "climate": {
                 "temperature_annual_c": _round(_cell(
                     data, "temp_annual", row, col, shape), 1),

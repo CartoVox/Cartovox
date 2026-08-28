@@ -53,7 +53,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 2
-SCALED_RENDER_VERSION = 3
+SCALED_RENDER_VERSION = 4
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -85,6 +85,13 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_resources.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land"),
         "field_prefix": "resource_", "dynamic_filter": True,
+    },
+    "natural_regions": {
+        "output": "__scaled_natural_regions.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "physiographic_region"),
+        "required_files": ("physiography.json",),
+        "primary_field": "physiographic_region", "dynamic_filter": True,
     },
     "precipitation": {
         "output": "__scaled_precipitation.png", "renderer": "dynamic",
@@ -176,6 +183,7 @@ FIELD_RESAMPLING = MappingProxyType({
     "temp_warmest": "continuous",
     "temp_coldest": "continuous",
     "aridity": "continuous",
+    "physiographic_region": "categorical",
     "soil_id": "categorical",
     "bedrock_id": "categorical",
     "biome_id": "categorical",
@@ -268,6 +276,12 @@ def scaled_view_required_fields(view_id: str) -> frozenset[str]:
     return frozenset(required)
 
 
+def scaled_view_required_files(view_id: str) -> frozenset[str]:
+    """Saved reports a view needs in addition to numerical fields."""
+    spec = SCALED_VIEW_REGISTRY.get(str(view_id or ""))
+    return frozenset(spec.get("required_files") or ()) if spec else frozenset()
+
+
 def validate_scale(scale) -> int:
     """Return a canonical dashboard scale or reject an invalid value.
 
@@ -306,9 +320,13 @@ def _scaled_output_path(world_dir: str, source_key: str, scale: int) -> str:
     return os.path.join(world_dir, "projection_sources", filename)
 
 
-def _scaled_dependency_records(world_dir: str) -> list[dict]:
+def _scaled_dependency_records(world_dir: str,
+                               source_key: str | None = None) -> list[dict]:
     records = []
-    for filename in SCALED_SOURCE_DEPENDENCIES:
+    filenames = list(SCALED_SOURCE_DEPENDENCIES)
+    if source_key:
+        filenames.extend(sorted(scaled_view_required_files(source_key)))
+    for filename in dict.fromkeys(filenames):
         path = os.path.join(world_dir, filename)
         try:
             stat = os.stat(path)
@@ -337,7 +355,7 @@ def scaled_source_cache_key(world_dir: str, source_key: str,
         "renderer_version": SCALED_RENDER_VERSION,
         "view": source_key,
         "scale": scale,
-        "dependencies": _scaled_dependency_records(world_dir),
+        "dependencies": _scaled_dependency_records(world_dir, source_key),
     }
     encoded = json.dumps(
         payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -839,7 +857,8 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1) -> str
                     "renderer_version": SCALED_RENDER_VERSION,
                     "view": source_key,
                     "scale": scale,
-                    "dependencies": _scaled_dependency_records(world_dir),
+                    "dependencies": _scaled_dependency_records(
+                        world_dir, source_key),
                 })
                 cleanup_scaled_cache(world_dir, preserve=output_path)
                 return output_path
