@@ -44,6 +44,11 @@ def magnus_qsat(t_c):
     return es / es30
 
 
+def ocean_freezing_onset_c(salinity_ppt):
+    """Compact seawater freezing onset used by climate and saved views."""
+    return -0.054 * float(salinity_ppt) + 1.89
+
+
 class Climate:
     def __init__(self, grid: Grid, cfg, elevation, land, orbital_state=None):
         self.g = grid
@@ -146,7 +151,7 @@ class Climate:
         # Salt water freezes below fresh water. The linear term is a compact
         # approximation around Earthlike salinity, preserving the legacy
         # 0..-14 C transition at 35 ppt while shifting ocean ice appropriately.
-        ocean_onset = -0.054 * float(cfg.ocean_salinity_ppt) + 1.89
+        ocean_onset = ocean_freezing_onset_c(cfg.ocean_salinity_ppt)
         fixed_offset = (self.radiative_temperature_offset_c
                         + self.pressure_temperature_offset_c
                         + self.greenhouse_temperature_offset_c)

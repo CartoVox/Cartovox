@@ -27,14 +27,16 @@ from .upsample import (SCALED_SOURCE_FILES, SUPPORTED_SCALES,
                        scaled_view_required_files)
 
 
-# Schema 10 adds domestication and agricultural reach. Schema 9 adds named
+# Schema 12 adds annual sea ice and potential winter extent. Schema 11 adds
+# Köppen climate codes. Schema 10 adds domestication and
+# agricultural reach. Schema 9 adds named
 # natural regions. Schema 8 advertises every
 # field-registry-backed dynamic redraw. Schema 7
 # added Render Studio-backed simulation honesty to every resolution
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 10
+MAP_CATALOG_SCHEMA_VERSION = 12
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
     "Vector linework stays sharp at any zoom, but the simulation did not "
@@ -145,6 +147,18 @@ STATIC_MAP_VIEWS = (
         "id": "aridity", "group": "climate", "title": "Aridity",
         "filename": "09_aridity.png", "inspectable": True, "framed": True,
         "description": "Precipitation relative to the Köppen dryness threshold; values below one are dry.",
+    },
+    {
+        "id": "koppen", "group": "climate",
+        "title": "Köppen climate classification",
+        "filename": "__dynamic_koppen.png", "inspectable": True,
+        "description": "Conventional Köppen-Geiger codes using saved annual and extreme temperatures, the exact dry threshold, and Atlas's four solved rainfall seasons.",
+    },
+    {
+        "id": "sea_ice", "group": "climate",
+        "title": "Sea ice & winter extent",
+        "filename": "__dynamic_sea_ice.png", "inspectable": True,
+        "description": "Annual modeled sea-ice cover plus the potential maximum winter fringe where the locally coldest phase reaches the salinity-adjusted freezing point; this is not a seasonal ice-dynamics simulation.",
     },
     {
         "id": "seasonal_temperature", "group": "climate",

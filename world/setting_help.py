@@ -162,6 +162,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "render": "render",
     "dynamic_maps": "render",
     "map_catalog": "render",
+    "sea_ice": "render",
     "styles": "render",
     "subcell": "render",
     "atlas": "atlas",

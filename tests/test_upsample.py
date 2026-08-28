@@ -125,7 +125,16 @@ class ResolutionContractTests(unittest.TestCase):
             "temp_warmest": "continuous",
             "temp_coldest": "continuous",
             "aridity": "continuous",
+            "ice_fraction": "continuous",
             "farming_potential": "continuous",
+            "season_midwinter_temperature": "continuous",
+            "season_spring_temperature": "continuous",
+            "season_midsummer_temperature": "continuous",
+            "season_autumn_temperature": "continuous",
+            "season_midwinter_precip_raw": "continuous",
+            "season_spring_precip_raw": "continuous",
+            "season_midsummer_precip_raw": "continuous",
+            "season_autumn_precip_raw": "continuous",
             "soil_id": "categorical",
             "bedrock_id": "categorical",
             "biome_id": "categorical",
@@ -182,6 +191,10 @@ class ResolutionContractTests(unittest.TestCase):
         self.assertEqual(
             SCALED_VIEW_REGISTRY["domestication"]["required_files"],
             ("domestication.json",))
+        self.assertEqual(SCALED_VIEW_REGISTRY["koppen"]["computed"],
+                         "koppen")
+        self.assertEqual(SCALED_VIEW_REGISTRY["sea_ice"]["computed"],
+                         "sea_ice")
         self.assertNotIn("tectonics", SCALED_VIEW_REGISTRY)
         self.assertNotIn("seasonal_temperature", SCALED_VIEW_REGISTRY)
 

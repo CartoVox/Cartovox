@@ -24,7 +24,7 @@ from .hydrology import (
 )
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 4
+CELL_RESPONSE_SCHEMA_VERSION = 5
 
 CHANNEL_MORPHOLOGY_NAMES = {
     value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()
@@ -204,6 +204,35 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "influenced_settlement": bool(
                     domestication_report.get("influenced_hearths", False)),
             }
+        koppen = None
+        try:
+            from .koppen import class_row, classify_saved_world
+            koppen_value = int(classify_saved_world(world_dir)[row, col])
+            koppen_row = class_row(koppen_value)
+            if koppen_row:
+                koppen = {"code": koppen_row[0], "name": koppen_row[1]}
+        except (FileNotFoundError, OSError, KeyError, TypeError, ValueError):
+            # Seasonal frames are optional in older worlds. Their absence
+            # removes only this derived reading, never the rest of inspection.
+            koppen = None
+        sea_ice = None
+        if not land:
+            try:
+                from .sea_ice import class_row, classify_saved_world
+                sea_ice_value = int(
+                    classify_saved_world(world_dir)[row, col])
+                sea_ice_row = class_row(sea_ice_value)
+                if sea_ice_row:
+                    sea_ice = {
+                        "key": sea_ice_row[0], "name": sea_ice_row[1],
+                    }
+                else:
+                    sea_ice = {
+                        "key": "open", "name": "No mapped sea ice",
+                    }
+            except (FileNotFoundError, OSError, KeyError, TypeError,
+                    ValueError):
+                sea_ice = None
 
         return {
             "schema_version": CELL_RESPONSE_SCHEMA_VERSION,
@@ -237,6 +266,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
             "natural_region": natural_region,
             "domestication": domestication,
             "climate": {
+                "koppen": koppen,
+                "sea_ice": sea_ice,
                 "temperature_annual_c": _round(_cell(
                     data, "temp_annual", row, col, shape), 1),
                 "temperature_warmest_c": _round(_cell(

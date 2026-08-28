@@ -191,6 +191,32 @@ def _domestication_categories() -> list[dict]:
     ]
 
 
+def _koppen_categories(world_dir: str) -> list[dict]:
+    from .koppen import KOPPEN_CLASSES, classify_saved_world
+    present = {
+        int(value) for value in np.unique(classify_saved_world(world_dir))
+        if int(value) >= 0
+    }
+    return [
+        _category(code, f"{code} · {name}", color, index)
+        for index, (code, name, color) in enumerate(KOPPEN_CLASSES)
+        if index in present
+    ]
+
+
+def _sea_ice_categories(world_dir: str) -> list[dict]:
+    from .sea_ice import SEA_ICE_CLASSES, classify_saved_world
+    present = {
+        int(value) for value in np.unique(classify_saved_world(world_dir))
+        if int(value) > 0
+    }
+    return [
+        _category(key, label, color, value)
+        for key, label, color, value in SEA_ICE_CLASSES
+        if value in present
+    ]
+
+
 def _precipitation_categories() -> list[dict]:
     rows = []
     colors = list(PRECIPITATION_COLORS) + [PRECIPITATION_OVER_COLOR]
@@ -222,6 +248,10 @@ def _view_categories(world_dir: str, view_id: str,
         return _physiography_categories(world_dir)
     if view_id == "domestication":
         return _domestication_categories()
+    if view_id == "koppen":
+        return _koppen_categories(world_dir)
+    if view_id == "sea_ice":
+        return _sea_ice_categories(world_dir)
     if view_id == "precipitation":
         return _precipitation_categories()
     if view_id == "biomes":
@@ -328,12 +358,13 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
         overlays.append({
             "key": "rivers", "label": "Rivers",
             "default": view_id not in {
-                "river_regimes", "stream_order", "domestication"},
+                "river_regimes", "stream_order", "domestication", "koppen",
+                "sea_ice"},
         })
     if "lake" in fields:
         overlays.append({
             "key": "lakes", "label": "Lakes",
-            "default": view_id != "lake_regimes",
+            "default": view_id not in {"lake_regimes", "sea_ice"},
         })
     if view_id == "natural_regions":
         overlays.append({
@@ -369,7 +400,8 @@ def _paint_categories(rgb: np.ndarray, shade: np.ndarray,
             continue
         mask = values == int(row["value"])
         if view_id in {"soils", "bedrock", "realms", "river_regimes",
-                       "stream_order", "lake_regimes", "drainage_basins"}:
+                       "stream_order", "lake_regimes", "drainage_basins",
+                       "koppen"}:
             mask &= land
         color = np.array(ImageColor_getrgb(row["color"]), dtype=float)
         lit = color * (0.76 + 0.31 * shade[..., None])
@@ -749,10 +781,16 @@ class _FieldBundle:
 
 
 def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
-                      scale: int) -> _FieldBundle:
+                      scale: int, world_dir: str | None = None) -> _FieldBundle:
     """Load only fields used by one dynamic drawing under the central rules."""
     scale = validate_scale(scale)
+    computed = SCALED_VIEW_REGISTRY[view_id].get("computed")
     wanted = set(_REQUIRED_FIELDS[view_id])
+    if computed in {"koppen", "sea_ice"}:
+        # Threshold categories are classified once on the native simulation
+        # grid, then enlarged with nearest-neighbour semantics. This prevents
+        # a high-density redraw from changing the scientific class boundary.
+        wanted = {"elevation", "land"}
     wanted.update({"is_river", "drainage_km2", "lake"})
     fields: dict[str, np.ndarray] = {}
 
@@ -774,17 +812,29 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
         else:
             raise ValueError(
                 f"saved field {name} has no dashboard resampling rule")
-    if SCALED_VIEW_REGISTRY[view_id].get("computed") == "seasonal_range":
+    if computed == "seasonal_range":
         fields["seasonal_range"] = (
             np.asarray(fields["temp_warmest"], dtype=float)
             - np.asarray(fields["temp_coldest"], dtype=float)
         )
+    elif computed == "koppen":
+        if not world_dir:
+            raise ValueError("a saved world path is required for Köppen")
+        from .koppen import classify_saved_world
+        fields["koppen_class"] = upsample_categorical(
+            classify_saved_world(world_dir), scale)
+    elif computed == "sea_ice":
+        if not world_dir:
+            raise ValueError("a saved world path is required for sea ice")
+        from .sea_ice import classify_saved_world
+        fields["sea_ice_class"] = upsample_categorical(
+            classify_saved_world(world_dir), scale)
     return _FieldBundle(fields)
 
 
 def _dynamic_dependency_stamps(world_dir: str,
                                view_id: str) -> tuple[tuple, ...]:
-    filenames = ["world_summary.json"]
+    filenames = ["world_summary.json", "world_config.json"]
     filenames.extend(sorted(scaled_view_required_files(view_id)))
     stamps = []
     for filename in dict.fromkeys(filenames):
@@ -819,7 +869,7 @@ def _render_cached(data_path: str, data_mtime_ns: int,
         if unknown:
             raise ValueError("unknown map classes: " + ", ".join(sorted(unknown)))
 
-        render_data = _resampled_fields(data, view_id, scale)
+        render_data = _resampled_fields(data, view_id, scale, world_dir)
         elevation = np.asarray(render_data["elevation"], dtype=float)
         land = np.asarray(render_data["land"], dtype=bool)
         if elevation.ndim != 2 or land.shape != elevation.shape:

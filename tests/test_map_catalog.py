@@ -185,7 +185,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 10)
+            self.assertEqual(captured["data"]["schema_version"], 12)
             self.assertEqual(
                 captured["data"]["resolution_contract"]["supported_scales"],
                 [1, 2, 3, 4])
@@ -338,6 +338,83 @@ class MapCatalogTests(unittest.TestCase):
             self.assertEqual(unavailable["resolution"]["reason"],
                              "required_saved_reports_missing")
 
+    def test_catalog_exposes_koppen_only_with_all_saved_climate_frames(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            shape = (4, 8)
+            fields = {
+                "elevation": np.ones(shape, dtype=np.float32),
+                "land": np.ones(shape, dtype=bool),
+                "temp_annual": np.full(shape, 18.0, dtype=np.float32),
+                "temp_warmest": np.full(shape, 28.0, dtype=np.float32),
+                "temp_coldest": np.full(shape, 4.0, dtype=np.float32),
+                "precip_annual": np.full(shape, 800.0, dtype=np.float32),
+                "aridity": np.full(shape, 1.2, dtype=np.float32),
+            }
+            for season, temperature in zip(
+                    ("midwinter", "spring", "midsummer", "autumn"),
+                    (4.0, 16.0, 28.0, 16.0)):
+                fields[f"season_{season}_temperature"] = np.full(
+                    shape, temperature, dtype=np.float32)
+                fields[f"season_{season}_precip_raw"] = np.ones(
+                    shape, dtype=np.float32)
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"), **fields)
+
+            view = next(
+                row for row in build_map_catalog("world_test", world_dir)["views"]
+                if row["id"] == "koppen")
+            self.assertTrue(view["available"])
+            self.assertEqual(view["resolution"]["mode"],
+                             "saved_field_rerender")
+            self.assertEqual(
+                {row["key"] for row in view["dynamic"]["categories"]},
+                {"Cfa"})
+
+            del fields["season_autumn_precip_raw"]
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"), **fields)
+            unavailable = next(
+                row for row in build_map_catalog("world_test", world_dir)["views"]
+                if row["id"] == "koppen")
+            self.assertFalse(unavailable["available"])
+            self.assertEqual(unavailable["resolution"]["reason"],
+                             "required_saved_fields_missing")
+
+    def test_catalog_exposes_sea_ice_on_legacy_saved_climate_fields(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            shape = (4, 8)
+            land = np.zeros(shape, dtype=bool)
+            land[:, 2:6] = True
+            ice = np.zeros(shape, dtype=np.float32)
+            ice[:, 0] = 0.20
+            ice[:, 1] = 0.70
+            fields = {
+                "elevation": np.where(land, 100.0, -1000.0).astype(np.float32),
+                "land": land,
+                "ice_fraction": ice,
+                "temp_coldest": np.where(land, 5.0, -2.0).astype(np.float32),
+            }
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"), **fields)
+
+            view = next(
+                row for row in build_map_catalog("world_test", world_dir)["views"]
+                if row["id"] == "sea_ice")
+            self.assertTrue(view["available"])
+            self.assertEqual(
+                {row["key"] for row in view["dynamic"]["categories"]},
+                {"winter_fringe", "annual_partial", "annual_heavy"})
+
+            del fields["ice_fraction"]
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"), **fields)
+            unavailable = next(
+                row for row in build_map_catalog("world_test", world_dir)["views"]
+                if row["id"] == "sea_ice")
+            self.assertFalse(unavailable["available"])
+            self.assertEqual(unavailable["resolution"]["reason"],
+                             "required_saved_fields_missing")
+
     def test_catalog_advertises_exact_rerender_dimensions_and_ground_scale(self):
         with tempfile.TemporaryDirectory() as world_dir:
             shape = (4, 8)
@@ -361,7 +438,7 @@ class MapCatalogTests(unittest.TestCase):
             relief = views["relief"]["resolution"]
             biomes = views["biomes"]["resolution"]
 
-            self.assertEqual(catalog["schema_version"], 10)
+            self.assertEqual(catalog["schema_version"], 12)
             self.assertEqual(relief["mode"], "saved_field_rerender")
             self.assertTrue(relief["selector"])
             self.assertEqual(relief["supported_scales"], [1, 2, 3, 4])

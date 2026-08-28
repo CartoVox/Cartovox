@@ -2699,7 +2699,7 @@ async function inspectMapCell(lat, lon, options = {}) {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'cell query failed');
     if (!data || Number(data.schema_version || 0) < 1
-        || Number(data.schema_version || 0) > 4
+        || Number(data.schema_version || 0) > 5
         || !data.coordinates || !data.surface) {
       throw new Error(
         'Atlas components are out of sync. Fully close Atlas Studio, reopen it, and try again.'
@@ -2732,6 +2732,8 @@ async function inspectMapCell(lat, lon, options = {}) {
       ])}</section>
       <section><h4>Climate &amp; ecology</h4>${cellRows([
         ['Biome', cellValue(e.biome)],
+        ['Köppen climate', cellValue(c.koppen?.code ? `${c.koppen.code} · ${c.koppen.name}` : null)],
+        ['Sea ice', cellValue(c.sea_ice?.name)],
         ['Annual temperature', cellValue(c.temperature_annual_c, ' °C', 1)],
         ['Warmest / coldest', c.temperature_warmest_c == null ? cellValue(null) : `${cellValue(c.temperature_warmest_c, ' °C', 1)} / ${cellValue(c.temperature_coldest_c, ' °C', 1)}`],
         ['Annual rain', cellValue(c.precipitation_annual_mm, ' mm', 0)],

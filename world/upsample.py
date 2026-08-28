@@ -53,7 +53,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 2
-SCALED_RENDER_VERSION = 5
+SCALED_RENDER_VERSION = 7
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -105,6 +105,25 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_precipitation.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "precip_annual"),
         "primary_field": "precip_annual", "dynamic_filter": True,
+    },
+    "koppen": {
+        "output": "__scaled_koppen.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "temp_annual", "temp_warmest",
+            "temp_coldest", "precip_annual", "aridity",
+            "season_midwinter_temperature", "season_spring_temperature",
+            "season_midsummer_temperature", "season_autumn_temperature",
+            "season_midwinter_precip_raw", "season_spring_precip_raw",
+            "season_midsummer_precip_raw", "season_autumn_precip_raw"),
+        "primary_field": "koppen_class", "dynamic_filter": True,
+        "computed": "koppen",
+    },
+    "sea_ice": {
+        "output": "__scaled_sea_ice.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "ice_fraction", "temp_coldest"),
+        "primary_field": "sea_ice_class", "dynamic_filter": True,
+        "computed": "sea_ice",
     },
     "temperature": {
         "output": "__scaled_temperature.png", "renderer": "dynamic",
@@ -191,7 +210,16 @@ FIELD_RESAMPLING = MappingProxyType({
     "temp_warmest": "continuous",
     "temp_coldest": "continuous",
     "aridity": "continuous",
+    "ice_fraction": "continuous",
     "farming_potential": "continuous",
+    "season_midwinter_temperature": "continuous",
+    "season_spring_temperature": "continuous",
+    "season_midsummer_temperature": "continuous",
+    "season_autumn_temperature": "continuous",
+    "season_midwinter_precip_raw": "continuous",
+    "season_spring_precip_raw": "continuous",
+    "season_midsummer_precip_raw": "continuous",
+    "season_autumn_precip_raw": "continuous",
     "physiographic_region": "categorical",
     "farming_origin": "categorical",
     "wild_crop_count": "categorical",

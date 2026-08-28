@@ -54,7 +54,7 @@ class FeedbackFeatureTests(unittest.TestCase):
                 with patch.object(studio.StudioHandler, "_trusted_host", return_value=True):
                     handler.do_GET()
                 self.assertEqual(captured["status"], 200)
-                self.assertEqual(captured["data"]["schema_version"], 4)
+                self.assertEqual(captured["data"]["schema_version"], 5)
                 self.assertIn("coordinates", captured["data"])
                 self.assertIn("surface", captured["data"])
 
@@ -80,7 +80,20 @@ class FeedbackFeatureTests(unittest.TestCase):
                 physiographic_region=np.zeros(shape, np.int16),
                 farming_potential=np.full(shape, 0.65, np.float32),
                 farming_origin=np.zeros(shape, np.int16),
-                wild_crop_count=np.full(shape, 5, np.int16))
+                wild_crop_count=np.full(shape, 5, np.int16),
+                temp_annual=np.full(shape, 15.0, np.float32),
+                temp_warmest=np.full(shape, 25.0, np.float32),
+                temp_coldest=np.full(shape, 5.0, np.float32),
+                precip_annual=np.full(shape, 800.0, np.float32),
+                aridity=np.full(shape, 1.5, np.float32),
+                season_midwinter_temperature=np.full(shape, 5.0, np.float32),
+                season_spring_temperature=np.full(shape, 15.0, np.float32),
+                season_midsummer_temperature=np.full(shape, 25.0, np.float32),
+                season_autumn_temperature=np.full(shape, 15.0, np.float32),
+                season_midwinter_precip_raw=np.ones(shape, np.float32),
+                season_spring_precip_raw=np.ones(shape, np.float32),
+                season_midsummer_precip_raw=np.ones(shape, np.float32),
+                season_autumn_precip_raw=np.ones(shape, np.float32))
             with open(os.path.join(root, "world_summary.json"), "w") as handle:
                 json.dump({"names": {"realms": {"C1": "Aster"}}}, handle)
             with open(os.path.join(root, "physiography.json"), "w") as handle:
@@ -105,7 +118,7 @@ class FeedbackFeatureTests(unittest.TestCase):
                     }],
                 }, handle)
             cell = inspect_world_cell(root, 67.5, -157.5)
-            self.assertEqual(cell["schema_version"], 4)
+            self.assertEqual(cell["schema_version"], 5)
             self.assertEqual(cell["coordinates"]["row"], 0)
             self.assertEqual(cell["coordinates"]["column"], 0)
             self.assertEqual(cell["civilization"]["realm"], "Aster")
@@ -120,7 +133,8 @@ class FeedbackFeatureTests(unittest.TestCase):
                 ["Winter cereal"])
             self.assertTrue(
                 cell["domestication"]["influenced_settlement"])
-            self.assertIsNone(cell["climate"]["temperature_annual_c"])
+            self.assertEqual(cell["climate"]["koppen"]["code"], "Cfa")
+            self.assertEqual(cell["climate"]["temperature_annual_c"], 15.0)
 
     def test_land_water_import_preserves_dark_border_ink_as_land(self):
         with tempfile.TemporaryDirectory() as root:

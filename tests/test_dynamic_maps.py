@@ -35,6 +35,11 @@ def _saved_world(world_dir):
     wild_crop_count = np.where(
         land, np.where(np.indices(shape)[1] < 12, 3, 5), 0
     ).astype(np.int16)
+    temp_coldest = np.where(land, 4.0, 2.0).astype(np.float32)
+    temp_coldest[:, 0] = -2.0
+    ice_fraction = np.zeros(shape, dtype=np.float32)
+    ice_fraction[:, 1] = 0.20
+    ice_fraction[:, 2] = 0.70
     fields = {
         "elevation": np.where(land, 320.0, -1400.0).astype(np.float32),
         "land": land,
@@ -44,9 +49,10 @@ def _saved_world(world_dir):
         "realm": np.where(land & (np.indices(shape)[1] >= 12), 0, -1).astype(np.int16),
         "precip_annual": np.where(land, 800.0, 0.0).astype(np.float32),
         "temp_annual": np.where(land, 18.0, 8.0).astype(np.float32),
-        "temp_coldest": np.where(land, 4.0, 2.0).astype(np.float32),
+        "temp_coldest": temp_coldest,
         "temp_warmest": np.where(land, 28.0, 14.0).astype(np.float32),
         "aridity": np.where(land, 1.2, 0.0).astype(np.float32),
+        "ice_fraction": ice_fraction,
         "is_river": river,
         "drainage_km2": np.where(river, 8000.0, 1.0).astype(np.float32),
         "lake": lake,
@@ -61,6 +67,14 @@ def _saved_world(world_dir):
         "farming_origin": farming_origin,
         "wild_crop_count": wild_crop_count,
     }
+    seasonal_shape = (height // 2, width // 2)
+    for season, temperature in (
+            ("midwinter", 5.0), ("spring", 15.0),
+            ("midsummer", 25.0), ("autumn", 15.0)):
+        fields[f"season_{season}_temperature"] = np.full(
+            seasonal_shape, temperature, dtype=np.float16)
+        fields[f"season_{season}_precip_raw"] = np.ones(
+            seasonal_shape, dtype=np.float16)
     for key in RESOURCE_KEYS:
         fields[f"resource_{key}"] = np.zeros(shape, dtype=np.float32)
     fields["resource_iron"][:, 4:12] = 0.84
@@ -140,6 +154,8 @@ class DynamicMapTests(unittest.TestCase):
             basins = dynamic_map_spec(world_dir, "drainage_basins")
             natural = dynamic_map_spec(world_dir, "natural_regions")
             domestication = dynamic_map_spec(world_dir, "domestication")
+            koppen = dynamic_map_spec(world_dir, "koppen")
+            sea_ice = dynamic_map_spec(world_dir, "sea_ice")
 
             self.assertIn("rivers", {
                 row["key"] for row in bedrock["overlays"]
@@ -168,10 +184,39 @@ class DynamicMapTests(unittest.TestCase):
             self.assertTrue({"spread", "wild_crops", "cradles"}.issubset({
                 row["key"] for row in domestication["overlays"]
             }))
+            self.assertEqual(
+                {row["key"] for row in koppen["categories"]}, {"Cfa"})
+            self.assertEqual(
+                {row["key"] for row in sea_ice["categories"]},
+                {"winter_fringe", "annual_partial", "annual_heavy"})
             river_overlay = {
                 row["key"]: row for row in regimes["overlays"]
             }["rivers"]
             self.assertFalse(river_overlay["default"])
+
+    def test_koppen_filter_renders_computed_codes_at_requested_density(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            visible = _image(render_dynamic_map(
+                world_dir, "koppen", ["Cfa"], rivers=False, lakes=False,
+                scale=2))
+            hidden = _image(render_dynamic_map(
+                world_dir, "koppen", [], rivers=False, lakes=False,
+                scale=2))
+            self.assertEqual(visible.shape[:2], (24, 48))
+            self.assertFalse(np.array_equal(visible, hidden))
+
+    def test_sea_ice_filter_renders_native_classes_at_requested_density(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            visible = _image(render_dynamic_map(
+                world_dir, "sea_ice", ["annual_heavy"],
+                rivers=False, lakes=False, scale=2))
+            hidden = _image(render_dynamic_map(
+                world_dir, "sea_ice", [], rivers=False, lakes=False,
+                scale=2))
+            self.assertEqual(visible.shape[:2], (24, 48))
+            self.assertFalse(np.array_equal(visible, hidden))
 
     def test_domestication_separates_potential_reach_crops_and_cradles(self):
         with tempfile.TemporaryDirectory() as world_dir:
