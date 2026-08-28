@@ -3227,11 +3227,21 @@ input[type=range]::-moz-range-thumb {
   .preflight-warning { align-items: flex-start; flex-direction: column; }
 }
 
+/* The brief and the candidate grid share the Create column with the route
+   summary, the creation checklist and the generation toolbar — together 426px
+   at 1280x720, on a 626px stage. With `min-height: 0` this pair absorbed all
+   of that pressure: the World Brief showed 176px of its 987px behind an
+   internal scrollbar while the page itself never scrolled, so the cramping had
+   nowhere to go.
+
+   The floor goes here rather than on `.create-workspace`, because the toolbar
+   is inside that and would eat most of it. `#tab-explorer` already scrolls, so
+   what used to be a squeeze is now further down the page. */
 .foundry-layout {
   display: grid;
   grid-template-columns: minmax(320px, 370px) minmax(0, 1fr);
   height: auto;
-  min-height: 0;
+  min-height: min(620px, 78vh);
 }
 
 /* The trailing padding is deliberate headroom, not decoration: it keeps a
