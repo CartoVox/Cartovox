@@ -248,15 +248,65 @@ The dashboard and API share one loopback-only origin. Atlas validates the local
 Host and Origin and requires a random per-process token for every state-changing
 request; it does not expose the world library as a network service.
 
-To publish an update, change `APP_VERSION` in `desktop/version.py`, commit and
-test that version, then push a matching tag such as `v0.6.0`. Build the Apple
-Silicon macOS installer locally, build both Linux x64 packages in their pinned
-Docker environments, and build the Windows installer on Windows. Stage those
-four exact assets together and run `desktop/build/release_checksums.py` with
-`--write --require-desktop-matrix --require-portable`. Create the public beta
-release as a draft, upload the verified assets and `SHA256SUMS.txt`, and publish
-only after every required asset is present. The in-app updater reads that public
-portal rather than private branch files or short-lived Actions artifacts.
+The local release orchestrator is the normal publication path. It keeps
+resumable state under ignored `desktop/dist/releases/v…/` directories while
+using GitHub Releases as the shared handoff point between native build machines.
+Install and authenticate the GitHub CLI once with
+`gh auth login --hostname github.com`; the account needs release access to the
+public beta repository, but the private source repository remains private.
+
+To start a release, change `APP_VERSION` in `desktop/version.py`, add matching
+notes at `.github/release-notes/vX.Y.Z.txt`, commit, create an annotated tag on
+that commit, and push both `main` and the tag. From that exact clean, tagged
+commit, run:
+
+```bash
+python3 release.py start
+```
+
+`start` verifies the version, notes, tag, clean/synchronized `main`, and full
+test suite before creating or refreshing a pre-release draft in
+`harsit14/FantasyMapGenerator-Beta`. It never publishes the draft. Use
+`python3 release.py --dry-run start` to inspect the local commands first.
+
+Each native build machine checks out the same private source tag. Build and
+upload Apple Silicon macOS and Windows x64 directly:
+
+```bash
+# Apple Silicon macOS
+python3 release.py build --upload
+
+# Windows x64 (PowerShell or Command Prompt)
+py release.py build --upload
+```
+
+On Linux x64, run `python3 release.py build --upload` in the pinned Debian build
+environment for the `.deb`. Run `python3 release.py build --portable` inside the
+pinned `manylinux_2_28_x86_64` container recipe used by
+`.github/workflows/build-linux-portable.yml`, then run `python3 release.py upload`
+from an authenticated host. Keeping the portable build inside that image is
+what makes its glibc 2.28 claim meaningful. An installer built or transferred
+outside the orchestrator can be added safely by exact filename:
+
+```bash
+python3 release.py stage /path/to/Atlas-Studio-X.Y.Z-Windows-Setup.exe --upload
+```
+
+At any point, `python3 release.py status` shows the local four-installer matrix
+and the remote draft. Once macOS arm64, Windows x64, Debian x64, and portable
+glibc 2.28 Linux x64 are uploaded, finish from any clean checkout containing the
+same tag:
+
+```bash
+python3 release.py finalize
+```
+
+`finalize` downloads the draft installers, rejects missing or unexpected
+assets, verifies their GitHub SHA-256 digests, creates and verifies
+`SHA256SUMS.txt`, uploads it, publishes the release as the current pre-release,
+then marks the preceding semantic version as superseded. Publication stops on
+any mismatch. The in-app updater reads this public portal rather than private
+branch files or short-lived Actions artifacts.
 
 The desktop workflow is deliberately manual-dispatch only. It can provide an
 additional clean-run validation when private-repository Actions capacity is
