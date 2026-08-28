@@ -228,3 +228,49 @@ def test_an_already_decoded_image_is_handed_over_immediately():
     assert "addEventListener(" in helper
     # And a caller with no element of its own still gets a normal load.
     assert "if (!img) {" in helper
+
+
+def test_the_dashboard_draws_a_scale_for_a_continuous_plate():
+    """A scalar view has no classes, which is not a reason to show nothing.
+
+    It used to fall through to a hand-maintained client-side legend table
+    that had entries for three views, so annual temperature, seasonal range,
+    aridity and drainage rendered with the legend element hidden entirely.
+    """
+    app = _uncommented(APP)
+    branch = app[app.index("const continuousScale = view?.dynamic"):]
+    branch = branch[:branch.index("if (view?.dynamic && view.dynamic.mode !== 'scalar')")]
+    assert "view.dynamic.value_scale" in branch
+    # And the relief sheet, which is not a dynamic view at all.
+    assert "view?.value_scale" in branch
+    assert "map-property-scale" in branch
+    assert "scale.gradient" in branch
+    assert "scale.unit" in branch
+    assert "scale.log ?" in branch, "a logarithmic ramp must say so"
+    # The colours come from the server, which sampled the painter's colormap.
+    assert "linear-gradient(90deg" in branch
+
+
+def test_the_scale_ends_are_not_rounded_into_a_lie():
+    """0.001 km2 printed as "0" is a value a log scale cannot hold."""
+    app = _uncommented(APP)
+    branch = app[app.index("const continuousScale = view?.dynamic"):]
+    branch = branch[:branch.index("if (view?.dynamic && view.dynamic.mode !== 'scalar')")]
+    assert "toPrecision(2)" in branch
+    assert "Math.abs(amount) < 1" in branch
+
+
+def test_the_class_and_property_legends_are_untouched():
+    """The scalar branch must not have been bolted on over working ones."""
+    app = _uncommented(APP)
+    # Variants still get their property radios and their own ramp.
+    variants = app[app.index("if (view?.dynamic?.mode === 'variants')"):]
+    variants = variants[:variants.index("const continuousScale = view?.dynamic")]
+    assert "data-map-variant" in variants
+    assert "map-property-scale" in variants
+    # Categories still get class checkboxes and context overlays.
+    classes = app[app.index("if (view?.dynamic && view.dynamic.mode !== 'scalar')"):]
+    classes = classes[:classes.index("MAP_LAYER_LEGENDS[")]
+    assert "data-map-class" in classes
+    assert "data-map-overlay" in classes
+    assert 'data-map-filter-action="all"' in classes

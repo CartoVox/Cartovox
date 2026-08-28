@@ -648,3 +648,103 @@ def test_out_of_range_region_ids_stay_unpainted():
     assert out[0, 0].max() > 0, "the real region should be painted"
     assert out[1, 1].max() == 0, "id 99 has no region and must stay unpainted"
     assert out[2, 2].max() == 0, "id -1 has no region and must stay unpainted"
+
+
+class ReadingKeyTests(unittest.TestCase):
+    """Every plate has to say what its colours mean.
+
+    Continuous views carried no key at all: annual temperature and seasonal
+    range rendered a ramp with no numbers, no unit, and no indication which
+    end was which. Every static matplotlib sheet in the app already ships a
+    colourbar, so the redrawn plates were the only maps you could not read.
+    """
+
+    SCALAR_VIEWS = ("temperature", "seasonal_range", "aridity", "drainage")
+
+    def test_every_continuous_view_names_its_quantity_and_unit(self):
+        from world.upsample import SCALED_VIEW_REGISTRY
+
+        for view_id in self.SCALAR_VIEWS:
+            spec = SCALED_VIEW_REGISTRY[view_id]
+            self.assertTrue(spec.get("label"), f"{view_id} has no label")
+            self.assertTrue(spec.get("unit"), f"{view_id} has no unit")
+
+    def test_the_gradient_is_sampled_from_the_painters_own_colormap(self):
+        """Hand-written stops would be a second source of truth for one ramp.
+
+        And the one nobody re-checks after a palette change, so the key would
+        drift away from the picture without anything failing.
+        """
+        from matplotlib import colormaps
+        from world.upsample import SCALED_VIEW_REGISTRY
+
+        for view_id in self.SCALAR_VIEWS:
+            cmap = SCALED_VIEW_REGISTRY[view_id]["scalar"].get("cmap")
+            stops = dynamic_maps._colormap_stops(cmap)
+            self.assertGreaterEqual(len(stops), 5)
+            first = colormaps[cmap](0.0)[:3]
+            expected = "#%02x%02x%02x" % tuple(
+                int(round(channel * 255)) for channel in first)
+            self.assertEqual(stops[0], expected,
+                             f"{view_id}'s key does not start where its map does")
+
+    def test_the_printed_bounds_are_the_bounds_the_painter_uses(self):
+        """Including the percentile fallback, and in display units."""
+        scalar = {"cmap": "plasma", "log": True}
+        values = np.geomspace(1.0, 100000.0, 4096)
+        low, high = dynamic_maps._scalar_bounds(values, scalar)
+        # `_paint_scalar` works in log space, so the key has to come back out
+        # of it or a river basin reads as 4 square kilometres.
+        work = np.log10(np.maximum(values, 1e-3))
+        self.assertAlmostEqual(low, 10.0 ** np.percentile(work, 1.0), places=3)
+        self.assertAlmostEqual(high, 10.0 ** np.percentile(work, 99.0), places=3)
+
+        fixed = {"cmap": "magma", "vmin": 0.0, "vmax": 55.0}
+        self.assertEqual(dynamic_maps._scalar_bounds(np.zeros(1), fixed),
+                         (0.0, 55.0))
+
+    def test_a_declared_range_does_not_read_the_grid(self):
+        # Three of the four declare vmin and vmax; a percentile sweep over a
+        # million cells on every catalogue build would buy nothing.
+        source = inspect.getsource(dynamic_maps._scalar_scale)
+        body = re.sub(r"#[^\n]*", "", source)
+        guard = body[body.index("if scalar.get(\"vmin\")"):]
+        self.assertIn("_scalar_bounds(np.zeros(1), scalar)",
+                      guard[:guard.index("else:")])
+
+
+class LegendCoverageTests(unittest.TestCase):
+    """No dynamic view may render an unreadable, uncontrollable plate."""
+
+    def test_every_dynamic_view_offers_classes_a_property_or_a_scale(self):
+        with tempfile.TemporaryDirectory() as root:
+            world_dir = os.path.join(root, "world_test")
+            os.makedirs(world_dir)
+            _saved_world(world_dir)
+            from world.dynamic_maps import DYNAMIC_VIEW_IDS
+
+            missing = []
+            for view_id in sorted(DYNAMIC_VIEW_IDS):
+                spec = dynamic_map_spec(world_dir, view_id)
+                if not spec:
+                    continue           # honestly unavailable, not unreadable
+                readable = (spec.get("categories") or spec.get("variants")
+                            or spec.get("value_scale"))
+                if not readable:
+                    missing.append(f"{view_id} ({spec.get('mode')})")
+            self.assertEqual(missing, [],
+                             "these views draw colours they never explain")
+
+    def test_class_views_keep_their_toggles(self):
+        """The controls that already worked must not be traded for a key."""
+        with tempfile.TemporaryDirectory() as root:
+            world_dir = os.path.join(root, "world_test")
+            os.makedirs(world_dir)
+            _saved_world(world_dir)
+            for view_id in ("biomes", "soils", "bedrock", "resources"):
+                spec = dynamic_map_spec(world_dir, view_id)
+                self.assertEqual(spec["mode"], "categories", view_id)
+                self.assertTrue(spec["categories"], f"{view_id} lost its classes")
+                self.assertTrue(spec["overlays"], f"{view_id} lost its overlays")
+                for row in spec["categories"]:
+                    self.assertTrue(row.get("color"), f"{view_id} class has no swatch")

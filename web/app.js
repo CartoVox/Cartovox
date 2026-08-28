@@ -4163,6 +4163,47 @@ function renderMapLayerLegend(view) {
     target.classList.remove('hidden');
     return;
   }
+  // A continuous plate has no classes to toggle, but it still has to say
+  // what its colours mean. Without this the reader can see that one place is
+  // redder than another and cannot say by how much, in what unit, or which
+  // end is which — the complaint that started this.
+  // Continuous plates come in two shapes: a redrawn dynamic field, and the
+  // relief sheet, which is composited by hand and is the only durable plate
+  // that ships no colourbar of its own.
+  const continuousScale = view?.dynamic
+    ? (view.dynamic.mode === 'scalar' ? view.dynamic.value_scale : null)
+    : view?.value_scale;
+  if (continuousScale) {
+    const scale = continuousScale;
+    // Significant digits, not fixed decimals: a log plate's low end is a
+    // small fraction, and rounding it to "0" states something a logarithmic
+    // scale cannot mean.
+    const number = (value) => {
+      const amount = Number(value);
+      if (!Number.isFinite(amount)) return String(value);
+      if (amount === 0) return '0';
+      if (Math.abs(amount) < 1) {
+        return amount.toPrecision(2).replace(/0+$/, '').replace(/\.$/, '');
+      }
+      return amount.toLocaleString(undefined, {
+        maximumFractionDigits: Math.abs(amount) < 10 ? 1 : 0,
+      });
+    };
+    const gradient = `linear-gradient(90deg, ${(scale.gradient || []).join(', ')})`;
+    target.innerHTML = `
+      <div class="map-property-head">
+        <strong>Scale</strong>
+        <span>${escapeHtml(scale.label)}${scale.log ? ' · logarithmic' : ''}</span>
+      </div>
+      <div class="map-property-scale" aria-label="${escapeHtml(scale.label)} colour scale">
+        <span>${escapeHtml(number(scale.minimum))}</span>
+        <i style="--map-property-gradient:${escapeHtml(gradient)}"></i>
+        <span>${escapeHtml(number(scale.maximum))} ${escapeHtml(scale.unit || '')}</span>
+      </div>`;
+    target.classList.add('is-interactive', 'is-variant');
+    target.classList.remove('hidden');
+    return;
+  }
   if (view?.dynamic && view.dynamic.mode !== 'scalar') {
     const filter = dynamicMapFilter(view);
     const categories = view.dynamic.categories || [];

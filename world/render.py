@@ -88,7 +88,9 @@ def _ramp(stops):
     return f
 
 
-LAND_RAMP = _ramp([
+#: The hypsometric breakpoints, named so a legend can be built from the
+#: same table the sheet is painted from rather than a copy of it.
+LAND_RAMP_STOPS = (
     (0.0,    (128, 158, 106)),
     (150.0,  (150, 172, 112)),
     (400.0,  (176, 184, 122)),
@@ -99,9 +101,10 @@ LAND_RAMP = _ramp([
     (4200.0, (176, 168, 168)),
     (5200.0, (238, 242, 246)),
     (9000.0, (255, 255, 255)),
-])
+)
+LAND_RAMP = _ramp(LAND_RAMP_STOPS)
 
-SEA_RAMP = _ramp([
+SEA_RAMP_STOPS = (
     (-11000.0, (6, 18, 46)),
     (-6000.0,  (12, 32, 70)),
     (-4000.0,  (20, 50, 96)),
@@ -110,7 +113,8 @@ SEA_RAMP = _ramp([
     (-200.0,   (66, 130, 176)),
     (-60.0,    (108, 168, 200)),
     (0.0,      (146, 196, 216)),
-])
+)
+SEA_RAMP = _ramp(SEA_RAMP_STOPS)
 
 
 def river_field(grid, hydro, cfg):

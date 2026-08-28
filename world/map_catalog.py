@@ -553,6 +553,67 @@ def _resolution_capability(world_id: str, world_dir: str, view: dict,
     }
 
 
+def _relief_scale(world_dir: str) -> dict | None:
+    """The hypsometric key for the relief sheet.
+
+    Relief is composited by hand in numpy rather than drawn by matplotlib, so
+    unlike every other durable plate it ships no colourbar -- and it is the
+    view a world opens on. The colours mean elevation and said so nowhere.
+
+    Sampled from the same two ramps `render.py` paints with, across this
+    world's own range rather than the ramps' theoretical extent, so the ends
+    are depths and heights this planet actually has.
+    """
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        return None
+    try:
+        with np.load(data_path, allow_pickle=False) as data:
+            if "elevation" not in data.files:
+                return None
+            elevation = np.asarray(data["elevation"], dtype=float)
+    except (EOFError, OSError, ValueError, zipfile.BadZipFile):
+        return None
+    finite = elevation[np.isfinite(elevation)]
+    if not finite.size:
+        return None
+    low = float(finite.min())
+    high = float(finite.max())
+    if not high > low:
+        return None
+
+    from .render import (LAND_RAMP, LAND_RAMP_STOPS, SEA_RAMP,
+                         SEA_RAMP_STOPS)
+
+    # At the ramps' own breakpoints, and positioned. Even sampling walks past
+    # whole bands -- the green lowland tint spans 0 to 150 m and covers a
+    # great deal of land, and eleven equal steps across twenty kilometres of
+    # relief skip it entirely, so the key would omit a colour the map is full
+    # of.
+    breakpoints = sorted({
+        float(value)
+        for value, _ in tuple(SEA_RAMP_STOPS) + tuple(LAND_RAMP_STOPS)
+        if low < float(value) < high
+    } | {low, high})
+    stops = []
+    for position in breakpoints:
+        value = np.array([[float(position)]])
+        colour = (LAND_RAMP(np.maximum(value, 0.0)) if position >= 0
+                  else SEA_RAMP(np.minimum(value, 0.0)))
+        red, green, blue = np.asarray(colour, dtype=float).reshape(3)[:3]
+        percent = (position - low) / (high - low) * 100.0
+        stops.append("#%02x%02x%02x %.1f%%" % (
+            int(round(red)), int(round(green)), int(round(blue)), percent))
+    return {
+        "label": "Elevation, sea floor to summit",
+        "unit": "m",
+        "minimum": low,
+        "maximum": high,
+        "gradient": stops,
+        "log": False,
+    }
+
+
 def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
     row = {key: value for key, value in definition.items()
            if key not in {"filename", "filenames", "framed"}}
@@ -581,6 +642,11 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
     if filename:
         row["original_url"] = _file_url(world_id, filename)
         row["original_download_name"] = os.path.basename(filename)
+
+    if definition["id"] == "relief" and available:
+        relief_scale = _relief_scale(world_dir)
+        if relief_scale:
+            row["value_scale"] = relief_scale
 
     dynamic = dynamic_map_spec(world_dir, definition["id"])
     if dynamic:

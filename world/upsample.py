@@ -211,6 +211,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land", "temp_annual"),
         "primary_field": "temp_annual", "dynamic_filter": True,
         "dynamic_mode": "scalar",
+        "label": "Annual mean temperature", "unit": "\u00b0C",
         "scalar": {"cmap": "RdYlBu_r", "vmin": -45.0, "vmax": 35.0},
     },
     "seasonal_range": {
@@ -219,6 +220,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "elevation", "land", "temp_warmest", "temp_coldest"),
         "primary_field": "seasonal_range", "dynamic_filter": True,
         "dynamic_mode": "scalar", "computed": "seasonal_range",
+        "label": "Warmest month minus coldest", "unit": "\u00b0C",
         "scalar": {"cmap": "magma", "vmin": 0.0, "vmax": 55.0},
     },
     "aridity": {
@@ -226,6 +228,11 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land", "aridity"),
         "primary_field": "aridity", "dynamic_filter": True,
         "dynamic_mode": "scalar",
+        # A moisture ratio, not a dryness score: below 1 is arid and below
+        # 0.5 is desert, which is the opposite of what the name suggests and
+        # is worth stating on the scale itself.
+        "label": "Moisture against the K\u00f6ppen dry threshold",
+        "unit": "\u00d7 threshold (under 1 is arid)",
         "scalar": {
             "cmap": "BrBG", "vmin": 0.0, "vmax": 3.0,
             "mask_ocean": True,
@@ -236,6 +243,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land", "drainage_km2"),
         "primary_field": "drainage_km2", "dynamic_filter": True,
         "dynamic_mode": "scalar",
+        "label": "Upstream catchment", "unit": "km\u00b2",
         "scalar": {"cmap": "plasma", "log": True},
     },
     "realms": {

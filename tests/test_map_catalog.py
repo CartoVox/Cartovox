@@ -665,3 +665,81 @@ class MapCatalogTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReliefScaleTests(unittest.TestCase):
+    """The relief sheet is the one durable plate with no colourbar of its own.
+
+    Every other static product is drawn by matplotlib and ships a colourbar;
+    relief is composited by hand in numpy, so it shipped none -- and it is the
+    view a world opens on. Its colours mean elevation and said so nowhere.
+    """
+
+    def test_the_ramps_still_drive_the_painting_after_being_named(self):
+        # The stop tables were extracted so a legend could be built from the
+        # same numbers. If that extraction changed the ramp, every relief
+        # sheet ever drawn would shift.
+        from world.render import (LAND_RAMP, LAND_RAMP_STOPS, SEA_RAMP,
+                                  SEA_RAMP_STOPS)
+
+        for stops, ramp in ((LAND_RAMP_STOPS, LAND_RAMP),
+                            (SEA_RAMP_STOPS, SEA_RAMP)):
+            for value, colour in stops:
+                got = ramp(np.array([[float(value)]])).reshape(3)
+                self.assertEqual(tuple(int(round(c)) for c in got),
+                                 tuple(colour),
+                                 f"the ramp no longer passes through {value}")
+
+    def test_relief_carries_an_elevation_key(self):
+        from world.map_catalog import _relief_scale
+
+        with tempfile.TemporaryDirectory() as world_dir:
+            elevation = np.linspace(-9000.0, 6000.0, 64).reshape(8, 8)
+            np.savez_compressed(os.path.join(world_dir, "world_data.npz"),
+                                elevation=elevation.astype(np.float32))
+            scale = _relief_scale(world_dir)
+
+        self.assertIsNotNone(scale)
+        self.assertEqual(scale["unit"], "m")
+        self.assertAlmostEqual(scale["minimum"], -9000.0, places=1)
+        self.assertAlmostEqual(scale["maximum"], 6000.0, places=1)
+        self.assertFalse(scale["log"])
+        self.assertGreater(len(scale["gradient"]), 8)
+
+    def test_the_key_is_positioned_at_the_ramps_own_breakpoints(self):
+        """Even sampling walks straight past whole bands.
+
+        The green lowland tint spans 0 to 150 m and covers a great deal of
+        land; eleven equal steps across twenty kilometres of relief skip it
+        entirely, so the key omitted a colour the map is full of.
+        """
+        from world.map_catalog import _relief_scale
+        from world.render import LAND_RAMP_STOPS
+
+        with tempfile.TemporaryDirectory() as world_dir:
+            elevation = np.linspace(-11000.0, 9000.0, 64).reshape(8, 8)
+            np.savez_compressed(os.path.join(world_dir, "world_data.npz"),
+                                elevation=elevation.astype(np.float32))
+            scale = _relief_scale(world_dir)
+
+        # Every stop carries its position, or the ends would be right and
+        # everything between them wrong.
+        for stop in scale["gradient"]:
+            self.assertRegex(stop, r"^#[0-9a-f]{6} \d+(\.\d+)?%$")
+
+        # The lowland colour is present, at sea level rather than adrift.
+        lowland = "#%02x%02x%02x" % LAND_RAMP_STOPS[0][1]
+        matching = [s for s in scale["gradient"] if s.startswith(lowland)]
+        self.assertTrue(matching, "the sea-level land tint is missing")
+        position = float(matching[0].split()[1].rstrip("%"))
+        expected = (0.0 - (-11000.0)) / (9000.0 - (-11000.0)) * 100.0
+        self.assertAlmostEqual(position, expected, places=1)
+
+    def test_a_world_without_elevation_gets_no_key_rather_than_a_wrong_one(self):
+        from world.map_catalog import _relief_scale
+
+        with tempfile.TemporaryDirectory() as world_dir:
+            self.assertIsNone(_relief_scale(world_dir))
+            np.savez_compressed(os.path.join(world_dir, "world_data.npz"),
+                                land=np.ones((4, 4), bool))
+            self.assertIsNone(_relief_scale(world_dir))

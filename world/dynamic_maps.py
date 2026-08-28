@@ -346,6 +346,97 @@ def _view_categories(world_dir: str, view_id: str,
     raise ValueError(f"unsupported dynamic map view: {view_id}")
 
 
+def _scalar_field_values(view_id: str, data) -> np.ndarray | None:
+    """The field a continuous plate is painted from, computed ones included."""
+    spec = SCALED_VIEW_REGISTRY[view_id]
+    if spec.get("computed") == "seasonal_range":
+        return (np.asarray(data["temp_warmest"], dtype=float)
+                - np.asarray(data["temp_coldest"], dtype=float))
+    field = str(spec.get("primary_field") or "")
+    if not field or field not in set(data.files):
+        return None
+    return np.asarray(data[field], dtype=float)
+
+
+def _scalar_bounds(values: np.ndarray, scalar: dict) -> tuple[float, float]:
+    """The bounds `_paint_scalar` will actually use, in display units.
+
+    Read from the same place the painter reads them, including the percentile
+    fallback, so the numbers printed on the scale are the numbers the colours
+    were built from rather than a second opinion.
+    """
+    work = np.asarray(values, dtype=float)
+    if scalar.get("log"):
+        work = np.log10(np.maximum(work, 1e-3))
+    finite = work[np.isfinite(work)]
+    vmin = scalar.get("vmin")
+    vmax = scalar.get("vmax")
+    if vmin is None:
+        vmin = float(np.percentile(finite, 1.0)) if finite.size else 0.0
+    if vmax is None:
+        vmax = float(np.percentile(finite, 99.0)) if finite.size else 1.0
+    if not float(vmax) > float(vmin):
+        vmax = float(vmin) + 1.0
+    if scalar.get("log"):
+        return float(10.0 ** vmin), float(10.0 ** vmax)
+    return float(vmin), float(vmax)
+
+
+def _colormap_stops(name: str, count: int = 9) -> list[str]:
+    """CSS stops sampled from the very colormap the plate is painted with.
+
+    Hand-written stops would be a second source of truth for the same ramp,
+    and the one nobody re-checks after a palette change.
+    """
+    from matplotlib import colormaps
+
+    ramp = colormaps[name]
+    stops = []
+    for position in np.linspace(0.0, 1.0, count):
+        red, green, blue = ramp(float(position))[:3]
+        stops.append("#%02x%02x%02x" % (
+            int(round(red * 255)), int(round(green * 255)),
+            int(round(blue * 255))))
+    return stops
+
+
+def _scalar_scale(view_id: str, data) -> dict | None:
+    """The reading key for a continuous plate.
+
+    A field map without its scale is a picture of a pattern: the reader can
+    see that one place is redder than another and cannot say by how much, or
+    in what unit, or which end is which. Every static matplotlib sheet in this
+    app already carries a colourbar; these redrawn plates carried nothing.
+    """
+    spec = SCALED_VIEW_REGISTRY[view_id]
+    scalar = spec.get("scalar") or {}
+    field = str(spec.get("primary_field") or "")
+
+    # Only read the grid when the bounds are not already fixed. Three of the
+    # four plates declare vmin and vmax, and a percentile sweep over a million
+    # cells on every catalogue build would be paid for nothing.
+    if scalar.get("vmin") is not None and scalar.get("vmax") is not None:
+        minimum, maximum = _scalar_bounds(np.zeros(1), scalar)
+    else:
+        try:
+            values = _scalar_field_values(view_id, data)
+        except (KeyError, ValueError):
+            return None
+        if values is None:
+            return None
+        minimum, maximum = _scalar_bounds(values, scalar)
+    return {
+        "label": str(spec.get("label") or field.replace("_", " ")),
+        "unit": str(spec.get("unit") or ""),
+        "minimum": minimum,
+        "maximum": maximum,
+        "gradient": _colormap_stops(str(scalar.get("cmap") or "viridis")),
+        # A log ramp's midpoint is not the average of its ends, so the client
+        # must not draw an evenly-spaced middle tick and call it the mean.
+        "log": bool(scalar.get("log")),
+    }
+
+
 def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     """Return the dashboard control contract when a view can be rebuilt."""
     if view_id not in DYNAMIC_VIEW_IDS:
@@ -362,6 +453,11 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                 return None
             categories = _view_categories(world_dir, view_id, data)
             fields = set(data.files)
+            # Built here, while the archive is open: a log plate reads its
+            # bounds off the data rather than off the registry.
+            scale = (_scalar_scale(view_id, data)
+                     if str(SCALED_VIEW_REGISTRY[view_id].get("dynamic_mode")
+                            or "") == "scalar" else None)
     # A catalogue request can arrive while a newly generated numeric archive
     # is still being atomically promoted, or it can encounter a damaged legacy
     # archive.  Dynamic controls are optional metadata; neither condition may
@@ -380,6 +476,15 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             "categories": [],
             "overlays": [],
         }
+        # The overlay list stays empty for both modes: a clean field plate is
+        # a deliberate choice here, and the 1x source and the cached density
+        # redraw have to agree about it. Only the reading key is added.
+        #
+        # `value_scale`, not `scale`: everywhere else in this app a scale is a
+        # resolution -- scale=1, scale=2, "Drawing 2x view" -- and a second
+        # meaning on a sibling object is a trap rather than a shorthand.
+        if mode == "scalar" and scale:
+            result["value_scale"] = scale
         if mode == "variants":
             rows = SCALED_VIEW_REGISTRY[view_id].get("variants") or ()
             result["variants"] = [
