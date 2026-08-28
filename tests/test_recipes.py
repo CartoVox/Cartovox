@@ -89,7 +89,8 @@ class RecipeStoreTests(unittest.TestCase):
         self.assertIn("return []", block)
         # Every field is re-derived rather than trusted as-is.
         self.assertIn("cleanRecipeName(entry.name)", block)
-        self.assertIn("MAX_RECIPES", block)
+        # Capping lives in orderRecipes now, which both readers and writers use.
+        self.assertIn("orderRecipes(clean)", block)
 
     def test_names_are_bounded_plain_text(self):
         block = _fn("cleanRecipeName", "\n}")
@@ -105,7 +106,7 @@ class RecipeStoreTests(unittest.TestCase):
 
     def test_saving_the_same_name_twice_replaces_rather_than_duplicates(self):
         block = _fn("saveCurrentRecipe", "\n}")
-        self.assertIn("recipes.findIndex(recipe => recipe.name === name)", block)
+        self.assertIn("recipe.name === name", block)
         self.assertIn("recipes[existing] = record", block)
 
 
@@ -130,7 +131,8 @@ class RecipeApplicationTests(unittest.TestCase):
         self.assertIn("no longer part of Atlas", block)
 
     def test_choosing_a_recipe_does_not_go_down_the_preset_path(self):
-        handler = APP[APP.index("elements.headerPresetSelect.addEventListener"):]
+        handler = APP[APP.index(
+            "elements.headerPresetSelect.addEventListener('change'"):]
         handler = handler[:handler.index("});")]
         self.assertIn("if (await applyRecipe(e.target.value)) return;", handler)
 
@@ -218,12 +220,111 @@ class ReuseWorldRecipeTests(unittest.TestCase):
     def test_a_full_recipe_list_still_loads_the_settings(self):
         # Running out of saved slots must not mean the action does nothing.
         block = _fn("reuseWorldRecipe", "\n}")
-        self.assertIn("recipes.length < MAX_RECIPES", block)
+        self.assertIn("authoredRecipes().length < MAX_RECIPES", block)
         self.assertIn("loadSettingsSchema({ reset: true, values: overrides })",
                       block)
         # The message is split across a template/string concatenation.
         joined = re.sub(r"[`']\s*\n\s*\+\s*[`']", "", block)
         self.assertIn("were not saved as a recipe", joined)
+
+
+class GenerationMemoryTests(unittest.TestCase):
+    """The settings behind a run, kept without the author predicting it.
+
+    A tester generated from the Advanced Settings page, did not like the
+    result, and went back to change one thing — and found the sheet at
+    defaults. That was not user error: generating opens the new world, and
+    opening a world resets the sheet to that world's own configuration. The
+    tuning was discarded as a side effect of using it.
+    """
+
+    def test_every_run_keeps_its_settings(self):
+        block = _fn("triggerFullGeneration", "\n}")
+        self.assertIn("rememberGenerationRecipe(preset)", block)
+
+    def test_it_is_kept_before_the_request_not_after_it(self):
+        # A cancelled or failed run cost exactly the same tuning as one that
+        # finished, so waiting for success would miss the worst cases.
+        block = _fn("triggerFullGeneration", "\n}")
+        self.assertLess(block.index("rememberGenerationRecipe(preset)"),
+                        block.index("fetch('/api/generate'"))
+
+    def test_a_run_on_preset_defaults_is_not_remembered(self):
+        # There is nothing to recover: the sheet already comes back as it was.
+        block = _fn("rememberGenerationRecipe", "\n}")
+        self.assertIn("if (!Object.keys(overrides).length) return;", block)
+
+    def test_the_reserved_slot_does_not_cost_the_author_a_recipe(self):
+        store = _fn("orderRecipes", "\n}")
+        self.assertIn("entry.id === AUTO_RECIPE_ID", store)
+        self.assertIn("slice(0, 1)", store)
+        self.assertIn("entry.id !== AUTO_RECIPE_ID", store)
+        # Every cap the author can hit counts only their own recipes.
+        self.assertIn("authoredRecipes().length >= MAX_RECIPES",
+                      _fn("saveCurrentRecipe", "\n}"))
+
+    def test_the_reserved_slot_cannot_capture_an_authored_recipe(self):
+        # Saving under the same name replaces by name. If that could match the
+        # auto record, the next run would overwrite work the author named.
+        block = _fn("saveCurrentRecipe", "\n}")
+        self.assertIn("recipe.id !== AUTO_RECIPE_ID", block)
+
+    def test_the_planet_row_stays_out_of_the_remembered_recipe(self):
+        # Planet overrides ride on top of a recipe; freezing them into one
+        # would turn a planet choice into settings that then outrank it.
+        block = _fn("rememberGenerationRecipe", "\n}")
+        self.assertIn("collectSettingsOverrides()", block)
+        self.assertNotIn("planetOverrides", block)
+
+
+class PresetChangeGuardTests(unittest.TestCase):
+    def test_changing_shape_asks_before_discarding(self):
+        block = _fn("confirmPresetChange", "\n}")
+        self.assertIn("requestConfirmation", block)
+        self.assertIn("Discard ${count} changed setting", block)
+        self.assertIn("Save as recipe", block)
+
+    def test_it_stays_quiet_when_there_is_nothing_to_lose(self):
+        block = _fn("confirmPresetChange", "\n}")
+        self.assertIn("if (!count) return true;", block)
+        # And when the sheet is already saved: warning about safe work is how
+        # a dialog becomes one people dismiss unread.
+        self.assertIn("overridesAreSaved(", block)
+
+    def test_saved_means_this_exact_sheet_not_merely_some_recipe(self):
+        block = _fn("overridesAreSaved", "\n}")
+        self.assertIn("recipe.preset === preset", block)
+        self.assertIn("Object.keys(recipe.overrides).length === keys.length",
+                      block)
+        self.assertIn("keys.every(", block)
+
+    def test_both_ways_of_changing_shape_are_guarded(self):
+        pills = APP[APP.index("elements.presetPills.querySelectorAll"):]
+        pills = pills[:pills.index("resolvePlanetComposition();")]
+        self.assertIn("await confirmPresetChange(", pills)
+        handler = APP[APP.index(
+            "elements.headerPresetSelect.addEventListener(\'change\'"):]
+        handler = handler[:handler.index("syncRecipeControls();")]
+        self.assertIn("await confirmPresetChange(", handler)
+        # The guard runs before the recipe path, which replaces the sheet too.
+        self.assertLess(handler.index("confirmPresetChange"),
+                        handler.index("applyRecipe"))
+
+    def test_cancelling_puts_the_picker_back(self):
+        # Without this the sheet keeps the old preset while the picker shows
+        # the new one, which is a lie the next generation would act on.
+        handler = APP[APP.index(
+            "elements.headerPresetSelect.addEventListener(\'change\'"):]
+        handler = handler[:handler.index("syncRecipeControls();")]
+        self.assertIn("e.target.value = presetSelectionBeforeChange", handler)
+        self.assertIn("addEventListener('focus'", APP)
+
+    def test_rebuilding_the_list_does_not_move_the_selection(self):
+        block = _fn("renderPresetOptions", "\n}")
+        self.assertIn("const selected = select.value", block)
+        self.assertIn("restorePresetSelection(select, selected)", block)
+        # Including the early return for an author with no recipes yet.
+        self.assertEqual(block.count("restorePresetSelection(select, selected)"), 2)
 
 
 if __name__ == "__main__":

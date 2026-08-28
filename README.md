@@ -1125,6 +1125,19 @@ under *Your recipes*.
 - **Build another like this** — in the World tab's *How this world was built*
   panel. Loads that world's preset and settings into Create. The **seed is not
   copied**, so you get a different world built the same way.
+- **Last generated** — written automatically at the start of every run that
+  carried custom settings, so you never have to predict that you will want
+  them. Generating opens the new world, and opening a world loads its own
+  configuration into the sheet; without this, the settings behind a
+  disappointing world were gone by the time you decided to change one. It uses
+  a reserved slot that does not count against your 24 and is never evicted by
+  a recipe you named. Each run replaces it, so save one under your own name to
+  keep it.
+
+Changing the world shape rebuilds the sheet from that preset, which discards
+everything you changed. It now says so first — *"Discard 3 changed
+settings?"* — and stays quiet when there is nothing to lose or when that exact
+sheet is already saved as a recipe.
 
 A recipe stores the *overrides*, not the resolved configuration. Saving all 336
 fields would be a snapshot that stops matching the moment a preset is updated;

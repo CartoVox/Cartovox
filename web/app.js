@@ -1010,7 +1010,10 @@ async function loadPresets() {
     // geography handler, and choosing a planet silently reset the geography
     // to Balanced because a planet pill carries no `data-preset`.
     elements.presetPills.querySelectorAll('.pill-btn').forEach(pill => {
-      pill.addEventListener('click', () => {
+      pill.addEventListener('click', async () => {
+        if (!await confirmPresetChange(pill.textContent.trim() || 'That shape')) {
+          return;
+        }
         syncPresetUI(pill.dataset.preset);
         applyStarterBrief(state.activePreset, false);
         loadSettingsSchema({ reset: true });
@@ -1018,7 +1021,23 @@ async function loadPresets() {
       });
     });
     
+    // The value before the author touched it. A <select> is always focused
+    // before it can be changed, and programmatic assignments fire no change
+    // event, so this is the selection to put back if they cancel.
+    elements.headerPresetSelect.addEventListener('focus', e => {
+      presetSelectionBeforeChange = e.target.value;
+    });
+
     elements.headerPresetSelect.addEventListener('change', async (e) => {
+      // Loading a recipe replaces the sheet just as a preset does, so the
+      // same work is at stake either way.
+      const label = e.target.selectedOptions[0]?.textContent?.trim()
+        || 'That shape';
+      if (!await confirmPresetChange(label)) {
+        e.target.value = presetSelectionBeforeChange
+          || state.activePreset || 'balanced';
+        return;
+      }
       // A saved recipe is a preset plus overrides, so it takes a different
       // path: applying it as though it were a preset id would ask the server
       // for a preset that does not exist.
@@ -1993,7 +2012,7 @@ async function reuseWorldRecipe() {
     overrides,
   };
   switchTab('explorer');
-  if (count && recipes.length < MAX_RECIPES) {
+  if (count && authoredRecipes().length < MAX_RECIPES) {
     writeRecipes(recipes.concat([record]));
     renderPresetOptions();
     await applyRecipe(record.id);
@@ -6059,6 +6078,9 @@ async function triggerFullGeneration(seed, preset, options) {
   // setting the author typed still wins over the planet profile.
   const overrides = { ...planetOverrides(), ...collectSettingsOverrides() };
   const nOver = Object.keys(overrides).length;
+  // Before the request, not after it: a run that fails or is cancelled cost
+  // the author exactly the same tuning as one that finished.
+  rememberGenerationRecipe(preset);
   const atlas = !!(document.getElementById('header-atlas') || { checked: true }).checked;
   const atlasOptions = collectAtlasOptions();
   const quick = !!(document.getElementById('header-quick') || {}).checked;
@@ -9218,10 +9240,38 @@ try {
  * list the author is responsible for, and storing those means a recipe still
  * makes sense after a preset's own defaults move underneath it.
  */
+let presetSelectionBeforeChange = null;
+
 const RECIPE_KEY = 'atlasStudio.recipes.v1';
 const RECIPE_SCHEMA = 1;
 const MAX_RECIPES = 24;
 const MAX_RECIPE_NAME = 60;
+
+/* One reserved slot, rewritten by every run that carried custom settings.
+ *
+ * Saving a recipe on purpose requires knowing, before you generate, that you
+ * will want it after — which is exactly the thing an author does not know the
+ * first time. Generating a world already resets the sheet (opening a world
+ * loads its own configuration), so the settings behind a disappointing world
+ * used to be gone by the time the author decided to change one of them.
+ *
+ * This slot is not counted against the author's own recipes and is not
+ * evicted by them: it is the app's own bookkeeping, and taking a slot from
+ * work they named to hold work they did not would be the wrong trade.
+ */
+const AUTO_RECIPE_ID = 'recipe-auto';
+
+/* The reserved slot first, then the author's own, capped independently. */
+function orderRecipes(list) {
+  const all = list || [];
+  return all.filter(entry => entry.id === AUTO_RECIPE_ID).slice(0, 1)
+    .concat(all.filter(entry => entry.id !== AUTO_RECIPE_ID).slice(0, MAX_RECIPES));
+}
+
+/* The recipes the author made, which is what the cap is about. */
+function authoredRecipes() {
+  return readRecipes().filter(entry => entry.id !== AUTO_RECIPE_ID);
+}
 
 function cleanRecipeName(value) {
   return String(value == null ? '' : value)
@@ -9235,7 +9285,7 @@ function readRecipes() {
   try {
     const saved = JSON.parse(localStorage.getItem(RECIPE_KEY) || '[]');
     if (!Array.isArray(saved)) return [];
-    return saved
+    const clean = saved
       .filter(entry => entry && typeof entry === 'object'
         && typeof entry.id === 'string' && cleanRecipeName(entry.name)
         && entry.overrides && typeof entry.overrides === 'object'
@@ -9246,8 +9296,8 @@ function readRecipes() {
         name: cleanRecipeName(entry.name),
         preset: typeof entry.preset === 'string' ? entry.preset : 'balanced',
         overrides: entry.overrides,
-      }))
-      .slice(0, MAX_RECIPES);
+      }));
+    return orderRecipes(clean);
   } catch (_error) {
     // A corrupt store costs the author their recipes, not their session.
     return [];
@@ -9255,7 +9305,7 @@ function readRecipes() {
 }
 
 function writeRecipes(recipes) {
-  const safe = (recipes || []).slice(0, MAX_RECIPES);
+  const safe = orderRecipes(recipes);
   try { localStorage.setItem(RECIPE_KEY, JSON.stringify(safe)); }
   catch (_error) { /* private browsing: the recipe applies, it just will not last */ }
   return safe;
@@ -9398,7 +9448,7 @@ async function saveCurrentRecipe() {
     return;
   }
   const recipes = readRecipes();
-  if (recipes.length >= MAX_RECIPES) {
+  if (authoredRecipes().length >= MAX_RECIPES) {
     setRecipeStatus(`You already have ${MAX_RECIPES} recipes. `
       + 'Delete one from the World shape list before saving another.');
     return;
@@ -9419,7 +9469,10 @@ async function saveCurrentRecipe() {
 
   // A repeated name replaces its recipe rather than quietly making a second
   // one that looks identical in the list.
-  const existing = recipes.findIndex(recipe => recipe.name === name);
+  // Never the reserved slot: a name that happens to match "Last generated"
+  // must not hand the author's work to a record the next run overwrites.
+  const existing = recipes.findIndex(recipe =>
+    recipe.id !== AUTO_RECIPE_ID && recipe.name === name);
   const record = {
     schemaVersion: RECIPE_SCHEMA,
     id: existing >= 0 ? recipes[existing].id : newRecipeId(recipes),
@@ -9437,12 +9490,71 @@ async function saveCurrentRecipe() {
     + 'Your recipes.');
 }
 
+/* Keep the settings behind a run, without the author having to predict that
+   they will want them. Called on the way into every generation, so a world
+   that came out wrong can be adjusted rather than reconstructed.
+
+   The planet-composition overrides deliberately stay out of it: those ride on
+   top of a recipe rather than inside one, and freezing them here would turn a
+   planet choice into a handful of explicit settings that then outrank it. */
+function rememberGenerationRecipe(preset) {
+  const overrides = collectSettingsOverrides();
+  // A run on preset defaults has nothing to recover: the sheet already comes
+  // back exactly as it was.
+  if (!Object.keys(overrides).length) return;
+  const presetName = (state.presets || []).find(p => p.id === preset)?.name
+    || preset;
+  const record = {
+    schemaVersion: RECIPE_SCHEMA,
+    id: AUTO_RECIPE_ID,
+    name: cleanRecipeName(`Last generated \u00b7 ${presetName}`),
+    preset,
+    overrides,
+  };
+  writeRecipes([record].concat(authoredRecipes()));
+  renderPresetOptions();
+}
+
+/* Is exactly this sheet already saved under some recipe? */
+function overridesAreSaved(preset, overrides) {
+  const keys = Object.keys(overrides);
+  return readRecipes().some(recipe => recipe.preset === preset
+    && Object.keys(recipe.overrides).length === keys.length
+    && keys.every(key =>
+      String(recipe.overrides[key]) === String(overrides[key])));
+}
+
+/* Changing the world shape rebuilds the sheet from that preset, which
+   discards every setting the author changed. That is the right behaviour and
+   the wrong way to find out: it used to happen in silence, at the one moment
+   an author is most likely to be experimenting. */
+async function confirmPresetChange(label) {
+  const overrides = collectSettingsOverrides();
+  const count = Object.keys(overrides).length;
+  if (!count) return true;
+  // Nothing is lost if this exact sheet is already a recipe. Warning about
+  // work that is safe is how a dialog becomes one people dismiss unread.
+  if (overridesAreSaved(state.activePreset || 'balanced', overrides)) return true;
+  return requestConfirmation({
+    eyebrow: 'Change world shape',
+    title: `Discard ${count} changed setting${count === 1 ? '' : 's'}?`,
+    description: `${label} comes with its own value for every setting, so the `
+      + `${count} you changed cannot come with it. To keep them, cancel and `
+      + 'use "Save as recipe" in Advanced Settings first.',
+    confirmLabel: 'Discard and switch',
+  });
+}
+
 /* Built-in presets first, then the author's own. One list, because an author
    choosing how a world starts does not care which of the two we shipped. */
 function renderPresetOptions() {
   const select = elements.headerPresetSelect;
   if (!select) return;
   const recipes = readRecipes();
+  // Rebuilding the list clears the selection. Every caller that means to
+  // change it sets it afterwards; the ones that are only refreshing the list
+  // would otherwise slide the picker silently back to the first built-in.
+  const selected = select.value;
   select.replaceChildren();
   const builtIn = document.createElement('optgroup');
   builtIn.label = 'Built-in';
@@ -9453,7 +9565,10 @@ function renderPresetOptions() {
     builtIn.appendChild(option);
   });
   select.appendChild(builtIn);
-  if (!recipes.length) return;
+  if (!recipes.length) {
+    restorePresetSelection(select, selected);
+    return;
+  }
   const mine = document.createElement('optgroup');
   mine.label = 'Your recipes';
   recipes.forEach(recipe => {
@@ -9464,6 +9579,14 @@ function renderPresetOptions() {
     mine.appendChild(option);
   });
   select.appendChild(mine);
+  restorePresetSelection(select, selected);
+}
+
+function restorePresetSelection(select, selected) {
+  if (!selected) return;
+  const stillThere = Array.from(select.options)
+    .some(option => option.value === selected);
+  if (stillThere) select.value = selected;
 }
 
 /* Applying a recipe is applying its preset and then its overrides, in that
@@ -10008,7 +10131,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Parsed as data, then confirmed. Choosing a file never changes the
         // sheet on its own.
         const recipes = readRecipes();
-        const check = validateRecipe(String(reader.result), recipes);
+        const check = validateRecipe(String(reader.result), authoredRecipes());
         if (!check.recipe) {
           setRecipeStatus(['That recipe was not imported:', ...check.problems]
             .join(' '));
