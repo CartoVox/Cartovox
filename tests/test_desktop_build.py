@@ -168,7 +168,7 @@ def test_linux_package_tree_has_native_launcher_metadata(tmp_path, monkeypatch):
     assert f"Version: {APP_VERSION}" in control
     assert "Architecture: amd64" in control
     for dependency in (
-        "libxcb-cursor0", "libxcb-icccm4", "libxcb-image0",
+        "libatomic1", "libxcb-cursor0", "libxcb-icccm4", "libxcb-image0",
         "libxcb-keysyms1", "libxcb-render-util0", "libxcb-xkb1",
         "libxkbcommon-x11-0",
     ):
@@ -202,6 +202,8 @@ def test_linux_portable_bundle_is_relocatable_and_documents_compatibility(
     diagnostic_text = diagnostic.read_text(encoding="utf-8")
     assert "libqxcb.so" in diagnostic_text
     assert "libpython3.12.so" in diagnostic_text
+    assert "QtWebEngineProcess" in diagnostic_text
+    assert "LD_LIBRARY_PATH" in diagnostic_text
     assert f"glibc {LINUX_PORTABLE_GLIBC}" in readme
     assert f"Atlas Studio {APP_VERSION}" in readme
     if os.name != "nt":
@@ -401,7 +403,14 @@ def test_portable_linux_workflow_enforces_old_glibc_and_publishes_checksums():
     assert "PYTHON_VERSION=3.12.14" in workflow
     assert "PYTHON_SHA256=6c6df908d2c3fd24e6d76869e92542abd0f33aec9dfc18df8875f89660286d43" in workflow
     assert "--enable-shared" in workflow
+    assert "libffi-devel" in workflow
+    assert "libxkbcommon-x11" in workflow
     assert "openssl-devel" in workflow
+    assert "xcb-util-cursor" in workflow
+    assert "libxcb-cursor.so.0" in workflow
+    assert "QT_XCB_GL_INTEGRATION=none" in workflow
+    assert "QT_QUICK_BACKEND=software" in workflow
+    assert "QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu" in workflow
     assert "libpython3.12.so.1.0" in workflow
     assert "py3.13" not in workflow
     assert "libwayland-server0" in workflow

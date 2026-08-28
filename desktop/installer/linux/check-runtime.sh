@@ -31,19 +31,27 @@ if [ -z "$ATLAS_PYTHON_312" ] || [ -n "$ATLAS_OTHER_PYTHON" ]; then
 fi
 echo "Embedded Python: $(basename "$ATLAS_PYTHON_312")"
 
-ATLAS_MISSING=$(ldd "$ATLAS_BINARY" 2>/dev/null | sed -n '/not found/p' || true)
+ATLAS_LIBRARY_PATH="$ATLAS_INTERNAL${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+ATLAS_MISSING=$(LD_LIBRARY_PATH="$ATLAS_LIBRARY_PATH" ldd "$ATLAS_BINARY" 2>/dev/null | sed -n '/not found/p' || true)
 ATLAS_QXCB=$(find "$ATLAS_PORTABLE_DIR/Atlas Studio" -path '*/platforms/libqxcb.so' -print -quit)
 if [ -n "$ATLAS_QXCB" ]; then
-  ATLAS_QXCB_MISSING=$(ldd "$ATLAS_QXCB" 2>/dev/null | sed -n '/not found/p' || true)
+  ATLAS_QXCB_MISSING=$(LD_LIBRARY_PATH="$ATLAS_LIBRARY_PATH" ldd "$ATLAS_QXCB" 2>/dev/null | sed -n '/not found/p' || true)
 else
   ATLAS_QXCB_MISSING="Qt XCB platform plugin was not found in the bundle"
 fi
+ATLAS_WEBENGINE=$(find "$ATLAS_PORTABLE_DIR/Atlas Studio" -path '*/libexec/QtWebEngineProcess' -print -quit)
+if [ -n "$ATLAS_WEBENGINE" ]; then
+  ATLAS_WEBENGINE_MISSING=$(LD_LIBRARY_PATH="$ATLAS_LIBRARY_PATH" ldd "$ATLAS_WEBENGINE" 2>/dev/null | sed -n '/not found/p' || true)
+else
+  ATLAS_WEBENGINE_MISSING="Qt WebEngine process was not found in the bundle"
+fi
 
-if [ -n "$ATLAS_MISSING$ATLAS_QXCB_MISSING" ]; then
+if [ -n "$ATLAS_MISSING$ATLAS_QXCB_MISSING$ATLAS_WEBENGINE_MISSING" ]; then
   echo "ERROR: Runtime libraries are missing:" >&2
   [ -z "$ATLAS_MISSING" ] || printf '%s\n' "$ATLAS_MISSING" >&2
   [ -z "$ATLAS_QXCB_MISSING" ] || printf '%s\n' "$ATLAS_QXCB_MISSING" >&2
+  [ -z "$ATLAS_WEBENGINE_MISSING" ] || printf '%s\n' "$ATLAS_WEBENGINE_MISSING" >&2
   exit 1
 fi
 
-echo "OK: the embedded Python runtime, executable, and Qt XCB plugin passed validation."
+echo "OK: the embedded Python runtime, executable, Qt XCB plugin, and Qt WebEngine process passed validation."
