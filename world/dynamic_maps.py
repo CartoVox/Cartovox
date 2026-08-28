@@ -907,6 +907,15 @@ def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
     painted = np.asarray(
         colormaps[str(scalar.get("cmap") or "viridis")](normalized)[..., :3]
     ) * 255.0
+    if scalar.get("blend_start") is not None:
+        blend_start = float(scalar["blend_start"])
+        blend_full = float(scalar.get("blend_full", blend_start + 1.0))
+        if blend_full <= blend_start:
+            raise ValueError("scalar blend_full must exceed blend_start")
+        alpha = np.nan_to_num(np.clip(
+            (values - blend_start) / (blend_full - blend_start), 0.0, 1.0
+        ), nan=0.0)[..., None]
+        return rgb * (1.0 - alpha) + painted * alpha
     if scalar.get("mask_ocean"):
         return np.where(land[..., None], painted, rgb)
     return painted

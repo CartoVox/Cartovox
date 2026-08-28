@@ -53,7 +53,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
-SCALED_RENDER_VERSION = 10
+SCALED_RENDER_VERSION = 11
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -70,6 +70,34 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "02_biomes.png", "renderer": "biomes",
         "required_fields": ("elevation", "land", "biome_id"),
         "primary_field": "biome_id", "dynamic_filter": True,
+    },
+    "crust_history": {
+        "output": "__scaled_crust_history.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "surface_crust_age_myr",
+            "igneous_province_intensity"),
+        "primary_field": "surface_crust_age_myr", "dynamic_filter": True,
+        "dynamic_mode": "variants",
+        "variants": (
+            {
+                "key": "crust_age", "label": "Surface-parent crust age",
+                "field": "surface_crust_age_myr", "unit": "million years",
+                "scalar": {"cmap": "viridis", "vmin": 0.0, "vmax": 4000.0,
+                           "mask_ocean": True},
+                "gradient": ("#440154", "#21918c", "#fde725"),
+            },
+            {
+                "key": "igneous_provinces",
+                "label": "Flood-basalt intensity",
+                "field": "igneous_province_intensity",
+                "unit": "relative index",
+                "scalar": {
+                    "cmap": "magma", "vmin": 0.0, "vmax": 2.0,
+                    "blend_start": 0.02, "blend_full": 0.45,
+                },
+                "gradient": ("#000004", "#b63679", "#fcfdbf"),
+            },
+        ),
     },
     "soils": {
         "output": "__scaled_soils.png", "renderer": "dynamic",
@@ -266,6 +294,8 @@ FIELD_RESAMPLING = MappingProxyType({
     "ice_fraction": "continuous",
     "depth_to_water_m": "continuous",
     "aquifer_thickness_m": "continuous",
+    "surface_crust_age_myr": "continuous",
+    "igneous_province_intensity": "continuous",
     "soil_fertility": "continuous",
     "soil_depth_m": "continuous",
     "soil_drainage": "continuous",

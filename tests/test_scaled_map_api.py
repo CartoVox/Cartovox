@@ -62,7 +62,7 @@ class ScaledMapEndpointTests(unittest.TestCase):
             "bedrock", "resources", "realms", "river_regimes",
             "stream_order", "lake_regimes", "drainage_basins",
             "natural_regions", "domestication", "koppen", "sea_ice",
-            "groundwater", "soil_properties",
+            "groundwater", "soil_properties", "crust_history",
         }.issubset(SCALED_SOURCE_FILES))
         self.assertTrue(set(SCALED_SOURCE_FILES).issubset(catalogued))
 

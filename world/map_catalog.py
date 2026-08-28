@@ -27,7 +27,8 @@ from .upsample import (SCALED_SOURCE_FILES, SUPPORTED_SCALES,
                        scaled_view_required_files)
 
 
-# Schema 14 adds selectable continuous soil properties. Schema 13 adds
+# Schema 15 adds crust age and igneous provinces. Schema 14 adds selectable
+# continuous soil properties. Schema 13 adds
 # groundwater bodies. Schema 12 adds annual sea ice and
 # potential winter extent. Schema 11 adds
 # Köppen climate codes. Schema 10 adds domestication and
@@ -38,7 +39,7 @@ from .upsample import (SCALED_SOURCE_FILES, SUPPORTED_SCALES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 14
+MAP_CATALOG_SCHEMA_VERSION = 15
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
     "Vector linework stays sharp at any zoom, but the simulation did not "
@@ -102,6 +103,12 @@ STATIC_MAP_VIEWS = (
         "id": "tectonics", "group": "terrain", "title": "Tectonic plates",
         "filename": "04_tectonics.png", "inspectable": True, "framed": True,
         "description": "Plate mosaic, motion vectors, and divergent, convergent, and transform boundaries.",
+    },
+    {
+        "id": "crust_history", "group": "terrain",
+        "title": "Crust age & igneous provinces",
+        "filename": "__dynamic_crust_history.png", "inspectable": True,
+        "description": "Compare the age of exposed crust with the footprints of plume-head flood-basalt events.",
     },
     {
         "id": "soils", "group": "terrain", "title": "Soils",

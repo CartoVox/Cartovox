@@ -2748,6 +2748,8 @@ async function inspectMapCell(lat, lon, options = {}) {
         ['Rockiness', cellValue(sg.rockiness == null ? null : sg.rockiness * 100, '%', 0)],
         ['Free drainage', cellValue(sg.drainage == null ? null : sg.drainage * 100, '%', 0)],
         ['Organic carbon', cellValue(sg.organic_carbon == null ? null : sg.organic_carbon * 100, '%', 0)],
+        ['Surface-parent crust age', cellValue(sg.surface_crust_age_myr, ' Myr', 0)],
+        ['Flood-basalt intensity', cellValue(sg.flood_basalt_intensity, '', 3)],
       ])}</section>
       <section><h4>Glacial history</h4>${cellRows([
         ['Legacy strength', cellValue(gh.legacy_intensity == null ? null : gh.legacy_intensity * 100, '%', 0)],
@@ -4121,7 +4123,7 @@ function renderMapLayerLegend(view) {
         <span>${escapeHtml(active.label)} · ${escapeHtml(range)} ${escapeHtml(active.unit || '')}</span>
       </div>
       <div class="map-property-options" role="radiogroup"
-           aria-label="Soil property shown">
+           aria-label="${escapeHtml(view.title)} property shown">
         ${variants.map(variant => `
           <label class="map-filter-chip map-property-chip">
             <input type="radio" name="map-property" data-map-variant="${escapeHtml(variant.key)}"

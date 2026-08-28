@@ -185,7 +185,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 14)
+            self.assertEqual(captured["data"]["schema_version"], 15)
             self.assertEqual(
                 captured["data"]["resolution_contract"]["supported_scales"],
                 [1, 2, 3, 4])
@@ -273,6 +273,43 @@ class MapCatalogTests(unittest.TestCase):
             }
             self.assertNotEqual(resource_colours["iron"],
                                 resource_colours["geothermal"])
+
+    def test_catalog_requires_both_crust_history_fields(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            shape = (4, 8)
+            fields = {
+                "elevation": np.ones(shape, dtype=np.float32),
+                "land": np.ones(shape, dtype=bool),
+                "surface_crust_age_myr": np.full(
+                    shape, 1800.0, dtype=np.float32),
+                "igneous_province_intensity": np.zeros(
+                    shape, dtype=np.float32),
+            }
+            fields["igneous_province_intensity"][:, 2:4] = 0.8
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"), **fields)
+
+            views = {
+                view["id"]: view
+                for view in build_map_catalog("world_test", world_dir)["views"]
+            }
+            crust = views["crust_history"]
+            self.assertTrue(crust["available"])
+            self.assertEqual(crust["resolution"]["mode"],
+                             "saved_field_rerender")
+            self.assertEqual(
+                [row["key"] for row in crust["dynamic"]["variants"]],
+                ["crust_age", "igneous_provinces"])
+
+            del fields["igneous_province_intensity"]
+            np.savez_compressed(
+                os.path.join(world_dir, "world_data.npz"), **fields)
+            unavailable = next(
+                row for row in build_map_catalog("world_test", world_dir)["views"]
+                if row["id"] == "crust_history")
+            self.assertFalse(unavailable["available"])
+            self.assertEqual(unavailable["resolution"]["reason"],
+                             "required_saved_fields_missing")
 
     def test_catalog_exposes_named_natural_regions_only_with_its_report(self):
         with tempfile.TemporaryDirectory() as world_dir:
@@ -497,7 +534,7 @@ class MapCatalogTests(unittest.TestCase):
             relief = views["relief"]["resolution"]
             biomes = views["biomes"]["resolution"]
 
-            self.assertEqual(catalog["schema_version"], 14)
+            self.assertEqual(catalog["schema_version"], 15)
             self.assertEqual(relief["mode"], "saved_field_rerender")
             self.assertTrue(relief["selector"])
             self.assertEqual(relief["supported_scales"], [1, 2, 3, 4])

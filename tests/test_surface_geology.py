@@ -171,16 +171,19 @@ def test_soil_map_inspector_and_scientific_allowlist_expose_the_new_layer():
             soil_drainage=surface.drainage,
             soil_organic_carbon=surface.organic_carbon,
             surface_crust_age_myr=surface.crust_age_myr,
+            igneous_province_intensity=surface.igneous_province_intensity,
         )
         cell = inspect_world_cell(root, 0.0, -120.0)
         geology = cell["surface_geology"]
         assert geology["soil"] is not None
         assert geology["bedrock"] is not None
         assert geology["soil_depth_m"] is not None
+        assert geology["surface_crust_age_myr"] is not None
+        assert geology["flood_basalt_intensity"] is not None
 
     expected = {
         "bedrock_id", "soil_id", "soil_depth_m", "soil_fertility",
         "soil_rockiness", "soil_drainage", "soil_organic_carbon",
-        "surface_crust_age_myr",
+        "surface_crust_age_myr", "igneous_province_intensity",
     }
     assert expected <= FIELD_METADATA.keys()

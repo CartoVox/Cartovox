@@ -45,6 +45,11 @@ def _saved_world(world_dir):
         land, np.where(np.indices(shape)[1] < 12, 520.0, 240.0), 0.0
     ).astype(np.float32)
     columns = np.indices(shape)[1] / (width - 1)
+    crust_age = np.where(
+        land, 180.0 + columns * 2820.0, 0.0).astype(np.float32)
+    igneous_intensity = np.zeros(shape, dtype=np.float32)
+    igneous_intensity[2:6, 1:6] = 0.75
+    igneous_intensity[7:11, 15:20] = 1.20
     temp_coldest = np.where(land, 4.0, 2.0).astype(np.float32)
     temp_coldest[:, 0] = -2.0
     ice_fraction = np.zeros(shape, dtype=np.float32)
@@ -60,6 +65,8 @@ def _saved_world(world_dir):
         "soil_rockiness": np.where(land, columns ** 2, 0.0).astype(np.float32),
         "soil_organic_carbon": np.where(
             land, 0.08 + (1.0 - columns) * 0.62, 0.0).astype(np.float32),
+        "surface_crust_age_myr": crust_age,
+        "igneous_province_intensity": igneous_intensity,
         "bedrock_id": np.where(np.indices(shape)[1] < 12, 1, 4).astype(np.int16),
         "biome_id": np.where(land, 12, 0).astype(np.int16),
         "realm": np.where(land & (np.indices(shape)[1] >= 12), 0, -1).astype(np.int16),
@@ -203,6 +210,7 @@ class DynamicMapTests(unittest.TestCase):
             sea_ice = dynamic_map_spec(world_dir, "sea_ice")
             groundwater = dynamic_map_spec(world_dir, "groundwater")
             soil_properties = dynamic_map_spec(world_dir, "soil_properties")
+            crust_history = dynamic_map_spec(world_dir, "crust_history")
 
             self.assertIn("rivers", {
                 row["key"] for row in bedrock["overlays"]
@@ -253,6 +261,12 @@ class DynamicMapTests(unittest.TestCase):
             self.assertTrue(soil_properties["variants"][0]["default"])
             self.assertEqual(soil_properties["categories"], [])
             self.assertEqual(soil_properties["overlays"], [])
+            self.assertEqual(crust_history["mode"], "variants")
+            self.assertEqual(
+                [row["key"] for row in crust_history["variants"]],
+                ["crust_age", "igneous_provinces"])
+            self.assertEqual(crust_history["variants"][0]["maximum"], 4000.0)
+            self.assertEqual(crust_history["variants"][1]["maximum"], 2.0)
             river_overlay = {
                 row["key"]: row for row in regimes["overlays"]
             }["rivers"]
@@ -324,6 +338,22 @@ class DynamicMapTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "map property"):
                 render_dynamic_map(
                     world_dir, "soil_properties", variant="salinity")
+
+    def test_crust_history_separates_land_age_from_translucent_provinces(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            age = _image(render_dynamic_map(
+                world_dir, "crust_history", variant="crust_age", scale=2))
+            provinces = _image(render_dynamic_map(
+                world_dir, "crust_history", variant="igneous_provinces",
+                scale=2))
+
+            self.assertEqual(age.shape[:2], (24, 48))
+            self.assertFalse(np.array_equal(age, provinces))
+            # The synthetic province crosses the coastline, so its marine
+            # plume-head footprint remains visible rather than being land-masked.
+            self.assertFalse(np.array_equal(
+                provinces[6, 4], provinces[6, 44]))
 
     def test_domestication_separates_potential_reach_crops_and_cradles(self):
         with tempfile.TemporaryDirectory() as world_dir:

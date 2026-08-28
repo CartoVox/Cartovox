@@ -128,6 +128,8 @@ class ResolutionContractTests(unittest.TestCase):
             "ice_fraction": "continuous",
             "depth_to_water_m": "continuous",
             "aquifer_thickness_m": "continuous",
+            "surface_crust_age_myr": "continuous",
+            "igneous_province_intensity": "continuous",
             "soil_fertility": "continuous",
             "soil_depth_m": "continuous",
             "soil_drainage": "continuous",
@@ -214,6 +216,10 @@ class ResolutionContractTests(unittest.TestCase):
                 "soil_properties"]["variants"]},
             {"fertility", "depth", "drainage", "rockiness",
              "organic_carbon"})
+        self.assertEqual(
+            [row["key"] for row in SCALED_VIEW_REGISTRY[
+                "crust_history"]["variants"]],
+            ["crust_age", "igneous_provinces"])
         self.assertNotIn("tectonics", SCALED_VIEW_REGISTRY)
         self.assertNotIn("seasonal_temperature", SCALED_VIEW_REGISTRY)
 

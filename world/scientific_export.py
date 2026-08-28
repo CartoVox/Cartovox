@@ -93,6 +93,10 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "soil_drainage": {"title": "Free-drainage index", "units": "0 to 1"},
     "soil_organic_carbon": {"title": "Relative soil organic carbon", "units": "0 to 1"},
     "surface_crust_age_myr": {"title": "Estimated surface-parent crust age", "units": "million years"},
+    "igneous_province_intensity": {
+        "title": "Flood-basalt province intensity",
+        "units": "relative index, 0 to 2",
+    },
     "glacial_intensity": {"title": "Cold-phase glacial legacy", "units": "0 to 1"},
     "glacial_maximum_ice_thickness_m": {"title": "Maximum reconstructed ice thickness", "units": "metres"},
     "glacial_ice_flux": {"title": "Normalized palaeo-ice flux", "units": "0 to 1"},
