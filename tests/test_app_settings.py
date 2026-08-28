@@ -77,6 +77,12 @@ STATE_OWNERSHIP = {
     # --- authored work and live selection: never cleared by a preference reset
     "atlas.nationBrief": (
         "app.js", RETAIN, "an authored draft, not a preference"),
+    "atlasStudio.recipes.v1": (
+        "app.js", RETAIN,
+        "saved Advanced Settings recipes. Half an hour of tuning across 288 "
+        "inputs is authored work, not a display preference; clearing it "
+        "because someone reset their theme is exactly what this table exists "
+        "to prevent"),
     "atlas.tectonicIntent": (
         "app.js", RETAIN, "authored tectonic intent"),
     "atlas.tectonicIntentDraft": (

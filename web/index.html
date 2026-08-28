@@ -2253,8 +2253,22 @@
             </div>
             <div class="side-actions">
               <button id="btn-settings-generate" class="btn btn-primary btn-block">Generate with these</button>
-              <button id="btn-settings-preset" class="btn btn-ghost btn-block">Load from preset</button>
+              <!-- "Load from preset" used to sit here. It loaded nothing: it
+                   discarded every override and re-read the selected preset,
+                   which is what "Clear overrides" beside it already did. Two
+                   identical buttons, one of them named as though it restored
+                   something, at exactly the spot an author goes looking for
+                   Save. -->
+              <button id="btn-settings-save-recipe" class="btn btn-ghost btn-block">Save as recipe</button>
               <button id="btn-settings-reset" class="btn btn-ghost btn-block">Clear overrides</button>
+              <button id="btn-settings-delete-recipe" class="btn btn-ghost btn-block" hidden>Delete this recipe</button>
+              <div class="recipe-transfer">
+                <button id="btn-settings-export-recipe" class="btn btn-ghost btn-sm" hidden>Export recipe</button>
+                <button id="btn-settings-import-recipe" class="btn btn-ghost btn-sm">Import recipe</button>
+                <input type="file" id="settings-recipe-file" accept="application/json,.json"
+                       aria-label="Choose a recipe file to import" hidden>
+              </div>
+              <p id="settings-recipe-status" class="side-note" role="status" aria-live="polite"></p>
             </div>
             <div class="heightfield-upload">
               <span class="eyebrow">Existing map</span>

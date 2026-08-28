@@ -1110,6 +1110,38 @@ The last case covers worlds imported or built outside Atlas Studio, and worlds
 predating deferred-atlas sources. Atlas refuses those before starting a job
 rather than reporting a rebuild that could never work.
 
+## Recipes
+
+Advanced Settings has 288 inputs. A **recipe** is a name for a combination you
+arrived at: the preset you started from, plus the settings you changed on top
+of it. Recipes appear in the **World shape** list beside the built-in presets,
+under *Your recipes*.
+
+- **Save as recipe** — beside Advanced Settings' Generate button. Names what is
+  currently on the sheet.
+- **Export / Import** — a recipe is a small JSON file. Importing previews it
+  and asks before anything is applied; choosing a file never changes the sheet
+  on its own.
+- **Build another like this** — in the World tab's *How this world was built*
+  panel. Loads that world's preset and settings into Create. The **seed is not
+  copied**, so you get a different world built the same way.
+
+A recipe stores the *overrides*, not the resolved configuration. Saving all 336
+fields would be a snapshot that stops matching the moment a preset is updated;
+saving the handful you changed keeps working.
+
+Up to 24 recipes, 64 KB per imported file. Only real setting names survive an
+import, so a file containing paths, prototype keys or anything that is not a
+setting is refused with a note saying what was ignored. Recipes live in this
+browser or installation and are **not** cleared by *Reset all app settings* —
+half an hour of tuning is authored work, not a display preference. Export is
+how you move one to another machine.
+
+Note that "Clear overrides" now asks before discarding, and says how many
+settings you are about to lose. The button previously beside it, *Load from
+preset*, has gone: it loaded nothing, and did exactly what Clear overrides
+already did.
+
 ## App settings
 
 The gear beside **Help & learn**, or `Ctrl`/`⌘` `,`. It changes how Atlas
