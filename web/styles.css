@@ -5317,3 +5317,31 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .planet-limits > summary { cursor: pointer; font-size: 0.78rem; opacity: 0.8; }
 .planet-limits ul { margin: 6px 0 0; padding-left: 18px; }
 .planet-limits li { font-size: 0.76rem; line-height: 1.5; margin-bottom: 4px; }
+
+/* The way back from a finished run, and the count that keeps a restored
+   sheet from being invisible on the Create page. */
+.generation-recipe-note {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.generation-recipe-note .side-note { margin-top: 0; flex: 1 1 260px; }
+.generation-recipe-note.hidden { display: none; }
+
+.count-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-dim);
+  color: var(--accent-hi);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.count-badge[hidden] { display: none; }

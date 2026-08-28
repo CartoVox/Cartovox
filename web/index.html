@@ -1064,7 +1064,9 @@
             </details>
 
             <div class="brief-actions">
-              <button id="btn-advanced-settings" class="btn btn-ghost">Advanced settings</button>
+              <button id="btn-advanced-settings" class="btn btn-ghost">Advanced settings<span
+                id="advanced-settings-count" class="count-badge"
+                aria-label="settings changed from the preset" hidden></span></button>
             </div>
             <div id="brief-messages" class="brief-messages" aria-live="polite"></div>
           </aside>
@@ -2549,6 +2551,16 @@
           <button id="btn-work-elsewhere" class="btn btn-ghost hidden" type="button">
             Work elsewhere while this runs</button>
           <button id="btn-view-generated-world" class="btn btn-primary hidden">Open in studio</button>
+        </div>
+        <!-- The way back. A tester generated from Advanced Settings, did not
+             like the world, and went looking for the settings to change one
+             of them - by which point opening the new world had reset the
+             sheet. The recipe is saved either way; this is so they do not
+             have to know that. Shown only when the run carried settings. -->
+        <div id="generation-recipe-note" class="generation-recipe-note hidden">
+          <p id="generation-recipe-text" class="side-note"></p>
+          <button type="button" id="btn-generation-adjust" class="btn btn-ghost btn-sm">
+            Adjust these settings</button>
         </div>
       </div>
     </div>

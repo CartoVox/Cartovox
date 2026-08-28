@@ -1139,6 +1139,16 @@ everything you changed. It now says so first — *"Discard 3 changed
 settings?"* — and stays quiet when there is nothing to lose or when that exact
 sheet is already saved as a recipe.
 
+When a run finishes, the completion panel names the recipe it saved and offers
+**Adjust these settings**, which loads it and opens Advanced Settings — the
+whole round trip from "not what I wanted" back to the sheet in one click.
+
+The sheet itself now survives a reload. What you have changed is kept as you
+change it and restored on the next load, including which entry the World shape
+picker was on, so a refresh or a crash no longer puts you back at preset
+defaults. The **Advanced settings** button on Create carries the count, so a
+restored sheet is never invisible from the page where you press Generate.
+
 A recipe stores the *overrides*, not the resolved configuration. Saving all 336
 fields would be a snapshot that stops matching the moment a preset is updated;
 saving the handful you changed keeps working.

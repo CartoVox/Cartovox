@@ -334,6 +334,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     world.id === priorWorldId && (world.ready || world.legacy))) {
     await loadWorldIntoStudio(priorWorldId, { restoreTab: false });
   }
+
+  // Last, deliberately: opening a prior world resets the sheet, so anything
+  // restored before this point would be silently thrown away again.
+  await restoreSettingsDraft();
 });
 
 // ==========================================================================
@@ -1245,6 +1249,8 @@ function setupBriefComposer() {
   ['brief-thesis', 'brief-must-have', 'brief-avoid'].forEach(id =>
     document.getElementById(id)?.addEventListener('input', collectBrief));
   document.getElementById('btn-advanced-settings')?.addEventListener('click', () => switchTab('settings'));
+  document.getElementById('btn-generation-adjust')
+    ?.addEventListener('click', adjustGeneratedRecipe);
   document.getElementById('candidate-filter')?.addEventListener('change', event => {
     state.candidateFilter = event.target.value;
     saveCandidateWorkspace();
@@ -6080,7 +6086,8 @@ async function triggerFullGeneration(seed, preset, options) {
   const nOver = Object.keys(overrides).length;
   // Before the request, not after it: a run that fails or is cancelled cost
   // the author exactly the same tuning as one that finished.
-  rememberGenerationRecipe(preset);
+  state.rememberedRecipe = rememberGenerationRecipe(preset);
+  setGenerationRecipeNote(null);
   const atlas = !!(document.getElementById('header-atlas') || { checked: true }).checked;
   const atlasOptions = collectAtlasOptions();
   const quick = !!(document.getElementById('header-quick') || {}).checked;
@@ -6218,6 +6225,7 @@ async function pollGenerationLogs(worldId, opts) {
           : (opts.doneText || 'Simulation completed — requested outputs are ready.');
         elements.generationClock.textContent = `finished in ${formatDuration(elapsed)}`;
         elements.btnViewGeneratedWorld.classList.remove('hidden');
+        setGenerationRecipeNote(state.rememberedRecipe);
 
         await loadArchive();
         if (opts.onComplete) opts.onComplete(data);
@@ -9501,7 +9509,7 @@ function rememberGenerationRecipe(preset) {
   const overrides = collectSettingsOverrides();
   // A run on preset defaults has nothing to recover: the sheet already comes
   // back exactly as it was.
-  if (!Object.keys(overrides).length) return;
+  if (!Object.keys(overrides).length) return null;
   const presetName = (state.presets || []).find(p => p.id === preset)?.name
     || preset;
   const record = {
@@ -9513,6 +9521,138 @@ function rememberGenerationRecipe(preset) {
   };
   writeRecipes([record].concat(authoredRecipes()));
   renderPresetOptions();
+  return record;
+}
+
+/* The sheet as it stood, across a reload.
+
+   `state.settingsValues` was memory only, so a refresh — or a crash, or a
+   desktop restart — put an author back at preset defaults with no warning and
+   nothing to recover from. This is the same work a recipe holds; it just has
+   not been named yet, and should not have to be.
+ */
+const SETTINGS_DRAFT_KEY = 'atlasStudio.settingsDraft.v1';
+
+/* Boot restores the draft last, after any prior world has been opened. Until
+   that has happened, the empty sheet on screen is not the author's answer
+   about what they want kept, so it must not overwrite the draft. */
+let settingsDraftReady = false;
+let settingsDraftTimer = null;
+
+function writeSettingsDraft() {
+  if (!settingsDraftReady) return;
+  // Fields the sheet actually publishes. `collectSettingsOverrides` also
+  // carries the brief's domestication flag, which is not a setting and would
+  // be dropped on the way back in — leaving a draft that never restores whole.
+  const overrides = {};
+  Object.entries(collectSettingsOverrides()).forEach(([key, value]) => {
+    if (state.settingsBaseline?.[key] !== undefined) overrides[key] = value;
+  });
+  try {
+    if (!Object.keys(overrides).length) {
+      localStorage.removeItem(SETTINGS_DRAFT_KEY);
+      return;
+    }
+    localStorage.setItem(SETTINGS_DRAFT_KEY, JSON.stringify({
+      schemaVersion: RECIPE_SCHEMA,
+      preset: state.activePreset || 'balanced',
+      // Which entry the picker was on, which is not always the preset: an
+      // author who loaded a recipe and reloaded should not be shown
+      // "Balanced" and left wondering where their recipe went.
+      selection: elements.headerPresetSelect?.value || null,
+      overrides,
+    }));
+  } catch (_error) { /* private browsing: the sheet works, it just will not last */ }
+}
+
+/* Dragging a range fires a change per pixel. The draft only has to survive a
+   reload, so it can afford to be a moment behind. */
+function queueSettingsDraft() {
+  if (settingsDraftTimer) clearTimeout(settingsDraftTimer);
+  settingsDraftTimer = setTimeout(writeSettingsDraft, 400);
+}
+
+function readSettingsDraft() {
+  try {
+    const draft = JSON.parse(localStorage.getItem(SETTINGS_DRAFT_KEY) || 'null');
+    if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return null;
+    const overrides = draft.overrides;
+    if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)
+        || !Object.keys(overrides).length) return null;
+    return {
+      preset: typeof draft.preset === 'string' ? draft.preset : 'balanced',
+      selection: typeof draft.selection === 'string' ? draft.selection : null,
+      overrides,
+    };
+  } catch (_error) {
+    // A corrupt draft costs the author that draft, not their session.
+    return null;
+  }
+}
+
+function forgetSettingsDraft() {
+  try { localStorage.removeItem(SETTINGS_DRAFT_KEY); }
+  catch (_error) { /* nothing to clear is the same outcome */ }
+}
+
+/* Called last in boot, on purpose.
+ *
+ * Opening a prior world resets the sheet to that world's own configuration —
+ * correct, and the reason restoring any earlier would be silently undone. */
+async function restoreSettingsDraft() {
+  const draft = readSettingsDraft();
+  settingsDraftReady = true;
+  if (!draft) return;
+  const presets = new Set((state.presets || []).map(entry => entry.id));
+  if (presets.size && !presets.has(draft.preset)) {
+    // Its preset went away with an Atlas version. Restoring the numbers under
+    // a different shape would be a different sheet wearing the same values.
+    forgetSettingsDraft();
+    return;
+  }
+  syncPresetUI(draft.preset);
+  await loadSettingsSchema({ reset: true, values: draft.overrides });
+  // After the schema load, never before: it reads the preset back off this
+  // select, and a recipe id there resolves to Balanced on the server.
+  const recipe = draft.selection
+    && readRecipes().find(entry => entry.id === draft.selection);
+  if (recipe && elements.headerPresetSelect) {
+    elements.headerPresetSelect.value = recipe.id;
+    syncRecipeControls();
+  }
+}
+
+/* The finish state's way back into the settings that produced the world.
+
+   Naming the recipe is not enough on its own: the author has to know the
+   World shape list is where it went. The button spares them that, and lands
+   them on the sheet they were tuning rather than at the top of Create. */
+function setGenerationRecipeNote(record) {
+  const host = document.getElementById('generation-recipe-note');
+  const text = document.getElementById('generation-recipe-text');
+  if (!host || !text) return;
+  if (!record) {
+    host.classList.add('hidden');
+    text.textContent = '';
+    return;
+  }
+  const count = Object.keys(record.overrides).length;
+  // textContent throughout: the preset name is ours, but a recipe name is not
+  // always going to be.
+  text.textContent = `Not what you wanted? The ${count} setting`
+    + `${count === 1 ? '' : 's'} behind this run are saved as `
+    + `"${record.name}", in the World shape list.`;
+  host.classList.remove('hidden');
+}
+
+async function adjustGeneratedRecipe() {
+  const record = readRecipes().find(entry => entry.id === AUTO_RECIPE_ID);
+  if (!record) return;
+  elements.generationModal?.classList.add('hidden');
+  switchTab('settings');
+  // Through the same path a picked recipe takes, so the picker, the sheet and
+  // the status line agree about what is loaded.
+  await applyRecipe(record.id);
 }
 
 /* Is exactly this sheet already saved under some recipe? */
@@ -9631,7 +9771,22 @@ function collectSettingsOverrides() {
 async function loadSettingsSchema(options = {}) {
   const body = document.getElementById('settings-body');
   try {
-    const preset = (elements.headerPresetSelect && elements.headerPresetSelect.value) || state.activePreset || 'balanced';
+    // Resolve the picker's value, which is not always a preset id.
+    //
+    // When a recipe is selected this used to be sent to the server verbatim.
+    // No such preset exists, so /api/config silently answered with Balanced:
+    // loading a recipe and then merely re-entering this tab replaced the
+    // sheet with Balanced defaults and dropped every override, while
+    // `state.activePreset` still claimed the recipe's real preset. Callers
+    // that set the picker to a recipe id had to load the schema first and
+    // point the picker afterwards; getting that order right at every call
+    // site is not a contract worth keeping when it can be resolved here once.
+    const selected = (elements.headerPresetSelect
+      && elements.headerPresetSelect.value) || '';
+    const recipe = selected
+      ? readRecipes().find(entry => entry.id === selected) : null;
+    const preset = (recipe ? recipe.preset : selected)
+      || state.activePreset || 'balanced';
     const res = await fetch(`/api/config?preset=${encodeURIComponent(preset)}`);
     const data = await res.json();
     state.settingsSchema = data.groups || [];
@@ -10027,6 +10182,15 @@ function updateOverrideCount() {
       ? `${n} override${n === 1 ? '' : 's'} will apply to the next generate.`
       : 'No overrides — using preset defaults.';
   }
+  // A restored draft is otherwise invisible from Create, where the button
+  // into the sheet lives — and invisible state that changes what Generate
+  // does is the problem this feature would have introduced.
+  const badge = document.getElementById('advanced-settings-count');
+  if (badge) {
+    badge.textContent = n ? String(n) : '';
+    badge.hidden = !n;
+  }
+  queueSettingsDraft();
   renderResolvedSettings();
 }
 

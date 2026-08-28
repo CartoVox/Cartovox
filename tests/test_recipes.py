@@ -111,6 +111,24 @@ class RecipeStoreTests(unittest.TestCase):
 
 
 class RecipeApplicationTests(unittest.TestCase):
+    def test_the_picker_value_is_resolved_before_the_server_is_asked(self):
+        """A recipe id is not a preset, and /api/config does not say so.
+
+        Shipped broken: with a recipe selected, the id went to the server
+        verbatim, no such preset existed, and the answer was Balanced. So
+        loading a recipe and then merely leaving the tab and coming back
+        replaced the sheet with Balanced defaults and dropped every override
+        — while `state.activePreset` still named the recipe's real preset.
+        Caught by driving the running app, not by the suite.
+        """
+        block = _fn("loadSettingsSchema", "\n}")
+        self.assertIn("readRecipes().find(entry => entry.id === selected)",
+                      block)
+        self.assertIn("recipe ? recipe.preset : selected", block)
+        # And the resolved value is what is sent.
+        fetch = block[block.index("fetch(`/api/config"):]
+        self.assertIn("encodeURIComponent(preset)", fetch[:120])
+
     def test_the_schema_loads_under_the_real_preset_not_the_recipe_id(self):
         # `loadSettingsSchema` reads the preset back off the picker, and an
         # unknown id silently resolves to Balanced on the server. The select
@@ -252,7 +270,7 @@ class GenerationMemoryTests(unittest.TestCase):
     def test_a_run_on_preset_defaults_is_not_remembered(self):
         # There is nothing to recover: the sheet already comes back as it was.
         block = _fn("rememberGenerationRecipe", "\n}")
-        self.assertIn("if (!Object.keys(overrides).length) return;", block)
+        self.assertIn("if (!Object.keys(overrides).length) return null;", block)
 
     def test_the_reserved_slot_does_not_cost_the_author_a_recipe(self):
         store = _fn("orderRecipes", "\n}")
@@ -325,6 +343,117 @@ class PresetChangeGuardTests(unittest.TestCase):
         self.assertIn("restorePresetSelection(select, selected)", block)
         # Including the early return for an author with no recipes yet.
         self.assertEqual(block.count("restorePresetSelection(select, selected)"), 2)
+
+
+class SettingsDraftTests(unittest.TestCase):
+    """The sheet as it stood, across a reload.
+
+    `state.settingsValues` was memory only. A refresh, a crash or a desktop
+    restart put an author back at preset defaults with nothing to recover
+    from — the same loss as generating, arriving by a different door.
+    """
+
+    def test_the_draft_is_restored_after_the_prior_world_not_before(self):
+        # Opening a prior world resets the sheet to that world's own
+        # configuration, so anything restored earlier is silently undone.
+        # Sliced on the call itself: an inline `{ restoreTab: false });`
+        # ends any slice that stops at the first "});".
+        opened = APP.index("loadWorldIntoStudio(priorWorldId")
+        restored = APP.index("await restoreSettingsDraft()")
+        self.assertLess(opened, restored)
+        # Both in the same boot block, not merely somewhere in the file.
+        self.assertLess(restored - opened, 500)
+        self.assertEqual(APP.count("await restoreSettingsDraft()"), 1)
+
+    def test_nothing_is_written_before_boot_has_had_its_say(self):
+        # The empty sheet on screen during boot is not the author's answer
+        # about what they want kept, and must not overwrite the draft.
+        self.assertIn("if (!settingsDraftReady) return;",
+                      _fn("writeSettingsDraft", "\n}"))
+        self.assertIn("settingsDraftReady = true",
+                      _fn("restoreSettingsDraft", "\n}"))
+
+    def test_only_fields_the_sheet_publishes_are_kept(self):
+        # collectSettingsOverrides also carries the brief's domestication
+        # flag, which is not a setting and is dropped on the way back in —
+        # leaving a draft that never restores whole.
+        block = _fn("writeSettingsDraft", "\n}")
+        self.assertIn("state.settingsBaseline?.[key] !== undefined", block)
+
+    def test_an_empty_sheet_clears_the_draft_rather_than_storing_nothing(self):
+        block = _fn("writeSettingsDraft", "\n}")
+        self.assertIn("localStorage.removeItem(SETTINGS_DRAFT_KEY)", block)
+
+    def test_a_corrupt_draft_costs_the_draft_not_the_session(self):
+        block = _fn("readSettingsDraft", "\n}")
+        self.assertIn("catch (_error)", block)
+        self.assertIn("return null", block)
+        self.assertIn("Array.isArray(overrides)", block)
+
+    def test_a_draft_whose_preset_is_gone_is_discarded_not_reinterpreted(self):
+        # The same numbers under a different shape is a different sheet.
+        block = _fn("restoreSettingsDraft", "\n}")
+        self.assertIn("presets.has(draft.preset)", block)
+        self.assertIn("forgetSettingsDraft()", block)
+
+    def test_the_picker_selection_is_restored_after_the_schema_loads(self):
+        # loadSettingsSchema reads the preset back off the select, and a
+        # recipe id there resolves to Balanced on the server.
+        block = _fn("restoreSettingsDraft", "\n}")
+        self.assertLess(block.index("await loadSettingsSchema"),
+                        block.index("headerPresetSelect.value = recipe.id"))
+
+    def test_writing_is_debounced(self):
+        # A range drag fires a change per pixel; the draft only has to
+        # survive a reload.
+        block = _fn("queueSettingsDraft", "\n}")
+        self.assertIn("clearTimeout(settingsDraftTimer)", block)
+        self.assertIn("setTimeout(writeSettingsDraft", block)
+
+    def test_a_restored_draft_is_visible_from_create(self):
+        # Invisible state that changes what Generate does is the hazard this
+        # feature would otherwise introduce.
+        block = _fn("updateOverrideCount", "\n}")
+        self.assertIn("advanced-settings-count", block)
+        self.assertIn("queueSettingsDraft()", block)
+        self.assertIn('id="advanced-settings-count"', _markup())
+
+
+class GenerationFinishNoteTests(unittest.TestCase):
+    def test_the_finish_state_names_the_saved_recipe(self):
+        block = _fn("setGenerationRecipeNote", "\n}")
+        self.assertIn("Not what you wanted?", block)
+        self.assertIn("record.name", block)
+        # textContent, not innerHTML: a recipe name came from a person.
+        self.assertIn("text.textContent =", block)
+        self.assertNotIn("innerHTML", block)
+
+    def test_it_is_shown_only_when_a_recipe_was_actually_kept(self):
+        block = _fn("setGenerationRecipeNote", "\n}")
+        self.assertIn("if (!record) {", block)
+        self.assertIn("host.classList.add('hidden')", block)
+        # A run on preset defaults remembers nothing to point at.
+        self.assertIn("return null", _fn("rememberGenerationRecipe", "\n}"))
+
+    def test_a_new_run_clears_the_previous_note(self):
+        block = _fn("triggerFullGeneration", "\n}")
+        self.assertIn("setGenerationRecipeNote(null)", block)
+
+    def test_the_way_back_goes_through_the_recipe_path(self):
+        block = _fn("adjustGeneratedRecipe", "\n}")
+        self.assertIn("AUTO_RECIPE_ID", block)
+        self.assertIn("switchTab('settings')", block)
+        self.assertIn("await applyRecipe(record.id)", block)
+        # And closes the modal it was clicked from.
+        self.assertIn("generationModal?.classList.add('hidden')", block)
+
+    def test_the_control_exists_and_is_wired(self):
+        markup = _markup()
+        self.assertIn('id="btn-generation-adjust"', markup)
+        self.assertIn('id="generation-recipe-note"', markup)
+        self.assertIn("hidden", markup[markup.index('id="generation-recipe-note"'):
+                                       markup.index('id="generation-recipe-text"')])
+        self.assertIn("btn-generation-adjust", APP)
 
 
 if __name__ == "__main__":

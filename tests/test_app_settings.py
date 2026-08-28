@@ -77,6 +77,12 @@ STATE_OWNERSHIP = {
     # --- authored work and live selection: never cleared by a preference reset
     "atlas.nationBrief": (
         "app.js", RETAIN, "an authored draft, not a preference"),
+    "atlasStudio.settingsDraft.v1": (
+        "app.js", RETAIN,
+        "the Advanced Settings sheet as it stood, so a reload does not put an "
+        "author back at preset defaults. Unnamed work is still work: it is a "
+        "recipe that has not been saved yet, and a theme change is not a "
+        "reason to discard it"),
     "atlasStudio.recipes.v1": (
         "app.js", RETAIN,
         "saved Advanced Settings recipes. Half an hour of tuning across 288 "
