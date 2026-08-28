@@ -21,6 +21,15 @@ from desktop.build.build import (
 from desktop.build.verify_linux_compat import parse_glibc_versions, version_tuple
 from desktop.build.make_icons import generate_icons, render_icon
 from desktop.build.smoke_frozen_app import RUNTIME_ASSETS, verify_runtime_assets
+from desktop.build.release_checksums import (
+    desktop_matrix_names,
+    parse_manifest,
+    portable_linux_name,
+    release_assets,
+    require_matrix,
+    verify_manifest,
+    write_manifest,
+)
 from desktop.version import APP_BUNDLE_ID, APP_DISPLAY_NAME, APP_VERSION
 
 
@@ -299,6 +308,59 @@ def test_frozen_runtime_smoke_verifies_local_asset_bytes_and_mime_types(
         verify_runtime_assets("http://127.0.0.1:9999", source_web)
 
 
+def test_release_checksum_manifest_is_complete_sorted_and_verified(tmp_path):
+    names = sorted(desktop_matrix_names())
+    for index, name in enumerate(reversed(names)):
+        (tmp_path / name).write_bytes(f"installer-{index}".encode())
+
+    assets = release_assets(tmp_path)
+    require_matrix(assets)
+    manifest = write_manifest(tmp_path, assets)
+    entries = verify_manifest(tmp_path, assets)
+
+    assert list(entries) == names
+    assert list(parse_manifest(manifest)) == names
+
+
+def test_release_checksum_manifest_rejects_missing_stale_and_changed_assets(tmp_path):
+    names = sorted(desktop_matrix_names())
+    for name in names:
+        (tmp_path / name).write_bytes(name.encode())
+    assets = release_assets(tmp_path)
+    manifest = write_manifest(tmp_path, assets)
+
+    (tmp_path / names[0]).write_bytes(b"tampered")
+    with pytest.raises(RuntimeError, match="SHA-256 mismatch"):
+        verify_manifest(tmp_path, assets)
+
+    (tmp_path / names[0]).write_bytes(names[0].encode())
+    lines = manifest.read_text(encoding="utf-8").splitlines()
+    manifest.write_text("\n".join(lines[1:]) + "\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="unlisted"):
+        verify_manifest(tmp_path, assets)
+
+    manifest.write_text("\n".join(lines) + "\n" + lines[0] + "\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Duplicate"):
+        verify_manifest(tmp_path, assets)
+
+    manifest.write_text(f"{'0' * 64}  ..\\installer.exe\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Unsafe checksum filename"):
+        verify_manifest(tmp_path, assets)
+
+
+def test_release_checksum_matrix_requires_every_native_and_portable_asset(tmp_path):
+    for name in desktop_matrix_names():
+        (tmp_path / name).write_bytes(name.encode())
+    assets = release_assets(tmp_path)
+    require_matrix(assets)
+    with pytest.raises(RuntimeError, match="portable"):
+        require_matrix(assets, portable=True)
+
+    portable = tmp_path / portable_linux_name()
+    portable.write_bytes(b"portable")
+    require_matrix(release_assets(tmp_path), portable=True)
+
+
 def test_release_workflow_builds_linux_and_uses_versioned_notes():
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github" / "workflows" / "build-desktop.yml").read_text(
@@ -313,6 +375,8 @@ def test_release_workflow_builds_linux_and_uses_versioned_notes():
     assert "v0.1.6.txt" not in workflow
     assert "atlas-install-check" in workflow
     assert workflow.count("smoke_frozen_app.py") == 3
+    assert "release_checksums.py" in workflow
+    assert "--require-desktop-matrix" in workflow
     assert "_internal\\web\\vendor\\three.min.js" in workflow
     assert "_internal\\web\\vendor\\marked.min.js" in workflow
     for name in (
@@ -347,6 +411,8 @@ def test_portable_linux_workflow_enforces_old_glibc_and_publishes_checksums():
     assert "QT_QPA_PLATFORM=offscreen" not in workflow
     assert "xvfb-run -a" in workflow
     assert "smoke_frozen_app.py" in workflow
+    assert "release_checksums.py" in workflow
+    assert "--require-portable" in workflow
     assert "--max-glibc 2.28" in workflow
     assert "--linux-portable" in workflow
     assert "check-runtime.sh" in workflow
