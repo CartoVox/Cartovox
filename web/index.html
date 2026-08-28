@@ -1574,6 +1574,31 @@
                 <svg class="icon"><use href="#i-download"/></svg>
                 <span>Render Studio</span>
                 <span id="render-studio-badge" class="badge">large layered output</span>
+                <!-- The measurement stays visible at all times: it is the claim
+                     that this drawing is not a higher-resolution simulation, and
+                     it is not the author's to switch off. The paragraph that
+                     explains it is a different thing, and reading it once is
+                     enough, so it collapses.
+
+                     It reads in this bar rather than floating over the map
+                     because every other floating panel — cell inspector,
+                     Regional Lens, the labs, the sculpt preview — docks to the
+                     same top edge, and a claim nobody can move or close is
+                     worse than useless once something lands on top of it. Here
+                     it shares a row with the controls it is a caveat about, and
+                     it takes space from the map instead of covering it. -->
+                <span id="map-resolution-badge" class="map-resolution-badge"
+                      role="status" aria-live="polite">
+                  <span class="map-resolution-line">
+                    <strong id="map-resolution-summary">Drawing resolution unavailable</strong>
+                    <button type="button" id="map-resolution-toggle"
+                            class="map-resolution-toggle"
+                            aria-expanded="false"
+                            aria-controls="map-resolution-explanation"
+                            title="What this measurement means">What this means</button>
+                  </span>
+                  <span id="map-resolution-explanation" hidden>Open a saved world to compare drawing and simulation resolution.</span>
+                </span>
               </summary>
               <div class="render-studio-body">
                 <p id="render-honesty" class="render-honesty" aria-live="polite">
@@ -1647,23 +1672,6 @@
                 <span class="map-loading-spinner" aria-hidden="true"></span>
                 <strong>Building preview…</strong>
                 <small>Measuring the low-resolution world structure.</small>
-              </div>
-              <!-- The measurement stays visible at all times: it is the claim
-                   that this drawing is not a higher-resolution simulation, and
-                   it is not the author's to switch off. The paragraph that
-                   explains it is a different thing, and reading it once is
-                   enough, so it collapses. -->
-              <div id="map-resolution-badge" class="map-resolution-badge"
-                   role="status" aria-live="polite">
-                <div class="map-resolution-line">
-                  <strong id="map-resolution-summary">Drawing resolution unavailable</strong>
-                  <button type="button" id="map-resolution-toggle"
-                          class="map-resolution-toggle"
-                          aria-expanded="false"
-                          aria-controls="map-resolution-explanation"
-                          title="What this measurement means">What this means</button>
-                </div>
-                <span id="map-resolution-explanation" hidden>Open a saved world to compare drawing and simulation resolution.</span>
               </div>
               <aside id="cell-inspector" class="cell-inspector hidden" aria-live="polite">
                 <div class="cell-inspector-head">

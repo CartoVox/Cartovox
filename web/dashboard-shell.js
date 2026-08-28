@@ -935,7 +935,31 @@
     return document.fullscreenElement === surface || surface === fallbackSurface;
   }
 
+  /* The drawing-versus-simulation measurement reads in the Render Studio bar,
+     which is not on screen while a map surface is fullscreen. That claim is not
+     the author's to switch off, so it follows the world map in — docked
+     bottom-left, the one edge no inspector or lab claims — and returns to the
+     bar on exit. Other fullscreen surfaces have their own drawing contracts;
+     showing the world-map measurement on an atlas plate would be misleading. */
+  let resolutionBadgeHome = null;
+  function syncResolutionBadgeHome() {
+    const badge = document.getElementById('map-resolution-badge');
+    if (!badge) return;
+    const active = document.fullscreenElement || fallbackSurface;
+    const surface = active?.id === 'map-viewport' ? active : null;
+    if (surface) {
+      if (badge.parentElement === surface) return;
+      if (!resolutionBadgeHome) resolutionBadgeHome = badge.parentElement;
+      badge.classList.add('map-resolution-badge-floating');
+      surface.appendChild(badge);
+    } else if (resolutionBadgeHome && badge.parentElement !== resolutionBadgeHome) {
+      badge.classList.remove('map-resolution-badge-floating');
+      resolutionBadgeHome.appendChild(badge);
+    }
+  }
+
   function updateFullscreenButtons() {
+    syncResolutionBadgeHome();
     document.querySelectorAll('[data-map-surface]').forEach(surface => {
       const button = surface.querySelector(':scope > .map-fullscreen-toggle');
       if (!button) return;

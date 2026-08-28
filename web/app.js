@@ -3372,17 +3372,25 @@ function updateMapResolutionBadge(view = currentMapView()) {
 // away — it read as a popup that would not close. The measurement is a claim
 // about what the drawing is and stays; the paragraph explaining it collapses
 // once read.
+//
+// The badge sits inside the Render Studio <summary>, so every click in it would
+// otherwise open or close that disclosure. Reading the numbers is not a request
+// to open Render Studio, and the toggle answers to itself.
 function setupMapResolutionBadge() {
   const toggle = document.getElementById('map-resolution-toggle');
   const explanation = elements.mapResolutionExplanation;
+  const badge = elements.mapResolutionBadge;
   if (!toggle || !explanation) return;
   const setExpanded = expanded => {
     toggle.setAttribute('aria-expanded', String(expanded));
     toggle.textContent = expanded ? 'Hide explanation' : 'What this means';
     explanation.hidden = !expanded;
-    elements.mapResolutionBadge?.classList.toggle('is-expanded', expanded);
+    badge?.classList.toggle('is-expanded', expanded);
   };
-  toggle.addEventListener('click', () => {
+  badge?.addEventListener('click', event => { event.preventDefault(); });
+  toggle.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
     setExpanded(toggle.getAttribute('aria-expanded') !== 'true');
   });
   setExpanded(false);

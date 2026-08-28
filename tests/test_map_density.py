@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+SHELL = (ROOT / "web" / "dashboard-shell.js").read_text(encoding="utf-8")
 STYLES = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
 WORKSPACE = (ROOT / "web" / "map-workspace.js").read_text(encoding="utf-8")
 
@@ -152,22 +153,29 @@ class MapDensityDashboardContractTests(unittest.TestCase):
             self.assertIn(f'<option value="{value}"', INDEX)
             self.assertIn(f'>{label}</option>', INDEX)
 
-    def test_honesty_badge_is_persistent_inside_the_map_viewport(self):
+    def test_honesty_badge_is_persistent_inside_the_render_studio_bar(self):
+        studio = INDEX[
+            INDEX.index('<details class="render-studio"'):
+            INDEX.index('id="map-viewport"')
+        ]
+        summary = studio[studio.index('<summary'):studio.index('</summary>')]
+        self.assertIn('<span id="map-resolution-badge"', summary)
+        self.assertIn('id="map-resolution-summary"', summary)
+        self.assertIn('id="map-resolution-explanation"', summary)
+        self.assertNotIn('map-resolution-badge hidden', summary)
         viewport = INDEX[INDEX.index('id="map-viewport"'):]
-        badge = viewport.index('id="map-resolution-badge"')
-        hud = viewport.index('class="map-hud"')
-        self.assertLess(badge, hud)
-        self.assertIn('id="map-resolution-summary"', viewport)
-        self.assertIn('id="map-resolution-explanation"', viewport)
-        self.assertNotIn('map-resolution-badge hidden', viewport)
+        self.assertNotIn('id="map-resolution-badge"', viewport)
 
     def test_the_measurement_stays_but_its_explanation_collapses(self):
         # The paragraph used to print permanently beside the measurement, so a
         # block of prose sat across the top of every map with no way to put it
         # away. The claim stays; the explanation of the claim folds up.
-        viewport = INDEX[INDEX.index('id="map-viewport"'):]
-        badge = viewport[viewport.index('id="map-resolution-badge"'):
-                         viewport.index('id="cell-inspector"')]
+        studio = INDEX[
+            INDEX.index('<details class="render-studio"'):
+            INDEX.index('id="map-viewport"')
+        ]
+        badge = studio[studio.index('id="map-resolution-badge"'):
+                       studio.index('</summary>')]
         self.assertIn('id="map-resolution-toggle"', badge)
         self.assertIn('aria-controls="map-resolution-explanation"', badge)
         self.assertIn('aria-expanded="false"', badge)
@@ -177,20 +185,30 @@ class MapDensityDashboardContractTests(unittest.TestCase):
         explanation = badge[badge.index('id="map-resolution-explanation"'):]
         self.assertIn("hidden", explanation[:explanation.index(">")])
 
-    def test_the_badge_toggle_is_wired_and_leaves_the_map_draggable(self):
+    def test_the_badge_toggle_is_wired_without_opening_render_studio(self):
         setup = APP[APP.index("function setupMapResolutionBadge"):]
         setup = setup[:setup.index("\n}\n") + 2]
         self.assertIn("aria-expanded", setup)
         self.assertIn("explanation.hidden = !expanded", setup)
         self.assertIn("setExpanded(false)", setup)
         self.assertIn("setupMapResolutionBadge();", APP)
-        # Only the toggle may take pointer events, or the map stops panning
-        # under the badge.
-        self.assertIn("pointer-events: none", STYLES[
-            STYLES.index(".map-resolution-badge {"):
-            STYLES.index(".map-resolution-line {")])
-        self.assertIn("pointer-events: auto", STYLES[
-            STYLES.index(".map-resolution-toggle {"):])
+        # The badge now lives inside the disclosure's summary. Reading it or
+        # using its explanation control must not also toggle Render Studio.
+        self.assertIn("badge?.addEventListener('click'", setup)
+        self.assertIn("event.preventDefault()", setup)
+        self.assertIn("event.stopPropagation()", setup)
+
+    def test_honesty_badge_returns_to_the_map_only_during_fullscreen(self):
+        self.assertIn("function syncResolutionBadgeHome()", SHELL)
+        self.assertIn("active?.id === 'map-viewport'", SHELL)
+        self.assertIn("surface.appendChild(badge)", SHELL)
+        self.assertIn("resolutionBadgeHome.appendChild(badge)", SHELL)
+        floating = STYLES[
+            STYLES.index(".map-resolution-badge-floating {"):
+            STYLES.index(".map-resolution-badge-floating .map-resolution-line")
+        ]
+        self.assertIn("position: absolute", floating)
+        self.assertIn("bottom: 56px", floating)
 
     def test_density_swap_is_preloaded_and_does_not_call_full_display_path(self):
         request_body = APP[
