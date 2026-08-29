@@ -123,6 +123,11 @@
   --dock-accent:    #d8b163;
   --dock-danger:    #e08b86;
   --dock-line:      rgba(255, 255, 255, .07);
+  /* The floating cards of the World workspace sit on the rendered map for
+     the same reason the inspector does, so they take the same exemption:
+     translucent dark in every theme, because their contrast partner is the
+     image underneath rather than a themed surface. */
+  --dock-surface:   rgba(18, 20, 24, .93);
 
   /* Chrome that is not over the map but was still written as a literal, and
      so would have stayed dark under a light theme. Each keeps the exact value
@@ -5617,3 +5622,188 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   line-height: 1.6;
 }
 .count-badge[hidden] { display: none; }
+
+/* ==========================================================================
+   World workspace — the map is the workspace
+   ==========================================================================
+
+   The World surface grew seven horizontal strips above its map: the head, the
+   empty state, the map library, the reading key, the sculptor, Render Studio.
+   Each was reasonable on its own and together they left the map a letterbox
+   at the bottom of the page -- 155px of it on a 720px window, measured.
+
+   `.map-viewport` already carried the tension in a comment: a floor was added
+   so the map "stops being the only thing that gives way when a tool opens
+   above it". Nothing opens above it now. Everything that is not the map
+   either floats on it as a reading aid, or is summoned over it as a mode and
+   dismissed.
+
+   The rule that decides which is which:
+
+       READING KEYS PERSIST.  CONTROLS ARE SUMMONED.
+
+   A scale or a legend is how the map is read, so hiding it makes the map
+   unreadable -- the defect fixed in fee4199. A library, a filter, a brush is
+   a control: the author asks for it, it may cover the map while in use, and
+   it goes away.
+
+   Nothing here changes what exists. Every control keeps its id, its handler
+   and its markup; this re-homes them. `tests/test_world_surface_reachability.py`
+   holds that promise mechanically. */
+
+#tab-studio .studio-layout {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The map fills the workspace, and the panel stops being a scroll container:
+   there is nothing above the map left to scroll past. */
+#tab-studio .map-panel {
+  position: static;
+  overflow: visible;
+  min-height: 0;
+}
+#tab-studio .map-viewport {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  border-radius: 0;
+  border: 0;
+}
+
+/* Floating chrome sits on the map, so it keeps the dark ramp in every theme
+   for the same reason the inspector does -- its contrast partner is the
+   rendered image, not a themed surface. */
+#tab-studio .world-dock {
+  position: absolute;
+  z-index: 8;
+  background: var(--dock-surface);
+  border: 1px solid var(--dock-line);
+  border-radius: 11px;
+  backdrop-filter: blur(13px);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .34);
+}
+
+/* The head: identity and the controls that are always true -- which view,
+   how dense, and out. */
+#tab-studio .map-panel > .map-head {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  left: 12px;
+  z-index: 10;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  pointer-events: none;
+}
+#tab-studio .map-head > * { pointer-events: auto; }
+#tab-studio .map-head .title-group,
+#tab-studio .map-head .btn-row {
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: var(--dock-surface);
+  border: 1px solid var(--dock-line);
+  backdrop-filter: blur(13px);
+}
+
+/* The reading key: bottom left, always, because it is not a control. */
+#tab-studio #map-layer-legend {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 9;
+  max-width: min(560px, calc(100% - 24px));
+  max-height: 46vh;
+  overflow: auto;
+  margin: 0;
+  padding: 10px 13px 11px;
+  border-radius: 11px;
+  background: var(--dock-surface);
+  border: 1px solid var(--dock-line);
+  backdrop-filter: blur(13px);
+}
+
+/* Summoned modes take the right edge. They may cover the map: the author
+   asked for them, and they leave when dismissed. */
+#tab-studio #generated-map-library {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 12;
+  width: min(392px, 82vw);
+  margin: 0;
+  border-radius: 0;
+  border: 0;
+  border-left: 1px solid var(--dock-line);
+  background: var(--dock-surface);
+  backdrop-filter: blur(15px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+/* Collapsed means gone, not a stub bar: the toolbar button is its handle. */
+#tab-studio #generated-map-library.is-panel-collapsed { display: none; }
+/* While the library is open the head steps aside rather than hiding beneath. */
+#tab-studio .studio-layout:has(#generated-map-library:not(.is-panel-collapsed))
+  .map-panel > .map-head { right: min(404px, calc(82vw + 12px)); }
+
+/* The world's own card: who this is, how healthy it is, and the globe.
+   It floats at the left, over ocean more often than not, and it scrolls
+   rather than growing -- a world with six health findings must not push its
+   own globe off the screen. */
+#tab-studio #world-context-panel {
+  position: absolute;
+  z-index: 9;
+  top: 62px;
+  left: 12px;
+  width: min(322px, calc(100% - 24px));
+  max-height: calc(100% - 132px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  border-radius: 11px;
+  background: var(--dock-surface);
+  border: 1px solid var(--dock-line);
+  backdrop-filter: blur(13px);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .34);
+}
+#tab-studio .studio-layout.world-panel-collapsed #world-context-panel { display: none; }
+
+/* The sculptor and Render Studio were already modes -- a summary always on
+   screen, a body only when opened. They keep that shape and dock at the
+   right, under the head, so the left stays the world and the bottom stays
+   the reading key and the map tools. */
+#tab-studio > .studio-layout .sculptor,
+#tab-studio > .studio-layout #render-studio {
+  position: absolute;
+  z-index: 11;
+  right: 12px;
+  width: min(392px, calc(100% - 24px));
+  margin: 0;
+  border-radius: 11px;
+  background: var(--dock-surface);
+  border: 1px solid var(--dock-line);
+  backdrop-filter: blur(13px);
+  max-height: calc(100% - 132px);
+  overflow: auto;
+}
+#tab-studio > .studio-layout .sculptor { top: 62px; }
+#tab-studio > .studio-layout #render-studio { top: 106px; }
+/* An open one comes forward and the other steps down, so two collapsed
+   summaries never sit on top of an expanded body. */
+#tab-studio > .studio-layout .sculptor[open] { z-index: 13; }
+#tab-studio > .studio-layout .sculptor[open] ~ #render-studio { top: auto; bottom: 12px; }
+#tab-studio > .studio-layout #render-studio[open] { z-index: 13; top: 106px; }
+
+/* States that replace the map rather than floating on it. */
+#tab-studio #world-empty-state,
+#tab-studio #candidate-preview-context {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  overflow: auto;
+  background: var(--bg);
+}
+#tab-studio #world-empty-state.hidden,
+#tab-studio #candidate-preview-context.hidden { display: none; }

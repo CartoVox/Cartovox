@@ -1377,6 +1377,18 @@
                   <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
                   <span class="panel-collapse-label">Hide Map library</span>
                 </button>
+                <label id="map-detail-control" class="map-detail-control">
+                  <span>Map detail</span>
+                  <select id="map-detail-select" aria-label="Map detail" disabled>
+                    <option value="auto">Auto</option>
+                    <option value="original" selected>Original</option>
+                    <option value="2">2x</option>
+                    <option value="3">3x</option>
+                    <option value="4">4x</option>
+                  </select>
+                </label>
+                <span id="map-detail-status" class="map-detail-status hidden"
+                      role="status" aria-live="polite"></span>
                 <select id="map-style-select" class="select" aria-label="Cartographic style">
                   <option value="">Cartographic style…</option>
                   <option value="relief">Physical relief</option>
@@ -1446,9 +1458,14 @@
               </div>
             </div>
 
+            <!-- Summoned, not standing. The library is a control: an author
+                 asks for it, it covers the map while they browse 45 views,
+                 and it leaves. Its handle is the Map library button in the
+                 toolbar, which is always on screen. -->
             <section id="generated-map-library" class="map-browser"
                      aria-label="Generated map library"
-                     data-collapsible data-collapse-label="Map library">
+                     data-collapsible data-collapse-label="Map library"
+                     data-collapse-default="true">
               <div class="map-browser-summary">
                 <div class="map-view-copy">
                   <span class="eyebrow">Generated views</span>
@@ -1457,18 +1474,6 @@
                 </div>
                 <div class="map-browser-actions">
                   <span id="map-view-count" class="badge">No world open</span>
-                  <label id="map-detail-control" class="map-detail-control">
-                    <span>Map detail</span>
-                    <select id="map-detail-select" aria-label="Map detail" disabled>
-                      <option value="auto">Auto</option>
-                      <option value="original" selected>Original</option>
-                      <option value="2">2x</option>
-                      <option value="3">3x</option>
-                      <option value="4">4x</option>
-                    </select>
-                  </label>
-                  <span id="map-detail-status" class="map-detail-status hidden"
-                        role="status" aria-live="polite"></span>
                   <a id="btn-open-current-map" class="btn btn-ghost btn-sm disabled"
                      href="#" target="_blank" rel="noopener" aria-disabled="true">
                     <svg class="icon"><use href="#i-open"/></svg> Original
