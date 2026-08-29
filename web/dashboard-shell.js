@@ -344,25 +344,43 @@
     window.dispatchEvent(new Event('resize'));
   }
 
+  function collapseButtonForPanel(panel) {
+    const generated = panel.querySelector(':scope > .panel-collapse-bar button');
+    if (generated || !panel.id) return generated;
+    return document.querySelector(
+      `[data-collapse-toggle][aria-controls="${panel.id}"]`);
+  }
+
   function enhanceCollapsiblePanel(panel, index) {
     if (panel.dataset.collapseEnhanced === 'true') return;
     panel.dataset.collapseEnhanced = 'true';
     panel.dataset.collapseKey = panelKey(panel, index);
 
-    /* World already has an external same-button toggle maintained by app.js. */
-    if (panel.id && document.querySelector(`[aria-controls="${panel.id}"]`)) return;
+    /* World has an external toggle maintained by app.js. An authored toggle
+       opts into this system with data-collapse-toggle so it can live in a
+       useful toolbar instead of forcing a single-purpose row into the panel. */
+    const existingControl = panel.id
+      ? document.querySelector(`[aria-controls="${panel.id}"]`)
+      : null;
+    const authoredButton = existingControl?.matches('[data-collapse-toggle]')
+      ? existingControl
+      : null;
+    if (existingControl && !authoredButton) return;
 
     const side = panel.matches('aside, .brief-panel, .history-controls, .globe-panel');
     panel.classList.toggle('collapsible-side', side);
-    const bar = document.createElement('div');
-    bar.className = 'panel-collapse-bar';
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'panel-collapse-toggle';
-    button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg>'
-      + '<span class="panel-collapse-label"></span>';
-    bar.appendChild(button);
-    panel.prepend(bar);
+    let button = authoredButton;
+    if (!button) {
+      const bar = document.createElement('div');
+      bar.className = 'panel-collapse-bar';
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'panel-collapse-toggle';
+      button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg>'
+        + '<span class="panel-collapse-label"></span>';
+      bar.appendChild(button);
+      panel.prepend(bar);
+    }
 
     const stored = readPanelState();
     const hasStoredChoice = Object.prototype.hasOwnProperty.call(
@@ -1156,7 +1174,7 @@
       resetCollapsedPanels() {
         writePanelState({});
         document.querySelectorAll('[data-collapsible]').forEach(panel => {
-          const button = panel.querySelector(':scope > .panel-collapse-bar button');
+          const button = collapseButtonForPanel(panel);
           const wanted = panel.dataset.collapseDefault === 'true';
           if (button) setPanelCollapsed(panel, button, wanted, { persist: false });
         });

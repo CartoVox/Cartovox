@@ -109,13 +109,12 @@ def test_the_three_regional_concepts_are_distinguished_where_chosen():
     assert "the simulation found" in lands
     assert "a realm is who claims it" in lands
 
-    # And the standing panel is gone, with nothing left behind. Compared
-    # against comment-stripped markup: the comment recording why it went says
-    # its name, and an assertion that matches its own explanation is not an
-    # assertion.
+    # And nothing stands above the map in its place. The controls it named
+    # are on the map itself, in `.map-hud-tools`; an author meets them by
+    # looking at the thing they came to look at.
     live = re.sub(r"<!--.*?-->", "", INDEX, flags=re.S)
     assert "Three regional tools" not in live
-    assert "Three regional tools" in INDEX
+    assert "capability-crosslink-world" not in live
     assert "regional-concept-key" not in live
     assert "regional-concept-key" not in SHELL_CSS
 
@@ -141,15 +140,6 @@ def test_the_child_map_is_called_that_everywhere_an_author_reads():
     assert "Regional Project" not in live
     for label in ("Open as child map", "Save child map", "Delete child map"):
         assert label in live
-
-
-def test_the_world_surface_keeps_one_short_route_not_a_glossary():
-    start = INDEX.index('data-capability-crosslink="world"')
-    block = INDEX[start:INDEX.index('id="map-layer-legend"', start)]
-    # One task, in the shape Create and Export already use.
-    assert block.count("data-capability-task=") == 1
-    assert 'data-capability-task="lands_gazetteer"' in block
-    assert block.count("<button") == 1
 
 
 def test_resolution_honesty_is_an_early_promise_and_a_world_measurement():

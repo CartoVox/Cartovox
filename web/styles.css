@@ -1255,7 +1255,9 @@ a { color: inherit; text-decoration: none; }
 .world-panel-toggle { flex: none; gap: 6px; }
 .world-panel-toggle .icon { transition: transform .15s ease; }
 .world-panel-collapsed .world-panel-toggle .icon { transform: scaleX(-1); }
-.world-panel-toggle-label { font-size: 0.65625rem; }
+.world-panel-toggle-label,
+.map-library-toggle .panel-collapse-label { font-size: 0.65625rem; }
+.map-library-toggle { flex: none; gap: 6px; }
 
 .select {
   height: 30px;

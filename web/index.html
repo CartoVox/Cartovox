@@ -1369,6 +1369,14 @@
                 <span id="active-world-badge" class="badge">No world</span>
               </div>
               <div class="btn-row">
+                <button id="btn-toggle-map-library"
+                        class="btn btn-ghost btn-sm map-library-toggle"
+                        type="button" data-collapse-toggle
+                        aria-controls="generated-map-library" aria-expanded="true"
+                        title="Hide Map library">
+                  <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+                  <span class="panel-collapse-label">Hide Map library</span>
+                </button>
                 <select id="map-style-select" class="select" aria-label="Cartographic style">
                   <option value="">Cartographic style…</option>
                   <option value="relief">Physical relief</option>
@@ -1438,7 +1446,8 @@
               </div>
             </div>
 
-            <section class="map-browser" aria-label="Generated map library"
+            <section id="generated-map-library" class="map-browser"
+                     aria-label="Generated map library"
                      data-collapsible data-collapse-label="Map library">
               <div class="map-browser-summary">
                 <div class="map-view-copy">
@@ -1492,21 +1501,6 @@
                 </button>
               </div>
             </section>
-            <!-- One short route into the newest capability, in the shape the
-                 Create and Export surfaces already use. This replaced a
-                 standing "Three regional tools, three jobs" panel: every
-                 control in it already existed on the map HUD, in the cell
-                 inspector, or in the capability tour, so it added 78px of
-                 permanent glossary above the map and no reach. Where the
-                 three concepts differ is stated in the tour summaries an
-                 author reads while choosing between them. -->
-            <p class="capability-crosslink capability-crosslink-world"
-               data-capability-crosslink="world">
-              Want the places rather than the pixels?
-              <button type="button" class="text-btn"
-                      data-capability-task="lands_gazetteer">Read the Lands gazetteer</button>
-              for every natural region this world has.
-            </p>
             <div id="map-layer-legend" class="map-layer-legend hidden"
                  aria-label="Map layer legend"></div>
 

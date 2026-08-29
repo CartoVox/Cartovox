@@ -407,11 +407,27 @@ class ClientTests(unittest.TestCase):
                       self.source)
         self.assertIn("data-start-capability-tour", markup)
 
-    def test_crosslinks_are_short_routes_in_create_world_and_export(self):
+    def test_crosslinks_point_only_at_capability_that_is_not_already_on_screen(self):
+        """Create and Export, not World.
+
+        A crosslink is a short route to something an author cannot see from
+        where they are standing: Create's points at map import, Export's at
+        Render Studio. World's pointed at Explain climate and the Regional
+        Lens, both of which are buttons in `.map-hud-tools`, on the map, in
+        view. Reminding someone about a control they are looking at is not
+        routing; it is a line of text between them and the map.
+        """
         markup = (WEB / "index.html").read_text(encoding="utf-8")
-        for surface in ("create", "world", "export"):
+        for surface in ("create", "export"):
             self.assertEqual(
                 markup.count(f'data-capability-crosslink="{surface}"'), 1)
+        self.assertNotIn('data-capability-crosslink="world"', markup)
+        self.assertNotIn("capability-crosslink-world", markup)
+        # The two it used to advertise remain reachable where they always were.
+        hud = markup[markup.index('<div class="map-hud-tools">'):]
+        hud = hud[:hud.index("</div>")]
+        self.assertIn('id="btn-climate-explain"', hud)
+        self.assertIn('id="btn-region-lens"', hud)
         self.assertNotIn('class="modal capability-tour', markup)
 
     def test_climate_explanation_has_a_real_armed_map_action(self):
