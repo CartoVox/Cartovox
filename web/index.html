@@ -715,6 +715,13 @@
       <!-- -------------------------------------------------- Create ---- -->
       <section id="tab-explorer" class="tab-view"
                data-create-route-state="loading">
+        <p id="create-resolution-promise" class="create-resolution-promise">
+          <strong>Resolution promise</strong>
+          <span id="create-resolution-promise-text">Atlas never invents
+            geography below one saved simulation cell. Every world reports
+            its kilometres per cell; larger maps redraw those saved fields,
+            but do not claim extra simulation detail.</span>
+        </p>
         <!-- The routing layer. Create used to open straight on the seed
              search, which assumed the author already wanted it; people who
              had seen Atlas kept asking whether it could import a map or
@@ -1485,15 +1492,27 @@
                 </button>
               </div>
             </section>
-            <p class="capability-crosslink capability-crosslink-world"
-               data-capability-crosslink="world">
-              Need a closer answer?
-              <button type="button" class="text-btn"
+            <div class="capability-crosslink capability-crosslink-world regional-concept-key"
+                 data-capability-crosslink="world">
+              <strong>Three regional tools, three jobs</strong>
+              <div>
+                <button type="button" class="text-btn"
+                        data-ui-action="open-codex-view" data-view="lands">Natural region</button>
+                <span>— a measured landscape the simulation found.</span>
+              </div>
+              <div>
+                <button type="button" class="text-btn"
+                        data-capability-task="regional_lens">Regional Lens</button>
+                <span>— a temporary close view centred where you choose.</span>
+              </div>
+              <div>
+                <button type="button" class="text-btn"
+                        data-capability-task="regional_project">Regional Project</button>
+                <span>— a saved child map for your notes, pins, and routes.</span>
+              </div>
+              <button type="button" class="text-btn regional-concept-explain"
                       data-capability-task="explain_climate">Explain one climate cell</button>
-              or
-              <button type="button" class="text-btn"
-                      data-capability-task="regional_lens">open the Regional Lens</button>.
-            </p>
+            </div>
             <div id="map-layer-legend" class="map-layer-legend hidden"
                  aria-label="Map layer legend"></div>
 

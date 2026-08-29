@@ -710,6 +710,10 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
 .capability-crosslink .text-btn { padding: 0; font-size: inherit; }
 .create-route > .capability-crosslink { flex: 1 0 100%; padding-top: 9px; border-top: 1px solid var(--line); }
 .capability-crosslink-world { padding: 7px 14px 8px; border-bottom: 1px solid var(--line); background: var(--bg-raised); }
+.regional-concept-key { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; }
+.regional-concept-key > strong { color: var(--ink-2); }
+.regional-concept-key > div { display: inline-flex; gap: 4px; }
+.regional-concept-key .regional-concept-explain { margin-left: auto; }
 #export-dropdown-menu { min-width: 300px; }
 #export-dropdown-menu .capability-crosslink { padding: 8px 10px 9px; border-bottom: 1px solid var(--line); }
 
@@ -1161,6 +1165,9 @@ body.has-map-surface-fallback { overflow: hidden; }
   }
   .capability-tour h3 { font-size: 0.9375rem; }
   .capability-tour-actions { margin-top: 10px; }
+  .regional-concept-key { align-items: flex-start; flex-direction: column; }
+  .regional-concept-key > div { display: block; }
+  .regional-concept-key .regional-concept-explain { margin-left: 0; }
   .home-hero h1 { font-size: 1.5625rem; }
   .workspace-empty-state .btn-row { width: 100%; align-items: stretch; flex-direction: column; }
   .workspace-empty-state .btn { width: 100%; }

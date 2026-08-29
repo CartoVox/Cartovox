@@ -28,12 +28,76 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Mapping, Optional
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 #: Tabs the client can be routed to. Named here so a path pointing somewhere
 #: that does not exist is a failing test rather than a dead button.
-TABS = ("explorer", "history", "compare", "studio", "atlas", "travel",
-        "campaign", "chronicle", "dossier", "archive", "settings")
+TABS = ("explorer", "history", "compare", "studio", "region-project",
+        "atlas", "travel", "campaign", "chronicle", "settings",
+        "dossier", "archive")
+
+# The promise an author should read before committing a long run. The exact
+# number belongs to the generated world's km-per-cell badge; the invariant is
+# knowable before a world exists and should not be hidden at the point of zoom.
+RESOLUTION_PROMISE = (
+    "Atlas never invents geography below one saved simulation cell. Every "
+    "world reports its kilometres per cell; larger maps redraw those saved "
+    "fields, but do not claim extra simulation detail."
+)
+
+# Every finite map-library capability is classified. The seven analytical
+# views added after the routing layer are routed through one concise tour task
+# that names them and lands on their live selector. The rest were already in
+# the visible map library when routing shipped. A new STATIC_MAP_VIEWS entry
+# is therefore a failing coverage test until it joins one set (or an explicit
+# deliberately-unrouted table is added with a reason).
+LATE_MAP_VIEWS = (
+    "natural_regions", "domestication", "groundwater", "koppen",
+    "sea_ice", "soil_properties", "crust_history",
+)
+
+MAP_LIBRARY_VIEWS = (
+    "relief", "globes", "tectonics", "soils", "bedrock", "glacial",
+    "resources", "temperature", "precipitation", "seasonal_range",
+    "aridity", "seasonal_temperature", "seasonal_precipitation",
+    "drainage", "drainage_basins", "stream_order", "river_regimes",
+    "lake_regimes", "currents", "tides", "wind_midwinter", "wind_spring",
+    "wind_midsummer", "wind_autumn", "biomes", "realms", "biome_key",
+    "civilization",
+)
+
+MAP_VIEW_ROUTES = {
+    **{view: "map_library" for view in MAP_LIBRARY_VIEWS},
+    **{view: "capability_tour:scientific_maps" for view in LATE_MAP_VIEWS},
+}
+
+# Runtime-discovered catalogue products are families rather than a finite
+# source tuple. Their rules are still explicit, so adding a new family is a
+# routing decision rather than a filename accident.
+RUNTIME_MAP_VIEW_ROUTES = {
+    "style_*": "map_library:cartography",
+    "vector_sheet": "capability_tour:vector_export",
+    "atlas_*": "purpose:atlas",
+    "projection_*": "map_library:projections",
+}
+
+# Every actual tab-view in index.html has a route. Values name the surface
+# that brings an author there; they are intentionally inspectable strings, not
+# another navigation implementation.
+WORKSPACE_ROUTES = {
+    "explorer": "path:generate",
+    "history": "path:deep_time",
+    "compare": "purpose:climate",
+    "studio": "purpose tools and capability tour",
+    "region-project": "capability_tour:regional_project",
+    "atlas": "purpose:atlas",
+    "travel": "purpose:campaign",
+    "campaign": "purpose:campaign",
+    "chronicle": "purpose:writing",
+    "settings": "path:import and capability_tour:saved_recipes",
+    "dossier": "purpose:writing",
+    "archive": "world prerequisite and purpose:writing",
+}
 
 
 def _action(label: str, tab: str, detail: str = "",
@@ -222,6 +286,28 @@ CAPABILITY_TOUR: tuple = (
         "requires_world": False,
     },
     {
+        "id": "saved_recipes",
+        "label": "Save a tuned world recipe",
+        "summary": "Adjust Advanced Settings, save the changed values as a "
+                   "named recipe, then reuse or export that recipe without "
+                   "copying a whole world.",
+        "tab": "settings",
+        "element": "btn-settings-save-recipe",
+        "requires_world": False,
+    },
+    {
+        "id": "scientific_maps",
+        "label": "Explore the newer scientific maps",
+        "summary": "Open natural regions, domestication, aquifers, Köppen "
+                   "climate, sea ice, soil properties, and crust history "
+                   "from the live map library.",
+        "tab": "studio",
+        "element": "layer-bar",
+        "prepare": "map_views",
+        "map_views": LATE_MAP_VIEWS,
+        "requires_world": True,
+    },
+    {
         "id": "explain_climate",
         "label": "Explain a local climate",
         "summary": "Arm the explanation tool, then choose a map cell to see "
@@ -237,6 +323,16 @@ CAPABILITY_TOUR: tuple = (
                    "a sharper local crop.",
         "tab": "studio",
         "element": "btn-region-lens",
+        "requires_world": True,
+    },
+    {
+        "id": "regional_project",
+        "label": "Author a regional child map",
+        "summary": "Open a saved Regional Project for its own notes, pins, "
+                   "and routes, or follow its prompt to create one from a "
+                   "Regional Lens.",
+        "tab": "region-project",
+        "element": "region-project-select",
         "requires_world": True,
     },
     {
@@ -279,6 +375,10 @@ def catalog() -> Dict[str, Any]:
             for row in PURPOSES
         ],
         "capability_tour": [dict(row) for row in CAPABILITY_TOUR],
+        "workspace_routes": dict(WORKSPACE_ROUTES),
+        "map_view_routes": dict(MAP_VIEW_ROUTES),
+        "runtime_map_view_routes": dict(RUNTIME_MAP_VIEW_ROUTES),
+        "resolution_promise": RESOLUTION_PROMISE,
         "default_path": DEFAULT_PATH,
         "default_purpose": DEFAULT_PURPOSE,
         "note": ("A routing layer, not a replacement for Advanced Settings. "
@@ -385,6 +485,25 @@ def _explain(path: Mapping[str, Any], purpose: Mapping[str, Any],
 def validate() -> List[str]:
     """Complaints about the catalogue itself, for a test to assert on."""
     problems = []
+    missing_workspaces = sorted(set(TABS) - set(WORKSPACE_ROUTES))
+    stale_workspaces = sorted(set(WORKSPACE_ROUTES) - set(TABS))
+    if missing_workspaces:
+        problems.append(
+            f"unrouted workspaces: {', '.join(missing_workspaces)}")
+    if stale_workspaces:
+        problems.append(
+            f"workspace routes name unknown tabs: {', '.join(stale_workspaces)}")
+    overlap = sorted(set(MAP_LIBRARY_VIEWS) & set(LATE_MAP_VIEWS))
+    if overlap:
+        problems.append(f"map views have two routes: {', '.join(overlap)}")
+    tour_ids = {task["id"] for task in CAPABILITY_TOUR}
+    for view, route in MAP_VIEW_ROUTES.items():
+        if route.startswith("capability_tour:"):
+            task_id = route.split(":", 1)[1]
+            if task_id not in tour_ids:
+                problems.append(
+                    f"map view {view!r} points at missing tour task "
+                    f"{task_id!r}")
     for row in PATHS:
         if row["tab"] not in TABS:
             problems.append(f"path {row['id']} points at unknown tab "
@@ -418,6 +537,12 @@ def validate() -> List[str]:
             problems.append(f"tour task {task['id']} does not say whether it "
                             "requires a committed world, so the client cannot "
                             "tell whether its control can do anything yet")
+        for view in task.get("map_views", ()):
+            expected = f"capability_tour:{task['id']}"
+            if MAP_VIEW_ROUTES.get(view) != expected:
+                problems.append(
+                    f"tour task {task['id']} claims map view {view!r}, but "
+                    f"its route is {MAP_VIEW_ROUTES.get(view)!r}")
     from .config import CONFIG, _HIDDEN_IN_STUDIO
     for row in PURPOSES:
         for name, value in row["config"].items():

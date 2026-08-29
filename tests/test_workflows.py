@@ -61,7 +61,7 @@ class DestinationTests(unittest.TestCase):
 
     def test_every_named_tab_exists_in_the_client(self):
         markup = (WEB / "index.html").read_text(encoding="utf-8")
-        present = set(re.findall(r'id="tab-([a-z]+)"', markup))
+        present = set(re.findall(r'id="tab-([a-z-]+)"', markup))
         for tab in wf.TABS:
             self.assertIn(tab, present, f"no #tab-{tab} in the client")
 
@@ -256,10 +256,11 @@ class ResolveTests(unittest.TestCase):
     def test_it_says_it_is_not_a_replacement_for_advanced_settings(self):
         self.assertIn("Advanced Settings", wf.catalog()["note"])
 
-    def test_the_short_tour_covers_the_five_hidden_tasks(self):
+    def test_the_task_tour_covers_hidden_and_late_capabilities(self):
         self.assertEqual(
             [row["id"] for row in wf.CAPABILITY_TOUR],
-            ["import_map", "explain_climate", "regional_lens",
+            ["import_map", "saved_recipes", "scientific_maps",
+             "explain_climate", "regional_lens", "regional_project",
              "vector_export", "render_studio"],
         )
         self.assertEqual(wf.catalog()["capability_tour"],
@@ -269,7 +270,7 @@ class ResolveTests(unittest.TestCase):
         for task in wf.CAPABILITY_TOUR:
             self.assertGreater(len(task["summary"]), 40, task["id"])
             self.assertRegex(task["label"],
-                             r"^(Bring|Explain|Study|Take|Compose)\b")
+                             r"^(Bring|Save|Explore|Explain|Study|Author|Take|Compose)\b")
 
 
 class ClientTests(unittest.TestCase):

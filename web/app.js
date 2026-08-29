@@ -11471,6 +11471,11 @@ async function loadCreateRoute() {
   try {
     const response = await fetch('/api/workflows');
     createRoute.catalog = await response.json();
+    const resolutionPromise = document.getElementById(
+      'create-resolution-promise-text');
+    if (resolutionPromise && createRoute.catalog.resolution_promise) {
+      resolutionPromise.textContent = createRoute.catalog.resolution_promise;
+    }
     renderCapabilityTour();
   } catch (error) {
     // The routing layer is a convenience; Create still works without it.
@@ -11709,6 +11714,11 @@ function dismissCapabilityTour() {
 }
 
 function prepareCapabilityTask(task) {
+  if (task.prepare === 'map_views') {
+    const viewId = (task.map_views || []).find(id =>
+      state.mapCatalog.some(view => view.id === id && view.available));
+    if (viewId) selectMapView(viewId);
+  }
   if (task.prepare === 'export_menu') {
     document.getElementById('export-dropdown-menu')?.classList.remove('hidden');
   }
