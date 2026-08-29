@@ -474,23 +474,31 @@ class StudioHandler(BaseHTTPRequestHandler):
         # Suppress noisy standard HTTP access logs
         pass
 
-    def _send_json(self, data: Any, status: int = 200):
+    def _send_json(self, data: Any, status: int = 200, *,
+                   body_etag: bool = False,
+                   cache_control: str | None = "no-store"):
         # json.dumps emits the bare tokens NaN and Infinity by default. They
         # are not valid JSON and JSON.parse throws on them, so one stray
         # non-finite float would make the whole response unreadable rather
         # than degrading a single field. Replace them with null instead.
         body = json.dumps(json_safe(data), allow_nan=False).encode("utf-8")
+        response_options = {
+            "status": status,
+            "cache_control": cache_control,
+        }
+        if body_etag:
+            response_options["etag"] = self._body_etag(body)
         return self._send_bytes(
-            body, "application/json; charset=utf-8", status=status,
+            body, "application/json; charset=utf-8",
             # The browser must never reopen a world from a cached manifest
             # after the local Atlas process has stopped.  Cached project JSON
             # was the source of a convincing but false "maps unavailable"
             # state: the dashboard survived while every live map request died.
-            cache_control="no-store")
+            **response_options)
 
     @staticmethod
     def _body_etag(body: bytes) -> str:
-        """A validator for a rendered image, derived from the bytes it sends.
+        """A validator for a response, derived from the bytes it sends.
 
         Content-derived rather than parameter-derived on purpose: it is
         automatically right when the world is re-simulated or sculpted, where
@@ -1341,6 +1349,30 @@ class StudioHandler(BaseHTTPRequestHandler):
                     {"error": "This world has no aquifer survey; "
                               "re-simulate it to derive one"}, 404)
             return self._send_json(report)
+
+        elif (path.startswith("/api/worlds/")
+              and len(path.split("/")) == 6
+              and path.split("/")[4] == "physiography"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            report = read_json(
+                os.path.join(world_dir, "physiography.json"), None)
+            if not report:
+                return self._send_json(
+                    {"error": "This world has no physiographic regions; "
+                              "re-simulate it to derive them"}, 404)
+            from world.physiography import region_detail
+            detail = region_detail(
+                report, urllib.parse.unquote(path.split("/")[5]))
+            if detail is None:
+                return self._send_json(
+                    {"error": "Physiographic region not found"}, 404)
+            return self._send_json(
+                detail,
+                body_etag=True,
+                cache_control="private, no-cache, must-revalidate")
 
         elif path.startswith("/api/worlds/") and path.endswith("/physiography"):
             world_id = path.split("/")[3]

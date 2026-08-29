@@ -583,3 +583,78 @@ def name_regions(forge, regions, grid) -> int:
             # descriptive label rather than losing the region.
             region["name"] = None
     return named
+
+
+def _category_index(value: Any, size: int) -> Optional[int]:
+    """Return a safe display-vocabulary index without inventing a class."""
+    if isinstance(value, bool):
+        return None
+    try:
+        index = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if isinstance(value, float) and not value.is_integer():
+        return None
+    return index if 0 <= index < size else None
+
+
+def region_detail(report: Mapping[str, Any], region_id: str) -> Optional[dict]:
+    """Expand one saved physiographic record for an author-facing page.
+
+    The collection sidecar intentionally stays compact: neighbour references
+    are stable ids and categorical measurements are numeric array values. A
+    detail page needs readable names and link labels, but must derive them
+    without mutating the saved report or guessing when an older/corrupt value
+    falls outside the current vocabulary.
+    """
+    if not isinstance(report, Mapping):
+        return None
+    regions = [
+        row for row in (report.get("regions") or [])
+        if isinstance(row, Mapping) and row.get("id") is not None
+    ]
+    by_id = {str(row.get("id")): row for row in regions}
+    source = by_id.get(str(region_id))
+    if source is None:
+        return None
+
+    # Shallow copying is sufficient: nested saved measurements are returned
+    # unchanged, while every structure this adapter alters is newly created.
+    detail = dict(source)
+
+    if "dominant_biome_id" in source:
+        from .biomes import BIOME_NAMES
+        biome_id = source.get("dominant_biome_id")
+        biome_index = _category_index(biome_id, len(BIOME_NAMES))
+        detail["dominant_biome"] = {
+            "id": biome_id,
+            "name": (BIOME_NAMES[biome_index]
+                     if biome_index is not None else None),
+        }
+
+    if "dominant_bedrock_id" in source:
+        from .surface import BEDROCKS
+        bedrock_id = source.get("dominant_bedrock_id")
+        bedrock_index = _category_index(bedrock_id, len(BEDROCKS))
+        bedrock = (BEDROCKS[bedrock_index]
+                   if bedrock_index is not None else None)
+        detail["dominant_bedrock"] = {
+            "id": bedrock_id,
+            "key": bedrock[0] if bedrock else None,
+            "name": bedrock[1] if bedrock else None,
+        }
+
+    raw_neighbours = source.get("neighbours") or []
+    if not isinstance(raw_neighbours, (list, tuple)):
+        raw_neighbours = []
+    neighbours = []
+    for raw_id in raw_neighbours:
+        neighbour_id = str(raw_id)
+        neighbour = by_id.get(neighbour_id)
+        neighbours.append({
+            "id": neighbour_id,
+            "name": neighbour.get("name") if neighbour else None,
+            "label": neighbour.get("label") if neighbour else None,
+        })
+    detail["neighbours"] = neighbours
+    return detail

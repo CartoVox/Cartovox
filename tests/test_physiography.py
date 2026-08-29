@@ -14,10 +14,18 @@ The properties that matter, and that these tests hold:
 * a world missing a field it predates still gets regions.
 """
 
+import hashlib
+import io
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 
+import studio
 from world import physiography as phys
 from world.sphere import Grid
 
@@ -311,6 +319,174 @@ class GracefulDegradationTests(unittest.TestCase):
             biome_id=np.zeros(elevation.shape, dtype=int))
         self.assertEqual(result["inputs_used"], ["biome_id", "moisture"])
         self.assertIn("dominant_biome_id", result["regions"][0])
+
+
+class RegionDetailTests(unittest.TestCase):
+    def setUp(self):
+        self.report = {
+            "schema_version": 1,
+            "regions": [
+                {
+                    "id": "phys_0000",
+                    "name": "The Broken Coast",
+                    "label": "storm coast",
+                    "dominant_biome_id": 12,
+                    "dominant_bedrock_id": 2,
+                    "neighbours": ["phys_0001"],
+                },
+                {
+                    "id": "phys_0001",
+                    "name": "The High March",
+                    "label": "temperate hills",
+                    "neighbours": ["phys_0000"],
+                },
+            ],
+        }
+
+    def test_detail_resolves_display_names_and_linkable_neighbours(self):
+        detail = phys.region_detail(self.report, "phys_0000")
+
+        self.assertEqual(detail["dominant_biome"], {
+            "id": 12, "name": "Temperate broadleaf forest"})
+        self.assertEqual(detail["dominant_bedrock"], {
+            "id": 2,
+            "key": "sedimentary_basin",
+            "name": "Sedimentary basin",
+        })
+        self.assertEqual(detail["neighbours"], [{
+            "id": "phys_0001",
+            "name": "The High March",
+            "label": "temperate hills",
+        }])
+        # The collection payload remains the saved sidecar shape.
+        self.assertEqual(self.report["regions"][0]["neighbours"],
+                         ["phys_0001"])
+
+    def test_absent_optional_measurements_stay_honestly_absent(self):
+        detail = phys.region_detail(self.report, "phys_0001")
+        self.assertNotIn("dominant_biome", detail)
+        self.assertNotIn("dominant_bedrock", detail)
+
+    def test_unknown_category_ids_are_preserved_but_not_given_a_false_name(self):
+        self.report["regions"][0]["dominant_biome_id"] = 999
+        self.report["regions"][0]["dominant_bedrock_id"] = -4
+        detail = phys.region_detail(self.report, "phys_0000")
+        self.assertEqual(detail["dominant_biome"], {"id": 999, "name": None})
+        self.assertEqual(detail["dominant_bedrock"], {
+            "id": -4, "key": None, "name": None})
+
+    def test_a_missing_region_returns_none(self):
+        self.assertIsNone(phys.region_detail(self.report, "phys_9999"))
+
+
+class RegionDetailEndpointTests(unittest.TestCase):
+    def setUp(self):
+        self._temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self._temporary.name)
+        self.world = self.root / "world_test"
+        self.world.mkdir()
+        self.report = {
+            "schema_version": 1,
+            "regions": [
+                {
+                    "id": "phys_0000",
+                    "name": "The Broken Coast",
+                    "label": "storm coast",
+                    "dominant_biome_id": 12,
+                    "dominant_bedrock_id": 2,
+                    "neighbours": ["phys_0001"],
+                },
+                {
+                    "id": "phys_0001",
+                    "name": "The High March",
+                    "label": "temperate hills",
+                    "neighbours": ["phys_0000"],
+                },
+            ],
+        }
+        (self.world / "physiography.json").write_text(
+            json.dumps(self.report), encoding="utf-8")
+        self._root_patch = patch(
+            "world.paths.worlds_root", lambda: self.root)
+        self._root_patch.start()
+
+    def tearDown(self):
+        self._root_patch.stop()
+        self._temporary.cleanup()
+
+    def _get(self, suffix, if_none_match=""):
+        handler = studio.StudioHandler.__new__(studio.StudioHandler)
+        handler.path = f"/api/worlds/world_test/physiography{suffix}"
+        handler.server = SimpleNamespace(
+            server_address=("127.0.0.1", 43125),
+            atlas_session_token="test-session-token",
+        )
+        handler.headers = {"Host": "127.0.0.1:43125"}
+        if if_none_match:
+            handler.headers["If-None-Match"] = if_none_match
+        handler.wfile = io.BytesIO()
+        handler.statuses = []
+        handler.response_headers = []
+        handler.send_response = handler.statuses.append
+        handler.send_header = lambda key, value: (
+            handler.response_headers.append((key, value)))
+        handler.end_headers = lambda: None
+        with patch.object(
+                studio.StudioHandler, "_trusted_host", return_value=True):
+            handler.do_GET()
+        return handler
+
+    @staticmethod
+    def _headers(handler):
+        return dict(handler.response_headers)
+
+    def test_detail_route_returns_resolved_data_with_a_body_etag(self):
+        handler = self._get("/phys_0000")
+
+        self.assertEqual(handler.statuses, [200])
+        body = handler.wfile.getvalue()
+        payload = json.loads(body)
+        self.assertEqual(payload["dominant_biome"]["name"],
+                         "Temperate broadleaf forest")
+        self.assertEqual(payload["neighbours"][0]["id"], "phys_0001")
+        expected = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+        self.assertEqual(self._headers(handler)["ETag"], expected)
+        self.assertIn("must-revalidate",
+                      self._headers(handler)["Cache-Control"])
+
+        repeat = self._get("/phys_0000", expected)
+        self.assertEqual(repeat.statuses, [304])
+        self.assertEqual(repeat.wfile.getvalue(), b"")
+
+    def test_unknown_region_is_a_404(self):
+        handler = self._get("/phys_9999")
+        self.assertEqual(handler.statuses, [404])
+        self.assertEqual(json.loads(handler.wfile.getvalue()), {
+            "error": "Physiographic region not found"})
+
+    def test_a_legacy_world_reuses_the_collection_routes_honest_404(self):
+        (self.world / "physiography.json").unlink()
+        handler = self._get("/phys_0000")
+        self.assertEqual(handler.statuses, [404])
+        self.assertEqual(json.loads(handler.wfile.getvalue()), {
+            "error": "This world has no physiographic regions; "
+                     "re-simulate it to derive them"})
+
+    def test_detail_route_uses_the_world_containment_guard(self):
+        handler = studio.StudioHandler.__new__(studio.StudioHandler)
+        handler.path = "/api/worlds/../physiography/phys_0000"
+        handler.server = SimpleNamespace(
+            server_address=("127.0.0.1", 43125),
+            atlas_session_token="test-session-token",
+        )
+        handler.headers = {"Host": "127.0.0.1:43125"}
+        handler.sent = []
+        handler._send_json = lambda body, status=200: (
+            handler.sent.append((body, status)))
+        with patch.object(
+                studio.StudioHandler, "_trusted_host", return_value=True):
+            handler.do_GET()
+        self.assertEqual(handler.sent[-1], ({"error": "Invalid world"}, 400))
 
 
 class NamingTests(unittest.TestCase):
