@@ -2114,6 +2114,7 @@ input[type=range]::-moz-range-thumb {
    that had flipped to near-black. Precisely the defect this block was
    written for, arriving by a new door. */
 #tab-studio #world-context-panel,
+#tab-studio #world-planet,
 #tab-studio .map-head .title-group,
 #tab-studio .map-head .btn-row,
 #tab-studio #map-layer-legend,
@@ -5639,12 +5640,18 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
    World workspace — the map is the workspace
    ==========================================================================
 
-   Floating chrome needs room to float. Below this width there is none: at
-   390x844 the world card, the head, the sculptor, Render Studio, the reading
-   key and the resolution claim all landed on each other and on a 195px map.
-   Measured, not guessed. So the redesign is a wide-viewport affordance and
-   the stacked layout stands underneath it, which is the right arrangement on
-   a phone anyway -- one thing at a time, in order.
+   Atlas is a desktop application and this is not a phone breakpoint. The
+   desktop shell sets `min_size: (960, 640)` in desktop/launcher.py, so the
+   floating layout always applies in the app itself; the guard sits below
+   that floor deliberately. What it protects is the other way Atlas is
+   actually used -- served to a browser on localhost -- where a window can be
+   dragged to any width at all.
+
+   Floating chrome needs room to float. Below the guard there is none:
+   measured at 390x844, the world card, the head, the sculptor, Render
+   Studio, the reading key and the resolution claim all landed on each other
+   and on a 195px map. Under it the stacked layout stands, which is the right
+   arrangement in a narrow window anyway -- one thing at a time, in order.
 
    Everything inside re-homes existing controls; nothing here adds, removes or
    rewires one. `tests/test_world_surface_reachability.py` holds that.
@@ -5774,6 +5781,33 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   }
   #tab-studio .studio-layout.world-panel-collapsed #world-context-panel { display: none; }
 
+  /* The planet, bottom right, as its own object. It was the tail of the
+     world panel's scrolling column, which meant the one part an author wants
+     to look at rather than read was the part they had to scroll to reach. */
+  #tab-studio #world-planet {
+    position: absolute;
+    z-index: 9;
+    right: 12px;
+    top: 62px;
+    width: min(268px, calc(100% - 24px));
+    padding: 4px 11px 9px;
+    border-radius: 11px;
+    background: var(--dock-surface);
+    border: 1px solid var(--dock-line);
+    backdrop-filter: blur(13px);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .34);
+  }
+  #tab-studio #world-planet .panel-head { padding: 6px 0 4px; border: 0; }
+  #tab-studio #world-planet .panel-head h2 { font-size: 0.8125rem; }
+  #tab-studio #world-planet .globe-viewport { min-height: 208px; }
+  #tab-studio #world-planet .measurements { margin-top: 6px; }
+  /* Capped, so what stacks beneath it starts at a known offset rather than
+     wherever this world's measurements happen to end. */
+  #tab-studio #world-planet { max-height: 340px; overflow: auto; }
+  /* Collapsing the world panel takes the planet with it: they are one idea,
+     and the toggle says "World details". */
+  #tab-studio .studio-layout.world-panel-collapsed #world-planet { display: none; }
+
   /* The sculptor and Render Studio were already modes -- a summary always on
      screen, a body only when opened. They keep that shape and dock at the
      right, under the head, so the left stays the world and the bottom stays
@@ -5792,8 +5826,13 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     max-height: calc(100% - 132px);
     overflow: auto;
   }
-  #tab-studio > .studio-layout .sculptor { top: 62px; }
-  #tab-studio > .studio-layout #render-studio { top: 106px; }
+  /* Under the planet, which is capped at 340px from a 62px top. Collapsing
+     the world details takes the planet away and these move up into its
+     place. */
+  #tab-studio > .studio-layout .sculptor { top: 414px; }
+  #tab-studio > .studio-layout #render-studio { top: 458px; }
+  #tab-studio .studio-layout.world-panel-collapsed > .map-panel .sculptor { top: 62px; }
+  #tab-studio .studio-layout.world-panel-collapsed > .map-panel #render-studio { top: 106px; }
   /* An open one comes forward and the other steps down, so two collapsed
      summaries never sit on top of an expanded body. */
   #tab-studio > .studio-layout .sculptor[open] { z-index: 13; }

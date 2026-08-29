@@ -1329,31 +1329,6 @@
               <h2>No world committed</h2>
               <p>Inspect a candidate or open a world from the Library.</p>
             </div>
-            <div class="panel-head">
-              <h2>Planet</h2>
-              <div class="btn-row">
-                <button id="btn-toggle-spin" class="icon-btn" title="Toggle rotation">
-                  <svg class="icon"><use href="#i-rotate"/></svg>
-                </button>
-                <button id="btn-reset-globe" class="icon-btn" title="Recentre">
-                  <svg class="icon"><use href="#i-target"/></svg>
-                </button>
-              </div>
-            </div>
-            <div id="globe-container" class="globe-viewport">
-              <canvas id="globe-canvas"></canvas>
-              <div id="globe-status" class="globe-status">Waiting for a map…</div>
-              <div class="globe-hud" id="globe-hud">
-                <span id="globe-coords">drag to turn · scroll to zoom</span>
-              </div>
-            </div>
-            <!-- The measurements belong beside the planet, not squeezed into a
-                 single-line strip under the map where eight figures got 90px
-                 each and none of them could be read. -->
-            <div class="measurements">
-              <span class="side-label">Measured</span>
-              <div class="world-stats-strip" id="world-stats-strip"></div>
-            </div>
           </aside>
 
           <div class="map-panel">
@@ -1658,6 +1633,37 @@
                   </span>
                   <span id="map-resolution-explanation" hidden>Open a saved world to compare drawing and simulation resolution.</span>
                 </span>
+            <!-- The planet, as its own object rather than the tail of a
+                 scrolling sidebar. It is the one part of the world panel
+                 that wants looking at instead of reading, and at the foot
+                 of a 550px column it was the part nobody reached. -->
+            <div id="world-planet" class="world-planet">
+              <div class="panel-head">
+                <h2>Planet</h2>
+                <div class="btn-row">
+                  <button id="btn-toggle-spin" class="icon-btn" title="Toggle rotation">
+                    <svg class="icon"><use href="#i-rotate"/></svg>
+                  </button>
+                  <button id="btn-reset-globe" class="icon-btn" title="Recentre">
+                    <svg class="icon"><use href="#i-target"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div id="globe-container" class="globe-viewport">
+                <canvas id="globe-canvas"></canvas>
+                <div id="globe-status" class="globe-status">Waiting for a map…</div>
+                <div class="globe-hud" id="globe-hud">
+                  <span id="globe-coords">drag to turn · scroll to zoom</span>
+                </div>
+              </div>
+              <!-- The measurements belong beside the planet, not squeezed into a
+                   single-line strip under the map where eight figures got 90px
+                   each and none of them could be read. -->
+              <div class="measurements">
+                <span class="side-label">Measured</span>
+                <div class="world-stats-strip" id="world-stats-strip"></div>
+              </div>
+            </div>
             <div class="map-viewport" id="map-viewport" data-map-surface
                  role="tabpanel" aria-label="World map"
                  data-map-label="World map">

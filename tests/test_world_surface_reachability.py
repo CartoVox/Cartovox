@@ -224,6 +224,25 @@ def test_no_feature_is_locked_behind_an_unavailable_view():
 STYLES = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
 
 
+def test_the_layout_guard_sits_below_the_desktop_windows_own_floor():
+    """Not a phone breakpoint: Atlas is a desktop application.
+
+    `desktop/launcher.py` refuses a window narrower than 960px, so the
+    floating layout always applies in the app itself. The guard exists for the
+    other way Atlas is used -- served to a browser, where a window can be any
+    width at all -- and it has to stay below the shell's floor, or the app
+    could open into the stacked fallback.
+    """
+    launcher = (ROOT / "desktop" / "launcher.py").read_text(encoding="utf-8")
+    floor = re.search(r'"min_size":\s*\((\d+),', launcher)
+    assert floor, "the desktop shell no longer declares a minimum window size"
+    guard = re.search(r"@media \(min-width: (\d+)px\) \{", STYLES)
+    assert guard, "the World layout guard is missing"
+    assert int(guard.group(1)) <= int(floor.group(1)), (
+        f"the layout guard ({guard.group(1)}px) is above the desktop window's "
+        f"minimum ({floor.group(1)}px), so the app can open into the fallback")
+
+
 def test_the_floating_layout_is_a_wide_viewport_affordance():
     """Floating chrome needs room to float, and a phone has none.
 
