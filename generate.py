@@ -703,6 +703,18 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         tectonic_provenance=stats["tectonic_provenance"],
     )
 
+    step("measuring realm and natural-region overlap", phase="handbooks")
+    from world.handbook import (build_handbooks, measure_natural_region_links,
+                                measure_realm_geography)
+    stats["realm_geography"] = measure_realm_geography(
+        grid, land, elev, hyd, civ, settle, fant, biome_id, named,
+        physiographic_region=physiography["region_map"],
+        physiographic_regions=physiography["regions"])
+    stats["natural_region_links"] = measure_natural_region_links(
+        physiography["region_map"], physiography["regions"],
+        stats["realm_geography"], stats.get("cradles") or [],
+        stats.get("secondary_centres") or [])
+
     step("forging world lore, geopolitics, history, and Obsidian vault",
          phase="lore")
     from world.lore import LoreForge
@@ -718,11 +730,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     build_codex_vault(o, lore_data, stats)
     stats["lore"] = lore_data
 
-    step("measuring realm geography and writing novel handbooks",
-         phase="handbooks")
-    from world.handbook import measure_realm_geography, build_handbooks
-    stats["realm_geography"] = measure_realm_geography(
-        grid, land, elev, hyd, civ, settle, fant, biome_id, named)
+    step("writing novel handbooks", phase="handbooks")
     build_handbooks(o, lore_data, stats)
 
     step("rendering visual styles (Tolkien, Nautical, Modern, Political, Ink, Grimdark) and vector exports",

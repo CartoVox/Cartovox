@@ -36,24 +36,94 @@ def _realm_counts(cells, realm, n):
     return np.bincount(vals[ok], minlength=n)[:n]
 
 
+def measure_natural_region_overlaps(
+        realm, physiographic_region, regions, realm_count: int,
+        cell_area=None) -> Dict[str, list[dict]]:
+    """Measure political/physical overlap from the two saved cell maps."""
+    realm = np.asarray(realm)
+    region_map = np.asarray(physiographic_region)
+    region_rows = list(regions or [])
+    out = {f"C{owner + 1}": [] for owner in range(max(0, realm_count))}
+    if (realm.ndim != 2 or region_map.shape != realm.shape or
+            not region_rows or realm_count <= 0):
+        return out
+
+    region_count = len(region_rows)
+    area = np.asarray(cell_area if cell_area is not None else
+                      np.ones_like(realm, dtype=float), dtype=float)
+    if area.shape != realm.shape:
+        area = np.ones_like(realm, dtype=float)
+    region_valid = (region_map >= 0) & (region_map < region_count)
+    valid = (region_valid & (realm >= 0) & (realm < realm_count))
+    if not valid.any():
+        return out
+
+    pair = (realm[valid].astype(np.int64) * region_count +
+            region_map[valid].astype(np.int64))
+    overlap_area = np.bincount(
+        pair, weights=area[valid], minlength=realm_count * region_count,
+    ).reshape(realm_count, region_count)
+    overlap_cells = np.bincount(
+        pair, minlength=realm_count * region_count,
+    ).reshape(realm_count, region_count)
+    region_area = np.bincount(
+        region_map[region_valid].astype(np.int64),
+        weights=area[region_valid], minlength=region_count)
+    realm_area = overlap_area.sum(axis=1)
+    for owner in range(realm_count):
+        entries = []
+        for region_index in np.flatnonzero(overlap_cells[owner]):
+            source = region_rows[int(region_index)]
+            if not isinstance(source, dict) or not source.get("id"):
+                continue
+            measured_area = float(overlap_area[owner, region_index])
+            entries.append({
+                "id": str(source["id"]),
+                "name": source.get("name"),
+                "label": source.get("label"),
+                "overlap_cells": int(overlap_cells[owner, region_index]),
+                "overlap_km2": round(measured_area, 1),
+                "share_of_region_pct": round(
+                    measured_area /
+                    max(float(region_area[region_index]), 1e-9) * 100.0, 1),
+                "share_of_realm_pct": round(
+                    measured_area /
+                    max(float(realm_area[owner]), 1e-9) * 100.0, 1),
+            })
+        entries.sort(key=lambda row: (
+            -row["overlap_km2"],
+            str(row.get("name") or row.get("label") or row["id"]).casefold(),
+            row["id"],
+        ))
+        out[f"C{owner + 1}"] = entries
+    return out
+
+
 def measure_realm_geography(grid, land, elev, hydro, civ, settle, fant,
-                            biome_id, names) -> Dict[str, Any]:
+                            biome_id, names, *, physiographic_region=None,
+                            physiographic_regions=None) -> Dict[str, Any]:
     """
-    For each cradle realm: named rivers, ranges, deserts, lakes and places of
-    power whose cells fall mostly inside its travel-cost territory, plus its
-    biome mix. Returns {C1: {...}, C2: {...}}.
+    For each realm: named rivers, ranges, deserts, lakes and places of power
+    whose cells fall mostly inside its travel-cost territory, plus its biome
+    mix. When the saved physiographic map is supplied, the same territory mask
+    also measures natural-region overlap for the Lands gazetteer. Returns
+    {C1: {...}, C2: {...}}.
     """
     from .analysis import label_components
 
     out: Dict[str, Any] = {}
     realm = getattr(settle, "realm", None)
-    n = len(civ.cradles)
+    claimed = realm[realm >= 0]
+    owner_count = int(claimed.max()) + 1 if claimed.size else 0
+    n = max(len(getattr(civ, "cradles", []) or []),
+            len(getattr(settle, "realm_seats", []) or []), owner_count)
     if realm is None or n == 0:
         return out
 
     for i in range(n):
         out[f"C{i + 1}"] = {"rivers": [], "ranges": [], "deserts": [],
-                            "lakes": 0, "powers": [], "biomes": []}
+                            "lakes": 0, "powers": [], "biomes": [],
+                            "natural_regions": []}
 
     # --- biome mix ----------------------------------------------------
     for i in range(n):
@@ -125,7 +195,107 @@ def measure_realm_geography(grid, land, elev, hydro, civ, settle, fant,
             if nm and 0 <= owner < n:
                 out[f"C{owner + 1}"]["powers"].append(nm)
 
+    # --- natural regions ---------------------------------------------
+    # This is the political/physical overlap boundary. Compute it here, where
+    # the realm mask is already authoritative, instead of asking the Codex
+    # renderer to reproduce settlement's territory rules.
+    overlaps = measure_natural_region_overlaps(
+        realm, physiographic_region, physiographic_regions, n,
+        getattr(grid, "cell_area_km2", None))
+    for realm_id, entries in overlaps.items():
+        out[realm_id]["natural_regions"] = entries
+
     return out
+
+
+def measure_natural_region_links(
+        physiographic_region, regions, realm_geography,
+        cradles, secondary_centres) -> Dict[str, Any]:
+    """Invert measured overlap and locate generated settlement pages.
+
+    The result is deliberately compact and identifier-based. Codex rendering
+    resolves names from the author-overlaid lore and name registry, so a text
+    edit can rebuild links without re-running the simulation.
+    """
+    region_rows = [row for row in (regions or []) if isinstance(row, dict)]
+    links = {
+        str(row["id"]): {"realms": [], "settlements": []}
+        for row in region_rows if row.get("id")
+    }
+    for realm_id, geography in (realm_geography or {}).items():
+        if not isinstance(geography, dict):
+            continue
+        for overlap in geography.get("natural_regions") or []:
+            if not isinstance(overlap, dict):
+                continue
+            target = links.get(str(overlap.get("id")))
+            if target is None:
+                continue
+            target["realms"].append({
+                "realm_id": str(realm_id),
+                **{key: overlap[key] for key in (
+                    "overlap_cells", "overlap_km2", "share_of_region_pct",
+                    "share_of_realm_pct") if key in overlap},
+            })
+
+    region_map = np.asarray(physiographic_region)
+    if region_map.ndim == 2:
+        for kind, prefix, rows in (
+                ("capital", "C", cradles or []),
+                ("secondary_centre", "s", secondary_centres or [])):
+            for index, settlement in enumerate(rows, 1):
+                if not isinstance(settlement, dict):
+                    continue
+                try:
+                    row = int(settlement["row"])
+                    column = int(settlement.get("col", settlement.get("column")))
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    continue
+                if not (0 <= row < region_map.shape[0] and
+                        0 <= column < region_map.shape[1]):
+                    continue
+                region_index = int(region_map[row, column])
+                if not 0 <= region_index < len(region_rows):
+                    continue
+                region_id = str(region_rows[region_index].get("id") or "")
+                if region_id in links:
+                    links[region_id]["settlements"].append({
+                        "id": f"{prefix}{index}", "kind": kind})
+
+    return links
+
+
+def load_saved_natural_region_links(
+        world_dir: str, regions, cradles, secondary_centres) -> Dict[str, Any]:
+    """Recover Lands links for a pre-Phase-1.4 saved world.
+
+    Fresh builds persist the compact link table in ``world_summary.json``.
+    This adapter lets a lore-only Codex rebuild use the already-saved realm
+    and physiographic arrays instead of requiring a full re-simulation.
+    """
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        return {}
+    try:
+        with np.load(data_path, allow_pickle=False) as saved:
+            if not {"realm", "physiographic_region"} <= set(saved.files):
+                return {}
+            realm = np.asarray(saved["realm"])
+            region_map = np.asarray(saved["physiographic_region"])
+    except (OSError, ValueError, TypeError):
+        return {}
+    if realm.shape != region_map.shape or realm.ndim != 2:
+        return {}
+    claimed = realm[realm >= 0]
+    realm_count = int(claimed.max()) + 1 if claimed.size else 0
+    overlaps = measure_natural_region_overlaps(
+        realm, region_map, regions, realm_count)
+    geography = {
+        realm_id: {"natural_regions": rows}
+        for realm_id, rows in overlaps.items()
+    }
+    return measure_natural_region_links(
+        region_map, regions, geography, cradles, secondary_centres)
 
 
 # ---------------------------------------------------------------------------

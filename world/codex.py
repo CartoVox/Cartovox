@@ -13,6 +13,7 @@ from typing import Dict, Any
 
 from .lore_status import ensure_lore_field_status, lore_value
 from .names import resolve_hearth_display_names
+from .physiography import region_detail
 from .political_presentation import resolve_political_presentation
 
 
@@ -44,17 +45,34 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     poi_dir = os.path.join(generated_dir, "places_of_power")
     geo_dir = os.path.join(generated_dir, "geography")
     cities_dir = os.path.join(generated_dir, "cities")
+    lands_dir = os.path.join(generated_dir, "lands")
     novels_dir = os.path.join(generated_dir, "novels")
 
-    for d in (realms_dir, cultures_dir, poi_dir, geo_dir, cities_dir):
+    for d in (realms_dir, cultures_dir, poi_dir, geo_dir, cities_dir,
+              lands_dir):
         os.makedirs(d, exist_ok=True)
 
     world_name = lore.get("world_name", "The Realm")
     culture_pages = _culture_page_targets(lore.get("cultures", []))
+    physiography = _load_physiography(out_dir)
+    natural_regions = [
+        row for row in (physiography.get("regions") or [])
+        if isinstance(row, dict) and row.get("id")
+    ]
+    land_pages = _land_page_targets(natural_regions)
+    natural_region_links = stats.get("natural_region_links") or {}
+    if natural_regions and not natural_region_links:
+        from .handbook import load_saved_natural_region_links
+        natural_region_links = load_saved_natural_region_links(
+            out_dir, natural_regions, stats.get("cradles") or [],
+            stats.get("secondary_centres") or [])
+    settlement_lands = _settlement_land_pages(
+        natural_region_links, land_pages)
 
     # 1. Overview.md
     _write_overview(
-        generated_dir, world_name, lore, stats, culture_pages, presentation)
+        generated_dir, world_name, lore, stats, culture_pages, presentation,
+        land_pages)
     if presentation["compact_realms"]:
         _write_other_polities(
             generated_dir, world_name, presentation["compact_realms"],
@@ -78,7 +96,10 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
 
     # 7. Realms files
     for r in presentation["detailed_realms"]:
-        _write_realm_file(realms_dir, r, lore, culture_pages)
+        _write_realm_file(
+            realms_dir, r, lore, culture_pages,
+            _land_links_for_realm(
+                r, stats, land_pages, natural_region_links))
 
     # 8. Cultures files
     for index, c in enumerate(lore.get("cultures", [])):
@@ -96,7 +117,15 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
 
     # 11. City stubs — one page per settlement, so every [[Capital]] link
     #     in the vault resolves to a place you can write.
-    _write_city_files(cities_dir, lore, stats, culture_pages)
+    _write_city_files(
+        cities_dir, lore, stats, culture_pages, settlement_lands)
+
+    # 11b. Lands — one measured page per saved natural region. The generated
+    #      namespace is safe to replace; author-owned notes remain outside it.
+    _write_lands_index(generated_dir, world_name, natural_regions, land_pages)
+    _write_land_files(
+        lands_dir, natural_regions, land_pages, lore, stats, presentation,
+        natural_region_links)
 
     # 12. Author's own notes, if the override layer carries any.
     if lore.get("author_notes"):
@@ -124,6 +153,89 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
 
 def _slug(name: str) -> str:
     return "".join(c for c in name if c.isalnum() or c in (" ", "_", "-")).strip()
+
+
+def _load_physiography(out_dir: str) -> dict:
+    try:
+        with open(os.path.join(out_dir, "physiography.json"),
+                  "r", encoding="utf-8") as handle:
+            report = json.load(handle)
+        return report if isinstance(report, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _land_display_name(region: dict) -> str:
+    return str(region.get("name") or region.get("label") or
+               region.get("id") or "Natural region")
+
+
+def _wiki_alias(value: Any) -> str:
+    """Keep a generated wiki alias from changing the link's structure."""
+    return str(value or "").replace("|", "-").replace("]", "")
+
+
+def _land_page_targets(regions: list) -> Dict[str, dict]:
+    """Return stable, collision-proof Lands filenames and wiki links."""
+    targets = {}
+    for index, region in enumerate(regions, 1):
+        identity = str(region.get("id") or f"phys_{index:04d}")
+        name = _land_display_name(region)
+        base = _slug(name) or "Natural Region"
+        identity_slug = _slug(identity) or f"phys_{index:04d}"
+        stem = f"{base} ({identity_slug})"
+        targets[identity] = {
+            "stem": stem,
+            "filename": stem + ".md",
+            "name": name,
+            "wiki": f"[[lands/{stem}|{_wiki_alias(name)}]]",
+        }
+    return targets
+
+
+def _land_links_for_realm(realm: dict, stats: dict,
+                          land_pages: Dict[str, dict],
+                          region_links: dict | None = None) -> list[str]:
+    try:
+        owner = int((realm.get("provenance") or {}).get("realm_owner_id"))
+    except (TypeError, ValueError, OverflowError):
+        return []
+    geography = (stats.get("realm_geography") or {}).get(f"C{owner + 1}") or {}
+    links = []
+    for overlap in geography.get("natural_regions") or []:
+        if not isinstance(overlap, dict):
+            continue
+        target = land_pages.get(str(overlap.get("id")))
+        if target and target["wiki"] not in links:
+            links.append(target["wiki"])
+    if not links:
+        realm_id = f"C{owner + 1}"
+        for region_id, measured in (region_links or {}).items():
+            if not isinstance(measured, dict):
+                continue
+            if any(isinstance(row, dict) and
+                   str(row.get("realm_id")) == realm_id
+                   for row in measured.get("realms") or []):
+                target = land_pages.get(str(region_id))
+                if target and target["wiki"] not in links:
+                    links.append(target["wiki"])
+    return links
+
+
+def _settlement_land_pages(region_links: dict,
+                           land_pages: Dict[str, dict]) -> Dict[str, list[str]]:
+    out: Dict[str, list[str]] = {}
+    for region_id, links in region_links.items():
+        target = land_pages.get(str(region_id))
+        if not target or not isinstance(links, dict):
+            continue
+        for settlement in links.get("settlements") or []:
+            if not isinstance(settlement, dict) or not settlement.get("id"):
+                continue
+            pages = out.setdefault(str(settlement["id"]), [])
+            if target["wiki"] not in pages:
+                pages.append(target["wiki"])
+    return out
 
 
 def _culture_page_targets(cultures: list) -> Dict[str, Any]:
@@ -182,7 +294,8 @@ def _fmt_number(value: Any) -> str:
 
 def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
                     stats: Dict[str, Any], culture_pages: Dict[str, Any],
-                    presentation: Dict[str, Any] | None = None):
+                    presentation: Dict[str, Any] | None = None,
+                    land_pages: Dict[str, dict] | None = None):
     presentation = presentation or {
         "mode": "all_realms",
         "detailed_realms": list(lore.get("realms") or []),
@@ -190,6 +303,7 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
     }
     detailed_realms = presentation["detailed_realms"]
     compact_realms = presentation["compact_realms"]
+    land_pages = land_pages or {}
     realm_label = "Promoted realms" if compact_realms else "Realms & Empires"
     lines = [
         f"# {world_name} — World Codex",
@@ -201,6 +315,8 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
         "measured decisions awaiting the author.",
         f"- **[[Timeline]]**: Chronological history across "
         f"{len(lore.get('timeline', []))} world eras.",
+        f"- **[[Lands]]**: {len(land_pages)} natural regions measured from the "
+        "saved terrain.",
         f"- **{realm_label}**:",
     ]
     if lore.get("author_notes"):
@@ -514,7 +630,8 @@ def _write_story_hooks(codex_dir: str, world_name: str, hooks: list):
 
 
 def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
-                      culture_pages: Dict[str, Any]):
+                      culture_pages: Dict[str, Any],
+                      natural_region_links: list[str] | None = None):
     culture_name = realm.get("culture_name", "")
     culture_target = culture_pages["by_id"].get(
         str(realm.get("culture_id") or ""), culture_name)
@@ -559,6 +676,13 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
                         if isinstance(item, dict) and item.get("fact")]
             if evidence:
                 lines.append(f"  - **Evidence:** {'; '.join(evidence)}")
+    if natural_region_links:
+        lines.extend([
+            "",
+            "## Natural Regions",
+            "",
+            ", ".join(natural_region_links),
+        ])
     lines.extend([
         "",
         "## Military & Strategic Posture",
@@ -777,7 +901,8 @@ def _fmt_coord(lat: float, lon: float) -> str:
 
 
 def _write_city_files(cities_dir: str, lore: dict, stats: dict,
-                      culture_pages: Dict[str, Any]):
+                      culture_pages: Dict[str, Any],
+                      settlement_lands: Dict[str, list[str]] | None = None):
     """
     One stub page per settlement so every [[Capital]] / [[City]] link in the
     vault resolves. The physics supplies coordinates, character, climate and
@@ -786,6 +911,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
     names = stats.get("names") or {}
     city_names = names.get("cities") or {}
     realms = lore.get("realms", [])
+    settlement_lands = settlement_lands or {}
     written = set()
 
     def _path(city_name, i):
@@ -827,6 +953,9 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         ]
         if culture:
             lines.append(f"**Culture**: {_culture_link(culture, culture_target)}")
+        if settlement_lands.get(cid):
+            lines.append(
+                f"**Natural region**: {', '.join(settlement_lands[cid])}")
         lines += _etymology_block(etymology_for(stats, "cities", cid))
         lines += [
             "",
@@ -854,6 +983,11 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
             f"**Biome**: {c.get('biome', '—')}",
             f"**Rainfall**: {c.get('precip_mm', 0):,.0f} mm/yr · "
             f"**Elevation**: {c.get('elevation_m', 0):,.0f} m",
+        ]
+        if settlement_lands.get(sid):
+            lines.append(
+                f"**Natural region**: {', '.join(settlement_lands[sid])}")
+        lines.extend([
             *_etymology_block(etymology_for(stats, "cities", sid)),
             "",
             "## History",
@@ -862,9 +996,190 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
             "",
             "---",
             "[[Overview]] | [[Timeline]]",
-        ]
+        ])
         with open(_path(name, i + 100), "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
+
+
+def _write_lands_index(codex_dir: str, world_name: str, regions: list,
+                       land_pages: Dict[str, dict]) -> None:
+    lines = [f"# Lands of {world_name}", ""]
+    if not regions:
+        lines.extend([
+            ("> Natural-region data is unavailable for this world. Legacy "
+             "worlds remain usable, but Atlas cannot reconstruct region "
+             "boundaries without saved physiography."),
+            "",
+            "[[Overview]]",
+        ])
+    else:
+        lines.extend([
+            ("> Natural regions are measured from the saved relief, climate, "
+             "water and surface fields. They are physical places, distinct "
+             "from political realms and author-chosen Regional Lenses."),
+            "",
+        ])
+        grouped: Dict[str, list] = {}
+        for region in regions:
+            grouped.setdefault(
+                str(region.get("landform") or "other"), []).append(region)
+        for landform in sorted(grouped):
+            lines.extend([f"## {landform.replace('_', ' ').title()}", ""])
+            ordered = sorted(grouped[landform], key=lambda row: (
+                -float(row.get("area_km2") or 0.0),
+                _land_display_name(row).casefold(), str(row.get("id"))))
+            for region in ordered:
+                target = land_pages.get(str(region.get("id")))
+                if not target:
+                    continue
+                area = region.get("area_km2")
+                suffix = (f" — {float(area):,.0f} km²"
+                          if isinstance(area, (int, float)) else "")
+                lines.append(f"- {target['wiki']}{suffix}")
+            lines.append("")
+        lines.extend(["---", "[[Overview]]"])
+    with open(os.path.join(codex_dir, "Lands.md"), "w",
+              encoding="utf-8") as handle:
+        handle.write("\n".join(lines).rstrip() + "\n")
+
+
+def _land_measurement(value: Any, suffix: str = "") -> str | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, float):
+        text = f"{value:,.1f}"
+    elif isinstance(value, int):
+        text = f"{value:,}"
+    else:
+        text = str(value)
+    return text + suffix
+
+
+def _realm_link_for_land(realm: dict, detailed_ids: set[str]) -> str:
+    name = str(realm.get("name") or realm.get("id") or "Unnamed realm")
+    if str(realm.get("id") or "") in detailed_ids:
+        return f"[[{name}]]"
+    return f"[[Other_Polities|{_wiki_alias(name)}]]"
+
+
+def _write_land_files(lands_dir: str, regions: list,
+                      land_pages: Dict[str, dict], lore: dict, stats: dict,
+                      presentation: dict, region_links: dict) -> None:
+    report = {"regions": regions}
+    detailed_ids = {
+        str(realm.get("id") or "")
+        for realm in presentation.get("detailed_realms") or []
+    }
+    realms_by_key = {}
+    for fallback, realm in enumerate(lore.get("realms") or []):
+        try:
+            owner = int((realm.get("provenance") or {}).get(
+                "realm_owner_id", fallback))
+        except (TypeError, ValueError, OverflowError):
+            owner = fallback
+        realms_by_key[f"C{owner + 1}"] = realm
+    city_names = (stats.get("names") or {}).get("cities") or {}
+
+    for source in regions:
+        identity = str(source.get("id") or "")
+        target = land_pages.get(identity)
+        if not target:
+            continue
+        detail = region_detail(report, identity) or dict(source)
+        lines = [f"# {target['name']}", ""]
+        label = str(detail.get("label") or "natural region")
+        lines.extend([
+            (f"> A **{label}** measured from saved simulation cells. "
+             "This page reports the generated ground; it does not add "
+             "sub-cell geography or authorial canon."),
+            "",
+            "## Measured Character",
+            f"- **Stable region ID**: `{identity}`",
+        ])
+        for fact_label, fact_value in (
+            ("Landform", detail.get("landform")),
+            ("Character", detail.get("character")),
+            ("Area", _land_measurement(detail.get("area_km2"), " km²")),
+            ("Share of land", _land_measurement(
+                (float(detail["area_share"]) * 100.0
+                 if detail.get("area_share") is not None else None), "%")),
+            ("Regional relief", _land_measurement(detail.get("relief_m"), " m")),
+            ("Distance to coast", _land_measurement(
+                detail.get("coast_distance_km"), " km")),
+            ("Mean temperature", _land_measurement(
+                detail.get("temperature_c"), " °C")),
+            ("Moisture index", _land_measurement(
+                detail.get("moisture_index"))),
+        ):
+            if fact_value is not None:
+                lines.append(f"- **{fact_label}**: {fact_value}")
+        elevation = detail.get("elevation_m") or {}
+        if isinstance(elevation, dict) and any(
+                elevation.get(key) is not None for key in ("min", "median", "max")):
+            parts = [
+                f"{key} {_land_measurement(elevation.get(key), ' m')}"
+                for key in ("min", "median", "max")
+                if elevation.get(key) is not None
+            ]
+            lines.append(f"- **Elevation**: {' · '.join(parts)}")
+        centroid = detail.get("centroid") or {}
+        if isinstance(centroid, dict) and (
+                centroid.get("latitude_deg") is not None and
+                centroid.get("longitude_deg") is not None):
+            lines.append(
+                f"- **Centroid**: `{_fmt_coord(float(centroid['latitude_deg']), float(centroid['longitude_deg']))}`")
+        biome = detail.get("dominant_biome") or {}
+        bedrock = detail.get("dominant_bedrock") or {}
+        if isinstance(biome, dict) and biome.get("name"):
+            lines.append(f"- **Dominant biome**: {biome['name']}")
+        if isinstance(bedrock, dict) and bedrock.get("name"):
+            lines.append(f"- **Dominant bedrock**: {bedrock['name']}")
+
+        links = region_links.get(identity) or {}
+        lines.extend(["", "## Realms"])
+        realm_lines = []
+        for overlap in links.get("realms") or []:
+            if not isinstance(overlap, dict):
+                continue
+            realm = realms_by_key.get(str(overlap.get("realm_id")))
+            if not realm:
+                continue
+            suffix = ""
+            if overlap.get("share_of_region_pct") is not None:
+                suffix = (f" — {overlap['share_of_region_pct']:g}% of this "
+                          "region lies in the realm")
+            realm_lines.append(
+                f"- {_realm_link_for_land(realm, detailed_ids)}{suffix}")
+        lines.extend(realm_lines or ["- *No simulated realm overlaps this region.*"])
+
+        lines.extend(["", "## Settlements"])
+        settlement_lines = []
+        for settlement in links.get("settlements") or []:
+            if not isinstance(settlement, dict) or not settlement.get("id"):
+                continue
+            settlement_id = str(settlement["id"])
+            fallback = ("Capital " + settlement_id[1:]
+                        if settlement_id.startswith("C") else
+                        "Settlement " + settlement_id[1:])
+            name = str(city_names.get(settlement_id) or fallback)
+            role = ("capital" if settlement.get("kind") == "capital"
+                    else "secondary centre")
+            settlement_lines.append(f"- [[{name}]] — {role}")
+        lines.extend(settlement_lines or ["- *No generated settlement lies inside this region.*"])
+
+        lines.extend(["", "## Neighbours"])
+        neighbour_lines = []
+        for neighbour in detail.get("neighbours") or []:
+            if not isinstance(neighbour, dict):
+                continue
+            neighbour_target = land_pages.get(str(neighbour.get("id")))
+            if neighbour_target:
+                neighbour_lines.append(f"- {neighbour_target['wiki']}")
+        lines.extend(neighbour_lines or ["- *No touching natural region is recorded.*"])
+        lines.extend(["", "---", "[[Lands]] | [[Overview]]"])
+        with open(os.path.join(lands_dir, target["filename"]), "w",
+                  encoding="utf-8") as handle:
+            handle.write("\n".join(lines).rstrip() + "\n")
 
 
 def _write_author_notes(codex_dir: str, notes: dict):

@@ -548,6 +548,17 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         repair_attempts=repair_attempts,
     )
 
+    from .handbook import (build_handbooks, measure_natural_region_links,
+                           measure_realm_geography)
+    stats["realm_geography"] = measure_realm_geography(
+        grid, land, elev, hyd, civ, settle, fant, biome_id, named,
+        physiographic_region=physiography["region_map"],
+        physiographic_regions=physiography["regions"])
+    stats["natural_region_links"] = measure_natural_region_links(
+        physiography["region_map"], physiography["regions"],
+        stats["realm_geography"], stats.get("cradles") or [],
+        stats.get("secondary_centres") or [])
+
     lore_forge = LoreForge(seed, named, civ, hyd, fant, settle, stats)
     lore_data = lore_forge.generate_all_lore()
     # The author's lore edits survive re-simulation too.
@@ -559,9 +570,6 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     build_codex_vault(out_dir, lore_data, stats)
     stats["lore"] = lore_data
 
-    from .handbook import measure_realm_geography, build_handbooks
-    stats["realm_geography"] = measure_realm_geography(
-        grid, land, elev, hyd, civ, settle, fant, biome_id, named)
     build_handbooks(out_dir, lore_data, stats)
 
     # 9. Re-render the WHOLE stack, so every layer the studio shows (relief,
