@@ -116,6 +116,11 @@ const state = {
   // Codex State
   activeCodexView: 'overview',
   codexSearchQuery: '',
+  landGazetteer: null,
+  landGazetteerLoadingWorldId: null,
+  activeLandRegionId: null,
+  landRegionDetails: new Map(),
+  landRegionLoading: new Set(),
   
   // Pan & Zoom Map State
   mapZoom: 1.0,
@@ -4627,6 +4632,7 @@ function setupCodexBrowser() {
       document.querySelectorAll('.codex-nav-link').forEach(l => l.classList.remove('active'));
       link.classList.add('active');
       state.activeCodexView = link.dataset.view;
+      if (state.activeCodexView === 'lands') state.activeLandRegionId = null;
       renderActiveCodexView();
     });
   });
@@ -4634,6 +4640,7 @@ function setupCodexBrowser() {
   if (elements.codexSearchInput) {
     elements.codexSearchInput.addEventListener('input', (e) => {
       state.codexSearchQuery = e.target.value.toLowerCase().trim();
+      if (state.activeCodexView === 'lands') state.activeLandRegionId = null;
       renderActiveCodexView();
     });
   }
@@ -4643,6 +4650,19 @@ function setupCodexBrowser() {
   // per-link onclick that used to be generated from untrusted input.
   if (elements.dossierContent) {
     elements.dossierContent.addEventListener('click', (event) => {
+      const landIndex = event.target.closest('[data-land-index]');
+      if (landIndex && elements.dossierContent.contains(landIndex)) {
+        event.preventDefault();
+        state.activeLandRegionId = null;
+        renderLandsView();
+        return;
+      }
+      const landRegion = event.target.closest('[data-land-region]');
+      if (landRegion && elements.dossierContent.contains(landRegion)) {
+        event.preventDefault();
+        openLandRegion(landRegion.getAttribute('data-land-region'));
+        return;
+      }
       const internal = event.target.closest('a[href^="#atlas-"]');
       if (internal && elements.dossierContent.contains(internal)) {
         event.preventDefault();
@@ -4826,9 +4846,392 @@ function searchMarkdownSnippets(markdownText, query) {
   return output.join('\n');
 }
 
+const LAND_FORM_ORDER = Object.freeze([
+  'mountains', 'hills', 'plateau', 'basin', 'plain', 'coastal_plain',
+  'river_corridor',
+]);
+const LAND_FORM_LABELS = Object.freeze({
+  mountains: 'Mountains',
+  hills: 'Hills',
+  plateau: 'Plateaux',
+  basin: 'Basins',
+  plain: 'Plains',
+  coastal_plain: 'Coastal plains',
+  river_corridor: 'River corridors',
+});
+
+function humanizeLandValue(value) {
+  const text = String(value || '').trim().replaceAll('_', ' ');
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : 'Not recorded';
+}
+
+function landRegionName(region) {
+  return String(region?.name || region?.label || region?.id || 'Unnamed region');
+}
+
+function groupLandRegions(regions, query = '') {
+  const needle = String(query || '').trim().toLowerCase();
+  const candidates = (Array.isArray(regions) ? regions : [])
+    .filter(region => region && typeof region === 'object' && region.id != null)
+    .filter(region => !needle || [
+      region.name, region.label, region.landform, region.character,
+    ].some(value => String(value || '').toLowerCase().includes(needle)))
+    .sort((left, right) => {
+      const areaDifference = Number(right.area_km2 || 0) - Number(left.area_km2 || 0);
+      return areaDifference || landRegionName(left).localeCompare(landRegionName(right));
+    });
+  const grouped = new Map();
+  candidates.forEach(region => {
+    const key = String(region.landform || 'unclassified');
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(region);
+  });
+  const order = new Map(LAND_FORM_ORDER.map((key, index) => [key, index]));
+  return [...grouped.entries()]
+    .sort(([left], [right]) => {
+      const leftOrder = order.has(left) ? order.get(left) : LAND_FORM_ORDER.length;
+      const rightOrder = order.has(right) ? order.get(right) : LAND_FORM_ORDER.length;
+      return leftOrder - rightOrder || left.localeCompare(right);
+    })
+    .map(([key, groupedRegions]) => ({ key, regions: groupedRegions }));
+}
+
+function createLandElement(tag, className = '', text = null) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== null) node.textContent = String(text);
+  return node;
+}
+
+function formatLandNumber(value, digits = 0) {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  if (!Number.isFinite(number)) return null;
+  return number.toLocaleString(undefined, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+}
+
+function formatLandCoordinate(value, positive, negative) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return null;
+  return `${Math.abs(number).toFixed(3)}° ${number >= 0 ? positive : negative}`;
+}
+
+function currentLandResolutionKm() {
+  const view = state.mapCatalog.find(row => row.id === 'natural_regions');
+  const value = view?.resolution?.km_per_cell
+    ?? view?.resolution?.honesty?.simulation?.km_per_cell;
+  return Number.isFinite(Number(value)) ? Number(value) : null;
+}
+
+function addLandFact(grid, label, value) {
+  const fact = createLandElement('div', 'land-fact');
+  fact.append(
+    createLandElement('dt', 'land-fact-label', label),
+    createLandElement('dd', 'land-fact-value', value == null ? 'Not recorded' : value),
+  );
+  grid.append(fact);
+}
+
+function renderLandMessage(title, message, options = {}) {
+  const root = createLandElement('article', 'lands-browser land-message');
+  if (options.back) {
+    const back = createLandElement('button', 'land-back-button', 'Back to all lands');
+    back.type = 'button';
+    back.setAttribute('data-land-index', 'true');
+    root.append(back);
+  }
+  root.append(
+    createLandElement('h1', '', title),
+    createLandElement('p', '', message),
+  );
+  elements.dossierContent.replaceChildren(root);
+}
+
+function renderLandGazetteer(report) {
+  const regions = Array.isArray(report?.regions) ? report.regions : [];
+  const groups = groupLandRegions(regions, state.codexSearchQuery);
+  const visibleCount = groups.reduce((total, group) => total + group.regions.length, 0);
+  const root = createLandElement('article', 'lands-browser');
+  const header = createLandElement('header', 'lands-index-head');
+  header.append(
+    createLandElement('p', 'eyebrow', 'Measured natural regions'),
+    createLandElement('h1', '', 'Lands'),
+    createLandElement(
+      'p', 'lands-intro',
+      'A gazetteer of contiguous landscapes the saved simulation found. These are physical regions, not political realms or author-drawn regional projects.',
+    ),
+    createLandElement(
+      'p', 'lands-count',
+      state.codexSearchQuery
+        ? `${visibleCount.toLocaleString()} of ${regions.length.toLocaleString()} regions match this search.`
+        : `${regions.length.toLocaleString()} named regions, grouped by landform and ordered by area.`,
+    ),
+  );
+  root.append(header);
+
+  if (!visibleCount) {
+    root.append(createLandElement(
+      'p', 'lands-empty',
+      'No natural region matches this search. Try a name, landform, or character such as arid or frozen.',
+    ));
+    elements.dossierContent.replaceChildren(root);
+    return;
+  }
+
+  groups.forEach(group => {
+    const section = createLandElement('section', 'landform-group');
+    const heading = createLandElement(
+      'h2', '', LAND_FORM_LABELS[group.key] || humanizeLandValue(group.key));
+    const count = createLandElement(
+      'span', 'landform-count', group.regions.length.toLocaleString());
+    heading.append(count);
+    section.append(heading);
+    const list = createLandElement('ul', 'land-region-list');
+    group.regions.forEach(region => {
+      const item = createLandElement('li');
+      const button = createLandElement('button', 'land-region-button');
+      button.type = 'button';
+      button.setAttribute('data-land-region', String(region.id));
+      button.append(
+        createLandElement('span', 'land-region-name', landRegionName(region)),
+        createLandElement(
+          'span', 'land-region-meta',
+          `${humanizeLandValue(region.label)} · ${formatLandNumber(region.area_km2) || 'unknown'} km²`,
+        ),
+      );
+      item.append(button);
+      list.append(item);
+    });
+    section.append(list);
+    root.append(section);
+  });
+  elements.dossierContent.replaceChildren(root);
+}
+
+function renderLandRegionDetail(detail) {
+  const root = createLandElement('article', 'lands-browser land-detail');
+  const back = createLandElement('button', 'land-back-button', 'Back to all lands');
+  back.type = 'button';
+  back.setAttribute('data-land-index', 'true');
+  root.append(back);
+
+  const header = createLandElement('header', 'land-detail-head');
+  header.append(
+    createLandElement('p', 'eyebrow', humanizeLandValue(detail.label)),
+    createLandElement('h1', '', landRegionName(detail)),
+    createLandElement(
+      'p', 'lands-intro',
+      'A natural region measured from the saved world. Its boundary follows the simulated ground; it is not a realm, a regional lens, or an author annotation.',
+    ),
+  );
+  root.append(header);
+
+  const identity = createLandElement('section', 'land-detail-section');
+  identity.append(createLandElement('h2', '', 'What it is made of'));
+  const identityFacts = createLandElement('dl', 'land-fact-grid');
+  addLandFact(identityFacts, 'Landform', humanizeLandValue(detail.landform));
+  addLandFact(identityFacts, 'Dominant biome', detail.dominant_biome?.name);
+  addLandFact(identityFacts, 'Dominant bedrock', detail.dominant_bedrock?.name);
+  addLandFact(identityFacts, 'Isolated landmass', detail.isolated == null
+    ? null : detail.isolated ? 'Yes' : 'No');
+  identity.append(identityFacts);
+  root.append(identity);
+
+  const measured = createLandElement('section', 'land-detail-section');
+  measured.append(createLandElement('h2', '', 'What happens there'));
+  const measuredFacts = createLandElement('dl', 'land-fact-grid');
+  addLandFact(measuredFacts, 'Character', humanizeLandValue(detail.character));
+  addLandFact(measuredFacts, 'Area', formatLandNumber(detail.area_km2, 1) == null
+    ? null : `${formatLandNumber(detail.area_km2, 1)} km²`);
+  addLandFact(measuredFacts, 'Share of land', formatLandNumber(
+    Number(detail.area_share) * 100, 2) == null
+    ? null : `${formatLandNumber(Number(detail.area_share) * 100, 2)}%`);
+  addLandFact(measuredFacts, 'Elevation range',
+    formatLandNumber(detail.elevation_m?.min, 1) == null
+      || formatLandNumber(detail.elevation_m?.max, 1) == null
+      ? null
+      : `${formatLandNumber(detail.elevation_m.min, 1)}–${formatLandNumber(detail.elevation_m.max, 1)} m`);
+  addLandFact(measuredFacts, 'Median elevation',
+    formatLandNumber(detail.elevation_m?.median, 1) == null
+      ? null : `${formatLandNumber(detail.elevation_m.median, 1)} m`);
+  addLandFact(measuredFacts, 'Regional relief',
+    formatLandNumber(detail.relief_m, 1) == null
+      ? null : `${formatLandNumber(detail.relief_m, 1)} m`);
+  addLandFact(measuredFacts, 'Mean temperature',
+    formatLandNumber(detail.temperature_c, 2) == null
+      ? null : `${formatLandNumber(detail.temperature_c, 2)} °C`);
+  addLandFact(measuredFacts, 'Moisture index',
+    formatLandNumber(detail.moisture_index, 3) == null
+      ? null : `${formatLandNumber(detail.moisture_index, 3)} · unitless index`);
+  addLandFact(measuredFacts, 'Distance to coast',
+    formatLandNumber(detail.coast_distance_km, 1) == null
+      ? null : `${formatLandNumber(detail.coast_distance_km, 1)} km`);
+  const latitude = formatLandCoordinate(
+    detail.centroid?.latitude_deg, 'N', 'S');
+  const longitude = formatLandCoordinate(
+    detail.centroid?.longitude_deg, 'E', 'W');
+  addLandFact(measuredFacts, 'Centroid', latitude && longitude
+    ? `${latitude}, ${longitude}` : null);
+  measured.append(measuredFacts);
+  root.append(measured);
+
+  const neighbours = createLandElement('section', 'land-detail-section');
+  neighbours.append(createLandElement('h2', '', 'Neighbours'));
+  const neighbourList = createLandElement('div', 'land-neighbour-list');
+  (Array.isArray(detail.neighbours) ? detail.neighbours : []).forEach(neighbour => {
+    if (!neighbour?.id) return;
+    const button = createLandElement(
+      'button', 'land-neighbour-button',
+      neighbour.name || neighbour.label || neighbour.id);
+    button.type = 'button';
+    button.setAttribute('data-land-region', String(neighbour.id));
+    neighbourList.append(button);
+  });
+  if (!neighbourList.childElementCount) {
+    neighbourList.append(createLandElement(
+      'p', 'lands-empty', 'No neighbouring natural region is recorded.'));
+  }
+  neighbours.append(neighbourList);
+  root.append(neighbours);
+
+  const record = createLandElement('section', 'land-detail-section land-record');
+  record.append(createLandElement('h2', '', 'Record'));
+  const recordFacts = createLandElement('dl', 'land-fact-grid');
+  addLandFact(recordFacts, 'Stable region ID', detail.id);
+  addLandFact(recordFacts, 'Naming vocabulary', humanizeLandValue(detail.naming_kind));
+  addLandFact(recordFacts, 'Saved cells', formatLandNumber(detail.cells));
+  record.append(recordFacts);
+  root.append(record);
+
+  const resolution = currentLandResolutionKm();
+  const cells = formatLandNumber(detail.cells);
+  const honesty = createLandElement('p', 'land-honesty');
+  honesty.textContent = resolution == null
+    ? `Statistics are measured over ${cells || 'the region’s'} saved simulation cells at this world’s saved resolution. The simulation did not create features below one saved cell.`
+    : `Statistics are measured over ${cells || 'the region’s'} saved simulation cells at this world’s resolution of about ${formatLandNumber(resolution, 1)} km per cell. The simulation did not create features below one saved cell.`;
+  root.append(honesty);
+  elements.dossierContent.replaceChildren(root);
+}
+
+async function loadLandGazetteer(force = false) {
+  if (!state.activeWorldId) return;
+  const worldId = state.activeWorldId;
+  if (!force && state.landGazetteer?.worldId === worldId) return;
+  if (state.landGazetteerLoadingWorldId === worldId) return;
+  state.landGazetteerLoadingWorldId = worldId;
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(worldId)}/physiography`,
+      { cache: 'no-store' });
+    const payload = await response.json();
+    if (state.activeWorldId !== worldId) return;
+    state.landGazetteer = response.ok
+      ? { worldId, available: true, report: payload }
+      : { worldId, available: false,
+          error: payload.error || 'Natural regions are unavailable.' };
+  } catch (error) {
+    if (state.activeWorldId !== worldId) return;
+    state.landGazetteer = {
+      worldId, available: false,
+      error: `Could not read the natural-region gazetteer: ${error.message}`,
+    };
+  } finally {
+    if (state.landGazetteerLoadingWorldId === worldId) {
+      state.landGazetteerLoadingWorldId = null;
+    }
+    if (state.activeWorldId === worldId && state.activeCodexView === 'lands') {
+      renderLandsView();
+    }
+  }
+}
+
+async function loadLandRegionDetail(regionId) {
+  if (!state.activeWorldId || !regionId) return;
+  const worldId = state.activeWorldId;
+  const key = `${worldId}:${regionId}`;
+  if (state.landRegionDetails.has(key) || state.landRegionLoading.has(key)) return;
+  state.landRegionLoading.add(key);
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(worldId)}/physiography/${encodeURIComponent(regionId)}`,
+      { cache: 'no-cache' });
+    const payload = await response.json();
+    if (state.activeWorldId !== worldId) return;
+    state.landRegionDetails.set(key, response.ok
+      ? { detail: payload }
+      : { error: payload.error || 'Natural region not found.' });
+  } catch (error) {
+    if (state.activeWorldId !== worldId) return;
+    state.landRegionDetails.set(key, {
+      error: `Could not read this natural region: ${error.message}`,
+    });
+  } finally {
+    state.landRegionLoading.delete(key);
+    if (state.activeWorldId === worldId
+        && state.activeCodexView === 'lands'
+        && state.activeLandRegionId === regionId) {
+      renderLandsView();
+    }
+  }
+}
+
+function openLandRegion(regionId) {
+  if (!regionId) return;
+  state.activeCodexView = 'lands';
+  state.activeLandRegionId = String(regionId);
+  document.querySelectorAll('.codex-nav-link')
+    .forEach(link => link.classList.toggle('active', link.dataset.view === 'lands'));
+  renderLandsView();
+}
+
+function renderLandsView() {
+  if (!state.activeWorldId) {
+    renderLandMessage(
+      'Lands', 'Open a saved world to read its measured natural regions.');
+    return;
+  }
+  const gazetteer = state.landGazetteer;
+  if (!gazetteer || gazetteer.worldId !== state.activeWorldId) {
+    renderLandMessage('Lands', 'Reading the saved natural-region gazetteer…');
+    loadLandGazetteer();
+    return;
+  }
+  if (!gazetteer.available) {
+    renderLandMessage('Lands unavailable', gazetteer.error);
+    return;
+  }
+  if (!state.activeLandRegionId) {
+    renderLandGazetteer(gazetteer.report);
+    return;
+  }
+  const key = `${state.activeWorldId}:${state.activeLandRegionId}`;
+  const cached = state.landRegionDetails.get(key);
+  if (cached?.detail) {
+    renderLandRegionDetail(cached.detail);
+    return;
+  }
+  if (cached?.error) {
+    renderLandMessage('Region unavailable', cached.error, { back: true });
+    return;
+  }
+  renderLandMessage('Reading region', 'Resolving its measured ground and neighbours…', {
+    back: true,
+  });
+  loadLandRegionDetail(state.activeLandRegionId);
+}
+
 function renderActiveCodexView() {
+  const view = state.activeCodexView;
   const lore = (state.activeWorldData && state.activeWorldData.lore) || null;
   const dossier = (state.activeWorldData && state.activeWorldData.dossier_markdown) || null;
+
+  if (view === 'lands') {
+    renderLandsView();
+    return;
+  }
 
   if (!lore && !dossier) {
     elements.dossierContent.innerHTML = `
@@ -4840,8 +5243,6 @@ function renderActiveCodexView() {
   }
 
   let mdContent = '';
-  const view = state.activeCodexView;
-
   if (view === 'raw_dossier' || !lore) {
     mdContent = dossier || '# World Physical Dossier\n\nNo physical dossier available.';
   } else if (view === 'overview') {
@@ -4937,6 +5338,7 @@ function viewLink(view, label) {
 
 function openCodexView(view) {
   state.activeCodexView = view;
+  if (view === 'lands') state.activeLandRegionId = null;
   document.querySelectorAll('.codex-nav-link')
     .forEach(l => l.classList.toggle('active', l.dataset.view === view));
   renderActiveCodexView();
@@ -6774,6 +7176,11 @@ async function loadWorldIntoStudio(worldId, options = {}) {
       state.loreMapData = null;
       state.regionCatalog = null;
       state.activeRegion = null;
+      state.landGazetteer = null;
+      state.landGazetteerLoadingWorldId = null;
+      state.activeLandRegionId = null;
+      state.landRegionDetails = new Map();
+      state.landRegionLoading = new Set();
       state.campaignData = null;
       state.regionalProjectData = null;
       state.regionalRouteDraft = [];

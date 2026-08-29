@@ -1,0 +1,136 @@
+"""The Codex Lands gazetteer expresses saved physiography without lore guesses."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import textwrap
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+STYLES = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
+NODE = shutil.which("node")
+
+
+def _between(source: str, start: str, end: str) -> str:
+    return source.split(start, 1)[1].split(end, 1)[0]
+
+
+def _run_grouping(script: str):
+    policy = "const LAND_FORM_ORDER" + _between(
+        APP, "const LAND_FORM_ORDER", "function createLandElement")
+    result = subprocess.run(
+        [NODE, "-e", textwrap.dedent(f"""
+            {policy}
+            {script}
+        """)],
+        capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+def test_lands_precedes_politics_in_the_codex_navigation():
+    lands = INDEX.index('data-view="lands"')
+    realms = INDEX.index('data-view="realms"')
+    assert lands < realms
+    assert 'placeholder="Search codex and lands"' in INDEX
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for Lands policy")
+def test_regions_group_by_landform_and_sort_by_area_before_name():
+    result = _run_grouping("""
+        const regions = [
+          {id: 'small', name: 'Zulu', label: 'plain', landform: 'plain',
+           character: 'temperate', area_km2: 10},
+          {id: 'large', name: 'Alpha', label: 'plain', landform: 'plain',
+           character: 'temperate', area_km2: 30},
+          {id: 'range', name: 'Needles', label: 'range', landform: 'mountains',
+           character: 'frozen', area_km2: 20},
+        ];
+        process.stdout.write(JSON.stringify({
+          groups: groupLandRegions(regions, '').map(group => ({
+            key: group.key, ids: group.regions.map(region => region.id),
+          })),
+          search: groupLandRegions(regions, 'temperate')
+            .flatMap(group => group.regions.map(region => region.id)),
+        }));
+    """)
+    assert result == {
+        "groups": [
+            {"key": "mountains", "ids": ["range"]},
+            {"key": "plain", "ids": ["large", "small"]},
+        ],
+        "search": ["large", "small"],
+    }
+
+
+def test_lands_fetches_collection_and_detail_without_unescaped_path_parts():
+    block = _between(APP, "async function loadLandGazetteer", "function renderActiveCodexView")
+    assert "/physiography`" in block
+    assert "/physiography/${encodeURIComponent(regionId)}`" in block
+    assert "response.ok" in block
+    assert "state.activeWorldId !== worldId" in block
+
+
+def test_lands_renderer_uses_text_nodes_for_every_saved_region_string():
+    block = _between(APP, "function createLandElement", "function renderActiveCodexView")
+    assert "textContent" in block
+    assert "replaceChildren" in block
+    assert "innerHTML" not in block
+    assert "setAttribute('data-land-region'" in block
+
+
+def test_region_page_labels_every_planned_measurement_and_its_unit():
+    block = _between(APP, "function renderLandRegionDetail", "async function loadLandGazetteer")
+    assert "What it is made of" in block
+    assert "What happens there" in block
+    for label in (
+        "Landform", "Character", "Area", "Share of land",
+        "Elevation range", "Median elevation", "Regional relief",
+        "Mean temperature", "Moisture index", "Distance to coast",
+        "Dominant biome", "Dominant bedrock", "Centroid",
+        "Stable region ID", "Naming vocabulary",
+    ):
+        assert label in block
+    for unit in ("km²", "%", "m", "°C", "unitless", "km per cell"):
+        assert unit in block
+    assert "Neighbours" in block
+    assert "saved simulation cells" in block
+    assert "did not create features below one saved cell" in block
+
+
+def test_missing_land_measurements_are_not_rendered_as_zero():
+    block = _between(APP, "function formatLandNumber", "function formatLandCoordinate")
+    assert "value === null || value === undefined || value === ''" in block
+
+
+def test_lands_is_available_without_lore_and_resets_on_world_switch():
+    renderer = _between(APP, "function renderActiveCodexView", "function openCodexArticle")
+    assert renderer.index("view === 'lands'") < renderer.index("!lore && !dossier")
+    loader = _between(APP, "async function loadWorldIntoStudio", "async function toggleFavorite")
+    for reset in (
+        "state.landGazetteer = null",
+        "state.activeLandRegionId = null",
+        "state.landRegionDetails = new Map()",
+        "state.landRegionLoading = new Set()",
+    ):
+        assert reset in loader
+
+
+def test_lands_layout_has_desktop_and_phone_reading_shapes():
+    for selector in (
+        ".lands-browser", ".land-region-list", ".land-region-button",
+        ".land-fact-grid", ".land-neighbour-list",
+    ):
+        assert selector in STYLES
+    mobile = STYLES.rsplit("@media (max-width: 760px)", 1)[1]
+    assert ".land-region-list" in mobile
+    assert ".land-fact-grid" in mobile
