@@ -164,16 +164,34 @@ class MapDensityDashboardContractTests(unittest.TestCase):
             self.assertIn(f'<option value="{value}"', INDEX)
             self.assertIn(f'>{label}</option>', INDEX)
 
-    def test_honesty_badge_is_persistent_inside_the_render_studio_bar(self):
-        studio = INDEX[
+    def test_honesty_badge_is_persistent_on_the_maps_bottom_band(self):
+        """It moved out of the Render Studio summary, and why matters.
+
+        The original placement had a stated reason: every floating panel --
+        cell inspector, Regional Lens, the labs, the sculpt preview -- docks
+        to the map's top edge, and "a claim nobody can move or close is worse
+        than useless once something lands on top of it".
+
+        That still holds for the top edge. It no longer decides the question.
+        The World workspace now gives the bottom of the map a defined band --
+        reading key left, this right -- and every panel the comment warned
+        about docks top-right, which was measured rather than assumed. Filing
+        a fact about what is already on screen inside a control the author has
+        to open was the wrong home for it.
+        """
+        panel = INDEX[
             INDEX.index('<details class="render-studio"'):
             INDEX.index('id="map-viewport"')
         ]
-        summary = studio[studio.index('<summary'):studio.index('</summary>')]
-        self.assertIn('<span id="map-resolution-badge"', summary)
-        self.assertIn('id="map-resolution-summary"', summary)
-        self.assertIn('id="map-resolution-explanation"', summary)
-        self.assertNotIn('map-resolution-badge hidden', summary)
+        # Out of the disclosure...
+        summary = panel[panel.index('<summary'):panel.index('</summary>')]
+        self.assertNotIn('<span id="map-resolution-badge"', summary)
+        # ...and standing on its own, before the map it describes.
+        self.assertIn('<span id="map-resolution-badge"', panel)
+        self.assertIn('id="map-resolution-summary"', panel)
+        self.assertIn('id="map-resolution-explanation"', panel)
+        self.assertNotIn('map-resolution-badge hidden', panel)
+        # Never inside the viewport, where a docked panel could land on it.
         viewport = INDEX[INDEX.index('id="map-viewport"'):]
         self.assertNotIn('id="map-resolution-badge"', viewport)
 
@@ -181,12 +199,11 @@ class MapDensityDashboardContractTests(unittest.TestCase):
         # The paragraph used to print permanently beside the measurement, so a
         # block of prose sat across the top of every map with no way to put it
         # away. The claim stays; the explanation of the claim folds up.
-        studio = INDEX[
+        panel = INDEX[
             INDEX.index('<details class="render-studio"'):
             INDEX.index('id="map-viewport"')
         ]
-        badge = studio[studio.index('id="map-resolution-badge"'):
-                       studio.index('</summary>')]
+        badge = panel[panel.index('id="map-resolution-badge"'):]
         self.assertIn('id="map-resolution-toggle"', badge)
         self.assertIn('aria-controls="map-resolution-explanation"', badge)
         self.assertIn('aria-expanded="false"', badge)

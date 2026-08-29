@@ -1592,25 +1592,19 @@
                      explains it is a different thing, and reading it once is
                      enough, so it collapses.
 
-                     It reads in this bar rather than floating over the map
-                     because every other floating panel — cell inspector,
-                     Regional Lens, the labs, the sculpt preview — docks to the
-                     same top edge, and a claim nobody can move or close is
-                     worse than useless once something lands on top of it. Here
-                     it shares a row with the controls it is a caveat about, and
-                     it takes space from the map instead of covering it. -->
-                <span id="map-resolution-badge" class="map-resolution-badge"
-                      role="status" aria-live="polite">
-                  <span class="map-resolution-line">
-                    <strong id="map-resolution-summary">Drawing resolution unavailable</strong>
-                    <button type="button" id="map-resolution-toggle"
-                            class="map-resolution-toggle"
-                            aria-expanded="false"
-                            aria-controls="map-resolution-explanation"
-                            title="What this measurement means">What this means</button>
-                  </span>
-                  <span id="map-resolution-explanation" hidden>Open a saved world to compare drawing and simulation resolution.</span>
-                </span>
+                     It used to read inside the Render Studio bar, because
+                     every other floating panel — cell inspector, Regional
+                     Lens, the labs, the sculpt preview — docks to the map's
+                     top edge, and a claim nobody can move or close is worse
+                     than useless once something lands on top of it.
+
+                     That still holds for the top edge and no longer decides
+                     the question. The World workspace gives the bottom of the
+                     map a defined band: reading key on the left, this on the
+                     right, and every panel the old note warned about docks
+                     top-right — measured, not assumed. It also stops being a
+                     fact about what is already on screen that an author has
+                     to open a control to read. -->
               </summary>
               <div class="render-studio-body">
                 <p id="render-honesty" class="render-honesty" aria-live="polite">
@@ -1652,6 +1646,18 @@
 
             <!-- The panel the layer tabs control. Named from the active view
                  so switching a layer announces what is now on screen. -->
+                <span id="map-resolution-badge" class="map-resolution-badge"
+                      role="status" aria-live="polite">
+                  <span class="map-resolution-line">
+                    <strong id="map-resolution-summary">Drawing resolution unavailable</strong>
+                    <button type="button" id="map-resolution-toggle"
+                            class="map-resolution-toggle"
+                            aria-expanded="false"
+                            aria-controls="map-resolution-explanation"
+                            title="What this measurement means">What this means</button>
+                  </span>
+                  <span id="map-resolution-explanation" hidden>Open a saved world to compare drawing and simulation resolution.</span>
+                </span>
             <div class="map-viewport" id="map-viewport" data-map-surface
                  role="tabpanel" aria-label="World map"
                  data-map-label="World map">

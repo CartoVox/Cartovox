@@ -219,3 +219,35 @@ def test_no_feature_is_locked_behind_an_unavailable_view():
         if "disabled" in markup:
             assert "title=" in markup, (
                 "a disabled view must say why it is unavailable")
+
+
+STYLES = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
+
+
+def test_the_floating_layout_is_a_wide_viewport_affordance():
+    """Floating chrome needs room to float, and a phone has none.
+
+    Measured at 390x844 before this was scoped: the world card, the head, the
+    sculptor, Render Studio, the reading key and the resolution claim all
+    landed on each other and on a 195px map. The stacked layout stands
+    underneath, which is the right arrangement on a narrow screen anyway --
+    one thing at a time, in order.
+    """
+    start = STYLES.index("World workspace — the map is the workspace")
+    block = STYLES[start:STYLES.index("\n/* Project findings:", start)]
+    assert "@media (min-width: 900px) {" in block
+    # The layout rules live inside it, not beside it.
+    assert block.index("@media") < block.index("#tab-studio .map-viewport")
+    assert block.index("@media") < block.index("#map-resolution-badge")
+
+
+def test_the_dock_ramp_is_not_scoped_to_a_width():
+    """A theme rule is not a layout rule.
+
+    The floating cards keep the dark ramp at every width, because the reason
+    is their surface, not the viewport.
+    """
+    start = STYLES.index("The World workspace's floating chrome joins the same list")
+    block = STYLES[start - 400:start + 900]
+    assert "#tab-studio #world-context-panel" in block
+    assert "@media" not in block
