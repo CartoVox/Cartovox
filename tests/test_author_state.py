@@ -1,0 +1,364 @@
+"""Authored state may not be collateral damage.
+
+The destructive buttons already have their own confirmations.  This contract
+covers the less visible class: opening, generating, reloading, switching a
+tool, or applying an edit that happens to replace in-memory state on the way.
+
+The matrix is deliberately explicit.  A new operation or kind of authored
+state has to be classified here, and every non-retained cell names the
+confirmation, recovery slot, committed destination, or narrow transient-state
+exception that makes it honest.
+"""
+
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+from conftest import strip_comments
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+EDITOR = (ROOT / "web" / "editor.js").read_text(encoding="utf-8")
+
+KEEP = "retained"
+CONFIRM = "confirmed before replacement"
+RECOVER = "recoverable draft"
+COMMIT = "cleared only after commit"
+SERVER = "saved world record"
+TRANSIENT = "declared transient"
+
+STATES = (
+    "settings sheet",
+    "world brief",
+    "nation brief",
+    "tectonic intent",
+    "annotations",
+    "pins",
+    "routes",
+    "campaign notes",
+    "regional project edits",
+    "filters",
+)
+
+OPERATIONS = (
+    "generation",
+    "preset change",
+    "world open",
+    "tab switch",
+    "reload",
+    "re-simulation",
+    "sculpt apply",
+    "lore override",
+    "import",
+)
+
+# One value for every operation/state intersection.  KEEP is not inferred:
+# spelling it out is what makes a review show the complete decision rather
+# than only the cases the implementation happened to notice.
+OPERATION_STATE = {
+    "generation": {
+        "settings sheet": RECOVER,
+        "world brief": KEEP,
+        "nation brief": KEEP,
+        "tectonic intent": KEEP,
+        "annotations": SERVER,
+        "pins": RECOVER,
+        "routes": RECOVER,
+        "campaign notes": RECOVER,
+        "regional project edits": RECOVER,
+        "filters": KEEP,
+    },
+    "preset change": {
+        "settings sheet": CONFIRM,
+        "world brief": KEEP,
+        "nation brief": KEEP,
+        "tectonic intent": KEEP,
+        "annotations": KEEP,
+        "pins": KEEP,
+        "routes": KEEP,
+        "campaign notes": KEEP,
+        "regional project edits": KEEP,
+        "filters": KEEP,
+    },
+    "world open": {
+        "settings sheet": RECOVER,
+        "world brief": KEEP,
+        "nation brief": KEEP,
+        "tectonic intent": KEEP,
+        "annotations": SERVER,
+        "pins": RECOVER,
+        "routes": RECOVER,
+        "campaign notes": RECOVER,
+        "regional project edits": RECOVER,
+        "filters": KEEP,
+    },
+    "tab switch": {state: KEEP for state in STATES},
+    "reload": {
+        "settings sheet": RECOVER,
+        "world brief": RECOVER,
+        "nation brief": RECOVER,
+        "tectonic intent": RECOVER,
+        "annotations": SERVER,
+        "pins": RECOVER,
+        "routes": RECOVER,
+        "campaign notes": RECOVER,
+        "regional project edits": RECOVER,
+        "filters": TRANSIENT,
+    },
+    "re-simulation": {
+        "settings sheet": KEEP,
+        "world brief": KEEP,
+        "nation brief": KEEP,
+        "tectonic intent": KEEP,
+        "annotations": SERVER,
+        "pins": KEEP,
+        "routes": SERVER,
+        "campaign notes": RECOVER,
+        "regional project edits": RECOVER,
+        "filters": KEEP,
+    },
+    "sculpt apply": {
+        "settings sheet": KEEP,
+        "world brief": KEEP,
+        "nation brief": KEEP,
+        "tectonic intent": KEEP,
+        "annotations": SERVER,
+        "pins": COMMIT,
+        "routes": SERVER,
+        "campaign notes": RECOVER,
+        "regional project edits": RECOVER,
+        "filters": KEEP,
+    },
+    "lore override": {
+        "settings sheet": KEEP,
+        "world brief": KEEP,
+        "nation brief": KEEP,
+        "tectonic intent": KEEP,
+        "annotations": COMMIT,
+        "pins": KEEP,
+        "routes": KEEP,
+        "campaign notes": KEEP,
+        "regional project edits": KEEP,
+        "filters": KEEP,
+    },
+    "import": {
+        "settings sheet": RECOVER,
+        "world brief": KEEP,
+        "nation brief": KEEP,
+        "tectonic intent": KEEP,
+        "annotations": SERVER,
+        "pins": RECOVER,
+        "routes": RECOVER,
+        "campaign notes": RECOVER,
+        "regional project edits": RECOVER,
+        "filters": KEEP,
+    },
+}
+
+# Executable evidence for every policy that is not simple retention.  Evidence
+# may be shared by several matrix cells, but no mechanism is accepted on its
+# name alone: each snippet must still exist in the source that owns it.
+MECHANISMS = {
+    CONFIRM: {
+        "source": APP,
+        "evidence": (
+            "confirmPresetChange",
+            "Discard ${count} changed setting",
+            "overridesAreSaved",
+        ),
+        "reason": "a preset replaces every value on the settings sheet",
+    },
+    RECOVER: {
+        "source": APP + EDITOR,
+        "evidence": (
+            "atlasStudio.settingsDraft.v1",
+            "fantasymap.worldBrief",
+            "atlas.nationBrief",
+            "atlas.tectonicIntentDraft",
+            "fantasymap.pendingEdits.",
+            "atlasStudio.campaignDraft.",
+            "atlasStudio.regionalProjectDraft.",
+            "atlasStudio.regionalRouteDraft.",
+        ),
+        "reason": "the draft is scoped to its owner and restored after reload",
+    },
+    COMMIT: {
+        "source": APP + EDITOR,
+        "evidence": (
+            "saveLoreOverrides();",
+            "server has folded this batch into the world's stored overrides",
+            "window.mapEditor.clearPersisted();",
+        ),
+        "reason": "the in-memory copy is cleared only after its durable write",
+    },
+    SERVER: {
+        "source": APP,
+        "evidence": (
+            "/lore_overrides",
+            "/campaigns",
+            "/regional-projects",
+            "/historical-map",
+        ),
+        "reason": "the author record is read back from the saved world",
+    },
+    TRANSIENT: {
+        "source": APP,
+        "evidence": ("dynamicMapFilters", "mapDetailSelections"),
+        "reason": (
+            "map filters select a temporary rendering and do not alter a "
+            "world, draft, annotation, route, or exported record"
+        ),
+    },
+}
+
+
+def function_block(source: str, name: str) -> str:
+    """Return one top-level function through the next top-level function."""
+    match = re.search(rf"^(?:async\s+)?function\s+{re.escape(name)}\s*\(",
+                      source, re.M)
+    if not match:
+        raise AssertionError(f"function {name} is missing")
+    following = re.search(r"^(?:async\s+)?function\s+[A-Za-z_$][\w$]*\s*\(",
+                          source[match.end():], re.M)
+    end = match.end() + following.start() if following else len(source)
+    return strip_comments(source[match.start():end])
+
+
+class AuthorStateMatrixTests(unittest.TestCase):
+    def test_the_plan_operations_are_all_enumerated(self):
+        self.assertEqual(tuple(OPERATION_STATE), OPERATIONS)
+
+    def test_every_operation_answers_for_every_authored_state(self):
+        expected = set(STATES)
+        for operation, row in OPERATION_STATE.items():
+            self.assertEqual(set(row), expected, operation)
+
+    def test_no_cell_allows_a_silent_discard(self):
+        allowed = {KEEP, CONFIRM, RECOVER, COMMIT, SERVER, TRANSIENT}
+        for operation, row in OPERATION_STATE.items():
+            for state, policy in row.items():
+                self.assertIn(policy, allowed, f"{operation}: {state}")
+                self.assertNotIn("discard", policy, f"{operation}: {state}")
+
+    def test_every_nontrivial_policy_has_live_evidence_and_a_reason(self):
+        used = {policy for row in OPERATION_STATE.values()
+                for policy in row.values() if policy != KEEP}
+        self.assertEqual(used, set(MECHANISMS))
+        for policy, mechanism in MECHANISMS.items():
+            self.assertTrue(mechanism["reason"], policy)
+            for evidence in mechanism["evidence"]:
+                self.assertIn(evidence, mechanism["source"],
+                              f"{policy}: {evidence}")
+
+    def test_filters_are_the_only_transient_author_input(self):
+        transient = {(operation, state) for operation, row in
+                     OPERATION_STATE.items() for state, policy in row.items()
+                     if policy == TRANSIENT}
+        self.assertEqual(transient, {("reload", "filters")})
+
+
+class SideEffectProtectionTests(unittest.TestCase):
+    def test_opening_or_importing_a_world_does_not_replace_the_create_brief(self):
+        opened = function_block(APP, "loadWorldIntoStudio")
+        self.assertIn("flushSettingsDraft();", opened)
+        self.assertNotIn("state.activeBrief =", opened)
+        self.assertNotIn("fillBriefForm(", opened)
+        self.assertNotIn("saveBrief();", opened)
+
+        actions = function_block(APP, "setupLayerSwitcher")
+        self.assertIn("/api/project-backup/import", actions)
+        self.assertIn("loadWorldIntoStudio(result.world_id)", actions)
+
+    def test_returning_to_create_restores_the_sheet_world_open_reset(self):
+        tabs = function_block(APP, "setupTabs")
+        self.assertIn("tabId === 'explorer'", tabs)
+        self.assertIn("restoreSettingsDraft();", tabs)
+        opened = function_block(APP, "loadWorldIntoStudio")
+        self.assertLess(opened.index("flushSettingsDraft();"),
+                        opened.index("syncPresetUI(world.preset)"))
+
+    def test_generation_reserves_the_settings_before_the_request(self):
+        generate = function_block(APP, "triggerFullGeneration")
+        self.assertIn("rememberGenerationRecipe(preset)", generate)
+        self.assertLess(generate.index("rememberGenerationRecipe(preset)"),
+                        generate.index("fetch('/api/generate'"))
+
+    def test_regional_route_drafts_are_scoped_restored_and_only_cancelled_out_loud(self):
+        for function in ("regionalProjectCommand", "loadRegionalProjects"):
+            self.assertIn("restoreRegionalRouteDraft();",
+                          function_block(APP, function))
+        tool = function_block(APP, "setRegionalProjectTool")
+        self.assertNotIn("regionalRouteDraft = []", tool)
+        setup = function_block(APP, "setupRegionalProjects")
+        self.assertIn("saveRegionalRouteDraft();", setup)
+        self.assertIn("Discarded the unsaved ${count}-point", setup)
+        self.assertIn("clearRegionalRouteDraft();", setup)
+
+    def test_campaign_and_regional_forms_write_on_input_and_clear_after_save(self):
+        campaign_setup = function_block(APP, "setupCampaignStudio")
+        self.assertIn("addEventListener('input', saveCampaignDraft)",
+                      campaign_setup)
+        self.assertIn("addEventListener('change', saveCampaignDraft)",
+                      campaign_setup)
+        campaign_save = function_block(APP, "saveCampaignProfile")
+        self.assertLess(campaign_save.index("await campaignCommand"),
+                        campaign_save.index("clearCampaignDraft(campaign)"))
+
+        regional_setup = function_block(APP, "setupRegionalProjects")
+        self.assertIn("addEventListener('input', saveRegionalProjectDraft)",
+                      regional_setup)
+        self.assertIn("addEventListener('change', saveRegionalProjectDraft)",
+                      regional_setup)
+        regional_save = function_block(APP, "saveRegionalProject")
+        self.assertLess(regional_save.index("await regionalProjectCommand"),
+                        regional_save.index("clearRegionalProjectDraft(project)"))
+
+    def test_recovery_stays_quiet_when_a_draft_matches_the_saved_record(self):
+        campaign = function_block(APP, "saveCampaignDraft")
+        self.assertIn("campaignDraftMatches(activeCampaign(), draft)", campaign)
+        self.assertLess(campaign.index("campaignDraftMatches"),
+                        campaign.index("localStorage.setItem"))
+        regional = function_block(APP, "saveRegionalProjectDraft")
+        self.assertIn(
+            "regionalProjectDraftMatches(activeRegionalProject(), draft)",
+            regional)
+        self.assertLess(regional.index("regionalProjectDraftMatches"),
+                        regional.index("localStorage.setItem"))
+
+    def test_sculpt_edits_clear_only_in_the_success_callback(self):
+        start = EDITOR.index("async applyAndResimulate()")
+        apply = strip_comments(EDITOR[start:EDITOR.index(
+            "// Instantiate on load", start)])
+        confirm_at = apply.index("A new restorable revision will be recorded")
+        request_at = apply.index("fetch(`/api/worlds/${worldId}/resimulate`")
+        success_at = apply.index("onComplete:")
+        clear_at = apply.index("window.mapEditor.clearPersisted();")
+        self.assertLess(confirm_at, request_at)
+        self.assertLess(request_at, success_at)
+        self.assertLess(success_at, clear_at)
+
+    def test_lore_mutations_call_the_durable_writer(self):
+        setup = function_block(APP, "setupLoreEditor")
+        # Each apply button mutates the override object and invokes the same
+        # PATCH writer; the JSON editor is the eighth save path.
+        self.assertGreaterEqual(setup.count("saveLoreOverrides();"), 8)
+        save = function_block(APP, "saveLoreOverrides")
+        self.assertIn("method: 'PATCH'", save)
+        self.assertIn("body: JSON.stringify({ overrides: state.loreOverrides })",
+                      save)
+
+    def test_reload_slots_are_per_owner_not_one_overwriting_bucket(self):
+        for prefix in (
+                "atlasStudio.campaignDraft.",
+                "atlasStudio.regionalProjectDraft.",
+                "atlasStudio.regionalRouteDraft.",
+                "fantasymap.pendingEdits."):
+            self.assertIn(prefix, APP + EDITOR)
+        self.assertIn("${state.activeWorldId}.${campaign.id}", APP)
+        self.assertIn("${state.activeWorldId}.${project.id}", APP)
+
+
+if __name__ == "__main__":
+    unittest.main()

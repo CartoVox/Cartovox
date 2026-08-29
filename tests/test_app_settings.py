@@ -109,6 +109,15 @@ STATE_OWNERSHIP = {
 #: literal, so they are matched by the template that produces them.
 PREFIXED_STATE_OWNERSHIP = {
     "atlasStudio.loreOverlay.": ("app.js", CLEAR, "per-world overlay choices"),
+    "atlasStudio.campaignDraft.": (
+        "app.js", RETAIN,
+        "unsaved campaign profile text and visibility choices"),
+    "atlasStudio.regionalProjectDraft.": (
+        "app.js", RETAIN,
+        "unsaved regional child-map title, description, notes, and view"),
+    "atlasStudio.regionalRouteDraft.": (
+        "app.js", RETAIN,
+        "an unfinished authored route, scoped to its world and project"),
     "fantasymap.pendingEdits.": (
         "editor.js", RETAIN, "unsaved sculpt edits — authored work"),
 }
