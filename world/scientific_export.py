@@ -20,7 +20,7 @@ from PIL import Image
 from .manifest import read_json
 
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # Public, documented cell fields only.  Keeping this allowlist here makes the
 # download's privacy boundary auditable and prevents later project files from
@@ -67,7 +67,11 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "snowpack_mm": {"title": "End-of-cycle snow-water storage", "units": "millimetres water equivalent"},
     "snowmelt_fraction": {"title": "Runoff supplied by snow or glacier melt", "units": "0 to 1"},
     "groundwater_storage_mm": {"title": "Equilibrated shallow groundwater storage", "units": "millimetres"},
-    "aquifer_id": {"title": "Aquifer body identifier", "units": "category, negative is none"},
+    "aquifer_id": {
+        "title": "Aquifer body identifier",
+        "units": "category, negative is none",
+        "categories": "metadata/aquifers.json::aquifers",
+    },
     "depth_to_water_m": {"title": "Water-table depth below the surface", "units": "metres"},
     "aquifer_thickness_m": {"title": "Saturated aquifer thickness", "units": "metres"},
     "substrate_permeability": {"title": "Hydrologic substrate permeability", "units": "0 to 1"},
@@ -93,6 +97,11 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "biome_id": {"title": "Biome identifier", "units": "category"},
     "canopy": {"title": "Vegetation canopy fraction", "units": "0 to 1"},
     "aridity": {"title": "Aridity index", "units": "dimensionless"},
+    "physiographic_region": {
+        "title": "Natural physiographic region identifier",
+        "units": "category, negative is none",
+        "categories": "metadata/physiography.json::regions",
+    },
     "bedrock_id": {"title": "Bedrock parent-material class", "units": "category"},
     "soil_id": {"title": "Terrestrial soil class", "units": "category"},
     "soil_depth_m": {"title": "Estimated soil profile depth", "units": "metres"},
@@ -141,6 +150,7 @@ _CATEGORICAL = {
     "resource_primary_id", "resource_diversity",
     "drainage_basin_id", "depression_id", "lake_id", "lake_regime_id",
     "channel_regime_id", "stream_order", "channel_morphology_id", "aquifer_id",
+    "physiographic_region",
 }
 _BOOLEAN = {
     "land", "continental_crust", "is_river", "lake", "salt_pan",
@@ -149,6 +159,7 @@ _BOOLEAN = {
 _METADATA_FILES = (
     "simulation_health.json", "tectonic_provenance.json",
     "orbital_forcing.json", "world_features.geojson", "hydrology_graph.json",
+    "physiography.json", "aquifers.json", "domestication.json",
 )
 _PRIVATE_CONFIG_FIELDS = {
     "out_dir", "terrain_heightmap_path", "geologic_foundation_path",
@@ -245,6 +256,7 @@ def build_data_dictionary(archive: Mapping[str, np.ndarray], *,
             "GeoTIFF cell values are numerical data, not colour-mapped images.",
             "The accompanying TFW and PRJ files make the rasters directly placeable in GIS software.",
             "The custom sphere is not Earth and must not be silently assigned EPSG:4326.",
+            "Generated category lookups and physical reports are under metadata/ when the saved world provides them.",
             "The original NPZ is included as the lossless native archive.",
         ],
     }
@@ -298,8 +310,9 @@ def export_scientific_bundle(world_dir: str) -> str:
                     "FANTASY MAP GENERATOR — SCIENTIFIC DATA\n\n"
                     "Open any rasters/*.tif in QGIS or another GIS package. "
                     "Keep its matching .tfw and .prj beside it. Values and "
-                    "units are documented in data_dictionary.json. The NPZ "
-                    "file is the lossless native dataset.\n")
+                    "units are documented in data_dictionary.json. Category "
+                    "lookups and physical reports are under metadata/. The "
+                    "NPZ file is the lossless native dataset.\n")
 
             with zipfile.ZipFile(temporary_zip, "w", zipfile.ZIP_DEFLATED,
                                  compresslevel=6) as bundle:

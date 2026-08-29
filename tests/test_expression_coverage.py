@@ -205,8 +205,6 @@ DISCOVERED_PRODUCT_SURFACES = _discovered_product_surfaces()
 # in the product.  Keep every row explicit: these are product decisions, not a
 # prefix rule.  The tests below verify each claim against its reader.
 PRODUCT_SURFACES = {
-    "physiographic_region": (
-        "cell inspector", "codex:lands", "map:natural_regions", "search:lands"),
     "farming_potential": ("cell inspector", "map:domestication"),
     "farming_origin": ("cell inspector", "map:domestication"),
     "wild_crop_count": ("cell inspector", "map:domestication"),
@@ -355,7 +353,7 @@ def test_internal_reasons_are_field_specific():
 
 
 def test_gis_suitable_findings_are_documented_numeric_rasters():
-    assert SCHEMA_VERSION == 6
+    assert SCHEMA_VERSION == 7
     for field, units in GIS_PROMOTIONS.items():
         assert FIELD_METADATA[field]["units"] == units
         assert FIELD_METADATA[field]["title"], field
@@ -367,9 +365,12 @@ def test_gis_suitable_findings_are_documented_numeric_rasters():
 
 def test_physiographic_regions_remain_explicitly_expressed_by_phase_one():
     facts = EXPRESSION_MATRIX["physiographic_region"]
-    assert facts["scientific_export"] is False
+    assert facts["scientific_export"] is True
     assert facts["product_surfaces"] == (
         "cell inspector", "codex:lands", "map:natural_regions", "search:lands")
+    assert FIELD_METADATA["physiographic_region"]["categories"] == (
+        "metadata/physiography.json::regions")
+    assert "physiographic_region" in _CATEGORICAL
 
 
 def test_orbital_scalars_resolve_to_exported_non_raster_provenance(tmp_path):
