@@ -308,6 +308,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupDesktopIntegration();
   setupPanZoom();
   setupPlanetToggle();
+  setupWorkbenchToggles();
   setupLayerSwitcher();
   setupCodexBrowser();
   setupTrash();
@@ -2607,6 +2608,41 @@ function applyPlanetVisibility(visible) {
   // The renderer sizes itself from a container that was display:none, so it
   // needs telling once the box is real again.
   if (visible) window.dispatchEvent(new Event('resize'));
+}
+
+/* The two workbenches open like the map library: a button in the head, a
+   panel over the right edge, one at a time.
+
+   They keep being <details> so their contents and handlers are untouched;
+   the summary simply stops being the handle, because a disclosure that grows
+   in place belongs to the stacked layout this replaced. */
+const WORKBENCHES = [
+  ['btn-open-sculptor', 'editor-toolbar'],
+  ['btn-open-render', 'render-studio'],
+];
+
+function setWorkbenchOpen(panelId, open) {
+  for (const [buttonId, id] of WORKBENCHES) {
+    const panel = document.getElementById(id);
+    const button = document.getElementById(buttonId);
+    // One at a time: both claim the same edge, and two open panels would put
+    // one behind the other with no way to tell which is in front.
+    const wanted = open && id === panelId;
+    if (panel) panel.open = wanted;
+    if (button) button.setAttribute('aria-expanded', String(wanted));
+  }
+}
+
+function setupWorkbenchToggles() {
+  for (const [buttonId, panelId] of WORKBENCHES) {
+    const button = document.getElementById(buttonId);
+    const panel = document.getElementById(panelId);
+    if (!button || !panel) continue;
+    panel.open = false;
+    button.addEventListener('click', () => {
+      setWorkbenchOpen(panelId, !panel.open);
+    });
+  }
 }
 
 function setupPlanetToggle() {

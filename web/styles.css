@@ -5668,6 +5668,11 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     --world-key-reserve: 224px;
     /* The gap the floating chrome keeps from the workspace edges. */
     --world-dock-inset: 62px;
+    /* What the reading band leaves for the map bar underneath it. The bar is
+       one row of controls plus its own inset; it grew taller than the old
+       flat 62px the moment it took Export and Map detail, and reached up
+       into the key. */
+    --world-bar-clearance: 62px;
   }
 
   /* The map fills the workspace, and the panel stops being a scroll container:
@@ -5736,7 +5741,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   #tab-studio #map-layer-legend {
     position: absolute;
     left: 12px;
-    bottom: 62px;
+    bottom: var(--world-bar-clearance);
     z-index: 4;
     max-width: min(560px, calc(100% - 24px));
     max-height: var(--world-key-reserve);
@@ -5803,7 +5808,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     /* Two insets, not one: the card starts 62px down and the key sits
        62px up from the bottom, so the column loses that gap twice.
        Counting it once put the card 38px into the key. */
-    max-height: calc(100% - (var(--world-dock-inset) * 2)
+    max-height: calc(100% - var(--world-dock-inset)
+                     - var(--world-bar-clearance)
                      - var(--world-key-reserve) - 24px);
     overflow: auto;
     overscroll-behavior: contain;
@@ -5830,7 +5836,9 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     display: flex;
     align-items: center;
     gap: 8px;
-    flex-wrap: wrap;
+    /* One row. Wrapping made the bar 68px tall and it reached into the
+       reading band above it, which reserves a fixed clearance. */
+    flex-wrap: nowrap;
     /* `.map-hud` is pointer-events: none so a drag across it still pans the
        map; each group inside puts them back. A group that forgets renders
        perfectly and cannot be clicked, which is how this arrived. */
@@ -5849,6 +5857,29 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     gap: 6px;
     margin: 0;
     white-space: nowrap;
+    font: 600 0.65625rem/1 var(--sans);
+    color: var(--dock-ink-3);
+  }
+  /* Dressed as what they are: buttons in the map's bar. They arrived from
+     the head wearing `btn-ghost`, which is transparent on a panel and
+     therefore invisible on a map. */
+  #tab-studio .map-hud-view #btn-export-dropdown,
+  #tab-studio .map-hud-view #map-detail-select {
+    min-height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-sm);
+    background: var(--map-scrim-soft);
+    color: var(--dock-ink-2);
+    font: 600 0.65625rem/1 var(--sans);
+    backdrop-filter: blur(8px);
+  }
+  #tab-studio .map-hud-view #map-detail-select { padding-right: 22px; }
+  #tab-studio .map-hud-view #btn-export-dropdown:hover,
+  #tab-studio .map-hud-view #map-detail-select:hover {
+    border-color: var(--accent-line);
+    color: var(--accent-hi);
+    background: rgba(61, 52, 35, .9);
   }
 
   /* The reading key stacks instead of spanning.
@@ -5934,40 +5965,54 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   /* Put away by the author rather than by the world-details toggle. */
   #tab-studio #world-planet.is-put-away { display: none; }
 
-  /* The sculptor and Render Studio were already modes -- a summary always on
-     screen, a body only when opened. They keep that shape and dock at the
-     right, under the head, so the left stays the world and the bottom stays
-     the reading key and the map tools. */
+  /* Sculpt and Render Studio open like the map library: a button in the
+     head, a panel over the right edge, one at a time.
+
+     They were two mid-height boxes stacked in the right column -- wider than
+     the planet above them, taller than everything once opened, and the only
+     things on the surface that were neither ambient chrome nor a summoned
+     mode. That shape was left over from the stacked layout, where a
+     disclosure growing downward cost nothing.
+
+     They stay <details>: the contents and every handler are untouched, and
+     only the summary stops being the handle. */
   #tab-studio > .studio-layout .sculptor,
   #tab-studio > .studio-layout #render-studio {
     position: absolute;
-    z-index: 11;
-    right: 12px;
-    width: min(392px, calc(100% - 24px));
+    z-index: 12;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(392px, 82vw);
     margin: 0;
-    border-radius: 11px;
+    border: 0;
+    border-left: 1px solid var(--dock-line);
+    border-radius: 0;
     background: var(--dock-surface);
-    border: 1px solid var(--dock-line);
-    backdrop-filter: blur(13px);
-    /* Stops above the resolution claim and the map-actions row. A mode
-       may cover the map -- that is what being summoned means -- but not
-       the chrome that says what you are looking at or how to act on it.
-       Wrapping the sculptor's tools into rows made it tall enough to
-       reach both. */
-    max-height: calc(100% - 62px - 134px);
+    backdrop-filter: blur(15px);
     overflow: auto;
+    overscroll-behavior: contain;
   }
-  /* Under the planet, which is capped at 340px from a 62px top. Collapsing
-     the world details takes the planet away and these move up into its
-     place. */
-  #tab-studio > .studio-layout .sculptor { top: 414px; }
-  #tab-studio > .studio-layout #render-studio { top: 458px; }
-  /* Closed, they are labels, and they sit in the same corner every docked
-     tool opens into. So they yield: below the tools while shut, above them
-     the moment the author opens one. Measured before this -- a cell
-     inspector opened underneath two collapsed summaries. */
+  /* Closed is gone, not a stub: the head button is the handle. */
   #tab-studio > .studio-layout .sculptor:not([open]),
-  #tab-studio > .studio-layout #render-studio:not([open]) { z-index: 5; }
+  #tab-studio > .studio-layout #render-studio:not([open]) { display: none; }
+  #tab-studio > .studio-layout .sculptor > summary,
+  #tab-studio > .studio-layout #render-studio > summary {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--dock-surface);
+    border-bottom: 1px solid var(--line);
+  }
+  /* While one is open the head steps aside, as it does for the library. */
+  #tab-studio .studio-layout:has(.sculptor[open]) .map-panel > .map-head,
+  #tab-studio .studio-layout:has(#render-studio[open]) .map-panel > .map-head {
+    right: min(404px, calc(82vw + 12px));
+  }
+  #tab-studio .workbench-toggle[aria-expanded="true"] {
+    border-color: var(--accent-line);
+    color: var(--accent-hi);
+  }
 
   /* The docked tools start below the floating head instead of underneath it.
      The head is chrome the author cannot move; a tool opening behind it loses
@@ -5978,23 +6023,6 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     top: 62px;
     max-height: calc(100% - 128px);
   }
-  #tab-studio .studio-layout.world-panel-collapsed > .map-panel .sculptor { top: 62px; }
-  #tab-studio .studio-layout.world-panel-collapsed > .map-panel #render-studio { top: 106px; }
-  /* An open one comes forward and the other steps down, so two collapsed
-     summaries never sit on top of an expanded body. */
-  /* Open, it takes the column from the top rather than starting two thirds
-     of the way down it. */
-  #tab-studio > .studio-layout .sculptor[open] { z-index: 13; top: 62px; }
-  /* Pushed clear of the open sculptor, but not onto the bottom band: at
-     12px it landed on the map-actions row. It sits above the resolution
-     claim instead. */
-  #tab-studio > .studio-layout .sculptor[open] ~ #render-studio {
-    top: auto; bottom: 134px;
-  }
-  /* Open, it takes the column from the top like the sculptor. Left where
-     its summary sits, the height cap measures from the wrong place and
-     the panel runs over the resolution claim. */
-  #tab-studio > .studio-layout #render-studio[open] { z-index: 13; top: 62px; }
 
   /* States that replace the map rather than floating on it. */
   #tab-studio #world-empty-state,
@@ -6024,7 +6052,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     position: absolute;
     z-index: 4;
     right: 12px;
-    bottom: 62px;
+    bottom: var(--world-bar-clearance);
     max-width: min(420px, calc(100% - 24px));
     padding: 7px 11px 8px;
     border-radius: 10px;

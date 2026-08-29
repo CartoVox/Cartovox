@@ -133,9 +133,19 @@ class PlanetGlobe {
 
     const btnSpin = document.getElementById('btn-toggle-spin');
     if (btnSpin) {
+      /* Say which way it is set. This was an unlabelled icon with a title
+         and a class nothing styled, so an author could not tell rotation was
+         switchable, let alone whether it was on. */
+      const syncSpin = () => {
+        btnSpin.classList.toggle('active', this.isRotating);
+        btnSpin.setAttribute('aria-pressed', String(this.isRotating));
+        btnSpin.title = this.isRotating ? 'Stop the planet turning'
+                                        : 'Let the planet turn';
+      };
+      syncSpin();
       btnSpin.addEventListener('click', () => {
         this.isRotating = !this.isRotating;
-        btnSpin.classList.toggle('active', this.isRotating);
+        syncSpin();
       });
     }
     const btnReset = document.getElementById('btn-reset-globe');

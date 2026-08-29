@@ -105,7 +105,11 @@ HOME = {
     # The <details> summary is always on screen; opening it is the mode. Same
     # shape as render-studio, and the reason both survive the redesign
     # unchanged: they were built this way already.
-    "editor-toolbar": PERSISTENT,
+    # The summary stopped being the handle when these became panels; the
+    # head buttons are the way in now.
+    "btn-open-sculptor": PERSISTENT,
+    "btn-open-render": PERSISTENT,
+    "editor-toolbar": "MODE:sculpt",
     "editor-radius-slider": "MODE:sculpt",
     "editor-strength-slider": "MODE:sculpt",
     "editor-bearing-slider": "MODE:sculpt",
@@ -117,7 +121,7 @@ HOME = {
     "sculpt-preview-toggle": "MODE:sculpt",
 
     # --- render studio ---------------------------------------------------
-    "render-studio": PERSISTENT,
+    "render-studio": "MODE:render",
     "btn-render-preview": "MODE:render",
     "btn-render-bundle": "MODE:render",
     "render-base": "MODE:render",
@@ -150,8 +154,8 @@ HOME = {
 #: from something always on screen.
 MODE_TRIGGERS = {
     "MODE:library": "btn-toggle-map-library",
-    "MODE:sculpt": "editor-toolbar",
-    "MODE:render": "render-studio",
+    "MODE:sculpt": "btn-open-sculptor",
+    "MODE:render": "btn-open-render",
     "MODE:export": "btn-export-dropdown",
 }
 
@@ -291,13 +295,20 @@ def test_a_tool_the_author_opened_comes_above_the_ambient_chrome():
         f"ambient chrome at z-index {chrome} would cover a docked tool")
 
 
-def test_a_closed_workbench_does_not_sit_on_a_docked_tool():
-    """Shut, they are labels in the corner every tool opens into."""
-    block = STYLES[STYLES.index("#tab-studio > .studio-layout .sculptor:not([open])"):]
+def test_a_closed_workbench_is_gone_rather_than_a_stub():
+    """They stopped being boxes in the column and became panels.
+
+    Two mid-height disclosures were stacked in the right column -- wider than
+    the planet above them, taller than everything once opened, and the only
+    things on the surface that were neither ambient chrome nor a summoned
+    mode. That shape was left over from the stacked layout, where a
+    disclosure growing downward cost nothing. Closed, they now take no space
+    at all, exactly as the map library does.
+    """
+    block = STYLES[STYLES.index(
+        "#tab-studio > .studio-layout .sculptor:not([open])"):]
     block = block[:block.index("}") + 1]
-    assert "z-index: 5" in block
-    # Open, they come forward again.
-    assert "#tab-studio > .studio-layout .sculptor[open]" in STYLES
+    assert "display: none" in block
 
 
 def test_docked_tools_start_below_the_floating_head():
@@ -383,18 +394,37 @@ def test_the_sculptor_wraps_into_rows():
     assert "#tab-studio #editor-toolbar .tool-group" in block
 
 
-def test_an_open_workbench_stops_above_the_reading_chrome():
-    """A mode may cover the map. It may not cover what reads the map.
-
-    Wrapping the sculptor's tools into rows made it tall enough to reach the
-    resolution claim and the map-actions row.
-    """
+def test_an_open_workbench_takes_the_edge_like_the_library():
+    """The same shape as the other summoned panel, for the same reasons."""
     block = STYLES[STYLES.index("#tab-studio > .studio-layout .sculptor,"):]
-    block = block[:block.index("#tab-studio > .studio-layout .sculptor {")]
-    assert "max-height: calc(100% - 62px - 134px)" in block
-    # Both open from the top, or the cap measures from the wrong place.
-    assert "#tab-studio > .studio-layout .sculptor[open] { z-index: 13; top: 62px; }" in STYLES
-    assert "#tab-studio > .studio-layout #render-studio[open] { z-index: 13; top: 62px; }" in STYLES
+    block = block[:block.index(
+        "#tab-studio > .studio-layout .sculptor:not([open])")]
+    assert "width: min(392px, 82vw)" in block
+    assert "overflow: auto" in block
+    # Its summary stays put while the body scrolls, so the way out is always
+    # on screen.
+    assert "position: sticky" in STYLES[
+        STYLES.index("#tab-studio > .studio-layout .sculptor > summary"):
+        STYLES.index("While one is open the head steps aside")]
+
+
+def test_only_one_workbench_is_open_at_a_time():
+    """Both claim the same edge, so two open would hide one behind the other
+    with nothing to say which is in front."""
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    block = app[app.index("function setWorkbenchOpen"):]
+    block = block[:block.index("\n}")]
+    assert "id === panelId" in block
+    assert "panel.open = wanted" in block
+
+
+def test_the_workbenches_are_opened_from_the_head():
+    head = WORLD[WORLD.index('<div class="panel-head map-head">'):
+                 WORLD.index('<section id="world-empty-state"')]
+    assert 'id="btn-open-sculptor"' in head
+    assert 'id="btn-open-render"' in head
+    assert 'aria-controls="editor-toolbar"' in head
+    assert 'aria-controls="render-studio"' in head
 
 def test_the_reading_key_stacks_instead_of_spanning():
     """`.map-layer-legend` is a three-column grid built for a page-wide strip.
@@ -450,15 +480,27 @@ def test_every_hud_group_takes_back_its_own_pointer_events():
     assert "pointer-events: auto" in block
 
 
-def test_the_column_loses_its_inset_twice():
-    """The card starts inset from the top and the key sits inset from the
-    bottom, so the shared column gives that gap up at both ends. Counting it
-    once put the card 38px into the key on every class view.
+def test_the_column_accounts_for_both_of_its_ends():
+    """The card is inset from the top and the key clears the bar at the
+    bottom, so the shared column gives room up at both ends. Counting one end
+    put the card 38px into the key on every class view.
+
+    They are two different numbers now: the top inset is a margin, the bottom
+    is whatever the map bar needs -- and the bar grew the moment it took
+    Export and Map detail.
     """
     assert "--world-dock-inset:" in STYLES
+    assert "--world-bar-clearance:" in STYLES
     start = STYLES.index("#tab-studio #world-context-panel {")
     block = STYLES[start:STYLES.index("}", start)]
-    assert "var(--world-dock-inset) * 2" in block
+    assert "var(--world-dock-inset)" in block
+    assert "var(--world-bar-clearance)" in block
+    # And the two things sitting in that band read the same clearance.
+    for selector in ("#tab-studio #map-layer-legend {",
+                     "#tab-studio #map-resolution-badge {"):
+        chunk = STYLES[STYLES.index(selector):]
+        chunk = chunk[:chunk.index("}")]
+        assert "bottom: var(--world-bar-clearance)" in chunk, selector
 
 GLOBE_JS = (ROOT / "web" / "globe.js").read_text(encoding="utf-8")
 APP_JS = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
