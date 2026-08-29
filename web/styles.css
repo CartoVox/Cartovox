@@ -2213,6 +2213,16 @@ input[type=range]::-moz-range-thumb {
 .cell-reading { display: flex; justify-content: space-between; gap: 14px; padding: 2px 0; font-size: 0.71875rem; }
 .cell-reading > span { color: var(--ink-3); }
 .cell-reading > strong { color: var(--ink); font-weight: 500; text-align: right; }
+.cell-region-link {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid var(--accent-dim);
+}
+.cell-region-link:hover { border-bottom-color: var(--accent); }
+.cell-region-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .cell-empty { color: var(--ink-3); font-style: italic; font-weight: 400; }
 .cell-grid-note { margin: 10px 0 0; color: var(--ink-3); font-size: 0.625rem; line-height: 1.45; }
 .cell-loading, .cell-error { margin: 12px 0 2px; color: var(--ink-2); font-size: 0.75rem; }
@@ -2642,6 +2652,12 @@ input[type=range]::-moz-range-thumb {
 
 .lands-browser { width: 100%; }
 .lands-index-head, .land-detail-head { margin-bottom: 28px; }
+.land-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -12px 0 28px;
+}
 .lands-intro { max-width: 68ch; }
 .lands-count, .lands-empty {
   color: var(--ink-3);
@@ -2670,7 +2686,8 @@ input[type=range]::-moz-range-thumb {
   list-style: none;
 }
 .land-region-list li { margin: 0; }
-.land-region-button, .land-neighbour-button, .land-back-button {
+.land-region-button, .land-neighbour-button, .land-back-button,
+.land-detail-action {
   min-height: 44px;
   border: 1px solid var(--line);
   border-radius: var(--r);
@@ -2686,13 +2703,15 @@ input[type=range]::-moz-range-thumb {
   width: 100%;
   padding: 11px 13px;
 }
-.land-region-button:hover, .land-neighbour-button:hover, .land-back-button:hover {
+.land-region-button:hover, .land-neighbour-button:hover, .land-back-button:hover,
+.land-detail-action:hover {
   border-color: var(--accent-line);
   background: var(--bg-hover);
 }
 .land-region-button:focus-visible,
 .land-neighbour-button:focus-visible,
-.land-back-button:focus-visible {
+.land-back-button:focus-visible,
+.land-detail-action:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -2709,6 +2728,12 @@ input[type=range]::-moz-range-thumb {
 }
 .land-back-button {
   margin-bottom: 24px;
+  padding: 8px 12px;
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 0.71875rem;
+}
+.land-detail-action {
   padding: 8px 12px;
   color: var(--ink-2);
   font-family: var(--sans);

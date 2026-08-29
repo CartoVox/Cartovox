@@ -239,6 +239,7 @@ def build_world_records(world_dir: str, world_id: str,
     physiography = _json(os.path.join(world_dir, "physiography.json"), {}) or {}
     for region in _rows(physiography.get("regions")):
         centroid = region.get("centroid") or {}
+        region_id = _text(region.get("id"), 100)
         add("region", region.get("name") or region.get("label"),
             " ".join(filter(None, [
                 _text(region.get("label"), 200),
@@ -247,7 +248,8 @@ def build_world_records(world_dir: str, world_id: str,
             ])),
             lat=centroid.get("latitude_deg"),
             lon=centroid.get("longitude_deg"),
-            reference="physiography")
+            reference=(f"physiography:{region_id}"
+                       if region_id else "physiography"))
 
     domestication = _json(
         os.path.join(world_dir, "domestication.json"), {}) or {}

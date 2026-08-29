@@ -829,6 +829,28 @@ function setupDelegatedActions() {
       case 'open-codex-view':
         openCodexView(control.dataset.view);
         break;
+      case 'open-land-region':
+        showLandRegionPage(control.dataset.landRegion);
+        break;
+      case 'land-show-map': {
+        const latitude = Number(control.dataset.latitude);
+        const longitude = Number(control.dataset.longitude);
+        if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+          focusWorldMapCoordinate(
+            latitude, longitude, 'natural_regions', false);
+        }
+        break;
+      }
+      case 'land-open-lens': {
+        const latitude = Number(control.dataset.latitude);
+        const longitude = Number(control.dataset.longitude);
+        if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+          focusWorldMapCoordinate(
+            latitude, longitude, 'natural_regions', false);
+          loadRegionAt(latitude, longitude);
+        }
+        break;
+      }
       case 'lock-name':
         lockName(
           control.dataset.entityId,
@@ -2669,6 +2691,10 @@ function setupPanZoom() {
       inspectMapCell(point.lat, point.lon, { explainClimate: true });
       return;
     }
+    if (state.activeLayer === 'natural_regions') {
+      inspectMapCell(point.lat, point.lon, { openNaturalRegion: true });
+      return;
+    }
     inspectMapCell(point.lat, point.lon);
   });
 
@@ -2691,6 +2717,7 @@ function cellRows(rows) {
 
 async function inspectMapCell(lat, lon, options = {}) {
   if (!state.activeWorldId || !elements.cellInspector) return;
+  const worldId = state.activeWorldId;
   // Remembered so "Report this place" reports the cell being looked at,
   // rather than asking the tester to type the coordinates back in.
   state.reportPlace = { latitude: lat, longitude: lon,
@@ -2700,8 +2727,9 @@ async function inspectMapCell(lat, lon, options = {}) {
   elements.cellInspectorBody.innerHTML = '<p class="cell-loading">Reading saved simulation fields…</p>';
   try {
     const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/cell?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+      `/api/worlds/${encodeURIComponent(worldId)}/cell?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
     const data = await response.json();
+    if (state.activeWorldId !== worldId) return;
     if (!response.ok) throw new Error(data.error || 'cell query failed');
     if (!data || Number(data.schema_version || 0) < 1
         || Number(data.schema_version || 0) > 6
@@ -2709,6 +2737,11 @@ async function inspectMapCell(lat, lon, options = {}) {
       throw new Error(
         'Atlas components are out of sync. Fully close Atlas Studio, reopen it, and try again.'
       );
+    }
+    if (options.openNaturalRegion && data.natural_region?.id) {
+      elements.cellInspector.classList.add('hidden');
+      showLandRegionPage(data.natural_region.id);
+      return;
     }
     const s = data.surface || {};
     const nr = data.natural_region || {};
@@ -2721,11 +2754,15 @@ async function inspectMapCell(lat, lon, options = {}) {
     const civ = data.civilization || {};
     const d = data.domestication || null;
     const f = data.fantasy || {};
+    const naturalRegionName = nr.name || nr.label;
+    const naturalRegionValue = nr.id && naturalRegionName
+      ? `<a href="#" class="cell-region-link" data-ui-action="open-land-region" data-land-region="${escapeHtml(nr.id)}">${escapeHtml(nr.name || nr.label)}</a>`
+      : cellValue(naturalRegionName);
     elements.cellInspectorTitle.textContent = `${nr.name || e.biome || 'Unclassified'} · ${s.kind || 'unknown'}`;
     elements.cellInspectorBody.innerHTML = `
       <section><h4>Ground &amp; plate</h4>${cellRows([
         ...(nr.name || nr.label ? [
-          ['Natural region', cellValue(nr.name || nr.label)],
+          ['Natural region', naturalRegionValue],
           ['Region type', cellValue(nr.label)],
           ['Region area', cellValue(nr.area_km2, ' km²', 0)],
           ['Regional relief', cellValue(nr.relief_m, ' m', 0)],
@@ -5029,6 +5066,24 @@ function renderLandRegionDetail(detail) {
   );
   root.append(header);
 
+  const regionLatitude = Number(detail.centroid?.latitude_deg);
+  const regionLongitude = Number(detail.centroid?.longitude_deg);
+  if (Number.isFinite(regionLatitude) && Number.isFinite(regionLongitude)) {
+    const actions = createLandElement('div', 'land-detail-actions');
+    [
+      ['land-show-map', 'Show on natural-regions map'],
+      ['land-open-lens', 'Open Regional Lens here'],
+    ].forEach(([action, label]) => {
+      const button = createLandElement('button', 'land-detail-action', label);
+      button.type = 'button';
+      button.setAttribute('data-ui-action', action);
+      button.setAttribute('data-latitude', String(regionLatitude));
+      button.setAttribute('data-longitude', String(regionLongitude));
+      actions.append(button);
+    });
+    root.append(actions);
+  }
+
   const identity = createLandElement('section', 'land-detail-section');
   identity.append(createLandElement('h2', '', 'What it is made of'));
   const identityFacts = createLandElement('dl', 'land-fact-grid');
@@ -5069,12 +5124,12 @@ function renderLandRegionDetail(detail) {
   addLandFact(measuredFacts, 'Distance to coast',
     formatLandNumber(detail.coast_distance_km, 1) == null
       ? null : `${formatLandNumber(detail.coast_distance_km, 1)} km`);
-  const latitude = formatLandCoordinate(
+  const latitudeText = formatLandCoordinate(
     detail.centroid?.latitude_deg, 'N', 'S');
-  const longitude = formatLandCoordinate(
+  const longitudeText = formatLandCoordinate(
     detail.centroid?.longitude_deg, 'E', 'W');
-  addLandFact(measuredFacts, 'Centroid', latitude && longitude
-    ? `${latitude}, ${longitude}` : null);
+  addLandFact(measuredFacts, 'Centroid', latitudeText && longitudeText
+    ? `${latitudeText}, ${longitudeText}` : null);
   measured.append(measuredFacts);
   root.append(measured);
 
@@ -5185,6 +5240,12 @@ function openLandRegion(regionId) {
   document.querySelectorAll('.codex-nav-link')
     .forEach(link => link.classList.toggle('active', link.dataset.view === 'lands'));
   renderLandsView();
+}
+
+function showLandRegionPage(regionId) {
+  if (!regionId) return;
+  switchTab('dossier');
+  openLandRegion(regionId);
 }
 
 function renderLandsView() {
