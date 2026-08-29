@@ -120,6 +120,10 @@
   --dock-ink:       #eceef2;
   --dock-ink-2:     #a7adb9;
   --dock-ink-3:     #9299a6;
+  /* What a primary button writes on the accent. Parchment Light's is
+     near-white, correct on its own dark accent and 1.8:1 on the dock's
+     gold -- which is what "Apply & re-simulate" read at. */
+  --dock-ink-inverse: #16181c;
   --dock-accent:    #d8b163;
   --dock-danger:    #e08b86;
   /* The variants travel with the base. --accent-hi alone carries the active
@@ -2144,7 +2148,16 @@ input[type=range]::-moz-range-thumb {
    letterbox the map image sits in, and it was painting itself --bg-sunken:
    pale parchment under scrims mixed at .7 and .8, which is the worst case
    those scrims ever face. Pinning it dark is what makes the exemption above
-   true, instead of true only where the map happens to be dark. */
+   true, instead of true only where the map happens to be dark.
+
+   Deliberately not scoped to the redesign's width query, though the World
+   half of the list is only a scrim inside it. Scoping was tried: below the
+   breakpoint the workspace has no designed layout at all -- an unstyled
+   column that fails 22 pairs in Atlas Dark before any of this -- and handing
+   those panels back to the theme took Parchment Light from 37 failures to
+   59. The packaged window cannot go below 960px wide (desktop/launcher.py),
+   so the honest fix for that layout is to design it, not to make one token
+   list answer for two layouts. */
 #tab-studio #world-context-panel,
 #tab-studio #world-planet,
 #tab-studio .map-head .title-group,
@@ -2161,6 +2174,7 @@ input[type=range]::-moz-range-thumb {
   --ink:    var(--dock-ink);
   --ink-2:  var(--dock-ink-2);
   --ink-3:  var(--dock-ink-3);
+  --ink-inverse: var(--dock-ink-inverse);
   --accent:      var(--dock-accent);
   --accent-hi:   var(--dock-accent-hi);
   --accent-dim:  var(--dock-accent-dim);
@@ -2171,6 +2185,13 @@ input[type=range]::-moz-range-thumb {
   --ok:          var(--dock-ok);
   --success:     var(--dock-ok);
   --line:        var(--dock-line);
+  /* The one part of a panel a custom property cannot reach. The boot script
+     sets color-scheme from the theme, which is right for the shell and wrong
+     here: it is what paints a native slider's track and a checkbox's box, so
+     in Parchment Light the sculptor's four sliders and its toggle rendered
+     their light form inside a dark panel. Comparing all 425 elements of the
+     dock across both themes, these five were the only ones that differed. */
+  color-scheme: dark;
   /* The fills travel with the ink. Without these the alias above is only
      half an exemption: dark text arrives on whatever the theme painted. */
   --bg:          var(--dock-bg);
@@ -5750,7 +5771,9 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 
   /* Floating chrome sits on the map, so it keeps the dark ramp in every theme
      for the same reason the inspector does -- its contrast partner is the
-     rendered image, not a themed surface. */
+     rendered image, not a themed surface. The list itself is at the top of
+     the sheet with the rest of the dock exemption, and the comment there
+     records why it is not scoped to this query. */
   /* Ambient chrome sits below the map's docked tools on purpose. A cell
      inspector, a lab or the lore overlay is something the author just asked
      for; the planet and the world card are always there. Measured before

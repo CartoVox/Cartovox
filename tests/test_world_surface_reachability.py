@@ -269,13 +269,22 @@ def test_the_floating_layout_is_a_wide_viewport_affordance():
 def test_the_dock_ramp_is_not_scoped_to_a_width():
     """A theme rule is not a layout rule.
 
-    The floating cards keep the dark ramp at every width, because the reason
-    is their surface, not the viewport.
+    Splitting it was tried: the World chrome is only a scrim inside the
+    redesign's query, so handing it back to the theme below that looked
+    principled. Measured, it was worse -- Parchment Light went from 37
+    failing pairs to 59 -- because below the breakpoint the workspace has no
+    designed layout at all, an unstyled column that already fails 22 pairs in
+    Atlas Dark. The packaged window cannot go below 960px wide, so that
+    layout wants designing, not a second token list.
     """
     source = re.sub(r"/\*.*?\*/", "", STYLES, flags=re.S)
-    start = source.index("--ink:    var(--dock-ink)")
+    marker = "--ink:    var(--dock-ink)"
+    start = source.index(marker)
+    assert marker not in source[start + 1:], "one exemption, in one place"
+
     selector = source[:start].rsplit("}", 1)[-1]
     assert "#tab-studio #world-context-panel" in selector
+    assert ".cell-inspector" in selector
     # Every brace before the rule, balanced: an odd one open means a @media
     # wraps it. Counting beats a fixed window, which the last comment
     # outgrew.

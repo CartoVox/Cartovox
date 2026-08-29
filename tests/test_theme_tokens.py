@@ -330,11 +330,18 @@ class ParchmentLightTests(unittest.TestCase):
 #: they stay dark in every theme — and so must their text.
 DOCK_PANELS = (".cell-inspector", ".lore-overlay-panel", ".lore-feature-card",
                ".region-explorer", ".climate-lab-panel", ".director-audit-panel",
-               ".erosion-lab-panel",
-               # The World workspace put its whole chrome on the map.
-               "#world-context-panel", "#world-planet", "#map-layer-legend",
-               "#generated-map-library", ".sculptor", "#render-studio",
-               ".map-hud", ".map-viewport", ".map-resolution-badge")
+               ".erosion-lab-panel")
+
+#: The World workspace's own chrome. It lies on the map only in the redesign
+#: layout, so its exemption is scoped to that layout rather than global: below
+#: the breakpoint these are an ordinary column of panels on the page, and the
+#: dark ramp put light ink on parchment -- 37 failing pairs, the same defect
+#: as the one this whole block exists for, with the theme on the other side.
+WORLD_DOCK_PANELS = ("#world-context-panel", "#world-planet",
+                     ".map-head .title-group", ".map-head .btn-row",
+                     "#map-layer-legend", ".map-viewport",
+                     ".map-resolution-badge", ".map-hud",
+                     "#generated-map-library", ".sculptor", "#render-studio")
 
 DOCK_INKS = ("--dock-ink", "--dock-ink-2", "--dock-ink-3", "--dock-accent",
              "--dock-danger")
@@ -350,9 +357,28 @@ DOCK_FILLS = ("--dock-bg", "--dock-bg-sunken", "--dock-bg-raised",
 #: active row of the map library and the health score; --ok carries the
 #: all-clear. Unaliased they flipped to their light-theme values on a dark
 #: panel: 1.36:1 and 2.85:1.
+#: --dock-ink-inverse is here rather than with the inks because it is not
+#: text on a panel: it is what a primary button writes on the accent, so it
+#: is measured against that instead of against the ramp.
 DOCK_TINTS = ("--dock-accent-hi", "--dock-accent-dim", "--dock-accent-line",
               "--dock-warning", "--dock-info", "--dock-ok",
-              "--dock-line-strong")
+              "--dock-line-strong", "--dock-ink-inverse")
+
+
+def _dock_block():
+    """The exemption, as a (selector, body) pair.
+
+    One block, not one per layout: splitting it so the World chrome followed
+    the theme below the redesign's breakpoint was tried and measured worse
+    (Parchment Light 37 failures to 59), because that narrow layout is an
+    undesigned fallback the packaged window cannot reach.
+    """
+    source = _without_comments(STYLES)
+    start = source.index("--ink:    var(--dock-ink)")
+    assert "--ink:    var(--dock-ink)" not in source[start + 1:], (
+        "the exemption must stay in one place")
+    selector = source[:start].rsplit("}", 1)[-1].rsplit("{", 1)[0]
+    return selector, source[start:source.index("}", start)]
 
 
 def _composite(rgba, under):
@@ -418,10 +444,8 @@ class MapDockContrastTests(unittest.TestCase):
         # Aliasing once beats rewriting sixty declarations, but only if the
         # alias actually covers the panels — a missing one fails silently and
         # only under a light theme.
-        source = _without_comments(STYLES)
-        start = source.index("--ink:    var(--dock-ink)")
-        selector = source[:start].rsplit("}", 1)[-1]
-        for panel in DOCK_PANELS:
+        selector, _body = _dock_block()
+        for panel in DOCK_PANELS + WORLD_DOCK_PANELS:
             self.assertIn(panel, selector,
                           f"{panel} docks over the map but is not aliased")
 
@@ -432,13 +456,36 @@ class MapDockContrastTests(unittest.TestCase):
         badge on a dock panel painted itself #e0d2ba and then wrote #a7adb9
         on it: 1.51:1. The fills have to travel with the ink.
         """
-        source = _without_comments(STYLES)
-        start = source.index("--ink:    var(--dock-ink)")
-        body = source[start:source.index("}", start)]
+        _selector, body = _dock_block()
         for token in DOCK_FILLS + DOCK_TINTS:
             themed = token.replace("--dock-", "--", 1)
             self.assertIn(f"var({token})", body,
                           f"{themed} must resolve to {token} on the dock")
+
+    def test_a_primary_button_is_readable_on_the_dock_accent(self):
+        """Parchment Light's --ink-inverse is near-white, which is right on
+        its own dark accent and 1.8:1 on the dock's gold.
+
+        "Apply & re-simulate" was the last of the dock's 425 elements still
+        rendering differently between the two themes.
+        """
+        tokens = _tokens()
+        for accent in ("--dock-accent", "--dock-accent-hi"):
+            ratio = _contrast(_rgb(tokens["--dock-ink-inverse"], tokens),
+                              _rgb(tokens[accent], tokens))
+            self.assertGreaterEqual(round(ratio, 2), 4.5,
+                                    f"ink-inverse on {accent}: {ratio:.2f}:1")
+
+    def test_native_controls_take_the_exemption_too(self):
+        """`color-scheme` is the one part a custom property cannot reach.
+
+        It paints a range slider's track and a checkbox's box. Left on the
+        theme, the sculptor's four sliders and its toggle rendered their
+        light form inside a dark panel — the only five of the dock's 425
+        elements that still differed between themes.
+        """
+        _selector, body = _dock_block()
+        self.assertIn("color-scheme: dark", body)
 
     def test_the_dock_ramp_is_the_dark_ramp_exactly(self):
         """Aliasing must not be a redesign: Atlas Dark has to be unchanged."""
@@ -478,11 +525,8 @@ class MapDockContrastTests(unittest.TestCase):
         their worst case was pale parchment showing through -- which is the
         case they have to survive, because a bright map does the same thing.
         """
-        source = _without_comments(STYLES)
-        start = source.index("--ink:    var(--dock-ink)")
-        selector = source[:start].rsplit("}", 1)[-1]
+        selector, body = _dock_block()
         self.assertIn(".map-viewport", selector)
-        body = source[start:source.index("}", start)]
         self.assertIn("--bg-sunken: var(--dock-bg-sunken)".replace(" ", ""),
                       body.replace(" ", ""))
 
@@ -490,9 +534,7 @@ class MapDockContrastTests(unittest.TestCase):
         # Two of these panels set no colour of their own, so their body text
         # resolved --ink against the page instead of the panel: the alias
         # cannot reach text that never asked for it.
-        source = _without_comments(STYLES)
-        start = source.index("--ink:    var(--dock-ink)")
-        body = source[start:source.index("}", start)]
+        _selector, body = _dock_block()
         self.assertIn("color: var(--ink)", body)
 
 
