@@ -5682,9 +5682,17 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   /* Floating chrome sits on the map, so it keeps the dark ramp in every theme
      for the same reason the inspector does -- its contrast partner is the
      rendered image, not a themed surface. */
+  /* Ambient chrome sits below the map's docked tools on purpose. A cell
+     inspector, a lab or the lore overlay is something the author just asked
+     for; the planet and the world card are always there. Measured before
+     this: the lore panel opened at z-index 7 and the planet covered it at 9,
+     so opening a tool appeared to do nothing.
+
+     The order, low to high: map, ambient chrome, docked tools, summoned
+     modes, head. */
   #tab-studio .world-dock {
     position: absolute;
-    z-index: 8;
+    z-index: 4;
     background: var(--dock-surface);
     border: 1px solid var(--dock-line);
     border-radius: 11px;
@@ -5723,7 +5731,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     position: absolute;
     left: 12px;
     bottom: 62px;
-    z-index: 9;
+    z-index: 4;
     max-width: min(560px, calc(100% - 24px));
     max-height: 46vh;
     overflow: auto;
@@ -5765,11 +5773,16 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
      own globe off the screen. */
   #tab-studio #world-context-panel {
     position: absolute;
-    z-index: 9;
+    z-index: 4;
     top: 62px;
     left: 12px;
     width: min(322px, calc(100% - 24px));
-    max-height: calc(100% - 132px);
+    /* Stops above the reading key rather than beside it. A world with more
+       findings makes this card taller, and on the older Anoren project it
+       grew straight through the key at the foot of the same column. The card
+       scrolls; the key must never be the thing that gives way, because it is
+       how the map is read. */
+    max-height: calc(100% - 200px);
     overflow: auto;
     overscroll-behavior: contain;
     padding: 0;
@@ -5786,7 +5799,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
      to look at rather than read was the part they had to scroll to reach. */
   #tab-studio #world-planet {
     position: absolute;
-    z-index: 9;
+    z-index: 4;
     right: 12px;
     top: 62px;
     width: min(268px, calc(100% - 24px));
@@ -5831,6 +5844,22 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
      place. */
   #tab-studio > .studio-layout .sculptor { top: 414px; }
   #tab-studio > .studio-layout #render-studio { top: 458px; }
+  /* Closed, they are labels, and they sit in the same corner every docked
+     tool opens into. So they yield: below the tools while shut, above them
+     the moment the author opens one. Measured before this -- a cell
+     inspector opened underneath two collapsed summaries. */
+  #tab-studio > .studio-layout .sculptor:not([open]),
+  #tab-studio > .studio-layout #render-studio:not([open]) { z-index: 5; }
+
+  /* The docked tools start below the floating head instead of underneath it.
+     The head is chrome the author cannot move; a tool opening behind it loses
+     its own title bar. */
+  #tab-studio #map-viewport > :is(.cell-inspector, .lore-overlay-panel,
+    .lore-feature-card, .region-explorer, .climate-lab-panel,
+    .director-audit-panel, .erosion-lab-panel, .sculpt-preview-panel) {
+    top: 62px;
+    max-height: calc(100% - 128px);
+  }
   #tab-studio .studio-layout.world-panel-collapsed > .map-panel .sculptor { top: 62px; }
   #tab-studio .studio-layout.world-panel-collapsed > .map-panel #render-studio { top: 106px; }
   /* An open one comes forward and the other steps down, so two collapsed
@@ -5865,7 +5894,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
      which is the wrong home for a fact about what is already on screen. */
   #tab-studio #map-resolution-badge {
     position: absolute;
-    z-index: 9;
+    z-index: 4;
     right: 12px;
     bottom: 62px;
     max-width: min(420px, calc(100% - 24px));

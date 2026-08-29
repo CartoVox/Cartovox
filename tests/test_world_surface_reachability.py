@@ -270,3 +270,49 @@ def test_the_dock_ramp_is_not_scoped_to_a_width():
     block = STYLES[start - 400:start + 900]
     assert "#tab-studio #world-context-panel" in block
     assert "@media" not in block
+
+def test_a_tool_the_author_opened_comes_above_the_ambient_chrome():
+    """Order, low to high: map, ambient chrome, docked tools, modes, head.
+
+    The world card and the planet are always there; a cell inspector or a lab
+    is something the author just asked for, in the same corner. Measured with
+    the wrong order: the lore overlay opened at z-index 7 and the planet
+    covered it at 9, so pressing the button appeared to do nothing.
+    """
+    chrome = re.findall(
+        r"#tab-studio #(?:world-context-panel|world-planet|map-layer-legend|"
+        r"map-resolution-badge) \{[^}]*?z-index: (\d+)", STYLES, re.S)
+    assert len(chrome) == 4, "expected four ambient chrome surfaces"
+    # Docked tools live at 6 and 7 in dashboard-shell.css and styles.css.
+    assert all(int(z) < 6 for z in chrome), (
+        f"ambient chrome at z-index {chrome} would cover a docked tool")
+
+
+def test_a_closed_workbench_does_not_sit_on_a_docked_tool():
+    """Shut, they are labels in the corner every tool opens into."""
+    block = STYLES[STYLES.index("#tab-studio > .studio-layout .sculptor:not([open])"):]
+    block = block[:block.index("}") + 1]
+    assert "z-index: 5" in block
+    # Open, they come forward again.
+    assert "#tab-studio > .studio-layout .sculptor[open]" in STYLES
+
+
+def test_docked_tools_start_below_the_floating_head():
+    """A tool opening behind the head loses its own title bar."""
+    start = STYLES.index("#tab-studio #map-viewport > :is(.cell-inspector")
+    block = STYLES[start:STYLES.index("}", start) + 1]
+    assert "top: 62px" in block
+    assert "max-height: calc(100% - 128px)" in block
+
+
+def test_the_world_card_stops_above_the_reading_key():
+    """The card scrolls; the key never gives way.
+
+    A world with more findings makes the card taller. On the older Anoren
+    project it grew straight through the key at the foot of the same column,
+    and the key is how the map is read.
+    """
+    start = STYLES.index("#tab-studio #world-context-panel {")
+    block = STYLES[start:STYLES.index("}", start) + 1]
+    assert "max-height: calc(100% - 200px)" in block
+    assert "overflow: auto" in block
