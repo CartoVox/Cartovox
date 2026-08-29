@@ -69,6 +69,11 @@ def test_recipes_and_regional_projects_end_on_live_controls():
         assert f'id="{tasks[task_id]["element"]}"' in INDEX
 
 
+def test_the_tour_heading_cannot_keep_a_stale_task_count():
+    assert '<span class="eyebrow">Useful tasks</span>' in INDEX
+    assert "Five useful tasks" not in INDEX
+
+
 def test_the_client_prepares_the_first_available_late_map():
     start = APP.index("function prepareCapabilityTask")
     block = APP[start:APP.index("function goToCapabilityPrerequisite", start)]
