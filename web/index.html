@@ -1352,18 +1352,6 @@
                   <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
                   <span class="panel-collapse-label">Hide Map library</span>
                 </button>
-                <label id="map-detail-control" class="map-detail-control">
-                  <span>Map detail</span>
-                  <select id="map-detail-select" aria-label="Map detail" disabled>
-                    <option value="auto">Auto</option>
-                    <option value="original" selected>Original</option>
-                    <option value="2">2x</option>
-                    <option value="3">3x</option>
-                    <option value="4">4x</option>
-                  </select>
-                </label>
-                <span id="map-detail-status" class="map-detail-status hidden"
-                      role="status" aria-live="polite"></span>
                 <select id="map-style-select" class="select" aria-label="Cartographic style">
                   <option value="">Cartographic style…</option>
                   <option value="relief">Physical relief</option>
@@ -1375,28 +1363,6 @@
                   <option value="style_ink">Black &amp; white print</option>
                   <option value="style_grimdark">Grimdark</option>
                 </select>
-                <div class="dropdown-container">
-                  <button id="btn-export-dropdown" class="btn btn-ghost btn-sm">
-                    <svg class="icon"><use href="#i-download"/></svg> Export
-                    <svg class="icon icon-caret"><use href="#i-chevron"/></svg>
-                  </button>
-                  <div id="export-dropdown-menu" class="dropdown-menu hidden">
-                    <p class="capability-crosslink" data-capability-crosslink="export">
-                      Need editable paths or a large finished sheet?
-                      <button type="button" class="text-btn"
-                              data-capability-task="render_studio">Open Render Studio</button>.
-                    </p>
-                    <a href="#" id="btn-dl-mercator">Current map — Mercator PNG</a>
-                    <a href="#" id="btn-dl-tectonics">Tectonic provenance (JSON)</a>
-                    <a href="#" id="btn-dl-orbit">Orbit &amp; tides provenance (JSON)</a>
-                    <a href="#" id="btn-dl-health">Simulation health &amp; repair outcomes (JSON)</a>
-                    <a href="#" id="btn-dl-svg">Scalable vector (SVG)</a>
-                    <a href="#" id="btn-dl-geojson">GIS features (GeoJSON)</a>
-                    <a href="#" id="btn-dl-vector-zip">Vector bundle (.zip)</a>
-                    <a href="#" id="btn-dl-scientific-zip">Scientific rasters + metadata (.zip)</a>
-                    <a href="#" id="btn-dl-project-backup">Complete project backup (.atlas)</a>
-                  </div>
-                </div>
               </div>
             </div>
 
@@ -1854,6 +1820,49 @@
               </section>
               <div class="map-hud">
                 <span id="map-mouse-coords" class="hud-chip">Hover for coordinates · click to inspect</span>
+                <!-- Which drawing, and how densely it is drawn. Both are
+                     map-viewing controls, so they sit with the map's own
+                     tools rather than beside the world's name, and they
+                     fill the gap this bar already had. -->
+                <div class="map-hud-view">
+                  <button id="btn-toggle-planet" class="hud-action" type="button"
+                          aria-pressed="true" aria-controls="world-planet"
+                          title="Show or hide the rotating planet">Planet</button>
+                  <div class="dropdown-container">
+                    <button id="btn-export-dropdown" class="btn btn-ghost btn-sm">
+                      <svg class="icon"><use href="#i-download"/></svg> Export
+                      <svg class="icon icon-caret"><use href="#i-chevron"/></svg>
+                    </button>
+                    <div id="export-dropdown-menu" class="dropdown-menu hidden">
+                      <p class="capability-crosslink" data-capability-crosslink="export">
+                        Need editable paths or a large finished sheet?
+                        <button type="button" class="text-btn"
+                                data-capability-task="render_studio">Open Render Studio</button>.
+                      </p>
+                      <a href="#" id="btn-dl-mercator">Current map — Mercator PNG</a>
+                      <a href="#" id="btn-dl-tectonics">Tectonic provenance (JSON)</a>
+                      <a href="#" id="btn-dl-orbit">Orbit &amp; tides provenance (JSON)</a>
+                      <a href="#" id="btn-dl-health">Simulation health &amp; repair outcomes (JSON)</a>
+                      <a href="#" id="btn-dl-svg">Scalable vector (SVG)</a>
+                      <a href="#" id="btn-dl-geojson">GIS features (GeoJSON)</a>
+                      <a href="#" id="btn-dl-vector-zip">Vector bundle (.zip)</a>
+                      <a href="#" id="btn-dl-scientific-zip">Scientific rasters + metadata (.zip)</a>
+                      <a href="#" id="btn-dl-project-backup">Complete project backup (.atlas)</a>
+                    </div>
+                  </div>
+                  <label id="map-detail-control" class="map-detail-control">
+                    <span>Map detail</span>
+                    <select id="map-detail-select" aria-label="Map detail" disabled>
+                      <option value="auto">Auto</option>
+                      <option value="original" selected>Original</option>
+                      <option value="2">2x</option>
+                      <option value="3">3x</option>
+                      <option value="4">4x</option>
+                    </select>
+                  </label>
+                  <span id="map-detail-status" class="map-detail-status hidden"
+                        role="status" aria-live="polite"></span>
+                </div>
                 <div class="map-hud-tools">
                   <button id="btn-map-measure" class="hud-action" type="button"
                           aria-pressed="false" title="Measure great-circle distances">Measure</button>

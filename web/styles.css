@@ -5666,6 +5666,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
        leaves exactly this much and the key takes no more, so the two cannot
        grow into each other whatever a view's legend happens to contain. */
     --world-key-reserve: 224px;
+    /* The gap the floating chrome keeps from the workspace edges. */
+    --world-dock-inset: 62px;
   }
 
   /* The map fills the workspace, and the panel stops being a scroll container:
@@ -5745,6 +5747,12 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     background: var(--dock-surface);
     border: 1px solid var(--dock-line);
     backdrop-filter: blur(13px);
+    /* One column. `.map-layer-legend` is a three-column grid built for a
+       page-wide strip -- head | classes | overlays -- and floated into a card
+       it kept them: the classes column collapsed to 5px against 156px chips,
+       clipping every swatch and every class name out of sight. */
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
   }
 
   /* Summoned modes take the right edge. They may cover the map: the author
@@ -5792,7 +5800,11 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 
        The card is what scrolls. The key never gives way: it is how the map
        is read. */
-    max-height: calc(100% - 62px - var(--world-key-reserve) - 24px);
+    /* Two insets, not one: the card starts 62px down and the key sits
+       62px up from the bottom, so the column loses that gap twice.
+       Counting it once put the card 38px into the key. */
+    max-height: calc(100% - (var(--world-dock-inset) * 2)
+                     - var(--world-key-reserve) - 24px);
     overflow: auto;
     overscroll-behavior: contain;
     padding: 0;
@@ -5803,6 +5815,54 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     box-shadow: 0 14px 34px rgba(0, 0, 0, .34);
   }
   #tab-studio .studio-layout.world-panel-collapsed #world-context-panel { display: none; }
+
+  /* The map's own bar: coordinates at the left, the viewing controls in the
+     gap it already had, its tools at the right.
+
+     It carries no z-index of its own, so it shared a stacking context
+     with the map image and lost to it -- every button in the bar was
+     unclickable, the image taking the hits. Ambient chrome level, like
+     the reading key it sits under. */
+  #tab-studio #map-viewport > .map-hud { z-index: 4; }
+  /* The map's own bar: coordinates at the left, the viewing controls in the
+     gap it already had, its tools at the right. */
+  #tab-studio .map-hud-view {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    /* `.map-hud` is pointer-events: none so a drag across it still pans the
+       map; each group inside puts them back. A group that forgets renders
+       perfectly and cannot be clicked, which is how this arrived. */
+    pointer-events: auto;
+  }
+  /* Opening downward from the bottom bar would put the menu off-screen. */
+  #tab-studio .map-hud-view #export-dropdown-menu {
+    top: auto;
+    bottom: calc(100% + 6px);
+    right: auto;
+    left: 0;
+  }
+  #tab-studio .map-hud-view .map-detail-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    white-space: nowrap;
+  }
+
+  /* The reading key stacks instead of spanning.
+
+     `.map-layer-legend` is a three-column grid -- head, classes, overlays --
+     which is right for a strip running the width of the page. Floated into a
+     card it kept those columns and the classes column collapsed to 5px
+     against 156px chips, so every swatch and every class name was clipped
+     out of sight. A key nobody can read is the defect this whole band exists
+     to prevent. */
+  #tab-studio #map-layer-legend .map-filter-options {
+    max-height: none;
+    overflow: visible;
+  }
 
   /* The library is a tall narrow panel now, not a wide strip.
 
@@ -5871,6 +5931,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   /* Collapsing the world panel takes the planet with it: they are one idea,
      and the toggle says "World details". */
   #tab-studio .studio-layout.world-panel-collapsed #world-planet { display: none; }
+  /* Put away by the author rather than by the world-details toggle. */
+  #tab-studio #world-planet.is-put-away { display: none; }
 
   /* The sculptor and Render Studio were already modes -- a summary always on
      screen, a body only when opened. They keep that shape and dock at the

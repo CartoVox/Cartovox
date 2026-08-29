@@ -77,6 +77,12 @@ STATE_OWNERSHIP = {
     # --- authored work and live selection: never cleared by a preference reset
     "atlas.nationBrief": (
         "app.js", RETAIN, "an authored draft, not a preference"),
+    "atlasStudio.worldPlanetVisible": (
+        "app.js", CLEAR,
+        "whether the rotating globe is shown in the World workspace. A "
+        "display preference in the plainest sense -- it holds no author work, "
+        "and someone resetting the interface to defaults is asking for the "
+        "planet back"),
     "atlasStudio.settingsDraft.v1": (
         "app.js", RETAIN,
         "the Advanced Settings sheet as it stood, so a reload does not put an "

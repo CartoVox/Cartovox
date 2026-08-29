@@ -221,6 +221,10 @@ class PlanetGlobe {
 
   animate() {
     requestAnimationFrame(() => this.animate());
+    /* A hidden globe is not a cheap globe: this spins a sphere and redraws a
+       WebGL scene sixty times a second whether or not anyone can see it.
+       When the planet is put away, stop. */
+    if (!this.canvas?.offsetParent) return;
     if (this.isRotating && this.sphere && !this.isDragging) {
       this.sphere.rotation.y += 0.0016;
       this._updateHud();

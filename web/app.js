@@ -307,6 +307,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupManual();
   setupDesktopIntegration();
   setupPanZoom();
+  setupPlanetToggle();
   setupLayerSwitcher();
   setupCodexBrowser();
   setupTrash();
@@ -2578,6 +2579,46 @@ const MAP_INTERFACE_SELECTOR = [
 
 function mapEventTargetsInterface(event) {
   return Boolean(event.target.closest?.(MAP_INTERFACE_SELECTOR));
+}
+
+/* Put the planet away, and remember that.
+
+   The globe turns in the corner whether or not anyone is using it, which is
+   a moving object beside a map an author is trying to read. Hiding it also
+   stops the render loop -- see globe.js -- so this is not only visual. */
+const PLANET_VISIBLE_KEY = 'atlasStudio.worldPlanetVisible';
+
+function planetIsVisible() {
+  try {
+    return localStorage.getItem(PLANET_VISIBLE_KEY) !== 'false';
+  } catch (_error) {
+    return true;
+  }
+}
+
+function applyPlanetVisibility(visible) {
+  const planet = document.getElementById('world-planet');
+  const button = document.getElementById('btn-toggle-planet');
+  if (planet) planet.classList.toggle('is-put-away', !visible);
+  if (button) {
+    button.setAttribute('aria-pressed', String(visible));
+    button.title = visible ? 'Hide the rotating planet' : 'Show the planet';
+  }
+  // The renderer sizes itself from a container that was display:none, so it
+  // needs telling once the box is real again.
+  if (visible) window.dispatchEvent(new Event('resize'));
+}
+
+function setupPlanetToggle() {
+  const button = document.getElementById('btn-toggle-planet');
+  if (!button) return;
+  applyPlanetVisibility(planetIsVisible());
+  button.addEventListener('click', () => {
+    const next = !planetIsVisible();
+    try { localStorage.setItem(PLANET_VISIBLE_KEY, String(next)); }
+    catch (_error) { /* private browsing: it works, it just will not last */ }
+    applyPlanetVisibility(next);
+  });
 }
 
 function setupPanZoom() {

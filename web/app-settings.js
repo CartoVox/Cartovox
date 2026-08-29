@@ -514,6 +514,7 @@
       'atlasStudio.collapsedPanels.v1',
       'atlasStudio.workspaceTabs.v1',
       'atlasStudio.worldPanelCollapsed',
+      'atlasStudio.worldPlanetVisible',
       'atlasStudio.openSettingsGroups',
       'atlasStudio.generationOptions',
       'atlas.creationChecklist',

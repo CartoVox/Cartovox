@@ -95,6 +95,9 @@ HOME = {
     "btn-erosion-accept": "NESTED:btn-erosion-lab",
     "erosion-divisor": "NESTED:btn-erosion-lab",
     "btn-report-map": PERSISTENT,
+    # Putting the planet away must not be a thing you cannot undo, so its
+    # switch lives in the bar and stays there whichever way it is set.
+    "btn-toggle-planet": PERSISTENT,
     "btn-report-this-place": "NESTED:btn-report-map",
     "btn-close-cell-inspector": "NESTED:map-viewport",
 
@@ -392,3 +395,120 @@ def test_an_open_workbench_stops_above_the_reading_chrome():
     # Both open from the top, or the cap measures from the wrong place.
     assert "#tab-studio > .studio-layout .sculptor[open] { z-index: 13; top: 62px; }" in STYLES
     assert "#tab-studio > .studio-layout #render-studio[open] { z-index: 13; top: 62px; }" in STYLES
+
+def test_the_reading_key_stacks_instead_of_spanning():
+    """`.map-layer-legend` is a three-column grid built for a page-wide strip.
+
+    Floated into a card it kept head | classes | overlays as columns, and the
+    classes column collapsed to 5px against 156px chips: every swatch and
+    every class name clipped out of sight. A key nobody can read is the exact
+    thing the persistent reading band exists to prevent.
+    """
+    start = STYLES.index("#tab-studio #map-layer-legend {")
+    block = STYLES[start:STYLES.index("}", start)]
+    assert "grid-template-columns: minmax(0, 1fr)" in block
+    options = STYLES[STYLES.index(
+        "#tab-studio #map-layer-legend .map-filter-options"):]
+    options = options[:options.index("}")]
+    assert "max-height: none" in options
+    assert "overflow: visible" in options
+
+
+def test_the_bar_takes_the_occasional_control_not_the_constant_one():
+    """The spare room goes to what is reached rarely.
+
+    Choosing which of 45 drawings to look at is the most-used control in the
+    workspace and belongs where an author looks first. Export is the
+    opposite: reached once a world is finished, not while reading it. The
+    first attempt had these the wrong way round.
+    """
+    hud = WORLD[WORLD.index('<div class="map-hud">'):
+                WORLD.index('<div class="zoom-controls"')]
+    assert 'class="map-hud-view"' in hud
+    assert 'id="btn-export-dropdown"' in hud
+    assert 'id="map-detail-select"' in hud
+    assert 'id="btn-toggle-map-library"' not in hud, (
+        "the map library is a primary control and does not belong in the bar")
+
+    head = WORLD[WORLD.index('<div class="panel-head map-head">'):
+                 WORLD.index('<section id="world-empty-state"')]
+    assert 'id="btn-toggle-map-library"' in head
+    assert 'id="map-style-select"' in head
+    # Moved, not duplicated.
+    assert 'id="btn-export-dropdown"' not in head
+    assert 'id="map-detail-select"' not in head
+
+
+def test_every_hud_group_takes_back_its_own_pointer_events():
+    """`.map-hud` is pointer-events: none so a drag across it pans the map.
+
+    Each group inside puts them back. A group that forgets renders perfectly
+    and cannot be clicked -- which is how the relocated controls arrived.
+    """
+    start = STYLES.index("#tab-studio .map-hud-view {")
+    block = STYLES[start:STYLES.index("}", start)]
+    assert "pointer-events: auto" in block
+
+
+def test_the_column_loses_its_inset_twice():
+    """The card starts inset from the top and the key sits inset from the
+    bottom, so the shared column gives that gap up at both ends. Counting it
+    once put the card 38px into the key on every class view.
+    """
+    assert "--world-dock-inset:" in STYLES
+    start = STYLES.index("#tab-studio #world-context-panel {")
+    block = STYLES[start:STYLES.index("}", start)]
+    assert "var(--world-dock-inset) * 2" in block
+
+GLOBE_JS = (ROOT / "web" / "globe.js").read_text(encoding="utf-8")
+APP_JS = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+
+
+def test_the_planet_can_be_put_away():
+    """A globe turning in the corner is a moving object beside a still map.
+
+    Most of the time an author is reading a flat plate and the planet is
+    peripheral motion they did not ask for.
+    """
+    hud = WORLD[WORLD.index('<div class="map-hud">'):
+                WORLD.index('<div class="zoom-controls"')]
+    assert 'id="btn-toggle-planet"' in hud
+    assert 'aria-controls="world-planet"' in hud
+    assert "#tab-studio #world-planet.is-put-away { display: none; }" in STYLES
+
+
+def test_putting_the_planet_away_stops_it_rendering():
+    """Hidden is not the same as cheap.
+
+    The loop spins a sphere and redraws a WebGL scene sixty times a second
+    regardless of whether anything is on screen to see it.
+    """
+    loop = GLOBE_JS[GLOBE_JS.index("  animate() {"):]
+    loop = loop[:loop.index("\n  }")]
+    assert "this.canvas?.offsetParent" in loop
+    assert loop.index("offsetParent") < loop.index("this.renderer.render"), (
+        "the guard must come before the draw call, or it saves nothing")
+
+
+def test_the_choice_survives_a_reload_and_a_reset_clears_it():
+    """An author who put the planet away should not do it again per world.
+
+    It is a display preference and nothing else, so a reset to defaults
+    brings the planet back -- which is why it is CLEAR rather than RETAIN in
+    the storage-ownership table.
+    """
+    assert "PLANET_VISIBLE_KEY = 'atlasStudio.worldPlanetVisible'" in APP_JS
+    setup = APP_JS[APP_JS.index("function setupPlanetToggle"):]
+    setup = setup[:setup.index("\n}")]
+    assert "localStorage.setItem(PLANET_VISIBLE_KEY" in setup
+    assert "catch (_error)" in APP_JS[
+        APP_JS.index("function planetIsVisible"):APP_JS.index("function applyPlanetVisibility")]
+    settings = (ROOT / "web" / "app-settings.js").read_text(encoding="utf-8")
+    assert "'atlasStudio.worldPlanetVisible'," in settings
+
+
+def test_showing_the_planet_again_tells_the_renderer_to_resize():
+    """A canvas sized while display:none comes back at zero."""
+    apply_fn = APP_JS[APP_JS.index("function applyPlanetVisibility"):]
+    apply_fn = apply_fn[:apply_fn.index("\n}")]
+    assert "new Event('resize')" in apply_fn
