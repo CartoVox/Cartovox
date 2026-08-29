@@ -61,11 +61,13 @@ def machine_label() -> str:
 
 def normalise_atlas_options(options: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     raw = options if isinstance(options, Mapping) else {}
+    from world.plates import normalise_label_output
     return {
         "quality": "draft" if raw.get("quality") == "draft" else "publication",
         "include_world": bool(raw.get("include_world", True)),
         "include_continents": bool(raw.get("include_continents", True)),
         "include_regions": bool(raw.get("include_regions", True)),
+        "label_output": normalise_label_output(raw.get("label_output")),
     }
 
 
@@ -105,6 +107,8 @@ def selected_shape(cfg: Any, *, quick: bool, atlas: bool,
                     if atlas and options["include_regions"] else 0),
     }
     plate_max = sum(counts.values())
+    variant_count = 2 if options["label_output"] == "both" else 1
+    output_max = plate_max * variant_count
     sheets = []
     if counts["world"]:
         sheets.append("1 world")
@@ -129,6 +133,7 @@ def selected_shape(cfg: Any, *, quick: bool, atlas: bool,
         # not — which is exactly how it under-predicted by 11%.
         "atlas_source": (not atlas) if atlas_source is None else bool(atlas_source),
         "quality": options["quality"] if atlas else "none",
+        "label_output": options["label_output"] if atlas else "none",
         "supersample": supersample,
         "sheet_types": types,
         "plate_count": {
@@ -138,6 +143,13 @@ def selected_shape(cfg: Any, *, quick: bool, atlas: bool,
                      (", ".join(sheets) + f" · {plate_max} selected maximum")),
             "note": ("The exact count is known after the generated landmasses "
                      "and inhabited regions can be framed." if atlas else ""),
+        },
+        "output_count": {
+            "maximum": output_max,
+            "variants_per_plate": variant_count if atlas else 0,
+            "text": ("No illustrated PNGs in this run" if not atlas else
+                     f"up to {output_max} illustrated PNG"
+                     f"{'s' if output_max != 1 else ''}"),
         },
         "bundles": bundles,
         "bundle_ids": [row["id"] for row in bundles],
@@ -164,7 +176,8 @@ def _same_history_shape(row: Mapping[str, Any], shape: Mapping[str, Any]) -> boo
     # Atlas rows written before build-history schema 2 do not identify their
     # finish, supersampling, or selected sheets.  They may be tiny test plates,
     # and are therefore evidence of nothing about a publication batch.
-    required = ("atlas_quality", "atlas_supersample", "sheet_types")
+    required = ("atlas_quality", "atlas_supersample", "sheet_types",
+                "label_output")
     if any(key not in row for key in required):
         return False
     requested = int(row.get("requested_plate_count") or 0)
@@ -175,6 +188,7 @@ def _same_history_shape(row: Mapping[str, Any], shape: Mapping[str, Any]) -> boo
         return False
     return (
         str(row.get("atlas_quality")) == str(shape["quality"])
+        and str(row.get("label_output")) == str(shape["label_output"])
         and int(row.get("atlas_supersample") or 0) == int(shape["supersample"])
         and sorted(str(value) for value in (row.get("sheet_types") or []))
         == sorted(str(value) for value in shape["sheet_types"])
@@ -298,13 +312,15 @@ def _plate_output_pixels(cfg: Any, shape: Mapping[str, Any]) -> float:
     if not shape["atlas"]:
         return 0.0
     counts = shape["plate_count"]["by_type"]
-    return (
+    authored_pixels = (
         int(getattr(cfg, "plate_width_world", 4800)) ** 2 * .55 * counts["world"]
         + int(getattr(cfg, "plate_width_continent", 4200)) ** 2 * .75
         * counts["continents"]
         + int(getattr(cfg, "plate_width_region", 3600)) ** 2 * .75
         * counts["regions"]
     )
+    variants = 2 if shape.get("label_output") == "both" else 1
+    return authored_pixels * variants
 
 
 def _format_bytes(value: float) -> str:

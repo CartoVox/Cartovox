@@ -181,6 +181,8 @@ def test_quick_world_surfaces_a_saved_world_atlas_action():
     assert "does not re-run terrain, climate, rivers, settlements" in APP
     assert "case 'create-publication-atlas'" in APP
     assert "switchTab('atlas')" in APP
+    assert 'id="deferred-atlas-label-output"' in APP
+    assert "label_output: labelOutput" in APP
 
 
 def test_studio_prepares_later_atlas_source_without_a_second_simulation():
@@ -189,6 +191,7 @@ def test_studio_prepares_later_atlas_source_without_a_second_simulation():
         'path.endswith("/atlas/render-deferred")', 1)[1].split(
             'if path == "/api/scan"', 1)[0]
     assert "render_deferred_atlas" in deferred_route
+    assert "label_output=label_output" in deferred_route
     assert "build_world(" not in deferred_route
     assert "write_atlas_source(out_dir, hyd, civ, settle, fant)" in OVERRIDE
     assert "available_later" in OVERRIDE

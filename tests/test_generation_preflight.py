@@ -20,6 +20,7 @@ ALL_SHEETS = {
     "include_world": True,
     "include_continents": True,
     "include_regions": True,
+    "label_output": "both",
 }
 
 
@@ -35,6 +36,11 @@ def test_publication_preflight_resolves_every_cost_lever(tmp_path):
     assert shape["supersample"] == 3
     assert shape["sheet_types"] == ["world", "continents", "regions"]
     assert shape["plate_count"]["maximum"] == 12
+    assert shape["label_output"] == "both"
+    assert shape["output_count"] == {
+        "maximum": 24, "variants_per_plate": 2,
+        "text": "up to 24 illustrated PNGs",
+    }
     assert shape["bundle_count"] == 5
 
     timing = result["time"]
@@ -82,6 +88,7 @@ def test_only_detailed_same_shape_atlas_history_is_used(tmp_path):
         "seconds": 1200, "quick": False, "atlas": True,
         "width": 1440, "height": 720, "samples_per_year": 4,
         "atlas_quality": "publication", "atlas_supersample": 3,
+        "label_output": "both",
         "sheet_types": ["world", "continents", "regions"],
         "requested_plate_count": 9, "completed_plate_count": 9,
         "render_bundles": ["maps", "vectors", "record", "writing", "atlas"],
@@ -98,7 +105,8 @@ def test_only_detailed_same_shape_atlas_history_is_used(tmp_path):
     # This is how schema-1 atlas rows looked.  It might be a tiny test plate,
     # so it must not support a real publication estimate.
     legacy = {key: value for key, value in detailed.items()
-              if key not in ("atlas_quality", "atlas_supersample", "sheet_types")}
+              if key not in ("atlas_quality", "atlas_supersample", "sheet_types",
+                             "label_output")}
     fallback = preflight(
         cfg=CONFIG, quick=False, atlas=True, atlas_options=ALL_SHEETS,
         history=[legacy], storage_path=tmp_path)
@@ -109,6 +117,25 @@ def test_only_detailed_same_shape_atlas_history_is_used(tmp_path):
         cfg=CONFIG, quick=False, atlas=True, atlas_options=ALL_SHEETS,
         history=[partial], storage_path=tmp_path)
     assert stopped["time"]["source"] == "reference"
+
+
+def test_both_versions_count_and_estimate_more_output_than_one_variant(tmp_path):
+    both = preflight(
+        cfg=CONFIG, quick=False, atlas=True, atlas_options=ALL_SHEETS,
+        history=[], storage_path=tmp_path)
+    named = preflight(
+        cfg=CONFIG, quick=False, atlas=True,
+        atlas_options={**ALL_SHEETS, "label_output": "named"},
+        history=[], storage_path=tmp_path)
+    unlabelled = preflight(
+        cfg=CONFIG, quick=False, atlas=True,
+        atlas_options={**ALL_SHEETS, "label_output": "unlabelled"},
+        history=[], storage_path=tmp_path)
+
+    assert named["shape"]["output_count"]["maximum"] == 12
+    assert unlabelled["shape"]["output_count"]["maximum"] == 12
+    assert both["shape"]["output_count"]["maximum"] == 24
+    assert both["storage"]["range_bytes"][1] > named["storage"]["range_bytes"][1]
 
 
 def test_quick_preflight_has_no_plate_warning_and_reports_disk(tmp_path):

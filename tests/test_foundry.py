@@ -135,6 +135,27 @@ class ManifestTests(unittest.TestCase):
                 world = manager.get_world("world_measure")
             self.assertEqual(world["planet_radius_km"], 4321.5)
 
+    def test_world_detail_reports_a_reduced_saved_grid_and_drawing_source(self):
+        with tempfile.TemporaryDirectory() as root:
+            worlds = os.path.join(root, "worlds")
+            world_dir = os.path.join(worlds, "world_quick")
+            os.makedirs(world_dir)
+            ensure_manifest(world_dir, world_id="world_quick", seed=42,
+                            preset="balanced", name="Quick world")
+            with open(os.path.join(world_dir, "world_config.json"), "w") as handle:
+                json.dump({"seed": 42, "width": 720, "height": 360}, handle)
+            with open(os.path.join(world_dir, "world_data.npz"), "wb") as handle:
+                handle.write(b"saved fields")
+            with patch("world.paths.worlds_root", lambda: Path(worlds)):
+                world = manager.get_world("world_quick")
+
+            self.assertEqual(world["resolution"], {
+                "width": 720, "height": 360,
+                "full_width": 1440, "full_height": 720,
+                "reduced": True,
+            })
+            self.assertIs(world["has_numerical_archive"], True)
+
     def test_initial_revision_preserves_generation_preset(self):
         with tempfile.TemporaryDirectory() as root:
             ensure_manifest(root, world_id="world_inland", seed=42,

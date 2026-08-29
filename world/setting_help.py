@@ -187,6 +187,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "projection": "projection",
     "sphere": "projection",
     "generation_preflight": "generation_preflight",
+    # Coordinates a saved recipe's move between quality tiers; it does not
+    # itself simulate any system or make a committed world stale.
+    "resolution_upgrade": "generation_preflight",
 }
 
 #: Modules that read a setting only to hand it to somebody else. Attributing

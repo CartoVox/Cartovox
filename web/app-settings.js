@@ -514,6 +514,7 @@
       'atlasStudio.collapsedPanels.v1',
       'atlasStudio.workspaceTabs.v1',
       'atlasStudio.worldPanelCollapsed',
+      'atlasStudio.mapClassesCollapsed',
       'atlasStudio.worldPlanetVisible',
       'atlasStudio.openSettingsGroups',
       'atlasStudio.generationOptions',
@@ -624,15 +625,17 @@
       'gen-atlas-world': 'header-atlas-world',
       'gen-atlas-continents': 'header-atlas-continents',
       'gen-atlas-regions': 'header-atlas-regions',
+      'gen-atlas-label-output': 'header-atlas-label-output',
     };
 
     function syncGenerationControls() {
       Object.entries(GENERATION_BINDINGS).forEach(([name, sourceId]) => {
-        const here = dialog.querySelector(`input[name="${name}"]`);
+        const here = dialog.querySelector(`[name="${name}"]`);
         const source = doc.getElementById(sourceId);
         if (!here) return;
         if (!source) { here.disabled = true; return; }
-        here.checked = source.checked;
+        if (source.type === 'checkbox') here.checked = source.checked;
+        else here.value = source.value;
       });
       const cost = doc.getElementById('settings-generation-cost');
       const atlas = doc.getElementById('header-atlas');
@@ -1160,8 +1163,11 @@
       const boundTo = GENERATION_BINDINGS[input.name];
       if (boundTo) {
         const source = doc.getElementById(boundTo);
-        if (source && source.checked !== input.checked) {
-          source.checked = input.checked;
+        const valueChanged = source && (source.type === 'checkbox'
+          ? source.checked !== input.checked : source.value !== input.value);
+        if (valueChanged) {
+          if (source.type === 'checkbox') source.checked = input.checked;
+          else source.value = input.value;
           source.dispatchEvent(new context.Event('change', { bubbles: true }));
         }
         syncGenerationControls();

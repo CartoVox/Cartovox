@@ -27,7 +27,8 @@ from .upsample import (SCALED_SOURCE_FILES, SUPPORTED_SCALES,
                        scaled_view_required_files)
 
 
-# Schema 15 adds crust age and igneous provinces. Schema 14 adds selectable
+# Schema 16 adds labeled/no-label continent and region variants. Schema 15
+# adds crust age and igneous provinces. Schema 14 adds selectable
 # continuous soil properties. Schema 13 adds
 # groundwater bodies. Schema 12 adds annual sea ice and
 # potential winter extent. Schema 11 adds
@@ -39,7 +40,7 @@ from .upsample import (SCALED_SOURCE_FILES, SUPPORTED_SCALES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 15
+MAP_CATALOG_SCHEMA_VERSION = 16
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
     "Vector linework stays sharp at any zoom, but the simulation did not "
@@ -754,6 +755,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             "url": _file_url(world_id, relative),
             "download_name": WORLD_PLATE_FILENAME,
             "kind": "world",
+            "source_file": "00-world",
             "variant": "named",
             "label_mode": "full",
             "_source_file": relative,
@@ -796,6 +798,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
                 if unlabelled_available else None),
         "download_name": WORLD_UNLABELLED_FILENAME,
         "kind": "world",
+        "source_file": "00-world",
         "variant": "unlabelled",
         "label_mode": "none",
         "_source_file": (
@@ -816,19 +819,29 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
                 continue
             if filename in {WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME}:
                 continue
-            title, kind = _atlas_title(filename)
+            unlabelled = filename.lower().endswith("-unlabelled.png")
+            source_filename = (
+                filename[:-len("-unlabelled.png")] + ".png"
+                if unlabelled else filename)
+            title, kind = _atlas_title(source_filename)
+            variant = "unlabelled" if unlabelled else "named"
             relative = os.path.join("plates", filename)
             views.append({
                 "id": f"atlas_{_safe_id(os.path.splitext(filename)[0])}",
                 "group": "atlas",
-                "title": title,
-                "description": f"Illustrated {kind} atlas plate at its authored scale.",
+                "title": f"{title} — {'no labels' if unlabelled else 'labeled'}",
+                "description": (
+                    f"Illustrated {kind} atlas plate at its authored scale, "
+                    f"{'without name-bearing text' if unlabelled else 'with cartographic labels'}."),
                 "available": True,
                 "inspectable": False,
                 "layout": "atlas-plate",
                 "url": _file_url(world_id, relative),
                 "download_name": filename,
                 "kind": kind,
+                "source_file": os.path.splitext(source_filename)[0],
+                "variant": variant,
+                "label_mode": "none" if unlabelled else "full",
                 "_source_file": relative,
             })
 
@@ -841,6 +854,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             "available": True, "inspectable": False, "layout": "atlas-plate",
             "url": _file_url(world_id, legacy_atlas),
             "download_name": legacy_atlas,
+            "source_file": "00-world",
             "variant": "named", "label_mode": "full",
             "_source_file": legacy_atlas,
         })
@@ -852,6 +866,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             "description": "Whole-world illustrated atlas; generate with the Full atlas option to create it.",
             "available": False, "inspectable": False, "layout": "atlas-plate",
             "url": None, "download_name": WORLD_PLATE_FILENAME,
+            "source_file": "00-world",
             "variant": "named", "label_mode": "full",
             "_source_file": None,
         })

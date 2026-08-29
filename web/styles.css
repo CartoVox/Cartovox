@@ -1542,6 +1542,46 @@ a { color: inherit; text-decoration: none; }
   letter-spacing: .04em;
   text-transform: uppercase;
 }
+.atlas-map-entry {
+  display: grid;
+  flex: none;
+  min-width: max-content;
+  border-radius: var(--r-sm);
+}
+.atlas-map-entry.active { background: var(--bg-active); }
+.atlas-map-entry > .layer-btn.active { background: transparent; }
+.map-atlas-variants {
+  display: flex;
+  gap: 4px;
+  padding: 0 10px 6px;
+}
+.map-atlas-variant {
+  min-height: 23px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--bg-sunken);
+  color: var(--ink-3);
+  font: 600 0.5625rem var(--sans);
+  cursor: pointer;
+}
+.map-atlas-variant:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  color: var(--ink-2);
+}
+.map-atlas-variant.active {
+  border-color: var(--accent-line);
+  background: var(--accent-dim);
+  color: var(--accent-hi);
+}
+.map-atlas-variant.can-create { border-style: dashed; color: var(--accent-hi); }
+.map-atlas-variant:disabled { cursor: not-allowed; opacity: .38; }
+.map-atlas-variant span {
+  margin-left: 3px;
+  font-size: 0.5rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
 .map-layer-legend {
   display: flex;
   flex: none;
@@ -1620,6 +1660,7 @@ a { color: inherit; text-decoration: none; }
   scrollbar-width: thin;
 }
 .map-filter-options.is-expanded { max-height: 220px; }
+.map-filter-options.is-collapsed { display: none; }
 .map-filter-chip,
 .map-filter-overlays label {
   display: inline-flex;
@@ -2496,6 +2537,28 @@ input[type=range]::-moz-range-thumb {
   color: var(--ink-3);
 }
 .atlas-thumb.active em { color: var(--accent); }
+.atlas-sheet-card { display: grid; gap: 3px; }
+.atlas-sheet-card > .atlas-thumb { width: 100%; }
+.atlas-variant-toggle {
+  display: flex;
+  gap: 4px;
+  margin: -1px 6px 4px 72px;
+}
+.atlas-variant-toggle button {
+  min-height: 24px;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--bg-sunken);
+  color: var(--ink-3);
+  font: 0.59375rem var(--sans);
+  cursor: pointer;
+}
+.atlas-variant-toggle button[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  background: var(--accent-dim);
+  color: var(--accent-hi);
+}
 
 .atlas-stage { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .atlas-viewport {
@@ -3119,6 +3182,19 @@ input[type=range]::-moz-range-thumb {
 }
 .atlas-deferred-card strong { color: var(--accent-hi); font-size: 0.75rem; }
 .atlas-deferred-card p { margin: 0; color: var(--ink-3); font-size: 0.625rem; line-height: 1.45; }
+.atlas-deferred-lettering { display: grid; gap: 4px; max-width: 310px; }
+.atlas-deferred-lettering span { color: var(--ink-2); font-size: 0.65625rem; font-weight: 600; }
+.atlas-deferred-lettering select {
+  min-height: var(--control-h-sm);
+  padding: 5px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.6875rem;
+}
+.atlas-deferred-lettering small { color: var(--ink-3); font-size: 0.59375rem; line-height: 1.4; }
 .atlas-deferred-card .btn { justify-self: start; }
 .atlas-deferred-card .btn-row { flex-wrap: wrap; }
 /* Which sheets are missing, and what stopped each one. */
@@ -4460,6 +4536,8 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 .dashboard-atlas-action strong { color: var(--ink); font-size: 0.6875rem; }
 .dashboard-atlas-action span { color: var(--ink-3); font-size: 0.625rem; line-height: 1.45; }
 .dashboard-atlas-action .btn { justify-self: start; }
+.dashboard-output-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.dashboard-output-status { color: var(--ink-2) !important; }
 .world-health { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
 .world-health span {
   padding: 2px 7px;
@@ -5312,6 +5390,23 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 }
 .render-studio > summary::-webkit-details-marker { display: none; }
 .render-studio-body { padding: 0 14px 14px; }
+.render-scope {
+  display: grid; gap: 7px;
+  margin: 0 0 12px; padding: 10px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--bg-panel) 76%, var(--bg-active));
+}
+.render-scope > strong { font-size: 0.86rem; color: var(--ink); }
+.render-scope p { margin: 0; color: var(--ink-2); font-size: 0.76rem; line-height: 1.45; }
+.render-scope-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 7px;
+}
+.render-scope-grid > div {
+  padding: 7px 8px; border-radius: var(--r-sm); background: var(--bg-active);
+}
+.render-scope-grid .eyebrow { display: block; margin-bottom: 3px; }
+.render-map-detail-help { color: var(--ink-3) !important; }
 .render-honesty {
   margin: 0 0 12px; padding: 8px 10px;
   border-left: 3px solid var(--accent);
@@ -5323,6 +5418,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .render-row select { min-width: 150px; }
 .render-row input[type="range"] { width: 150px; }
 .render-studio h5 { margin: 14px 0 6px; font-size: 0.85rem; }
+.render-layer-help { margin: -1px 0 8px; line-height: 1.45; }
 .render-layers { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .render-layer { display: flex; align-items: center; gap: 5px; font-size: 0.82rem; }
 .render-textures { display: grid; gap: 6px; }
@@ -5330,6 +5426,11 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .render-texture-row label { min-width: 70px; text-transform: capitalize; }
 .render-texture-row select { flex: 1 1 160px; min-width: 0; }
 .render-warnings { display: grid; gap: 3px; margin: 10px 0; }
+.render-output-summary {
+  margin: 10px 0; padding: 7px 9px;
+  border-radius: var(--r-sm); background: var(--bg-active);
+  color: var(--ink-2); font-size: 0.78rem; line-height: 1.45;
+}
 .render-note { margin: 0; font-size: 0.8rem; padding: 3px 6px; border-radius: 5px; }
 .render-note-info { opacity: 0.78; }
 .render-note-warn { background: rgba(228,184,95,0.12); }
@@ -5345,6 +5446,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   font-size: 0.82rem;
 }
 .render-list-row small { opacity: 0.7; }
+.render-list-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .render-texture-row input[type="range"] { flex: 0 0 110px; }
 .render-texture-strength {
   flex: 0 0 80px; text-align: right; font-size: 0.76rem; opacity: 0.75;
@@ -6090,6 +6192,13 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     justify-content: flex-start;
     text-align: left;
     white-space: normal;
+  }
+  #tab-studio #generated-map-library .atlas-map-entry {
+    width: 100%;
+    min-width: 0;
+  }
+  #tab-studio #generated-map-library .map-atlas-variants {
+    padding: 0 10px 7px;
   }
   /* Nothing left to scroll past sideways, so the arrows that did it stop
      claiming there is. They stay in the markup: the list can still be

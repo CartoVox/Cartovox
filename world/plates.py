@@ -27,53 +27,103 @@ from .analysis import label_components
 
 WORLD_PLATE_FILENAME = "00-world.png"
 WORLD_UNLABELLED_FILENAME = "00-world-unlabelled.png"
+LABEL_OUTPUTS = ("named", "unlabelled", "both")
+
+
+def normalise_label_output(value, default="both"):
+    """One public spelling for the three atlas lettering products."""
+    candidate = str(value or "").strip().lower()
+    return candidate if candidate in LABEL_OUTPUTS else default
+
+
+def plate_label_output(plate):
+    """Requested product, preserving the pre-option plate contract.
+
+    Older plans have no ``label_output`` field.  They produced a pair for the
+    world sheet and a named product for closer sheets, so keep that behavior
+    when resuming or inspecting one of those plans.
+    """
+    if str(plate.get("label_output") or "").lower() in LABEL_OUTPUTS:
+        return str(plate["label_output"]).lower()
+    return "both" if plate.get("kind") == "world" else "named"
+
+
+def unlabelled_plate_filename(plate_file):
+    return f"{str(plate_file)}-unlabelled.png"
+
+
+def plate_output_paths(plate, plates_dir):
+    """Paths emitted for one authored plate under its lettering choice."""
+    output = plate_label_output(plate)
+    stem = str(plate.get("file") or "plate")
+    return {
+        "named": (os.path.join(plates_dir, stem + ".png")
+                  if output in ("named", "both") else None),
+        "unlabelled": (os.path.join(
+            plates_dir, unlabelled_plate_filename(stem))
+            if output in ("unlabelled", "both") else None),
+    }
 
 
 def plate_progress_label(plate):
     """Human-readable plate product without changing the plate count."""
     label = str(plate.get("file") or "plate")[3:]
-    if plate.get("kind") == "world":
+    output = plate_label_output(plate)
+    if output == "both":
         return f"{label} (named + no labels)"
+    if output == "unlabelled":
+        return f"{label} (no labels)"
     return label
 
 
-def plate_variant_records(plate, world_dir, named_path, audits=None):
+def plate_variant_records(plate, world_dir, named_path=None, audits=None,
+                          unlabelled_path=None):
     """Summary records for the files emitted by one simulated atlas plate."""
     audits = audits or {}
-    named = dict(plate)
-    named.update({
-        "variant": "named",
-        "label_mode": "full",
-        "path": os.path.relpath(named_path, world_dir),
-    })
-    audit = audits.get(str(named_path))
-    if isinstance(audit, dict):
-        named["label_audit"] = audit
-    records = [named]
+    records = []
+    if named_path and os.path.isfile(named_path):
+        named = dict(plate)
+        named.update({
+            "variant": "named",
+            "label_mode": "full",
+            "path": os.path.relpath(named_path, world_dir),
+        })
+        audit = audits.get(str(named_path))
+        if isinstance(audit, dict):
+            named["label_audit"] = audit
+        records.append(named)
 
-    if plate.get("kind") == "world":
-        companion_path = os.path.join(
-            os.path.dirname(named_path), WORLD_UNLABELLED_FILENAME)
-        if os.path.isfile(companion_path):
-            companion = dict(plate)
-            companion.update({
-                "file": os.path.splitext(WORLD_UNLABELLED_FILENAME)[0],
-                "source_file": plate.get("file"),
-                "variant": "unlabelled",
-                "label_mode": "none",
-                "path": os.path.relpath(companion_path, world_dir),
-            })
-            audit = audits.get(str(companion_path))
-            if isinstance(audit, dict):
-                companion["label_audit"] = audit
-            records.append(companion)
+    if unlabelled_path is None and named_path:
+        unlabelled_path = os.path.join(
+            os.path.dirname(named_path),
+            unlabelled_plate_filename(plate.get("file") or "plate"))
+    if unlabelled_path and os.path.isfile(unlabelled_path):
+        companion = dict(plate)
+        companion.update({
+            "file": os.path.splitext(os.path.basename(unlabelled_path))[0],
+            "source_file": plate.get("file"),
+            "variant": "unlabelled",
+            "label_mode": "none",
+            "path": os.path.relpath(unlabelled_path, world_dir),
+        })
+        audit = audits.get(str(unlabelled_path))
+        if isinstance(audit, dict):
+            companion["label_audit"] = audit
+        records.append(companion)
     return records
 
 
 def simulated_plate_count(records):
     """Count authored sheets, not their named/no-label file variants."""
-    return sum(1 for row in records
-               if str(row.get("variant") or "named") != "unlabelled")
+    authored = set()
+    for row in records:
+        source = row.get("source_file")
+        if not source and str(row.get("variant") or "named") == "unlabelled":
+            source = str(row.get("file") or "").removesuffix("-unlabelled")
+        source = source or row.get("file") or row.get("path")
+        if source:
+            authored.add((str(row.get("kind") or "plate"), str(source)))
+    return len(authored)
 
 
 def reset_plate_dir(pdir):

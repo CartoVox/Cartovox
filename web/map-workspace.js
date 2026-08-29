@@ -111,6 +111,59 @@
     return { views, groups, selected };
   }
 
+  function catalogueEntries(views = [], groupId = null) {
+    const groupedViews = (Array.isArray(views) ? views : [])
+      .filter(view => view?.group === groupId);
+    if (groupId !== 'atlas') {
+      return groupedViews.map(view => ({
+        id: view.id, title: view.title, kind: view.kind,
+        available: Boolean(view.available), variantGroup: false,
+        views: [view],
+      }));
+    }
+
+    const entries = [];
+    const bySource = new Map();
+    groupedViews.forEach(view => {
+      const source = view.source_file
+        || (String(view.id || '').startsWith('atlas_world_')
+          ? '00-world' : null);
+      if (!view.variant || !source) {
+        entries.push({
+          id: view.id, title: view.title, kind: view.kind,
+          available: Boolean(view.available), variantGroup: false,
+          views: [view],
+        });
+        return;
+      }
+      const key = `atlas:${source}`;
+      let entry = bySource.get(key);
+      if (!entry) {
+        entry = {
+          id: key,
+          title: String(view.title || source).replace(
+            /\s+—\s+(?:named|labeled|no labels)$/i, ''),
+          kind: view.kind,
+          available: false,
+          variantGroup: true,
+          views: [],
+        };
+        bySource.set(key, entry);
+        entries.push(entry);
+      }
+      entry.views.push(view);
+      entry.available = entry.available || Boolean(view.available);
+    });
+    entries.forEach(entry => {
+      if (!entry.variantGroup) return;
+      entry.views.sort((left, right) => {
+        const order = { named: 0, unlabelled: 1 };
+        return (order[left.variant] ?? 2) - (order[right.variant] ?? 2);
+      });
+    });
+    return entries;
+  }
+
   function originalDetailTarget(options = {}) {
     return {
       url: options.originalUrl || null,
@@ -163,6 +216,7 @@
     clampPan,
     focusPoint,
     catalogueSelection,
+    catalogueEntries,
     detailTarget,
     globeTextureUrl,
   };

@@ -67,6 +67,8 @@ class MapCatalogTests(unittest.TestCase):
                 world_dir, "plates", "00-world-unlabelled.png"))
             _png(os.path.join(world_dir, "plates", "11-north-reach.png"))
             _png(os.path.join(
+                world_dir, "plates", "11-north-reach-unlabelled.png"))
+            _png(os.path.join(
                 world_dir, "projections", "mercator", "01_relief.png"))
 
             catalog = build_map_catalog("world_test", world_dir)
@@ -85,6 +87,10 @@ class MapCatalogTests(unittest.TestCase):
                              "Clean land & water base")
             self.assertIn("atlas_world_named", views)
             self.assertIn("atlas_world_unlabelled", views)
+            self.assertEqual(views["atlas_world_named"]["source_file"],
+                             "00-world")
+            self.assertEqual(views["atlas_world_unlabelled"]["source_file"],
+                             "00-world")
             self.assertEqual(views["atlas_world_named"]["title"],
                              "Illustrated world — named")
             self.assertEqual(views["atlas_world_named"]["download_name"],
@@ -95,6 +101,13 @@ class MapCatalogTests(unittest.TestCase):
                 views["atlas_world_unlabelled"]["download_name"],
                 "00-world-unlabelled.png")
             self.assertIn("atlas_11_north_reach", views)
+            self.assertIn("atlas_11_north_reach_unlabelled", views)
+            self.assertEqual(
+                views["atlas_11_north_reach_unlabelled"]["variant"],
+                "unlabelled")
+            self.assertEqual(
+                views["atlas_11_north_reach_unlabelled"]["source_file"],
+                "11-north-reach")
             self.assertTrue(any(
                 view["group"] == "projections" and view["available"]
                 for view in catalog["views"]))
@@ -185,7 +198,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 15)
+            self.assertEqual(captured["data"]["schema_version"], 16)
             self.assertEqual(
                 captured["data"]["resolution_contract"]["supported_scales"],
                 [1, 2, 3, 4])
@@ -193,6 +206,32 @@ class MapCatalogTests(unittest.TestCase):
             self.assertTrue(any(
                 view["id"] == "seasonal_temperature"
                 for view in captured["data"]["views"]))
+
+    def test_studio_plate_route_groups_close_sheet_lettering_variants(self):
+        import studio
+
+        with tempfile.TemporaryDirectory() as root:
+            world_dir = os.path.join(root, "world_test")
+            _png(os.path.join(world_dir, "plates", "01-testland.png"))
+            _png(os.path.join(
+                world_dir, "plates", "01-testland-unlabelled.png"))
+            with patch("world.paths.worlds_root", lambda: Path(root)):
+                handler = studio.StudioHandler.__new__(studio.StudioHandler)
+                handler.path = "/api/worlds/world_test/plates"
+                captured = {}
+                handler._send_json = lambda data, status=200: captured.update(
+                    data=data, status=status)
+                with patch.object(
+                    studio.StudioHandler, "_trusted_host", return_value=True
+                ):
+                    handler.do_GET()
+
+            rows = captured["data"]["plates"]
+            self.assertEqual({row["variant"] for row in rows}, {
+                "named", "unlabelled"})
+            self.assertEqual({row["source_file"] for row in rows}, {
+                "01-testland"})
+            self.assertTrue(all(row["kind"] == "continent" for row in rows))
 
     def test_studio_maps_route_returns_json_service_error(self):
         import studio
@@ -534,7 +573,7 @@ class MapCatalogTests(unittest.TestCase):
             relief = views["relief"]["resolution"]
             biomes = views["biomes"]["resolution"]
 
-            self.assertEqual(catalog["schema_version"], 15)
+            self.assertEqual(catalog["schema_version"], 16)
             self.assertEqual(relief["mode"], "saved_field_rerender")
             self.assertTrue(relief["selector"])
             self.assertEqual(relief["supported_scales"], [1, 2, 3, 4])

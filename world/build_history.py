@@ -36,7 +36,9 @@ from typing import Any, Dict, List, Mapping, Optional
 #:    source. Measured at 16.3 MB against a 70 MB world, so a run that writes
 #:    one is a different size from a run that does not, and a shape that
 #:    cannot say which it was is not evidence about either.
-SCHEMA_VERSION = 3
+#: 4  adds atlas label output, because a both-version batch writes twice as
+#:    many illustrated PNGs as a named-only or no-label batch.
+SCHEMA_VERSION = 4
 
 #: Kept short deliberately. The useful signal is what this machine does *now* —
 #: an old record from before a hardware change or a slow stage being optimised
@@ -90,6 +92,7 @@ def directory_size(path: str) -> int:
 def record(seconds: float, *, quick: bool = False, atlas: bool = False,
            width: int = 0, height: int = 0, samples_per_year: int = 4,
            atlas_quality: str = "", atlas_supersample: int = 0,
+           label_output: str = "both",
            sheet_types: Optional[List[str]] = None,
            requested_plate_count: int = 0, completed_plate_count: int = 0,
            render_bundles: Optional[List[str]] = None,
@@ -124,10 +127,15 @@ def record(seconds: float, *, quick: bool = False, atlas: bool = False,
             "render_bundles": list(render_bundles or []),
         }
         if atlas:
+            from world.plates import LABEL_OUTPUTS
+            lettering = str(label_output or "").strip().lower()
+            if lettering not in (*LABEL_OUTPUTS, "mixed"):
+                lettering = "both"
             row.update({
                 "atlas_quality": ("draft" if atlas_quality == "draft"
                                   else "publication"),
                 "atlas_supersample": max(1, int(atlas_supersample)),
+                "label_output": lettering,
                 "sheet_types": sorted(str(value) for value in (sheet_types or [])),
                 "requested_plate_count": max(0, int(requested_plate_count)),
                 "completed_plate_count": max(0, int(completed_plate_count)),

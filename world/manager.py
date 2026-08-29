@@ -285,6 +285,33 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
         radius_km = 0.0
     if radius_km > 0:
         world["planet_radius_km"] = radius_km
+    # A saved Quick run is still the exact world the author chose.  Larger
+    # drawings can preserve it exactly; a finer simulation must become a new
+    # derivative project because downstream geography and canon can change.
+    # Give the client both grids so it can explain and offer those two distinct
+    # actions without pretending they are the same kind of upgrade.
+    try:
+        width = int(saved_config.get("width"))
+        height = int(saved_config.get("height"))
+    except (TypeError, ValueError):
+        width = height = 0
+    if width > 0 and height > 0:
+        from .config import load_saved_config
+        from .generation_quality import enforce_studio_quality
+        saved_cfg, _migration = load_saved_config(saved_config)
+        full_config, _adjustments = enforce_studio_quality(
+            saved_cfg, quick=False)
+        full_width = int(full_config.width)
+        full_height = int(full_config.height)
+        world["resolution"] = {
+            "width": width,
+            "height": height,
+            "full_width": full_width,
+            "full_height": full_height,
+            "reduced": width < full_width or height < full_height,
+        }
+    world["has_numerical_archive"] = os.path.isfile(
+        os.path.join(world_dir, "world_data.npz"))
     world["files"] = [filename for filename in sorted(os.listdir(world_dir))
                       if filename.endswith((".png", ".jpg", ".md", ".json", ".npz"))]
     dossier = os.path.join(world_dir, "WORLDBOOK.md")

@@ -67,6 +67,7 @@ STATE_OWNERSHIP = {
     "atlasStudio.collapsedPanels.v1": ("dashboard-shell.js", CLEAR, ""),
     "atlasStudio.workspaceTabs.v1": ("dashboard-shell.js", CLEAR, ""),
     "atlasStudio.worldPanelCollapsed": ("app.js", CLEAR, ""),
+    "atlasStudio.mapClassesCollapsed": ("app.js", CLEAR, ""),
     "atlasStudio.openSettingsGroups": ("app.js", CLEAR, ""),
     "atlasStudio.generationOptions": ("app.js", CLEAR, ""),
     "atlas.creationChecklist": ("app.js", CLEAR, ""),
@@ -588,6 +589,9 @@ class WorkspaceAndCreationDefaultsTests(unittest.TestCase):
         surface = self.module[self.module.index("function mountSurface"):]
         self.assertIn("GENERATION_BINDINGS", surface)
         self.assertIn("header-quick", surface)
+        self.assertIn("'gen-atlas-label-output': 'header-atlas-label-output'",
+                      surface)
+        self.assertIn('dialog.querySelector(`[name="${name}"]`)', surface)
         self.assertIn("source.dispatchEvent", surface)
         # The surface never touches the generation record. The reset list names
         # it, which is a different thing: clearing a key is not owning it.

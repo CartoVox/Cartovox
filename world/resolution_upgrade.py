@@ -1,0 +1,164 @@
+"""Turn a saved Quick world into a separate full-simulation project.
+
+Drawing a larger PNG from saved fields is lossless with respect to the saved
+simulation.  Increasing the grid is different: the same seed and author recipe
+are evaluated on more cells, so coastlines, rivers, settlements, names, and lore
+can move.  The upgrade therefore starts a new project and leaves the chosen
+Quick world untouched.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import os
+import shutil
+from typing import Any, Dict, Tuple
+
+from .config import load_saved_config
+from .generation_quality import enforce_studio_quality
+from .manifest import (AUTHORITATIVE_FILES, atomic_write_json, ensure_manifest,
+                       load_manifest, read_json, update_manifest)
+
+
+EXTRA_AUTHOR_FILES = (
+    # This is author input but predates the revision-file registry.
+    "nation_brief.json",
+)
+
+SOURCE_FIELDS = (
+    "terrain_heightmap_path",
+    "tectonic_intent_path",
+    "geologic_foundation_path",
+)
+
+
+def resolution_upgrade_plan(world_dir: str) -> Dict[str, Any]:
+    """Describe the full-simulation rebuild available for ``world_dir``."""
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    if not isinstance(saved, dict) or not saved:
+        raise ValueError(
+            "This world has no saved simulation recipe to rebuild from.")
+    cfg, migration = load_saved_config(saved)
+    full_cfg, adjustments = enforce_studio_quality(cfg, quick=False)
+    source = {
+        "width": int(cfg.width),
+        "height": int(cfg.height),
+        "moisture_iterations": int(cfg.moisture_iterations),
+        "current_iterations": int(cfg.current_iterations),
+    }
+    target = {
+        "width": int(full_cfg.width),
+        "height": int(full_cfg.height),
+        "moisture_iterations": int(full_cfg.moisture_iterations),
+        "current_iterations": int(full_cfg.current_iterations),
+    }
+    if source == target:
+        raise ValueError("This world already uses the full simulation tier.")
+    return {
+        "source": source,
+        "target": target,
+        "adjustments": adjustments,
+        "migration": migration,
+        "notice": (
+            "The same seed and saved author recipe will be evaluated on a "
+            "finer simulation grid. Broad geography should remain familiar, "
+            "but coastlines, rivers, climate boundaries, settlements, names, "
+            "and generated lore can change."
+        ),
+    }
+
+
+def _copy_author_file(source_dir: str, target_dir: str, filename: str) -> bool:
+    source = os.path.join(source_dir, filename)
+    if not os.path.isfile(source):
+        return False
+    shutil.copy2(source, os.path.join(target_dir, filename))
+    return True
+
+
+def _copy_configured_source(source_dir: str, target_dir: str,
+                            configured_path: str) -> str:
+    """Copy one recipe input beside the derivative and return its local name."""
+    configured_path = str(configured_path or "").strip()
+    if not configured_path:
+        return ""
+    source = (configured_path if os.path.isabs(configured_path)
+              else os.path.join(source_dir, configured_path))
+    source = os.path.realpath(source)
+    if not os.path.isfile(source):
+        raise FileNotFoundError(
+            f"Saved simulation input is missing: {os.path.basename(configured_path)}")
+    filename = os.path.basename(source)
+    shutil.copy2(source, os.path.join(target_dir, filename))
+    return filename
+
+
+def prepare_resolution_upgrade(source_dir: str, target_dir: str,
+                               target_world_id: str) -> Tuple[Any, Dict[str, Any]]:
+    """Create the isolated project shell consumed by the full re-simulation."""
+    plan = resolution_upgrade_plan(source_dir)
+    saved = read_json(os.path.join(source_dir, "world_config.json"), {}) or {}
+    cfg, _migration = load_saved_config(saved)
+    cfg, _adjustments = enforce_studio_quality(cfg, quick=False)
+    source_manifest = load_manifest(source_dir) or {}
+    seed = source_manifest.get("seed", saved.get("seed"))
+    if seed is None:
+        raise ValueError(
+            "This world does not record the seed needed for a full rebuild.")
+    preset = str(source_manifest.get("preset") or "balanced")
+    source_name = str(source_manifest.get("name") or f"World {seed}")
+    target_name = f"{source_name} - Full simulation"
+
+    os.makedirs(target_dir, exist_ok=False)
+    try:
+        for filename in (*AUTHORITATIVE_FILES, *EXTRA_AUTHOR_FILES):
+            if filename != "world_config.json":
+                _copy_author_file(source_dir, target_dir, filename)
+
+        path_updates = {}
+        for field in SOURCE_FIELDS:
+            path_updates[field] = _copy_configured_source(
+                source_dir, target_dir, getattr(cfg, field, ""))
+
+        # A foundation manifest refers to its numeric companion.  Keep the
+        # pair local even though only the manifest is named in the config.
+        if path_updates.get("geologic_foundation_path"):
+            _copy_author_file(
+                source_dir, target_dir, "geologic_foundation.npz")
+
+        cfg = dataclasses.replace(
+            cfg, seed=int(seed), out_dir=target_dir, **path_updates)
+        atomic_write_json(
+            os.path.join(target_dir, "world_config.json"),
+            {field.name: getattr(cfg, field.name)
+             for field in dataclasses.fields(cfg)},
+        )
+
+        # An existing illustrated atlas should be rebuilt against the finer
+        # simulation.  The re-simulator uses directory presence as that intent.
+        source_plates = os.path.join(source_dir, "plates")
+        if (os.path.isdir(source_plates)
+                and any(name.lower().endswith(".png")
+                        for name in os.listdir(source_plates))):
+            os.makedirs(os.path.join(target_dir, "plates"), exist_ok=True)
+
+        ensure_manifest(
+            target_dir, world_id=target_world_id, seed=int(seed), preset=preset,
+            name=target_name, brief=source_manifest.get("brief"),
+            resolved_config=cfg, project_status="generating")
+        update_manifest(target_dir, {
+            "name": target_name,
+            "tags": list(source_manifest.get("tags") or []),
+            "notes": source_manifest.get("notes") or "",
+        })
+        atomic_write_json(os.path.join(target_dir, "resolution_upgrade.json"), {
+            "source_world_id": os.path.basename(os.path.abspath(source_dir)),
+            "target_world_id": target_world_id,
+            **plan,
+        })
+    except Exception:
+        # The caller owns failed-project cleanup after the directory exists.
+        raise
+
+    return cfg, {**plan, "seed": int(seed), "preset": preset,
+                 "target_name": target_name}

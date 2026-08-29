@@ -739,7 +739,13 @@ def reapply_to_world(world_dir: str) -> Dict[str, Any]:
         manifest_update = {
             "name": lore.get("world_name") or names.get("world") or "Untitled World",
         }
-        if subs:
+        labelled_atlas = any(
+            str(plate.get("label_mode") or (
+                "none" if plate.get("variant") == "unlabelled" else "full"))
+            != "none"
+            for plate in (summary.get("atlas_plates") or [])
+        )
+        if subs and labelled_atlas:
             manifest_update["health"] = {
                 "maps_stale": True,
                 "reason": "Canon names changed; textual exports are current and raster map labels can be refreshed when ready.",

@@ -155,6 +155,31 @@ class MapDensityPolicyTests(unittest.TestCase):
 
 
 class MapDensityDashboardContractTests(unittest.TestCase):
+    def test_quick_world_exposes_an_honest_best_quality_action(self):
+        dashboard = APP[
+            APP.index("function renderWorldDashboard"):
+            APP.index("async function loadWorldBuildRecord")
+        ]
+        self.assertIn('data-ui-action="use-best-quality-maps"', dashboard)
+        self.assertIn("Use best-quality drawings", dashboard)
+        self.assertIn("The simulation remains", dashboard)
+        self.assertIn("no geography or lore is changed", dashboard)
+        self.assertIn("generated and cached when you open them", dashboard)
+
+    def test_best_quality_preference_applies_to_each_eligible_map(self):
+        preference = APP[
+            APP.index("function bestMapDrawingPreferenceKey"):
+            APP.index("function mapDetailFilterIsCompatible")
+        ]
+        self.assertIn("localStorage.setItem(key, '4')", preference)
+        self.assertIn("bestMapDrawingsPreferred() ? '4' : 'auto'", preference)
+        display = APP[
+            APP.index("function displayMapView"):
+            APP.index("function selectMapView")
+        ]
+        self.assertIn("selection !== 'original'", display)
+        self.assertIn("requestMapDetail(view)", display)
+
     def test_world_dashboard_exposes_all_required_choices(self):
         self.assertIn('id="map-detail-select"', INDEX)
         for value, label in (
@@ -263,13 +288,27 @@ class MapDensityDashboardContractTests(unittest.TestCase):
         self.assertIn("capability.view || options.viewId, 1", WORKSPACE)
 
     def test_original_action_uses_the_durable_catalog_product(self):
-        details_body = APP[
-            APP.index("function updateMapViewDetails"):
-            APP.index("function displayMapView")
+        actions_body = APP[
+            APP.index("function drawingDownloadName"):
+            APP.index("function updateMapViewDetails")
         ]
-        self.assertIn("view.original_url || activeUrl", details_body)
-        self.assertIn("view.original_download_name", details_body)
-        self.assertIn("Original PNG", details_body)
+        self.assertIn("view.original_url || target.url", actions_body)
+        self.assertIn("view.original_download_name", actions_body)
+        self.assertIn("Original PNG", actions_body)
+
+    def test_high_density_action_downloads_the_displayed_drawing(self):
+        actions_body = APP[
+            APP.index("function drawingDownloadName"):
+            APP.index("function updateMapViewDetails")
+        ]
+        self.assertIn("original ? (view.original_url || target.url) : target.url", actions_body)
+        self.assertIn("`${scale}x drawing`", actions_body)
+        self.assertIn("`${scale}x PNG`", actions_body)
+        finish_body = APP[
+            APP.index("function finishMapDetailSwap"):
+            APP.index("function swapToPreloadedMapSource")
+        ]
+        self.assertIn("updateMapDrawingActions(view, target)", finish_body)
 
     def test_badge_updates_on_every_image_load_and_density_swap(self):
         self.assertIn(

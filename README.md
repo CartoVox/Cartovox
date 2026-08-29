@@ -391,6 +391,13 @@ no-label plate is redrawn from the saved atlas source without re-running the
 simulation: it removes place names and named legend/cartouche text while
 retaining the illustrated geography and useful map furniture.
 
+When creating a world, **Atlas lettering** can produce labeled sheets,
+no-label sheets, or both versions from the same illustrated base. The choice
+applies to world, continent, and regional sheets; names and lore are still
+generated for the project. Saved worlds can add a missing variant later or
+redraw labeled sheets after canon names change, without re-running the world
+simulation.
+
 | Named publication sheet | No-label painting base |
 | --- | --- |
 | ![Named illustrated world plate](docs/screenshots/world-atlas-named.jpg) | ![The same illustrated world plate without names](docs/screenshots/world-atlas-unlabelled.jpg) |
@@ -428,7 +435,7 @@ deliberate omission on the right, not something 4× removed for you.
   expected output range and available disk space for the selected grid, atlas
   finish, and sheet set. It learns from completed builds of the same shape on
   this machine; until then, the current reference bands are 45–100 MiB for
-  Quick, 180–360 MiB for Full without illustrated plates, and 258–622 MiB for
+  Quick, 180–360 MiB for Full without illustrated plates, and 337–883 MiB for
   Full with every publication plate selected. Atlas warns above 500 MiB and
   when the upper estimate plus a 1 GiB safety reserve will not fit. Rebuildable
   2×–4× display caches have a separate 512 MiB per-world ceiling. Finished

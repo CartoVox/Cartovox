@@ -68,7 +68,7 @@ WIDTH_STEP = 100
 # The fields that describe a plate well enough to render it later. Kept here
 # because both the pause path and the out-of-memory path record the same shape.
 PLATE_RECORD_KEYS = ("kind", "file", "title", "mode", "region", "width_px",
-                     "why", "deferred_reason")
+                     "why", "label_output", "deferred_reason")
 
 
 def deferred_plate(plate: dict, reason: str = "") -> dict:

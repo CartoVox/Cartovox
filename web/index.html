@@ -594,6 +594,18 @@
               </div>
             </fieldset>
 
+            <fieldset class="settings-field">
+              <legend>Atlas lettering</legend>
+              <p class="settings-hint">No-label plates keep the same geography,
+                symbols, frame, compass and scale. Internal names and lore are
+                still generated.</p>
+              <select name="gen-atlas-label-output">
+                <option value="named">Labeled only</option>
+                <option value="unlabelled">No labels</option>
+                <option value="both">Both versions · recommended</option>
+              </select>
+            </fieldset>
+
             <p class="settings-hint">Seed, physical parameters, climate and
               tectonics stay in Create and Advanced world settings. They belong
               to a world, not to this installation.</p>
@@ -857,6 +869,15 @@
                       </select>
                     </label>
                     <label>
+                      <span>Atlas lettering</span>
+                      <select id="header-atlas-label-output">
+                        <option value="named">Labeled only</option>
+                        <option value="unlabelled">No labels</option>
+                        <option value="both" selected>Both versions · recommended</option>
+                      </select>
+                    </label>
+                    <small>Only the illustrated plate pixels change. Atlas still generates names, lore, settlements, and searchable features.</small>
+                    <label id="header-atlas-label-detail">
                       <span>Label detail</span>
                       <select id="header-atlas-label-profile">
                         <option value="quiet">Quiet · geographic overview</option>
@@ -1432,7 +1453,7 @@
                   <span id="map-view-count" class="badge">No world open</span>
                   <a id="btn-open-current-map" class="btn btn-ghost btn-sm disabled"
                      href="#" target="_blank" rel="noopener" aria-disabled="true">
-                    <svg class="icon"><use href="#i-open"/></svg> Original
+                    <svg class="icon"><use href="#i-open"/></svg> <span>Original</span>
                   </a>
                   <a id="btn-download-current-map" class="btn btn-ghost btn-sm disabled"
                      href="#" download aria-disabled="true">
@@ -1541,7 +1562,7 @@
               <summary id="render-studio-summary">
                 <svg class="icon"><use href="#i-download"/></svg>
                 <span>Render Studio</span>
-                <span id="render-studio-badge" class="badge">large layered output</span>
+                <span id="render-studio-badge" class="badge">whole-world layered export</span>
                 <!-- The measurement stays visible at all times: it is the claim
                      that this drawing is not a higher-resolution simulation, and
                      it is not the author's to switch off. The paragraph that
@@ -1563,15 +1584,33 @@
                      to open a control to read. -->
               </summary>
               <div class="render-studio-body">
+                <section class="render-scope" aria-labelledby="render-scope-title">
+                  <strong id="render-scope-title">One custom whole-world composition per render</strong>
+                  <p>Render Studio uses the controls below. It does not use whichever Map Library view is currently selected.</p>
+                  <div class="render-scope-grid">
+                    <div>
+                      <span class="eyebrow">Creates</span>
+                      <p>A viewable whole-world composition at the chosen size, plus separate editable PNG layers for every checked ingredient.</p>
+                    </div>
+                    <div>
+                      <span class="eyebrow">Does not</span>
+                      <p>It does not render every Map Library map, overwrite those maps, re-run the world, or add simulation detail below a saved cell.</p>
+                    </div>
+                  </div>
+                  <p class="render-map-detail-help">Want a higher-detail version of the selected Map Library map instead?
+                    <button type="button" id="btn-render-map-detail" class="text-btn">Close Render Studio and use Map detail</button>.
+                  </p>
+                </section>
+
                 <p id="render-honesty" class="render-honesty" aria-live="polite">
                   Open a world to see what a render would know.
                 </p>
 
                 <div class="render-row">
-                  <label>Size
+                  <label>Output size
                     <select id="render-resolution"></select>
                   </label>
-                  <label>Base
+                  <label>Starting style
                     <select id="render-base"></select>
                   </label>
                   <label>Decorative detail
@@ -1581,17 +1620,19 @@
                 </div>
                 <p id="render-base-note" class="side-note"></p>
 
-                <h5>Layers</h5>
+                <h5>Included export layers</h5>
+                <p class="side-note render-layer-help">Layers are ingredients in this one composition, not Map Library maps. For example, selecting Biomes at 4K creates a 4096 × 2048 biome PNG layer; it does not reproduce the framed Biomes library sheet.</p>
                 <div id="render-layers" class="render-layers"></div>
 
                 <h5>Textures</h5>
                 <div id="render-textures" class="render-textures"></div>
 
                 <div id="render-warnings" class="render-warnings" aria-live="polite"></div>
+                <p id="render-output-summary" class="render-output-summary" role="status" aria-live="polite">Choose a world and settings to see exactly what will be created.</p>
 
                 <div class="btn-row">
-                  <button type="button" id="btn-render-preview" class="btn btn-ghost btn-sm">Preview</button>
-                  <button type="button" id="btn-render-bundle" class="btn btn-primary btn-sm">Render bundle</button>
+                  <button type="button" id="btn-render-preview" class="btn btn-ghost btn-sm">Preview composition</button>
+                  <button type="button" id="btn-render-bundle" class="btn btn-primary btn-sm">Create render bundle</button>
                   <span id="render-estimate" class="side-note"></span>
                 </div>
                 <div id="render-progress" class="render-progress" aria-live="polite"></div>
@@ -2429,6 +2470,11 @@
                     <option value="religion">Religion</option>
                     <option value="continent">Continent</option>
                     <option value="ocean">Ocean</option>
+                    <option value="range">Mountain range</option>
+                    <option value="river">River</option>
+                    <option value="lake">Lake</option>
+                    <option value="water">Sea or bay</option>
+                    <option value="desert">Desert</option>
                   </select>
                   <select id="le-rename-target"></select>
                   <input id="le-rename-new" type="text" placeholder="New name">
@@ -2767,7 +2813,7 @@
                  time, output, and free disk for the exact grid, atlas finish, and selected
                  sheets. It learns from completed builds of the same shape on this machine.
                  Until then, its current reference bands are 45–100 MiB for Quick, 180–360 MiB
-                 for Full without illustrated plates, and 258–622 MiB for Full with every
+                 for Full without illustrated plates, and 337–883 MiB for Full with every
                  publication plate selected. Atlas warns above 500 MiB and when the upper
                  estimate plus a 1 GiB safety reserve will not fit.</p>
             </section>
@@ -2805,9 +2851,12 @@
                  local pins, and hand-drawn routes.</p>
               <p><strong>Atlas</strong> holds illustrated plates and six curated cartographer
                  reading desks. Each desk gathers the useful available views for a particular task
-                 and clearly marks recommendations omitted from this build. A saved atlas source
-                 can redraw the illustrated world with names or as a no-label painting base
-                 without re-running the simulation. <strong>Travel</strong> compares
+                 and clearly marks recommendations omitted from this build. During creation,
+                 <strong>Atlas lettering</strong> can produce labeled sheets, a no-label painting base
+                 version, or both versions for the world, continents, and regions. Project names and
+                 lore are still generated. A saved atlas source can add a missing version later or
+                 refresh labeled sheets after canon names change, without re-running the world
+                 simulation. <strong>Travel</strong> compares
                  fast, safe, balanced, and trade-minded journeys between named places using terrain,
                  roads, realms, rivers, currents, seasons, hazards, and resource provinces. It also
                  reports elevation, current advantage, supplies, dry stretches, markets and tolls;

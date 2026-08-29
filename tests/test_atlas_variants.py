@@ -1,6 +1,7 @@
 """Phase 3.2 contracts for named and no-label illustrated world plates."""
 
 from dataclasses import replace
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -9,10 +10,11 @@ import numpy as np
 from PIL import Image, ImageChops
 import pytest
 
-from world import atlas
+from world import atlas, deferred_atlas
 from world.config import CONFIG
-from world.plates import (plate_progress_label, plate_variant_records,
-                          reset_plate_dir, simulated_plate_count)
+from world.plates import (plate_output_paths, plate_progress_label,
+                          plate_variant_records, reset_plate_dir,
+                          simulated_plate_count)
 from world.project_backup import _world_files
 from world.sphere import Grid
 
@@ -53,13 +55,13 @@ def _tiny_plate_inputs():
             civilization, settlement, names)
 
 
-def _render(path, *, label_mode="full", companion_path=None):
+def _render(path, *, label_mode="full", companion_path=None, mode="world"):
     (grid, cfg, elevation, land, hydrology, biome, canopy,
      civilization, settlement, names) = _tiny_plate_inputs()
     return atlas.render_atlas(
         grid, cfg, elevation, land, hydrology, biome, canopy, str(path),
         civ=civilization, settle=settlement, names=names,
-        width_px=420, title=None, mode="world", seed=17,
+        width_px=420, title=None, mode=mode, seed=17,
         label_mode=label_mode,
         companion_path=str(companion_path) if companion_path else None,
     )
@@ -107,6 +109,19 @@ def test_label_mode_none_bypasses_labels_named_legend_and_cartouche(tmp_path):
     assert output.is_file()
 
 
+def test_continent_pair_uses_the_same_shared_base_contract(tmp_path):
+    named = tmp_path / "01-testland.png"
+    unlabelled = tmp_path / "01-testland-unlabelled.png"
+
+    with patch.object(atlas, "_preflight", wraps=atlas._preflight) as preflight:
+        _render(named, companion_path=unlabelled, mode="continent")
+
+    assert preflight.call_count == 1
+    assert named.is_file() and unlabelled.is_file()
+    assert atlas.PLATE_AUDITS[str(named)]["label_mode"] == "full"
+    assert atlas.PLATE_AUDITS[str(unlabelled)]["label_mode"] == "none"
+
+
 def test_invalid_label_mode_fails_before_rendering(tmp_path):
     with pytest.raises(ValueError, match="label_mode"):
         _render(Path(tmp_path) / "invalid.png", label_mode="titles-only")
@@ -130,6 +145,87 @@ def test_variant_records_do_not_double_the_simulated_plate_count(tmp_path):
     ]
     assert simulated_plate_count(records) == 1
     assert "named + no labels" in plate_progress_label(plate)
+
+
+def test_unlabelled_only_plate_is_still_one_completed_authored_sheet(tmp_path):
+    plates = tmp_path / "plates"
+    plates.mkdir()
+    plate = {
+        "kind": "continent", "file": "01-testland", "mode": "continent",
+        "label_output": "unlabelled",
+    }
+    paths = plate_output_paths(plate, str(plates))
+    assert paths["named"] is None
+    assert paths["unlabelled"].endswith("01-testland-unlabelled.png")
+    Image.new("RGB", (8, 4)).save(paths["unlabelled"])
+
+    records = plate_variant_records(
+        plate, str(tmp_path), paths["named"], {}, paths["unlabelled"])
+
+    assert [(row["variant"], row["source_file"]) for row in records] == [
+        ("unlabelled", "01-testland")]
+    assert simulated_plate_count(records) == 1
+    assert "no labels" in plate_progress_label(plate)
+
+
+def test_saved_world_can_add_missing_continent_companion_with_current_title(tmp_path):
+    plates = tmp_path / "plates"
+    plates.mkdir()
+    named = plates / "01-old-name.png"
+    Image.new("RGB", (8, 4)).save(named)
+    summary = {
+        "names": {"world": "Current World", "continents": {"L1": "New Name"}},
+        "atlas_plates": [{
+            "kind": "continent", "file": "01-old-name", "title": "Old Name",
+            "mode": "continent", "region": [-20, 20, 10, 50],
+            "width_px": 420, "variant": "named", "label_mode": "full",
+            "path": "plates/01-old-name.png",
+        }],
+        "atlas_render": {"completed_count": 1, "output_count": 1},
+    }
+    (tmp_path / "world_summary.json").write_text(
+        json.dumps(summary), encoding="utf-8")
+    inputs = {
+        "summary": summary, "cfg": replace(CONFIG, plate_max_continents=1),
+        "grid": object(), "elevation": object(), "land": object(),
+        "hydrology": object(), "biome_id": object(), "canopy": object(),
+        "civilization": object(), "fantasy": object(), "settlement": object(),
+        "tectonics": object(), "names": summary["names"],
+    }
+    calls = []
+
+    def fake_render(*args, **kwargs):
+        output = Path(args[7])
+        Image.new("RGB", (8, 4)).save(output)
+        calls.append({"path": output.name, **kwargs})
+        deferred_atlas.atlas.PLATE_AUDITS[str(output)] = {
+            "label_mode": kwargs["label_mode"]}
+
+    current = [{
+        "kind": "continent", "file": "01-new-name", "title": "New Name",
+        "mode": "continent", "region": [-20, 20, 10, 50],
+        "width_px": 420,
+    }]
+    with patch.object(deferred_atlas, "_saved_atlas_inputs", return_value=inputs), \
+            patch.object(deferred_atlas, "choose_plates", return_value=current), \
+            patch.object(deferred_atlas.atlas, "render_atlas", side_effect=fake_render):
+        result = deferred_atlas.render_saved_atlas_variants(
+            str(tmp_path), label_output="unlabelled", missing_only=True)
+
+    assert calls == [{
+        "path": "01-old-name-unlabelled.png",
+        "civ": inputs["civilization"], "fantasy": inputs["fantasy"],
+        "settle": inputs["settlement"], "tec": inputs["tectonics"],
+        "names": inputs["names"], "region": (-20, 20, 10, 50),
+        "width_px": 420, "title": "New Name", "mode": "continent",
+        "seed": CONFIG.seed, "label_mode": "none", "companion_path": None,
+    }]
+    saved = json.loads((tmp_path / "world_summary.json").read_text())
+    assert {row["variant"] for row in saved["atlas_plates"]} == {
+        "named", "unlabelled"}
+    assert saved["atlas_render"]["completed_count"] == 1
+    assert saved["atlas_render"]["output_count"] == 2
+    assert result["completed_plate_count"] == 1
 
 
 def test_plate_reset_and_project_backup_treat_companion_as_normal_output(tmp_path):

@@ -1198,6 +1198,19 @@ class StudioHandler(BaseHTTPRequestHandler):
                     job = RENDER_JOBS.get(world_id)
                     return self._send_json(dict(job) if job else {"status": "idle"})
 
+            if path.endswith("/render-studio/view"):
+                name = (query.get("name") or [""])[0]
+                try:
+                    bundle = render_studio_mod.resolve_render(world_dir, name)
+                    target = render_studio_mod.ensure_composite(bundle)
+                except FileNotFoundError as exc:
+                    return self._send_json({"error": str(exc)}, 404)
+                except (OSError, TypeError, ValueError) as exc:
+                    return self._send_json({"error": str(exc)}, 409)
+                return self._send_file(
+                    target, content_type="image/png",
+                    cache_control="private, no-cache, must-revalidate")
+
             if path.endswith("/render-studio/download"):
                 name = (query.get("name") or [""])[0]
                 try:
@@ -1845,21 +1858,24 @@ class StudioHandler(BaseHTTPRequestHandler):
                 for fn in sorted(os.listdir(plates_dir)):
                     if not fn.endswith(".png"):
                         continue
-                    kind = "world" if fn.startswith("00-") else (
-                        "region" if fn[:2].isdigit() and int(fn[:2]) >= 10
+                    unlabelled = fn.endswith("-unlabelled.png")
+                    source_fn = (fn[:-len("-unlabelled.png")] + ".png"
+                                 if unlabelled else fn)
+                    kind = "world" if source_fn.startswith("00-") else (
+                        "region" if source_fn[:2].isdigit() and int(source_fn[:2]) >= 10
                         else "continent")
-                    if fn == "00-world.png":
+                    if source_fn == "00-world.png":
                         title = "Illustrated world — named"
-                        variant = "named"
-                    elif fn == "00-world-unlabelled.png":
-                        title = "Illustrated world — no labels"
-                        variant = "unlabelled"
+                        if unlabelled:
+                            title = "Illustrated world — no labels"
                     else:
-                        title = (fn[3:-4].replace("-", " ").title()
-                                 if len(fn) > 7 else fn)
-                        variant = "named"
+                        base_title = (source_fn[3:-4].replace("-", " ").title()
+                                      if len(source_fn) > 7 else source_fn)
+                        title = f"{base_title} — {'no labels' if unlabelled else 'labeled'}"
+                    variant = "unlabelled" if unlabelled else "named"
                     plates.append({
                         "file": fn,
+                        "source_file": os.path.splitext(source_fn)[0],
                         "kind": kind,
                         "title": title,
                         "variant": variant,
@@ -2362,6 +2378,121 @@ class StudioHandler(BaseHTTPRequestHandler):
                 job["current_step"] = "Cancellation requested; finishing the current safe unit…"
             return self._send_json({"status": "cancelling", "world_id": world_id})
 
+        if path.startswith("/api/worlds/") and path.endswith("/atlas/render-variants"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            manifest = load_manifest(world_dir) or {}
+            blocked = _atlas_source_missing_response(world_dir)
+            if blocked:
+                return self._send_json(blocked, 409)
+            seed = _saved_world_seed(world_dir)
+            if seed is None:
+                return self._send_json({
+                    "error": ("This world does not record the seed it was built "
+                              "with, so its plates cannot be redrawn from it."),
+                    "reason": "no_seed",
+                }, 409)
+            refresh_labels = bool(body.get("refresh_labels"))
+            label_output = ("named" if refresh_labels else str(
+                body.get("label_output") or "both").strip().lower())
+            if label_output not in ("named", "unlabelled", "both"):
+                return self._send_json({
+                    "error": "Atlas lettering must be labeled, no labels, or both"
+                }, 400)
+            missing_only = bool(body.get("missing_only")) and not refresh_labels
+            retry_quality = ("draft" if str(
+                body.get("quality") or "").lower() == "draft" else "")
+            preset = str(manifest.get("preset") or "balanced")
+            with JOBS_LOCK:
+                existing = JOBS.get(world_id)
+                if existing and existing.get("status") == "running":
+                    return self._send_json(
+                        {"error": "This world already has an active job"}, 409)
+                _retire_finished_jobs()
+                JOBS[world_id] = _new_job(
+                    world_id, seed, preset,
+                    f"[   0.0s] redrawing atlas variants for {world_id}",
+                    "Loading the saved atlas source…", cancellable=True)
+            log_cb, progress_cb, _cancel_cb = _job_reporters(world_id)
+
+            def run_atlas_variants():
+                from world.deferred_atlas import render_saved_atlas_variants
+                started = time.time()
+
+                def stop_atlas():
+                    with JOBS_LOCK:
+                        job = JOBS.get(world_id)
+                        return bool(job and (job.get("skip_remaining_atlas")
+                                             or job.get("cancel_requested")))
+
+                try:
+                    result = render_saved_atlas_variants(
+                        world_dir, label_output=label_output,
+                        missing_only=missing_only,
+                        progress_callback=progress_cb,
+                        stop_callback=stop_atlas, log_callback=log_cb,
+                        quality=retry_quality)
+                    completed_count = int(
+                        result.get("completed_plate_count") or 0)
+                    requested_count = int(
+                        result.get("requested_plate_count") or 0)
+                    skipped_count = len(result.get("skipped") or [])
+                    stopped = bool(result.get("stopped"))
+                    refresh_complete = (
+                        refresh_labels and not stopped
+                        and completed_count == requested_count)
+                    if refresh_complete:
+                        update_manifest(world_dir, {"health": {
+                            "maps_stale": False,
+                            "reason": "Atlas labels match the current canon.",
+                        }})
+                    current = load_manifest(world_dir) or {}
+                    record_revision(
+                        world_dir, kind="atlas_render",
+                        label=("Refreshed atlas labels" if refresh_labels else
+                               "Created atlas lettering variants"),
+                        resolved_config=read_json(
+                            os.path.join(world_dir, "world_config.json"), {}),
+                        brief=current.get("brief"),
+                        extra={"atlas_render": result.get("atlas_render"),
+                               "label_output": label_output,
+                               "missing_only": missing_only},
+                    )
+                    with JOBS_LOCK:
+                        job = JOBS[world_id]
+                        job["status"] = "completed"
+                        job["progress"] = 100
+                        job["elapsed"] = round(time.time() - started, 1)
+                        job["eta"] = 0
+                        job["atlas_phase"] = False
+                        job["current_step"] = (
+                            "Atlas redraw paused; completed sheets were kept"
+                            if stopped else
+                            "Atlas labels now match the current canon"
+                            if refresh_complete else
+                            f"Updated {completed_count} atlas plate"
+                            f"{'s' if completed_count != 1 else ''}; "
+                            f"{skipped_count} already complete")
+                        job["outputs"] = {
+                            "atlas_requested": True,
+                            "atlas_render": result.get("atlas_render") or {},
+                        }
+                except Exception as exc:
+                    import traceback
+                    with JOBS_LOCK:
+                        job = JOBS[world_id]
+                        job["status"] = "failed"
+                        job["error"] = str(exc)
+                        job["eta"] = None
+                        job["atlas_phase"] = False
+                        job["current_step"] = f"Atlas redraw failed: {exc}"
+                        job["logs"].append(f"[ERROR] {traceback.format_exc()}")
+
+            threading.Thread(target=run_atlas_variants, daemon=True).start()
+            return self._send_json({"status": "started", "world_id": world_id})
+
         if path.startswith("/api/worlds/") and path.endswith("/atlas/render-unlabelled"):
             world_id = path.split("/")[3]
             world_dir = self._resolve_world_dir(world_id)
@@ -2454,6 +2585,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             # ask for Draft.
             retry_quality = ("draft" if str(body.get("quality") or "").lower() == "draft"
                              else "")
+            label_output = str(body.get("label_output") or "").strip().lower()
+            if label_output and label_output not in (
+                    "named", "unlabelled", "both"):
+                return self._send_json({
+                    "error": "Atlas lettering must be labeled, no labels, or both"
+                }, 400)
             with JOBS_LOCK:
                 existing = JOBS.get(world_id)
                 if existing and existing.get("status") == "running":
@@ -2480,7 +2617,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     result = render_deferred_atlas(
                         world_dir, progress_callback=progress_cb,
                         stop_callback=stop_atlas, log_callback=log_cb,
-                        quality=retry_quality)
+                        quality=retry_quality, label_output=label_output)
                     remaining = len(result.get("deferred") or [])
                     completed_count = int(result.get("completed_plate_count") or 0)
                     log_cb(
@@ -2992,6 +3129,12 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return self._send_json(
                     {"error": "Atlas label profile must be quiet, balanced, or reference"},
                     400)
+            label_output = str(raw_atlas_options.get(
+                "label_output", "both")).strip().lower()
+            if label_output not in ("named", "unlabelled", "both"):
+                return self._send_json({
+                    "error": "Atlas lettering must be labeled, no labels, or both"
+                }, 400)
             raw_lake_profile = str(raw_atlas_options.get(
                 "lake_profile", "balanced")).strip().lower()
             if raw_lake_profile not in (
@@ -3007,6 +3150,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "include_world": bool(raw_atlas_options.get("include_world", True)),
                 "include_continents": bool(raw_atlas_options.get("include_continents", True)),
                 "include_regions": bool(raw_atlas_options.get("include_regions", True)),
+                "label_output": label_output,
                 "label_profile": label_profile,
                 "lake_profile": lake_profile,
                 "village_label_density": village_label_density,
@@ -3552,6 +3696,163 @@ class StudioHandler(BaseHTTPRequestHandler):
                     "error": "The saved terrain could not be read for preview.",
                     "detail": str(exc),
                 }, 422)
+
+        elif (path.startswith("/api/worlds/")
+              and path.endswith("/upgrade-resolution")):
+            source_world_id = path.split("/")[3]
+            source_dir = self._resolve_world_dir(source_world_id)
+            if source_dir is None:
+                return
+            try:
+                from world.resolution_upgrade import resolution_upgrade_plan
+                upgrade_plan = resolution_upgrade_plan(source_dir)
+                seed = _saved_world_seed(source_dir)
+                if seed is None:
+                    raise ValueError(
+                        "This world does not record the seed needed for a full rebuild.")
+                source_manifest = load_manifest(source_dir) or {}
+                preset = str(source_manifest.get("preset") or "balanced")
+            except (OSError, TypeError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 409)
+
+            # A finer grid changes simulated results, so it gets a new opaque
+            # project identity.  The Quick world remains an exact, untouched
+            # fallback rather than being treated as a rendering cache.
+            target_world_id = create_world_identity()
+            target_dir = os.path.join(worlds_dir(), target_world_id)
+            with JOBS_LOCK:
+                busy = generation_in_progress()
+                if busy is not None:
+                    other_id, job = busy
+                    return self._send_json({
+                        "error": ("Atlas builds one world at a time. "
+                                  f"{other_id} is still running — wait for it "
+                                  "to finish, or cancel it first."),
+                        "world_id": other_id,
+                        "current_step": job.get("current_step"),
+                        "status": "generation_in_progress",
+                    }, 409)
+                _retire_finished_jobs()
+                JOBS[target_world_id] = _new_job(
+                    target_world_id, seed, preset,
+                    (f"[   0.0s] rebuilding {source_world_id} at full "
+                     "simulation resolution"),
+                    "Copying the saved world recipe…", cancellable=True)
+            log_cb, progress_cb, cancel_cb = _job_reporters(target_world_id)
+
+            def run_resolution_upgrade():
+                from world.override import resimulate_with_overrides
+                from world.resolution_upgrade import prepare_resolution_upgrade
+                started = time.time()
+                try:
+                    _cfg, prepared = prepare_resolution_upgrade(
+                        source_dir, target_dir, target_world_id)
+                    log_cb(
+                        "[upgrade] Quick project left untouched; rebuilding a "
+                        "separate full-simulation project")
+                    log_cb(
+                        f"[upgrade] grid {prepared['source']['width']}x"
+                        f"{prepared['source']['height']} -> "
+                        f"{prepared['target']['width']}x"
+                        f"{prepared['target']['height']}")
+                    stats = resimulate_with_overrides(
+                        target_world_id, seed, preset, {},
+                        log_callback=log_cb, progress_callback=progress_cb,
+                        cancel_callback=cancel_cb)
+                    target_manifest = load_manifest(target_dir) or {}
+                    update_manifest(target_dir, {
+                        "name": prepared["target_name"],
+                        "project_status": "completed",
+                    })
+                    record_revision(
+                        target_dir, kind="resolution_upgrade",
+                        label="Full-resolution rebuild",
+                        resolved_config=read_json(
+                            os.path.join(target_dir, "world_config.json"), {}),
+                        brief=target_manifest.get("brief"),
+                        extra={
+                            "source_world_id": source_world_id,
+                            "source_resolution": prepared["source"],
+                            "target_resolution": prepared["target"],
+                            "continuity_notice": prepared["notice"],
+                        },
+                    )
+                    rebuild_index()
+                    invalidate_search_index()
+                    try:
+                        from world.build_history import (directory_size,
+                                                         record as record_build)
+                        atlas_render = stats.get("atlas_render") or {}
+                        record_build(
+                            time.time() - started, quick=False,
+                            atlas=bool(atlas_render.get("requested")),
+                            width=prepared["target"]["width"],
+                            height=prepared["target"]["height"],
+                            samples_per_year=int(getattr(_cfg, "samples_per_year", 4)),
+                            label_output=(atlas_render.get("selection") or {}).get(
+                                "label_output", "both"),
+                            requested_plate_count=int(
+                                atlas_render.get("requested_count") or 0),
+                            completed_plate_count=int(
+                                atlas_render.get("completed_count") or 0),
+                            atlas_source=os.path.isfile(os.path.join(
+                                target_dir, "atlas_source.json")),
+                            output_bytes=directory_size(target_dir),
+                        )
+                    except Exception:
+                        pass
+                    with JOBS_LOCK:
+                        JOBS[target_world_id]["status"] = "completed"
+                        JOBS[target_world_id]["progress"] = 100
+                        JOBS[target_world_id]["elapsed"] = round(
+                            time.time() - started, 1)
+                        JOBS[target_world_id]["eta"] = 0
+                        JOBS[target_world_id]["outputs"] = {
+                            "resolution_upgrade": prepared,
+                            "atlas_render": stats.get("atlas_render") or {},
+                        }
+                        JOBS[target_world_id]["current_step"] = (
+                            f"Finished full-resolution rebuild in "
+                            f"{time.time() - started:.1f}s")
+                except GenerationCancelled as exc:
+                    if os.path.isdir(target_dir):
+                        delete_world(target_world_id)
+                    with JOBS_LOCK:
+                        JOBS[target_world_id]["status"] = "cancelled"
+                        JOBS[target_world_id]["error"] = str(exc)
+                        JOBS[target_world_id]["elapsed"] = round(
+                            time.time() - started, 1)
+                        JOBS[target_world_id]["eta"] = None
+                        JOBS[target_world_id]["current_step"] = (
+                            "Cancelled safely; the Quick project was not changed")
+                        JOBS[target_world_id]["logs"].append(
+                            "[cancelled] The incomplete full-resolution copy "
+                            "was moved to trash.")
+                except Exception as exc:
+                    err_msg = traceback.format_exc()
+                    if os.path.isdir(target_dir):
+                        try:
+                            update_manifest(target_dir, {"project_status": "failed"})
+                            rebuild_index()
+                        except OSError:
+                            pass
+                    with JOBS_LOCK:
+                        JOBS[target_world_id]["status"] = "failed"
+                        JOBS[target_world_id]["error"] = str(exc)
+                        JOBS[target_world_id]["eta"] = None
+                        JOBS[target_world_id]["current_step"] = f"Failed: {exc}"
+                        JOBS[target_world_id]["logs"].append(
+                            f"[ERROR] {err_msg}")
+
+            threading.Thread(
+                target=run_resolution_upgrade, daemon=True).start()
+            return self._send_json({
+                "status": "started",
+                "world_id": target_world_id,
+                "source_world_id": source_world_id,
+                "seed": seed,
+                "resolution_upgrade": upgrade_plan,
+            })
 
         elif path.startswith("/api/worlds/") and path.endswith("/resimulate"):
             world_id = path.split("/")[3]

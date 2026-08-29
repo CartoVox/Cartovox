@@ -365,6 +365,45 @@ def test_compact_atlas_fixture_exercises_named_world_continent_and_deferred_path
     assert saved["atlas_render"]["output_count"] == 3
 
 
+def test_later_atlas_lettering_choice_overrides_the_saved_deferred_plan(tmp_path):
+    spec = _fixture("compact-atlas.json")
+    _write_compact_atlas_world(tmp_path, spec)
+    calls = []
+
+    def fake_render(_grid, _cfg, _elevation, _land, _hydrology, _biome,
+                    _canopy, output_path, **kwargs):
+        calls.append({
+            "path": Path(output_path).relative_to(tmp_path).as_posix(),
+            "label_mode": kwargs["label_mode"],
+            "companion_path": kwargs["companion_path"],
+        })
+        Image.new("RGB", (16, 8), (30, 60, 90)).save(output_path)
+        atlas.PLATE_AUDITS[str(output_path)] = {
+            "schema_version": 1, "profile": "balanced",
+            "mode": kwargs["mode"], "label_mode": kwargs["label_mode"],
+            "offered": 0, "placed": 0, "dropped_count": 0,
+            "by_class": {}, "dropped": [], "clipped": 0,
+            "overlaps": 0, "misplaced": [],
+        }
+
+    with patch("world.deferred_atlas.atlas.render_atlas", fake_render):
+        result = render_deferred_atlas(
+            str(tmp_path), label_output="unlabelled")
+
+    assert calls == [
+        {"path": "plates/00-world-unlabelled.png", "label_mode": "none",
+         "companion_path": None},
+        {"path": "plates/01-gundland-unlabelled.png", "label_mode": "none",
+         "companion_path": None},
+    ]
+    assert {row["variant"] for row in result["completed"]} == {"unlabelled"}
+    saved = json.loads(
+        (tmp_path / "world_summary.json").read_text(encoding="utf-8"))
+    assert saved["atlas_render"]["selection"]["label_output"] == "unlabelled"
+    assert all(row["label_output"] == "unlabelled"
+               for row in saved["atlas_plates"])
+
+
 def test_compact_atlas_fixture_pins_named_and_unlabelled_world_contract():
     variants = _fixture("compact-atlas.json")["world_variants"]
 

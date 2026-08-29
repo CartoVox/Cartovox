@@ -99,6 +99,46 @@ def test_catalogue_selection_keeps_requested_then_relief_then_first_available():
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
+def test_atlas_catalogue_entries_group_lettering_variants_by_authored_sheet():
+    result = _run_workspace("""
+        const views = [
+          {id: 'atlas_world_named', group: 'atlas', available: true,
+           title: 'Illustrated world — named', kind: 'world',
+           source_file: '00-world', variant: 'named'},
+          {id: 'atlas_world_unlabelled', group: 'atlas', available: true,
+           title: 'Illustrated world — no labels', kind: 'world',
+           source_file: '00-world', variant: 'unlabelled'},
+          {id: 'atlas_01_north', group: 'atlas', available: true,
+           title: 'North — labeled', kind: 'continent',
+           source_file: '01-north', variant: 'named'},
+          {id: 'atlas_01_north_unlabelled', group: 'atlas', available: true,
+           title: 'North — no labels', kind: 'continent',
+           source_file: '01-north', variant: 'unlabelled'},
+          {id: 'relief', group: 'terrain', available: true,
+           title: 'Physical relief'},
+        ];
+        process.stdout.write(JSON.stringify({
+          atlas: workspace.catalogueEntries(views, 'atlas'),
+          terrain: workspace.catalogueEntries(views, 'terrain'),
+        }));
+    """)
+    assert [(entry["id"], entry["title"], entry["available"])
+            for entry in result["atlas"]] == [
+        ("atlas:00-world", "Illustrated world", True),
+        ("atlas:01-north", "North", True),
+    ]
+    assert [[view["variant"] for view in entry["views"]]
+            for entry in result["atlas"]] == [
+        ["named", "unlabelled"], ["named", "unlabelled"]]
+    assert result["terrain"] == [{
+        "id": "relief", "title": "Physical relief", "available": True,
+        "variantGroup": False,
+        "views": [{"id": "relief", "group": "terrain",
+                   "available": True, "title": "Physical relief"}],
+    }]
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
 def test_density_target_uses_advertised_scale_and_globe_stays_at_one_x():
     result = _run_workspace("""
         const capability = {
@@ -168,11 +208,19 @@ def test_dashboard_loads_the_module_and_delegates_controller_decisions():
         "AtlasMapWorkspace.zoomAround", "AtlasMapWorkspace.zoomBy",
         "AtlasMapWorkspace.clampPan", "AtlasMapWorkspace.focusPoint",
         "AtlasMapWorkspace.detailTarget", "AtlasMapWorkspace.globeTextureUrl",
-        "AtlasMapWorkspace.catalogueSelection",
+        "AtlasMapWorkspace.catalogueSelection", "AtlasMapWorkspace.catalogueEntries",
     ):
         assert call in APP
     assert "Math.max(0, (width - viewportWidth) / 2)" in WORKSPACE
     assert "const requested = views.find" in WORKSPACE
+
+
+def test_map_library_renders_one_atlas_name_with_lettering_controls():
+    assert 'class="map-layer-entry atlas-map-entry' in APP
+    assert 'data-map-atlas-variant' in APP
+    assert "view.variant === 'unlabelled' ? 'No labels' : 'Labeled'" in APP
+    assert "[data-map-atlas-variant], .layer-btn" in APP
+    assert "entries.length" in APP
 
 
 GLOBE = (ROOT / "web" / "globe.js").read_text(encoding="utf-8")
@@ -260,8 +308,8 @@ def test_the_scale_ends_are_not_rounded_into_a_lie():
     assert "Math.abs(amount) < 1" in branch
 
 
-def test_the_class_and_property_legends_are_untouched():
-    """The scalar branch must not have been bolted on over working ones."""
+def test_the_class_and_property_legends_keep_their_controls():
+    """Scalar legends must not erase class filtering or property variants."""
     app = _uncommented(APP)
     # Variants still get their property radios and their own ramp.
     variants = app[app.index("if (view?.dynamic?.mode === 'variants')"):]
@@ -274,3 +322,21 @@ def test_the_class_and_property_legends_are_untouched():
     assert "data-map-class" in classes
     assert "data-map-overlay" in classes
     assert 'data-map-filter-action="all"' in classes
+
+
+def test_visible_classes_can_be_collapsed_and_the_preference_is_remembered():
+    app = _uncommented(APP)
+    classes = app[app.index("if (view?.dynamic && view.dynamic.mode !== 'scalar')"):]
+    classes = classes[:classes.index("MAP_LAYER_LEGENDS[")]
+    assert 'data-map-filter-action="collapse"' in classes
+    assert 'aria-controls="map-filter-class-options"' in classes
+    assert 'aria-expanded="${!classesCollapsed}"' in classes
+    assert "classesCollapsed ? 'Show classes' : 'Hide classes'" in classes
+    assert "classesCollapsed ? 'is-collapsed' : ''" in classes
+
+    assert "const MAP_CLASSES_COLLAPSE_KEY = 'atlasStudio.mapClassesCollapsed'" in app
+    assert "localStorage.getItem(MAP_CLASSES_COLLAPSE_KEY) === 'true'" in app
+    assert "localStorage.setItem(MAP_CLASSES_COLLAPSE_KEY" in app
+    assert "setMapClassesCollapsed(!mapClassesAreCollapsed())" in app
+    assert ".map-filter-options.is-collapsed { display: none; }" in (
+        ROOT / "web" / "styles.css").read_text(encoding="utf-8")

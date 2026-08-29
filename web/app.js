@@ -4,6 +4,8 @@
 
 const SIMULATION_HEALTH_SCHEMA_VERSION = 2;
 const WORLD_PANEL_COLLAPSE_KEY = 'atlasStudio.worldPanelCollapsed';
+const MAP_CLASSES_COLLAPSE_KEY = 'atlasStudio.mapClassesCollapsed';
+const BEST_MAP_DRAWING_KEY_PREFIX = 'atlasStudio.bestMapDrawing.';
 const ATLAS_SESSION_TOKEN = document
   .querySelector('meta[name="atlas-session-token"]')
   ?.getAttribute('content') || '';
@@ -44,6 +46,7 @@ const state = {
   mapCatalog: [],
   mapCatalogGroups: [],
   dynamicMapFilters: {},
+  mapClassesCollapsed: null,
   mapDetailSelections: {},
   mapDetailActiveScale: null,
   mapDetailActiveUrl: null,
@@ -822,6 +825,15 @@ function setupDelegatedActions() {
       case 'create-publication-atlas':
         switchTab('atlas');
         loadAtlasPlates();
+        break;
+      case 'use-best-quality-maps':
+        toggleBestQualityMaps();
+        break;
+      case 'upgrade-simulation-resolution':
+        upgradeSimulationResolution();
+        break;
+      case 'refresh-atlas-labels':
+        refreshAtlasLabels();
         break;
       case 'reuse-world-recipe':
         reuseWorldRecipe();
@@ -1852,13 +1864,32 @@ function renderWorldDashboard(world) {
   const atlasLater = Boolean(
     state.activeWorldId && atlasRender.available_later
     && (atlasRender.deferred || []).length);
+  const savedResolution = world.resolution || {};
+  const bestDrawingAvailable = Boolean(
+    state.activeWorldId && savedResolution.reduced
+    && world.has_numerical_archive);
+  const simulationUpgradeAvailable = Boolean(
+    state.activeWorldId && savedResolution.reduced && !world.legacy
+    && world.seed != null);
+  const bestDrawingEnabled = bestDrawingAvailable
+    && bestMapDrawingsPreferred();
+  const bestDrawingWidth = Number(savedResolution.width || 0) * 4;
+  const bestDrawingHeight = Number(savedResolution.height || 0) * 4;
   if (world.legacy) {
     warnings.push({ title: 'Legacy project',
                     detail: 'No revision manifest yet.' });
   }
   if (projectHealth.maps_stale) {
-    warnings.push({ title: 'Derived maps are stale',
-                    detail: projectHealth.reason || 'Some derived maps are stale.' });
+    const canRefreshAtlas = (summary.atlas_plates || []).some(
+      plate => String(plate.variant || 'named') !== 'unlabelled'
+        && String(plate.label_mode || 'full') !== 'none');
+    warnings.push({
+      title: 'Derived maps are stale',
+      detail: projectHealth.reason || 'Some derived maps are stale.',
+      action: canRefreshAtlas
+        ? { id: 'refresh-atlas-labels', label: 'Refresh atlas labels' }
+        : null,
+    });
   }
   // A world saved by an older Atlas re-simulates with today's defaults for
   // any setting it predates. That has always been true and never said out
@@ -1938,11 +1969,26 @@ function renderWorldDashboard(world) {
       <span>Seed ${num(world.seed)}</span>
       <span>${world.revision_count ? `${world.revision_count} revision${world.revision_count === 1 ? '' : 's'}` : 'preview only'}</span>
     </div>
-    ${atlasLater ? `<div class="dashboard-atlas-action">
-      <strong>Quick world complete · publication plates are optional</strong>
-      <span>The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.</span>
-      <button type="button" class="btn btn-primary btn-sm"
-              data-ui-action="create-publication-atlas">Create publication atlas</button>
+    ${simulationUpgradeAvailable || bestDrawingAvailable || atlasLater ? `<div class="dashboard-atlas-action dashboard-output-action">
+      <strong>${simulationUpgradeAvailable
+        ? 'Quick world · choose drawing quality or simulation detail'
+        : 'Quick world complete · publication plates are optional'}</strong>
+      ${bestDrawingAvailable ? `<span><b>Best-quality drawings</b> redraw eligible maps at 4×${bestDrawingWidth && bestDrawingHeight
+        ? ` (${num(bestDrawingWidth)} × ${num(bestDrawingHeight)})` : ''} from this exact saved world. The simulation remains ${num(savedResolution.width)} × ${num(savedResolution.height)}; no geography or lore is changed.</span>` : ''}
+      ${simulationUpgradeAvailable ? `<span><b>Full simulation rebuild</b> uses the same seed and saved recipe in a separate ${num(savedResolution.full_width)} × ${num(savedResolution.full_height)} project, then rebuilds the complete Map Library. Broad geography should remain familiar, but finer coastlines, rivers, climate boundaries, settlements, names, and generated lore can change. This Quick project stays untouched.</span>` : ''}
+      ${atlasLater ? `<span>The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.</span>` : ''}
+      <div class="dashboard-output-actions">
+        ${simulationUpgradeAvailable ? `<button type="button" class="btn btn-primary btn-sm"
+                data-ui-action="upgrade-simulation-resolution">Rebuild at full simulation resolution</button>` : ''}
+        ${bestDrawingAvailable ? `<button type="button" class="btn ${simulationUpgradeAvailable ? 'btn-ghost' : 'btn-primary'} btn-sm"
+                data-ui-action="use-best-quality-maps">${bestDrawingEnabled
+                  ? 'Use automatic map detail' : 'Use best-quality drawings'}</button>` : ''}
+        ${atlasLater ? `<button type="button" class="btn ${simulationUpgradeAvailable || bestDrawingAvailable ? 'btn-ghost' : 'btn-primary'} btn-sm"
+                data-ui-action="create-publication-atlas">Create publication atlas</button>` : ''}
+      </div>
+      ${bestDrawingAvailable ? `<span id="best-map-quality-status" class="dashboard-output-status" role="status" aria-live="polite">${bestDrawingEnabled
+        ? 'Best-quality mode is on. Eligible maps draw at 4× when opened.'
+        : 'Higher-detail maps are generated and cached when you open them.'}</span>` : ''}
     </div>` : ''}
     ${state.activeWorldId ? `<details class="build-record-panel">
       <summary>How this world was built</summary>
@@ -1962,6 +2008,60 @@ function renderWorldDashboard(world) {
         </button>`;
       }).join('')}</div>
     </details>` : ''}`;
+}
+
+async function upgradeSimulationResolution() {
+  if (!state.activeWorldId || state.isGenerating) return;
+  const sourceWorldId = state.activeWorldId;
+  const world = state.activeWorldData || {};
+  const resolution = world.resolution || {};
+  const source = `${num(resolution.width)} × ${num(resolution.height)}`;
+  const target = `${num(resolution.full_width)} × ${num(resolution.full_height)}`;
+  if (!await requestConfirmation({
+    eyebrow: 'Full simulation rebuild',
+    title: `Rebuild ${world.name || sourceWorldId} at ${target}?`,
+    description: `Atlas will create a separate full-resolution project from `
+      + `the same seed and saved recipe, then re-run tectonics, climate, rivers, `
+      + `biomes, settlements, names, lore, and the complete Map Library. `
+      + `Moving from ${source} to ${target} adds real simulated detail, so broad `
+      + `geography should remain familiar but exact coastlines and downstream `
+      + `canon can change. The Quick project remains untouched.`,
+    confirmLabel: 'Start full rebuild',
+  })) return;
+
+  state.isGenerating = true;
+  elements.generationModal.classList.remove('hidden');
+  elements.generationProgressBar.style.width = '0%';
+  elements.generationProgressBar.classList.add('working');
+  elements.generationProgressBar.classList.remove('failed');
+  elements.generationStepText.textContent = 'Copying the saved world recipe…';
+  elements.generationSubtitle.textContent =
+    `${world.name || sourceWorldId} · ${source} to ${target} simulation`;
+  elements.generationClock.textContent = '0%  ·  elapsed 0s';
+  elements.generationLogTerminal.innerHTML = '';
+  elements.btnViewGeneratedWorld.classList.add('hidden');
+  setGenerationCancellationAvailable(true);
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(sourceWorldId)}/upgrade-resolution`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+    const result = await response.json();
+    if (!response.ok) throw new Error(
+      result.error || 'Could not start the full-resolution rebuild');
+    state.activeJobId = result.world_id;
+    pollGenerationLogs(result.world_id, {
+      doneText: 'Full-resolution simulation ready — the complete Map Library was rebuilt in a separate project.',
+    });
+  } catch (error) {
+    state.isGenerating = false;
+    state.activeJobId = null;
+    setGenerationCancellationAvailable(false);
+    elements.generationProgressBar.classList.remove('working');
+    elements.generationProgressBar.classList.add('failed');
+    elements.generationStepText.textContent =
+      `Could not start the full-resolution rebuild: ${error.message}`;
+  }
 }
 
 /* What this world was built with.
@@ -2146,16 +2246,19 @@ function renderBuildRecordAtlas(atlas) {
 */
 function renderProjectFinding(finding) {
   const place = finding.location;
-  const action = place && Number.isFinite(place.latitude)
+  const locationAction = place && Number.isFinite(place.latitude)
     && Number.isFinite(place.longitude)
     ? `<button type="button" class="health-action" data-ui-action="health-focus"
                data-latitude="${place.latitude}" data-longitude="${place.longitude}"
                data-layer="${escapeHtml(place.layer || 'relief')}">Show me where</button>`
     : '';
+  const namedAction = finding.action?.id
+    ? `<button type="button" class="health-action" data-ui-action="${escapeHtml(finding.action.id)}">${escapeHtml(finding.action.label || 'Resolve')}</button>`
+    : '';
   return `<div class="project-finding">
     <strong>${escapeHtml(finding.title || 'Worth a look')}</strong>
     <p>${escapeHtml(finding.detail || '')}</p>
-    ${action}
+    ${locationAction || namedAction}
   </div>`;
 }
 
@@ -2640,6 +2743,13 @@ function closeMapLibrary() {
   closingRightEdge = true;
   toggle?.click();
   closingRightEdge = false;
+}
+
+function openMapLibrary() {
+  const library = document.getElementById(MAP_LIBRARY_ID);
+  const toggle = document.getElementById('btn-toggle-map-library');
+  if (!library || !library.classList.contains('is-panel-collapsed')) return;
+  toggle?.click();
 }
 
 /* The cell inspector claims the same edge, and lost it silently.
@@ -3379,6 +3489,11 @@ function catalogViewsForGroup(groupId) {
   return state.mapCatalog.filter(view => view.group === groupId);
 }
 
+function mapLibraryEntriesForGroup(groupId) {
+  return window.AtlasMapWorkspace.catalogueEntries(
+    state.mapCatalog, groupId);
+}
+
 function mapViewKindLabel(view) {
   if (view.kind) return view.kind;
   const labels = {
@@ -3453,6 +3568,76 @@ function revealActiveLayerButton() {
   window.setTimeout(updateLayerScrollControls, 220);
 }
 
+function renderMapLibraryEntry(entry) {
+  if (!entry.variantGroup) {
+    const view = entry.views[0];
+    const kind = mapViewKindLabel(view);
+    const canCreate = Boolean(!view.available && view.create_action?.endpoint);
+    const unavailable = (view.available || canCreate) ? '' : 'disabled';
+    const title = view.description || (view.available
+      ? view.title
+      : `${view.title} is not present in this saved world. Re-simulate it with the current version to create this view.`);
+    return `<button type="button" class="layer-btn ${view.id === state.activeLayer ? 'active' : ''} ${canCreate ? 'can-create' : ''}"
+                    data-layer="${escapeHtml(view.id)}" role="tab"
+                    ${canCreate ? `data-create-map-view="${escapeHtml(view.id)}"` : ''}
+                    aria-selected="${view.id === state.activeLayer}"
+                    tabindex="${view.id === state.activeLayer ? '0' : '-1'}"
+                    aria-controls="map-viewport" ${unavailable}
+                    aria-label="${escapeHtml(view.title)}${kind ? ` (${escapeHtml(kind)})` : ''}"
+                    title="${escapeHtml(title || view.title)}">
+              ${escapeHtml(view.title)}${canCreate
+                ? `<span class="view-kind">${escapeHtml(view.create_action.label || 'create')}</span>`
+                : (kind ? `<span class="view-kind">${escapeHtml(kind)}</span>` : '')}
+            </button>`;
+  }
+
+  const activeView = entry.views.find(view => view.id === state.activeLayer);
+  const primary = activeView
+    || entry.views.find(view => view.variant === 'named' && view.available)
+    || entry.views.find(view => view.available)
+    || entry.views.find(view => view.create_action?.endpoint)
+    || entry.views[0];
+  const active = Boolean(activeView);
+  const kind = mapViewKindLabel(primary);
+  const canCreatePrimary = Boolean(
+    !primary.available && primary.create_action?.endpoint);
+  const unavailable = (primary.available || canCreatePrimary)
+    ? '' : 'disabled';
+  const title = primary.description || entry.title;
+  const variants = entry.views.map(view => {
+    const selected = view.id === state.activeLayer;
+    const canCreate = Boolean(!view.available && view.create_action?.endpoint);
+    const disabled = (view.available || canCreate) ? '' : 'disabled';
+    const label = view.variant === 'unlabelled' ? 'No labels' : 'Labeled';
+    return `<button type="button"
+                    class="map-atlas-variant ${selected ? 'active' : ''} ${canCreate ? 'can-create' : ''}"
+                    data-map-atlas-variant data-layer="${escapeHtml(view.id)}"
+                    ${canCreate ? `data-create-map-view="${escapeHtml(view.id)}"` : ''}
+                    aria-pressed="${selected}" ${disabled}
+                    title="${escapeHtml(view.description || view.title)}">
+              ${escapeHtml(label)}${canCreate ? '<span>create</span>' : ''}
+            </button>`;
+  }).join('');
+  return `<div class="map-layer-entry atlas-map-entry ${active ? 'active' : ''}"
+               data-map-entry="${escapeHtml(entry.id)}">
+            <button type="button" class="layer-btn ${active ? 'active' : ''} ${canCreatePrimary ? 'can-create' : ''}"
+                    data-layer="${escapeHtml(primary.id)}" role="tab"
+                    ${canCreatePrimary ? `data-create-map-view="${escapeHtml(primary.id)}"` : ''}
+                    aria-selected="${active}"
+                    tabindex="${active ? '0' : '-1'}"
+                    aria-controls="map-viewport" ${unavailable}
+                    aria-label="${escapeHtml(entry.title)}${kind ? ` (${escapeHtml(kind)})` : ''}"
+                    title="${escapeHtml(title)}">
+              ${escapeHtml(entry.title)}${kind
+                ? `<span class="view-kind">${escapeHtml(kind)}</span>` : ''}
+            </button>
+            <div class="map-atlas-variants" role="group"
+                 aria-label="${escapeHtml(entry.title)} lettering">
+              ${variants}
+            </div>
+          </div>`;
+}
+
 function renderMapCatalog() {
   // Both bars are rebuilt from innerHTML, which destroys whichever tab had
   // focus. Without this, one arrow key selected the next view and then
@@ -3472,8 +3657,8 @@ function renderMapCatalog() {
 
   if (elements.mapCategoryBar) {
     elements.mapCategoryBar.innerHTML = groups.map(group => {
-      const views = catalogViewsForGroup(group.id);
-      const available = views.filter(view => view.available).length;
+      const entries = mapLibraryEntriesForGroup(group.id);
+      const available = entries.filter(entry => entry.available).length;
       const selected = group.id === state.activeMapGroup;
       // Roving tabindex: one Tab stop for the whole tablist, arrows move
       // within it. Declaring role="tab" without this promises a keyboard
@@ -3484,38 +3669,22 @@ function renderMapCatalog() {
                       aria-controls="layer-bar"
                       title="${escapeHtml(group.description || group.title)}">
                 ${escapeHtml(group.title)}
-                <span class="map-category-count">${available}/${views.length}</span>
+                <span class="map-category-count">${available}/${entries.length}</span>
               </button>`;
     }).join('');
   }
 
-  const groupViews = catalogViewsForGroup(state.activeMapGroup);
+  const groupEntries = mapLibraryEntriesForGroup(state.activeMapGroup);
   if (elements.layerBar) {
-    elements.layerBar.innerHTML = groupViews.map(view => {
-      const kind = mapViewKindLabel(view);
-      const canCreate = Boolean(!view.available && view.create_action?.endpoint);
-      const unavailable = (view.available || canCreate) ? '' : 'disabled';
-      const title = view.description || (view.available
-        ? view.title
-        : `${view.title} is not present in this saved world. Re-simulate it with the current version to create this view.`);
-      return `<button type="button" class="layer-btn ${view.id === state.activeLayer ? 'active' : ''} ${canCreate ? 'can-create' : ''}"
-                      data-layer="${escapeHtml(view.id)}" role="tab"
-                      ${canCreate ? `data-create-map-view="${escapeHtml(view.id)}"` : ''}
-                      aria-selected="${view.id === state.activeLayer}"
-                      tabindex="${view.id === state.activeLayer ? '0' : '-1'}"
-                      aria-controls="map-viewport" ${unavailable}
-                      aria-label="${escapeHtml(view.title)}${kind ? ` (${escapeHtml(kind)})` : ''}"
-                      title="${escapeHtml(title || view.title)}">
-                ${escapeHtml(view.title)}${canCreate
-                  ? `<span class="view-kind">${escapeHtml(view.create_action.label || 'create')}</span>`
-                  : (kind ? `<span class="view-kind">${escapeHtml(kind)}</span>` : '')}
-              </button>`;
-    }).join('');
+    elements.layerBar.innerHTML = groupEntries.map(
+      entry => renderMapLibraryEntry(entry)).join('');
   }
 
-  const availableCount = state.mapCatalog.filter(view => view.available).length;
+  const allEntries = state.mapCatalogGroups.flatMap(
+    group => mapLibraryEntriesForGroup(group.id));
+  const availableCount = allEntries.filter(entry => entry.available).length;
   if (elements.mapViewCount) {
-    elements.mapViewCount.textContent = `${availableCount} of ${state.mapCatalog.length} views`;
+    elements.mapViewCount.textContent = `${availableCount} of ${allEntries.length} views`;
   }
   if (focusedBar) {
     // Focus was inside a bar this render just replaced. Put it on whichever
@@ -3569,6 +3738,25 @@ function dynamicMapFilter(view) {
   return state.dynamicMapFilters[key];
 }
 
+function mapClassesAreCollapsed() {
+  if (state.mapClassesCollapsed !== null) {
+    return state.mapClassesCollapsed;
+  }
+  try {
+    state.mapClassesCollapsed = localStorage.getItem(MAP_CLASSES_COLLAPSE_KEY) === 'true';
+  } catch (_error) {
+    state.mapClassesCollapsed = false;
+  }
+  return state.mapClassesCollapsed;
+}
+
+function setMapClassesCollapsed(collapsed) {
+  state.mapClassesCollapsed = Boolean(collapsed);
+  try {
+    localStorage.setItem(MAP_CLASSES_COLLAPSE_KEY, String(state.mapClassesCollapsed));
+  } catch (_error) { /* private browsing: the current session still works */ }
+}
+
 function mapViewUrl(view) {
   if (!view?.dynamic?.endpoint) return view?.url || null;
   const filter = dynamicMapFilter(view);
@@ -3586,6 +3774,29 @@ function mapDetailKey(view) {
   return `${state.activeWorldId || 'preview'}:${view?.id || 'none'}`;
 }
 
+function bestMapDrawingPreferenceKey(worldId = state.activeWorldId) {
+  return worldId ? `${BEST_MAP_DRAWING_KEY_PREFIX}${worldId}` : null;
+}
+
+function bestMapDrawingsPreferred(worldId = state.activeWorldId) {
+  const key = bestMapDrawingPreferenceKey(worldId);
+  if (!key) return false;
+  try {
+    return localStorage.getItem(key) === '4';
+  } catch (_error) {
+    return false;
+  }
+}
+
+function saveBestMapDrawingPreference(enabled, worldId = state.activeWorldId) {
+  const key = bestMapDrawingPreferenceKey(worldId);
+  if (!key) return;
+  try {
+    if (enabled) localStorage.setItem(key, '4');
+    else localStorage.removeItem(key);
+  } catch (_error) { /* private browsing: the current session still works */ }
+}
+
 function mapDetailCapability(view) {
   const capability = view?.resolution;
   return capability?.selector && capability?.mode === 'saved_field_rerender'
@@ -3596,7 +3807,7 @@ function mapDetailSelection(view) {
   const key = mapDetailKey(view);
   if (!state.mapDetailSelections[key]) {
     state.mapDetailSelections[key] = mapDetailCapability(view)
-      ? 'auto' : 'original';
+      ? (bestMapDrawingsPreferred() ? '4' : 'auto') : 'original';
   }
   return state.mapDetailSelections[key];
 }
@@ -3790,6 +4001,7 @@ function finishMapDetailSwap(view, target, token) {
   state.mapDetailActiveScale = target.scale;
   state.mapDetailActiveUrl = target.url;
   state.mapDetailPending = false;
+  updateMapDrawingActions(view, target);
   updateMapResolutionBadge(view);
   if (!target.preserveStatus) {
     setMapDetailStatus(target.original
@@ -3888,6 +4100,36 @@ function mapGlobeTextureUrl(view) {
   });
 }
 
+function drawingDownloadName(view, scale) {
+  const original = view.original_download_name
+    || view.download_name || `${view.id}.png`;
+  if (!Number.isInteger(Number(scale)) || Number(scale) <= 1) return original;
+  const suffix = `@${Number(scale)}x`;
+  const dot = original.lastIndexOf('.');
+  return dot > 0
+    ? `${original.slice(0, dot)}${suffix}${original.slice(dot)}`
+    : `${original}${suffix}.png`;
+}
+
+function updateMapDrawingActions(view, target) {
+  if (!view || !target?.url) return;
+  const original = target.original !== false;
+  const href = original ? (view.original_url || target.url) : target.url;
+  const scale = Number(target.scale) || mapDetailOriginalScale(view);
+  setMapActionLink(elements.btnOpenCurrentMap, href);
+  setMapActionLink(
+    elements.btnDownloadCurrentMap, href, drawingDownloadName(view, scale));
+  const openCopy = elements.btnOpenCurrentMap?.querySelector('span');
+  const downloadCopy = elements.btnDownloadCurrentMap?.querySelector('span');
+  if (openCopy) openCopy.textContent = original ? 'Original' : `${scale}x drawing`;
+  if (downloadCopy) {
+    downloadCopy.textContent = original
+      ? (view.original_url ? 'Original PNG'
+        : view.dynamic ? 'Filtered PNG' : 'Original PNG')
+      : `${scale}x PNG`;
+  }
+}
+
 function updateMapViewDetails(view, activeUrl = mapViewUrl(view)) {
   if (elements.activeMapViewTitle) elements.activeMapViewTitle.textContent = view.title;
   // The tabpanel is named from the view it is showing, so choosing a layer
@@ -3897,16 +4139,11 @@ function updateMapViewDetails(view, activeUrl = mapViewUrl(view)) {
   if (elements.activeMapViewDescription) {
     elements.activeMapViewDescription.textContent = view.description || '';
   }
-  const originalUrl = view.original_url || activeUrl;
-  const originalName = view.original_download_name
-    || view.download_name || `${view.id}.png`;
-  setMapActionLink(elements.btnOpenCurrentMap, originalUrl);
-  setMapActionLink(elements.btnDownloadCurrentMap, originalUrl, originalName);
-  const downloadCopy = elements.btnDownloadCurrentMap?.querySelector('span');
-  if (downloadCopy) {
-    downloadCopy.textContent = view.original_url
-      ? 'Original PNG' : view.dynamic ? 'Filtered PNG' : 'Original PNG';
-  }
+  updateMapDrawingActions(view, {
+    url: activeUrl,
+    scale: mapDetailOriginalScale(view),
+    original: true,
+  });
   elements.activeMapImg.alt = `${view.title} for the active world`;
   elements.mapMouseCoords.textContent = view.inspectable === false
     ? 'Composite or illustrated sheet · cell inspection is unavailable'
@@ -3939,7 +4176,11 @@ function displayMapView(view) {
   }, { once: true });
   img.addEventListener('load', () => {
     img.classList.remove('is-filtering');
-    scheduleAutoMapDetail();
+    const selection = mapDetailSelection(view);
+    if (selection === 'auto') scheduleAutoMapDetail();
+    else if (selection !== 'original' && !state.mapDetailPending) {
+      requestMapDetail(view);
+    }
   }, { once: true });
   img.src = activeUrl;
 
@@ -4112,6 +4353,42 @@ async function loadMapCatalog() {
   return false;
 }
 
+async function toggleBestQualityMaps() {
+  if (!state.activeWorldId) return;
+  const enabled = !bestMapDrawingsPreferred();
+  saveBestMapDrawingPreference(enabled);
+  if (!state.mapCatalog.length && !await loadMapCatalog()) return;
+
+  const eligible = state.mapCatalog.filter(view => {
+    const supported = mapDetailCapability(view)?.supported_scales || [];
+    return view.available && supported.map(Number).includes(4);
+  });
+  for (const view of eligible) {
+    state.mapDetailSelections[mapDetailKey(view)] = enabled ? '4' : 'auto';
+  }
+
+  renderWorldDashboard(state.activeWorldData || {});
+  const status = document.getElementById('best-map-quality-status');
+  if (!eligible.length) {
+    if (status) status.textContent =
+      'This saved world has no maps that can be redrawn from numerical fields.';
+    return;
+  }
+
+  setWorkbenchOpen(null, false);
+  openMapLibrary();
+  const active = currentMapView();
+  const target = active && eligible.some(view => view.id === active.id)
+    && mapDetailFilterIsCompatible(active)
+    ? active
+    : eligible.find(view => view.id === 'relief') || eligible[0];
+  selectMapView(target.id);
+  requestMapDetail(target, { force: true });
+  if (status) status.textContent = enabled
+    ? `Best-quality mode is on for ${eligible.length} eligible maps. Each 4× drawing is generated and cached when opened.`
+    : 'Automatic map detail is restored.';
+}
+
 function setupLayerSwitcher() {
   elements.mapDetailSelect?.addEventListener('change', (event) => {
     const view = currentMapView();
@@ -4121,7 +4398,8 @@ function setupLayerSwitcher() {
     requestMapDetail(view, { force: true });
   });
   elements.layerBar?.addEventListener('click', (event) => {
-    const button = event.target.closest('.layer-btn');
+    const button = event.target.closest(
+      '[data-map-atlas-variant], .layer-btn');
     if (!button || button.disabled) return;
     if (button.dataset.createMapView) {
       const view = state.mapCatalog.find(item => item.id === button.dataset.createMapView);
@@ -4149,6 +4427,11 @@ function setupLayerSwitcher() {
     const view = state.mapCatalog.find(item => item.id === state.activeLayer);
     const filter = dynamicMapFilter(view);
     if (!filter) return;
+    if (action.dataset.mapFilterAction === 'collapse') {
+      setMapClassesCollapsed(!mapClassesAreCollapsed());
+      renderMapLayerLegend(view);
+      return;
+    }
     if (action.dataset.mapFilterAction === 'expand') {
       filter.expanded = !filter.expanded;
       renderMapLayerLegend(view);
@@ -4457,6 +4740,7 @@ function renderMapLayerLegend(view) {
     const filter = dynamicMapFilter(view);
     const categories = view.dynamic.categories || [];
     const overlays = view.dynamic.overlays || [];
+    const classesCollapsed = mapClassesAreCollapsed();
     target.innerHTML = `
       <div class="map-filter-head">
         <div>
@@ -4464,16 +4748,23 @@ function renderMapLayerLegend(view) {
           <span>${filter.selected.size} of ${categories.length} selected</span>
         </div>
         <div class="map-filter-actions">
-          <button type="button" data-map-filter-action="all">All</button>
-          <button type="button" data-map-filter-action="none">None</button>
-          ${categories.length > 12 ? `
-            <button type="button" data-map-filter-action="expand"
-                    aria-expanded="${filter.expanded}">
-              ${filter.expanded ? 'Less' : 'More'}
-            </button>` : ''}
+          ${classesCollapsed ? '' : `
+            <button type="button" data-map-filter-action="all">All</button>
+            <button type="button" data-map-filter-action="none">None</button>
+            ${categories.length > 12 ? `
+              <button type="button" data-map-filter-action="expand"
+                      aria-expanded="${filter.expanded}">
+                ${filter.expanded ? 'Less' : 'More'}
+              </button>` : ''}`}
+          <button type="button" data-map-filter-action="collapse"
+                  aria-controls="map-filter-class-options"
+                  aria-expanded="${!classesCollapsed}">
+            ${classesCollapsed ? 'Show classes' : 'Hide classes'}
+          </button>
         </div>
       </div>
-      <div class="map-filter-options ${filter.expanded ? 'is-expanded' : ''}"
+      <div id="map-filter-class-options"
+           class="map-filter-options ${filter.expanded ? 'is-expanded' : ''} ${classesCollapsed ? 'is-collapsed' : ''}"
            role="group" aria-label="Visible ${escapeHtml(view.title)} classes">
         ${categories.map(category => `
           <label class="map-filter-chip">
@@ -6536,6 +6827,7 @@ function saveGenerationPreferences() {
       quick: Boolean(quick?.checked),
       atlas: atlas ? Boolean(atlas.checked) : true,
       atlasQuality: document.getElementById('header-atlas-quality')?.value || 'publication',
+      atlasLabelOutput: document.getElementById('header-atlas-label-output')?.value || 'both',
       atlasLabelProfile: document.getElementById('header-atlas-label-profile')?.value || 'balanced',
       lakeDisplayProfile: document.getElementById('header-lake-display-profile')?.value || 'balanced',
       atlasWorld: Boolean(document.getElementById('header-atlas-world')?.checked),
@@ -6554,6 +6846,10 @@ function restoreGenerationPreferences() {
     if (atlas && typeof saved.atlas === 'boolean') atlas.checked = saved.atlas;
     const quality = document.getElementById('header-atlas-quality');
     if (quality && ['draft', 'publication'].includes(saved.atlasQuality)) quality.value = saved.atlasQuality;
+    const labelOutput = document.getElementById('header-atlas-label-output');
+    if (labelOutput && ['named', 'unlabelled', 'both'].includes(saved.atlasLabelOutput)) {
+      labelOutput.value = saved.atlasLabelOutput;
+    }
     const labelProfile = document.getElementById('header-atlas-label-profile');
     if (labelProfile) {
       if (['quiet', 'balanced', 'reference'].includes(saved.atlasLabelProfile)) {
@@ -6586,11 +6882,19 @@ function restoreGenerationPreferences() {
     syncGenerationAction();
   });
   const syncAtlasOptions = () => {
-    document.getElementById('header-atlas-options')?.classList.toggle('is-disabled', !atlas?.checked);
+    const atlasEnabled = Boolean(atlas?.checked);
+    const labelOutput = document.getElementById('header-atlas-label-output');
+    const labelDetail = document.getElementById('header-atlas-label-detail');
+    const labelProfile = document.getElementById('header-atlas-label-profile');
+    document.getElementById('header-atlas-options')?.classList.toggle('is-disabled', !atlasEnabled);
+    if (labelDetail) labelDetail.hidden = !atlasEnabled || labelOutput?.value === 'unlabelled';
+    if (labelProfile) labelProfile.disabled = !atlasEnabled || labelOutput?.value === 'unlabelled';
     saveGenerationPreferences();
     syncGenerationAction();
   };
   atlas?.addEventListener('change', syncAtlasOptions);
+  document.getElementById('header-atlas-label-output')
+    ?.addEventListener('change', syncAtlasOptions);
   document.querySelectorAll(
     '#header-map-options select, #header-atlas-options input, #header-atlas-options select')
     .forEach(control => control.addEventListener('change', saveGenerationPreferences));
@@ -6603,6 +6907,7 @@ function collectAtlasOptions() {
     include_world: Boolean(document.getElementById('header-atlas-world')?.checked),
     include_continents: Boolean(document.getElementById('header-atlas-continents')?.checked),
     include_regions: Boolean(document.getElementById('header-atlas-regions')?.checked),
+    label_output: document.getElementById('header-atlas-label-output')?.value || 'both',
     label_profile: document.getElementById('header-atlas-label-profile')?.value || 'balanced',
     lake_profile: document.getElementById('header-lake-display-profile')?.value || 'balanced',
   };
@@ -7037,8 +7342,11 @@ async function pollGenerationLogs(worldId, opts) {
         elements.generationProgressBar.style.width = '100%';
         elements.generationProgressBar.classList.remove('working');
         const atlasRender = data.outputs?.atlas_render || {};
+        const resolutionUpgrade = data.outputs?.resolution_upgrade || null;
         const deferred = Number(atlasRender.deferred?.length || 0);
-        elements.generationStepText.textContent = atlasRender.available_later
+        elements.generationStepText.textContent = resolutionUpgrade
+          ? (opts.doneText || 'Full-resolution simulation ready.')
+          : atlasRender.available_later
           ? 'Quick world ready — publication plates can be created later from this saved world.'
           : deferred
           ? `World generated — ${deferred} atlas plate${deferred === 1 ? '' : 's'} deferred for later.`
@@ -7577,6 +7885,15 @@ function leRenameOptions(kind) {
   if (kind === 'religion') return lore.religions.map(r => ({ value: r.name, label: r.name }));
   if (kind === 'continent') return Object.entries(names.continents || {}).map(([k, v]) => ({ value: k, label: v + ' (' + k + ')' }));
   if (kind === 'ocean') return Object.entries(names.oceans || {}).map(([k, v]) => ({ value: k, label: v + ' (' + k + ')' }));
+  const geographicBucket = {
+    range: 'ranges', river: 'rivers', lake: 'lakes', water: 'waters',
+    desert: 'deserts',
+  }[kind];
+  if (geographicBucket) {
+    return Object.entries(names[geographicBucket] || {}).map(([key, value]) => ({
+      value: key, label: `${value} (${key})`,
+    }));
+  }
   return [];
 }
 
@@ -7762,6 +8079,26 @@ function setupLoreEditor() {
 // ==========================================================================
 // Atlas plate browser
 // ==========================================================================
+function renderMissingAtlasVariantCard(plates) {
+  const sheets = new Map();
+  (plates || []).forEach(plate => {
+    const source = plate.source_file || String(plate.file || '')
+      .replace(/-unlabelled\.png$/i, '.png');
+    if (!sheets.has(source)) sheets.set(source, new Set());
+    sheets.get(source).add(plate.variant || 'named');
+  });
+  const missing = Array.from(sheets.values()).filter(
+    variants => variants.has('named') && !variants.has('unlabelled')).length;
+  if (!missing) return '';
+  return `<div class="atlas-deferred-card atlas-variant-card">
+    <strong>${missing} plate${missing === 1 ? '' : 's'} have no clean lettering base</strong>
+    <p>Create matching no-label versions from the saved atlas fields. This does
+       not re-run terrain, climate, settlements, names, or lore.</p>
+    <button type="button" class="btn btn-ghost btn-sm"
+            id="btn-create-missing-unlabelled">Create missing no-label versions</button>
+  </div>`;
+}
+
 async function loadAtlasPlates() {
   const list = document.getElementById('atlas-plate-list');
   const styles = document.getElementById('atlas-style-list');
@@ -7778,6 +8115,7 @@ async function loadAtlasPlates() {
     const data = await res.json();
     const plates = data.plates || [];
     const deferredAction = renderAtlasDeferredCard(data.atlas_render);
+    const variantAction = renderMissingAtlasVariantCard(plates);
     if (!plates.length) {
       list.innerHTML = deferredAction || `<div class="empty-state"><p>This world has no illustrated plates. Generate again with Atlas checked.</p></div>`;
     } else {
@@ -7789,28 +8127,81 @@ async function loadAtlasPlates() {
       plates.forEach(p => {
         const k = order.includes(p.kind) ? p.kind : 'region';
         if (!groups.has(k)) groups.set(k, []);
-        groups.get(k).push(p);
+        const sheets = groups.get(k);
+        const source = p.source_file || String(p.file || '').replace(/-unlabelled\.png$/i, '.png');
+        let sheet = sheets.find(row => row.source === source);
+        if (!sheet) {
+          sheet = {
+            source,
+            title: String(p.title || source).replace(/ — (?:named|labeled|no labels)$/i, ''),
+            kind: k,
+            variants: [],
+          };
+          sheets.push(sheet);
+        }
+        sheet.variants.push(p);
       });
       let n = 0;
-      list.innerHTML = deferredAction + order.filter(k => groups.has(k)).map(k => `
+      let firstPlate = null;
+      list.innerHTML = deferredAction + variantAction + order.filter(k => groups.has(k)).map(k => `
         <span class="thumb-group">${heading[k]}</span>
-        ${groups.get(k).map(p => `
-          <button class="atlas-thumb ${n++ === 0 ? 'active' : ''}" data-url="${escapeHtml(p.url)}" data-title="${escapeHtml(p.title)}" data-kind="${escapeHtml(p.kind)}">
-            <img src="${escapeHtml(p.url)}" alt="${escapeHtml(p.title)}">
-            <span>${escapeHtml(p.title)}</span>
-            <em>${escapeHtml(p.kind)}</em>
-          </button>`).join('')}
+        ${groups.get(k).map(sheet => {
+          const selected = sheet.variants.find(p => p.variant === 'named') || sheet.variants[0];
+          if (!firstPlate) firstPlate = selected;
+          const active = n++ === 0;
+          return `
+          <div class="atlas-sheet-card" data-atlas-sheet="${escapeHtml(sheet.source)}">
+            <button class="atlas-thumb ${active ? 'active' : ''}" data-url="${escapeHtml(selected.url)}" data-title="${escapeHtml(selected.title)}" data-kind="${escapeHtml(selected.kind)}">
+              <img src="${escapeHtml(selected.url)}" alt="${escapeHtml(selected.title)}">
+              <span>${escapeHtml(sheet.title)}</span>
+              <em>${escapeHtml(selected.kind)}</em>
+            </button>
+            ${sheet.variants.length > 1 ? `<div class="atlas-variant-toggle" aria-label="${escapeHtml(sheet.title)} lettering">
+              ${sheet.variants.map(variant => `<button type="button" data-atlas-variant
+                data-url="${escapeHtml(variant.url)}" data-title="${escapeHtml(variant.title)}"
+                data-kind="${escapeHtml(variant.kind)}" aria-pressed="${variant === selected}">
+                ${variant.variant === 'unlabelled' ? 'No labels' : 'Labeled'}
+              </button>`).join('')}
+            </div>` : ''}
+          </div>`;
+        }).join('')}
       `).join('');
       list.querySelectorAll('.atlas-thumb').forEach(btn => {
         btn.addEventListener('click', () => showAtlasPlate(btn.dataset.url, btn.dataset.title, btn.dataset.kind, btn));
       });
-      const first = plates[0];
-      showAtlasPlate(first.url, first.title, first.kind, list.querySelector('.atlas-thumb'));
+      list.querySelectorAll('[data-atlas-variant]').forEach(button => {
+        button.addEventListener('click', () => {
+          const card = button.closest('.atlas-sheet-card');
+          const thumb = card?.querySelector('.atlas-thumb');
+          if (!thumb) return;
+          thumb.dataset.url = button.dataset.url;
+          thumb.dataset.title = button.dataset.title;
+          thumb.dataset.kind = button.dataset.kind;
+          const image = thumb.querySelector('img');
+          if (image) {
+            image.src = button.dataset.url;
+            image.alt = button.dataset.title;
+          }
+          card.querySelectorAll('[data-atlas-variant]').forEach(control => {
+            control.setAttribute('aria-pressed', String(control === button));
+          });
+          showAtlasPlate(button.dataset.url, button.dataset.title,
+            button.dataset.kind, thumb);
+        });
+      });
+      if (firstPlate) {
+        showAtlasPlate(firstPlate.url, firstPlate.title, firstPlate.kind,
+          list.querySelector('.atlas-thumb'));
+      }
     }
     document.getElementById('btn-render-deferred-atlas')?.addEventListener(
       'click', () => resumeDeferredAtlas());
     document.getElementById('btn-render-deferred-atlas-draft')?.addEventListener(
       'click', () => resumeDeferredAtlas('draft'));
+    document.getElementById('btn-create-missing-unlabelled')?.addEventListener(
+      'click', () => renderSavedAtlasVariants({
+        labelOutput: 'unlabelled', missingOnly: true,
+      }));
     if (styles) {
       styles.innerHTML = (data.styles || []).map(s => `
         <button class="atlas-thumb" data-url="${escapeHtml(s.url)}" data-title="${escapeHtml(s.key)}" data-kind="style">
@@ -7852,6 +8243,9 @@ function renderAtlasDeferredCard(render) {
   const outOfMemory = deferred.filter(plate => plate.deferred_reason);
   const memory = render.memory || null;
   const plural = deferred.length === 1 ? '' : 's';
+  const savedLabelOutput = String(render?.selection?.label_output || 'both');
+  const labelOutput = ['named', 'unlabelled', 'both'].includes(savedLabelOutput)
+    ? savedLabelOutput : 'both';
 
   const budget = memory && memory.peak_gb != null ? `
     <p class="side-note">Largest remaining sheet needs about
@@ -7887,19 +8281,33 @@ function renderAtlasDeferredCard(render) {
       <strong>${availableLater ? 'Publication atlas not created yet' : `${deferred.length} plate${plural} deferred`}</strong>
       ${why}
       ${budget}
+      <label class="atlas-deferred-lettering" for="deferred-atlas-label-output">
+        <span>Atlas lettering</span>
+        <select id="deferred-atlas-label-output">
+          <option value="named" ${labelOutput === 'named' ? 'selected' : ''}>Labeled only</option>
+          <option value="unlabelled" ${labelOutput === 'unlabelled' ? 'selected' : ''}>No labels</option>
+          <option value="both" ${labelOutput === 'both' ? 'selected' : ''}>Both versions · recommended</option>
+        </select>
+        <small>Names and lore stay in the project even when plate labels are omitted.</small>
+      </label>
       <div class="btn-row">${buttons}</div>
     </div>`;
 }
 
 async function resumeDeferredAtlas(quality = '') {
   if (!state.activeWorldId || state.isGenerating) return;
+  const labelOutput = document.getElementById(
+    'deferred-atlas-label-output')?.value || 'both';
+  const lettering = {
+    named: 'labeled', unlabelled: 'no labels', both: 'both versions',
+  }[labelOutput] || 'both versions';
   state.isGenerating = true;
   elements.generationModal.classList.remove('hidden');
   elements.generationProgressBar.style.width = '0%';
   elements.generationProgressBar.classList.add('working');
   elements.generationProgressBar.classList.remove('failed');
   elements.generationStepText.textContent = 'Loading the saved atlas source…';
-  elements.generationSubtitle.textContent = `${state.activeWorldId} · saved-world atlas only`
+  elements.generationSubtitle.textContent = `${state.activeWorldId} · saved-world atlas only · ${lettering}`
     + (quality === 'draft' ? ' · draft quality' : '');
   elements.generationClock.textContent = '0%  ·  elapsed 0s';
   elements.generationLogTerminal.innerHTML = '';
@@ -7909,7 +8317,9 @@ async function resumeDeferredAtlas(quality = '') {
     const response = await fetch(
       `/api/worlds/${encodeURIComponent(state.activeWorldId)}/atlas/render-deferred`,
       { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(quality ? { quality } : {}) });
+        body: JSON.stringify({
+          ...(quality ? { quality } : {}), label_output: labelOutput,
+        }) });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Could not resume the atlas');
     state.activeJobId = result.world_id;
@@ -7925,6 +8335,58 @@ async function resumeDeferredAtlas(quality = '') {
     elements.generationProgressBar.classList.add('failed');
     elements.generationStepText.textContent = `Could not resume atlas rendering: ${error.message}`;
   }
+}
+
+async function renderSavedAtlasVariants({
+  labelOutput = 'both', missingOnly = false, refreshLabels = false,
+  quality = '',
+} = {}) {
+  if (!state.activeWorldId || state.isGenerating) return;
+  state.isGenerating = true;
+  elements.generationModal.classList.remove('hidden');
+  elements.generationProgressBar.style.width = '0%';
+  elements.generationProgressBar.classList.add('working');
+  elements.generationProgressBar.classList.remove('failed');
+  elements.generationStepText.textContent = 'Loading the saved atlas source…';
+  elements.generationSubtitle.textContent = `${state.activeWorldId} · ${
+    refreshLabels ? 'refreshing current canon labels' : `${labelOutput} atlas variants`}`;
+  elements.generationClock.textContent = '0%  ·  elapsed 0s';
+  elements.generationLogTerminal.innerHTML = '';
+  elements.btnViewGeneratedWorld.classList.add('hidden');
+  setGenerationCancellationAvailable(true, true);
+  try {
+    const response = await fetch(
+      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/atlas/render-variants`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          label_output: labelOutput, missing_only: missingOnly,
+          refresh_labels: refreshLabels, quality,
+        }) });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not redraw atlas variants');
+    state.activeJobId = result.world_id;
+    pollGenerationLogs(result.world_id, {
+      doneText: refreshLabels
+        ? 'Atlas labels now match the current canon.'
+        : 'Atlas lettering variants are ready.',
+      onComplete: async () => {
+        await refreshWorldData();
+        await loadMapCatalog();
+        await loadAtlasPlates();
+      },
+    });
+  } catch (error) {
+    state.isGenerating = false;
+    state.activeJobId = null;
+    setGenerationCancellationAvailable(false);
+    elements.generationProgressBar.classList.remove('working');
+    elements.generationProgressBar.classList.add('failed');
+    elements.generationStepText.textContent = `Could not redraw atlas variants: ${error.message}`;
+  }
+}
+
+function refreshAtlasLabels() {
+  return renderSavedAtlasVariants({ labelOutput: 'named', refreshLabels: true });
 }
 
 function renderCartographerPacks() {
@@ -12228,8 +12690,10 @@ function renderGenerationPreflight(preflight) {
   const timing = preflight.time || {};
   const storage = preflight.storage || {};
   const free = storage.free || {};
+  const lettering = { named: 'Labeled', unlabelled: 'No labels', both: 'Both versions' }[
+    shape.label_output] || '';
   const atlasDetail = shape.atlas
-    ? `${shape.quality === 'draft' ? 'Draft' : 'Publication'} · ${shape.supersample}× edges · ${shape.plate_count?.text || ''}`
+    ? `${shape.quality === 'draft' ? 'Draft' : 'Publication'} · ${lettering} · ${shape.supersample}× edges · ${shape.plate_count?.text || ''} · ${shape.output_count?.text || ''}`
     : 'No illustrated plates in this run';
   const warnings = (preflight.warnings || []).map(warning => `
     <div class="preflight-warning" data-warning="${escapeHtml(warning.id || '')}">
@@ -12480,7 +12944,7 @@ function setupCreationChecklist() {
   // controls that decide it refresh the review.
   [
     'header-quick', 'header-atlas', 'header-preset-select',
-    'header-atlas-quality', 'header-atlas-world',
+    'header-atlas-quality', 'header-atlas-label-output', 'header-atlas-world',
     'header-atlas-continents', 'header-atlas-regions',
   ].forEach(id => {
     document.getElementById(id)?.addEventListener(
@@ -13204,8 +13668,13 @@ async function refreshRenderPlan() {
   const honesty = document.getElementById('render-honesty');
   const warnings = document.getElementById('render-warnings');
   const estimate = document.getElementById('render-estimate');
+  const outputSummary = document.getElementById('render-output-summary');
   if (!state.activeWorldId) {
     if (honesty) honesty.textContent = 'Open a world to see what a render would know.';
+    if (outputSummary) {
+      outputSummary.textContent =
+        'Open a world and choose settings to see exactly what will be created.';
+    }
     return;
   }
   try {
@@ -13228,6 +13697,14 @@ async function refreshRenderPlan() {
       estimate.textContent = `${count} layer${count === 1 ? '' : 's'}, ${plan.tiles} `
         + `tile${plan.tiles === 1 ? '' : 's'}, up to ${megabytes.toFixed(0)} MB before compression`;
     }
+    if (outputSummary) {
+      const width = plan.resolution.width;
+      const height = plan.resolution.height;
+      const count = plan.layers.length;
+      outputSummary.textContent = plan.writes_single_images
+        ? `Current output: one viewable ${width} × ${height} whole-world composition and ${count} separate full-size editable PNG layer${count === 1 ? '' : 's'}. Every checked layer uses those dimensions.`
+        : `Current output: ${count} editable ${width} × ${height} whole-world layer tile set${count === 1 ? '' : 's'}. This size has no single flattened PNG; compose or inspect the tiles from the downloaded bundle.`;
+    }
     if (warnings) {
       warnings.innerHTML = '';
       if (plan.single_image_note) {
@@ -13247,6 +13724,8 @@ async function refreshRenderPlan() {
   } catch (error) {
     if (honesty) honesty.textContent = error.message;
     if (warnings) warnings.innerHTML = '';
+    if (outputSummary) outputSummary.textContent =
+      'The current settings do not produce a render. Adjust the refused option above.';
   }
 }
 
@@ -13322,7 +13801,11 @@ function pollRenderJob() {
       progress.textContent = job.status === 'completed'
         ? `${job.current_step}. Written to renders/${job.name} beside this world.`
         : (job.error || 'The render failed.');
-      loadRenderList();
+      const renders = await loadRenderList();
+      if (job.status === 'completed') {
+        const finished = renders.find(entry => entry.name === job.name);
+        if (finished?.viewable) viewRenderStudioOutput(finished);
+      }
     } catch (error) {
       clearInterval(renderStudio.polling);
       renderStudio.polling = null;
@@ -13339,7 +13822,8 @@ async function loadRenderList() {
       `/api/worlds/${encodeURIComponent(state.activeWorldId)}/render-studio/renders`);
     const data = await response.json();
     host.innerHTML = '';
-    (data.renders || []).forEach((entry) => {
+    const renders = data.renders || [];
+    renders.forEach((entry) => {
       const row = document.createElement('div');
       row.className = 'render-list-row';
       const label = document.createElement('div');
@@ -13355,12 +13839,76 @@ async function loadRenderList() {
       download.textContent = 'Download .zip';
       download.href = `/api/worlds/${encodeURIComponent(state.activeWorldId)}`
         + `/render-studio/download?name=${encodeURIComponent(entry.name)}`;
-      row.append(label, download);
+      const actions = document.createElement('div');
+      actions.className = 'render-list-actions';
+      if (entry.viewable) {
+        const view = document.createElement('button');
+        view.type = 'button';
+        view.className = 'btn btn-primary btn-sm';
+        view.textContent = 'View';
+        view.addEventListener('click', () => viewRenderStudioOutput(entry));
+        actions.appendChild(view);
+      }
+      actions.appendChild(download);
+      row.append(label, actions);
       host.appendChild(row);
     });
+    return renders;
   } catch (error) {
     host.textContent = error.message;
+    return [];
   }
+}
+
+function renderStudioViewTitle(entry) {
+  const base = (renderStudio.catalog?.bases || [])
+    .find(item => item.id === entry.base)?.label || entry.base || 'Custom';
+  const width = Number(entry.resolution?.width || 0);
+  const size = width >= 1024 ? `${Math.round(width / 1024)}K` : `${width}px`;
+  return `Render Studio · ${base} · ${size}`;
+}
+
+function viewRenderStudioOutput(entry) {
+  if (!state.activeWorldId || !entry?.name || !entry.viewable) return;
+  const encodedWorld = encodeURIComponent(state.activeWorldId);
+  const encodedName = encodeURIComponent(entry.name);
+  const url = `/api/worlds/${encodedWorld}/render-studio/view?name=${encodedName}`;
+  const viewId = `render_studio:${entry.name}`;
+  const simulation = entry.simulation || {};
+  const view = {
+    id: viewId,
+    group: 'cartography',
+    title: renderStudioViewTitle(entry),
+    description: entry.statement || 'A finished Render Studio composition.',
+    kind: 'render',
+    layout: 'world-map',
+    inspectable: false,
+    available: true,
+    url,
+    original_url: url,
+    download_name: `${entry.name}.png`,
+    original_download_name: `${entry.name}.png`,
+    resolution: {
+      selector: false,
+      mode: 'render_studio_composite',
+      source_dimensions: entry.resolution || null,
+      simulation_dimensions: {
+        width: simulation.columns,
+        height: simulation.rows,
+      },
+      km_per_cell: simulation.km_per_cell,
+      note: 'This is already the finished Render Studio drawing.',
+      honesty: {
+        notice: entry.statement,
+        simulation,
+      },
+    },
+  };
+  const index = state.mapCatalog.findIndex(item => item.id === viewId);
+  if (index >= 0) state.mapCatalog[index] = view;
+  else state.mapCatalog.push(view);
+  setWorkbenchOpen(null, false);
+  selectMapView(viewId);
 }
 
 async function openRenderStudio() {
@@ -13403,6 +13951,10 @@ document.addEventListener('DOMContentLoaded', () => {
   detail?.addEventListener('change', refreshRenderPlan);
   document.getElementById('btn-render-preview')?.addEventListener('click', runRenderPreview);
   document.getElementById('btn-render-bundle')?.addEventListener('click', startRenderBundle);
+  document.getElementById('btn-render-map-detail')?.addEventListener('click', () => {
+    setWorkbenchOpen(null, false);
+    elements.mapDetailSelect?.focus();
+  });
 });
 
 /* ---------------------------------------------------------------------------

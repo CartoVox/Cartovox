@@ -69,7 +69,8 @@ class LaterPlatePreconditionTests(unittest.TestCase):
     # -- the precondition is synchronous ---------------------------------
 
     def test_a_world_with_no_atlas_source_is_refused_before_a_job_starts(self):
-        for route in ("/atlas/render-unlabelled", "/atlas/render-deferred"):
+        for route in ("/atlas/render-unlabelled", "/atlas/render-deferred",
+                      "/atlas/render-variants"):
             payload, status = self._post(route)
             self.assertEqual(status, 409, route)
             self.assertEqual(payload["reason"], "no_atlas_source", route)

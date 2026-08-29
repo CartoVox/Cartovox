@@ -126,6 +126,7 @@ HOME = {
     "render-base": "MODE:render",
     "render-detail": "MODE:render",
     "render-resolution": "MODE:render",
+    "btn-render-map-detail": "MODE:render",
     "capability-task:render_studio": "MODE:render",
 
     # --- export ----------------------------------------------------------

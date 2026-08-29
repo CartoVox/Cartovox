@@ -12,12 +12,18 @@ The properties worth testing here are not "does a PNG appear". They are:
 import json
 import math
 import os
+from pathlib import Path
 
 import numpy as np
 import pytest
 from PIL import Image
 
 from world import render_studio as rs
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+STUDIO = (ROOT / "studio.py").read_text(encoding="utf-8")
+INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -379,6 +385,98 @@ def test_a_bundle_writes_a_world_file_beside_every_single_image_layer(world, tmp
     for layer in manifest["layers"]:
         assert os.path.isfile(os.path.join(out, layer["file"]))
         assert os.path.isfile(os.path.join(out, layer["world_file"]))
+
+
+def test_a_finished_bundle_can_supply_one_viewable_composite(world, tmp_path):
+    name = f"viewable-{tmp_path.name}"
+    out = os.path.join(rs.renders_dir(world), name)
+    manifest = rs.render(world, out, plan=rs.plan(
+        world, resolution=512, layers=["ocean", "land", "relief"]))
+
+    target = rs.ensure_composite(out)
+    expected = np.asarray(rs.flatten(manifest, out).convert("RGB"))
+    actual = np.asarray(Image.open(target).convert("RGB"))
+
+    assert np.array_equal(actual, expected)
+    assert rs.ensure_composite(out) == target
+    listed = next(entry for entry in rs.list_renders(world)
+                  if entry["name"] == name)
+    assert listed["viewable"] is True
+    assert listed["resolution"] == {"width": 512, "height": 256}
+    assert listed["simulation"]["columns"] == COLUMNS
+
+
+def test_a_tiled_bundle_stays_tile_only_when_asked_for_a_view(world, tmp_path):
+    name = f"tile-only-{tmp_path.name}"
+    out = os.path.join(rs.renders_dir(world), name)
+    render_plan = rs.plan(world, resolution=512, layers=["land"], tile=128)
+    render_plan["writes_single_images"] = False
+    rs.render(world, out, plan=render_plan)
+
+    with pytest.raises(ValueError, match="tiled render"):
+        rs.ensure_composite(out)
+    listed = next(entry for entry in rs.list_renders(world)
+                  if entry["name"] == name)
+    assert listed["viewable"] is False
+
+
+def test_finished_render_ui_can_view_the_composite_on_the_map_stage():
+    assert 'path.endswith("/render-studio/view")' in STUDIO
+    listing = APP[
+        APP.index("async function loadRenderList"):
+        APP.index("async function openRenderStudio")
+    ]
+    assert "view.textContent = 'View'" in listing
+    assert "viewRenderStudioOutput(entry)" in listing
+    viewer = APP[
+        APP.index("function viewRenderStudioOutput"):
+        APP.index("async function openRenderStudio")
+    ]
+    assert "group: 'cartography'" in viewer
+    assert "inspectable: false" in viewer
+    assert "selectMapView(viewId)" in viewer
+    assert "render_studio_composite" in viewer
+
+
+def test_a_newly_completed_render_opens_automatically_when_viewable():
+    poller = APP[
+        APP.index("function pollRenderJob"):
+        APP.index("async function loadRenderList")
+    ]
+    assert "job.status === 'completed'" in poller
+    assert "viewRenderStudioOutput(finished)" in poller
+
+
+def test_render_studio_explains_its_scope_before_the_controls():
+    panel = INDEX[
+        INDEX.index('<details class="render-studio"'):
+        INDEX.index('id="map-resolution-badge"')
+    ]
+    scope = panel[
+        panel.index('class="render-scope"'):
+        panel.index('id="render-honesty"')
+    ]
+    assert "One custom whole-world composition per render" in scope
+    assert "does not use whichever Map Library view" in scope
+    assert "Creates" in scope and "Does not" in scope
+    assert "does not render every Map Library map" in scope
+    assert "add simulation detail below a saved cell" in scope
+    assert "Close Render Studio and use Map detail" in scope
+
+
+def test_render_studio_names_layers_as_export_ingredients_and_summarises_output():
+    assert "Included export layers" in INDEX
+    assert "Layers are ingredients in this one composition" in INDEX
+    assert "selecting Biomes at 4K creates a 4096 × 2048 biome PNG layer" in INDEX
+    assert 'id="render-output-summary"' in INDEX
+    planner = APP[
+        APP.index("async function refreshRenderPlan"):
+        APP.index("function renderNote")
+    ]
+    assert "one viewable ${width} × ${height} whole-world composition" in planner
+    assert "Every checked layer uses those dimensions" in planner
+    assert "no single flattened PNG" in planner
+    assert "plan.writes_single_images" in planner
 
 
 def test_a_sheet_too_large_for_one_image_is_written_as_tiles(world):

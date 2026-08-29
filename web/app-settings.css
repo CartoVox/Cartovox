@@ -130,6 +130,17 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   font-size: 0.6875rem;
   line-height: 1.5;
 }
+.settings-field > select {
+  width: 100%;
+  min-height: var(--control-h-sm);
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.75rem;
+}
 /* The one promise this section has to keep in front of the author at all
    times: these are defaults for the next run, not edits to a saved world. */
 .app-settings-callout {

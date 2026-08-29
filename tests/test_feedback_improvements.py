@@ -168,11 +168,28 @@ class FeedbackImprovementTests(unittest.TestCase):
         with open("world/config.py", "r", encoding="utf-8") as handle:
             config = handle.read()
         self.assertIn('id="header-atlas-label-profile"', markup)
+        self.assertIn('id="header-atlas-label-output"', markup)
+        self.assertIn('value="unlabelled"', markup)
+        self.assertIn('value="both" selected', markup)
         self.assertIn("atlasLabelProfile", script)
+        self.assertIn("atlasLabelOutput", script)
+        self.assertIn("label_output", script)
         self.assertIn("label_profile", script)
         self.assertNotIn('id="header-atlas-village-density"', markup)
         self.assertIn("atlas_village_label_density", config)
         self.assertIn("Render remaining plates", script)
+
+    def test_compact_lore_rename_menu_reaches_physical_atlas_names(self):
+        with open("web/index.html", "r", encoding="utf-8") as handle:
+            markup = handle.read()
+        with open("web/app.js", "r", encoding="utf-8") as handle:
+            script = handle.read()
+        for kind in ("range", "river", "lake", "water", "desert"):
+            self.assertIn(f'<option value="{kind}">', markup)
+        for bucket in ("ranges", "rivers", "lakes", "waters", "deserts"):
+            self.assertIn(bucket, script)
+        self.assertIn("refreshAtlasLabels", script)
+        self.assertIn("/atlas/render-variants", script)
 
     def test_generation_composer_is_scoped_to_create_not_global_header(self):
         with open("web/index.html", "r", encoding="utf-8") as handle:

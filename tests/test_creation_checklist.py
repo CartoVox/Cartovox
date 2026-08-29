@@ -362,6 +362,7 @@ def test_a_detailed_atlas_record_keeps_the_shape_and_output_size(tmp_path):
     assert bh.record(
         1200, atlas=True, width=1440, height=720,
         atlas_quality="publication", atlas_supersample=3,
+        label_output="unlabelled",
         sheet_types=["regions", "world", "continents"],
         requested_plate_count=12, completed_plate_count=9,
         render_bundles=["maps", "atlas"], output_bytes=456789,
@@ -369,6 +370,7 @@ def test_a_detailed_atlas_record_keeps_the_shape_and_output_size(tmp_path):
     row = bh.load(root)[0]
     assert row["atlas_quality"] == "publication"
     assert row["atlas_supersample"] == 3
+    assert row["label_output"] == "unlabelled"
     assert row["sheet_types"] == ["continents", "regions", "world"]
     assert row["requested_plate_count"] == 12
     assert row["completed_plate_count"] == 9

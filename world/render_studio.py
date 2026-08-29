@@ -44,6 +44,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import tempfile
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -1719,6 +1720,65 @@ def flatten(manifest: Dict[str, Any], bundle_dir: str) -> Image.Image:
     return Image.fromarray(np.clip(composite, 0, 255).astype(np.uint8), "RGBA")
 
 
+COMPOSITE_FILENAME = "composite.png"
+
+
+def ensure_composite(bundle_dir: str) -> str:
+    """Return a finished bundle's viewable flattened sheet, creating it once.
+
+    The editable layers remain the authored product. This PNG is a derived
+    convenience for Atlas's own map stage and for applications that want one
+    ready-to-use image. Tiled 16K bundles deliberately stay tile-only: joining
+    them into one image would defeat the memory boundary that made them tiled.
+    """
+    root = os.path.realpath(bundle_dir)
+    manifest_path = os.path.join(root, "render_manifest.json")
+    try:
+        with open(manifest_path, encoding="utf-8") as handle:
+            manifest = json.load(handle)
+    except FileNotFoundError:
+        raise FileNotFoundError("this render has no manifest") from None
+    except (OSError, ValueError) as exc:
+        raise ValueError("this render has an unreadable manifest") from exc
+    if manifest.get("tiled"):
+        raise ValueError(
+            "This tiled render has no single flattened sheet; download its bundle."
+        )
+
+    target = os.path.join(root, COMPOSITE_FILENAME)
+    dependencies = [manifest_path]
+    dependencies.extend(
+        os.path.join(root, layer["file"])
+        for layer in manifest.get("layers", []) if layer.get("file"))
+    try:
+        newest_source = max(os.path.getmtime(path) for path in dependencies)
+        if os.path.isfile(target) and os.path.getmtime(target) >= newest_source:
+            return target
+    except OSError:
+        # `flatten` gives the useful missing-layer error below.
+        pass
+
+    sheet = flatten(manifest, root)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+                prefix=".composite-", suffix=".png", dir=root,
+                delete=False) as handle:
+            temporary = handle.name
+        metadata = honesty_png_metadata(
+            manifest.get("honesty") or {}, "Render Studio composite",
+            extra={"render_bundle": os.path.basename(root)})
+        sheet.convert("RGB").save(temporary, pnginfo=metadata)
+        os.replace(temporary, target)
+    finally:
+        if temporary and os.path.exists(temporary):
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+    return target
+
+
 def preview(world_dir: str, out_path: str, *, width: int = 1024,
             **options) -> Dict[str, Any]:
     """A small flattened sheet of exactly the render that was asked for.
@@ -1816,6 +1876,8 @@ def list_renders(world_dir: str) -> List[Dict[str, Any]]:
             "tiled": bool(manifest.get("tiled")),
             "layers": [entry["id"] for entry in manifest.get("layers", [])],
             "statement": (manifest.get("honesty") or {}).get("statement", ""),
+            "simulation": (manifest.get("honesty") or {}).get("simulation", {}),
+            "viewable": not bool(manifest.get("tiled")),
             "bytes": total,
             "modified": os.path.getmtime(manifest_path),
         })

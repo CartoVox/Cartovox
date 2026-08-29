@@ -39,9 +39,10 @@ from world.civilization import Civilization
 from world import render, analysis, atlas
 from world.atlas import atlas_memory_report
 from world.plate_memory import deferred_plate, out_of_memory_note
-from world.plates import (WORLD_UNLABELLED_FILENAME, choose_plates,
-                          plate_progress_label, plate_variant_records,
-                          reset_plate_dir, simulated_plate_count)
+from world.plates import (choose_plates, normalise_label_output,
+                          plate_output_paths, plate_progress_label,
+                          plate_variant_records, reset_plate_dir,
+                          simulated_plate_count)
 from world.fantasy import Fantasy
 from world.settlement import Settlements
 from world.names import NameForge
@@ -479,6 +480,12 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             plates = [p for p in plates if p["kind"] != "world"]
 
         plan = dict(atlas_plan or {})
+        requested_label_output = (
+            normalise_label_output(plan.get("label_output"))
+            if "label_output" in plan else None)
+        if requested_label_output:
+            plates = [dict(plate, label_output=requested_label_output)
+                      for plate in plates]
         if (atlas_enabled or prepare_deferred_atlas) and not atlas_region:
             include = {
                 "world": bool(plan.get("include_world", True)),
@@ -515,16 +522,18 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                 prog.sub(i, len(plates),
                          f"plate {i + 1} of {len(plates)}, "
                          f"{plate_progress_label(pl)}")
-                path = os.path.join(pdir, pl["file"] + ".png")
-                companion_path = (os.path.join(pdir, WORLD_UNLABELLED_FILENAME)
-                                  if pl["kind"] == "world" else None)
+                paths = plate_output_paths(pl, pdir)
+                path = paths["named"] or paths["unlabelled"]
+                companion_path = (paths["unlabelled"]
+                                  if paths["named"] else None)
                 try:
                     atlas.render_atlas(
                         grid, cfg, elev, land, hyd, biome_id, canopy, path,
                         civ=civ, fantasy=fant, settle=settle, tec=tec,
                         names=named, region=pl["region"],
                         width_px=pl["width_px"], title=pl["title"],
-                        mode=pl["mode"], seed=cfg.seed, label_mode="full",
+                        mode=pl["mode"], seed=cfg.seed,
+                        label_mode="full" if paths["named"] else "none",
                         companion_path=companion_path)
                 except MemoryError as exc:
                     # One plate, not the whole generation. The world is
@@ -539,7 +548,8 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                         f"{pl['file'][3:]}")
                     continue
                 records = plate_variant_records(
-                    pl, o, path, atlas.PLATE_AUDITS)
+                    pl, o, paths["named"], atlas.PLATE_AUDITS,
+                    paths["unlabelled"])
                 plates_meta.extend(records)
                 variants = " + no labels" if len(records) == 2 else ""
                 step(f"  {pl['kind']:<9} {pl['file']}{variants}")
@@ -572,6 +582,9 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             "include_continents": bool((atlas_plan or {}).get(
                 "include_continents", True)),
             "include_regions": bool((atlas_plan or {}).get("include_regions", True)),
+            "label_output": (
+                normalise_label_output((atlas_plan or {}).get("label_output"))
+                if "label_output" in (atlas_plan or {}) else "mixed"),
         },
         "requested_count": requested_plate_count,
         "completed_count": simulated_plate_count(plates_meta),
@@ -924,6 +937,10 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                      atlas_quality=str(
                          (atlas_plan or {}).get("quality") or "publication"),
                      atlas_supersample=int(getattr(cfg, "atlas_supersample", 1)),
+                     label_output=(
+                         normalise_label_output(
+                             (atlas_plan or {}).get("label_output"))
+                         if "label_output" in (atlas_plan or {}) else "mixed"),
                      sheet_types=[name for name, selected in
                                   _atlas_selection.items() if selected]
                      if _atlas_requested else [],

@@ -1,0 +1,168 @@
+"""A Quick world can become a true full-simulation derivative.
+
+This is deliberately separate from density rendering: it evaluates the saved
+recipe on a finer grid, writes into a new project, and says that downstream
+geography and canon may move.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import io
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+import studio
+
+from world.config import CONFIG
+from world.manifest import ensure_manifest, load_manifest
+from world.resolution_upgrade import (prepare_resolution_upgrade,
+                                      resolution_upgrade_plan)
+
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+SERVER = (ROOT / "studio.py").read_text(encoding="utf-8")
+
+
+def _quick_world(directory: Path, *, width: int = 720, height: int = 360):
+    directory.mkdir()
+    cfg = dataclasses.replace(
+        CONFIG, seed=7319, width=width, height=height,
+        moisture_iterations=140 if width < 1440 else 260,
+        current_iterations=500 if width < 1440 else 900,
+        out_dir=str(directory))
+    (directory / "world_config.json").write_text(json.dumps(
+        {field.name: getattr(cfg, field.name)
+         for field in dataclasses.fields(cfg)}), encoding="utf-8")
+    ensure_manifest(
+        str(directory), world_id=directory.name, seed=cfg.seed,
+        preset="balanced", name="The Quick One", resolved_config=cfg)
+    return cfg
+
+
+def test_quick_plan_adds_real_simulation_cells_and_states_continuity_limit(
+        tmp_path):
+    source = tmp_path / "world_quick"
+    _quick_world(source)
+
+    plan = resolution_upgrade_plan(str(source))
+
+    assert plan["source"]["width"] == 720
+    assert plan["target"]["width"] == 1440
+    assert plan["target"]["height"] == 720
+    assert plan["target"]["moisture_iterations"] == 260
+    assert "coastlines" in plan["notice"]
+    assert "names" in plan["notice"]
+
+
+def test_a_full_world_is_not_offered_a_noop_upgrade(tmp_path):
+    source = tmp_path / "world_full"
+    _quick_world(source, width=1440, height=720)
+
+    with pytest.raises(ValueError, match="already uses the full simulation"):
+        resolution_upgrade_plan(str(source))
+
+
+def test_preparation_creates_a_separate_project_and_copies_author_state(
+        tmp_path):
+    source = tmp_path / "world_quick"
+    _quick_world(source)
+    (source / "lore_overrides.json").write_text(
+        json.dumps({"renames": {"realms": {"realm:1": "Home"}}}),
+        encoding="utf-8")
+    (source / "nation_brief.json").write_text(
+        json.dumps({"realms": [{"name": "Home"}]}), encoding="utf-8")
+    target = tmp_path / "world_full_copy"
+
+    cfg, prepared = prepare_resolution_upgrade(
+        str(source), str(target), "world_full_copy")
+
+    assert source.exists()
+    assert cfg.width == 1440 and cfg.height == 720
+    assert cfg.out_dir == str(target)
+    assert (target / "lore_overrides.json").is_file()
+    assert (target / "nation_brief.json").is_file()
+    manifest = load_manifest(str(target))
+    assert manifest["id"] == "world_full_copy"
+    assert manifest["project_status"] == "generating"
+    assert manifest["name"] == "The Quick One - Full simulation"
+    assert prepared["source"]["width"] == 720
+    assert prepared["target"]["width"] == 1440
+
+
+def test_dashboard_distinguishes_drawing_quality_from_simulation_upgrade():
+    dashboard = APP[
+        APP.index("function renderWorldDashboard"):
+        APP.index("async function loadWorldBuildRecord")]
+    assert 'data-ui-action="upgrade-simulation-resolution"' in dashboard
+    assert "Rebuild at full simulation resolution" in dashboard
+    assert "same seed and saved recipe" in dashboard
+    assert "Broad geography should remain familiar" in dashboard
+    assert "This Quick project stays untouched" in dashboard
+    assert "The simulation remains" in dashboard
+
+    poller = APP[
+        APP.index("async function pollGenerationLogs"):
+        APP.index("window.AtlasEditorBridge")]
+    assert "const resolutionUpgrade = data.outputs?.resolution_upgrade" in poller
+    assert poller.index("elements.generationStepText.textContent = resolutionUpgrade") \
+        < poller.index("atlasRender.available_later")
+
+
+def test_client_confirmation_and_server_route_preserve_the_quick_project():
+    client = APP[
+        APP.index("async function upgradeSimulationResolution"):
+        APP.index("async function loadWorldBuildRecord")]
+    assert "/upgrade-resolution" in client
+    assert "complete Map Library" in client
+    assert "The Quick project remains untouched" in client
+
+    route = SERVER[
+        SERVER.index('path.endswith("/upgrade-resolution")'):
+        SERVER.index('path.endswith("/resimulate")')]
+    assert "target_world_id = create_world_identity()" in route
+    assert "prepare_resolution_upgrade" in route
+    assert "source_world_id" in route
+    assert 'kind="resolution_upgrade"' in route
+    assert "delete_world(target_world_id)" in route
+
+
+def test_route_queues_the_derivative_under_a_new_identity(tmp_path):
+    worlds = tmp_path / "worlds"
+    worlds.mkdir()
+    source = worlds / "world_quick"
+    _quick_world(source)
+    payload = b"{}"
+    handler = studio.StudioHandler.__new__(studio.StudioHandler)
+    handler.path = "/api/worlds/world_quick/upgrade-resolution"
+    handler.rfile = io.BytesIO(payload)
+    handler.headers = {
+        "Host": "127.0.0.1:43127", "Content-Length": str(len(payload))}
+    handler.server = SimpleNamespace(
+        server_address=("127.0.0.1", 43127),
+        atlas_session_token="test-session-token")
+    responses = []
+    handler._send_json = lambda body, status=200: responses.append((body, status))
+
+    studio.JOBS.clear()
+    fake_thread = SimpleNamespace(start=lambda: None)
+    with patch("world.paths.worlds_root", lambda: worlds), \
+            patch.object(studio.StudioHandler, "_authorize_mutation",
+                         return_value=True), \
+            patch.object(studio, "create_world_identity",
+                         return_value="world_full_copy"), \
+            patch.object(studio.threading, "Thread", return_value=fake_thread):
+        studio.StudioHandler._dispatch_post(handler)
+
+    response, status = responses[-1]
+    assert status == 200
+    assert response["source_world_id"] == "world_quick"
+    assert response["world_id"] == "world_full_copy"
+    assert response["resolution_upgrade"]["target"]["width"] == 1440
+    assert "world_full_copy" in studio.JOBS
+    assert "world_quick" not in studio.JOBS
+    studio.JOBS.clear()

@@ -37,9 +37,10 @@ from .styles import STYLE_RENDERERS
 from .manager import register_world, worlds_dir
 import world.render as render
 import world.atlas as atlas
-from .plates import (WORLD_UNLABELLED_FILENAME, choose_plates,
-                     plate_progress_label, plate_variant_records,
-                     reset_plate_dir, simulated_plate_count)
+from .plates import (choose_plates, normalise_label_output,
+                     plate_output_paths, plate_progress_label,
+                     plate_variant_records, reset_plate_dir,
+                     simulated_plate_count)
 from .progress import Progress, RESIM_PIPELINE
 from .manifest import atomic_write_json, read_json
 from worldbook import write_worldbook, measure_only
@@ -649,6 +650,9 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     previous_atlas = dict(previous_summary.get("atlas_render") or {})
     available_later = bool(previous_atlas.get("available_later"))
     selection = dict(previous_atlas.get("selection") or {})
+    selected_label_output = (
+        normalise_label_output(selection.get("label_output"), default="")
+        if "label_output" in selection else None)
     deferred_plates = []
     atlas_memory = None
     if has_plates:
@@ -657,6 +661,16 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             plates = choose_plates(grid, cfg, land, elev, hyd, civ, fant, settle,
                                    named, max_continents=cfg.plate_max_continents,
                                    max_regions=cfg.plate_max_regions)
+            include = {
+                "world": bool(selection.get("include_world", True)),
+                "continent": bool(selection.get("include_continents", True)),
+                "region": bool(selection.get("include_regions", True)),
+            }
+            plates = [plate for plate in plates
+                      if include.get(plate["kind"], True)]
+            if selected_label_output:
+                plates = [dict(plate, label_output=selected_label_output)
+                          for plate in plates]
             pdir = reset_plate_dir(os.path.join(o, "plates"))
             atlas_memory = atlas.atlas_memory_report(grid, cfg, plates)
             for line in atlas_memory["lines"]:
@@ -665,16 +679,18 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 prog.sub(i, len(plates),
                          f"plate {i + 1} of {len(plates)}, "
                          f"{plate_progress_label(pl)}")
-                path = os.path.join(pdir, pl["file"] + ".png")
-                companion_path = (os.path.join(pdir, WORLD_UNLABELLED_FILENAME)
-                                  if pl["kind"] == "world" else None)
+                paths = plate_output_paths(pl, pdir)
+                path = paths["named"] or paths["unlabelled"]
+                companion_path = (paths["unlabelled"]
+                                  if paths["named"] else None)
                 try:
                     atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
                                        path, civ=civ, fantasy=fant, settle=settle,
                                        tec=tec, names=named, region=pl["region"],
                                        width_px=pl["width_px"], title=pl["title"],
                                        mode=pl["mode"], seed=cfg.seed,
-                                       label_mode="full",
+                                       label_mode=(
+                                           "full" if paths["named"] else "none"),
                                        companion_path=companion_path)
                 except MemoryError as exc:
                     # One plate, not the rest of them. The outer handler used
@@ -685,7 +701,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                     deferred_plates.append(deferred_plate(pl, note))
                     continue
                 plates_meta.extend(plate_variant_records(
-                    pl, o, path, atlas.PLATE_AUDITS))
+                    pl, o, paths["named"], atlas.PLATE_AUDITS,
+                    paths["unlabelled"]))
         except Exception as e:
             print(f"Warning: atlas plate rendering failed: {e}")
     elif available_later:
@@ -701,6 +718,9 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             "region": bool(selection.get("include_regions", True)),
         }
         plates = [plate for plate in plates if include.get(plate["kind"], True)]
+        if selected_label_output:
+            plates = [dict(plate, label_output=selected_label_output)
+                      for plate in plates]
         deferred_plates = [deferred_plate(plate) for plate in plates]
         atlas_memory = atlas.atlas_memory_report(grid, cfg, plates)
     stats["atlas_plates"] = plates_meta
@@ -714,6 +734,9 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 "include_continents": bool(selection.get(
                     "include_continents", True)),
                 "include_regions": bool(selection.get("include_regions", True)),
+                "label_output": (
+                    selected_label_output
+                    if selected_label_output else "mixed"),
             },
             "requested_count": simulated_plate_count(plates_meta) + len(deferred_plates),
             "completed_count": simulated_plate_count(plates_meta),
