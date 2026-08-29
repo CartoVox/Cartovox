@@ -1492,27 +1492,21 @@
                 </button>
               </div>
             </section>
-            <div class="capability-crosslink capability-crosslink-world regional-concept-key"
-                 data-capability-crosslink="world">
-              <strong>Three regional tools, three jobs</strong>
-              <div>
-                <button type="button" class="text-btn"
-                        data-ui-action="open-codex-view" data-view="lands">Natural region</button>
-                <span>— a measured landscape the simulation found.</span>
-              </div>
-              <div>
-                <button type="button" class="text-btn"
-                        data-capability-task="regional_lens">Regional Lens</button>
-                <span>— a temporary close view centred where you choose.</span>
-              </div>
-              <div>
-                <button type="button" class="text-btn"
-                        data-capability-task="regional_project">Regional Project</button>
-                <span>— a saved child map for your notes, pins, and routes.</span>
-              </div>
-              <button type="button" class="text-btn regional-concept-explain"
-                      data-capability-task="explain_climate">Explain one climate cell</button>
-            </div>
+            <!-- One short route into the newest capability, in the shape the
+                 Create and Export surfaces already use. This replaced a
+                 standing "Three regional tools, three jobs" panel: every
+                 control in it already existed on the map HUD, in the cell
+                 inspector, or in the capability tour, so it added 78px of
+                 permanent glossary above the map and no reach. Where the
+                 three concepts differ is stated in the tour summaries an
+                 author reads while choosing between them. -->
+            <p class="capability-crosslink capability-crosslink-world"
+               data-capability-crosslink="world">
+              Want the places rather than the pixels?
+              <button type="button" class="text-btn"
+                      data-capability-task="lands_gazetteer">Read the Lands gazetteer</button>
+              for every natural region this world has.
+            </p>
             <div id="map-layer-legend" class="map-layer-legend hidden"
                  aria-label="Map layer legend"></div>
 
@@ -1858,6 +1852,7 @@
                           aria-pressed="false"
                           title="Choose a map cell and explain its measured climate causes">Explain climate</button>
                   <button id="btn-region-lens" class="hud-action" type="button"
+                          title="A temporary close view centred where you choose. For the regions the simulation found, open the Lands gazetteer; for a map you annotate, open it as a child map."
                           aria-pressed="false">Regional lens</button>
                   <button id="btn-climate-lab" class="hud-action" type="button"
                           aria-pressed="false">Climate Lab</button>
@@ -1892,7 +1887,7 @@
               <h2>Edit without losing the world</h2>
               <p>Local notes, pins and routes retain parent-world identities and longitude/latitude coordinates.</p>
             </div>
-            <label class="travel-field"><span>Regional project</span>
+            <label class="travel-field"><span>Child map</span>
               <select id="region-project-select"><option value="">Create one from a regional lens</option></select>
             </label>
             <div id="region-project-editor" class="hidden">

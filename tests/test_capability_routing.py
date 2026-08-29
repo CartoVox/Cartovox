@@ -84,18 +84,72 @@ def test_the_client_prepares_the_first_available_late_map():
 
 
 def test_the_three_regional_concepts_are_distinguished_where_chosen():
-    start = INDEX.index('class="capability-crosslink capability-crosslink-world')
+    """Where they are chosen is the tour, not a panel bolted above the map.
+
+    This was first built as a standing "Three regional tools, three jobs" key
+    in the World surface. Every control in it already existed -- Regional Lens
+    on the map HUD and in the right-click menu, Explain climate on the same
+    HUD, the natural region in the cell inspector and by clicking its own map
+    layer -- so it added 78px of permanent glossary above the map and no reach
+    at all. A glossary pinned to a workspace is what gets written when the
+    names are wrong; the distinction belongs in the summary an author reads
+    while deciding, which the capability tour already shows.
+    """
+    tasks = {row["id"]: row for row in workflows.CAPABILITY_TOUR}
+
+    lens = tasks["regional_lens"]["summary"]
+    assert "temporary close view" in lens
+    assert "not a saved place" in lens
+
+    project = tasks["regional_project"]["summary"]
+    assert "child map" in project
+    assert "Yours to annotate" in project
+
+    lands = tasks["lands_gazetteer"]["summary"]
+    assert "the simulation found" in lands
+    assert "a realm is who claims it" in lands
+
+    # And the standing panel is gone, with nothing left behind. Compared
+    # against comment-stripped markup: the comment recording why it went says
+    # its name, and an assertion that matches its own explanation is not an
+    # assertion.
+    live = re.sub(r"<!--.*?-->", "", INDEX, flags=re.S)
+    assert "Three regional tools" not in live
+    assert "Three regional tools" in INDEX
+    assert "regional-concept-key" not in live
+    assert "regional-concept-key" not in SHELL_CSS
+
+
+def test_the_lens_control_states_what_it_is_not():
+    """At the control, where the choice is made, rather than above the map."""
+    start = INDEX.index('id="btn-region-lens"')
+    block = INDEX[start:INDEX.index("</button>", start)]
+    assert "temporary close view" in block
+    assert "Lands gazetteer" in block
+    assert "child map" in block
+
+
+def test_the_child_map_is_called_that_everywhere_an_author_reads():
+    """It already was, on every button; only the picker said otherwise.
+
+    A name that needs a glossary entry is usually just the wrong name, and
+    "Open as child map" / "Save child map" / "Delete child map" were already
+    the right one.
+    """
+    live = re.sub(r"<!--.*?-->", "", INDEX, flags=re.S)
+    assert "Regional project" not in live
+    assert "Regional Project" not in live
+    for label in ("Open as child map", "Save child map", "Delete child map"):
+        assert label in live
+
+
+def test_the_world_surface_keeps_one_short_route_not_a_glossary():
+    start = INDEX.index('data-capability-crosslink="world"')
     block = INDEX[start:INDEX.index('id="map-layer-legend"', start)]
-    for label, meaning in (
-            ("Natural region", "a measured landscape the simulation found"),
-            ("Regional Lens", "a temporary close view centred where you choose"),
-            ("Regional Project", "a saved child map for your notes, pins, and routes")):
-        assert label in block
-        assert meaning in block
-    assert 'data-ui-action="open-codex-view" data-view="lands"' in block
-    assert 'data-capability-task="regional_lens"' in block
-    assert 'data-capability-task="regional_project"' in block
-    assert ".regional-concept-key" in SHELL_CSS
+    # One task, in the shape Create and Export already use.
+    assert block.count("data-capability-task=") == 1
+    assert 'data-capability-task="lands_gazetteer"' in block
+    assert block.count("<button") == 1
 
 
 def test_resolution_honesty_is_an_early_promise_and_a_world_measurement():

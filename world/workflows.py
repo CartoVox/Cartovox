@@ -308,6 +308,19 @@ CAPABILITY_TOUR: tuple = (
         "requires_world": True,
     },
     {
+        "id": "lands_gazetteer",
+        "label": "Explore the land itself",
+        "summary": "Open the Lands gazetteer: every natural region the "
+                   "simulation found, named, measured, and linked to its "
+                   "neighbours. A region is the ground; a realm is who claims "
+                   "it.",
+        "tab": "dossier",
+        "prepare": "codex_view",
+        "codex_view": "lands",
+        "element": "codex-category-list",
+        "requires_world": True,
+    },
+    {
         "id": "explain_climate",
         "label": "Explain a local climate",
         "summary": "Arm the explanation tool, then choose a map cell to see "
@@ -320,7 +333,9 @@ CAPABILITY_TOUR: tuple = (
         "id": "regional_lens",
         "label": "Study one region closely",
         "summary": "Choose a centre and open a measured regional brief with "
-                   "a sharper local crop.",
+                   "a sharper local crop. A temporary close view, not a saved "
+                   "place: the Lands gazetteer holds the regions the "
+                   "simulation found.",
         "tab": "studio",
         "element": "btn-region-lens",
         "requires_world": True,
@@ -328,9 +343,10 @@ CAPABILITY_TOUR: tuple = (
     {
         "id": "regional_project",
         "label": "Author a regional child map",
-        "summary": "Open a saved Regional Project for its own notes, pins, "
-                   "and routes, or follow its prompt to create one from a "
-                   "Regional Lens.",
+        "summary": "Open a saved child map for its own notes, pins, and "
+                   "routes, or follow its prompt to create one from a "
+                   "Regional Lens. Yours to annotate, unlike a natural "
+                   "region, which the simulation measured.",
         "tab": "region-project",
         "element": "region-project-select",
         "requires_world": True,

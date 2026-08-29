@@ -242,6 +242,12 @@ PRODUCT_SURFACES = {
 # Each duplicates named provenance elsewhere; Phase 2.2 may promote that
 # provenance, but leaving these one-value arrays out of a raster export is not
 # an unclassified omission.
+#: Tokens shared across field families, which therefore identify nothing on
+#: their own. `orbital` appears in every orbital reason by way of
+#: `orbital_forcing.json`, so it cannot be the evidence that a reason is about
+#: obliquity rather than eccentricity.
+COMMON_FIELD_TOKENS = frozenset({"orbital", "annual", "geologic", "field"})
+
 INTERNAL = {
     "orbital_obliquity_deg": (
         "One-value build provenance, not a cell raster; the named obliquity "
@@ -257,7 +263,7 @@ INTERNAL = {
         "distance is preserved in orbital_forcing.json and world settings."),
     "annual_mean_stellar_flux_wm2": (
         "One-value derived orbital provenance, not a cell raster; the annual "
-        "mean flux is preserved by name in orbital_forcing.json."),
+        "mean stellar flux is preserved by name in orbital_forcing.json."),
     "geologic_foundation_age_myr": (
         "One-value imported-foundation provenance, not a cell raster; the "
         "selected age is preserved with the geologic foundation manifest."),
@@ -346,10 +352,26 @@ def test_every_declared_product_surface_has_a_reader():
 
 
 def test_internal_reasons_are_field_specific():
+    """Distinct and substantial, but not required to share a phrase.
+
+    This asked every reason to contain the words "not a cell raster". Every
+    field declared internal so far happens to be a scalar, so the phrase was
+    true and the check passed -- but it pinned house wording rather than a
+    fact, and the first field that is internal for some other reason would
+    have had to lie about why to get past it.
+    """
     assert len(set(INTERNAL.values())) == len(INTERNAL)
     for field, reason in INTERNAL.items():
         assert len(reason) >= 80, f"{field} needs a concrete internal reason"
-        assert "not a cell raster" in reason, field
+        # A reason has to name the quantity it is about. Matching the field's
+        # first token was not enough: every orbital reason mentions
+        # `orbital_forcing.json`, so "orbital" passed without the reason
+        # saying which orbital value it meant.
+        distinctive = [part for part in field.split("_")
+                       if len(part) >= 5 and part not in COMMON_FIELD_TOKENS]
+        assert any(part[:6].lower() in reason.lower() for part in distinctive), (
+            f"{field}'s reason names no part of the quantity it excuses; "
+            f"distinctive tokens are {distinctive}")
 
 
 def test_gis_suitable_findings_are_documented_numeric_rasters():

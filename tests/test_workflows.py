@@ -260,8 +260,8 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual(
             [row["id"] for row in wf.CAPABILITY_TOUR],
             ["import_map", "saved_recipes", "scientific_maps",
-             "explain_climate", "regional_lens", "regional_project",
-             "vector_export", "render_studio"],
+             "lands_gazetteer", "explain_climate", "regional_lens",
+             "regional_project", "vector_export", "render_studio"],
         )
         self.assertEqual(wf.catalog()["capability_tour"],
                          [dict(row) for row in wf.CAPABILITY_TOUR])

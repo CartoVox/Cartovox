@@ -61,6 +61,13 @@ def test_external_land_navigation_opens_the_codex_before_the_region():
     assert "openLandRegion(regionId)" in navigation
 
 
+def test_generic_codex_links_open_the_write_workspace():
+    navigation = _between(APP, "function openCodexView", "function kv")
+    assert "switchTab('dossier')" in navigation
+    assert navigation.index("state.activeCodexView = view") < navigation.index(
+        "switchTab('dossier')")
+
+
 def test_search_reference_identifies_the_exact_region_page():
     with tempfile.TemporaryDirectory() as root:
         world = Path(root) / "world_test"

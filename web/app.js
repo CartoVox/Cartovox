@@ -5006,7 +5006,7 @@ function renderLandGazetteer(report) {
     createLandElement('h1', '', 'Lands'),
     createLandElement(
       'p', 'lands-intro',
-      'A gazetteer of contiguous landscapes the saved simulation found. These are physical regions, not political realms or author-drawn regional projects.',
+      'A gazetteer of contiguous landscapes the saved simulation found. These are physical regions, not political realms or author-drawn child maps.',
     ),
     createLandElement(
       'p', 'lands-count',
@@ -5410,7 +5410,9 @@ function openCodexView(view) {
   if (view === 'lands') state.activeLandRegionId = null;
   document.querySelectorAll('.codex-nav-link')
     .forEach(l => l.classList.toggle('active', l.dataset.view === view));
-  renderActiveCodexView();
+  // Codex links also appear outside Write. Route to that workspace before its
+  // tab handler renders the selected page, rather than updating hidden content.
+  switchTab('dossier');
 };
 
 function kv(pairs) {
@@ -9260,11 +9262,11 @@ async function loadRegionalProjects(options = {}) {
     renderRegionalProjectStudio();
     return;
   }
-  setRegionalProjectStatus('Reading parent-linked regional projects…');
+  setRegionalProjectStatus('Reading parent-linked child maps…');
   try {
     const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/regional-projects`);
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not load regional projects');
+    if (!response.ok) throw new Error(result.error || 'Could not load child maps');
     result.worldId = state.activeWorldId;
     state.regionalProjectData = result;
     restoreRegionalRouteDraft();
@@ -9452,7 +9454,7 @@ async function createRegionalProjectFromLens() {
   const title = await requestTextInput({
     title: 'Create regional child map',
     description: 'The child keeps this lens scale, parent feature IDs and world coordinates, while gaining its own notes, pins and routes.',
-    initial: region.title || 'Regional project', confirmLabel: 'Create child map',
+    initial: region.title || 'Child map', confirmLabel: 'Create child map',
   });
   if (!title) return;
   try {
@@ -11718,6 +11720,12 @@ function prepareCapabilityTask(task) {
     const viewId = (task.map_views || []).find(id =>
       state.mapCatalog.some(view => view.id === id && view.available));
     if (viewId) selectMapView(viewId);
+  }
+  if (task.prepare === 'codex_view') {
+    // Routing to the workspace is not the same as arriving at the page. The
+    // tour landed on the Dossier's Overview and left the author to find Lands
+    // themselves, which is the discoverability problem it exists to solve.
+    openCodexView(task.codex_view || 'overview');
   }
   if (task.prepare === 'export_menu') {
     document.getElementById('export-dropdown-menu')?.classList.remove('hidden');
