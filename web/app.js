@@ -1849,14 +1849,22 @@ function renderWorldDashboard(world) {
   const atlasLater = Boolean(
     state.activeWorldId && atlasRender.available_later
     && (atlasRender.deferred || []).length);
-  if (world.legacy) warnings.push('Legacy project: no revision manifest yet.');
-  if (projectHealth.maps_stale) warnings.push(projectHealth.reason || 'Some derived maps are stale.');
+  if (world.legacy) {
+    warnings.push({ title: 'Legacy project',
+                    detail: 'No revision manifest yet.' });
+  }
+  if (projectHealth.maps_stale) {
+    warnings.push({ title: 'Derived maps are stale',
+                    detail: projectHealth.reason || 'Some derived maps are stale.' });
+  }
   // A world saved by an older Atlas re-simulates with today's defaults for
   // any setting it predates. That has always been true and never said out
   // loud, so the planet could change under the author without a word.
   if (world.config_migration && !world.config_migration.is_current
       && world.config_migration.summary) {
-    warnings.push(`${world.config_migration.summary} Re-simulating would use them.`);
+    warnings.push({ title: 'Saved with an older settings schema',
+                    detail: `${world.config_migration.summary} `
+                            + 'Re-simulating would use them.' });
   }
   // Nation-brief verdicts. An impossible request must reach the author with
   // its remedy: reporting a conflict without offering the choice back is
@@ -1870,8 +1878,10 @@ function renderWorldDashboard(world) {
       ...(briefReport.brief_findings || []).filter(f => f.verdict === 'impossible'),
     ];
     for (const finding of impossible.slice(0, 4)) {
-      warnings.push(`Nation brief${finding.realm ? ` — ${finding.realm}` : ''}: `
-        + `${finding.detail}${finding.remedy ? ` ${finding.remedy}` : ''}`);
+      warnings.push({
+        title: `Nation brief${finding.realm ? ` — ${finding.realm}` : ''}`,
+        detail: `${finding.detail}${finding.remedy ? ` ${finding.remedy}` : ''}`,
+      });
     }
   }
 
@@ -1879,25 +1889,47 @@ function renderWorldDashboard(world) {
   for (const check of state.climatePlausibility?.checks || []) {
     if (check.status === 'pass' || !check.locations?.length) continue;
     const place = check.locations[0];
-    warnings.push(`${check.title}: ${check.summary} First at `
-      + `${place.latitude_deg.toFixed(1)}°, ${place.longitude_deg.toFixed(1)}°.`);
+    // This one knows where it happens, so it can offer to go there rather
+    // than printing a coordinate the author has to find by hand.
+    warnings.push({
+      title: check.title,
+      detail: check.summary,
+      location: {
+        latitude: Number(place.latitude_deg),
+        longitude: Number(place.longitude_deg),
+        layer: check.layer || 'relief',
+      },
+    });
   }
   for (const conflict of lore.culture_name_conflicts || []) {
-    warnings.push(`Locked culture names conflict: ${conflict.left_name || 'one culture'} and `
-      + `${conflict.right_name || 'another culture'} need distinct author names.`);
+    warnings.push({
+      title: 'Locked culture names conflict',
+      detail: `${conflict.left_name || 'one culture'} and `
+        + `${conflict.right_name || 'another culture'} need distinct author names.`,
+    });
   }
   if (audit.high_conflicts || audit.local_high_conflicts) {
-    warnings.push(`Name review: ${audit.high_conflicts || 0} major and ${audit.local_high_conflicts || 0} local high-conflict names.`);
+    warnings.push({
+      title: 'Name review',
+      detail: `${audit.high_conflicts || 0} major and `
+        + `${audit.local_high_conflicts || 0} local high-conflict names.`,
+    });
   }
   if (audit.review_required) {
-    warnings.push(`Name review: ${audit.review_required} generated ${audit.review_required === 1 ? 'name matches' : 'names match'} a famous real or fictional place. Keep or replace each in the Naming Studio.`);
+    warnings.push({
+      title: 'Name review',
+      detail: `${audit.review_required} generated `
+        + `${audit.review_required === 1 ? 'name matches' : 'names match'} `
+        + 'a famous real or fictional place. Keep or replace each in the '
+        + 'Naming Studio.',
+    });
   }
   panel.innerHTML = `
     <span class="eyebrow">${world.active_revision ? `Active ${escapeHtml(world.active_revision)}` : 'Active world'}</span>
     <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
     <p>${escapeHtml(thesis || 'No author thesis yet. Add one in Create to guide future variations.')}</p>
     <ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
-    ${warnings.length ? `<div class="world-health">${warnings.map(item => `<span>${escapeHtml(item)}</span>`).join('')}</div>` : '<div class="world-health good"><span>Project files current</span></div>'}
+    ${renderProjectFindings(warnings)}
     ${renderSimulationHealth(simulationHealth, Boolean(state.activeWorldId))}
     <div class="dashboard-meta">
       <span>Seed ${num(world.seed)}</span>
@@ -2092,6 +2124,54 @@ function renderBuildRecordAtlas(atlas) {
   return `<p class="side-note">No illustrated plates, and this world did not
     save the atlas source needed to add them later. Re-simulating it once with
     the illustrated atlas enabled creates them.</p>`;
+}
+
+/* Project findings as prose, one at a time.
+
+   These were rendered into `.world-health`, a chip component -- pill-shaped,
+   0.59rem, uppercase. Chips are right for "Quick world" or "3 revisions".
+   They were being handed whole paragraphs: "Rain with no moisture source:
+   16190 cells receive over 1,500 mm although the air reaching them crossed
+   no water. First at -10.1°, 112.4°." Five of those stack into a wall of
+   shouting nobody reads, in the corner of the workspace where the author is
+   trying to look at a map.
+
+   One finding is shown as what it is -- a title, a sentence, and a way to act
+   on it. The rest are counted and one click away. Nothing is dropped: every
+   finding that used to be a chip is still here, which is the difference
+   between summarising and hiding.
+*/
+function renderProjectFinding(finding) {
+  const place = finding.location;
+  const action = place && Number.isFinite(place.latitude)
+    && Number.isFinite(place.longitude)
+    ? `<button type="button" class="health-action" data-ui-action="health-focus"
+               data-latitude="${place.latitude}" data-longitude="${place.longitude}"
+               data-layer="${escapeHtml(place.layer || 'relief')}">Show me where</button>`
+    : '';
+  return `<div class="project-finding">
+    <strong>${escapeHtml(finding.title || 'Worth a look')}</strong>
+    <p>${escapeHtml(finding.detail || '')}</p>
+    ${action}
+  </div>`;
+}
+
+function renderProjectFindings(findings) {
+  if (!findings.length) {
+    return '<div class="world-health good"><span>Project files current</span></div>';
+  }
+  const [first, ...rest] = findings;
+  return `<div class="project-findings">
+    <div class="project-findings-head">
+      <span class="health-kicker">Project findings</span>
+      <span>${findings.length} worth a look</span>
+    </div>
+    ${renderProjectFinding(first)}
+    ${rest.length ? `<details class="project-findings-more">
+      <summary>${rest.length} more</summary>
+      ${rest.map(renderProjectFinding).join('')}
+    </details>` : ''}
+  </div>`;
 }
 
 function renderSimulationHealth(report, canLoad) {

@@ -5807,3 +5807,37 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 }
 #tab-studio #world-empty-state.hidden,
 #tab-studio #candidate-preview-context.hidden { display: none; }
+
+/* Project findings: a title, a sentence, and a way to act on it.
+   Replaces five uppercase chips that were holding paragraphs. */
+.project-findings { margin-top: 11px; }
+.project-findings-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 10px; margin-bottom: 7px;
+}
+.project-findings-head span:last-child {
+  color: var(--ink-3); font-size: 0.6875rem;
+}
+.project-finding {
+  padding: 9px 11px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .045);
+  border: 1px solid var(--line);
+}
+.project-finding + .project-finding { margin-top: 6px; }
+.project-finding strong {
+  display: block; font-size: 0.78125rem; margin-bottom: 3px; color: var(--ink);
+}
+.project-finding p {
+  margin: 0; font-size: 0.71875rem; line-height: 1.45; color: var(--ink-2);
+}
+.project-finding .health-action { margin-top: 8px; }
+.project-findings-more { margin-top: 7px; }
+.project-findings-more > summary {
+  cursor: pointer; font-size: 0.6875rem; color: var(--accent);
+  list-style: none; padding: 3px 0;
+}
+.project-findings-more > summary::-webkit-details-marker { display: none; }
+.project-findings-more > summary::before { content: '+ '; }
+.project-findings-more[open] > summary::before { content: '\2212 '; }
+.project-findings-more > .project-finding:first-of-type { margin-top: 6px; }
