@@ -223,11 +223,22 @@ class SimulationHealthTests(unittest.TestCase):
                 os.path.join(root, "world_data.npz"),
                 elevation=self.elevation.astype(np.float32), land=self.land,
                 biome_id=self.fields["biome_id"],
-                precip_annual=self.fields["precip_annual"].astype(np.float32))
+                precip_annual=self.fields["precip_annual"].astype(np.float32),
+                wind_u=np.full(self.land.shape, 7.5, np.float32),
+                wind_v=np.full(self.land.shape, -2.0, np.float32),
+                current_u=np.full(self.land.shape, 0.4, np.float32),
+                current_v=np.full(self.land.shape, -0.1, np.float32),
+                sst_anomaly=np.full(self.land.shape, 1.25, np.float32),
+                aquifer_id=np.where(self.land, 3, -1).astype(np.int16),
+                depth_to_water_m=np.full(self.land.shape, 18.0, np.float32),
+                aquifer_thickness_m=np.full(
+                    self.land.shape, 240.0, np.float32))
             with open(os.path.join(root, "world_config.json"), "w") as handle:
                 json.dump({"radius_km": 6100.0,
                            "terrain_heightmap_path": "/private/author/map.png",
                            "out_dir": "/private/author/world"}, handle)
+            with open(os.path.join(root, "orbital_forcing.json"), "w") as handle:
+                json.dump({"orbital_state": {"obliquity_deg": 23.44}}, handle)
             with open(os.path.join(root, "private_notes.md"), "w") as handle:
                 handle.write("never publish this")
 
@@ -240,6 +251,7 @@ class SimulationHealthTests(unittest.TestCase):
                 self.assertIn("native/world_data.npz", names)
                 self.assertNotIn("private_notes.md", names)
                 self.assertNotIn("metadata/world_config.json", names)
+                self.assertIn("metadata/orbital_forcing.json", names)
                 parameters = bundle.read(
                     "metadata/simulation_parameters.json").decode("utf-8")
                 self.assertNotIn("/private/author", parameters)
@@ -249,11 +261,32 @@ class SimulationHealthTests(unittest.TestCase):
                 self.assertEqual(
                     dictionary["fields"]["precip_annual"]["units"],
                     "millimetres per year")
+                promoted = {
+                    "wind_u", "wind_v", "current_u", "current_v",
+                    "sst_anomaly", "aquifer_id", "depth_to_water_m",
+                    "aquifer_thickness_m",
+                }
+                for field in promoted:
+                    self.assertIn(f"rasters/{field}.tif", names)
+                    self.assertIn(field, dictionary["fields"])
+                self.assertEqual(
+                    dictionary["fields"]["aquifer_id"]["storage_dtype"],
+                    "int32")
+                self.assertEqual(
+                    dictionary["fields"]["current_u"]["storage_dtype"],
+                    "float32")
                 self.assertIn("6100000.000", bundle.read(
                     "rasters/elevation.prj").decode("ascii"))
                 extracted = bundle.extract("rasters/elevation.tif", root)
+                extracted_aquifer = bundle.extract(
+                    "rasters/aquifer_id.tif", root)
             restored = np.asarray(Image.open(extracted), dtype=np.float32)
             np.testing.assert_array_equal(restored, self.elevation.astype(np.float32))
+            restored_aquifer = np.asarray(
+                Image.open(extracted_aquifer), dtype=np.int32)
+            np.testing.assert_array_equal(
+                restored_aquifer,
+                np.where(self.land, 3, -1).astype(np.int32))
 
 
 if __name__ == "__main__":

@@ -11,12 +11,16 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
+import json
 from pathlib import Path
+from types import SimpleNamespace
 
 from world.climate import SEASONAL_FRAME_FIELDS
 from world.climate_lab import SEASONAL_LAYERS
 from world.config import CONFIG
-from world.scientific_export import FIELD_METADATA
+from world.orbit import write_orbital_provenance
+from world.scientific_export import (_CATEGORICAL, _METADATA_FILES,
+                                     FIELD_METADATA, SCHEMA_VERSION)
 from world.upsample import SCALED_VIEW_REGISTRY
 
 
@@ -201,16 +205,8 @@ DISCOVERED_PRODUCT_SURFACES = _discovered_product_surfaces()
 # in the product.  Keep every row explicit: these are product decisions, not a
 # prefix rule.  The tests below verify each claim against its reader.
 PRODUCT_SURFACES = {
-    "wind_u": ("cell inspector", "climate lab"),
-    "wind_v": ("cell inspector", "climate lab"),
-    "current_u": ("cell inspector",),
-    "current_v": ("cell inspector",),
-    "sst_anomaly": ("cell inspector", "climate lab"),
     "physiographic_region": (
         "cell inspector", "codex:lands", "map:natural_regions", "search:lands"),
-    "aquifer_id": ("cell inspector", "map:groundwater"),
-    "depth_to_water_m": ("cell inspector", "map:groundwater"),
-    "aquifer_thickness_m": ("cell inspector", "map:groundwater"),
     "farming_potential": ("cell inspector", "map:domestication"),
     "farming_origin": ("cell inspector", "map:domestication"),
     "wild_crop_count": ("cell inspector", "map:domestication"),
@@ -267,6 +263,31 @@ INTERNAL = {
     "geologic_foundation_age_myr": (
         "One-value imported-foundation provenance, not a cell raster; the "
         "selected age is preserved with the geologic foundation manifest."),
+}
+
+
+GIS_PROMOTIONS = {
+    "wind_u": "metres per second",
+    "wind_v": "metres per second",
+    "current_u": "metres per second",
+    "current_v": "metres per second",
+    "sst_anomaly": "degrees Celsius",
+    "aquifer_id": "category, negative is none",
+    "depth_to_water_m": "metres",
+    "aquifer_thickness_m": "metres",
+}
+
+# The one-value NPZ records deliberately point to named scalar provenance
+# rather than becoming constant global rasters.  Paths are verified against a
+# real manifest below, so renaming either side cannot leave the declaration
+# looking true while the value has disappeared.
+ORBITAL_SCALAR_PROVENANCE = {
+    "orbital_obliquity_deg": ("orbital_state", "obliquity_deg"),
+    "orbital_eccentricity": ("orbital_state", "eccentricity"),
+    "orbital_precession_deg": ("orbital_state", "precession_deg"),
+    "orbital_distance_au": ("orbital_state", "semi_major_axis_au"),
+    "annual_mean_stellar_flux_wm2": (
+        "orbital_state", "annual_mean_stellar_flux_wm2"),
 }
 
 
@@ -331,6 +352,68 @@ def test_internal_reasons_are_field_specific():
     for field, reason in INTERNAL.items():
         assert len(reason) >= 80, f"{field} needs a concrete internal reason"
         assert "not a cell raster" in reason, field
+
+
+def test_gis_suitable_findings_are_documented_numeric_rasters():
+    assert SCHEMA_VERSION == 6
+    for field, units in GIS_PROMOTIONS.items():
+        assert FIELD_METADATA[field]["units"] == units
+        assert FIELD_METADATA[field]["title"], field
+        assert EXPRESSION_MATRIX[field]["scientific_export"] is True
+        assert EXPRESSION_MATRIX[field]["product_surfaces"], field
+    assert "aquifer_id" in _CATEGORICAL
+    assert (set(GIS_PROMOTIONS) - {"aquifer_id"}).isdisjoint(_CATEGORICAL)
+
+
+def test_physiographic_regions_remain_explicitly_expressed_by_phase_one():
+    facts = EXPRESSION_MATRIX["physiographic_region"]
+    assert facts["scientific_export"] is False
+    assert facts["product_surfaces"] == (
+        "cell inspector", "codex:lands", "map:natural_regions", "search:lands")
+
+
+def test_orbital_scalars_resolve_to_exported_non_raster_provenance(tmp_path):
+    values = {
+        "orbital_obliquity_deg": 17.25,
+        "orbital_eccentricity": 0.125,
+        "orbital_precession_deg": 73.5,
+        "orbital_distance_au": 1.4,
+        "annual_mean_stellar_flux_wm2": 712.75,
+    }
+    orbital_state = {
+        "obliquity_deg": values["orbital_obliquity_deg"],
+        "eccentricity": values["orbital_eccentricity"],
+        "precession_deg": values["orbital_precession_deg"],
+        "semi_major_axis_au": values["orbital_distance_au"],
+        "annual_mean_stellar_flux_wm2": values[
+            "annual_mean_stellar_flux_wm2"],
+    }
+    config = SimpleNamespace(
+        surface_pressure_bar=1.0, ocean_salinity_ppt=35.0,
+        target_ice_fraction=-1.0)
+    climate = SimpleNamespace(
+        seasons={}, orbital_state=orbital_state, cfg=config,
+        radiative_temperature_offset_c=0.0,
+        pressure_temperature_offset_c=0.0,
+        greenhouse_temperature_offset_c=0.0,
+        ice_target_temperature_offset_c=0.0,
+        realized_ice_fraction=0.1)
+    tides = SimpleNamespace(stats={"median_coastal_range_m": 0.8})
+
+    write_orbital_provenance(str(tmp_path), climate, tides)
+    manifest = json.loads(
+        (tmp_path / "orbital_forcing.json").read_text(encoding="utf-8"))
+
+    assert "orbital_forcing.json" in _METADATA_FILES
+    assert set(ORBITAL_SCALAR_PROVENANCE) == (
+        set(INTERNAL) - {"geologic_foundation_age_myr"})
+    for field, path in ORBITAL_SCALAR_PROVENANCE.items():
+        found = manifest
+        for key in path:
+            found = found[key]
+        assert found == values[field], field
+        assert field not in FIELD_METADATA, (
+            f"{field} is scalar provenance and must not become a raster")
 
 
 def test_an_injected_saved_field_cannot_pass_unclassified():

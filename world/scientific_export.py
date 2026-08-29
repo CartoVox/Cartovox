@@ -20,7 +20,7 @@ from PIL import Image
 from .manifest import read_json
 
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 # Public, documented cell fields only.  Keeping this allowlist here makes the
 # download's privacy boundary auditable and prevents later project files from
@@ -38,6 +38,11 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "temp_warmest": {"title": "Warmest seasonal temperature", "units": "degrees Celsius"},
     "temp_coldest": {"title": "Coldest seasonal temperature", "units": "degrees Celsius"},
     "precip_annual": {"title": "Annual precipitation", "units": "millimetres per year"},
+    "wind_u": {"title": "Annual mean eastward near-surface wind", "units": "metres per second"},
+    "wind_v": {"title": "Annual mean northward near-surface wind", "units": "metres per second"},
+    "current_u": {"title": "Eastward surface-ocean current", "units": "metres per second"},
+    "current_v": {"title": "Northward surface-ocean current", "units": "metres per second"},
+    "sst_anomaly": {"title": "Sea-surface temperature anomaly from ocean circulation", "units": "degrees Celsius"},
     "drainage_km2": {"title": "Upstream drainage area", "units": "square kilometres"},
     "is_river": {"title": "Rendered river network", "units": "boolean, 1 river"},
     "lake": {"title": "Freshwater lake mask", "units": "boolean, 1 lake"},
@@ -62,6 +67,9 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "snowpack_mm": {"title": "End-of-cycle snow-water storage", "units": "millimetres water equivalent"},
     "snowmelt_fraction": {"title": "Runoff supplied by snow or glacier melt", "units": "0 to 1"},
     "groundwater_storage_mm": {"title": "Equilibrated shallow groundwater storage", "units": "millimetres"},
+    "aquifer_id": {"title": "Aquifer body identifier", "units": "category, negative is none"},
+    "depth_to_water_m": {"title": "Water-table depth below the surface", "units": "metres"},
+    "aquifer_thickness_m": {"title": "Saturated aquifer thickness", "units": "metres"},
     "substrate_permeability": {"title": "Hydrologic substrate permeability", "units": "0 to 1"},
     "permafrost_fraction": {"title": "Seasonal permafrost fraction", "units": "0 to 1"},
     "discharge_mean_m3s": {"title": "Mean annual river discharge", "units": "cubic metres per second"},
@@ -132,7 +140,7 @@ _CATEGORICAL = {
     "geologic_terrane_id", "bedrock_id", "soil_id",
     "resource_primary_id", "resource_diversity",
     "drainage_basin_id", "depression_id", "lake_id", "lake_regime_id",
-    "channel_regime_id", "stream_order", "channel_morphology_id",
+    "channel_regime_id", "stream_order", "channel_morphology_id", "aquifer_id",
 }
 _BOOLEAN = {
     "land", "continental_crust", "is_river", "lake", "salt_pan",
