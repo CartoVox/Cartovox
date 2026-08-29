@@ -148,29 +148,33 @@ def test_density_target_uses_advertised_scale_and_globe_stays_at_one_x():
         };
         const base = {
           viewId: 'biomes', capability,
-          originalUrl: '/worlds/a/02_biomes.png', originalScale: 1,
+          originalUrl: '/api/worlds/a/dynamic-map?view=biomes&include=forest%2Cdesert&rivers=1&lakes=1',
+          originalScale: 1,
           viewportWidth: 900, mapZoom: 1, devicePixelRatio: 2,
           currentScale: 1,
         };
         process.stdout.write(JSON.stringify({
           auto: workspace.detailTarget({...base, selection: 'auto'}),
           explicit: workspace.detailTarget({...base, selection: '3'}),
-          filtered: workspace.detailTarget({
-            ...base, selection: 'auto', compatible: false,
+          customised: workspace.detailTarget({
+            ...base, selection: '4',
+            originalUrl: '/api/worlds/a/dynamic-map?view=biomes&include=forest&rivers=0&lakes=1',
           }),
           globe: workspace.globeTextureUrl(base),
         }));
     """)
     assert result["auto"] == {
-        "url": "/api/worlds/a/scaled-map?cache=1&view=biomes&scale=2",
+        "url": "/api/worlds/a/scaled-map?cache=1&view=biomes&include=forest%2Cdesert&rivers=1&lakes=1&scale=2",
         "scale": 2,
         "original": False,
     }
     assert result["explicit"]["scale"] == 3
-    assert result["filtered"] == {
-        "url": "/worlds/a/02_biomes.png", "scale": 1, "original": True,
+    assert result["customised"] == {
+        "url": "/api/worlds/a/scaled-map?cache=1&view=biomes&include=forest&rivers=0&lakes=1&scale=4",
+        "scale": 4, "original": False,
     }
-    assert result["globe"].endswith("view=biomes&scale=1")
+    assert result["globe"].endswith(
+        "view=biomes&include=forest%2Cdesert&rivers=1&lakes=1&scale=1")
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
@@ -193,12 +197,12 @@ def test_density_target_preserves_dynamic_property_for_map_and_globe():
         }));
     """)
     assert result["map"] == {
-        "url": "/api/worlds/a/scaled-map?view=soil_properties&scale=3&variant=organic_carbon",
+        "url": "/api/worlds/a/scaled-map?view=soil_properties&variant=organic_carbon&scale=3",
         "scale": 3,
         "original": False,
     }
     assert result["globe"].endswith(
-        "view=soil_properties&scale=1&variant=organic_carbon")
+        "view=soil_properties&variant=organic_carbon&scale=1")
 
 
 def test_dashboard_loads_the_module_and_delegates_controller_decisions():

@@ -509,6 +509,63 @@ class DynamicMapTests(unittest.TestCase):
             self.assertEqual(Image.open(BytesIO(captured["body"])).size,
                              (24, 12))
 
+    def test_scaled_endpoint_preserves_biome_filters_and_context_overlays(self):
+        import studio
+
+        with tempfile.TemporaryDirectory() as root:
+            world_dir = os.path.join(root, "world_test")
+            os.makedirs(world_dir)
+            _saved_world(world_dir)
+
+            def request(query):
+                handler = studio.StudioHandler.__new__(studio.StudioHandler)
+                handler.path = (
+                    "/api/worlds/world_test/scaled-map?view=biomes&scale=4&"
+                    + query
+                )
+                captured = {}
+                handler._send_bytes = (
+                    lambda body, content_type, status=200, **headers: (
+                        captured.update(body=body, content_type=content_type,
+                                        status=status, **headers)
+                    )
+                )
+                handler._send_json = lambda data, status=200: (
+                    captured.update(data=data, status=status)
+                )
+                with patch("world.paths.worlds_root", lambda: Path(root)), patch.object(
+                        studio.StudioHandler, "_trusted_host", return_value=True):
+                    handler.do_GET()
+                return captured
+
+            with_rivers = request("rivers=1&lakes=1&graticule=0")
+            without_rivers = request("rivers=0&lakes=1&graticule=0")
+            without_lakes = request("rivers=0&lakes=0&graticule=0")
+
+            self.assertEqual(with_rivers["status"], 200)
+            self.assertEqual(without_rivers["status"], 200)
+            self.assertEqual(without_lakes["status"], 200)
+            self.assertEqual(
+                Image.open(BytesIO(with_rivers["body"])).size, (96, 48))
+            self.assertNotEqual(with_rivers["body"], without_rivers["body"])
+            self.assertNotEqual(without_rivers["body"], without_lakes["body"])
+            self.assertEqual(
+                without_rivers["body"],
+                render_dynamic_map(
+                    world_dir, "biomes", rivers=False, lakes=True,
+                    graticule=False, scale=4),
+            )
+            self.assertEqual(
+                without_lakes["body"],
+                render_dynamic_map(
+                    world_dir, "biomes", rivers=False, lakes=False,
+                    graticule=False, scale=4),
+            )
+            self.assertEqual(
+                without_rivers["etag"],
+                studio.StudioHandler._body_etag(without_rivers["body"]),
+            )
+
     def test_scalar_and_categorical_views_rerender_at_requested_density(self):
         from world.upsample import render_scaled_source
 

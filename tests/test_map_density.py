@@ -108,27 +108,17 @@ class MapDensityPolicyTests(unittest.TestCase):
             result,
             "/api/worlds/a/scaled-map?view=soil_properties&scale=4&variant=depth")
 
-    def test_custom_categories_or_overlays_are_not_scaled_silently(self):
+    def test_scaled_url_carries_dynamic_classes_and_overlays(self):
         result = _run_density("""
-            const view = {dynamic: {
-              categories: [{key: 'forest'}, {key: 'desert'}],
-              overlays: [{key: 'rivers', default: true},
-                         {key: 'graticule', default: false}],
-            }};
-            const filter = (selected, rivers, graticule) => ({
-              selected: new Set(selected), overlays: {rivers, graticule},
-            });
-            process.stdout.write(JSON.stringify({
-              defaults: density.filterIsDefault(
-                view, filter(['desert', 'forest'], true, false)),
-              category: density.filterIsDefault(
-                view, filter(['forest'], true, false)),
-              overlay: density.filterIsDefault(
-                view, filter(['forest', 'desert'], false, false)),
-            }));
+            process.stdout.write(JSON.stringify(density.scaledUrl(
+              '/api/worlds/a/scaled-map?cache=1', 'biomes', 4, null,
+              '/api/worlds/a/dynamic-map?view=biomes&include=forest%2Cdesert&rivers=0&lakes=1'
+            )));
         """)
         self.assertEqual(
-            result, {"defaults": True, "category": False, "overlay": False})
+            result,
+            "/api/worlds/a/scaled-map?cache=1&view=biomes&include=forest%2Cdesert&rivers=0&lakes=1&scale=4",
+        )
 
     def test_honesty_summary_formats_server_values_without_physical_math(self):
         result = _run_density("""
@@ -169,7 +159,7 @@ class MapDensityDashboardContractTests(unittest.TestCase):
     def test_best_quality_preference_applies_to_each_eligible_map(self):
         preference = APP[
             APP.index("function bestMapDrawingPreferenceKey"):
-            APP.index("function mapDetailFilterIsCompatible")
+            APP.index("function mapDetailOriginalScale")
         ]
         self.assertIn("localStorage.setItem(key, '4')", preference)
         self.assertIn("bestMapDrawingsPreferred() ? '4' : 'auto'", preference)
@@ -179,6 +169,19 @@ class MapDensityDashboardContractTests(unittest.TestCase):
         ]
         self.assertIn("selection !== 'original'", display)
         self.assertIn("requestMapDetail(view)", display)
+
+    def test_dynamic_filters_keep_the_selected_high_density_drawing(self):
+        refresh = APP[
+            APP.index("function refreshActiveDynamicMap"):
+            APP.index("function selectMapView")
+        ]
+        self.assertIn("const detailTarget = mapDetailTarget(view)", refresh)
+        self.assertIn("if (detailTarget && !detailTarget.original)", refresh)
+        self.assertIn("requestMapDetail(view, { force: true })", refresh)
+        self.assertLess(
+            refresh.index("requestMapDetail(view, { force: true })"),
+            refresh.index("img.src = activeUrl"),
+        )
 
     def test_world_dashboard_exposes_all_required_choices(self):
         self.assertIn('id="map-detail-select"', INDEX)

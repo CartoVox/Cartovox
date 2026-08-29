@@ -56,25 +56,16 @@
     return candidate;
   }
 
-  function filterIsDefault(view, filter) {
-    if (!view?.dynamic || !filter) return true;
-    const expectedCategories = (view.dynamic.categories || [])
-      .filter(category => category.default !== false)
-      .map(category => String(category.key))
-      .sort();
-    const selected = Array.from(filter.selected || [], String).sort();
-    if (selected.length !== expectedCategories.length
-        || selected.some((value, index) => value !== expectedCategories[index])) {
-      return false;
-    }
-    return (view.dynamic.overlays || []).every(overlay =>
-      Boolean(filter.overlays?.[overlay.key]) === (overlay.default !== false));
-  }
-
-  function scaledUrl(endpoint, view, scale, variant = null) {
+  function scaledUrl(endpoint, view, scale, variant = null, sourceUrl = null) {
     if (!endpoint || !view || !Number.isInteger(Number(scale))) return null;
     const isAbsolute = /^[a-z][a-z0-9+.-]*:/i.test(String(endpoint));
     const url = new URL(String(endpoint), 'http://atlas.local');
+    if (sourceUrl) {
+      const source = new URL(String(sourceUrl), 'http://atlas.local');
+      source.searchParams.forEach((value, key) => {
+        url.searchParams.set(key, value);
+      });
+    }
     url.searchParams.set('view', String(view));
     url.searchParams.set('scale', String(Number(scale)));
     if (variant) url.searchParams.set('variant', String(variant));
@@ -113,7 +104,6 @@
     normaliseScales,
     requiredScaleRatio,
     autoScale,
-    filterIsDefault,
     scaledUrl,
     honestySummary,
   };

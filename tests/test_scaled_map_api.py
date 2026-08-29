@@ -21,10 +21,14 @@ def _handler(path: str):
     instance.headers = {"Host": "127.0.0.1:43125"}
     instance.json_responses = []
     instance.file_responses = []
+    instance.byte_responses = []
     instance._send_json = lambda body, status=200: (
         instance.json_responses.append((body, status)))
     instance._send_file = lambda path, *args, **kwargs: (
         instance.file_responses.append((path, args, kwargs)))
+    instance._send_bytes = lambda body, content_type, status=200, **kwargs: (
+        instance.byte_responses.append(
+            (body, content_type, status, kwargs)))
     return instance
 
 
@@ -85,26 +89,29 @@ class ScaledMapEndpointTests(unittest.TestCase):
         self.assertEqual(options["etag"], '"atlas-scaled-test"')
         self.assertIn("must-revalidate", options["cache_control"])
 
-    def test_variant_request_is_validated_and_kept_in_render_and_etag(self):
-        target = str(
-            self.world / "projection_sources"
-            / "__scaled_soil_properties--depth@3x.png")
+    def test_dynamic_variant_keeps_scale_filters_and_http_validator(self):
+        body = b"filtered high-density property map"
         with patch(
-            "world.upsample.render_scaled_source", return_value=target
-        ) as render, patch(
-            "world.upsample.scaled_source_etag",
-            return_value='"atlas-scaled-soil-depth"',
-        ) as etag:
+            "world.dynamic_maps.dynamic_map_spec",
+            return_value={"mode": "variants", "overlays": []},
+        ), patch(
+            "world.dynamic_maps.render_dynamic_map", return_value=body,
+        ) as render:
             handler = self._dispatch(
                 "?view=soil_properties&scale=3&variant=depth")
 
-        render.assert_called_once_with(
-            os.path.realpath(self.world), "soil_properties", 3,
-            variant="depth")
-        etag.assert_called_once_with(
-            os.path.realpath(self.world), "soil_properties", 3,
-            variant="depth")
-        self.assertEqual(handler.file_responses[0][0], target)
+        args, kwargs = render.call_args
+        self.assertEqual(
+            args, (os.path.realpath(self.world), "soil_properties"))
+        self.assertEqual(kwargs["variant"], "depth")
+        self.assertEqual(kwargs["scale"], 3)
+        self.assertIsNone(kwargs["selected_keys"])
+        self.assertEqual(handler.file_responses, [])
+        self.assertEqual(handler.byte_responses[0][:3], (body, "image/png", 200))
+        self.assertEqual(
+            handler.byte_responses[0][3]["etag"],
+            studio.StudioHandler._body_etag(body),
+        )
 
         invalid = self._dispatch(
             "?view=soil_properties&scale=2&variant=salinity")

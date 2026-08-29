@@ -3812,12 +3812,6 @@ function mapDetailSelection(view) {
   return state.mapDetailSelections[key];
 }
 
-function mapDetailFilterIsCompatible(view) {
-  if (!view?.dynamic) return true;
-  const filter = dynamicMapFilter(view);
-  return window.AtlasMapDensity?.filterIsDefault(view, filter) !== false;
-}
-
 function mapDetailOriginalScale(view) {
   const scale = Number(view?.resolution?.current_scale);
   return Number.isInteger(scale) && scale > 0 ? scale : 1;
@@ -3949,7 +3943,6 @@ function updateMapDetailControl(view) {
   const select = elements.mapDetailSelect;
   if (!select) return;
   const capability = mapDetailCapability(view);
-  const compatible = mapDetailFilterIsCompatible(view);
   const supported = new Set(
     window.AtlasMapDensity?.normaliseScales(
       capability?.supported_scales || []) || []);
@@ -3959,20 +3952,14 @@ function updateMapDetailControl(view) {
     else option.disabled = !capability || !supported.has(Number(option.value));
   }
   select.value = mapDetailSelection(view);
-  select.disabled = !capability || !compatible;
+  select.disabled = !capability;
   if (elements.mapDetailControl) {
     elements.mapDetailControl.title = !capability
       ? mapDetailUnavailableCopy(view)
-      : !compatible
-        ? 'Original is shown while biome filters or overlays differ from their defaults.'
-        : 'Choose the drawing density. This does not change simulation resolution.';
+      : 'Choose the drawing density. Filters and context overlays are preserved.';
   }
   if (!state.mapDetailPending) {
-    if (capability && !compatible) {
-      setMapDetailStatus('Original while custom filters are active');
-    } else if (!capability) {
-      setMapDetailStatus('');
-    }
+    if (!capability) setMapDetailStatus('');
   }
 }
 
@@ -3985,7 +3972,6 @@ function mapDetailTarget(view) {
     originalUrl: mapViewUrl(view),
     originalScale: mapDetailOriginalScale(view),
     selection: mapDetailSelection(view),
-    compatible: mapDetailFilterIsCompatible(view),
     viewportWidth: viewport?.clientWidth,
     mapZoom: state.mapZoom,
     devicePixelRatio: window.devicePixelRatio || 1,
@@ -4081,7 +4067,7 @@ function requestMapDetail(view = currentMapView(), options = {}) {
 function scheduleAutoMapDetail() {
   const view = currentMapView();
   if (!view || mapDetailSelection(view) !== 'auto'
-      || !mapDetailCapability(view) || !mapDetailFilterIsCompatible(view)) return;
+      || !mapDetailCapability(view)) return;
   if (state.mapDetailDebounceTimer) {
     window.clearTimeout(state.mapDetailDebounceTimer);
   }
@@ -4227,15 +4213,23 @@ function refreshActiveDynamicMap() {
   if (!view?.dynamic) return;
   cancelMapDetailRequest();
   const activeUrl = mapViewUrl(view);
-  state.mapDetailActiveScale = mapDetailOriginalScale(view);
-  state.mapDetailActiveUrl = activeUrl;
   state.mapDetailFailedUrl = null;
-  updateMapResolutionBadge(view);
   updateMapViewDetails(view, activeUrl);
   renderMapLayerLegend(view);
   updateMapDetailControl(view);
   const img = elements.activeMapImg;
   img.classList.add('is-filtering');
+  const detailTarget = mapDetailTarget(view);
+  if (detailTarget && !detailTarget.original) {
+    requestMapDetail(view, { force: true });
+    if (view.layout === 'world-map') {
+      updateGlobeTextureFrom(null, mapGlobeTextureUrl(view));
+    }
+    return;
+  }
+  state.mapDetailActiveScale = mapDetailOriginalScale(view);
+  state.mapDetailActiveUrl = activeUrl;
+  updateMapResolutionBadge(view);
   img.addEventListener('load', () => {
     img.classList.remove('is-filtering');
     updateMapDetailControl(view);
@@ -4379,7 +4373,6 @@ async function toggleBestQualityMaps() {
   openMapLibrary();
   const active = currentMapView();
   const target = active && eligible.some(view => view.id === active.id)
-    && mapDetailFilterIsCompatible(active)
     ? active
     : eligible.find(view => view.id === 'relief') || eligible[0];
   selectMapView(target.id);

@@ -176,8 +176,7 @@
   function detailTarget(options = {}) {
     const original = originalDetailTarget(options);
     const capability = options.capability;
-    if (!density || !capability || options.selection === 'original'
-        || options.compatible === false) return original;
+    if (!density || !capability || options.selection === 'original') return original;
     const scale = options.selection === 'auto'
       ? density.autoScale({
         viewportWidth: options.viewportWidth,
@@ -193,7 +192,7 @@
     }
     const url = density.scaledUrl(
       capability.endpoint, capability.view || options.viewId, scale,
-      options.variant);
+      options.variant, options.originalUrl);
     return url ? { url, scale, original: false } : original;
   }
 
@@ -202,7 +201,7 @@
     if (!density || !capability) return options.originalUrl || null;
     return density.scaledUrl(
       capability.endpoint, capability.view || options.viewId, 1,
-      options.variant)
+      options.variant, options.originalUrl)
       || options.originalUrl || null;
   }
 

@@ -258,6 +258,36 @@ def _query_flag(query, name: str, default: bool = False) -> bool:
     return True if raw == "" else default
 
 
+DYNAMIC_MAP_OVERLAY_KEYS = (
+    "rivers", "lakes", "graticule", "labels", "spread", "wild_crops",
+    "cradles", "arid_support",
+)
+
+
+def _dynamic_map_options(query, control_spec: dict) -> dict:
+    """Read the shared filters used by original and high-density map routes."""
+    include_values = query.get("include")
+    selected = None
+    if include_values is not None:
+        raw = include_values[0]
+        selected = [] if raw == "_none" else [
+            value for value in raw.split(",") if value
+        ]
+    overlay_defaults = {
+        row["key"]: row.get("default", True)
+        for row in control_spec.get("overlays", [])
+    }
+    options = {
+        "selected_keys": selected,
+        "variant": (query.get("variant") or [None])[0],
+    }
+    options.update({
+        key: _query_flag(query, key, bool(overlay_defaults.get(key, False)))
+        for key in DYNAMIC_MAP_OVERLAY_KEYS
+    })
+    return options
+
+
 def _saved_world_seed(world_dir: str):
     """The seed a saved world was built with, or None if it cannot be known.
 
@@ -1691,50 +1721,14 @@ class StudioHandler(BaseHTTPRequestHandler):
             if world_dir is None:
                 return
             view_id = query.get("view", [""])[0]
-            include_values = query.get("include")
-            selected = None
-            if include_values is not None:
-                raw = include_values[0]
-                selected = [] if raw == "_none" else [
-                    value for value in raw.split(",") if value
-                ]
-
-            def query_flag(name, default):
-                value = query.get(name, ["1" if default else "0"])[0]
-                return str(value).lower() not in {"0", "false", "no", "off"}
-
             try:
                 from world.dynamic_maps import (
                     dynamic_map_spec, render_dynamic_map,
                 )
                 control_spec = dynamic_map_spec(world_dir, view_id) or {}
-                overlay_defaults = {
-                    row["key"]: row.get("default", True)
-                    for row in control_spec.get("overlays", [])
-                }
                 body = render_dynamic_map(
-                    world_dir,
-                    view_id,
-                    selected,
-                    variant=(query.get("variant") or [None])[0],
-                    rivers=query_flag(
-                        "rivers", overlay_defaults.get("rivers", False)),
-                    lakes=query_flag(
-                        "lakes", overlay_defaults.get("lakes", False)),
-                    graticule=query_flag(
-                        "graticule", overlay_defaults.get("graticule", False)),
-                    labels=query_flag(
-                        "labels", overlay_defaults.get("labels", False)),
-                    spread=query_flag(
-                        "spread", overlay_defaults.get("spread", False)),
-                    wild_crops=query_flag(
-                        "wild_crops",
-                        overlay_defaults.get("wild_crops", False)),
-                    cradles=query_flag(
-                        "cradles", overlay_defaults.get("cradles", False)),
-                    arid_support=query_flag(
-                        "arid_support",
-                        overlay_defaults.get("arid_support", False)),
+                    world_dir, view_id,
+                    **_dynamic_map_options(query, control_spec),
                 )
                 return self._send_bytes(body, "image/png",
                                         etag=self._body_etag(body))
@@ -1770,7 +1764,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return
 
             from world.upsample import (
-                SCALED_SOURCE_FILES, render_scaled_source,
+                SCALED_SOURCE_FILES, SCALED_VIEW_REGISTRY, render_scaled_source,
                 scaled_source_etag, validate_scale, validate_view_variant,
             )
 
@@ -1802,6 +1796,17 @@ class StudioHandler(BaseHTTPRequestHandler):
                 }, 409)
 
             try:
+                if SCALED_VIEW_REGISTRY[view].get("dynamic_filter"):
+                    from world.dynamic_maps import (
+                        dynamic_map_spec, render_dynamic_map,
+                    )
+                    control_spec = dynamic_map_spec(world_dir, view) or {}
+                    body = render_dynamic_map(
+                        world_dir, view, scale=scale,
+                        **_dynamic_map_options(query, control_spec),
+                    )
+                    return self._send_bytes(
+                        body, "image/png", etag=self._body_etag(body))
                 if variant is None:
                     target = render_scaled_source(world_dir, view, scale)
                     etag = scaled_source_etag(world_dir, view, scale)
