@@ -273,10 +273,15 @@ def test_the_dock_ramp_is_not_scoped_to_a_width():
     The floating cards keep the dark ramp at every width, because the reason
     is their surface, not the viewport.
     """
-    start = STYLES.index("The World workspace's floating chrome joins the same list")
-    block = STYLES[start - 400:start + 900]
-    assert "#tab-studio #world-context-panel" in block
-    assert "@media" not in block
+    source = re.sub(r"/\*.*?\*/", "", STYLES, flags=re.S)
+    start = source.index("--ink:    var(--dock-ink)")
+    selector = source[:start].rsplit("}", 1)[-1]
+    assert "#tab-studio #world-context-panel" in selector
+    # Every brace before the rule, balanced: an odd one open means a @media
+    # wraps it. Counting beats a fixed window, which the last comment
+    # outgrew.
+    assert source[:start].count("{") - source[:start].count("}") == 1, (
+        "the dock ramp must not sit inside a @media block")
 
 def test_a_tool_the_author_opened_comes_above_the_ambient_chrome():
     """Order, low to high: map, ambient chrome, docked tools, modes, head.
@@ -554,3 +559,81 @@ def test_showing_the_planet_again_tells_the_renderer_to_resize():
     apply_fn = APP_JS[APP_JS.index("function applyPlanetVisibility"):]
     apply_fn = apply_fn[:apply_fn.index("\n}")]
     assert "new Event('resize')" in apply_fn
+
+def test_the_right_edge_holds_one_panel_at_a_time():
+    """Library, Sculpt and Render Studio are all full-height at z-index 12.
+
+    Opening a second while one was open put it behind the first, which reads
+    as the button doing nothing: Show map library with Render Studio open
+    left the library there, underneath, invisible.
+    """
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    block = app[app.index("function setWorkbenchOpen"):]
+    block = block[:block.index("function setupWorkbenchToggles")]
+    assert "closeMapLibrary()" in block
+
+
+def test_the_exclusion_does_not_depend_on_listener_order():
+    """The shell registers its collapse handler at DOMContentLoaded and this
+    at app setup, so the class has already flipped by the time this runs.
+
+    The first attempt read it inline and therefore never fired.
+    """
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    block = app[app.index("function setupRightEdgeExclusion"):]
+    block = block[:block.index("\n}")]
+    assert "window.setTimeout(" in block
+    assert "!library.classList.contains('is-panel-collapsed')" in block
+    # And closing the library from here must not re-enter the exclusion.
+    assert "closingRightEdge" in block
+
+
+def test_map_detail_is_one_control_not_a_word_beside_a_select():
+    """Only the select wore the bar's clothes, so its label sat bare on the
+    map next to it."""
+    start = STYLES.index("#tab-studio .map-hud-view .map-detail-control {")
+    block = STYLES[start:STYLES.index("}", start)]
+    assert "background: var(--map-scrim-soft)" in block
+    assert "border: 1px solid var(--line-strong)" in block
+    # The select drops its own frame so the pair reads as one chip.
+    inner = STYLES[STYLES.index(
+        "#tab-studio .map-hud-view .map-detail-control > #map-detail-select"):]
+    inner = inner[:inner.index("}")]
+    assert "border: 0" in inner
+    assert "background: transparent" in inner
+
+
+def test_the_library_summary_stacks_instead_of_overlapping_itself():
+    """A two-column flex row built for a page-wide strip.
+
+    In a 392px panel the "43 of 45 views" badge landed on top of the
+    "Generated views" label, overlapping it by 33px.
+    """
+    start = STYLES.index("#tab-studio #generated-map-library .map-browser-summary")
+    block = STYLES[start:STYLES.index("}", start)]
+    assert "display: block" in block
+    actions = STYLES[STYLES.index(
+        "#tab-studio #generated-map-library .map-browser-actions"):]
+    actions = actions[:actions.index("}")]
+    assert "flex-wrap: wrap" in actions
+
+
+def test_the_library_says_which_things_contain_which():
+    """It read as one flat list because the sizes said the opposite of the
+    structure: group headings at 10.5px over views at 12.5px, so an item
+    looked more important than the section holding it.
+
+    Sections are now quiet uppercase labels with a rule under the row, and
+    the views are the loud part -- they are what an author is choosing.
+    """
+    section = STYLES[STYLES.index(
+        "#tab-studio #generated-map-library .map-category-btn {"):]
+    section = section[:section.index("}")]
+    assert "text-transform: uppercase" in section
+    assert "letter-spacing" in section
+    assert "var(--dock-ink-3)" in section
+
+    bar = STYLES[STYLES.index(
+        "#tab-studio #generated-map-library .map-category-bar {"):]
+    bar = bar[:bar.index("}")]
+    assert "border-bottom" in bar

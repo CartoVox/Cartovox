@@ -122,12 +122,34 @@
   --dock-ink-3:     #9299a6;
   --dock-accent:    #d8b163;
   --dock-danger:    #e08b86;
+  /* The variants travel with the base. --accent-hi alone carries the active
+     row in the map library and the health score; unaliased it flipped to
+     #573f0a on a dark panel, 1.36:1. --ok does the same to the all-clear. */
+  --dock-accent-hi:   #e8c584;
+  --dock-accent-dim:  rgba(216, 177, 99, .16);
+  --dock-accent-line: rgba(216, 177, 99, .38);
+  --dock-warning:     #edb58c;
+  --dock-info:        #8fbede;
+  --dock-ok:          #74b98a;
   --dock-line:      rgba(255, 255, 255, .07);
   /* The floating cards of the World workspace sit on the rendered map for
      the same reason the inspector does, so they take the same exemption:
      translucent dark in every theme, because their contrast partner is the
      image underneath rather than a themed surface. */
   --dock-surface:   rgba(18, 20, 24, .93);
+  /* The exemption below aliased the ink but not the fills, so any component
+     that paints itself -- a badge, a hovered row, a pressed button -- kept
+     its themed surface and got dock ink on top of it. In Parchment Light
+     that is #a7adb9 on #e0d2ba: 1.51:1. Measured across the World workspace
+     it was 115 failing pairs, every one of them a light fill under light
+     text. The ramp is exempt for the same reason the ink is. */
+  --dock-bg:          #131417;
+  --dock-bg-sunken:   #0e0f11;
+  --dock-bg-raised:   #191b1f;
+  --dock-bg-panel:    #1e2126;
+  --dock-bg-hover:    #24272d;
+  --dock-bg-active:   #2b2f36;
+  --dock-line-strong: rgba(255, 255, 255, .13);
 
   /* Chrome that is not over the map but was still written as a literal, and
      so would have stayed dark under a light theme. Each keeps the exact value
@@ -2112,12 +2134,25 @@ input[type=range]::-moz-range-thumb {
    Parchment Light before it did: the world name read at 1.07:1, finding
    titles at 1.22:1, the reading key at 2.09:1 -- dark cards with themed text
    that had flipped to near-black. Precisely the defect this block was
-   written for, arriving by a new door. */
+   written for, arriving by a new door.
+
+   The HUD band arrived by the same door later: 15 of its labels, including
+   every tool button, sat between 1.04:1 and 1.25:1. It is a scrim over the
+   map like everything else here, so it takes the same exemption.
+
+   The viewport is listed for its fill rather than its ink. It is the
+   letterbox the map image sits in, and it was painting itself --bg-sunken:
+   pale parchment under scrims mixed at .7 and .8, which is the worst case
+   those scrims ever face. Pinning it dark is what makes the exemption above
+   true, instead of true only where the map happens to be dark. */
 #tab-studio #world-context-panel,
 #tab-studio #world-planet,
 #tab-studio .map-head .title-group,
 #tab-studio .map-head .btn-row,
 #tab-studio #map-layer-legend,
+#tab-studio .map-viewport,
+#tab-studio .map-resolution-badge,
+#tab-studio .map-hud,
 #tab-studio #generated-map-library,
 #tab-studio > .studio-layout .sculptor,
 #tab-studio > .studio-layout #render-studio,
@@ -2126,9 +2161,25 @@ input[type=range]::-moz-range-thumb {
   --ink:    var(--dock-ink);
   --ink-2:  var(--dock-ink-2);
   --ink-3:  var(--dock-ink-3);
-  --accent: var(--dock-accent);
-  --danger: var(--dock-danger);
-  --line:   var(--dock-line);
+  --accent:      var(--dock-accent);
+  --accent-hi:   var(--dock-accent-hi);
+  --accent-dim:  var(--dock-accent-dim);
+  --accent-line: var(--dock-accent-line);
+  --danger:      var(--dock-danger);
+  --warning:     var(--dock-warning);
+  --info:        var(--dock-info);
+  --ok:          var(--dock-ok);
+  --success:     var(--dock-ok);
+  --line:        var(--dock-line);
+  /* The fills travel with the ink. Without these the alias above is only
+     half an exemption: dark text arrives on whatever the theme painted. */
+  --bg:          var(--dock-bg);
+  --bg-sunken:   var(--dock-bg-sunken);
+  --bg-raised:   var(--dock-bg-raised);
+  --bg-panel:    var(--dock-bg-panel);
+  --bg-hover:    var(--dock-bg-hover);
+  --bg-active:   var(--dock-bg-active);
+  --line-strong: var(--dock-line-strong);
   /* Stated here, not left to inheritance. Two of these panels set no colour
      of their own, so their body text was resolving --ink against the page
      rather than against the panel — the alias above cannot reach text that
@@ -5851,20 +5902,35 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     right: auto;
     left: 0;
   }
+  /* One control, not a floating word beside a dressed select. Only the
+     select was wearing the bar's clothes, so "Map detail" sat bare on the
+     map next to it. */
   #tab-studio .map-hud-view .map-detail-control {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
     margin: 0;
+    padding: 0 4px 0 10px;
+    min-height: 30px;
     white-space: nowrap;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-sm);
+    background: var(--map-scrim-soft);
+    backdrop-filter: blur(8px);
     font: 600 0.65625rem/1 var(--sans);
     color: var(--dock-ink-3);
+  }
+  /* The select sits inside that chip, so it drops its own frame. */
+  #tab-studio .map-hud-view .map-detail-control > #map-detail-select {
+    border: 0;
+    background: transparent;
+    backdrop-filter: none;
+    padding-left: 0;
   }
   /* Dressed as what they are: buttons in the map's bar. They arrived from
      the head wearing `btn-ghost`, which is transparent on a panel and
      therefore invisible on a map. */
-  #tab-studio .map-hud-view #btn-export-dropdown,
-  #tab-studio .map-hud-view #map-detail-select {
+  #tab-studio .map-hud-view #btn-export-dropdown {
     min-height: 30px;
     padding: 0 10px;
     border: 1px solid var(--line-strong);
@@ -5874,9 +5940,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     font: 600 0.65625rem/1 var(--sans);
     backdrop-filter: blur(8px);
   }
-  #tab-studio .map-hud-view #map-detail-select { padding-right: 22px; }
   #tab-studio .map-hud-view #btn-export-dropdown:hover,
-  #tab-studio .map-hud-view #map-detail-select:hover {
+  #tab-studio .map-hud-view .map-detail-control:hover {
     border-color: var(--accent-line);
     color: var(--accent-hi);
     background: rgba(61, 52, 35, .9);
@@ -5893,6 +5958,64 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   #tab-studio #map-layer-legend .map-filter-options {
     max-height: none;
     overflow: visible;
+  }
+
+  /* The library's own hierarchy: panel, then section, then item.
+
+     It read as one flat list because the sizes said the opposite of the
+     structure -- the group headings were 10.5px and the views under them
+     12.5px, so an item looked more important than the section holding it.
+     And the summary is a two-column flex row built for a page-wide strip:
+     in a 392px panel the "43 of 45 views" badge landed on top of the
+     "Generated views" label, overlapping it by 33px. */
+  #tab-studio #generated-map-library .map-browser-summary {
+    display: block;
+    padding: 14px 14px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  #tab-studio #generated-map-library .map-view-copy .eyebrow {
+    display: block;
+    margin-bottom: 4px;
+  }
+  #tab-studio #generated-map-library #active-map-view-title {
+    display: block;
+    font-size: 0.9375rem;
+  }
+  #tab-studio #generated-map-library .map-browser-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  #tab-studio #generated-map-library #map-view-count { order: -1; }
+
+  /* Sections read as sections: quieter, smaller, spaced, with a rule under
+     the row. The views inside them are the loud part, because they are what
+     an author is choosing between. */
+  #tab-studio #generated-map-library .map-category-btn {
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--dock-ink-3);
+  }
+  #tab-studio #generated-map-library .map-category-btn.active {
+    color: var(--accent-hi);
+  }
+  /* The count is the one thing on the row an author actually reads off, and
+     at 9px on the active fill --ink-3 measured 4.02:1. */
+  #tab-studio #generated-map-library .map-category-count {
+    color: var(--dock-ink-2);
+  }
+  #tab-studio #generated-map-library .map-category-bar {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 9px;
+    margin-bottom: 2px;
+  }
+  #tab-studio #generated-map-library .layer-btn {
+    font-size: 0.8125rem;
+    padding: 7px 10px;
   }
 
   /* The library is a tall narrow panel now, not a wide strip.

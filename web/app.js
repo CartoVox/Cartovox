@@ -309,6 +309,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupPanZoom();
   setupPlanetToggle();
   setupWorkbenchToggles();
+  setupRightEdgeExclusion();
   setupLayerSwitcher();
   setupCodexBrowser();
   setupTrash();
@@ -2621,6 +2622,26 @@ const WORKBENCHES = [
   ['btn-open-render', 'render-studio'],
 ];
 
+const MAP_LIBRARY_ID = 'generated-map-library';
+
+/* The right edge holds one panel at a time.
+
+   All three are full height at the same z-index, so a second one opened
+   behind the first and the button looked broken. The library collapses
+   through the shell's own mechanism rather than through `details.open`, so
+   it has to be asked in its own language -- and asked without re-entering
+   this function, which is what the guard is for. */
+let closingRightEdge = false;
+
+function closeMapLibrary() {
+  const library = document.getElementById(MAP_LIBRARY_ID);
+  const toggle = document.getElementById('btn-toggle-map-library');
+  if (!library || library.classList.contains('is-panel-collapsed')) return;
+  closingRightEdge = true;
+  toggle?.click();
+  closingRightEdge = false;
+}
+
 function setWorkbenchOpen(panelId, open) {
   for (const [buttonId, id] of WORKBENCHES) {
     const panel = document.getElementById(id);
@@ -2631,6 +2652,26 @@ function setWorkbenchOpen(panelId, open) {
     if (panel) panel.open = wanted;
     if (button) button.setAttribute('aria-expanded', String(wanted));
   }
+  if (open) closeMapLibrary();
+}
+
+function setupRightEdgeExclusion() {
+  const toggle = document.getElementById('btn-toggle-map-library');
+  if (!toggle) return;
+  toggle.addEventListener('click', () => {
+    if (closingRightEdge) return;
+    // Read the state after the click has been handled rather than guessing
+    // whether the shell's listener runs before this one. It registers during
+    // DOMContentLoaded and this during app setup, so it does -- which made
+    // the first attempt check a class that had already flipped and never
+    // fire.
+    window.setTimeout(() => {
+      const library = document.getElementById(MAP_LIBRARY_ID);
+      if (library && !library.classList.contains('is-panel-collapsed')) {
+        setWorkbenchOpen(null, false);
+      }
+    }, 0);
+  });
 }
 
 function setupWorkbenchToggles() {

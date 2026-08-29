@@ -330,10 +330,29 @@ class ParchmentLightTests(unittest.TestCase):
 #: they stay dark in every theme — and so must their text.
 DOCK_PANELS = (".cell-inspector", ".lore-overlay-panel", ".lore-feature-card",
                ".region-explorer", ".climate-lab-panel", ".director-audit-panel",
-               ".erosion-lab-panel")
+               ".erosion-lab-panel",
+               # The World workspace put its whole chrome on the map.
+               "#world-context-panel", "#world-planet", "#map-layer-legend",
+               "#generated-map-library", ".sculptor", "#render-studio",
+               ".map-hud", ".map-viewport", ".map-resolution-badge")
 
 DOCK_INKS = ("--dock-ink", "--dock-ink-2", "--dock-ink-3", "--dock-accent",
              "--dock-danger")
+
+#: The surface ramp the dock paints itself with. Aliasing the ink alone left
+#: any component that fills itself -- a badge, a hovered row, a pressed
+#: button -- holding its themed fill under dock-dark text. Measured across the
+#: World workspace in Parchment Light that was 115 failing pairs.
+DOCK_FILLS = ("--dock-bg", "--dock-bg-sunken", "--dock-bg-raised",
+              "--dock-bg-panel", "--dock-bg-hover", "--dock-bg-active")
+
+#: Variants of the accent and status colours. --accent-hi alone carries the
+#: active row of the map library and the health score; --ok carries the
+#: all-clear. Unaliased they flipped to their light-theme values on a dark
+#: panel: 1.36:1 and 2.85:1.
+DOCK_TINTS = ("--dock-accent-hi", "--dock-accent-dim", "--dock-accent-line",
+              "--dock-warning", "--dock-info", "--dock-ok",
+              "--dock-line-strong")
 
 
 def _composite(rgba, under):
@@ -405,6 +424,67 @@ class MapDockContrastTests(unittest.TestCase):
         for panel in DOCK_PANELS:
             self.assertIn(panel, selector,
                           f"{panel} docks over the map but is not aliased")
+
+    def test_the_exemption_covers_the_fills_as_well_as_the_ink(self):
+        """Half an exemption is the same defect wearing the other hat.
+
+        The block aliased --ink and --line but left --bg-active themed, so a
+        badge on a dock panel painted itself #e0d2ba and then wrote #a7adb9
+        on it: 1.51:1. The fills have to travel with the ink.
+        """
+        source = _without_comments(STYLES)
+        start = source.index("--ink:    var(--dock-ink)")
+        body = source[start:source.index("}", start)]
+        for token in DOCK_FILLS + DOCK_TINTS:
+            themed = token.replace("--dock-", "--", 1)
+            self.assertIn(f"var({token})", body,
+                          f"{themed} must resolve to {token} on the dock")
+
+    def test_the_dock_ramp_is_the_dark_ramp_exactly(self):
+        """Aliasing must not be a redesign: Atlas Dark has to be unchanged."""
+        tokens = _tokens()
+        for token in DOCK_FILLS:
+            themed = token.replace("--dock-", "--", 1)
+            self.assertEqual(_rgb(tokens[token], tokens),
+                             _rgb(tokens[themed], tokens),
+                             f"{token} should carry the {themed} literal")
+
+    def test_no_theme_may_redefine_the_dock_ramp(self):
+        for theme, marker in THEME_SELECTORS.items():
+            if theme == "atlas-dark":
+                continue
+            start = STYLES.index(marker)
+            block = STYLES[start:STYLES.index("\n}", start)]
+            for token in DOCK_FILLS + DOCK_TINTS:
+                self.assertNotIn(f"{token}:", block,
+                                 f"{token} must not follow the theme")
+
+    def test_every_dock_ink_clears_aa_on_every_dock_fill(self):
+        """The surfaces above are the panels; these are what sits on them."""
+        tokens = _tokens()
+        failures = []
+        for fill in DOCK_FILLS:
+            under = _rgb(tokens[fill], tokens)
+            for token in DOCK_INKS + ("--dock-accent-hi",):
+                ratio = _contrast(_rgb(tokens[token], tokens), under)
+                if ratio < 4.5:
+                    failures.append(f"{token} on {fill}: {ratio:.2f}:1")
+        self.assertEqual(failures, [], "text on a dock fill must clear AA")
+
+    def test_the_viewport_is_pinned_dark_under_its_own_scrims(self):
+        """The letterbox the map sits in was painting itself --bg-sunken.
+
+        Every scrim in the workspace mixes at .7 to .8, so in Parchment Light
+        their worst case was pale parchment showing through -- which is the
+        case they have to survive, because a bright map does the same thing.
+        """
+        source = _without_comments(STYLES)
+        start = source.index("--ink:    var(--dock-ink)")
+        selector = source[:start].rsplit("}", 1)[-1]
+        self.assertIn(".map-viewport", selector)
+        body = source[start:source.index("}", start)]
+        self.assertIn("--bg-sunken: var(--dock-bg-sunken)".replace(" ", ""),
+                      body.replace(" ", ""))
 
     def test_the_dock_states_its_own_text_colour(self):
         # Two of these panels set no colour of their own, so their body text
