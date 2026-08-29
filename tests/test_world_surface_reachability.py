@@ -1,0 +1,221 @@
+"""No control may lose its way in.
+
+The World workspace is moving from seven stacked strips above a letterboxed
+map to a full-bleed map with summoned modes. The visual win is easy; the risk
+is that a control quietly loses its only entry point. "Everything is a mode"
+orphans features unless something counts them.
+
+So every interactive element in `#tab-studio` must declare where an author
+reaches it:
+
+    PERSISTENT  always on screen, no click needed
+    MODE:<name> inside a summoned surface, reachable from a named trigger
+    NESTED      revealed by another control already classified above
+
+A control in none of those fails this test by name. Adding one to the markup
+without classifying it fails too, so the redesign cannot quietly drop a
+feature and cannot quietly grow one either.
+
+This is the same shape as STATE_OWNERSHIP in tests/test_app_settings.py and
+EXPRESSION_MATRIX in tests/test_expression_coverage.py, both of which have
+caught real omissions.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+
+
+def _world_markup() -> str:
+    start = INDEX.index('<section id="tab-studio"')
+    depth = 0
+    for match in re.finditer(r"<(/?)section\b", INDEX[start:]):
+        depth += -1 if match.group(1) else 1
+        if depth == 0:
+            return INDEX[start:start + match.end()]
+    raise AssertionError("could not find the end of #tab-studio")
+
+
+WORLD = _world_markup()
+
+PERSISTENT = "PERSISTENT"
+
+#: Where each control lives. The mode name is the surface that reveals it, and
+#: every mode named here must have a trigger that is itself PERSISTENT.
+HOME = {
+    # --- always on screen ------------------------------------------------
+    "btn-toggle-world-panel": PERSISTENT,
+    "btn-toggle-map-library": PERSISTENT,
+    "map-style-select": PERSISTENT,
+    "btn-export-dropdown": PERSISTENT,
+    "layer:relief": PERSISTENT,
+    "map-resolution-toggle": PERSISTENT,
+    "btn-zoom-in": PERSISTENT,
+    "btn-zoom-out": PERSISTENT,
+    "btn-zoom-reset": PERSISTENT,
+    "map-detail-select": PERSISTENT,
+
+    # --- the map library -------------------------------------------------
+    "layer-scroll-prev": "MODE:library",
+    "layer-scroll-next": "MODE:library",
+
+    # --- map tools, each armed from the HUD ------------------------------
+    "btn-map-measure": PERSISTENT,
+    "btn-measure-undo": "NESTED:btn-map-measure",
+    "btn-measure-clear": "NESTED:btn-map-measure",
+    "btn-lore-overlay": PERSISTENT,
+    "btn-close-lore-overlay": "NESTED:btn-lore-overlay",
+    "btn-close-lore-feature": "NESTED:btn-lore-overlay",
+    "btn-climate-explain": PERSISTENT,
+    "btn-region-lens": PERSISTENT,
+    "btn-close-region": "NESTED:btn-region-lens",
+    "btn-promote-region-project": "NESTED:btn-region-lens",
+    "btn-save-region-campaign": "NESTED:btn-region-lens",
+    "region-preset": "NESTED:btn-region-lens",
+    "region-radius": "NESTED:btn-region-lens",
+    "region-view": "NESTED:btn-region-lens",
+    "btn-climate-lab": PERSISTENT,
+    "btn-close-climate-lab": "NESTED:btn-climate-lab",
+    "climate-lab-season": "NESTED:btn-climate-lab",
+    "climate-lab-value": "NESTED:btn-climate-lab",
+    "climate-lab-layer": "NESTED:btn-climate-lab",
+    "climate-lab-parameter": "NESTED:btn-climate-lab",
+    "btn-climate-compare": "NESTED:btn-climate-lab",
+    "btn-climate-review": "NESTED:btn-climate-lab",
+    "btn-director-audit": PERSISTENT,
+    "btn-close-director-audit": "NESTED:btn-director-audit",
+    "btn-erosion-lab": PERSISTENT,
+    "btn-close-erosion-lab": "NESTED:btn-erosion-lab",
+    "btn-erosion-run": "NESTED:btn-erosion-lab",
+    "btn-erosion-accept": "NESTED:btn-erosion-lab",
+    "erosion-divisor": "NESTED:btn-erosion-lab",
+    "btn-report-map": PERSISTENT,
+    "btn-report-this-place": "NESTED:btn-report-map",
+    "btn-close-cell-inspector": "NESTED:map-viewport",
+
+    # --- the sculptor: already a mode, and the model for the rest --------
+    # The <details> summary is always on screen; opening it is the mode. Same
+    # shape as render-studio, and the reason both survive the redesign
+    # unchanged: they were built this way already.
+    "editor-toolbar": PERSISTENT,
+    "editor-radius-slider": "MODE:sculpt",
+    "editor-strength-slider": "MODE:sculpt",
+    "editor-bearing-slider": "MODE:sculpt",
+    "editor-intensity-slider": "MODE:sculpt",
+    "btn-undo-edit": "MODE:sculpt",
+    "btn-redo-edit": "MODE:sculpt",
+    "btn-clear-edits": "MODE:sculpt",
+    "btn-apply-resimulate": "MODE:sculpt",
+    "sculpt-preview-toggle": "MODE:sculpt",
+
+    # --- render studio ---------------------------------------------------
+    "render-studio": PERSISTENT,
+    "btn-render-preview": "MODE:render",
+    "btn-render-bundle": "MODE:render",
+    "render-base": "MODE:render",
+    "render-detail": "MODE:render",
+    "render-resolution": "MODE:render",
+    "capability-task:render_studio": "MODE:render",
+
+    # --- export ----------------------------------------------------------
+    "btn-download-current-map": "MODE:export",
+    "btn-open-current-map": "MODE:export",
+    "btn-dl-mercator": "MODE:export",
+    "btn-dl-svg": "MODE:export",
+    "btn-dl-vector-zip": "MODE:export",
+    "btn-dl-geojson": "MODE:export",
+    "btn-dl-scientific-zip": "MODE:export",
+    "btn-dl-tectonics": "MODE:export",
+    "btn-dl-orbit": "MODE:export",
+    "btn-dl-health": "MODE:export",
+    "btn-dl-project-backup": "MODE:export",
+
+    # --- globe -----------------------------------------------------------
+    "btn-toggle-spin": "NESTED:globe-panel",
+    "btn-reset-globe": "NESTED:globe-panel",
+
+    # --- reached from Create, present here for the preview flow ----------
+    "candidate-preview-generate": "NESTED:map-viewport",
+}
+
+#: Controls whose trigger is a mode, so the mode itself must be summonable
+#: from something always on screen.
+MODE_TRIGGERS = {
+    "MODE:library": "btn-toggle-map-library",
+    "MODE:sculpt": "editor-toolbar",
+    "MODE:render": "render-studio",
+    "MODE:export": "btn-export-dropdown",
+}
+
+
+def _identified_controls() -> set[str]:
+    found = set()
+    for tag in ("button", "select", "input", "details", "a"):
+        for match in re.finditer(rf"<{tag}\b[^>]*>", WORLD):
+            element = match.group(0)
+            ident = re.search(r'\bid="([\w-]+)"', element)
+            if ident:
+                found.add(ident.group(1))
+                continue
+            action = re.search(
+                r'data-(ui-action|capability-task|layer)="([\w-]+)"', element)
+            if action:
+                found.add(f"{action.group(1)}:{action.group(2)}")
+    return found
+
+
+def test_every_world_control_declares_where_it_is_reached():
+    """The whole point: a redesign cannot silently drop a feature."""
+    orphans = sorted(_identified_controls() - set(HOME))
+    assert orphans == [], (
+        "these World controls have no declared home, so the redesign may have "
+        "orphaned them or they were added without being placed: "
+        + ", ".join(orphans))
+
+
+def test_the_table_does_not_outlive_the_markup():
+    """A stale entry hides a control that has actually gone."""
+    stale = sorted(set(HOME) - _identified_controls())
+    assert stale == [], (
+        "these are classified but no longer in the World markup: "
+        + ", ".join(stale))
+
+
+def test_every_mode_is_summonable_from_something_always_visible():
+    """A mode reachable only from inside another mode is a trapped feature."""
+    used = {home for home in HOME.values() if home.startswith("MODE:")}
+    for mode in sorted(used):
+        trigger = MODE_TRIGGERS.get(mode)
+        assert trigger, f"{mode} names no trigger"
+        assert HOME.get(trigger) == PERSISTENT, (
+            f"{mode} is opened by {trigger}, which is not itself always "
+            "visible, so the mode can only be reached by luck")
+
+
+def test_nested_controls_hang_off_something_reachable():
+    """NESTED means "revealed by", not "hidden behind nothing"."""
+    for control, home in sorted(HOME.items()):
+        if not home.startswith("NESTED:"):
+            continue
+        parent = home.split(":", 1)[1]
+        assert parent in HOME or parent in {"map-viewport", "globe-panel"}, (
+            f"{control} is nested under {parent}, which is not itself placed")
+
+
+def test_no_feature_is_locked_behind_an_unavailable_view():
+    """Availability may disable a view; it may not remove a whole tool.
+
+    An unavailable map view reports itself honestly and stays in the library.
+    A control that vanishes when its view is missing is a feature the author
+    cannot discover exists.
+    """
+    for element in re.finditer(r"<button\b[^>]*\bdata-layer=[^>]*>", WORLD):
+        markup = element.group(0)
+        if "disabled" in markup:
+            assert "title=" in markup, (
+                "a disabled view must say why it is unavailable")
