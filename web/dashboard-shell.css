@@ -1169,3 +1169,12 @@ body.has-map-surface-fallback { overflow: hidden; }
   .page { padding-top: 22px; }
   .home-hero { padding-block: 25px; margin-bottom: 24px; }
 }
+
+/* Docked into the map-actions row, the fullscreen toggle is one of the row's
+   buttons rather than a floating corner control. */
+.map-fullscreen-toggle-docked {
+  position: static;
+  min-height: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}

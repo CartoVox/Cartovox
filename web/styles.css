@@ -5662,6 +5662,10 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   #tab-studio .studio-layout {
     position: relative;
     grid-template-columns: minmax(0, 1fr);
+    /* How much of the left column the reading key may claim. The world card
+       leaves exactly this much and the key takes no more, so the two cannot
+       grow into each other whatever a view's legend happens to contain. */
+    --world-key-reserve: 224px;
   }
 
   /* The map fills the workspace, and the panel stops being a scroll container:
@@ -5733,7 +5737,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     bottom: 62px;
     z-index: 4;
     max-width: min(560px, calc(100% - 24px));
-    max-height: 46vh;
+    max-height: var(--world-key-reserve);
     overflow: auto;
     margin: 0;
     padding: 10px 13px 11px;
@@ -5777,12 +5781,18 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     top: 62px;
     left: 12px;
     width: min(322px, calc(100% - 24px));
-    /* Stops above the reading key rather than beside it. A world with more
-       findings makes this card taller, and on the older Anoren project it
-       grew straight through the key at the foot of the same column. The card
-       scrolls; the key must never be the thing that gives way, because it is
-       how the map is read. */
-    max-height: calc(100% - 200px);
+    /* Stops above the reading key, and derives its cap from the key's own
+       rather than guessing it.
+
+       The first attempt used a flat 200px, which assumed the key was always
+       the elevation ramp. It is not: a class view puts 27 Köppen swatches in
+       there, the key grew to 113px, and the card ran 37px into it. Both
+       boxes now read `--world-key-reserve`, so they cannot disagree about
+       how much room the other needs.
+
+       The card is what scrolls. The key never gives way: it is how the map
+       is read. */
+    max-height: calc(100% - 62px - var(--world-key-reserve) - 24px);
     overflow: auto;
     overscroll-behavior: contain;
     padding: 0;
@@ -5793,6 +5803,47 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     box-shadow: 0 14px 34px rgba(0, 0, 0, .34);
   }
   #tab-studio .studio-layout.world-panel-collapsed #world-context-panel { display: none; }
+
+  /* The library is a tall narrow panel now, not a wide strip.
+
+     Its controls were built for a full-width bar and kept that shape when
+     they moved into a 392px column: the layer bar overflowed its box by
+     894px and the category bar by 458px, both as horizontal scrollers. A
+     column of 45 views is a list, and a list reads down. */
+  #tab-studio #generated-map-library .map-category-bar {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    padding: 0 14px 8px;
+  }
+  #tab-studio #generated-map-library .layer-strip { display: block; }
+  #tab-studio #generated-map-library .layer-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    overflow-x: visible;
+    max-height: none;
+    padding: 4px 14px 10px;
+  }
+  #tab-studio #generated-map-library .layer-btn {
+    width: 100%;
+    justify-content: flex-start;
+    text-align: left;
+    white-space: normal;
+  }
+  /* Nothing left to scroll past sideways, so the arrows that did it stop
+     claiming there is. They stay in the markup: the list can still be
+     paged by keyboard, and the reachability table records the change. */
+  #tab-studio #generated-map-library .layer-scroll-btn { display: none; }
+
+  /* The sculptor's tool groups wrap instead of running off the edge. Its
+     body overflowed by 451px: `flex-wrap: wrap` on the body could not help
+     while each group inside it refused to wrap. */
+  #tab-studio #editor-toolbar .sculptor-body { flex-wrap: wrap; }
+  #tab-studio #editor-toolbar .tool-group {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  #tab-studio #editor-toolbar .tool-group > * { flex: 0 1 auto; }
 
   /* The planet, bottom right, as its own object. It was the tail of the
      world panel's scrolling column, which meant the one part an author wants
@@ -5836,7 +5887,12 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     background: var(--dock-surface);
     border: 1px solid var(--dock-line);
     backdrop-filter: blur(13px);
-    max-height: calc(100% - 132px);
+    /* Stops above the resolution claim and the map-actions row. A mode
+       may cover the map -- that is what being summoned means -- but not
+       the chrome that says what you are looking at or how to act on it.
+       Wrapping the sculptor's tools into rows made it tall enough to
+       reach both. */
+    max-height: calc(100% - 62px - 134px);
     overflow: auto;
   }
   /* Under the planet, which is capped at 340px from a 62px top. Collapsing
@@ -5864,9 +5920,19 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   #tab-studio .studio-layout.world-panel-collapsed > .map-panel #render-studio { top: 106px; }
   /* An open one comes forward and the other steps down, so two collapsed
      summaries never sit on top of an expanded body. */
-  #tab-studio > .studio-layout .sculptor[open] { z-index: 13; }
-  #tab-studio > .studio-layout .sculptor[open] ~ #render-studio { top: auto; bottom: 12px; }
-  #tab-studio > .studio-layout #render-studio[open] { z-index: 13; top: 106px; }
+  /* Open, it takes the column from the top rather than starting two thirds
+     of the way down it. */
+  #tab-studio > .studio-layout .sculptor[open] { z-index: 13; top: 62px; }
+  /* Pushed clear of the open sculptor, but not onto the bottom band: at
+     12px it landed on the map-actions row. It sits above the resolution
+     claim instead. */
+  #tab-studio > .studio-layout .sculptor[open] ~ #render-studio {
+    top: auto; bottom: 134px;
+  }
+  /* Open, it takes the column from the top like the sculptor. Left where
+     its summary sits, the height cap measures from the wrong place and
+     the panel runs over the resolution claim. */
+  #tab-studio > .studio-layout #render-studio[open] { z-index: 13; top: 62px; }
 
   /* States that replace the map rather than floating on it. */
   #tab-studio #world-empty-state,

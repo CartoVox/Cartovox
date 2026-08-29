@@ -1028,7 +1028,21 @@
       event.stopPropagation();
       toggleSurfaceFullscreen(surface);
     });
-    surface.appendChild(button);
+    /* Into the row of map actions when the surface has one.
+
+       The button was a direct child pinned to the surface's top-left, which
+       was empty while the map sat in a letterboxed panel. The World
+       workspace floats a head across that corner, so the button rendered
+       underneath it and was, to an author, simply missing. Fullscreen
+       belongs with Measure, Lore and the labs; a surface with no such row
+       keeps the corner it always had. */
+    const actions = surface.querySelector(':scope > .map-hud .map-hud-tools');
+    if (actions) {
+      button.classList.add('map-fullscreen-toggle-docked', 'hud-action');
+      actions.appendChild(button);
+    } else {
+      surface.appendChild(button);
+    }
   }
 
   function setupFullscreenMaps() {

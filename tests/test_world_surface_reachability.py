@@ -314,5 +314,81 @@ def test_the_world_card_stops_above_the_reading_key():
     """
     start = STYLES.index("#tab-studio #world-context-panel {")
     block = STYLES[start:STYLES.index("}", start) + 1]
-    assert "max-height: calc(100% - 200px)" in block
+    # Derived from the key's own reserve rather than a flat guess -- see
+    # test_the_card_and_the_key_share_one_reserve for why the guess failed.
+    assert "var(--world-key-reserve)" in block
     assert "overflow: auto" in block
+
+SHELL_JS = (ROOT / "web" / "dashboard-shell.js").read_text(encoding="utf-8")
+SHELL_CSS = (ROOT / "web" / "dashboard-shell.css").read_text(encoding="utf-8")
+
+
+def test_fullscreen_joins_the_row_of_map_actions():
+    """It was pinned to the surface's top-left, which the head now covers.
+
+    The button still rendered; hit-testing said `btn-toggle-world-panel`
+    owned those pixels, so to an author it had simply gone. Fullscreen is a
+    map action and the surface already has a row of them.
+    """
+    block = SHELL_JS[SHELL_JS.index("function enhanceMapSurface"):]
+    block = block[:block.index("\n  }")]
+    assert "':scope > .map-hud .map-hud-tools'" in block
+    assert "actions.appendChild(button)" in block
+    # A surface with no such row keeps the corner it always had.
+    assert "surface.appendChild(button)" in block
+    assert "map-fullscreen-toggle-docked" in SHELL_CSS
+
+
+def test_the_card_and_the_key_share_one_reserve():
+    """Neither may guess how much room the other needs.
+
+    A flat 200px cap assumed the key was always the elevation ramp. A class
+    view puts 27 Köppen swatches in it, the key grew to 113px, and the card
+    ran 37px into it -- the reported "scale on top of the active world box".
+    """
+    assert "--world-key-reserve:" in STYLES
+    card = STYLES[STYLES.index("#tab-studio #world-context-panel {"):]
+    card = card[:card.index("}")]
+    assert "var(--world-key-reserve)" in card
+    key = STYLES[STYLES.index("#tab-studio #map-layer-legend {"):]
+    key = key[:key.index("}")]
+    assert "max-height: var(--world-key-reserve)" in key
+    # And the card is what scrolls, never the key.
+    assert "overflow: auto" in card
+
+
+def test_the_library_reads_down_its_own_column():
+    """Its controls were built for a full-width strip.
+
+    Moved into a 392px column they kept that shape: the layer bar overflowed
+    its own box by 894px and the category bar by 458px, both as horizontal
+    scrollers inside a tall panel with room to spare.
+    """
+    block = STYLES[STYLES.index("#tab-studio #generated-map-library .map-category-bar"):]
+    block = block[:block.index("/* The sculptor's tool groups")]
+    assert "flex-wrap: wrap" in block
+    assert "grid-template-columns: minmax(0, 1fr)" in block
+    assert block.count("overflow-x: visible") >= 2
+    assert "white-space: normal" in block
+
+
+def test_the_sculptor_wraps_into_rows():
+    """`flex-wrap: wrap` on the body cannot help while the groups refuse."""
+    block = STYLES[STYLES.index("#tab-studio #editor-toolbar .sculptor-body"):]
+    block = block[:block.index("\n\n")]
+    assert "flex-wrap: wrap" in block
+    assert "#tab-studio #editor-toolbar .tool-group" in block
+
+
+def test_an_open_workbench_stops_above_the_reading_chrome():
+    """A mode may cover the map. It may not cover what reads the map.
+
+    Wrapping the sculptor's tools into rows made it tall enough to reach the
+    resolution claim and the map-actions row.
+    """
+    block = STYLES[STYLES.index("#tab-studio > .studio-layout .sculptor,"):]
+    block = block[:block.index("#tab-studio > .studio-layout .sculptor {")]
+    assert "max-height: calc(100% - 62px - 134px)" in block
+    # Both open from the top, or the cap measures from the wrong place.
+    assert "#tab-studio > .studio-layout .sculptor[open] { z-index: 13; top: 62px; }" in STYLES
+    assert "#tab-studio > .studio-layout #render-studio[open] { z-index: 13; top: 62px; }" in STYLES
