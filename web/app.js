@@ -2642,6 +2642,18 @@ function closeMapLibrary() {
   closingRightEdge = false;
 }
 
+/* The cell inspector claims the same edge, and lost it silently.
+
+   It opens at z-index 6 against the library's 12, so clicking a cell with
+   the library open drew the whole panel underneath it: invisible, and its
+   close button hit-tested as the library's toolbar. Inspecting a cell is a
+   deliberate act, so it wins the edge -- the same rule the workbenches and
+   the library already follow with each other. */
+function clearRightEdge() {
+  setWorkbenchOpen(null, false);
+  closeMapLibrary();
+}
+
 function setWorkbenchOpen(panelId, open) {
   for (const [buttonId, id] of WORKBENCHES) {
     const panel = document.getElementById(id);
@@ -2928,6 +2940,7 @@ async function inspectMapCell(lat, lon, options = {}) {
   // rather than asking the tester to type the coordinates back in.
   state.reportPlace = { latitude: lat, longitude: lon,
                         layer: state.activeLayer || 'relief' };
+  clearRightEdge();
   elements.cellInspector.classList.remove('hidden');
   elements.cellInspectorTitle.textContent = `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'} · ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
   elements.cellInspectorBody.innerHTML = '<p class="cell-loading">Reading saved simulation fields…</p>';
@@ -4000,11 +4013,8 @@ function selectMapView(viewId) {
   state.activeMapGroup = view.group;
   renderMapCatalog();
 
-  const styleSelect = document.getElementById('map-style-select');
-  if (styleSelect) {
-    const optionExists = Array.from(styleSelect.options).some(option => option.value === view.id);
-    styleSelect.value = optionExists ? view.id : '';
-  }
+  const viewName = document.getElementById('map-view-name');
+  if (viewName) viewName.textContent = view.title || view.id;
   displayMapView(view);
 }
 
@@ -4167,14 +4177,6 @@ function setupLayerSwitcher() {
     }
   });
 
-  const styleSelect = document.getElementById('map-style-select');
-  if (styleSelect) {
-    styleSelect.addEventListener('change', (e) => {
-      const val = e.target.value;
-      if (val) selectMapView(val);
-    });
-  }
-
   // Export Dropdown Toggle
   const btnExportDrop = document.getElementById('btn-export-dropdown');
   const exportMenu = document.getElementById('export-dropdown-menu');
@@ -4194,8 +4196,7 @@ function setupLayerSwitcher() {
     btnDlMercator.addEventListener('click', (e) => {
       e.preventDefault();
       if (!state.activeWorldId) return alert('Open or generate a world first!');
-      const selected = document.getElementById('map-style-select')?.value
-        || state.activeLayer || 'relief';
+      const selected = state.activeLayer || 'relief';
       const supported = selected === 'relief' || selected === 'biomes'
         || selected.startsWith('style_');
       if (!supported) {

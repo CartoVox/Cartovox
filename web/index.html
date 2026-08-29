@@ -1368,17 +1368,16 @@
                   <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
                   <span class="panel-collapse-label">Hide Map library</span>
                 </button>
-                <select id="map-style-select" class="select" aria-label="Cartographic style">
-                  <option value="">Cartographic style…</option>
-                  <option value="relief">Physical relief</option>
-                  <option value="style_tolkien">Tolkien sepia</option>
-                  <option value="style_nautical">Antique nautical</option>
-                  <option value="style_modern">Modern atlas</option>
-                  <option value="style_political">Clean land &amp; water base</option>
-                  <option value="style_realms">Simulated realm territories</option>
-                  <option value="style_ink">Black &amp; white print</option>
-                  <option value="style_grimdark">Grimdark</option>
-                </select>
+                <!-- What replaced the cartographic-style select. Its eight
+                     options were all in the map library already -- seven
+                     under Cartography, Physical relief under Terrain &
+                     geology -- so it was a second door to the same room,
+                     and the only one that could disagree with the library
+                     about what was on screen. What it did carry that the
+                     library does not is the name of the view you are
+                     looking at, visible with the library closed. That is
+                     what stays. -->
+                <span id="map-view-name" class="map-view-name" aria-live="polite"></span>
               </div>
             </div>
 

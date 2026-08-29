@@ -51,7 +51,6 @@ HOME = {
     # --- always on screen ------------------------------------------------
     "btn-toggle-world-panel": PERSISTENT,
     "btn-toggle-map-library": PERSISTENT,
-    "map-style-select": PERSISTENT,
     "btn-export-dropdown": PERSISTENT,
     "layer:relief": PERSISTENT,
     "map-resolution-toggle": PERSISTENT,
@@ -468,7 +467,7 @@ def test_the_bar_takes_the_occasional_control_not_the_constant_one():
     head = WORLD[WORLD.index('<div class="panel-head map-head">'):
                  WORLD.index('<section id="world-empty-state"')]
     assert 'id="btn-toggle-map-library"' in head
-    assert 'id="map-style-select"' in head
+    assert 'id="map-view-name"' in head
     # Moved, not duplicated.
     assert 'id="btn-export-dropdown"' not in head
     assert 'id="map-detail-select"' not in head
@@ -637,3 +636,72 @@ def test_the_library_says_which_things_contain_which():
         "#tab-studio #generated-map-library .map-category-bar {"):]
     bar = bar[:bar.index("}")]
     assert "border-bottom" in bar
+
+
+def test_the_style_select_left_nothing_behind_it():
+    """Removing a control is only safe if it was a second door.
+
+    All eight of its options are views in the map library -- seven under
+    Cartography, Physical relief under Terrain & geology -- so every one of
+    them is still one click away. This checks that against the registry
+    rather than against my memory of it.
+    """
+    from world.map_catalog import STATIC_MAP_VIEWS, STYLE_TITLES
+
+    was_offered = ("relief", "style_tolkien", "style_nautical", "style_modern",
+                   "style_political", "style_realms", "style_ink",
+                   "style_grimdark")
+    # The catalog builds a `style_<key>` view for each of these, and lists the
+    # rest of the views outright.
+    reachable = {f"style_{key}" for key in STYLE_TITLES}
+    reachable.update(view["id"] for view in STATIC_MAP_VIEWS)
+    missing = sorted(set(was_offered) - reachable)
+    assert missing == [], (
+        f"{missing} was reachable only from the style select; removing it "
+        "would hide those views")
+
+
+def test_the_head_still_names_the_view_on_screen():
+    """The select was also the only always-visible label for the current
+    view. The library names it too, but the library closes."""
+    assert 'id="map-view-name"' in WORLD
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    body = app[app.index("function selectMapView"):]
+    body = body[:body.index("\n}")]
+    assert "getElementById('map-view-name')" in body
+    # The catalog's field is `title`. Reading a field that is not there
+    # printed the raw id -- "style_tolkien" in the head, which is worse than
+    # the select it replaced.
+    assert "viewName.textContent = view.title" in body
+
+
+def test_the_inspector_close_button_sits_in_the_corner():
+    """`.cell-inspector-head > div` was written for the title block, which
+    stacks an eyebrow over a name. It caught the actions block too, so the
+    close button stacked under "Report this place" -- 107px in from the
+    panel's right edge, 43px down, which is nowhere anyone looks for it.
+    """
+    start = STYLES.index(".cell-inspector-head > div")
+    rule = STYLES[start:STYLES.index("}", start)]
+    assert ":not(.cell-inspector-actions)" in rule
+    actions = STYLES[STYLES.index(".cell-inspector-actions {"):]
+    actions = actions[:actions.index("}")]
+    assert "display: flex" in actions
+
+
+def test_inspecting_a_cell_clears_the_right_edge():
+    """The inspector opens at z-index 6 against the library's 12.
+
+    Clicking a cell with the library open drew the whole panel underneath
+    it -- measured, the close button hit-tested as `.map-browser-actions`.
+    Inspecting is a deliberate act, so it takes the edge.
+    """
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    body = app[app.index("async function inspectMapCell"):]
+    body = body[:body.index("elements.cellInspector.classList.remove('hidden')")]
+    assert "clearRightEdge()" in body
+
+    helper = app[app.index("function clearRightEdge"):]
+    helper = helper[:helper.index("\n}")]
+    assert "setWorkbenchOpen(null, false)" in helper
+    assert "closeMapLibrary()" in helper

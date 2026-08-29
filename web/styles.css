@@ -2264,7 +2264,14 @@ input[type=range]::-moz-range-thumb {
   padding: 13px 14px 11px;
   border-bottom: 1px solid var(--line);
 }
-.cell-inspector-head > div { display: grid; gap: 2px; min-width: 0; }
+/* The title block stacks its eyebrow over its name. The actions block is
+   also a `> div` and was quietly caught by this, so "Report this place" and
+   the close button stacked too: the × ended up 107px in from the panel's
+   right edge and 43px down, under a secondary button, instead of in the
+   corner where a close control is looked for. */
+.cell-inspector-head > div:not(.cell-inspector-actions) {
+  display: grid; gap: 2px; min-width: 0;
+}
 .cell-inspector-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cell-inspector-head .icon-btn { font-size: 1.125rem; line-height: 1; }
 .cell-inspector-body {
@@ -5784,6 +5791,23 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     border: 1px solid var(--dock-line);
     backdrop-filter: blur(13px);
   }
+
+  /* The name of the view on screen. It took the style select's place in the
+     row and reads as a caption rather than a control, because it is not one:
+     choosing a view is the map library's job. */
+  #tab-studio #map-view-name {
+    padding-left: 11px;
+    margin-left: 3px;
+    border-left: 1px solid var(--line);
+    color: var(--ink);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 15rem;
+  }
+  #tab-studio #map-view-name:empty { display: none; }
 
   /* The map's bottom band, given a structure instead of three things
      absolutely positioned into the same strip and trusting each other to stay
