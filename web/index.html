@@ -1730,7 +1730,9 @@
                       <small id="feature-selection-detail">Click the map to inspect editable targets.</small>
                       <div id="feature-selection-choices" class="feature-selection-choices"
                            role="group" aria-label="Features at the selected location"></div>
-                      <p id="feature-selection-next">Selection is ready. Removal and reshaping actions arrive in the next batches.</p>
+                      <button type="button" id="feature-selection-remove"
+                              class="btn btn-danger btn-sm" hidden>Remove feature</button>
+                      <p id="feature-selection-next">Choose a generated feature to see the actions available for it.</p>
                     </section>
                   </section>
                 </div>
@@ -1762,7 +1764,7 @@
                   <span>Show footprints and terrain preview</span>
                 </label>
                 <ol id="sculpt-pending-list" class="sculpt-pending-list"
-                    aria-label="Pending terrain edits"></ol>
+                    aria-label="Pending author edits"></ol>
                 <details id="applied-edits-panel" class="applied-edits-panel" hidden>
                   <summary><span>Applied author edits</span>
                     <span id="applied-edits-count" class="badge"></span></summary>

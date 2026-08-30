@@ -23,6 +23,7 @@ class MapEditor {
     this.brushIrregularity = 0.35;
     this.pendingEdits = {
       elevation_nudges: [],
+      feature_removals: [],
       custom_pois: []
     };
     this.history = [];
@@ -220,7 +221,9 @@ class MapEditor {
     if (btnClear) {
       btnClear.addEventListener('click', () => {
         if (confirm('Discard all pending edits and changes to applied edits?')) {
-          this.pendingEdits = { elevation_nudges: [], custom_pois: [] };
+          this.pendingEdits = {
+            elevation_nudges: [], feature_removals: [], custom_pois: [],
+          };
           this.appliedEdits = structuredClone(this.appliedBaseline);
           this.selectedAppliedEditId = null;
           this.history = [];
@@ -272,6 +275,8 @@ class MapEditor {
         if (!button) return;
         this.chooseFeature(String(button.dataset.featureTarget || ''));
       });
+    document.getElementById('feature-selection-remove')?.addEventListener(
+      'click', () => this.removeSelectedFeature());
     document.getElementById('applied-edits-list')?.addEventListener(
       'click', event => {
         const button = event.target.closest('[data-applied-action]');
@@ -373,7 +378,9 @@ class MapEditor {
     if (this.currentWorldId === worldId) return;
     this.clearCumulativePreview();
     this.currentWorldId = worldId || null;
-    this.pendingEdits = { elevation_nudges: [], custom_pois: [] };
+    this.pendingEdits = {
+      elevation_nudges: [], feature_removals: [], custom_pois: [],
+    };
     this.history = [];
     this.redoStack = [];
     this.guidedRepair = null;
@@ -403,7 +410,8 @@ class MapEditor {
           ? saved.appliedDraft : null;
         this._savedAppliedRevision = saved.appliedRevision == null
           ? null : String(saved.appliedRevision);
-        for (const bucket of ['elevation_nudges', 'custom_pois']) {
+        for (const bucket of [
+          'elevation_nudges', 'feature_removals', 'custom_pois']) {
           this.pendingEdits[bucket] = (this.pendingEdits[bucket] || []).map(
             operation => window.AtlasSculptPreview?.prepareOperation(
               bucket, operation) || operation);
@@ -511,12 +519,16 @@ class MapEditor {
     const name = document.getElementById('feature-selection-name');
     const detail = document.getElementById('feature-selection-detail');
     const choices = document.getElementById('feature-selection-choices');
+    const action = document.getElementById('feature-selection-remove');
+    const next = document.getElementById('feature-selection-next');
     if (!panel || !name || !detail || !choices) return;
     panel.hidden = !this.selectedFeature && !this.featureCandidates.length;
     if (!this.selectedFeature) {
       name.textContent = 'Choose a feature';
       detail.textContent = 'Click the map to inspect editable targets.';
       choices.replaceChildren();
+      if (action) action.hidden = true;
+      if (next) next.textContent = 'Choose a generated feature to see the actions available for it.';
       return;
     }
     name.textContent = this.selectedFeature.name || 'Selected feature';
@@ -534,6 +546,58 @@ class MapEditor {
       button.title = feature.detail || '';
       return button;
     }));
+    const canRemove = (this.selectedFeature.actions || []).includes('remove');
+    const staged = (this.pendingEdits.feature_removals || []).some(
+      operation => operation.feature_id === this.selectedFeature.id);
+    if (action) {
+      action.hidden = !canRemove;
+      action.disabled = staged;
+      action.textContent = staged ? 'Change staged' : (
+        this.selectedFeature.type === 'biome'
+          ? 'Replace with surrounding biome' : `Remove ${this.selectedFeature.name}`);
+    }
+    if (next) {
+      if (staged) {
+        next.textContent = 'This change is pending. Nothing changes until Apply & re-simulate.';
+      } else if (this.selectedFeature.type === 'lake' && canRemove) {
+        next.textContent = 'Removes the solved standing water; the basin terrain remains for later reshaping.';
+      } else if (this.selectedFeature.type === 'river' && canRemove) {
+        next.textContent = 'Excludes this connected channel network before downstream maps and world systems rebuild.';
+      } else if (this.selectedFeature.type === 'biome' && canRemove) {
+        next.textContent = 'Reclassifies this connected patch as its dominant neighboring land biome.';
+      } else {
+        next.textContent = 'This feature can be inspected now. Reshaping it requires a terrain tool in a later batch.';
+      }
+    }
+  }
+
+  removeSelectedFeature() {
+    const feature = this.selectedFeature;
+    if (!feature || !(feature.actions || []).includes('remove')) return;
+    if ((this.pendingEdits.feature_removals || []).some(
+      operation => operation.feature_id === feature.id)) return;
+    const anchor = feature.anchor || {};
+    const latitude = Number(anchor.latitude);
+    const longitude = Number(anchor.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      this.flashFeedback('This feature has no durable geographic anchor');
+      return;
+    }
+    const replacingBiome = feature.type === 'biome';
+    this.recordOperation('feature_removals', {
+      action: replacingBiome ? 'replace' : 'remove',
+      domain: feature.domain,
+      feature_type: feature.type,
+      feature_id: feature.id,
+      feature_name: feature.name,
+      feature_detail: feature.detail,
+      lat: latitude,
+      lon: longitude,
+    });
+    this.renderFeatureSelection();
+    this.flashFeedback(replacingBiome
+      ? `Staged replacement of ${feature.name}`
+      : `Staged removal of ${feature.name}`);
   }
 
   async loadAppliedEdits() {
@@ -625,7 +689,9 @@ class MapEditor {
     const operation = this.appliedEdits.find(row => String(row.id) === id);
     if (!operation) return;
     const label = operation.bucket === 'custom_pois'
-      ? (operation.name || 'story pin') : 'terrain edit';
+      ? (operation.name || 'story pin')
+      : operation.bucket === 'feature_removals'
+        ? (operation.feature_name || 'generated feature') : 'terrain edit';
     this.updateAppliedDraft(
       this.appliedEdits.filter(row => String(row.id) !== id),
       `Marked ${label} for removal`);
@@ -651,6 +717,10 @@ class MapEditor {
         'is-selected', String(operation.id) === this.selectedAppliedEditId);
       const label = operation.bucket === 'custom_pois'
         ? (operation.name || 'Story pin')
+        : operation.bucket === 'feature_removals'
+          ? (operation.action === 'replace'
+            ? `Replace ${operation.feature_name || 'biome patch'}`
+            : `Remove ${operation.feature_name || 'generated feature'}`)
         : (operation.mode === 'island' ? 'Island' : 'Terrain edit');
       const state = operation.enabled === false ? 'disabled' : 'active';
       const title = document.createElement('button');
@@ -735,6 +805,7 @@ class MapEditor {
     const key = this.storageKey();
     if (!key) return;
     const count = (this.pendingEdits.elevation_nudges || []).length +
+      (this.pendingEdits.feature_removals || []).length +
       (this.pendingEdits.custom_pois || []).length;
     const appliedChanged = this.appliedEditsChanged();
     const appliedDraft = appliedChanged
@@ -896,6 +967,19 @@ class MapEditor {
         + `${strength ? ` · ${Math.round(strength * 100)}% strength` : ''}`;
       button.setAttribute('aria-pressed', String(this.selectedOperationIndex === index));
       item.appendChild(button);
+      list.appendChild(item);
+    });
+    (this.pendingEdits.feature_removals || []).forEach(operation => {
+      const item = document.createElement('li');
+      item.className = 'feature-removal-pending';
+      const label = operation.action === 'replace'
+        ? `Replace ${operation.feature_name || 'biome patch'}`
+        : `Remove ${operation.feature_name || 'generated feature'}`;
+      const description = document.createElement('span');
+      const detail = document.createElement('small');
+      description.textContent = label;
+      detail.textContent = `${operation.domain || 'world'} · applied during re-simulation`;
+      item.append(description, detail);
       list.appendChild(item);
     });
   }
@@ -1238,8 +1322,9 @@ class MapEditor {
   updateEditsBadge() {
     const badge = document.getElementById('pending-edits-count');
     const terrainCount = this.pendingEdits.elevation_nudges.length;
+    const removalCount = this.pendingEdits.feature_removals.length;
     const pinCount = this.pendingEdits.custom_pois.length;
-    const pendingCount = terrainCount + pinCount;
+    const pendingCount = terrainCount + removalCount + pinCount;
     const appliedChanges = this.appliedChangeCount();
     const count = pendingCount + appliedChanges;
     if (badge) {
@@ -1267,6 +1352,8 @@ class MapEditor {
       } else {
         const parts = [];
         if (terrainCount) parts.push(`${terrainCount} terrain brush${terrainCount === 1 ? '' : 'es'}`);
+        if (removalCount) parts.push(
+          `${removalCount} generated-feature change${removalCount === 1 ? '' : 's'}`);
         if (pinCount) parts.push(`${pinCount} story pin${pinCount === 1 ? '' : 's'}`);
         if (appliedChanges) parts.push(
           `${appliedChanges} applied edit change${appliedChanges === 1 ? '' : 's'}`);
@@ -1291,9 +1378,11 @@ class MapEditor {
     if (!host) return;
     const edits = {
       elevation_nudges: this.pendingEdits.elevation_nudges || [],
+      feature_removals: this.pendingEdits.feature_removals || [],
       custom_pois: this.pendingEdits.custom_pois || [],
     };
-    if (!edits.elevation_nudges.length && !edits.custom_pois.length) {
+    if (!edits.elevation_nudges.length && !edits.feature_removals.length
+        && !edits.custom_pois.length) {
       host.innerHTML = '';
       return;
     }
@@ -1372,6 +1461,7 @@ class MapEditor {
     const subtitle = document.getElementById('generation-subtitle');
     const clock = document.getElementById('generation-clock');
     const pendingCount = (this.pendingEdits.elevation_nudges || []).length +
+                         (this.pendingEdits.feature_removals || []).length +
                          (this.pendingEdits.custom_pois || []).length;
     const appliedChanges = this.appliedChangeCount();
     const nEdits = pendingCount + appliedChanges;
@@ -1387,10 +1477,20 @@ class MapEditor {
       operation => operation.bucket === 'elevation_nudges');
     const appliedTerrainChanged = window.AtlasSculptPreview?.appliedEditsChanged(
       baselineTerrain, draftTerrain) || false;
+    const baselineFeatures = this.appliedBaseline.filter(
+      operation => operation.bucket === 'feature_removals');
+    const draftFeatures = this.appliedEdits.filter(
+      operation => operation.bucket === 'feature_removals');
+    const appliedFeaturesChanged = window.AtlasSculptPreview?.appliedEditsChanged(
+      baselineFeatures, draftFeatures) || false;
     const terrainCount = (this.pendingEdits.elevation_nudges || []).length
       + (appliedTerrainChanged ? 1 : 0);
+    const featureCount = (this.pendingEdits.feature_removals || []).length
+      + (appliedFeaturesChanged ? 1 : 0);
     const impact = terrainCount
       ? 'This will rebuild terrain, climate, rivers, biomes, settlements, routes, names, lore, and every map.'
+      : featureCount
+        ? 'This will rebuild rivers, biomes, settlements, routes, names, lore, and every map. Terrain itself is unchanged.'
       : 'This will rebuild the fantasy layer, labels, lore, and maps.';
     if (!confirm(`${impact}\n\nA new restorable revision will be recorded. Continue?`)) return;
     appState.isGenerating = true;
@@ -1440,7 +1540,9 @@ class MapEditor {
           // again and the same peak would be raised twice.
           if (window.mapEditor) {
             window.mapEditor.setPreviewApplying(false);
-            window.mapEditor.pendingEdits = { elevation_nudges: [], custom_pois: [] };
+            window.mapEditor.pendingEdits = {
+              elevation_nudges: [], feature_removals: [], custom_pois: [],
+            };
             window.mapEditor.appliedBaseline = structuredClone(
               window.mapEditor.appliedEdits);
             window.mapEditor.history = [];

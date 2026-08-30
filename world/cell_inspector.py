@@ -24,7 +24,7 @@ from .hydrology import (
 )
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 7
+CELL_RESPONSE_SCHEMA_VERSION = 8
 
 CHANNEL_MORPHOLOGY_NAMES = {
     value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()
@@ -276,11 +276,11 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "id": f"hydrology:river:{river_key}",
                 "domain": "hydrology",
                 "type": "river",
-                "name": "River reach",
+                "name": "River network",
                 "detail": (f"Drainage basin #{basin_id}"
                            if basin_id > 0 else "Saved river channel"),
                 "anchor": anchor,
-                "actions": ["select"],
+                "actions": ["select", "remove"],
             })
         if lake_id >= 0:
             editable_features.append({
@@ -291,7 +291,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "salt_pan", row, col, shape, False)) else "Salt pan",
                 "detail": LAKE_REGIME_NAMES.get(lake_regime_id, "standing water"),
                 "anchor": anchor,
-                "actions": ["select"],
+                "actions": ["select", "remove"],
             })
         if natural_region:
             editable_features.append({
@@ -312,7 +312,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "name": biome_name,
                 "detail": "Connected biome patch at this location",
                 "anchor": anchor,
-                "actions": ["select"],
+                "actions": (["select", "remove"]
+                            if land and lake_id < 0 else ["select"]),
             })
         editable_features.append({
             "id": f"terrain:surface:{row}-{col}",

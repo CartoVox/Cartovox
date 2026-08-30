@@ -777,6 +777,18 @@ class Hydrology:
             wet = ground < level
             if not wet.any():
                 continue
+            wy, wx = ys[wet], xs[wet]
+            lake_exclusions = np.asarray(getattr(
+                self, "lake_exclusion_mask", np.zeros(shape, dtype=bool)),
+                dtype=bool)
+            excluded_anchors = lake_exclusions[wy, wx]
+            if excluded_anchors.any():
+                counts = getattr(self, "lake_exclusion_counts", {})
+                for anchor_y, anchor_x in zip(
+                        wy[excluded_anchors], wx[excluded_anchors]):
+                    counts[(int(anchor_y), int(anchor_x))] = int(wet.sum())
+                self.lake_exclusion_counts = counts
+                continue
             seasonal_inflow = external_inflow(wet)
             inflow = float(seasonal_inflow.sum())
             wet_area = float(area[ys[wet], xs[wet]].sum())
@@ -793,7 +805,6 @@ class Hydrology:
                 regime = "seasonal_salt_pan" if saline else "seasonal_lake"
 
             node_id = len(nodes)
-            wy, wx = ys[wet], xs[wet]
             if permanent:
                 lake[wy, wx] = True
                 regime_id[wy, wx] = {
@@ -980,7 +991,11 @@ class Hydrology:
             float(cfg.major_river_threshold_km2),
             np.asarray(g.cell_area_km2, dtype=float) * 24.0)
         water = np.asarray(getattr(self, "water", np.zeros_like(self.land)), dtype=bool)
-        base_channel = self.land & ~water & (drain >= effective_threshold)
+        excluded = np.asarray(getattr(
+            self, "channel_exclusion_mask", np.zeros((h, w), dtype=bool)),
+            dtype=bool)
+        base_channel = (
+            self.land & ~water & ~excluded & (drain >= effective_threshold))
         if hasattr(self, "discharge_mean_m3s"):
             perennial = (
                 (self.discharge_min_m3s >= float(

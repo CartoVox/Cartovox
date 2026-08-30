@@ -123,6 +123,7 @@ HOME = {
     "sculpt-preview-current": "MODE:sculpt",
     "sculpt-preview-result": "MODE:sculpt",
     "feature-selection-clear": "MODE:sculpt",
+    "feature-selection-remove": "MODE:sculpt",
     "applied-edits-panel": "MODE:sculpt",
 
     # --- render studio ---------------------------------------------------

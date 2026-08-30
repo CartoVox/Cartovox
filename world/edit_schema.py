@@ -21,6 +21,7 @@ from typing import Any, Dict, Iterable, Mapping
 
 SCHEMA_VERSION = 2
 EDIT_ID_PATTERN = re.compile(r"edit_[a-z0-9_-]{8,80}$")
+EDIT_BUCKETS = ("elevation_nudges", "feature_removals", "custom_pois")
 
 
 def _canonical(value: Any) -> str:
@@ -60,6 +61,9 @@ def normalise_operation(bucket: str, operation: Mapping[str, Any],
     if bucket == "elevation_nudges":
         out.setdefault("domain", "terrain")
         out.setdefault("action", "reshape")
+    elif bucket == "feature_removals":
+        out.setdefault("domain", "world")
+        out.setdefault("action", "remove")
     elif bucket == "custom_pois":
         out.setdefault("domain", "story")
         out.setdefault("action", "add")
@@ -85,7 +89,7 @@ def normalise_overrides(data: Mapping[str, Any] | None) -> Dict[str, Any]:
     """Migrate known edit lists while preserving unknown future/legacy keys."""
     source = dict(data or {})
     out = dict(source)
-    for bucket in ("elevation_nudges", "custom_pois"):
+    for bucket in EDIT_BUCKETS:
         values = source.get(bucket) or []
         if not isinstance(values, list):
             raise TypeError(f"{bucket} must be a list")
@@ -108,7 +112,7 @@ def flatten_operations(data: Mapping[str, Any] | None) -> list[dict]:
     """Describe every known operation with its storage bucket."""
     normalised = normalise_overrides(data)
     rows = []
-    for bucket in ("elevation_nudges", "custom_pois"):
+    for bucket in EDIT_BUCKETS:
         for operation in normalised[bucket]:
             rows.append({"bucket": bucket, **operation})
     return rows

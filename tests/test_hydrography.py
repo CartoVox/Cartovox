@@ -10,6 +10,8 @@ from world.hydrography import condition_terrain, priority_flood
 from world.hydrology import Hydrology
 from world.hydrology_export import build_hydrology_graph
 from world.health import build_simulation_health
+from world.feature_edits import (apply_hydrology_feature_removals,
+                                 configure_hydrology_feature_removals)
 from world.sphere import Grid
 
 
@@ -162,6 +164,36 @@ def test_solved_lakes_are_nodes_and_channels_do_not_cross_them():
     for branch in hydro.river_branches:
         path = branch["path"]
         assert not hydro.water.reshape(-1)[path].any()
+
+
+def test_author_lake_exclusion_participates_in_the_flux_solve():
+    grid, elevation, land = _island_grid(96, 48)
+    cy, cx = grid.h // 2, grid.w // 2
+    elevation[cy - 4:cy + 5, cx - 7:cx + 8] -= 1500.0
+    cfg = replace(
+        CONFIG, width=grid.w, height=grid.h, erosion_passes=0,
+        river_threshold_km2=1.0, lake_min_area_km2=1.0,
+        lake_min_depth_m=1.0, hydro_breach_max_depth_m=5.0,
+        lake_evaporation_scale=0.2, lake_seepage_mm_yr=0.0)
+    precipitation = np.full(elevation.shape, 2200.0)
+    temperature = np.full(elevation.shape, 12.0)
+    baseline = Hydrology(
+        grid, cfg, elevation, land, precipitation, temperature).run()
+    row, col = map(int, baseline.lake_nodes[0].cells[0])
+    operation = {
+        "id": "edit_lake_exclusion_1234", "enabled": True,
+        "domain": "hydrology", "feature_type": "lake",
+        "lat": float(grid.lat_deg[row]), "lon": float(grid.lon_deg[col]),
+    }
+    rebuilt = Hydrology(
+        grid, cfg, elevation, land, precipitation, temperature)
+    configure_hydrology_feature_removals(grid, rebuilt, [operation])
+    rebuilt.run()
+    report = apply_hydrology_feature_removals(grid, rebuilt, [operation])
+    assert report[0]["status"] == "applied"
+    assert report[0]["affected_cells"] > 0
+    assert not rebuilt.water[row, col]
+    assert rebuilt.lake_id[row, col] == -1
 
 
 def test_seasonal_open_lake_keeps_its_solved_outlet():

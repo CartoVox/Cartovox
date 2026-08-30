@@ -60,9 +60,11 @@
     operation.schema_version = 2;
     operation.enabled = operation.enabled !== false;
     operation.domain = operation.domain
-      || (bucket === 'custom_pois' ? 'story' : 'terrain');
+      || (bucket === 'custom_pois' ? 'story'
+        : bucket === 'feature_removals' ? 'world' : 'terrain');
     operation.action = operation.action
-      || (bucket === 'custom_pois' ? 'add' : 'reshape');
+      || (bucket === 'custom_pois' ? 'add'
+        : bucket === 'feature_removals' ? 'remove' : 'reshape');
     if (!operation.geometry && Number.isFinite(Number(operation.lat))
         && Number.isFinite(Number(operation.lon))) {
       operation.geometry = {
@@ -79,7 +81,7 @@
 
   function replacementOverrides(template, appliedOperations, pendingEdits) {
     const result = { ...(template || {}) };
-    const buckets = ['elevation_nudges', 'custom_pois'];
+    const buckets = ['elevation_nudges', 'feature_removals', 'custom_pois'];
     buckets.forEach(bucket => { result[bucket] = []; });
     (appliedOperations || []).forEach(operation => {
       const bucket = operation?.bucket;

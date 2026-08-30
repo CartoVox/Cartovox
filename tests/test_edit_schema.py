@@ -130,6 +130,22 @@ def test_saved_overrides_round_trip_as_schema_two(tmp_path):
     assert len(flatten_operations(loaded)) == 1
 
 
+def test_feature_removals_are_durable_named_operations():
+    normalised = normalise_overrides({
+        "feature_removals": [{
+            "id": "edit_remove_river_1234",
+            "domain": "hydrology", "feature_type": "river",
+            "feature_id": "hydrology:river:9", "lat": 2, "lon": 3,
+        }],
+    })
+    operation = normalised["feature_removals"][0]
+    assert operation["action"] == "remove"
+    assert operation["domain"] == "hydrology"
+    assert operation["geometry"]["coordinates"] == [3.0, 2.0]
+    assert [row["bucket"] for row in flatten_operations(normalised)] == [
+        "feature_removals"]
+
+
 def test_cell_query_returns_typed_editor_targets_with_geographic_anchor(tmp_path):
     shape = (4, 8)
     river = np.zeros(shape, dtype=bool)
@@ -153,5 +169,12 @@ def test_cell_query_returns_typed_editor_targets_with_geographic_anchor(tmp_path
     assert by_type["river"]["id"] == "hydrology:river:9"
     assert by_type["lake"]["id"] == "hydrology:lake:3"
     assert by_type["biome"]["domain"] == "ecology"
+    assert "remove" in by_type["river"]["actions"]
+    assert "remove" in by_type["lake"]["actions"]
+    assert "remove" not in by_type["biome"]["actions"]
+    dry_land = inspect_world_cell(str(tmp_path), 22.5, -157.5)
+    dry_biome = next(row for row in dry_land["editable_features"]
+                     if row["type"] == "biome")
+    assert "remove" in dry_biome["actions"]
     assert by_type["land"]["anchor"] == {
         "latitude": -22.5, "longitude": 22.5, "row": 2, "column": 4}

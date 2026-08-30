@@ -99,6 +99,17 @@ EDIT_KINDS: Tuple[Dict[str, Any], ...] = (
                     "every later stage sees different ground.",
     },
     {
+        "id": "feature_removals",
+        "name": "Generated-feature removal",
+        "summary": "Excluding a river or lake, or replacing a biome patch.",
+        "needs": "hydrology",
+        "applied_via": "resimulation",
+        "evidence": "override.py applies hydrology exclusions immediately "
+                    "after Hydrology.run() and biome replacements immediately "
+                    "after biome classification, before every dependent "
+                    "world system.",
+    },
+    {
         "id": "custom_pois",
         "name": "Story pin",
         "summary": "An authored place of power, landmark or site.",

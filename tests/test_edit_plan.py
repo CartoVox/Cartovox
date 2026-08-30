@@ -60,6 +60,13 @@ def test_a_story_pin_cannot_move_a_settlement():
     assert {"tectonics", "climate", "civilization", "settlement"} <= untouched
 
 
+def test_generated_feature_removal_enters_at_hydrology():
+    assert ep.entry_stage("feature_removals") == "hydrology"
+    plan = ep.plan({"feature_removals": [{"feature_type": "river"}]})
+    assert plan["cost"]["id"] == "full"
+    assert plan["needs"]["stage"] == "hydrology"
+
+
 def test_the_story_pin_claim_still_holds_in_the_code():
     source = _source(os.path.join("world", "override.py"))
     pin_at = source.index('custom_pois = overrides_data.get("custom_pois"')

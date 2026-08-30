@@ -44,20 +44,23 @@ from .plates import (choose_plates, normalise_label_output,
 from .progress import Progress, RESIM_PIPELINE
 from .manifest import atomic_write_json, read_json
 from .edit_schema import (enabled_operations, normalise_overrides)
+from .feature_edits import (apply_biome_feature_removals,
+                            configure_hydrology_feature_removals,
+                            apply_hydrology_feature_removals)
 from worldbook import write_worldbook, measure_only
 
 
 def get_world_overrides(world_dir: str) -> Dict[str, Any]:
     """Load overrides.json from world directory.
 
-    The two kinds here are the two the editor draws and the two the
-    re-simulation applies. There used to be a third, ``custom_realms``, which
-    was declared and merged and then read by nobody — no producer in
-    `web/editor.js`, no consumer here. Author-described realms have a real
-    home in `nation_brief`, which anchors hearths, answers each request
-    against the measured ground and survives a re-simulation. An empty slot
-    beside it was not that feature half-built; it was a promise this file's
-    shape made and nothing kept.
+    These are the durable operations the editor stages and the re-simulation
+    applies: terrain brushes, generated-feature removals and story pins. There
+    used to be a further ``custom_realms`` bucket which was declared and
+    merged and then read by nobody — no producer in `web/editor.js`, no
+    consumer here. Author-described realms have a real home in `nation_brief`,
+    which anchors hearths, answers each request against the measured ground
+    and survives a re-simulation. An empty slot beside it was not that feature
+    half-built; it was a promise this file's shape made and nothing kept.
 
     An `overrides.json` still carrying the key loads and re-saves unharmed:
     `_merge_overrides` copies through every key it is given.
@@ -417,7 +420,15 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         grid, cfg, elev, land, clim.precip_annual, clim.temp_annual,
         climate=clim, glaciation=glacial, tectonics=tec)
     hyd.land = land
+    feature_removals = overrides_data.get("feature_removals", [])
+    configure_hydrology_feature_removals(grid, hyd, feature_removals)
     hyd.run()
+    feature_edit_report = {
+        "requested": len(enabled_operations(feature_removals)),
+        "hydrology": apply_hydrology_feature_removals(
+            grid, hyd, feature_removals),
+        "ecology": [],
+    }
     elev = hyd.elev
     hyd.tides = Tides(
         grid, cfg, elev, land, orbital_state=clim.orbital_state).run()
@@ -425,6 +436,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # 5. Biomes
     step("biomes: updating vegetation & canopy...", phase="biomes")
     biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd)
+    biome_id, feature_edit_report["ecology"] = apply_biome_feature_removals(
+        grid, land, biome_id, feature_removals)
 
     step("surface geology: rebuilding bedrock and soil profiles...")
     surface = SurfaceGeology(
@@ -567,6 +580,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     stats["surface_geology"] = surface.summary
     stats["glacial_history"] = glacial.summary
     stats["geological_resources"] = resources.summary
+    stats["feature_edits"] = feature_edit_report
     # Nation Briefs are author input, not a one-shot generation option.  The
     # terrain cascade currently rebuilds their placements, but LoreForge also
     # needs the described-realm count so those deliberately specified realms
