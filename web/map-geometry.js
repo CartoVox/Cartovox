@@ -134,6 +134,24 @@
     };
   }
 
+  /** Resolve authored degrees to the same wrapped saved-grid cell as Python. */
+  function latLonToGridCell(lat, lon, width, height) {
+    const latitude = Number(lat);
+    const longitude = Number(lon);
+    const columns = Math.floor(Number(width));
+    const rows = Math.floor(Number(height));
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+        || latitude < -90 || latitude > 90
+        || !(columns > 0) || !(rows > 0)) return null;
+    const wrapped = ((longitude + 180) % 360 + 360) % 360;
+    return {
+      row: Math.max(0, Math.min(
+        rows - 1, Math.floor((90 - latitude) / 180 * rows))),
+      column: Math.max(0, Math.min(
+        columns - 1, Math.floor(wrapped / 360 * columns))),
+    };
+  }
+
   /** Keep a longitude on the authored -180..180 map plate. */
   function normaliseLongitude(lon) {
     const value = Number(lon);
@@ -349,6 +367,7 @@
     pointToLatLon,
     latLonToFraction,
     latLonToPoint,
+    latLonToGridCell,
     normaliseLongitude,
     centralAngleRadians,
     greatCircleDistanceKm,

@@ -262,6 +262,22 @@ class BrowserMapGeometryTests(unittest.TestCase):
             self.assertAlmostEqual(point["lat"], result[0]["lat"], places=9)
             self.assertAlmostEqual(point["lon"], result[0]["lon"], places=9)
 
+    def test_authored_coordinates_resolve_to_wrapped_saved_grid_cells(self):
+        result = _run_geometry("""
+            const points = [
+              [90, -180], [89.9, -179.9], [0, 0], [-90, 180], [0, 540],
+            ].map(([lat, lon]) => geometry.latLonToGridCell(
+              lat, lon, 12, 6));
+            process.stdout.write(JSON.stringify(points));
+        """)
+        self.assertEqual(result, [
+            {"row": 0, "column": 0},
+            {"row": 0, "column": 0},
+            {"row": 3, "column": 6},
+            {"row": 5, "column": 0},
+            {"row": 3, "column": 0},
+        ])
+
     def test_great_circle_distance_uses_the_supplied_planet_radius(self):
         result = _run_geometry("""
             const from = {lat: 0, lon: 0};

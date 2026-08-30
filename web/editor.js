@@ -36,6 +36,8 @@ class MapEditor {
     this.hoverOperationIndex = null;
     this.featureCandidates = [];
     this.selectedFeature = null;
+    this.featureSelectionCell = null;
+    this.featureSelectionGrid = null;
     this.selectedFeatureOverlay = null;
     this._featureSelectionSequence = 0;
     this._featureTerrainSequence = 0;
@@ -444,6 +446,8 @@ class MapEditor {
     this.hoverOperationIndex = null;
     this.featureCandidates = [];
     this.selectedFeature = null;
+    this.featureSelectionCell = null;
+    this.featureSelectionGrid = null;
     this.selectedFeatureOverlay = null;
     this.featureActionOverlay = null;
     this._featureSelectionSequence += 1;
@@ -504,9 +508,19 @@ class MapEditor {
 
   async selectFeatureAt(lat, lon) {
     if (!this.currentWorldId) return;
+    const clickedCell = window.AtlasMapGeometry?.latLonToGridCell(
+      lat, lon, this.featureSelectionGrid?.width,
+      this.featureSelectionGrid?.height);
+    if (this.selectedFeature && clickedCell && this.featureSelectionCell
+        && clickedCell.row === this.featureSelectionCell.row
+        && clickedCell.column === this.featureSelectionCell.column) {
+      this.clearFeatureSelection();
+      return;
+    }
+    const worldId = this.currentWorldId;
+    const sequence = ++this._featureSelectionSequence;
     this.selectedFeatureOverlay = null;
     this.featureActionOverlay = null;
-    this._featureSelectionSequence += 1;
     this.syncPreviewOverlay();
     const panel = document.getElementById('feature-selection-panel');
     const name = document.getElementById('feature-selection-name');
@@ -516,9 +530,23 @@ class MapEditor {
     if (detail) detail.textContent = `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
     try {
       const response = await fetch(
-        `/api/worlds/${encodeURIComponent(this.currentWorldId)}/cell?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+        `/api/worlds/${encodeURIComponent(worldId)}/cell?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
       const data = await response.json();
+      if (sequence !== this._featureSelectionSequence
+          || worldId !== this.currentWorldId) return;
       if (!response.ok) throw new Error(data.error || 'feature query failed');
+      const coordinates = data.coordinates || {};
+      const width = Number(coordinates.grid_width);
+      const height = Number(coordinates.grid_height);
+      const row = Number(coordinates.row);
+      const column = Number(coordinates.column);
+      this.featureSelectionGrid = (
+        Number.isInteger(width) && width > 0
+        && Number.isInteger(height) && height > 0)
+        ? { width, height } : null;
+      this.featureSelectionCell = (
+        Number.isInteger(row) && Number.isInteger(column))
+        ? { row, column } : null;
       this.featureCandidates = Array.isArray(data.editable_features)
         ? data.editable_features : [];
       this.selectedFeature = this.featureCandidates[0] || null;
@@ -530,8 +558,12 @@ class MapEditor {
         this.flashFeedback('No editable feature was found at that location');
       }
     } catch (error) {
+      if (sequence !== this._featureSelectionSequence
+          || worldId !== this.currentWorldId) return;
       this.featureCandidates = [];
       this.selectedFeature = null;
+      this.featureSelectionCell = null;
+      this.featureSelectionGrid = null;
       this.selectedFeatureOverlay = null;
       this.featureActionOverlay = null;
       this._featureSelectionSequence += 1;
@@ -581,6 +613,8 @@ class MapEditor {
   clearFeatureSelection() {
     this.featureCandidates = [];
     this.selectedFeature = null;
+    this.featureSelectionCell = null;
+    this.featureSelectionGrid = null;
     this.selectedFeatureOverlay = null;
     this.featureActionOverlay = null;
     this.relocatingFeature = null;
