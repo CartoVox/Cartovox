@@ -102,6 +102,19 @@ def selection_mask(world_dir: str, feature_id: str) -> tuple[np.ndarray, str]:
             row, col = _anchor(parts[3], shape)
             mask = _component_at(data["biome_id"] == int(parts[2]), row, col)
             label = "connected biome patch"
+        elif (domain == "civilization" and kind == "settlement"
+              and len(parts) == 3):
+            from .feature_civilization import settlement_reference
+            _prefix, _number, _tier, settlement = settlement_reference(
+                world_dir, feature_id)
+            row = int(settlement.get("row", -1))
+            col = int(settlement.get("col", -1))
+            if not (0 <= row < shape[0] and 0 <= col < shape[1]):
+                raise ValueError(
+                    "The selected settlement has no valid saved location")
+            mask = np.zeros(shape, dtype=bool)
+            mask[row, col] = True
+            label = "settlement"
         elif domain == "terrain" and kind == "surface" and len(parts) == 3:
             if "land" not in data.files:
                 raise ValueError("This world has no saved land mask")

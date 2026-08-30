@@ -45,6 +45,7 @@ from .progress import Progress, RESIM_PIPELINE
 from .manifest import atomic_write_json, read_json
 from .edit_schema import (enabled_operations, normalise_overrides)
 from .feature_edits import (apply_biome_feature_removals,
+                            apply_civilization_feature_changes,
                             configure_hydrology_feature_removals,
                             apply_hydrology_feature_removals)
 from .terrain_footprint import decode_mask
@@ -453,6 +454,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         "hydrology": apply_hydrology_feature_removals(
             grid, hyd, feature_removals),
         "ecology": [],
+        "civilization": [],
     }
     elev = hyd.elev
     hyd.tides = Tides(
@@ -521,6 +523,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         # anything, and duplicating that gate here is how the two paths drift.
         farming=domestication["farming_potential"],
         anchors=brief_anchors).run()
+    feature_edit_report["civilization"] = apply_civilization_feature_changes(
+        grid, civ, feature_removals)
 
     fant = None
     if cfg.fantasy_enabled:

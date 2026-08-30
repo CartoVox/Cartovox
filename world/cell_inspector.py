@@ -24,7 +24,7 @@ from .hydrology import (
 )
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 10
+CELL_RESPONSE_SCHEMA_VERSION = 11
 
 CHANNEL_MORPHOLOGY_NAMES = {
     value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()
@@ -110,6 +110,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
     summary = _read_json(os.path.join(world_dir, "world_summary.json"))
     names = summary.get("names") or {}
     realm_names = names.get("realms") or {}
+    city_names = names.get("cities") or {}
     physiography = _read_json(os.path.join(world_dir, "physiography.json"))
     natural_regions = physiography.get("regions") or []
     domestication_report = _read_json(
@@ -260,8 +261,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     ValueError):
                 sea_ice = None
 
-        # Batch 1 of the feature-aware world editor needs a typed target, not
-        # just prose about the clicked cell.  These references deliberately
+        # The feature-aware world editor needs typed targets, not just prose
+        # about the clicked cell.  These references deliberately
         # keep a geographic anchor alongside a generated feature id: rivers,
         # biome patches and physiographic regions may be re-derived after an
         # edit, while the author's chosen place must remain unambiguous.
@@ -272,6 +273,34 @@ def inspect_world_cell(world_dir: str, latitude: float,
             "column": col,
         }
         editable_features = []
+        for prefix, group, tier in (
+                ("C", "cradles", "Capital"),
+                ("s", "secondary_centres", "Regional centre"),
+                ("t", "towns", "Town")):
+            for index, settlement in enumerate(summary.get(group) or [], 1):
+                if not isinstance(settlement, dict):
+                    continue
+                try:
+                    settlement_cell = (
+                        int(settlement.get("row", -1)),
+                        int(settlement.get("col", -1)))
+                except (TypeError, ValueError):
+                    continue
+                if settlement_cell != (row, col):
+                    continue
+                place_id = f"{prefix}{index}"
+                editable_features.append({
+                    "id": f"civilization:settlement:{place_id}",
+                    "domain": "civilization",
+                    "type": "settlement",
+                    "name": str(city_names.get(place_id)
+                                or settlement.get("name") or place_id),
+                    "detail": (f"{tier} · "
+                               f"{settlement.get('kind') or 'settlement'}"),
+                    "anchor": anchor,
+                    "actions": ["select", "remove", "reshape"],
+                    "role": place_id,
+                })
         if bool(_cell(data, "is_river", row, col, shape, False)):
             river_key = str(basin_id) if basin_id > 0 else f"{row}-{col}"
             editable_features.append({

@@ -67,6 +67,15 @@ def test_generated_feature_removal_enters_at_hydrology():
     assert plan["needs"]["stage"] == "hydrology"
 
 
+def test_settlement_feature_change_enters_after_physical_world_systems():
+    plan = ep.plan({"feature_removals": [{
+        "domain": "civilization", "feature_type": "settlement",
+    }]})
+    assert plan["needs"]["stage"] == "civilization"
+    untouched = {row["id"] for row in plan["needs"]["untouched"]}
+    assert {"tectonics", "climate", "hydrology", "biomes"} <= untouched
+
+
 def test_the_story_pin_claim_still_holds_in_the_code():
     source = _source(os.path.join("world", "override.py"))
     pin_at = source.index('custom_pois = overrides_data.get("custom_pois"')

@@ -4,6 +4,8 @@ These edits enter the simulation at the stage that owns the feature.  They do
 not paint over a rendered map: hydrology exclusions change the saved water
 fields before downstream systems run, while ecology exclusions replace one
 connected biome patch before surface geology and civilisation are rebuilt.
+Settlement changes enter after site scoring but before roads and realms, so
+their dependent names, lore and maps are regenerated from the authored result.
 
 The geographic anchor is authoritative.  Generated ids are retained for the
 Studio's description, but may legitimately change after a terrain rebuild.
@@ -261,3 +263,88 @@ def apply_biome_feature_removals(
             previous_biome_id=int(planned["old_id"]),
             replacement_biome_id=replacement_id))
     return result, reports
+
+
+def apply_civilization_feature_changes(
+        grid, civilization, operations: Iterable[Mapping[str, Any]]) -> list[dict]:
+    """Remove or move exact generated settlements before roads and realms."""
+    groups = {
+        "C": ("cradles", True),
+        "s": ("secondary", False),
+        "t": ("towns", False),
+    }
+    reports: list[dict] = []
+    changed = False
+    for operation in enabled_operations(operations):
+        if (operation.get("domain") != "civilization"
+                or operation.get("feature_type") != "settlement"):
+            continue
+        parts = str(operation.get("feature_id") or "").split(":")
+        role = str(operation.get("feature_role") or (
+            parts[2] if len(parts) == 3 else ""))
+        prefix = role[:1]
+        if prefix not in groups:
+            reports.append(_result(operation, "unsupported"))
+            continue
+        try:
+            source = anchor_cell(grid, operation)
+        except ValueError as exc:
+            reports.append(_result(
+                operation, "invalid_anchor", reason=str(exc)))
+            continue
+        group_name, primary = groups[prefix]
+        rows = getattr(civilization, group_name, None)
+        if not isinstance(rows, list):
+            reports.append(_result(operation, "unmatched"))
+            continue
+        index = next((i for i, row in enumerate(rows)
+                      if (int(row.get("row", -1)), int(row.get("col", -1)))
+                      == source), None)
+        if index is None:
+            reports.append(_result(operation, "unmatched"))
+            continue
+        action = str(operation.get("action") or "remove")
+        if action == "remove":
+            rows.pop(index)
+            changed = True
+            reports.append(_result(
+                operation, "applied", 1, action="remove"))
+            continue
+        if action != "move":
+            reports.append(_result(operation, "unsupported"))
+            continue
+        try:
+            target = anchor_cell(grid, {
+                "lat": operation.get("target_lat"),
+                "lon": operation.get("target_lon"),
+            })
+        except ValueError as exc:
+            reports.append(_result(
+                operation, "invalid_destination", reason=str(exc)))
+            continue
+        if not bool(np.asarray(civilization.land, dtype=bool)[target]):
+            reports.append(_result(operation, "destination_is_water"))
+            continue
+        occupied = {
+            (int(row.get("row", -1)), int(row.get("col", -1)))
+            for candidate_group, _candidate_primary in groups.values()
+            for row in (getattr(civilization, candidate_group, []) or [])
+            if row is not rows[index]
+        }
+        if target in occupied:
+            reports.append(_result(operation, "destination_occupied"))
+            continue
+        previous = dict(rows[index])
+        flat_index = target[0] * grid.w + target[1]
+        moved = civilization._describe(flat_index, primary)
+        for key in ("nation_realm_id", "nation_realm_name", "landmass_seat"):
+            if key in previous:
+                moved[key] = previous[key]
+        rows[index] = moved
+        changed = True
+        reports.append(_result(
+            operation, "applied", 1, action="move",
+            destination_row=target[0], destination_col=target[1]))
+    if changed:
+        civilization._mark_ports()
+    return reports

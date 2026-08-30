@@ -37,6 +37,10 @@ def _world(tmp_path):
     (tmp_path / "physiography.json").write_text(json.dumps({
         "regions": [{"id": "phys_0000", "name": "Green March"}],
     }))
+    (tmp_path / "world_summary.json").write_text(json.dumps({
+        "cradles": [{"row": 2, "col": 2}],
+        "names": {"cities": {"C1": "Namar"}},
+    }))
     return shape
 
 
@@ -52,6 +56,7 @@ def _pixels(data_url: str):
     ("terrain:region:phys_0000", 11),
     ("ecology:biome:7:2-2", 11),
     ("terrain:surface:2-2", 11),
+    ("civilization:settlement:C1", 1),
 ])
 def test_feature_highlight_selects_the_full_saved_footprint(
         tmp_path, feature_id, expected):

@@ -1,0 +1,180 @@
+"""Build previewable author moves for generated settlements."""
+
+from __future__ import annotations
+
+import base64
+import io
+import os
+import re
+from typing import Any, Mapping
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+from .manifest import load_manifest, read_json
+
+
+_SETTLEMENT_ID = re.compile(r"^civilization:settlement:([Cst])(\d+)$")
+_GROUPS = {
+    "C": ("cradles", "Capital"),
+    "s": ("secondary_centres", "Regional centre"),
+    "t": ("towns", "Town"),
+}
+
+
+def settlement_reference(
+        world_dir: str, feature_id: str
+) -> tuple[str, int, str, dict[str, Any]]:
+    """Resolve a saved settlement id to its tier, index, label and record."""
+    match = _SETTLEMENT_ID.fullmatch(str(feature_id or ""))
+    if not match:
+        raise ValueError("Only a selected settlement can use this action")
+    prefix, number_text = match.groups()
+    number = int(number_text)
+    if number < 1:
+        raise ValueError("Selected settlement identity is invalid")
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    group, tier = _GROUPS[prefix]
+    rows = summary.get(group) or []
+    if number > len(rows) or not isinstance(rows[number - 1], Mapping):
+        raise ValueError("The selected settlement is no longer present")
+    record = dict(rows[number - 1])
+    names = (summary.get("names") or {}).get("cities") or {}
+    record["name"] = str(
+        names.get(f"{prefix}{number}") or record.get("name")
+        or f"{tier} {number}")
+    return prefix, number, tier, record
+
+
+def _cell(latitude: float, longitude: float,
+          shape: tuple[int, int]) -> tuple[int, int]:
+    latitude = float(latitude)
+    longitude = float(longitude)
+    if not np.isfinite(latitude) or not -90.0 <= latitude <= 90.0:
+        raise ValueError("Destination latitude must be between -90 and 90")
+    if not np.isfinite(longitude):
+        raise ValueError("Destination longitude must be finite")
+    height, width = shape
+    longitude = (longitude + 180.0) % 360.0
+    row = min(height - 1, max(
+        0, int((90.0 - latitude) / 180.0 * height)))
+    col = min(width - 1, max(0, int(longitude / 360.0 * width)))
+    return row, col
+
+
+def _centre(row: int, col: int,
+            shape: tuple[int, int]) -> tuple[float, float]:
+    height, width = shape
+    latitude = 90.0 - (row + 0.5) * 180.0 / height
+    longitude = -180.0 + (col + 0.5) * 360.0 / width
+    return latitude, longitude
+
+
+def _preview(shape: tuple[int, int], source: tuple[int, int],
+             target: tuple[int, int]) -> str:
+    height, width = shape
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    radius = max(2, min(height, width) // 240)
+
+    def marker(cell: tuple[int, int], fill: tuple[int, int, int, int]):
+        row, col = cell
+        draw.ellipse(
+            (col - radius, row - radius, col + radius, row + radius),
+            fill=fill, outline=(255, 245, 215, 255), width=1)
+
+    marker(source, (242, 132, 105, 230))
+    marker(target, (102, 214, 142, 240))
+    stream = io.BytesIO()
+    image.save(stream, format="PNG", optimize=True)
+    encoded = base64.b64encode(stream.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
+
+
+def build_settlement_feature_operation(
+        world_dir: str, feature_id: str, action: str, *,
+        target_latitude: float | None = None,
+        target_longitude: float | None = None,
+        expected_revision: str | None = None) -> dict[str, Any]:
+    """Return one durable settlement move and its exact point preview."""
+    manifest = load_manifest(world_dir) or {}
+    revision = str(manifest.get("active_revision") or "legacy")
+    if expected_revision and str(expected_revision) != revision:
+        raise RuntimeError(
+            f"The active revision changed from {expected_revision} to {revision}")
+    action = str(action or "").strip().lower()
+    if action != "move":
+        raise ValueError("Settlement action must be move")
+    prefix, number, tier, settlement = settlement_reference(
+        world_dir, feature_id)
+
+    data_path = os.path.join(world_dir, "world_data.npz")
+    with np.load(data_path, allow_pickle=False) as saved:
+        if "land" not in saved.files or saved["land"].ndim != 2:
+            raise ValueError("This world has no saved land surface")
+        land = np.asarray(saved["land"], dtype=bool)
+        suitability = (np.asarray(saved["suitability"], dtype=float)
+                       if "suitability" in saved.files else None)
+    shape = land.shape
+    source = (int(settlement.get("row", -1)),
+              int(settlement.get("col", -1)))
+    if not (0 <= source[0] < shape[0] and 0 <= source[1] < shape[1]):
+        raise ValueError("The selected settlement has no valid saved location")
+    if target_latitude is None or target_longitude is None:
+        raise ValueError("Choose a destination on the map")
+    target = _cell(target_latitude, target_longitude, shape)
+    if target == source:
+        raise ValueError("Choose a different destination for this settlement")
+    if not land[target]:
+        raise ValueError("Settlements can only be moved onto land")
+
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    occupied = {
+        (int(row.get("row", -1)), int(row.get("col", -1)))
+        for group, _tier in _GROUPS.values()
+        for row in (summary.get(group) or []) if isinstance(row, Mapping)
+    }
+    if target in occupied:
+        raise ValueError("Another settlement already occupies that cell")
+
+    source_lat, source_lon = _centre(*source, shape)
+    target_lat, target_lon = _centre(*target, shape)
+    name = str(settlement["name"])
+    operation = {
+        "domain": "civilization",
+        "action": "move",
+        "feature_type": "settlement",
+        "feature_id": feature_id,
+        "feature_name": name,
+        "feature_detail": tier,
+        "feature_action_label": f"Move {name}",
+        "feature_role": f"{prefix}{number}",
+        "lat": round(source_lat, 6),
+        "lon": round(source_lon, 6),
+        "source_row": source[0],
+        "source_col": source[1],
+        "target_lat": round(target_lat, 6),
+        "target_lon": round(target_lon, 6),
+        "target_row": target[0],
+        "target_col": target[1],
+    }
+    target_score = (float(suitability[target])
+                    if suitability is not None else None)
+    return {
+        "schema_version": 1,
+        "active_revision": revision,
+        "operation": operation,
+        "preview_overlay": _preview(shape, source, target),
+        "summary": {
+            "feature_id": feature_id,
+            "feature_name": name,
+            "tier": tier,
+            "source": {"row": source[0], "column": source[1]},
+            "target": {"row": target[0], "column": target[1]},
+            "target_suitability": (
+                round(target_score, 4) if target_score is not None else None),
+            "statement": (
+                "Settlement-only preview; roads, realms, names, lore and maps "
+                "rebuild after the move while terrain and climate stay unchanged."),
+        },
+    }

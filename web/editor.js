@@ -40,8 +40,11 @@ class MapEditor {
     this._featureSelectionSequence = 0;
     this._featureTerrainSequence = 0;
     this._featureClassSequence = 0;
+    this._featureCivilizationSequence = 0;
     this.featureTerrainPending = false;
     this.featureClassPending = false;
+    this.featureCivilizationPending = false;
+    this.relocatingFeature = null;
     this.featureActionOverlay = null;
     this.featurePreviewOverlays = new Map();
     this._feedbackTimer = null;
@@ -206,6 +209,10 @@ class MapEditor {
 
         if (this.activeTool === 'select') {
           e.stopImmediatePropagation();
+          if (this.relocatingFeature) {
+            this.stageSettlementFeatureAction('move', lat, lon);
+            return;
+          }
           this.selectFeatureAt(lat, lon);
           return;
         }
@@ -237,6 +244,7 @@ class MapEditor {
           this.selectedAppliedEditId = null;
           this.featureActionOverlay = null;
           this.featurePreviewOverlays.clear();
+          this.relocatingFeature = null;
           this.history = [];
           this.redoStack = [];
           this.clearPersisted();
@@ -297,6 +305,8 @@ class MapEditor {
       document.getElementById(`feature-selection-${action}`)?.addEventListener(
         'click', () => this.stageBiomeFeatureAction(action));
     }
+    document.getElementById('feature-selection-move')?.addEventListener(
+      'click', () => this.beginSettlementRelocation());
     document.getElementById('applied-edits-list')?.addEventListener(
       'click', event => {
         const button = event.target.closest('[data-applied-action]');
@@ -329,8 +339,16 @@ class MapEditor {
       description: 'Pan and inspect without adding terrain edits.',
       instruction: 'Choose a build, carve, or refine tool to begin.',
     };
-    if (this.activeTool === 'select'
-        && this.selectedFeature?.domain !== 'ecology'
+    if (this.activeTool === 'select' && this.relocatingFeature) {
+      profile = {
+        ...profile,
+        name: `Move ${this.relocatingFeature.name || 'settlement'}`,
+        controls: [],
+        description: 'Relocates the generated settlement before roads and realms are rebuilt.',
+        instruction: 'Click a new land location, or use Cancel move below.',
+      };
+    } else if (this.activeTool === 'select'
+        && ['terrain', 'hydrology'].includes(this.selectedFeature?.domain)
         && (this.selectedFeature?.actions || []).includes('reshape')) {
       const water = this.selectedFeature?.domain === 'hydrology';
       profile = {
@@ -429,8 +447,11 @@ class MapEditor {
     this._featureSelectionSequence += 1;
     this._featureTerrainSequence += 1;
     this._featureClassSequence += 1;
+    this._featureCivilizationSequence += 1;
     this.featureTerrainPending = false;
     this.featureClassPending = false;
+    this.featureCivilizationPending = false;
+    this.relocatingFeature = null;
     this.featureActionOverlay = null;
     this.featurePreviewOverlays.clear();
     this.appliedEdits = [];
@@ -520,6 +541,7 @@ class MapEditor {
   }
 
   chooseFeature(featureId) {
+    this.relocatingFeature = null;
     this.selectedFeature = this.featureCandidates.find(
       feature => String(feature.id) === featureId) || null;
     this.featureActionOverlay = null;
@@ -559,7 +581,10 @@ class MapEditor {
     this.selectedFeature = null;
     this.selectedFeatureOverlay = null;
     this.featureActionOverlay = null;
+    this.relocatingFeature = null;
     this._featureSelectionSequence += 1;
+    this._featureCivilizationSequence += 1;
+    this.featureCivilizationPending = false;
     this.renderFeatureSelection();
     this.updateToolControls();
     this.refreshImmediatePreview();
@@ -573,17 +598,27 @@ class MapEditor {
     const action = document.getElementById('feature-selection-remove');
     const reshape = document.getElementById('feature-selection-reshape-actions');
     const biomeActions = document.getElementById('feature-selection-biome-actions');
+    const civilizationActions = document.getElementById(
+      'feature-selection-civilization-actions');
     const reshapeButtons = [...document.querySelectorAll(
       '#feature-selection-reshape-actions button')];
     const biomeButtons = [...document.querySelectorAll(
       '#feature-selection-biome-actions button')];
+    const civilizationButtons = [...document.querySelectorAll(
+      '#feature-selection-civilization-actions button')];
     const next = document.getElementById('feature-selection-next');
     if (!panel || !name || !detail || !choices) return;
     const stagedClassOperation = (this.pendingEdits.feature_removals || []).find(
       operation => operation.feature_id === this.selectedFeature?.id
         && ['expand', 'shrink'].includes(operation.action));
-    this.featureActionOverlay = stagedClassOperation
-      ? (this.featurePreviewOverlays.get(stagedClassOperation.id) || null)
+    const stagedCivilizationOperation = (
+      this.pendingEdits.feature_removals || []).find(
+      operation => operation.feature_id === this.selectedFeature?.id
+        && operation.domain === 'civilization');
+    const stagedPreviewOperation = stagedClassOperation
+      || stagedCivilizationOperation;
+    this.featureActionOverlay = stagedPreviewOperation
+      ? (this.featurePreviewOverlays.get(stagedPreviewOperation.id) || null)
       : null;
     panel.hidden = !this.selectedFeature && !this.featureCandidates.length;
     if (!this.selectedFeature) {
@@ -593,6 +628,7 @@ class MapEditor {
       if (action) action.hidden = true;
       if (reshape) reshape.hidden = true;
       if (biomeActions) biomeActions.hidden = true;
+      if (civilizationActions) civilizationActions.hidden = true;
       if (next) next.textContent = 'Choose a generated feature to see the actions available for it.';
       return;
     }
@@ -615,7 +651,11 @@ class MapEditor {
     const canReshape = (this.selectedFeature.actions || []).includes('reshape');
     const canReshapeBiome = canReshape
       && this.selectedFeature.domain === 'ecology';
-    const canReshapeElevation = canReshape && !canReshapeBiome;
+    const canReshapeSettlement = canReshape
+      && this.selectedFeature.domain === 'civilization'
+      && this.selectedFeature.type === 'settlement';
+    const canReshapeElevation = canReshape
+      && ['terrain', 'hydrology'].includes(this.selectedFeature.domain);
     const stagedRemoval = (this.pendingEdits.feature_removals || []).some(
       operation => operation.feature_id === this.selectedFeature.id);
     const stagedTerrain = (this.pendingEdits.elevation_nudges || []).some(
@@ -624,7 +664,8 @@ class MapEditor {
     if (action) {
       action.hidden = !canRemove;
       action.disabled = staged || this.featureTerrainPending
-        || this.featureClassPending;
+        || this.featureClassPending || this.featureCivilizationPending
+        || Boolean(this.relocatingFeature);
       action.textContent = staged ? 'Change staged' : (
         this.selectedFeature.type === 'biome'
           ? 'Replace with surrounding biome'
@@ -636,9 +677,12 @@ class MapEditor {
     }
     if (reshape) reshape.hidden = !canReshapeElevation;
     if (biomeActions) biomeActions.hidden = !canReshapeBiome;
+    if (civilizationActions) {
+      civilizationActions.hidden = !canReshapeSettlement;
+    }
     reshapeButtons.forEach(button => {
       button.disabled = staged || this.featureTerrainPending
-        || this.featureClassPending;
+        || this.featureClassPending || this.featureCivilizationPending;
       if (this.selectedFeature.type === 'river') {
         button.textContent = button.id.endsWith('raise') ? 'Raise bed'
           : button.id.endsWith('lower') ? 'Deepen course' : 'Smooth valley';
@@ -652,19 +696,33 @@ class MapEditor {
     });
     biomeButtons.forEach(button => {
       button.disabled = staged || this.featureTerrainPending
-        || this.featureClassPending;
+        || this.featureClassPending || this.featureCivilizationPending;
     });
-    if ((this.featureTerrainPending || this.featureClassPending) && next) {
-      next.textContent = this.featureClassPending
+    civilizationButtons.forEach(button => {
+      button.disabled = staged || this.featureCivilizationPending;
+      button.textContent = this.relocatingFeature
+        ? 'Cancel move' : 'Choose new location';
+    });
+    if ((this.featureTerrainPending || this.featureClassPending
+         || this.featureCivilizationPending) && next) {
+      next.textContent = this.featureCivilizationPending
+        ? 'Checking the new settlement location…'
+        : this.featureClassPending
         ? 'Preparing the exact classification-boundary preview…'
         : 'Preparing the exact selected terrain footprint…';
       return;
     }
     if (next) {
       if (staged) {
-        next.textContent = stagedClassOperation
+        next.textContent = stagedCivilizationOperation?.action === 'move'
+          ? 'The old location is coral and the new location is green. Roads, realms, names, lore and maps rebuild only after Apply & re-simulate.'
+          : stagedClassOperation
           ? `${stagedClassOperation.feature_action_label}: ${stagedClassOperation.feature_changed_cells || 0} changed cells are highlighted ${stagedClassOperation.action === 'expand' ? 'green' : 'coral'}. Nothing changes until Apply & re-simulate.`
           : 'This change is pending. Nothing changes until Apply & re-simulate.';
+      } else if (this.relocatingFeature && canReshapeSettlement) {
+        next.textContent = 'Click the destination on the map. It must be land and cannot already contain another settlement.';
+      } else if (this.selectedFeature.type === 'settlement') {
+        next.textContent = 'Remove deletes this generated settlement. Move chooses a new land cell before roads and realms are rebuilt; terrain and climate stay unchanged.';
       } else if (this.selectedFeature.type === 'lake' && canRemove) {
         next.textContent = canReshape
           ? 'Remove suppresses the solved lake without changing terrain. Raise, deepen, or smooth instead changes the basin before hydrology rebuilds its shoreline.'
@@ -715,6 +773,7 @@ class MapEditor {
       feature_detail: feature.detail,
       feature_action_label: replacingBiome
         ? `Replace ${feature.name} patch` : `Remove ${feature.name}`,
+      ...(feature.role ? { feature_role: feature.role } : {}),
       ...(Number.isInteger(sourceBiomeId)
         ? { source_biome_id: sourceBiomeId } : {}),
       lat: latitude,
@@ -820,6 +879,78 @@ class MapEditor {
       if (sequence === this._featureClassSequence) {
         this.featureClassPending = false;
         this.renderFeatureSelection();
+      }
+    }
+  }
+
+  beginSettlementRelocation() {
+    const feature = this.selectedFeature;
+    if (feature?.domain !== 'civilization'
+        || feature.type !== 'settlement'
+        || !(feature.actions || []).includes('reshape')) return;
+    if ((this.pendingEdits.feature_removals || []).some(
+      operation => operation.feature_id === feature.id)) return;
+    this.relocatingFeature = this.relocatingFeature?.id === feature.id
+      ? null : { ...feature };
+    this.renderFeatureSelection();
+    this.updateToolControls();
+    this.flashFeedback(this.relocatingFeature
+      ? 'Choose the new settlement location on land'
+      : 'Settlement move cancelled');
+  }
+
+  async stageSettlementFeatureAction(action, targetLatitude, targetLongitude) {
+    const feature = this.relocatingFeature;
+    const worldId = this.currentWorldId;
+    if (this.featureCivilizationPending || !worldId
+        || feature?.domain !== 'civilization'
+        || feature.type !== 'settlement' || action !== 'move') return;
+    if ((this.pendingEdits.feature_removals || []).some(
+      operation => operation.feature_id === feature.id)) return;
+    const revision = String(
+      editorAppBridge().state?.activeWorldData?.active_revision || 'legacy');
+    const sequence = ++this._featureCivilizationSequence;
+    this.featureCivilizationPending = true;
+    this.renderFeatureSelection();
+    try {
+      const response = await fetch(
+        `/api/worlds/${encodeURIComponent(worldId)}/feature-civilization-operation`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            feature_id: feature.id,
+            action,
+            target_latitude: targetLatitude,
+            target_longitude: targetLongitude,
+            active_revision: revision,
+          }),
+        });
+      const data = await response.json();
+      if (!response.ok) throw new Error(
+        data.error || 'settlement relocation failed');
+      if (sequence !== this._featureCivilizationSequence
+          || worldId !== this.currentWorldId
+          || feature.id !== this.selectedFeature?.id
+          || String(data.active_revision || 'legacy') !== String(revision)) return;
+      const operation = this.recordOperation(
+        'feature_removals', data.operation);
+      if (operation?.id && data.preview_overlay) {
+        this.featurePreviewOverlays.set(operation.id, data.preview_overlay);
+        this.featureActionOverlay = data.preview_overlay;
+        this.syncPreviewOverlay();
+      }
+      this.relocatingFeature = null;
+      this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
+    } catch (error) {
+      if (sequence === this._featureCivilizationSequence) {
+        this.flashFeedback(
+          error.message || 'Could not move that settlement there');
+      }
+    } finally {
+      if (sequence === this._featureCivilizationSequence) {
+        this.featureCivilizationPending = false;
+        this.renderFeatureSelection();
+        this.updateToolControls();
       }
     }
   }
@@ -1220,6 +1351,8 @@ class MapEditor {
       description.textContent = label;
       detail.textContent = operation.domain === 'ecology'
         ? `${operation.feature_changed_cells || 0} cells · classification boundary · terrain and climate unchanged`
+        : operation.domain === 'civilization'
+          ? 'settlement change · roads, realms, names and maps rebuild'
         : `${operation.domain || 'world'} · applied during re-simulation`;
       item.append(description, detail);
       list.appendChild(item);

@@ -129,6 +129,7 @@ HOME = {
     "feature-selection-smooth": "MODE:sculpt",
     "feature-selection-expand": "MODE:sculpt",
     "feature-selection-shrink": "MODE:sculpt",
+    "feature-selection-move": "MODE:sculpt",
     "applied-edits-panel": "MODE:sculpt",
 
     # --- render studio ---------------------------------------------------

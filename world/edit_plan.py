@@ -101,13 +101,14 @@ EDIT_KINDS: Tuple[Dict[str, Any], ...] = (
     {
         "id": "feature_removals",
         "name": "Generated-feature change",
-        "summary": "Excluding water features or replacing, expanding, or shrinking a biome patch.",
+        "summary": "Changing generated water, biome, or settlement features.",
         "needs": "hydrology",
         "applied_via": "resimulation",
         "evidence": "override.py applies hydrology exclusions immediately "
                     "after Hydrology.run() and biome replacements immediately "
-                    "after biome classification, before every dependent "
-                    "world system.",
+                    "after biome classification. Settlement removals and moves "
+                    "are applied after Civilization.run() but before roads, "
+                    "realms, names and lore are built.",
     },
     {
         "id": "custom_pois",
@@ -266,6 +267,20 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
     entries = []
     for kind, count in present:
         stage = entry_stage(kind, settings_fields)
+        if kind == "feature_removals":
+            domain_stages = {
+                "hydrology": "hydrology",
+                "ecology": "biomes",
+                "civilization": "civilization",
+            }
+            operation_stages = [
+                domain_stages.get(str(operation.get("domain") or ""),
+                                  "hydrology")
+                for operation in (edits.get(kind) or [])
+                if isinstance(operation, Mapping)
+            ]
+            if operation_stages:
+                stage = min(operation_stages, key=lambda item: order[item])
         entries.append({
             "kind": kind,
             "name": EDIT_INDEX[kind]["name"],

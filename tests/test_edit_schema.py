@@ -164,8 +164,18 @@ def test_cell_query_returns_typed_editor_targets_with_geographic_anchor(tmp_path
         is_river=river, lake=lake, lake_id=lake_id,
         drainage_basin_id=basin,
     )
+    (tmp_path / "world_summary.json").write_text(json.dumps({
+        "cradles": [{
+            "row": 2, "col": 4, "kind": "maritime / archipelagic",
+        }],
+        "names": {"cities": {"C1": "Namar"}},
+    }))
     result = inspect_world_cell(str(tmp_path), 0.0, 0.0)
     by_type = {row["type"]: row for row in result["editable_features"]}
+    assert by_type["settlement"]["id"] == "civilization:settlement:C1"
+    assert by_type["settlement"]["name"] == "Namar"
+    assert by_type["settlement"]["actions"] == [
+        "select", "remove", "reshape"]
     assert by_type["river"]["id"] == "hydrology:river:9"
     assert by_type["lake"]["id"] == "hydrology:lake:3"
     assert by_type["biome"]["domain"] == "ecology"
