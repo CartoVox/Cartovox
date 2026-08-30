@@ -727,13 +727,6 @@
       <!-- -------------------------------------------------- Create ---- -->
       <section id="tab-explorer" class="tab-view"
                data-create-route-state="loading">
-        <p id="create-resolution-promise" class="create-resolution-promise">
-          <strong>Resolution promise</strong>
-          <span id="create-resolution-promise-text">Atlas never invents
-            geography below one saved simulation cell. Every world reports
-            its kilometres per cell; larger maps redraw those saved fields,
-            but do not claim extra simulation detail.</span>
-        </p>
         <!-- The routing layer. Create used to open straight on the seed
              search, which assumed the author already wanted it; people who
              had seen Atlas kept asking whether it could import a map or
@@ -754,22 +747,26 @@
         </div>
 
         <div id="create-route" class="create-route hidden">
+          <!-- The explanation is three lines of prose that were read once and
+               then stood at the top of Create forever, 57px of the bar's 224.
+               It is not an option, so putting it behind its own toggle costs
+               nothing and is reversible in one click. Same shape as the map's
+               resolution explanation, including the `:not([hidden])` guard a
+               bare `display` would otherwise defeat. -->
           <div class="create-route-summary">
             <strong id="create-route-title"></strong>
-            <span id="create-route-detail" class="side-note"></span>
+            <button type="button" id="create-route-why" class="route-why"
+                    aria-expanded="false" aria-controls="create-route-detail"
+            >Why this route</button>
+            <span id="create-route-detail" class="side-note" hidden></span>
           </div>
           <div id="create-route-steps" class="create-route-steps"></div>
+          <button type="button" id="btn-open-checklist"
+                  class="btn btn-ghost btn-sm" aria-expanded="false"
+                  aria-controls="creation-checklist"
+          ><span id="checklist-progress-chip">Setup guide</span></button>
           <button type="button" id="create-route-change"
                   class="btn btn-ghost btn-sm">Change</button>
-          <label id="domestication-intent" class="domestication-intent" hidden>
-            <input type="checkbox" id="brief-domestication-hearths">
-            <span>
-              <strong>Let crops shape the first civilizations</strong>
-              <small>This can move founding hearths; realms, roads, and names
-                are rebuilt downstream. Off by default for existing and
-                migrated worlds.</small>
-            </span>
-          </label>
           <p class="capability-crosslink" data-capability-crosslink="create">
             Already have geography?
             <button type="button" class="text-btn"
@@ -786,8 +783,12 @@
         <!-- A labelled region rather than a nested <section>: the tab's own
              markup is sliced to its first closing section tag elsewhere, and
              role="region" with a label is the same thing to a screen reader. -->
+        <!-- Summoned, not standing. As a band it cost 44px on every visit to
+             show a progress line and four buttons; the progress is now the
+             label on the control that opens it, in the route bar, so nothing
+             it said is gone and nothing it holds is harder to reach. -->
         <div id="creation-checklist" class="creation-checklist hidden"
-             role="region" aria-label="Creation checklist">
+             role="region" aria-label="Creation checklist" hidden>
           <header class="checklist-head">
             <div>
               <span class="eyebrow">Optional setup guide</span>
@@ -828,7 +829,7 @@
                 <span>Seed</span>
                 <input type="number" id="header-seed-input" value="60613" placeholder="60613" aria-label="World seed">
               </label>
-              <details class="composer-options">
+              <details id="composer-options" class="composer-options">
                 <summary title="Generation options" aria-label="Generation options">
                   <svg class="icon"><use href="#i-settings"/></svg>
                 </summary>
@@ -908,6 +909,24 @@
                   role="status" aria-live="polite"></span>
             <div id="create-generation-preflight" class="create-generation-preflight hidden"
                  role="status" aria-live="polite"></div>
+            <!-- Advice about the run, shown briefly rather than standing in
+                 the cost strip. `role="status"` so it is announced once; the
+                 timer pauses on hover and focus so reading it is not a race. -->
+            <div id="preflight-notices" class="preflight-notices"
+                 role="status" aria-live="polite" aria-label="Run advice"></div>
+            <!-- The promise stood as its own band at the top of Create on
+                 every visit, forever. It is a claim about what a run will and
+                 will not do, so it belongs with the numbers that describe the
+                 run rather than above everything. Kept, not dropped: it is a
+                 policy the app makes on purpose and this is its only home. -->
+            <details id="create-resolution-promise" class="create-resolution-promise">
+              <summary><strong>Resolution promise</strong></summary>
+              <span id="create-resolution-promise-text">Atlas never invents
+                geography below one saved simulation cell. Every world reports
+                its kilometres per cell; larger maps redraw those saved fields,
+                but do not claim extra simulation detail.</span>
+            </details>
+
           </div>
 
           <div class="foundry-layout" id="create-foundry">
@@ -917,6 +936,50 @@
               <h1>Describe the world worth keeping</h1>
               <p>Must-haves guide the search. The engine rejects weak matches
                  before they reach your shortlist.</p>
+            </div>
+            <!-- Moved off the route bar, where it was a full-width row
+                 of its own. It is not a routing decision: it changes founding
+                 hearths, and realms, roads and names are rebuilt from them.
+                 So it belongs beside Nations and cultures, with the rest of
+                 what the author is asking the world to be. Its visibility is
+                 still driven by the resolved route, which sets it by id. -->
+            <label id="domestication-intent" class="domestication-intent" hidden>
+            <input type="checkbox" id="brief-domestication-hearths">
+            <span>
+              <strong>Let crops shape the first civilizations</strong>
+              <small>This can move founding hearths; realms, roads, and names
+                are rebuilt downstream. Off by default for existing and
+                migrated worlds.</small>
+            </span>
+          </label>
+            <!-- The query moved here from above the results.
+
+                 Measured at 1440x880 with six real candidates: the settings
+                 stacked above the first card totalled 820px in a 776px
+                 window, so the answer could not share the screen with the
+                 things that produce it. Four of those bands were all "the
+                 ask" — route, generation setup, these chips, and the brief —
+                 in three different places, while one region held the answer.
+
+                 A band costs the full width *and* the height; an edge costs
+                 one dimension. So the ask collects on the edge, which is
+                 where every search interface that works puts it, and the
+                 canvas is left to the answer. Planet type and geography are
+                 the coarsest thing an author decides, so they sit at the top
+                 of the rail rather than below the prose. -->
+            <div class="create-tuning" id="create-tuning" data-collapsible
+                 data-collapse-label="Starting conditions">
+              <!-- Two decisions, not one growing preset name: what kind of
+                   planet this is, and how its land is arranged. -->
+              <div class="archetypes">
+                <span class="field-label" title="The planetary conditions: orbit, atmosphere, body">Planet type</span>
+                <div id="planet-pills" class="pill-group"></div>
+              </div>
+              <div class="archetypes">
+                <span class="field-label" title="Changes the topology starter while preserving your written brief">Geography · keeps your brief</span>
+                <div id="preset-pills" class="pill-group"></div>
+              </div>
+              <div id="planet-class-card" class="planet-class-card"></div>
             </div>
             <!-- Purpose-surfaced author canon. Writing and game routes open
                  this directly at the top of the brief; other routes keep it
@@ -935,7 +998,11 @@
               </div>
               <div id="nation-brief-verdicts" class="nation-brief-verdicts" aria-live="polite"></div>
             </details>
-            <div class="quickstart-card">
+            <!-- Shown until the first world exists, which is the condition it
+                 already names. It was unconditional: 123px of onboarding above
+                 the brief's own first field, on every visit forever. The
+                 manual it links to keeps three other permanent doors. -->
+            <div id="quickstart-card" class="quickstart-card" hidden>
               <div>
                 <span class="eyebrow">First world?</span>
                 <strong>Brief → shortlist → build → inspect</strong>
@@ -1115,25 +1182,23 @@
                 </button>
               </div>
             </header>
-            <div class="create-tuning" id="create-tuning" data-collapsible
-                 data-collapse-label="Starting conditions">
-              <!-- Two decisions, not one growing preset name: what kind of
-                   planet this is, and how its land is arranged. -->
-              <div class="archetypes">
-                <span class="field-label" title="The planetary conditions: orbit, atmosphere, body">Planet type</span>
-                <div id="planet-pills" class="pill-group"></div>
-              </div>
-              <div class="archetypes">
-                <span class="field-label" title="Changes the topology starter while preserving your written brief">Geography · keeps your brief</span>
-                <div id="preset-pills" class="pill-group"></div>
-              </div>
-              <div id="planet-class-card" class="planet-class-card"></div>
-            </div>
             <div class="roll-actions">
               <button id="btn-roll-similar" class="btn btn-ghost"><svg class="icon"><use href="#i-shuffle"/></svg> Show 24 controlled variations</button>
+              <!-- The shortlist filters open from here rather than from a bar
+                   of their own. Collapsed — which is their default — that bar
+                   held one button and 41px of nothing else. `data-collapse-toggle`
+                   is the shell's own way to let a panel's handle live somewhere
+                   useful; the map library in World already uses it. -->
+              <button type="button" id="btn-toggle-shortlist-filters"
+                      class="btn btn-ghost" data-collapse-toggle
+                      aria-controls="candidate-controls">
+                <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+                <span class="panel-collapse-label">Shortlist filters</span>
+              </button>
               <span id="candidate-search-summary" class="side-note"></span>
             </div>
-            <div class="candidate-controls" aria-label="Shortlist controls"
+            <div class="candidate-controls" id="candidate-controls"
+                 aria-label="Shortlist controls"
                  data-collapsible data-collapse-default="true"
                  data-collapse-label="Shortlist filters">
               <label><span>Show</span>

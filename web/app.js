@@ -328,15 +328,36 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadSettingsSchema();
   await restoreLatestGeologicHistory();
 
-  // Don't burn a dozen tectonics scans on every page load.
+  /* Don't burn a dozen tectonics scans on every page load.
+
+     Measured on a fast Apple Silicon Mac against this sandbox: a Quick search
+     is 19.1s and a Thorough one 44-46s. So the last result set is restored
+     instead, which makes every visit after the first open on real candidates
+     at no cost. Only a genuinely first run is empty, and it cannot honestly be
+     filled: sample pictures are not candidates -- they carry no seed to build
+     and no score against this author's brief -- and spending 45s unasked is
+     the thing this comment already refused. */
   if (elements.seedGrid && state.candidateWorlds.length) {
     renderSeedGrid(state.candidateWorlds);
     renderCompareGrid();
   } else if (elements.seedGrid) {
+    /* What the old copy said was "choose your starting conditions, then find
+       six strong matches" — instructions for controls already on screen, 40px
+       above. It never said why the space was empty, what filling it costs, or
+       that the answer is kept. The action is not repeated here: one action,
+       one button, so this points at the real one the way the route bar does. */
     elements.seedGrid.innerHTML = `
-      <div class="empty-state">
-        <p>Choose your starting conditions, then find six strong matches—or
-           preview one exact seed from Generation setup.</p>
+      <div class="empty-state candidate-empty">
+        <p><strong>No candidates yet.</strong> Atlas measures real worlds
+           against your brief rather than showing samples, so the first set
+           has to be built.</p>
+        <p class="side-note">A Thorough search takes about 45 seconds on a
+           fast machine, Quick about 20. What it finds stays here between
+           visits, so you only pay again when you change your mind.</p>
+        <button type="button" class="route-step" data-route-step="explorer"
+                data-route-element="btn-roll-batch"
+                aria-label="Go to Find 6 strong matches"
+        ><span aria-hidden="true">→</span>Find 6 strong matches</button>
       </div>`;
   }
 
@@ -1450,6 +1471,33 @@ function updateTasteSummary() {
 // ==========================================================================
 // Candidate Search
 // ==========================================================================
+/* Show the author what they waited for.
+
+   Measured at 1440x880 with six real candidates: the stage shows 437px and
+   the settings above the grid are 561px, so `#seed-grid` began 124px below
+   the fold and *not one card* was on screen. A search costs 19s at Quick and
+   45s at Thorough; ending it with an unchanged screen is the worst moment in
+   Create.
+
+   Scrolling rather than collapsing the query above it: the chips are what the
+   author was just working on, and having them vanish at the moment results
+   arrive would answer one surprise with another. */
+function revealCandidateResults() {
+  const grid = document.getElementById('seed-grid');
+  if (!grid || !state.candidateWorlds.length) return;
+  // Instant, not smooth. The first attempt animated and measured a scrollTop
+  // of 0 afterwards while the instant call reached 489 — a smooth scroll can
+  // be dropped or interrupted, and this one silently was. It is also the
+  // right behaviour on its own terms: the grid did not move, it was replaced,
+  // so there is no continuity for an animation to carry. Nothing to special-
+  // case for reduced motion either.
+  grid.scrollIntoView({ block: 'start', behavior: 'auto' });
+  // Focus follows the eye for anyone not using a mouse: after a 45-second
+  // wait the next Tab should land in the results, not back in the settings.
+  const first = grid.querySelector('.candidate-card button, .candidate-card a');
+  if (first) first.focus({ preventScroll: true });
+}
+
 async function rollBatch(count = 6, baseSeed = null) {
   if (state.isScanning) return;
   state.isScanning = true;
@@ -1481,6 +1529,7 @@ async function rollBatch(count = 6, baseSeed = null) {
     // author does not have to reject the same shape twice.
     saveCandidateWorkspace();
     renderSeedGrid(state.candidateWorlds);
+    revealCandidateResults();
     const summary = document.getElementById('candidate-search-summary');
     if (summary) summary.textContent = candidateSearchSummary(data);
     updateTasteSummary();
@@ -7405,6 +7454,19 @@ window.AtlasEditorBridge = Object.freeze({
 // ==========================================================================
 // Archive & Saved Worlds Manager
 // ==========================================================================
+/* "First world?" should stop asking once there is one.
+
+   The card is 123px and sat above the World thesis — the brief's own first
+   field — unconditionally, so the answer to its question never changed
+   anything. Its only control is a link to the manual, which keeps three
+   other permanent doors: the header's Help & learn, the composer options
+   popover, and the dossier. Nothing is lost by letting it finish. */
+function renderQuickstartCard() {
+  const card = document.getElementById('quickstart-card');
+  if (!card) return;
+  card.hidden = (state.savedWorlds || []).length > 0;
+}
+
 async function loadArchive() {
   try {
     const res = await fetch('/api/worlds');
@@ -7412,6 +7474,7 @@ async function loadArchive() {
     state.savedWorlds = data.worlds || [];
     elements.archiveCount.textContent = state.savedWorlds.length;
     renderArchiveGrid(state.savedWorlds);
+    renderQuickstartCard();
   } catch (err) {
     console.error('Failed to load archive:', err);
   }
@@ -12241,11 +12304,20 @@ async function applyCreateRoute(options = {}) {
   setCreateRouteSurface('resolved', resolved);
   el.title.textContent = `${resolved.path.name} · ${resolved.purpose.name}`;
   el.detail.textContent = resolved.explanation.join(' ');
+  // A signpost, dressed as a signpost. These carry an `element` and do
+  // nothing but scroll to it and highlight it -- yet they were `btn-ghost`
+  // buttons wearing their destination's exact label, so "Create Quick world"
+  // appeared twice on one screen and only the lower one created anything.
+  // Three actions were reachable through six identical-looking buttons.
+  // The label still names where it goes, because that is what a signpost is
+  // for; the shape and the accessible name now say that it goes there.
   el.steps.innerHTML = (resolved.steps || []).map(step => `
-    <button type="button" class="btn btn-ghost btn-sm"
+    <button type="button" class="route-step"
             data-route-step="${escapeHtml(step.tab)}"
             data-route-element="${escapeHtml(step.element || '')}"
-            title="${escapeHtml(step.detail || '')}">${escapeHtml(step.label)}</button>`
+            aria-label="Go to ${escapeHtml(step.label)}"
+            title="${escapeHtml(step.detail || '')}"
+            ><span aria-hidden="true">→</span>${escapeHtml(step.label)}</button>`
   ).join('');
   // The route summary is itself the confirmation; there is no global status
   // line in this client, and `setStatus?.()` would have thrown on an
@@ -12527,11 +12599,27 @@ function setupCreateRoute() {
     renderCreateRoute();
   });
 
-  el.steps?.addEventListener('click', event => {
+  // Bound to the tab rather than to the route bar, because the empty
+  // candidate grid points at the search with the same kind of signpost and
+  // one handler for one behaviour beats two that can drift apart.
+  el.tab?.addEventListener('click', event => {
     const button = event.target.closest('[data-route-step]');
     if (!button) return;
     switchTab(button.dataset.routeStep);
     revealControl(button.dataset.routeElement);
+  });
+
+  // The route's explanation, on request rather than in perpetuity. `hidden`
+  // is the state and `aria-expanded` follows it, so the eye and a screen
+  // reader cannot disagree about whether the prose is there.
+  const why = document.getElementById('create-route-why');
+  why?.addEventListener('click', () => {
+    const detail = document.getElementById('create-route-detail');
+    if (!detail) return;
+    const showing = detail.hidden;
+    detail.hidden = !showing;
+    why.setAttribute('aria-expanded', String(showing));
+    why.textContent = showing ? 'Hide explanation' : 'Why this route';
   });
 }
 
@@ -12642,8 +12730,13 @@ function renderCreationChecklist() {
   const host = document.getElementById('creation-checklist');
   const list = document.getElementById('checklist-steps');
   if (!host || !list || !checklist.plan) return;
+  // The preflight is rendered from the checklist plan, so this has to run
+  // whether or not the guide itself is on screen. It was the one thing the
+  // band was doing that nothing else could.
   renderGenerationPreflight(checklist.plan.preflight);
   host.classList.remove('hidden');
+  // Visibility now belongs to the control that opens it, not to a render.
+  syncChecklistChip();
   host.classList.toggle('is-expert', checklist.expert);
   host.classList.toggle('is-compact', checklist.compact || checklist.expert);
 
@@ -12651,13 +12744,21 @@ function renderCreationChecklist() {
   // Counts what the author actually did, not what is merely out of their way.
   const done = (checklist.plan.answered || []).length;
   const blocking = (checklist.plan.blocking || []).length;
+  const summary = checklist.plan.ready
+    ? `Ready to build — ${done} of ${steps.length} steps answered`
+    : blocking === 1
+    ? `${done} of ${steps.length} answered — one step still needed`
+    : `${done} of ${steps.length} answered — ${blocking} steps still needed`;
   const progress = document.getElementById('checklist-progress');
-  if (progress) {
-    progress.textContent = checklist.plan.ready
-      ? `Ready to build — ${done} of ${steps.length} steps answered`
-      : blocking === 1
-      ? `${done} of ${steps.length} answered — one step still needed`
-      : `${done} of ${steps.length} answered — ${blocking} steps still needed`;
+  if (progress) progress.textContent = summary;
+  // The band used to be the only place this count appeared. It is now the
+  // label of the control that opens the guide, so retiring the band costs
+  // the author nothing they could previously read at a glance.
+  const chip = document.getElementById('checklist-progress-chip');
+  if (chip) {
+    chip.textContent = checklist.plan.ready
+      ? `Setup guide · ${done} of ${steps.length}`
+      : `Setup guide · ${done} of ${steps.length}, ${blocking} needed`;
   }
   const guideButton = document.getElementById('btn-checklist-mode');
   if (guideButton) {
@@ -12676,6 +12777,79 @@ function renderCreationChecklist() {
 // Always visible beside Generate, even when the optional five-step guide is
 // collapsed.  Cost is part of the decision, not a detail the author should
 // discover only by opening the review step.
+/* Run advice, shown briefly.
+
+   "Large local output" and "Long publication batch" are advice about a run,
+   not conditions that stop one. Standing in the cost strip they cost height
+   on every visit and repeated themselves on every option change. They appear
+   for five seconds now and go.
+
+   Two things this must not do. It must not re-announce the same advice every
+   time the preflight re-renders -- which is on every option change -- so a
+   notice is keyed by what it says. And it must not make reading a race: the
+   timer pauses on hover and on focus, and the notice can be dismissed early.
+
+   The Draft shortcut riding along is a shortcut, not the only way in:
+   `#header-atlas-quality` in the composer's options offers the same choice
+   and does not expire. */
+const TRANSIENT_PREFLIGHT_WARNINGS = new Set(['large-output', 'long-publication']);
+const PREFLIGHT_NOTICE_MS = 5000;
+const shownPreflightNotices = new Set();
+
+function dismissPreflightNotice(notice) {
+  if (!notice || !notice.isConnected) return;
+  window.clearTimeout(notice._timer);
+  notice.remove();
+}
+
+function armPreflightNotice(notice) {
+  window.clearTimeout(notice._timer);
+  notice._timer = window.setTimeout(() => dismissPreflightNotice(notice),
+                                    PREFLIGHT_NOTICE_MS);
+}
+
+function showPreflightNotices(warnings) {
+  const host = document.getElementById('preflight-notices');
+  if (!host) return;
+  for (const warning of warnings) {
+    // Keyed by what it says, not just by id: the same warning with a new
+    // number is new advice, and the same warning unchanged is not.
+    const key = `${warning.id}|${warning.text}`;
+    if (shownPreflightNotices.has(key)) continue;
+    shownPreflightNotices.add(key);
+
+    const notice = document.createElement('div');
+    notice.className = 'preflight-notice';
+    notice.dataset.warning = warning.id || '';
+    notice.innerHTML = `
+      <span><strong>${escapeHtml(warning.title || 'Check this run')}</strong>
+        ${escapeHtml(warning.text || '')}</span>
+      ${warning.action === 'draft' ? `
+        <button type="button" class="btn btn-ghost btn-sm" data-preflight-draft>
+          Use Draft finish</button>` : ''}
+      <button type="button" class="preflight-notice-close"
+              aria-label="Dismiss">&times;</button>`;
+    host.appendChild(notice);
+
+    notice.querySelector('.preflight-notice-close')
+      ?.addEventListener('click', () => dismissPreflightNotice(notice));
+    notice.querySelector('[data-preflight-draft]')?.addEventListener('click', () => {
+      const quality = document.getElementById('header-atlas-quality');
+      if (quality) {
+        quality.value = 'draft';
+        quality.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      dismissPreflightNotice(notice);
+    });
+    // Reading it must not be a race.
+    notice.addEventListener('mouseenter', () => window.clearTimeout(notice._timer));
+    notice.addEventListener('mouseleave', () => armPreflightNotice(notice));
+    notice.addEventListener('focusin', () => window.clearTimeout(notice._timer));
+    notice.addEventListener('focusout', () => armPreflightNotice(notice));
+    armPreflightNotice(notice);
+  }
+}
+
 function renderGenerationPreflight(preflight) {
   const host = document.getElementById('create-generation-preflight');
   if (!host || !preflight) return;
@@ -12688,7 +12862,12 @@ function renderGenerationPreflight(preflight) {
   const atlasDetail = shape.atlas
     ? `${shape.quality === 'draft' ? 'Draft' : 'Publication'} · ${lettering} · ${shape.supersample}× edges · ${shape.plate_count?.text || ''} · ${shape.output_count?.text || ''}`
     : 'No illustrated plates in this run';
-  const warnings = (preflight.warnings || []).map(warning => `
+  // Advice goes to a notice that leaves; conditions stay where they are.
+  // `low-disk` says the run may not fit at all, which is not advice.
+  const all = preflight.warnings || [];
+  const standing = all.filter(w => !TRANSIENT_PREFLIGHT_WARNINGS.has(w.id));
+  showPreflightNotices(all.filter(w => TRANSIENT_PREFLIGHT_WARNINGS.has(w.id)));
+  const warnings = standing.map(warning => `
     <div class="preflight-warning" data-warning="${escapeHtml(warning.id || '')}">
       <span><strong>${escapeHtml(warning.title || 'Check this run')}</strong>
         ${escapeHtml(warning.text || '')}</span>
@@ -12900,8 +13079,32 @@ function scheduleChecklistRefresh() {
   checklistTimer = setTimeout(loadCreationChecklist, 250);
 }
 
+/* The guide is a mode of the route bar rather than a band above the work.
+
+   `hidden` is the state and `aria-expanded` follows it, so the eye and a
+   screen reader cannot disagree -- the same shape as "Why this route". */
+function setChecklistOpen(open) {
+  const host = document.getElementById('creation-checklist');
+  const button = document.getElementById('btn-open-checklist');
+  if (!host || !button) return;
+  host.hidden = !open;
+  button.setAttribute('aria-expanded', String(open));
+  button.classList.toggle('active', open);
+}
+
+function syncChecklistChip() {
+  const button = document.getElementById('btn-open-checklist');
+  const host = document.getElementById('creation-checklist');
+  if (!button || !host) return;
+  button.setAttribute('aria-expanded', String(!host.hidden));
+}
+
 function setupCreationChecklist() {
   readChecklistState();
+  document.getElementById('btn-open-checklist')?.addEventListener('click', () => {
+    const host = document.getElementById('creation-checklist');
+    setChecklistOpen(Boolean(host?.hidden));
+  });
   document.getElementById('btn-checklist-mode')?.addEventListener('click', () => {
     checklist.expert = false;
     checklist.compact = !checklist.compact;

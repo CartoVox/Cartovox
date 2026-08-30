@@ -3679,7 +3679,10 @@ input[type=range]::-moz-range-thumb {
 }
 .brief-panel .side-head p { margin-top: 8px; font-size: 0.78125rem; }
 
-.quickstart-card {
+/* `:not([hidden])` because a bare `display` beats the attribute. Set without
+   it, the card reported hidden, kept its 123px, and the brief was exactly as
+   long as before -- the same trap the map's resolution explanation fell into. */
+.quickstart-card:not([hidden]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
@@ -5262,7 +5265,38 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 }
 .create-route-summary { flex: 1 1 260px; min-width: 0; }
 .create-route-summary strong { display: block; margin-bottom: 2px; }
-.create-route-steps { display: flex; gap: 6px; flex-wrap: wrap; }
+/* The guard, again: `.side-note` carries a `display`, so without this the
+   explanation stayed on screen while `aria-expanded` said it had gone. */
+#create-route-detail:not([hidden]) { display: block; margin-top: 4px; }
+.route-why {
+  padding: 0; border: 0; background: none; cursor: pointer;
+  color: var(--ink-3); font-size: 0.75rem;
+  border-bottom: 1px dotted var(--line-strong);
+}
+.route-why:hover { color: var(--accent-hi); border-bottom-color: var(--accent-line); }
+.route-why:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.create-route-steps { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+/* Where to go next, not a second copy of what to do. These were `btn-ghost`
+   carrying their destination's exact words, which put "Create Quick world"
+   on screen twice with only the lower one able to create anything. A button
+   that merely scrolls somewhere must not be shaped like the button it
+   scrolls to. */
+.route-step {
+  display: inline-flex; align-items: baseline; gap: 5px;
+  padding: 3px 2px; border: 0; background: none;
+  color: var(--ink-2); font-size: 0.8125rem; text-align: left;
+  border-bottom: 1px solid transparent; border-radius: 0; cursor: pointer;
+}
+.route-step span { color: var(--ink-3); font-size: 0.75rem; }
+.route-step:hover { color: var(--accent-hi); border-bottom-color: var(--accent-line); }
+.route-step:hover span { color: var(--accent-hi); }
+.route-step:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
 .domestication-intent {
   flex: 1 0 100%; display: flex; align-items: flex-start; gap: 10px;
   border-top: 1px solid var(--line); padding-top: 11px; cursor: pointer;
@@ -6389,3 +6423,300 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .project-findings-more > summary::before { content: '+ '; }
 .project-findings-more[open] > summary::before { content: '\2212 '; }
 .project-findings-more > .project-finding:first-of-type { margin-top: 6px; }
+
+/* ==========================================================================
+   CREATE WORKSPACE — the head becomes one band
+   --------------------------------------------------------------------------
+   Measured at an 880px window: the tab viewport is 776px and the chrome above
+   the foundry was 473px -- promise 38, route 180, checklist 56, toolbar 155.
+   The foundry's own floor is 620px, so 473 + 620 overflowed and an outer
+   scroller existed to absorb it. Four nested scrollers, and an author saw
+   about 300px of the work they came for.
+
+   Two shortcuts were ruled out before writing this. Floating the chrome over
+   the field does nothing while the chrome is 473px tall -- the columns need
+   the same padding back. And the height cannot be reclaimed by collapsing
+   options, because the constraint on this overhaul is that none of them get
+   harder to reach.
+
+   So the chrome reduces by *density* rather than by hiding: the same controls,
+   on fewer rows. Nothing in this block adds, removes or rewires a control;
+   `tests/test_create_surface_reachability.py` holds that.
+   ========================================================================== */
+@media (min-width: 900px) {
+
+  /* The tab stops scrolling. Its two columns already do, and three scrollers
+     agreeing about which one a wheel gesture meant was the defect. */
+  #tab-explorer.active { overflow: hidden; }
+  /* Now a disclosure sitting with the cost facts it qualifies, rather than a
+     band across the top of every visit. */
+  #tab-explorer .create-resolution-promise {
+    /* Block when closed, flex when open. It inherits `display: flex` from the
+       rule written for it as a paragraph, and a <details> laid out as a flex
+       container stops hiding its own closed content: measured, the span was
+       still 56x459px inside a 40px box. */
+    display: block;
+    /* Beside the commitment note, not on a row of its own: moving a 28px
+       band into a 40px row would have been a net loss. */
+    flex: 0 1 auto;
+    align-self: center;
+    margin: 0 0 0 auto;
+    font-size: 0.6875rem;
+    line-height: 1.45;
+    color: var(--ink-3);
+  }
+  #tab-explorer .create-resolution-promise[open] {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  #tab-explorer .create-resolution-promise > summary {
+    cursor: pointer;
+    list-style: none;
+    padding: 2px 0;
+    color: var(--ink-3);
+  }
+  #tab-explorer .create-resolution-promise > summary::-webkit-details-marker { display: none; }
+  #tab-explorer .create-resolution-promise > summary::before { content: '+ '; }
+  #tab-explorer .create-resolution-promise[open] > summary::before { content: '\2212 '; }
+  #tab-explorer .create-resolution-promise > summary strong {
+    font-size: 0.625rem; font-weight: 700; letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+
+  /* The route: identity and where to go next, on one line; the two options it
+     carries on a second. Both were full-width rows of their own before. */
+  #tab-explorer > .create-route {
+    align-items: center;
+    gap: 10px 16px;
+    padding: 8px 22px;
+    margin: 0;
+    border-left-width: 3px;
+    border-radius: 0;
+    border-top: 0;
+    border-right: 0;
+  }
+  #tab-explorer .create-route-summary {
+    flex: 0 1 auto;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  #tab-explorer .create-route-summary strong { margin-bottom: 0; }
+  #tab-explorer #create-route-detail { flex: 1 0 100%; }
+  #tab-explorer .create-route-steps { flex: 1 1 auto; justify-content: flex-end; }
+  /* On the rail now, so its label and description stack. Laid out side by
+     side -- which was right across a 1393px bar -- they squeezed into two
+     narrow columns in a 321px column. Same mistake the field labels made when
+     the query moved: a rule that was about the old width, not the control. */
+  #tab-explorer .domestication-intent {
+    align-items: start;
+    gap: 8px;
+    padding: 10px 0 0;
+    border-top: 1px solid var(--line);
+    margin-top: 4px;
+  }
+  #tab-explorer .domestication-intent span { display: block; }
+  #tab-explorer .domestication-intent small { display: block; margin: 3px 0 0; }
+  #tab-explorer .capability-crosslink {
+    flex: 0 0 auto;
+    margin: 0;
+    padding-top: 8px;
+    white-space: nowrap;
+  }
+
+  /* The setup guide: its state and its four controls on one row. */
+  #tab-explorer .checklist-head {
+    align-items: center;
+    gap: 10px 14px;
+    padding: 6px 22px;
+  }
+  #tab-explorer .checklist-head > div:first-child {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  #tab-explorer .checklist-head .eyebrow { white-space: nowrap; }
+  #tab-explorer #checklist-progress { font-size: 0.75rem; font-weight: 500; }
+
+  /* Generation setup: the label, the two fields, the options and both actions
+     on one row; the commitment note and the cost facts on the next. */
+  #tab-explorer .create-toolbar { gap: 8px 18px; padding: 8px 22px; }
+  #tab-explorer .create-toolbar-title {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    flex: 0 1 auto;
+  }
+  #tab-explorer .create-toolbar-title strong { margin-top: 0; }
+  /* The commitment note and the cost facts stay on separate rows, and this
+     is the one place in Create where that is not a layout decision. Sharing a
+     row was tried: the note is 234 characters and measures 1051px, the facts
+     need 640, and the toolbar is 1396 — they cannot fit while the note says
+     what it says. Its wording is pinned by tests/test_phase5_workflow.py as a
+     measured claim, and it also predates world/resolution_upgrade.py: it
+     offers plates later without mentioning that a full-resolution rebuild is
+     now available too. Shortening it is a copy decision, not a layout one. */
+  #tab-explorer .create-primary-note {
+    /* Does not grow: growing made it claim the whole row and pushed the
+       resolution promise, all 177px of it, onto a line of its own. */
+    flex: 0 1 auto;
+    text-align: left;
+    align-self: center;
+  }
+  #tab-explorer .create-generation-preflight { flex: 1 1 100%; padding: 6px 10px; }
+
+  /* The route bar keeps one row: identity, signposts, Change, and the import
+     link. The world option that used to take a second row is on the rail. */
+  #tab-explorer .capability-crosslink { padding-top: 0; }
+
+  /* The starting conditions are the query, so they stay whole -- collapsing
+     what you are searching for would be worse than showing it. What shrinks
+     is the frame around them: the label joins its own row of chips instead of
+     sitting above it, and the class card states the planet on one line with
+     its limits still one click away.
+
+     Measured before: of `#create-tuning`'s 324px, only 132 were the chips.
+     The other 132 were a collapse bar and a description card, above a
+     `#seed-grid` that had 177px to answer in. */
+  /* In the rail the label goes back above its chips. Inline, it took 90px of
+     a 321px column and left the chips two per row -- the planet group alone
+     measured 256px and the geography group 278px, one wide chip per line.
+     Stacked and slightly tighter they fit three or four across. */
+  #tab-explorer .archetypes {
+    display: block;
+    margin-bottom: 12px;
+  }
+  #tab-explorer .archetypes > .field-label { display: block; margin-bottom: 5px; }
+  #tab-explorer .archetypes > .pill-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  #tab-explorer .archetypes .pill-btn,
+  #tab-explorer .archetypes > .pill-group > button {
+    font-size: 0.75rem;
+    padding: 4px 9px;
+  }
+  #tab-explorer .planet-class-card {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin: 4px 0 0;
+    padding: 6px 10px;
+  }
+  #tab-explorer .planet-class-card .side-note { margin: 0; flex: 1 1 220px; min-width: 0; }
+  #tab-explorer .planet-class-card .planet-limits { margin: 0; flex: 0 0 auto; }
+
+  /* The first-run answer. It carries facts rather than instructions, and
+     points at the search instead of repeating it -- a second gold button for
+     an action already on screen is the defect step 2 removed. */
+  #tab-explorer .candidate-empty { display: grid; gap: 8px; justify-items: start; }
+  #tab-explorer .candidate-empty p { margin: 0; max-width: 62ch; }
+  #tab-explorer .candidate-empty .route-step { font-size: 0.875rem; }
+
+  /* ---- One setup region, not four competing cards --------------------
+     Measured across the four stacked bands: three different surface colours,
+     four different corner radii (0, 6, 8 and 10px), two with a border and two
+     without — laid directly on top of each other. Read together they look
+     like four unrelated components that happened to land in a pile, which is
+     what "inconsistent" means here.
+
+     They are one thing: the setup you pass through on the way to the work. So
+     they take one surface, no radius, and a single hairline between them. A
+     rounded card is for something that floats; these do not float. */
+  #tab-explorer > .create-route,
+  #tab-explorer > #creation-checklist,
+  #tab-explorer .create-toolbar {
+    background: var(--bg-raised);
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+  }
+  /* The route keeps its accent edge: it is the one band that says which of
+     three genuinely different pipelines you are in. */
+  #tab-explorer > .create-route { border-left: 3px solid var(--accent); }
+  #tab-explorer > #creation-checklist { padding: 0; }
+  /* The cost facts are an inset within the setup rather than a card on it:
+     the same recessed surface the app uses elsewhere, one radius from the
+     scale, and no competing border. */
+  #tab-explorer .create-generation-preflight {
+    background: var(--surface-recessed);
+    border: 0;
+    border-radius: var(--r-sm);
+    /* Laid out last. It is full-width, so in DOM order it broke the line
+       between the commitment note and the resolution promise and put a 177px
+       disclosure on a row of its own. */
+    order: 1;
+  }
+
+  /* ---- One label spec ------------------------------------------------
+     Four sizes (9.5, 10, 10.5px), three weights (400, 600, 700) and four
+     letter-spacings were doing the same job: a small uppercase label above or
+     beside a control. Eyebrows keep the accent because they name a region;
+     field labels stay quiet because they name a control. Everything else
+     about them is now the same. */
+  #tab-explorer .eyebrow,
+  #tab-explorer .composer-field > span,
+  #tab-explorer .archetypes > .field-label,
+  #tab-explorer .preflight-facts em {
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  #tab-explorer .composer-field > span,
+  #tab-explorer .archetypes > .field-label,
+  #tab-explorer .preflight-facts em { color: var(--ink-3); }
+
+  /* And the point of all of it: the work gets the rest of the window, rather
+     than a 620px floor that overflowed it. The floor stays below this width,
+     where it is what keeps the columns reachable at all. */
+  #tab-explorer .create-workspace { min-height: 0; }
+  #tab-explorer .foundry-layout { min-height: 0; height: 100%; }
+}
+
+/* Run advice, shown briefly and then gone. Anchored to the workspace rather
+   than the window so it sits with the run it is about. */
+.preflight-notices {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.preflight-notice {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 420px;
+  padding: 9px 11px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-2);
+  color: var(--ink-2);
+  font-size: 0.6875rem;
+  line-height: 1.45;
+}
+.preflight-notice strong { color: var(--accent-hi); margin-right: 4px; }
+.preflight-notice .btn { flex: 0 0 auto; }
+.preflight-notice-close {
+  flex: 0 0 auto;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.preflight-notice-close:hover { color: var(--ink); }

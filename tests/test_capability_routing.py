@@ -149,9 +149,19 @@ def test_resolution_honesty_is_an_early_promise_and_a_world_measurement():
     assert "do not claim extra simulation detail" in promise
     assert workflows.catalog()["resolution_promise"] == promise
 
+    # The promise used to be the first band in Create, above the router. It
+    # now sits in Generation setup, beside the grid figure it qualifies and
+    # ahead of the button that commits the run — the point where it is
+    # actually load-bearing rather than the point where it is first seen.
+    #
+    # The trade this records: it is a disclosure now, so it is offered rather
+    # than displayed. What has to stay true is that it is on the commit
+    # surface and reaches the author before they can commit.
     promise_at = INDEX.index('id="create-resolution-promise"')
-    question_at = INDEX.index('id="create-start"')
-    assert promise_at < question_at
+    commit_at = INDEX.index('id="btn-generate-full"')
+    work_at = INDEX.index('class="foundry-layout"')
+    assert INDEX.index('class="create-toolbar"') < promise_at < work_at
+    assert commit_at < promise_at, "it belongs with the run, not above the page"
     assert 'id="create-resolution-promise-text"' in INDEX
     assert "createRoute.catalog.resolution_promise" in APP
     assert "resolutionPromise.textContent" in APP
