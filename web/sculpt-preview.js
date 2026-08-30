@@ -43,11 +43,46 @@
       && response.pending_digest === pendingDigest(operations));
   }
 
+  function newEditId() {
+    const cryptoApi = typeof globalThis !== 'undefined' ? globalThis.crypto : null;
+    if (cryptoApi?.randomUUID) {
+      return `edit_${cryptoApi.randomUUID().replace(/-/g, '')}`;
+    }
+    const entropy = `${Date.now()}:${Math.random()}:${Math.random()}`;
+    return `edit_${pendingDigest([entropy])}${pendingDigest([entropy, 'b'])}`;
+  }
+
+  function prepareOperation(bucket, value) {
+    const operation = { ...(value || {}) };
+    if (!/^edit_[a-z0-9_-]{8,80}$/.test(String(operation.id || ''))) {
+      operation.id = newEditId();
+    }
+    operation.schema_version = 2;
+    operation.enabled = operation.enabled !== false;
+    operation.domain = operation.domain
+      || (bucket === 'custom_pois' ? 'story' : 'terrain');
+    operation.action = operation.action
+      || (bucket === 'custom_pois' ? 'add' : 'reshape');
+    if (!operation.geometry && Number.isFinite(Number(operation.lat))
+        && Number.isFinite(Number(operation.lon))) {
+      operation.geometry = {
+        type: 'Point',
+        coordinates: [Number(operation.lon), Number(operation.lat)],
+      };
+    }
+    return operation;
+  }
+
   const TOOL_PROFILES = Object.freeze({
     view: {
       name: 'Explore map', controls: [],
       description: 'Pan and inspect without adding terrain edits.',
       instruction: 'Choose a build, carve, or refine tool to begin.',
+    },
+    select: {
+      name: 'Select a feature', controls: [],
+      description: 'Reads the terrain, water and ecology features under one map point.',
+      instruction: 'Click the map, then choose the exact feature you intend to edit.',
     },
     mountain: {
       name: 'Raise peak', controls: ['radius', 'intensity'],
@@ -282,6 +317,8 @@
     pendingDigest,
     previewKey,
     responseMatches,
+    newEditId,
+    prepareOperation,
     toolProfile,
     operationForTool,
     operationKind,

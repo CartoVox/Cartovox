@@ -63,12 +63,14 @@ def test_tool_records_match_the_authoritative_brush_shapes():
 
 def test_tool_profiles_explain_intent_and_only_show_relevant_controls():
     result = _run("""
-      const tools = ['view','mountain','ridge','plateau','valley','river',
+      const tools = ['view','select','mountain','ridge','plateau','valley','river',
         'basin','land','ocean','coast','flatten','smooth','roughen','pin'];
       process.stdout.write(JSON.stringify(Object.fromEntries(tools.map(tool =>
         [tool, preview.toolProfile(tool)]))));
     """)
     assert result["view"]["controls"] == []
+    assert result["select"]["controls"] == []
+    assert "exact feature" in result["select"]["instruction"]
     assert result["pin"]["controls"] == []
     assert result["mountain"]["controls"] == ["radius", "intensity"]
     assert result["land"]["controls"] == [
@@ -77,6 +79,24 @@ def test_tool_profiles_explain_intent_and_only_show_relevant_controls():
     assert result["valley"]["intensityLabel"] == "Depth"
     assert result["roughen"]["intensityLabel"] == "Detail"
     assert "recalculated after Apply" in result["river"]["description"]
+
+
+def test_browser_prepares_durable_edit_identity_and_geometry():
+    result = _run("""
+      const operation = preview.prepareOperation('elevation_nudges',
+        {lat:12.5,lon:-40.25,mode:'island',delta_m:1800});
+      const pin = preview.prepareOperation('custom_pois',
+        {lat:1,lon:2,name:'Gate'});
+      process.stdout.write(JSON.stringify({operation,pin}));
+    """)
+    assert result["operation"]["id"].startswith("edit_")
+    assert result["operation"]["schema_version"] == 2
+    assert result["operation"]["enabled"] is True
+    assert result["operation"]["domain"] == "terrain"
+    assert result["operation"]["geometry"] == {
+        "type": "Point", "coordinates": [-40.25, 12.5]}
+    assert result["pin"]["domain"] == "story"
+    assert result["pin"]["action"] == "add"
 
 
 def test_irregular_outline_matches_engine_phases_and_varies_the_coast_radius():

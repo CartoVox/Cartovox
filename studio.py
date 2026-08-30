@@ -1759,6 +1759,22 @@ class StudioHandler(BaseHTTPRequestHandler):
             except FileNotFoundError as exc:
                 return self._send_json({"error": str(exc)}, 404)
 
+        elif path.startswith("/api/worlds/") and path.endswith("/edits"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            from world.edit_schema import flatten_operations, SCHEMA_VERSION
+            from world.override import get_world_overrides
+            manifest = load_manifest(world_dir) or {}
+            overrides = get_world_overrides(world_dir)
+            return self._send_json({
+                "schema_version": SCHEMA_VERSION,
+                "world_id": world_id,
+                "active_revision": manifest.get("active_revision"),
+                "operations": flatten_operations(overrides),
+            })
+
         elif path.startswith("/api/worlds/") and path.endswith("/rainfall-bands"):
             world_id = path.split("/")[3]
             world_dir = self._resolve_world_dir(world_id)

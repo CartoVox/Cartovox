@@ -24,7 +24,7 @@ from .hydrology import (
 )
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 6
+CELL_RESPONSE_SCHEMA_VERSION = 7
 
 CHANNEL_MORPHOLOGY_NAMES = {
     value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()
@@ -258,6 +258,72 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     ValueError):
                 sea_ice = None
 
+        # Batch 1 of the feature-aware world editor needs a typed target, not
+        # just prose about the clicked cell.  These references deliberately
+        # keep a geographic anchor alongside a generated feature id: rivers,
+        # biome patches and physiographic regions may be re-derived after an
+        # edit, while the author's chosen place must remain unambiguous.
+        anchor = {
+            "latitude": _round(center_lat, 4),
+            "longitude": _round(center_lon, 4),
+            "row": row,
+            "column": col,
+        }
+        editable_features = []
+        if bool(_cell(data, "is_river", row, col, shape, False)):
+            river_key = str(basin_id) if basin_id > 0 else f"{row}-{col}"
+            editable_features.append({
+                "id": f"hydrology:river:{river_key}",
+                "domain": "hydrology",
+                "type": "river",
+                "name": "River reach",
+                "detail": (f"Drainage basin #{basin_id}"
+                           if basin_id > 0 else "Saved river channel"),
+                "anchor": anchor,
+                "actions": ["select"],
+            })
+        if lake_id >= 0:
+            editable_features.append({
+                "id": f"hydrology:lake:{lake_id}",
+                "domain": "hydrology",
+                "type": "lake",
+                "name": "Lake" if not bool(_cell(
+                    data, "salt_pan", row, col, shape, False)) else "Salt pan",
+                "detail": LAKE_REGIME_NAMES.get(lake_regime_id, "standing water"),
+                "anchor": anchor,
+                "actions": ["select"],
+            })
+        if natural_region:
+            editable_features.append({
+                "id": f"terrain:region:{natural_region.get('id')}",
+                "domain": "terrain",
+                "type": str(natural_region.get("landform") or "region"),
+                "name": (natural_region.get("name")
+                         or natural_region.get("label") or "Natural region"),
+                "detail": natural_region.get("label") or "Natural region",
+                "anchor": anchor,
+                "actions": ["select"],
+            })
+        if biome_id >= 0:
+            editable_features.append({
+                "id": f"ecology:biome:{biome_id}:{row}-{col}",
+                "domain": "ecology",
+                "type": "biome",
+                "name": biome_name,
+                "detail": "Connected biome patch at this location",
+                "anchor": anchor,
+                "actions": ["select"],
+            })
+        editable_features.append({
+            "id": f"terrain:surface:{row}-{col}",
+            "domain": "terrain",
+            "type": "land" if land else "water",
+            "name": "Land surface" if land else "Sea floor",
+            "detail": f"{_round(_cell(data, 'elevation', row, col, shape), 0):,.0f} m elevation",
+            "anchor": anchor,
+            "actions": ["select"],
+        })
+
         return {
             "schema_version": CELL_RESPONSE_SCHEMA_VERSION,
             "coordinates": {
@@ -475,4 +541,5 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "intensity": _round(_cell(
                     data, "fantasy_intensity", row, col, shape), 3),
             },
+            "editable_features": editable_features,
         }

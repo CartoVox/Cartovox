@@ -54,9 +54,25 @@ class FeedbackFeatureTests(unittest.TestCase):
                 with patch.object(studio.StudioHandler, "_trusted_host", return_value=True):
                     handler.do_GET()
                 self.assertEqual(captured["status"], 200)
-                self.assertEqual(captured["data"]["schema_version"], 6)
+                self.assertEqual(captured["data"]["schema_version"], 7)
                 self.assertIn("coordinates", captured["data"])
                 self.assertIn("surface", captured["data"])
+
+                with open(os.path.join(world_dir, "overrides.json"), "w") as handle:
+                    json.dump({"elevation_nudges": [{
+                        "lat": 0, "lon": 0, "radius_km": 100,
+                        "mode": "delta", "delta_m": 500,
+                    }], "custom_pois": []}, handle)
+                captured.clear()
+                handler.path = "/api/worlds/world_test/edits"
+                with patch.object(studio.StudioHandler, "_trusted_host", return_value=True):
+                    handler.do_GET()
+                self.assertEqual(captured["status"], 200)
+                self.assertEqual(captured["data"]["schema_version"], 2)
+                self.assertEqual(len(captured["data"]["operations"]), 1)
+                self.assertTrue(
+                    captured["data"]["operations"][0]["id"].startswith(
+                        "edit_legacy_"))
 
                 handler.path = "/api/worlds/world_test/rainfall-bands"
                 sent_files = []
@@ -129,13 +145,19 @@ class FeedbackFeatureTests(unittest.TestCase):
                     "estimated_well_yield_m3_day": 440.0,
                 }]}, handle)
             cell = inspect_world_cell(root, 67.5, -157.5)
-            self.assertEqual(cell["schema_version"], 6)
+            self.assertEqual(cell["schema_version"], 7)
             self.assertEqual(cell["coordinates"]["row"], 0)
             self.assertEqual(cell["coordinates"]["column"], 0)
             self.assertEqual(cell["civilization"]["realm"], "Aster")
             self.assertEqual(cell["ecology"]["biome"], "Open ocean")
             self.assertEqual(cell["natural_region"]["name"], "Green March")
             self.assertEqual(cell["natural_region"]["area_km2"], 1200.0)
+            feature_types = {
+                feature["type"] for feature in cell["editable_features"]
+            }
+            self.assertIn("plain", feature_types)
+            self.assertIn("biome", feature_types)
+            self.assertIn("land", feature_types)
             self.assertEqual(cell["domestication"]["wild_crop_count"], 5)
             self.assertEqual(
                 cell["domestication"]["first_origin"]["number"], 1)

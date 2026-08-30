@@ -122,6 +122,8 @@ HOME = {
     "sculpt-preview-toggle": "MODE:sculpt",
     "sculpt-preview-current": "MODE:sculpt",
     "sculpt-preview-result": "MODE:sculpt",
+    "feature-selection-clear": "MODE:sculpt",
+    "applied-edits-panel": "MODE:sculpt",
 
     # --- render studio ---------------------------------------------------
     "render-studio": "MODE:render",

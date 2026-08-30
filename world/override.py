@@ -43,6 +43,7 @@ from .plates import (choose_plates, normalise_label_output,
                      simulated_plate_count)
 from .progress import Progress, RESIM_PIPELINE
 from .manifest import atomic_write_json, read_json
+from .edit_schema import (enabled_operations, normalise_overrides)
 from worldbook import write_worldbook, measure_only
 
 
@@ -65,10 +66,10 @@ def get_world_overrides(world_dir: str) -> Dict[str, Any]:
     if os.path.exists(path):
         try:
             with open(path, "r", encoding="utf-8") as f:
-                return json.load(f)
+                return normalise_overrides(json.load(f))
         except Exception:
             pass
-    return {"elevation_nudges": [], "custom_pois": []}
+    return normalise_overrides({})
 
 
 def _merge_overrides(stored: Dict[str, Any], incoming: Dict[str, Any]) -> Dict[str, Any]:
@@ -80,21 +81,23 @@ def _merge_overrides(stored: Dict[str, Any], incoming: Dict[str, Any]) -> Dict[s
     identical nudges in the same place are two nudges, which is what the author
     drew.
     """
-    out = dict(stored or {})
-    for key, value in (incoming or {}).items():
+    stored = normalise_overrides(stored)
+    incoming = normalise_overrides(incoming)
+    out = dict(stored)
+    for key, value in incoming.items():
+        if key == "schema_version":
+            continue
         if isinstance(value, list):
             out[key] = list(out.get(key) or []) + value
         else:
             out[key] = value
-    for key in ("elevation_nudges", "custom_pois"):
-        out.setdefault(key, [])
-    return out
+    return normalise_overrides(out)
 
 
 def save_world_overrides(world_dir: str, data: Dict[str, Any]):
     """Save overrides.json to world directory."""
     path = os.path.join(world_dir, "overrides.json")
-    atomic_write_json(path, data)
+    atomic_write_json(path, normalise_overrides(data))
 
 
 def _resolved_config_for_world(world_dir: str, seed: int, preset: str,
@@ -177,7 +180,7 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
     xyz = grid.xyz
     r_km = grid.radius_km
 
-    for nudge in nudges:
+    for nudge in enabled_operations(nudges):
         lat = float(nudge.get("lat", 0.0))
         lon = float(nudge.get("lon", 0.0))
         radius_km = max(10.0, float(nudge.get("radius_km", 200.0)))
@@ -479,6 +482,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
 
     # Inject custom Story Pins into fantasy regions
     custom_pois = overrides_data.get("custom_pois", [])
+    custom_pois = enabled_operations(custom_pois)
     if custom_pois and fant:
         for cpoi in custom_pois:
             fant.regions.append({

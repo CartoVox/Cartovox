@@ -33,6 +33,9 @@ class MapEditor {
     this.pointerCoordinate = null;
     this.selectedOperationIndex = null;
     this.hoverOperationIndex = null;
+    this.featureCandidates = [];
+    this.selectedFeature = null;
+    this.appliedEdits = [];
     this.previewVisible = true;
     this.previewMode = 'result';
     this.previewApplying = false;
@@ -183,6 +186,12 @@ class MapEditor {
         const lon = parseFloat(point.lon.toFixed(2));
         const lat = parseFloat(point.lat.toFixed(2));
 
+        if (this.activeTool === 'select') {
+          e.stopImmediatePropagation();
+          this.selectFeatureAt(lat, lon);
+          return;
+        }
+
         const operation = this.operationForActiveTool();
         if (operation) {
           this.addTerrainOperation(lat, lon, operation);
@@ -244,6 +253,14 @@ class MapEditor {
       this.hoverOperationIndex = null;
       this.refreshImmediatePreview();
     });
+    document.getElementById('feature-selection-clear')?.addEventListener(
+      'click', () => this.clearFeatureSelection());
+    document.getElementById('feature-selection-choices')?.addEventListener(
+      'click', event => {
+        const button = event.target.closest('[data-feature-target]');
+        if (!button) return;
+        this.chooseFeature(String(button.dataset.featureTarget || ''));
+      });
   }
 
   refreshUnitLabels() {
@@ -314,8 +331,10 @@ class MapEditor {
   }
 
   recordOperation(bucket, value) {
-    this.pendingEdits[bucket].push(value);
-    this.history.push({ bucket, value: structuredClone(value) });
+    const prepared = window.AtlasSculptPreview?.prepareOperation(bucket, value)
+      || structuredClone(value);
+    this.pendingEdits[bucket].push(prepared);
+    this.history.push({ bucket, value: structuredClone(prepared) });
     this.redoStack = [];
     this.updateEditsBadge();
   }
@@ -335,6 +354,9 @@ class MapEditor {
     this.pointerCoordinate = null;
     this.selectedOperationIndex = null;
     this.hoverOperationIndex = null;
+    this.featureCandidates = [];
+    this.selectedFeature = null;
+    this.appliedEdits = [];
     this.previewMode = 'result';
     const key = this.storageKey();
     if (key) {
@@ -343,11 +365,140 @@ class MapEditor {
         this.pendingEdits = Object.assign(this.pendingEdits, saved.pendingEdits || {});
         this.history = Array.isArray(saved.history) ? saved.history : [];
         this.redoStack = Array.isArray(saved.redoStack) ? saved.redoStack : [];
+        for (const bucket of ['elevation_nudges', 'custom_pois']) {
+          this.pendingEdits[bucket] = (this.pendingEdits[bucket] || []).map(
+            operation => window.AtlasSculptPreview?.prepareOperation(
+              bucket, operation) || operation);
+        }
+        this.history = this.history.map(operation => ({
+          ...operation,
+          value: window.AtlasSculptPreview?.prepareOperation(
+            operation.bucket, operation.value) || operation.value,
+        }));
+        this.redoStack = this.redoStack.map(operation => ({
+          ...operation,
+          value: window.AtlasSculptPreview?.prepareOperation(
+            operation.bucket, operation.value) || operation.value,
+        }));
       } catch (_) {
         localStorage.removeItem(key);
       }
     }
     this.updateEditsBadge();
+    this.renderFeatureSelection();
+    this.loadAppliedEdits();
+  }
+
+  async selectFeatureAt(lat, lon) {
+    if (!this.currentWorldId) return;
+    const panel = document.getElementById('feature-selection-panel');
+    const name = document.getElementById('feature-selection-name');
+    const detail = document.getElementById('feature-selection-detail');
+    if (panel) panel.hidden = false;
+    if (name) name.textContent = 'Reading saved world…';
+    if (detail) detail.textContent = `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
+    try {
+      const response = await fetch(
+        `/api/worlds/${encodeURIComponent(this.currentWorldId)}/cell?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'feature query failed');
+      this.featureCandidates = Array.isArray(data.editable_features)
+        ? data.editable_features : [];
+      this.selectedFeature = this.featureCandidates[0] || null;
+      this.renderFeatureSelection();
+      this.refreshImmediatePreview();
+      if (!this.selectedFeature) {
+        this.flashFeedback('No editable feature was found at that location');
+      }
+    } catch (error) {
+      this.featureCandidates = [];
+      this.selectedFeature = null;
+      if (name) name.textContent = 'Selection unavailable';
+      if (detail) detail.textContent = error.message;
+    }
+  }
+
+  chooseFeature(featureId) {
+    this.selectedFeature = this.featureCandidates.find(
+      feature => String(feature.id) === featureId) || null;
+    this.renderFeatureSelection();
+    this.refreshImmediatePreview();
+  }
+
+  clearFeatureSelection() {
+    this.featureCandidates = [];
+    this.selectedFeature = null;
+    this.renderFeatureSelection();
+    this.refreshImmediatePreview();
+  }
+
+  renderFeatureSelection() {
+    const panel = document.getElementById('feature-selection-panel');
+    const name = document.getElementById('feature-selection-name');
+    const detail = document.getElementById('feature-selection-detail');
+    const choices = document.getElementById('feature-selection-choices');
+    if (!panel || !name || !detail || !choices) return;
+    panel.hidden = !this.selectedFeature && !this.featureCandidates.length;
+    if (!this.selectedFeature) {
+      name.textContent = 'Choose a feature';
+      detail.textContent = 'Click the map to inspect editable targets.';
+      choices.replaceChildren();
+      return;
+    }
+    name.textContent = this.selectedFeature.name || 'Selected feature';
+    detail.textContent = `${this.selectedFeature.detail || this.selectedFeature.type || ''} · ${this.selectedFeature.domain || 'world'}`;
+    choices.replaceChildren(...this.featureCandidates.map(feature => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.featureTarget = String(feature.id || '');
+      button.className = 'feature-selection-choice';
+      button.classList.toggle(
+        'is-selected', feature.id === this.selectedFeature.id);
+      button.setAttribute(
+        'aria-pressed', String(feature.id === this.selectedFeature.id));
+      button.textContent = feature.name || feature.type || 'Feature';
+      button.title = feature.detail || '';
+      return button;
+    }));
+  }
+
+  async loadAppliedEdits() {
+    const worldId = this.currentWorldId;
+    if (!worldId) return;
+    try {
+      const response = await fetch(
+        `/api/worlds/${encodeURIComponent(worldId)}/edits`);
+      const data = await response.json();
+      if (!response.ok || this.currentWorldId !== worldId) return;
+      this.appliedEdits = Array.isArray(data.operations) ? data.operations : [];
+    } catch (_) {
+      this.appliedEdits = [];
+    }
+    this.renderAppliedEdits();
+  }
+
+  renderAppliedEdits() {
+    const panel = document.getElementById('applied-edits-panel');
+    const count = document.getElementById('applied-edits-count');
+    const list = document.getElementById('applied-edits-list');
+    if (!panel || !count || !list) return;
+    panel.hidden = this.appliedEdits.length === 0;
+    count.textContent = String(this.appliedEdits.length);
+    list.replaceChildren(...this.appliedEdits.map(operation => {
+      const item = document.createElement('li');
+      const label = operation.bucket === 'custom_pois'
+        ? (operation.name || 'Story pin')
+        : (operation.mode === 'island' ? 'Island' : 'Terrain edit');
+      const state = operation.enabled === false ? 'disabled' : 'active';
+      const title = document.createElement('strong');
+      const description = document.createElement('span');
+      const identifier = document.createElement('code');
+      title.textContent = label;
+      description.textContent = `${operation.domain || 'world'} · ${state}`;
+      identifier.textContent = operation.id || 'legacy';
+      item.append(title, description, identifier);
+      return item;
+    }));
   }
 
   prepareGuidedRepair(repair, finding = {}) {
@@ -581,6 +732,23 @@ class MapEditor {
       + `y="${centre.y.toFixed(2)}">${label}</text></g>`;
   }
 
+  featureSelectionMarkup(plate) {
+    const anchor = this.selectedFeature?.anchor;
+    if (!anchor || !window.AtlasMapGeometry) return '';
+    const latitude = Number(anchor.latitude);
+    const longitude = Number(anchor.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return '';
+    const point = window.AtlasMapGeometry.latLonToPoint(
+      { left: 0, top: 0, width: plate.width, height: plate.height },
+      latitude, longitude);
+    return `<g class="feature-selection-marker" aria-label="Selected feature">`
+      + `<circle cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" r="12"></circle>`
+      + `<path d="M ${(point.x - 18).toFixed(2)} ${point.y.toFixed(2)} H ${(point.x + 18).toFixed(2)} `
+      + `M ${point.x.toFixed(2)} ${(point.y - 18).toFixed(2)} V ${(point.y + 18).toFixed(2)}"></path>`
+      + `<circle class="feature-selection-core" cx="${point.x.toFixed(2)}" `
+      + `cy="${point.y.toFixed(2)}" r="3"></circle></g>`;
+  }
+
   syncPreviewOverlay() {
     const svg = document.getElementById('sculpt-map-overlay');
     const delta = document.getElementById('sculpt-delta-overlay');
@@ -606,8 +774,9 @@ class MapEditor {
       ? this.operationMarkup({ ...template,
           lat: this.pointerCoordinate.lat, lon: this.pointerCoordinate.lon },
         -1, plate, { prospective: true }) : '';
-    svg.innerHTML = placed + prospective;
-    svg.classList.toggle('hidden', !(placed || prospective));
+    const selectedFeature = this.featureSelectionMarkup(plate);
+    svg.innerHTML = placed + prospective + selectedFeature;
+    svg.classList.toggle('hidden', !(placed || prospective || selectedFeature));
     const showResult = this.previewVisible
       && this.previewMode === 'result'
       && Boolean(this.cumulativePreview?.terrain_preview)
@@ -1019,6 +1188,7 @@ class MapEditor {
             window.mapEditor.redoStack = [];
             window.mapEditor.clearPersisted();
             window.mapEditor.updateEditsBadge();
+            window.mapEditor.loadAppliedEdits();
           }
         },
         onFailure: () => window.mapEditor?.setPreviewApplying(false),

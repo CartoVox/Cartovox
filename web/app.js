@@ -3214,7 +3214,7 @@ async function inspectMapCell(lat, lon, options = {}) {
     if (state.activeWorldId !== worldId) return;
     if (!response.ok) throw new Error(data.error || 'cell query failed');
     if (!data || Number(data.schema_version || 0) < 1
-        || Number(data.schema_version || 0) > 6
+        || Number(data.schema_version || 0) > 7
         || !data.coordinates || !data.surface) {
       throw new Error(
         'Atlas components are out of sync. Fully close Atlas Studio, reopen it, and try again.'

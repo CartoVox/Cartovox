@@ -1,0 +1,134 @@
+"""Durable identities and compatibility for feature-aware author edits."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+
+from world.edit_schema import (
+    SCHEMA_VERSION,
+    enabled_operations,
+    flatten_operations,
+    normalise_operation,
+    normalise_overrides,
+)
+from world.cell_inspector import inspect_world_cell
+from world.override import (
+    _merge_overrides,
+    apply_elevation_nudges,
+    get_world_overrides,
+    save_world_overrides,
+)
+from world.sphere import Grid
+
+
+def test_legacy_operations_gain_stable_identity_without_changing_meaning():
+    source = {
+        "elevation_nudges": [{
+            "lat": 12.5, "lon": -40.25, "radius_km": 200,
+            "mode": "island", "delta_m": 1800,
+        }],
+        "custom_pois": [],
+        "future_key": {"keep": True},
+    }
+    first = normalise_overrides(source)
+    second = normalise_overrides(source)
+    operation = first["elevation_nudges"][0]
+    assert first == second
+    assert first["schema_version"] == SCHEMA_VERSION
+    assert first["future_key"] == {"keep": True}
+    assert operation["id"].startswith("edit_legacy_")
+    assert operation["enabled"] is True
+    assert operation["domain"] == "terrain"
+    assert operation["action"] == "reshape"
+    assert operation["geometry"] == {
+        "type": "Point", "coordinates": [-40.25, 12.5]}
+    assert operation["mode"] == "island"
+    assert operation["delta_m"] == 1800
+
+
+def test_authored_identity_is_preserved_and_disabled_edits_are_filterable():
+    operation = normalise_operation("elevation_nudges", {
+        "id": "edit_authored_1234", "lat": 1, "lon": 2,
+        "mode": "delta", "delta_m": 500, "enabled": False,
+    })
+    assert operation["id"] == "edit_authored_1234"
+    assert enabled_operations([operation]) == []
+    assert enabled_operations([{**operation, "enabled": True}])[0]["id"] \
+        == "edit_authored_1234"
+
+
+def test_merge_appends_records_and_preserves_unknown_legacy_keys():
+    stored = {
+        "elevation_nudges": [{
+            "id": "edit_existing_1234", "lat": 0, "lon": 0,
+            "mode": "delta", "delta_m": 100,
+        }],
+        "custom_pois": [],
+        "custom_realms": [{"name": "Vantis"}],
+    }
+    incoming = {"custom_pois": [{
+        "id": "edit_new_pin_1234", "lat": 4, "lon": 5,
+        "name": "The Gate",
+    }]}
+    merged = _merge_overrides(stored, incoming)
+    assert merged["custom_realms"] == [{"name": "Vantis"}]
+    assert [row["id"] for row in merged["elevation_nudges"]] == [
+        "edit_existing_1234"]
+    assert [row["id"] for row in merged["custom_pois"]] == [
+        "edit_new_pin_1234"]
+
+
+def test_disabled_terrain_operation_does_not_change_elevation():
+    grid = Grid(24, 12, 6100.0)
+    elevation = np.zeros((grid.h, grid.w), dtype=float)
+    disabled = [{
+        "id": "edit_disabled_1234", "enabled": False,
+        "lat": 0, "lon": 0, "radius_km": 500,
+        "mode": "delta", "delta_m": 1800,
+    }]
+    np.testing.assert_array_equal(
+        apply_elevation_nudges(grid, elevation, disabled), elevation)
+
+
+def test_saved_overrides_round_trip_as_schema_two(tmp_path):
+    save_world_overrides(str(tmp_path), {
+        "elevation_nudges": [{
+            "lat": 0, "lon": 0, "radius_km": 100,
+            "mode": "delta", "delta_m": 300,
+        }],
+        "custom_pois": [],
+    })
+    raw = json.loads((tmp_path / "overrides.json").read_text())
+    loaded = get_world_overrides(str(tmp_path))
+    assert raw == loaded
+    assert raw["schema_version"] == SCHEMA_VERSION
+    assert len(flatten_operations(loaded)) == 1
+
+
+def test_cell_query_returns_typed_editor_targets_with_geographic_anchor(tmp_path):
+    shape = (4, 8)
+    river = np.zeros(shape, dtype=bool)
+    river[2, 4] = True
+    lake = np.zeros(shape, dtype=bool)
+    lake[2, 4] = True
+    lake_id = np.full(shape, -1, dtype=np.int16)
+    lake_id[2, 4] = 3
+    basin = np.zeros(shape, dtype=np.int16)
+    basin[2, 4] = 9
+    np.savez_compressed(
+        tmp_path / "world_data.npz",
+        elevation=np.full(shape, 120.0, dtype=np.float32),
+        land=np.ones(shape, dtype=bool),
+        biome_id=np.full(shape, 12, dtype=np.int16),
+        is_river=river, lake=lake, lake_id=lake_id,
+        drainage_basin_id=basin,
+    )
+    result = inspect_world_cell(str(tmp_path), 0.0, 0.0)
+    by_type = {row["type"]: row for row in result["editable_features"]}
+    assert by_type["river"]["id"] == "hydrology:river:9"
+    assert by_type["lake"]["id"] == "hydrology:lake:3"
+    assert by_type["biome"]["domain"] == "ecology"
+    assert by_type["land"]["anchor"] == {
+        "latitude": -22.5, "longitude": 22.5, "row": 2, "column": 4}
