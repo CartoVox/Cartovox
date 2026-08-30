@@ -816,7 +816,17 @@ def test_the_setup_guide_is_summoned_and_says_where_you_are():
     body = APP[APP.index("function setChecklistOpen"):]
     body = body[:body.index("\n}")]
     assert "host.hidden = !open" in body
+    assert "host.classList.toggle('hidden', !open)" in body
     assert "aria-expanded" in body
+
+    # The route-bar control must reveal the guide itself in one click. A
+    # compact header with another "Show guide" button is not a working setup
+    # guide from the author's point of view.
+    setup = APP[APP.index("function setupCreationChecklist"):]
+    setup = setup[:setup.index("document.getElementById('btn-checklist-mode')")]
+    assert "checklist.compact = false" in setup
+    assert setup.index("renderCreationChecklist()") < setup.index(
+        "setChecklistOpen(opening)")
 
     # The count has to reach the chip, or retiring the band costs a glance.
     render = APP[APP.index("const chip = document.getElementById('checklist-progress-chip')"):]

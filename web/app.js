@@ -13551,6 +13551,12 @@ function setChecklistOpen(open) {
   const button = document.getElementById('btn-open-checklist');
   if (!host || !button) return;
   host.hidden = !open;
+  // The checklist starts with both hiding mechanisms because `.hidden` is
+  // also the app-wide pre-render guard. Keep them in lockstep here: otherwise
+  // a click that arrives before the checklist request finishes can set
+  // `aria-expanded=true` while the reusable class still makes the guide
+  // invisible.
+  host.classList.toggle('hidden', !open);
   button.setAttribute('aria-expanded', String(open));
   button.classList.toggle('active', open);
 }
@@ -13566,7 +13572,19 @@ function setupCreationChecklist() {
   readChecklistState();
   document.getElementById('btn-open-checklist')?.addEventListener('click', () => {
     const host = document.getElementById('creation-checklist');
-    setChecklistOpen(Boolean(host?.hidden));
+    const opening = Boolean(host?.hidden);
+    if (opening) {
+      // This top-level control promises the setup guide itself. Previously it
+      // opened only the compact header and made the author find a second
+      // "Show guide" control, which looked like a failed click in the desktop
+      // window. The in-guide control still lets them collapse it afterwards.
+      checklist.expert = false;
+      checklist.compact = false;
+      checklist.open = null;
+      saveChecklistState();
+      renderCreationChecklist();
+    }
+    setChecklistOpen(opening);
   });
   document.getElementById('btn-checklist-mode')?.addEventListener('click', () => {
     checklist.expert = false;
