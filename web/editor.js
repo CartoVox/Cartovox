@@ -616,7 +616,9 @@ class MapEditor {
     if (!panel || !name || !detail || !choices) return;
     const stagedClassOperation = (this.pendingEdits.feature_removals || []).find(
       operation => operation.feature_id === this.selectedFeature?.id
-        && ['expand', 'shrink'].includes(operation.action));
+        && (['expand', 'shrink'].includes(operation.action)
+          || (operation.domain === 'fantasy'
+            && operation.feature_type === 'magical_region')));
     const stagedCivilizationOperation = (
       this.pendingEdits.feature_removals || []).find(
       operation => operation.feature_id === this.selectedFeature?.id
@@ -664,7 +666,9 @@ class MapEditor {
       && ((this.selectedFeature.domain === 'ecology'
            && this.selectedFeature.type === 'biome')
         || (this.selectedFeature.domain === 'settlement'
-            && this.selectedFeature.type === 'realm'));
+            && this.selectedFeature.type === 'realm')
+        || (this.selectedFeature.domain === 'fantasy'
+            && this.selectedFeature.type === 'magical_region'));
     const canReshapeRoute = canReshape
       && this.selectedFeature.domain === 'settlement'
       && ['road', 'sea_lane'].includes(this.selectedFeature.type);
@@ -696,7 +700,10 @@ class MapEditor {
     if (biomeActions) biomeActions.hidden = !canReshapeBiome;
     if (boundaryLabel) boundaryLabel.textContent =
       this.selectedFeature.type === 'realm'
-        ? 'Move realm frontier one band' : 'Reshape classification boundary';
+        ? 'Move realm frontier one band'
+        : this.selectedFeature.type === 'magical_region'
+          ? 'Resize magical footprint one band'
+          : 'Reshape classification boundary';
     if (routeActions) routeActions.hidden = !canReshapeRoute;
     if (civilizationActions) {
       civilizationActions.hidden = !canReshapeSettlement;
@@ -733,7 +740,7 @@ class MapEditor {
       next.textContent = this.featureCivilizationPending
         ? 'Checking the new settlement location…'
         : this.featureClassPending
-        ? 'Preparing the exact classification-boundary preview…'
+        ? 'Preparing the exact generated-feature boundary preview…'
         : 'Preparing the exact selected terrain footprint…';
       return;
     }
@@ -764,6 +771,8 @@ class MapEditor {
           : 'Reclassifies this connected patch as its dominant neighboring land biome.';
       } else if (this.selectedFeature.type === 'realm') {
         next.textContent = 'Expand or shrink this realm by one border band. Settlement cells remain protected; names, lore and political maps rebuild on Apply & re-simulate.';
+      } else if (this.selectedFeature.type === 'magical_region') {
+        next.textContent = 'Remove clears this whole generated magical footprint. Expand or shrink moves its boundary one band; leylines, routes, names, lore and maps rebuild on Apply & re-simulate.';
       } else if (canReshapeRoute) {
         next.textContent = 'Remove excludes this endpoint pair. Reroute makes the coral avoid zone expensive and lets least-cost pathfinding find another course; it does not draw a freehand line.';
       } else if (this.selectedFeature.type === 'island') {
@@ -781,6 +790,11 @@ class MapEditor {
     if (!feature || !(feature.actions || []).includes('remove')) return;
     if (feature.domain === 'terrain') {
       this.stageTerrainFeatureAction('remove');
+      return;
+    }
+    if (feature.domain === 'fantasy'
+        && feature.type === 'magical_region') {
+      this.stageBiomeFeatureAction('remove');
       return;
     }
     if ((this.pendingEdits.feature_removals || []).some(
@@ -869,8 +883,11 @@ class MapEditor {
     const worldId = this.currentWorldId;
     const isBiome = feature?.domain === 'ecology' && feature.type === 'biome';
     const isRealm = feature?.domain === 'settlement' && feature.type === 'realm';
-    if (!worldId || (!isBiome && !isRealm)
-        || !(feature.actions || []).includes('reshape')) return;
+    const isFantasy = feature?.domain === 'fantasy'
+      && feature.type === 'magical_region';
+    const permitted = action === 'remove' ? 'remove' : 'reshape';
+    if (!worldId || (!isBiome && !isRealm && !isFantasy)
+        || !(feature.actions || []).includes(permitted)) return;
     if ((this.pendingEdits.feature_removals || []).some(
       operation => operation.feature_id === feature.id)) return;
     const revision = String(
@@ -881,7 +898,9 @@ class MapEditor {
     try {
       const requestPath = isRealm
         ? `/api/worlds/${encodeURIComponent(worldId)}/feature-realm-operation`
-        : `/api/worlds/${encodeURIComponent(worldId)}/feature-class-operation`;
+        : isFantasy
+          ? `/api/worlds/${encodeURIComponent(worldId)}/feature-fantasy-operation`
+          : `/api/worlds/${encodeURIComponent(worldId)}/feature-class-operation`;
       const response = await fetch(requestPath, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -893,7 +912,7 @@ class MapEditor {
         });
       const data = await response.json();
       if (!response.ok) throw new Error(
-        data.error || `${isRealm ? 'realm' : 'biome'} reshape failed`);
+        data.error || `${isRealm ? 'realm' : isFantasy ? 'magical region' : 'biome'} edit failed`);
       if (sequence !== this._featureClassSequence
           || worldId !== this.currentWorldId
           || feature.id !== this.selectedFeature?.id
@@ -910,7 +929,7 @@ class MapEditor {
     } catch (error) {
       if (sequence === this._featureClassSequence) {
         this.flashFeedback(error.message
-          || `Could not prepare that ${isRealm ? 'realm' : 'biome'} edit`);
+          || `Could not prepare that ${isRealm ? 'realm' : isFantasy ? 'magical-region' : 'biome'} edit`);
       }
     } finally {
       if (sequence === this._featureClassSequence) {

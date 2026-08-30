@@ -355,6 +355,7 @@ def _strip_names(reading: Mapping[str, Any]) -> Dict[str, Any]:
         ("settlement", "road"): "Generated road",
         ("settlement", "sea_lane"): "Generated sea lane",
         ("settlement", "realm"): "Generated realm",
+        ("fantasy", "magical_region"): "Generated magical region",
     }
     for feature in cleaned.get("editable_features") or []:
         if not isinstance(feature, dict):

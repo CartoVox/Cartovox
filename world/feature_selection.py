@@ -128,6 +128,19 @@ def selection_mask(world_dir: str, feature_id: str) -> tuple[np.ndarray, str]:
             realm_id = int(parts[2])
             mask = _component_at(data["realm"] == realm_id, row, col)
             label = "connected realm territory"
+        elif (domain == "fantasy" and kind == "magical_region"
+              and len(parts) == 4):
+            if "fantasy_id" not in data.files:
+                raise ValueError("This world has no saved magical regions")
+            row, col = _anchor(parts[3], shape)
+            fantasy_id = int(parts[2])
+            if int(data["fantasy_id"][row, col]) != fantasy_id:
+                raise ValueError(
+                    "The selected magical region is no longer present at its anchor")
+            # The id is the generated region/type identity. Fragmented
+            # features such as floating isles are one authored target.
+            mask = data["fantasy_id"] == fantasy_id
+            label = "generated magical-region footprint"
         elif domain == "terrain" and kind == "surface" and len(parts) == 3:
             if "land" not in data.files:
                 raise ValueError("This world has no saved land mask")

@@ -24,7 +24,30 @@ from .hydrology import (
 )
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 12
+CELL_RESPONSE_SCHEMA_VERSION = 13
+
+# One source of truth for the editor's generated-feature affordances.  The
+# inspector uses this matrix directly and tests assert the complete public
+# surface, so adding a rendered class cannot quietly create another selectable
+# but uneditable dead end.
+FEATURE_EDIT_ACTIONS = {
+    "settlement": ("select", "remove", "reshape"),
+    "route": ("select", "remove", "reshape"),
+    "realm": ("select", "reshape"),
+    "river": ("select", "remove", "reshape"),
+    "lake": ("select", "remove", "reshape"),
+    "natural_region": ("select", "reshape"),
+    "relief_region": ("select", "reshape", "remove"),
+    "land_biome": ("select", "remove", "reshape"),
+    "classification": ("select",),
+    "island": ("select", "remove", "reshape"),
+    "surface": ("select",),
+    "magical_region": ("select", "remove", "reshape"),
+}
+
+
+def _feature_actions(capability: str) -> list[str]:
+    return list(FEATURE_EDIT_ACTIONS[capability])
 
 CHANNEL_MORPHOLOGY_NAMES = {
     value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()
@@ -137,6 +160,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
         land = bool(_cell(data, "land", row, col, shape, False))
         boundary_code = int(_cell(data, "boundary_type", row, col, shape, 0))
         biome_id = int(_cell(data, "biome_id", row, col, shape, -1))
+        fantasy_id = int(_cell(data, "fantasy_id", row, col, shape, 0))
         realm_id = int(_cell(data, "realm", row, col, shape, -1))
         plate_id = int(_cell(data, "plate_id", row, col, shape, -1))
         wind_u = _cell(data, "wind_u", row, col, shape)
@@ -298,7 +322,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     "detail": (f"{tier} · "
                                f"{settlement.get('kind') or 'settlement'}"),
                     "anchor": anchor,
-                    "actions": ["select", "remove", "reshape"],
+                    "actions": _feature_actions("settlement"),
                     "role": place_id,
                 })
         try:
@@ -313,7 +337,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                                if route["kind"] == "road"
                                else "Generated least-cost shipping lane"),
                     "anchor": anchor,
-                    "actions": ["select", "remove", "reshape"],
+                    "actions": _feature_actions("route"),
                     "roles": route["roles"],
                 })
         except (FileNotFoundError, OSError, KeyError, TypeError, ValueError):
@@ -329,7 +353,27 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "name": realm_name,
                 "detail": "Connected generated realm territory",
                 "anchor": anchor,
-                "actions": ["select", "reshape"],
+                "actions": _feature_actions("realm"),
+            })
+        if fantasy_id > 0:
+            try:
+                from .feature_fantasy import fantasy_reference
+                fantasy = fantasy_reference(world_dir, fantasy_id)
+            except (FileNotFoundError, OSError, KeyError, TypeError, ValueError):
+                fantasy = {}
+            fantasy_name = str(
+                fantasy.get("name") or f"Magical region {fantasy_id}")
+            class_name = str(
+                fantasy.get("class_name") or "Generated magical region")
+            editable_features.append({
+                "id": (
+                    f"fantasy:magical_region:{fantasy_id}:{row}-{col}"),
+                "domain": "fantasy",
+                "type": "magical_region",
+                "name": fantasy_name,
+                "detail": class_name,
+                "anchor": anchor,
+                "actions": _feature_actions("magical_region"),
             })
         if bool(_cell(data, "is_river", row, col, shape, False)):
             river_key = str(basin_id) if basin_id > 0 else f"{row}-{col}"
@@ -341,7 +385,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "detail": (f"Drainage basin #{basin_id}"
                            if basin_id > 0 else "Saved river channel"),
                 "anchor": anchor,
-                "actions": ["select", "remove", "reshape"],
+                "actions": _feature_actions("river"),
             })
         if lake_id >= 0:
             editable_features.append({
@@ -352,14 +396,14 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "salt_pan", row, col, shape, False)) else "Salt pan",
                 "detail": LAKE_REGIME_NAMES.get(lake_regime_id, "standing water"),
                 "anchor": anchor,
-                "actions": ["select", "remove", "reshape"],
+                "actions": _feature_actions("lake"),
             })
         if natural_region:
             natural_landform = str(
                 natural_region.get("landform") or "region")
-            natural_actions = ["select", "reshape"]
-            if natural_landform in {"mountains", "hills"}:
-                natural_actions.append("remove")
+            natural_actions = _feature_actions(
+                "relief_region" if natural_landform in {"mountains", "hills"}
+                else "natural_region")
             editable_features.append({
                 "id": f"terrain:region:{natural_region.get('id')}",
                 "domain": "terrain",
@@ -378,8 +422,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "name": biome_name,
                 "detail": "Connected biome patch at this location",
                 "anchor": anchor,
-                "actions": (["select", "remove", "reshape"]
-                            if land and lake_id < 0 else ["select"]),
+                "actions": _feature_actions(
+                    "land_biome" if land and lake_id < 0
+                    else "classification"),
             })
         landmass_km2 = (natural_region.get("landmass_km2")
                         if natural_region else None)
@@ -400,8 +445,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                         if is_island else
                         f"{_round(_cell(data, 'elevation', row, col, shape), 0):,.0f} m elevation")),
             "anchor": anchor,
-            "actions": (["select", "remove", "reshape"]
-                        if is_island else ["select"]),
+            "actions": _feature_actions("island" if is_island else "surface"),
         })
 
         return {
@@ -617,7 +661,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "realm": realm_names.get(realm_key) if realm_key else None,
             },
             "fantasy": {
-                "classification_id": _cell(data, "fantasy_id", row, col, shape),
+                "classification_id": fantasy_id if fantasy_id > 0 else None,
                 "intensity": _round(_cell(
                     data, "fantasy_intensity", row, col, shape), 3),
             },

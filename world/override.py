@@ -46,6 +46,7 @@ from .manifest import atomic_write_json, read_json
 from .edit_schema import (enabled_operations, normalise_overrides)
 from .feature_edits import (apply_biome_feature_removals,
                             apply_civilization_feature_changes,
+                            apply_fantasy_feature_changes,
                             apply_realm_feature_changes,
                             configure_route_feature_changes,
                             configure_hydrology_feature_removals,
@@ -458,6 +459,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             grid, hyd, feature_removals),
         "ecology": [],
         "civilization": [],
+        "fantasy": [],
         "settlement": [],
     }
     elev = hyd.elev
@@ -536,6 +538,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
              phase="fantasy")
         fant = Fantasy(grid, cfg, elev, land, clim, hyd, biome_id, canopy,
                        aridity, civ, np.random.default_rng(seed + 4242), tec=tec).run()
+    feature_edit_report["fantasy"] = apply_fantasy_feature_changes(
+        grid, land, fant, feature_removals)
 
     settle = Settlements(grid, cfg, elev, land, hyd, biome_id, civ,
                          fantasy=fant, surface=surface)

@@ -106,7 +106,7 @@
     },
     select: {
       name: 'Select a feature', controls: [],
-      description: 'Reads the terrain, water and ecology features under one map point.',
+      description: 'Reads terrain, water, ecology, settlements, routes, realms and magical regions under one map point.',
       instruction: 'Click the map, then choose the exact feature you intend to edit.',
     },
     mountain: {

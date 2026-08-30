@@ -521,3 +521,169 @@ def apply_realm_feature_changes(
         # frontier rather than leaving stale ownership metadata.
         settlement.find_passes()
     return reports
+
+
+def plan_fantasy_feature_change(
+        land: np.ndarray, fantasy_id: np.ndarray, row: int, col: int,
+        action: str, expected_fantasy_id: int | None = None
+) -> dict[str, Any]:
+    """Plan a whole generated magical footprint or one boundary band.
+
+    ``fantasy_id`` identifies a generated place/type rather than an arbitrary
+    painted component.  Some valid features (floating isles and drowned ruins
+    in particular) are naturally fragmented, so selection and editing retain
+    every cell with that id instead of silently leaving orphan fragments.
+    """
+    values = np.asarray(fantasy_id)
+    land = np.asarray(land, dtype=bool)
+    old_id = int(values[row, col])
+    if old_id <= 0 or (expected_fantasy_id is not None
+                       and old_id != int(expected_fantasy_id)):
+        return {"status": "unmatched", "old_id": old_id}
+    selected = values == old_id
+    surface = land if bool(land[row, col]) else ~land
+    action = str(action or "remove")
+    if action == "remove":
+        changed = selected.copy()
+    elif action == "expand":
+        # A magical place may claim ordinary ground of the same surface type,
+        # but never overwrite another generated place of power.
+        changed = neighbor_ring(selected) & surface & (values == 0)
+    elif action == "shrink":
+        changed = boundary_cells(selected)
+    else:
+        return {"status": "unsupported", "old_id": old_id}
+    if not changed.any():
+        return {"status": "no_boundary", "old_id": old_id,
+                "selected": selected, "changed": changed}
+    return {"status": "applied", "old_id": old_id,
+            "selected": selected, "changed": changed}
+
+
+def _fantasy_expansion_intensity(
+        intensity: np.ndarray, selected: np.ndarray) -> np.ndarray:
+    """Blend a new boundary band from its strongest existing neighbour."""
+    source = np.where(selected, np.asarray(intensity, dtype=float), 0.0)
+    neighbours = np.maximum(np.roll(source, 1, axis=1),
+                            np.roll(source, -1, axis=1))
+    neighbours[1:] = np.maximum(neighbours[1:], source[:-1])
+    neighbours[:-1] = np.maximum(neighbours[:-1], source[1:])
+    return np.clip(np.maximum(0.31, neighbours * 0.82), 0.0, 1.0)
+
+
+def _refresh_fantasy_region(grid, fantasy, fantasy_id: int) -> None:
+    """Keep region metadata and leyline nodes aligned with the edited raster."""
+    values = np.asarray(fantasy.id_map)
+    matching = [
+        index for index, region in enumerate(getattr(fantasy, "regions", []) or [])
+        if int(region.get("fantasy_id", 0) or 0) == int(fantasy_id)
+        and not region.get("author_named") and not region.get("custom_lore")
+    ]
+    mask = values == int(fantasy_id)
+    if not mask.any():
+        removed_themes = {
+            fantasy.regions[index].get("theme") for index in matching
+            if fantasy.regions[index].get("theme")
+        }
+        fantasy.regions = [
+            region for index, region in enumerate(fantasy.regions)
+            if index not in set(matching)
+        ]
+        remaining_themes = {
+            region.get("theme") for region in fantasy.regions
+            if region.get("theme")
+        }
+        descriptions = {
+            "volcanic": "a volcanic chain and the country it poisons",
+            "blight": "a blight eating one realm's farmland",
+            "fey": "a fey hinterland and the isles above it",
+            "ocean": "a maelstrom and the coast it drowned",
+            "frost": "a frostbound reach",
+            "fungal": "a fungal wood in the wet tropics",
+        }
+        discarded = {
+            descriptions[theme] for theme in removed_themes - remaining_themes
+            if theme in descriptions
+        }
+        fantasy.themes = [
+            theme for theme in (getattr(fantasy, "themes", []) or [])
+            if theme not in discarded
+        ]
+        return
+    if not matching:
+        # A generated raster without its source record is an old/incomplete
+        # world. Preserve the raster edit, but do not invent lore metadata.
+        return
+    weights = np.asarray(grid.cell_area_km2, dtype=float)[mask]
+    xyz = np.asarray(grid.xyz, dtype=float)[mask]
+    centre = np.average(xyz, axis=0, weights=weights)
+    centre /= max(float(np.linalg.norm(centre)), 1e-12)
+    latitude = float(np.rad2deg(np.arcsin(np.clip(centre[2], -1.0, 1.0))))
+    longitude = float(np.rad2deg(np.arctan2(centre[1], centre[0])))
+    area = float(weights.sum())
+    region = fantasy.regions[matching[0]]
+    region["lat"] = latitude
+    region["lon"] = longitude
+    region["area_km2"] = area
+    region["radius_km"] = float(np.sqrt(area / np.pi))
+
+
+def apply_fantasy_feature_changes(
+        grid, land: np.ndarray, fantasy,
+        operations: Iterable[Mapping[str, Any]]) -> list[dict]:
+    """Replay magical-region removal/resizing before roads are solved.
+
+    Leylines are a derived network of region nodes, so they are regenerated
+    after the authoritative footprints and metadata have changed.
+    """
+    relevant = [
+        operation for operation in enabled_operations(operations)
+        if operation.get("domain") == "fantasy"
+        and operation.get("feature_type") == "magical_region"
+    ]
+    if not relevant:
+        return []
+    if fantasy is None:
+        return [_result(operation, "unmatched") for operation in relevant]
+
+    values = np.asarray(fantasy.id_map).copy()
+    intensity = np.asarray(fantasy.intensity, dtype=float).copy()
+    reports = []
+    changed_any = False
+    for operation in relevant:
+        try:
+            row, col = anchor_cell(grid, operation)
+        except ValueError as exc:
+            reports.append(_result(
+                operation, "invalid_anchor", reason=str(exc)))
+            continue
+        parts = str(operation.get("feature_id") or "").split(":")
+        try:
+            expected_id = int(parts[2]) if len(parts) >= 3 else None
+        except (TypeError, ValueError):
+            expected_id = None
+        action = str(operation.get("action") or "remove")
+        planned = plan_fantasy_feature_change(
+            land, values, row, col, action, expected_id)
+        if planned["status"] != "applied":
+            reports.append(_result(operation, planned["status"]))
+            continue
+        changed = np.asarray(planned["changed"], dtype=bool)
+        fantasy_id = int(planned["old_id"])
+        if action == "expand":
+            intensity[changed] = _fantasy_expansion_intensity(
+                intensity, planned["selected"])[changed]
+            values[changed] = fantasy_id
+        else:
+            values[changed] = 0
+            intensity[changed] = 0.0
+        fantasy.id_map = values.astype(np.int16)
+        fantasy.intensity = np.clip(intensity, 0.0, 1.0).astype(np.float32)
+        _refresh_fantasy_region(grid, fantasy, fantasy_id)
+        changed_any = True
+        reports.append(_result(
+            operation, "applied", int(changed.sum()), action=action,
+            fantasy_id=fantasy_id))
+    if changed_any:
+        fantasy.leylines = fantasy._leylines()
+    return reports

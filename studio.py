@@ -3878,6 +3878,30 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return self._send_json({"error": self._error_text(exc)}, 400)
 
         elif path.startswith("/api/worlds/") and path.endswith(
+                "/feature-fantasy-operation"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            try:
+                from world.feature_fantasy import (
+                    build_fantasy_feature_operation,
+                )
+                payload = build_fantasy_feature_operation(
+                    world_dir,
+                    body.get("feature_id"),
+                    body.get("action"),
+                    expected_revision=body.get("active_revision"),
+                )
+                return self._send_json(payload)
+            except RuntimeError as exc:
+                return self._send_json({"error": str(exc)}, 409)
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 409)
+            except (KeyError, TypeError, ValueError) as exc:
+                return self._send_json({"error": self._error_text(exc)}, 400)
+
+        elif path.startswith("/api/worlds/") and path.endswith(
                 "/feature-route-operation"):
             world_id = path.split("/")[3]
             world_dir = self._resolve_world_dir(world_id)
