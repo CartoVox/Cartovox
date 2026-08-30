@@ -1,0 +1,22 @@
+Atlas Studio 0.7.3 — Map inspection and setup guide reliability
+
+Atlas Studio 0.7.3 is a corrective update for two release-blocking interface problems found before the previous installers were distributed. It restores map inspection against the current desktop response format and makes the Create setup guide resilient when its first request is slow or unsuccessful.
+
+## Map inspection works with current worlds
+
+- Clicking a map location now accepts every cell-inspection response schema supported by the bundled desktop application.
+- The browser and Python response versions are kept in lockstep by a focused regression check, preventing another packaged build from rejecting valid current responses as out of sync.
+- Existing worlds and simulation data are unchanged.
+
+## Setup guide remains usable
+
+- Opening the setup guide now shows its interface immediately while the guide data loads.
+- A failed request presents a clear error and Try again action instead of making the button appear unresponsive.
+- The packaged-app smoke test now exercises the authenticated setup-guide endpoint, catching failures that browser-only testing could miss.
+
+## Compatibility and distribution
+
+- Existing projects remain readable and are not re-simulated by this update.
+- Atlas Studio remains local and limited to invited testers with an offline beta key. Worlds, maps, settings, reports, textures and author data remain on the tester's machine.
+
+Installers are distributed separately by the project owner through the tester community. This GitHub release entry contains release notes only. Local builds are prepared for Apple Silicon macOS, Windows x64, Debian/Ubuntu Linux x64, and portable glibc 2.28 Linux x64; these early installers may be unsigned.
