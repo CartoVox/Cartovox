@@ -52,7 +52,8 @@ from world.manifest import (ensure_manifest, json_safe, load_manifest, read_json
                             atomic_write_json, update_manifest)
 from world.geologic_history import (
     CycleConfig, GeologicCycle, load_initial_mask, save_history,
-    select_saved_foundation, ensure_saved_history_frame)
+    select_saved_foundation, ensure_saved_history_frame,
+    render_initial_continent_preview, with_tectonic_tempo)
 from world.cell_inspector import inspect_world_cell
 from world.map_catalog import build_map_catalog
 from world.generation_quality import enforce_studio_quality
@@ -1158,6 +1159,21 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path == "/api/geologic-histories":
             return self._send_json({"histories": _list_geologic_histories()})
+
+        elif path == "/api/geologic-history/initial-continent":
+            seed = max(-2147483648, min(
+                2147483647, int(query.get("seed", ["60613"])[0])))
+            height = max(48, min(
+                180, int(query.get("height", ["180"])[0])))
+            continent_fraction = max(0.08, min(
+                0.65, float(query.get("continental_fraction", ["0.36"])[0])))
+            cfg = dataclasses.replace(
+                CycleConfig(), seed=seed, width=height * 2, height=height,
+                continental_fraction=continent_fraction)
+            body = render_initial_continent_preview(cfg)
+            return self._send_bytes(
+                body, "image/png", etag=self._body_etag(body),
+                cache_control="private, max-age=300")
 
         elif path.startswith("/api/geologic-history/"):
             parts = path.strip("/").split("/")
@@ -2310,6 +2326,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                         body.get("milankovitch_enabled", True)),
                     breakup_end_myr=duration * 0.36,
                     convergence_start_myr=duration * 0.46)
+                cfg = with_tectonic_tempo(
+                    cfg, str(body.get("tectonic_tempo", "measured")))
 
                 history_id = f"history_{uuid.uuid4().hex[:12]}"
                 history_dir = _history_dir(history_id)

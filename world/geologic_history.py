@@ -16,6 +16,7 @@ new random plate mosaic on every frame.
 from __future__ import annotations
 
 import dataclasses
+import io
 import json
 import os
 from dataclasses import dataclass, field
@@ -131,6 +132,34 @@ class CycleConfig:
         return self
 
 
+TECTONIC_TEMPO_PROFILES = {
+    "gentle": {
+        "plate_speed_min_deg_myr": 0.16,
+        "plate_speed_max_deg_myr": 0.58,
+        "motion_reorientation": 0.12,
+    },
+    "measured": {
+        "plate_speed_min_deg_myr": 0.25,
+        "plate_speed_max_deg_myr": 0.85,
+        "motion_reorientation": 0.18,
+    },
+    "restless": {
+        "plate_speed_min_deg_myr": 0.38,
+        "plate_speed_max_deg_myr": 1.18,
+        "motion_reorientation": 0.26,
+    },
+}
+
+
+def with_tectonic_tempo(config: CycleConfig, tempo: str) -> CycleConfig:
+    """Apply one bounded, author-facing plate-motion character."""
+    key = str(tempo or "measured").strip().lower()
+    if key not in TECTONIC_TEMPO_PROFILES:
+        choices = ", ".join(TECTONIC_TEMPO_PROFILES)
+        raise ValueError(f"tectonic tempo must be one of: {choices}")
+    return dataclasses.replace(config, **TECTONIC_TEMPO_PROFILES[key])
+
+
 @dataclass
 class GeologicState:
     """All persistent state at one geological instant."""
@@ -244,6 +273,8 @@ class GeologicCycle:
             self.grid.cell_area_km2[out].sum() / self.grid.total_area_km2)
         if area_fraction < 0.03:
             raise ValueError("initial continent mask contains too little crust")
+        if area_fraction > 0.85:
+            raise ValueError("initial continent mask leaves too little connected ocean")
         return out.copy()
 
     def _procedural_supercontinent(self) -> np.ndarray:
@@ -976,6 +1007,17 @@ def load_initial_mask(path: str, width: int, height: int) -> np.ndarray:
                  + 0.0722 * pixels[..., 2])
     painted = pixels[..., 3] > 24.0
     return painted & (luminance >= 127.5)
+
+
+def render_initial_continent_preview(config: CycleConfig) -> bytes:
+    """Render the exact procedural crust mask a history run would start from."""
+    mask = GeologicCycle(config).initial_mask
+    rgb = np.empty((*mask.shape, 3), dtype=np.uint8)
+    rgb[...] = (7, 17, 28)
+    rgb[mask] = (255, 255, 255)
+    output = io.BytesIO()
+    Image.fromarray(rgb, mode="RGB").save(output, format="PNG", optimize=True)
+    return output.getvalue()
 
 
 @dataclass

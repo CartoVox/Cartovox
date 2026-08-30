@@ -1281,7 +1281,14 @@
               <label class="brief-field"><span>Major plates</span>
                 <input id="history-plates" type="number" min="5" max="24" value="12">
               </label>
-              <label class="brief-field"><span>Continental crust</span>
+              <label class="brief-field"><span>Tectonic tempo</span>
+                <select id="history-tectonic-tempo">
+                  <option value="gentle">Gentle · slower drift</option>
+                  <option value="measured" selected>Measured · Earthlike</option>
+                  <option value="restless">Restless · faster change</option>
+                </select>
+              </label>
+              <label class="brief-field"><span>Generated crust target</span>
                 <select id="history-land-fraction">
                   <option value="0.28">Sparse · 28%</option>
                   <option value="0.36" selected>Earthlike · 36%</option>
@@ -1304,25 +1311,12 @@
               </span>
             </label>
 
-            <div class="continent-sketch-head">
-              <div>
-                <span class="field-label">Initial supercontinent</span>
-                <p>Leave untouched for a generated outline, or paint your own
-                   in white. The map wraps at its left and right edges.</p>
-              </div>
-              <span id="history-mask-state" class="badge">Generated</span>
+            <div class="history-start-summary">
+              <span class="field-label">Starting crust</span>
+              <strong id="history-start-summary">Generated outline</strong>
+              <p>Shape it in the large editor beside these controls. A custom
+                 drawing uses its measured land share instead of the generated target.</p>
             </div>
-            <div class="continent-sketch-tools" role="toolbar" aria-label="Continent drawing tools">
-              <button id="history-brush" class="editor-tool-btn active" type="button">Add land</button>
-              <button id="history-eraser" class="editor-tool-btn" type="button">Erase</button>
-              <label class="slider">Brush
-                <input id="history-brush-size" type="range" min="4" max="44" value="18">
-              </label>
-              <button id="history-clear" class="editor-tool-btn" type="button">Clear</button>
-              <button id="history-generated" class="editor-tool-btn" type="button">Use generated</button>
-            </div>
-            <canvas id="history-mask-canvas" width="720" height="360"
-                    aria-label="Draw the initial supercontinent"></canvas>
 
             <button id="btn-run-history" class="btn btn-primary history-run" type="button">
               Simulate the cycle
@@ -1333,17 +1327,72 @@
           <div class="history-stage">
             <header class="page-head compact history-stage-head">
               <div>
-                <span class="eyebrow">Time machine</span>
-                <h2>Inspect the consequences</h2>
-                <p>Plate identity, crust age, terranes, climate proxies, and
-                   geological events persist from one frame to the next.</p>
+                <span id="history-stage-eyebrow" class="eyebrow">Crust workshop</span>
+                <h2 id="history-stage-title">Shape the starting world</h2>
+                <p id="history-stage-copy">Begin from the exact generated outline or draw your own crust, then check its land share before committing to a long simulation.</p>
               </div>
               <span id="history-selected-badge" class="badge hidden">Foundation selected</span>
             </header>
 
-            <div id="history-empty" class="empty-state history-empty">
-              <p>Run a cycle to reveal the timeline. This experiment is kept
-                 separate from your finished-world library until you promote an era.</p>
+            <div id="history-empty" class="history-authoring">
+              <div class="history-authoring-head">
+                <div>
+                  <span class="field-label">1 · Shape the starting crust</span>
+                  <h3>Draw a supercontinent at map scale</h3>
+                  <p>White becomes continental crust; dark remains ocean. Draw
+                     an outline and release to fill it, or close a boundary with
+                     the brush and fill its middle with one click.</p>
+                </div>
+                <span id="history-mask-state" class="badge">Loading generated outline…</span>
+              </div>
+
+              <div class="continent-sketch-tools" role="toolbar" aria-label="Continent drawing tools">
+                <div class="history-tool-group" role="group" aria-label="Drawing mode">
+                  <button id="history-brush" class="editor-tool-btn active" type="button"
+                          aria-pressed="true">Brush land</button>
+                  <button id="history-outline" class="editor-tool-btn" type="button"
+                          aria-pressed="false">Outline + fill</button>
+                  <button id="history-fill" class="editor-tool-btn" type="button"
+                          aria-pressed="false">Fill enclosed</button>
+                  <button id="history-eraser" class="editor-tool-btn" type="button"
+                          aria-pressed="false">Erase</button>
+                </div>
+                <label class="history-brush-control" for="history-brush-size">
+                  <span>Brush width <output id="history-brush-size-value">32 px</output></span>
+                  <input id="history-brush-size" type="range" min="6" max="120" value="32">
+                </label>
+                <div class="history-tool-group history-edit-actions" role="group" aria-label="Edit drawing">
+                  <button id="history-undo" class="editor-tool-btn" type="button" disabled>Undo</button>
+                  <button id="history-redo" class="editor-tool-btn" type="button" disabled>Redo</button>
+                  <button id="history-clear" class="editor-tool-btn" type="button">Clear</button>
+                  <button id="history-generated" class="editor-tool-btn" type="button">Use generated outline</button>
+                </div>
+              </div>
+
+              <div class="history-canvas-shell">
+                <canvas id="history-mask-canvas" width="1200" height="600" tabindex="0"
+                        aria-label="Draw the initial supercontinent"></canvas>
+                <span id="history-brush-cursor" class="history-brush-cursor" aria-hidden="true"></span>
+                <div class="history-canvas-legend" aria-hidden="true">
+                  <span><i class="history-legend-land"></i>continental crust</span>
+                  <span><i class="history-legend-ocean"></i>oceanic crust</span>
+                  <span>left and right edges wrap</span>
+                </div>
+              </div>
+
+              <div class="history-mask-audit" aria-live="polite">
+                <div><span>Painted crust</span><strong id="history-land-share">—</strong></div>
+                <div><span>Landmasses</span><strong id="history-landmasses">—</strong></div>
+                <p id="history-mask-guidance">Preparing the generated starting continent…</p>
+              </div>
+              <details id="history-drawing-help" class="history-drawing-help">
+                <summary>How the drawing tools work</summary>
+                <p><strong>Outline + fill</strong> closes and fills the shape as
+                   soon as you release. <strong>Fill enclosed</strong> paints the
+                   dark area inside an existing closed boundary. The brush wraps
+                   across the left and right map edges; Undo and Redo keep up to
+                   twelve drawing steps.</p>
+              </details>
             </div>
 
             <div id="history-result" class="history-result hidden">
@@ -1384,6 +1433,7 @@
                 <div id="history-events" class="history-events"></div>
               </div>
               <div class="history-actions">
+                <button id="btn-edit-history-foundation" class="btn btn-ghost" type="button">Edit starting continent</button>
                 <button id="btn-select-era" class="btn btn-ghost" type="button">Keep this era as foundation</button>
                 <button id="btn-promote-era" class="btn btn-primary" type="button" disabled>Generate a finished world from it</button>
               </div>
@@ -3048,6 +3098,7 @@
   <script src="units.js"></script>
   <script src="map-geometry.js"></script>
   <script src="sculpt-preview.js"></script>
+  <script src="deep-time-editor.js"></script>
   <script src="map-density.js"></script>
   <script src="map-workspace.js"></script>
   <script src="create-workflow.js"></script>

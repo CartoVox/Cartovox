@@ -693,7 +693,7 @@ a { color: inherit; text-decoration: none; }
   line-height: 1.2;
 }
 .history-controls .side-head p,
-.continent-sketch-head p {
+.history-authoring-head p {
   margin-top: 7px;
   color: var(--ink-3);
   font-size: 0.75rem;
@@ -711,37 +711,133 @@ a { color: inherit; text-decoration: none; }
   border-radius: var(--r-sm);
   background: var(--bg-panel);
 }
-.continent-sketch-head {
+.history-start-summary {
+  margin: 2px 0 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+}
+.history-start-summary strong { display: block; margin-top: 5px; font-size: 0.8125rem; }
+.history-start-summary p { margin-top: 5px; color: var(--ink-3); font-size: 0.6875rem; line-height: 1.45; }
+.history-authoring {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-2);
+}
+.history-authoring-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 8px;
 }
-.continent-sketch-head > div { min-width: 0; }
+.history-authoring-head > div { min-width: 0; }
+.history-authoring-head h3 { margin-top: 5px; font-family: var(--display); font-size: 1.125rem; }
+.history-authoring-head p { max-width: 72ch; }
 .continent-sketch-tools {
-  display: grid;
-  grid-template-columns: auto auto minmax(86px, 1fr) auto auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 3px;
-  margin: 11px 0 8px;
+  gap: 8px 12px;
+  margin: 15px 0 10px;
   overflow: visible;
-  padding: 2px;
+  padding: 8px;
+  border: 1px solid var(--line);
   border-radius: var(--r-sm);
   background: var(--bg-panel);
 }
-.continent-sketch-tools .slider { margin-left: 4px; white-space: nowrap; }
-.continent-sketch-tools .slider input { width: 100%; min-width: 38px; }
+.history-tool-group { display: flex; align-items: center; gap: 4px; }
+.history-tool-group .editor-tool-btn { min-height: 34px; }
+.history-brush-control {
+  display: grid;
+  flex: 1 1 180px;
+  min-width: 150px;
+  gap: 4px;
+  color: var(--ink-3);
+  font-size: 0.65625rem;
+}
+.history-brush-control span { display: flex; justify-content: space-between; gap: 10px; }
+.history-brush-control output { color: var(--accent-hi); font-family: var(--mono); }
+.history-brush-control input { width: 100%; margin: 0; accent-color: var(--accent); }
+.history-edit-actions { margin-left: auto; }
+.history-canvas-shell {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: #07111c;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.025);
+}
 #history-mask-canvas {
   display: block;
   width: 100%;
   aspect-ratio: 2 / 1;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
   background: #07111c;
-  cursor: crosshair;
+  cursor: none;
   touch-action: none;
 }
+.history-brush-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: none;
+  width: var(--history-brush-cursor-size, 32px);
+  height: var(--history-brush-cursor-size, 32px);
+  border: 1px solid rgba(255,255,255,.9);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.75), 0 1px 5px rgba(0,0,0,.45);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+.history-canvas-shell:hover .history-brush-cursor { display: block; }
+.history-canvas-shell.is-fill-mode .history-brush-cursor {
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+  border-color: var(--accent-hi);
+}
+.history-canvas-legend {
+  position: absolute;
+  left: 10px;
+  bottom: 9px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: var(--r-pill);
+  background: rgba(7,17,28,.82);
+  color: #c8ced8;
+  font-size: 0.5625rem;
+  backdrop-filter: blur(8px);
+}
+.history-canvas-legend span { display: flex; align-items: center; gap: 4px; }
+.history-canvas-legend i { width: 9px; height: 9px; border: 1px solid rgba(255,255,255,.35); border-radius: 2px; }
+.history-legend-land { background: #fff; }
+.history-legend-ocean { background: #07111c; }
+.history-mask-audit {
+  display: grid;
+  grid-template-columns: auto auto minmax(220px, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.history-mask-audit > div {
+  min-width: 118px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+}
+.history-mask-audit span { display: block; color: var(--ink-3); font-size: 0.5625rem; text-transform: uppercase; letter-spacing: .05em; }
+.history-mask-audit strong { display: block; margin-top: 2px; font-family: var(--mono); font-size: 0.8125rem; }
+.history-mask-audit p { color: var(--ink-3); font-size: 0.6875rem; line-height: 1.45; }
+.history-mask-audit p.is-warning { color: var(--warning); }
+.history-drawing-help { margin-top: 9px; color: var(--ink-3); font-size: 0.6875rem; }
+.history-drawing-help summary { width: fit-content; color: var(--ink-2); cursor: pointer; }
+.history-drawing-help p { margin-top: 7px; max-width: 85ch; line-height: 1.5; }
 .history-run { width: 100%; margin-top: 14px; }
 #history-run-status { display: block; margin-top: 8px; min-height: 18px; }
 .history-stage {
@@ -4962,8 +5058,16 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .history-actions .btn { width: 100%; }
   .history-playback { flex-wrap: wrap; }
   .history-playback > span { width: 100%; margin-left: 0; }
-  .continent-sketch-tools { grid-template-columns: auto auto minmax(90px, 1fr) auto; }
-  #history-generated { grid-column: 1 / -1; }
+  .history-authoring { padding: 12px; }
+  .history-authoring-head { flex-direction: column; }
+  .continent-sketch-tools { align-items: stretch; flex-direction: column; }
+  .history-tool-group { flex-wrap: wrap; }
+  .history-edit-actions { margin-left: 0; }
+  .history-brush-control { width: 100%; }
+  .history-mask-audit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .history-mask-audit > div { min-width: 0; }
+  .history-mask-audit p { grid-column: 1 / -1; }
+  .history-canvas-legend span:last-child { display: none; }
   .compare-grid { grid-auto-columns: minmax(270px, 88vw); }
   .studio-layout {
     display: flex;
