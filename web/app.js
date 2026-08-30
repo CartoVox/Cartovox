@@ -1690,7 +1690,6 @@ function candidateCardMarkup(w) {
           </div>
           <div class="card-actions">
             <button class="btn btn-primary" data-ui-action="candidate-inspect" data-seed="${seed}">Preview</button>
-            <button class="btn btn-ghost candidate-generate" data-ui-action="candidate-generate" data-seed="${seed}" data-preset="${preset}">${escapeHtml(currentGenerationActionModel().label)}</button>
             <label class="compare-choice">
               <input type="checkbox" ${checked ? 'checked' : ''}
                      data-ui-action="candidate-compare" data-seed="${seed}">
@@ -1703,6 +1702,7 @@ function candidateCardMarkup(w) {
                 <button class="btn btn-ghost ${decision.rejected ? 'danger-soft' : ''}" data-ui-action="candidate-curate" data-seed="${seed}" data-curation-action="reject">${decision.rejected ? 'Restore candidate' : 'Reject candidate'}</button>
               </div>
             </details>
+            <button class="btn btn-primary candidate-generate" data-ui-action="candidate-generate" data-seed="${seed}" data-preset="${preset}">${escapeHtml(currentGenerationActionModel().label)}</button>
           </div>
         </div>
       </article>
