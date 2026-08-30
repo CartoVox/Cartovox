@@ -33,8 +33,17 @@ GIB = 1024 ** 3
 # product thresholds rather than operating-system limits, so expose them in the
 # response and in tests instead of burying unexplained numbers in the client.
 LONG_PUBLICATION_SECONDS = 10 * 60
-STORAGE_WARNING_BYTES = 500 * MIB
 FREE_SPACE_RESERVE_BYTES = 1 * GIB
+
+# "Large" is a question about this disk, not about a number. Atlas can read
+# free space, so a run is only worth warning about when it would take a real
+# share of what is left: half. The flat 500 MiB line warned about a 100 MB run
+# on a machine reporting 506 GiB free, which teaches an author to ignore the
+# warning that matters.
+STORAGE_WARNING_FREE_SHARE = 0.5
+# Only when the disk cannot be read at all. A warning that can never fire is
+# no better than one that always does.
+STORAGE_WARNING_BYTES = 500 * MIB
 
 REFERENCE_MACHINE = "fast Apple Silicon development Mac"
 REFERENCE_NOTE = (
@@ -442,12 +451,25 @@ def preflight(*, cfg: Any, quick: bool = False, atlas: bool = False,
                      "current plate and finish the remaining sheets later."),
             "action": "draft",
         })
-    if storage["range_bytes"][1] > STORAGE_WARNING_BYTES:
+    upper = storage["range_bytes"][1]
+    free_bytes = storage["free"].get("free_bytes")
+    if isinstance(free_bytes, int) and free_bytes > 0:
+        share = upper / free_bytes
+        if share >= STORAGE_WARNING_FREE_SHARE:
+            warnings.append({
+                "id": "large-output",
+                "title": "Large local output",
+                "text": (f"This run may add {storage['range_text']}, which is "
+                         f"{round(share * 100)}% of the "
+                         f"{storage['free']['free_text']} Atlas can see free."),
+            })
+    elif upper > STORAGE_WARNING_BYTES:
         warnings.append({
             "id": "large-output",
             "title": "Large local output",
-            "text": (f"This run may add {storage['range_text']}, above the "
-                     f"{storage['warning_threshold_text']} warning threshold."),
+            "text": (f"This run may add {storage['range_text']}. Free disk "
+                     "space could not be read, so this is measured against "
+                     f"the {storage['warning_threshold_text']} fallback."),
         })
     free = storage["free"].get("free_bytes")
     if isinstance(free, int) and free < storage["range_bytes"][1] + FREE_SPACE_RESERVE_BYTES:

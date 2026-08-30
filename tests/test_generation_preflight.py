@@ -11,6 +11,7 @@ from world.config import CONFIG
 from world.generation_preflight import (
     LONG_PUBLICATION_SECONDS,
     STORAGE_WARNING_BYTES,
+    STORAGE_WARNING_FREE_SHARE,
     preflight,
 )
 
@@ -47,8 +48,11 @@ def test_publication_preflight_resolves_every_cost_lever(tmp_path):
     assert timing["range_seconds"] == [20 * 60, 25 * 60]
     assert timing["reference_machine"] == "fast Apple Silicon development Mac"
     assert timing["range_seconds"][1] > LONG_PUBLICATION_SECONDS
+    # No storage warning: the run is large in bytes but tiny against a
+    # development disk, and "large" is a question about this disk. See
+    # test_a_large_output_is_measured_against_the_disk_it_lands_on.
     assert {warning["id"] for warning in result["warnings"]} == {
-        "long-publication", "large-output"}
+        "long-publication"}
     assert result["storage"]["range_bytes"][1] > STORAGE_WARNING_BYTES
 
 
@@ -246,8 +250,7 @@ def test_the_checklist_endpoint_resolves_the_run_the_caller_asked_for():
     publication = plan(atlas="1", quick="0")
     assert publication["shape"]["quality"] == "publication"
     assert publication["shape"]["plate_count"]["maximum"] == 12
-    assert {w["id"] for w in publication["warnings"]} == {
-        "long-publication", "large-output"}
+    assert {w["id"] for w in publication["warnings"]} == {"long-publication"}
 
     quick = plan(atlas="0", quick="1")
     assert quick["shape"]["grid"]["width"] == 720
@@ -272,3 +275,70 @@ def test_the_visible_client_keeps_both_publication_escape_hatches():
     assert "Use Draft finish" in source
     assert "Stop after this plate" in source
     assert "atlas_options: collectAtlasOptions()" in source
+
+
+def _preflight_with_free_bytes(monkeypatch, tmp_path, free_bytes, **kwargs):
+    """Run a preflight against a disk of a chosen size."""
+    import shutil
+    from collections import namedtuple
+
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(
+        shutil, "disk_usage",
+        lambda _path: usage(total=free_bytes * 2, used=free_bytes,
+                            free=free_bytes))
+    options = {"cfg": CONFIG, "quick": False, "atlas": True,
+               "atlas_options": ALL_SHEETS, "history": [],
+               "storage_path": tmp_path}
+    options.update(kwargs)
+    return preflight(**options)
+
+
+def test_a_large_output_is_measured_against_the_disk_it_lands_on(
+        monkeypatch, tmp_path):
+    """The flat 500 MiB line warned about a 100 MB run on a machine with
+    506 GiB free, which teaches an author to ignore the warning that matters.
+
+    Atlas can read free space, so the question is what share of it the run
+    takes.
+    """
+    roomy = _preflight_with_free_bytes(monkeypatch, tmp_path, 500 * 1024 ** 3)
+    assert "large-output" not in {w["id"] for w in roomy["warnings"]}
+
+    upper = roomy["storage"]["range_bytes"][1]
+    # A disk with exactly twice the run in it is the boundary: half of free.
+    boundary = _preflight_with_free_bytes(
+        monkeypatch, tmp_path, int(upper / STORAGE_WARNING_FREE_SHARE))
+    ids = {w["id"] for w in boundary["warnings"]}
+    assert "large-output" in ids
+
+    text = next(w["text"] for w in boundary["warnings"]
+                if w["id"] == "large-output")
+    assert "% of the" in text, "the warning must say what share it is taking"
+
+
+def test_a_roomy_disk_still_warns_when_the_run_would_not_fit(
+        monkeypatch, tmp_path):
+    """The two storage warnings answer different questions and both stay:
+    `large-output` is about proportion, `low-disk` about fitting at all."""
+    tight = _preflight_with_free_bytes(monkeypatch, tmp_path, 64 * 1024 ** 2)
+    ids = {w["id"] for w in tight["warnings"]}
+    assert "low-disk" in ids
+    assert "large-output" in ids
+
+
+def test_the_flat_threshold_is_only_a_fallback_for_an_unreadable_disk(
+        monkeypatch, tmp_path):
+    """A warning that can never fire is no better than one that always does."""
+    import world.generation_preflight as module
+
+    monkeypatch.setattr(module, "disk_space", lambda _path=None: {
+        "path": str(tmp_path), "available": False, "free_bytes": None,
+        "total_bytes": None, "free_text": "Unavailable"})
+    result = preflight(cfg=CONFIG, quick=False, atlas=True,
+                       atlas_options=ALL_SHEETS, history=[],
+                       storage_path=tmp_path)
+    warning = next((w for w in result["warnings"]
+                    if w["id"] == "large-output"), None)
+    assert warning is not None
+    assert "fallback" in warning["text"]
