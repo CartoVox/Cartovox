@@ -135,7 +135,6 @@ BRIEF = {
     "brief-budget": PERSISTENT,
     "composer-options": PERSISTENT,
     "btn-open-checklist": PERSISTENT,
-    "create-resolution-promise": PERSISTENT,
     "btn-checklist-mode": "MODE:checklist",
     "btn-expert-mode": "MODE:checklist",
 
@@ -831,36 +830,6 @@ def test_retiring_the_band_did_not_retire_the_cost_strip():
         "the preflight must not be gated on the guide being visible")
 
 
-def test_the_resolution_promise_kept_its_only_home():
-    """A policy the app states on purpose — RESOLUTION_PROMISE in
-    world/workflows.py — with nowhere else to read it.
-
-    So it moved to the run it describes rather than being deleted, and it is
-    a disclosure rather than a band standing on every visit forever.
-    """
-    toolbar = INDEX[INDEX.index('<div class="create-toolbar"'):
-                    INDEX.index('<div class="foundry-layout"')]
-    assert 'id="create-resolution-promise"' in toolbar
-    assert "<details" in toolbar[toolbar.index('id="create-resolution-promise"') - 60:
-                                 toolbar.index('id="create-resolution-promise"')]
-    assert 'id="create-resolution-promise-text"' in toolbar
-    workflows = (ROOT / "world" / "workflows.py").read_text(encoding="utf-8")
-    assert "RESOLUTION_PROMISE" in workflows
-
-
-def test_a_details_laid_out_as_flex_stops_hiding_its_own_content():
-    """The rule was written for it as a paragraph and it is a <details> now.
-
-    Inherited, `display: flex` made the closed disclosure lay out its span at
-    56x459px inside a 40px box. Block when closed, flex only when open.
-    """
-    block = _create_head_block()
-    rule = block[block.index("#tab-explorer .create-resolution-promise {"):]
-    rule = rule[:rule.index("}")]
-    assert "display: block" in rule
-    assert "#tab-explorer .create-resolution-promise[open] {" in block
-
-
 def test_advice_leaves_and_conditions_stay():
     """"Large local output" and "Long publication batch" are advice about a
     run, not conditions that stop one.
@@ -925,3 +894,21 @@ def test_nothing_the_notice_carries_expires_with_it():
     facts = facts[:facts.index("</div>")]
     assert "timing.range_text" in facts, "the time stays on screen"
     assert "storage.range_text" in facts, "the size stays on screen"
+
+
+def test_the_run_note_is_readable_at_the_size_it_matters_most():
+    """With the illustrated atlas on, this note is the batch-operation
+    warning: the longest and most consequential sentence on the bar.
+
+    At 0.59375rem it rendered at 9.5px, so the note most worth reading was
+    the hardest to. It takes the same size as the rest of the app's small
+    prose now.
+    """
+    rule = STYLES[STYLES.index(".create-primary-note {"):]
+    rule = rule[:rule.index("}")]
+    assert "font-size: 0.71875rem" in rule
+    side_note = STYLES[STYLES.index(".side-note {"):]
+    side_note = side_note[:side_note.index("}")]
+    assert "font-size: 0.71875rem" in side_note, (
+        "the point is that it matches the app's small prose, not that it is "
+        "some particular number")

@@ -39,12 +39,6 @@ TABS = ("explorer", "history", "compare", "studio", "region-project",
 # The promise an author should read before committing a long run. The exact
 # number belongs to the generated world's km-per-cell badge; the invariant is
 # knowable before a world exists and should not be hidden at the point of zoom.
-RESOLUTION_PROMISE = (
-    "Atlas never invents geography below one saved simulation cell. Every "
-    "world reports its kilometres per cell; larger maps redraw those saved "
-    "fields, but do not claim extra simulation detail."
-)
-
 # Every finite map-library capability is classified. The seven analytical
 # views added after the routing layer are routed through one concise tour task
 # that names them and lands on their live selector. The rest were already in
@@ -394,7 +388,6 @@ def catalog() -> Dict[str, Any]:
         "workspace_routes": dict(WORKSPACE_ROUTES),
         "map_view_routes": dict(MAP_VIEW_ROUTES),
         "runtime_map_view_routes": dict(RUNTIME_MAP_VIEW_ROUTES),
-        "resolution_promise": RESOLUTION_PROMISE,
         "default_path": DEFAULT_PATH,
         "default_purpose": DEFAULT_PURPOSE,
         "note": ("A routing layer, not a replacement for Advanced Settings. "

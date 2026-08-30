@@ -12190,11 +12190,6 @@ async function loadCreateRoute() {
   try {
     const response = await fetch('/api/workflows');
     createRoute.catalog = await response.json();
-    const resolutionPromise = document.getElementById(
-      'create-resolution-promise-text');
-    if (resolutionPromise && createRoute.catalog.resolution_promise) {
-      resolutionPromise.textContent = createRoute.catalog.resolution_promise;
-    }
     renderCapabilityTour();
   } catch (error) {
     // The routing layer is a convenience; Create still works without it.

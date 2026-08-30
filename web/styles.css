@@ -3557,12 +3557,17 @@ input[type=range]::-moz-range-thumb {
   justify-content: flex-end;
   gap: 8px;
 }
+/* This is a sentence about what a run commits to -- for the atlas it is the
+   batch-operation warning, which is the longest and most consequential thing
+   said on this bar. At 0.59375rem it was 9.5px: small enough that the note
+   most worth reading was the hardest to. It takes the same size as the rest
+   of the app's small prose. */
 .create-primary-note {
   flex: 1 0 100%;
   max-width: none;
   color: var(--ink-3);
-  font-size: 0.59375rem;
-  line-height: 1.4;
+  font-size: 0.71875rem;
+  line-height: 1.5;
   text-align: right;
 }
 
@@ -5208,28 +5213,6 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 }
 .campaign-snapshot-diff ul { margin: 4px 0 0; padding-left: 18px; }
 .campaign-snapshot-diff li { font-size: 0.85rem; }
-
-/* The Create routing layer: which way in, and what the world is for. */
-.create-resolution-promise {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin: 0;
-  padding: 9px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg-raised);
-  color: var(--ink-2);
-  font-size: 0.78rem;
-  line-height: 1.45;
-}
-.create-resolution-promise strong {
-  flex: 0 0 auto;
-  color: var(--accent-hi);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-size: 0.68rem;
-}
 .create-start {
   border: 1px solid var(--line); border-radius: 12px;
   padding: 20px 22px 16px; margin: 0 0 18px;
@@ -6448,41 +6431,6 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   /* The tab stops scrolling. Its two columns already do, and three scrollers
      agreeing about which one a wheel gesture meant was the defect. */
   #tab-explorer.active { overflow: hidden; }
-  /* Now a disclosure sitting with the cost facts it qualifies, rather than a
-     band across the top of every visit. */
-  #tab-explorer .create-resolution-promise {
-    /* Block when closed, flex when open. It inherits `display: flex` from the
-       rule written for it as a paragraph, and a <details> laid out as a flex
-       container stops hiding its own closed content: measured, the span was
-       still 56x459px inside a 40px box. */
-    display: block;
-    /* Beside the commitment note, not on a row of its own: moving a 28px
-       band into a 40px row would have been a net loss. */
-    flex: 0 1 auto;
-    align-self: center;
-    margin: 0 0 0 auto;
-    font-size: 0.6875rem;
-    line-height: 1.45;
-    color: var(--ink-3);
-  }
-  #tab-explorer .create-resolution-promise[open] {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-  }
-  #tab-explorer .create-resolution-promise > summary {
-    cursor: pointer;
-    list-style: none;
-    padding: 2px 0;
-    color: var(--ink-3);
-  }
-  #tab-explorer .create-resolution-promise > summary::-webkit-details-marker { display: none; }
-  #tab-explorer .create-resolution-promise > summary::before { content: '+ '; }
-  #tab-explorer .create-resolution-promise[open] > summary::before { content: '\2212 '; }
-  #tab-explorer .create-resolution-promise > summary strong {
-    font-size: 0.625rem; font-weight: 700; letter-spacing: .08em;
-    text-transform: uppercase;
-  }
 
   /* The route: identity and where to go next, on one line; the two options it
      carries on a second. Both were full-width rows of their own before. */

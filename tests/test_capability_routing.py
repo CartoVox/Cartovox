@@ -142,29 +142,22 @@ def test_the_child_map_is_called_that_everywhere_an_author_reads():
         assert label in live
 
 
-def test_resolution_honesty_is_an_early_promise_and_a_world_measurement():
-    promise = workflows.RESOLUTION_PROMISE
-    assert "never invents geography below one saved simulation cell" in promise
-    assert "kilometres per cell" in promise
-    assert "do not claim extra simulation detail" in promise
-    assert workflows.catalog()["resolution_promise"] == promise
+def test_resolution_honesty_is_measured_on_the_world_it_describes():
+    """The pre-run promise is gone; the measurement it promised is not.
 
-    # The promise used to be the first band in Create, above the router. It
-    # now sits in Generation setup, beside the grid figure it qualifies and
-    # ahead of the button that commits the run — the point where it is
-    # actually load-bearing rather than the point where it is first seen.
-    #
-    # The trade this records: it is a disclosure now, so it is offered rather
-    # than displayed. What has to stay true is that it is on the commit
-    # surface and reaches the author before they can commit.
-    promise_at = INDEX.index('id="create-resolution-promise"')
-    commit_at = INDEX.index('id="btn-generate-full"')
-    work_at = INDEX.index('class="foundry-layout"')
-    assert INDEX.index('class="create-toolbar"') < promise_at < work_at
-    assert commit_at < promise_at, "it belongs with the run, not above the page"
-    assert 'id="create-resolution-promise-text"' in INDEX
-    assert "createRoute.catalog.resolution_promise" in APP
-    assert "resolutionPromise.textContent" in APP
+    Create used to open with a paragraph swearing that Atlas never invents
+    geography below one saved simulation cell. It was removed at the author's
+    request -- it stood on every visit forever and said the same thing every
+    time -- along with the catalog field nothing else read.
+
+    What made it true was never the paragraph. A saved world reports its own
+    kilometres per cell, and the drawing resolution is stated separately from
+    the simulation resolution, so the claim is checkable on the artefact
+    rather than asserted before it exists. That is what this holds.
+    """
+    assert not hasattr(workflows, "RESOLUTION_PROMISE")
+    assert "resolution_promise" not in workflows.catalog()
+    assert "create-resolution-promise" not in INDEX
 
     # The pre-run promise becomes a number on a saved world; it is not a
     # substitute for the measured badge.
