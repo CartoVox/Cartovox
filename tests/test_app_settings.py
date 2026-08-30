@@ -257,7 +257,8 @@ class PreferenceSchemaTests(unittest.TestCase):
         record = {
             "version": 1,
             "appearance": {"theme": "system", "density": "compact",
-                           "textScale": 1.25, "motion": "reduced"},
+                           "textScale": 1.25, "motion": "reduced",
+                           "units": "imperial"},
             "workspace": {"startup": "create", "rememberWorkspaceTabs": False},
             "updates": {"automaticChecks": False},
         }
@@ -282,11 +283,13 @@ class PreferenceSchemaTests(unittest.TestCase):
         result = _run_settings("""
             process.stdout.write(JSON.stringify(settings.normalize({
                 appearance: { theme: 'chartreuse', density: 'compact',
-                              textScale: 1.25, motion: 'reduced' },
+                              textScale: 1.25, motion: 'reduced',
+                              units: 'nautical' },
             }).appearance));
         """)
         self.assertEqual(result, {"theme": "atlas-dark", "density": "compact",
-                                  "textScale": 1.25, "motion": "reduced"})
+                                  "textScale": 1.25, "motion": "reduced",
+                                  "units": "metric"})
 
     def test_unknown_and_future_values_fall_back_but_are_not_destroyed(self):
         result = _run_settings("""
@@ -358,7 +361,8 @@ class PreferenceSchemaTests(unittest.TestCase):
         result = _run_settings("""
             const attrs = settings.rootAttributes(
                 { appearance: { theme: 'system', density: 'compact',
-                                textScale: 1.1, motion: 'system' } },
+                                textScale: 1.1, motion: 'system',
+                                units: 'imperial' } },
                 { prefersDark: false, prefersReducedMotion: true });
             process.stdout.write(JSON.stringify({
                 attrs,
@@ -372,6 +376,7 @@ class PreferenceSchemaTests(unittest.TestCase):
             "data-ui-density": "compact",
             "data-text-scale": "1.1",
             "data-motion": "reduced",
+            "data-unit-system": "imperial",
         })
         self.assertEqual(result["scheme"], "light")
         self.assertEqual(result["color"], "#f4ece0")
@@ -408,7 +413,8 @@ class FirstPaintBootstrapTests(unittest.TestCase):
             return {value.strip().strip("'\"")
                     for value in body.split(",") if value.strip()}
 
-        for name in ("THEMES", "DENSITIES", "TEXT_SCALES", "MOTIONS"):
+        for name in ("THEMES", "DENSITIES", "TEXT_SCALES", "MOTIONS",
+                     "UNIT_SYSTEMS"):
             self.assertEqual(
                 listed(self.bootstrap, name), listed(self.module, name),
                 f"{name} has drifted between the bootstrap and app-settings.js")
@@ -423,7 +429,8 @@ class FirstPaintBootstrapTests(unittest.TestCase):
 
     def test_the_bootstrap_sets_every_attribute_the_module_would(self):
         for attribute in ("data-app-theme", "data-theme-choice",
-                          "data-ui-density", "data-text-scale", "data-motion"):
+                          "data-ui-density", "data-text-scale", "data-motion",
+                          "data-unit-system"):
             self.assertIn(attribute, self.bootstrap)
             self.assertIn(attribute, self.module)
         self.assertIn("colorScheme", self.bootstrap)
@@ -506,7 +513,8 @@ class SettingsSurfaceTests(unittest.TestCase):
     def test_every_control_is_a_real_input_with_a_visible_label(self):
         # Styled spans that only look like a choice are not reachable by
         # keyboard or announced as a group.
-        for name in ("app-theme", "ui-density", "text-scale", "ui-motion"):
+        for name in ("app-theme", "ui-density", "text-scale", "ui-motion",
+                     "unit-system"):
             self.assertIn(f'name="{name}"', self.dialog)
         self.assertGreaterEqual(self.dialog.count("<legend>"), 4)
         self.assertGreaterEqual(self.dialog.count('type="radio"'), 9)
@@ -622,7 +630,8 @@ class WorkspaceAndCreationDefaultsTests(unittest.TestCase):
         block = block[:block.index("};")]
         self.assertIn("accessibility: { appearance: ['textScale', 'motion'] }",
                       block)
-        self.assertIn("appearance: { appearance: ['theme', 'density'] }", block)
+        self.assertIn(
+            "appearance: { appearance: ['theme', 'density', 'units'] }", block)
 
     def test_resume_reads_the_destination_before_anything_navigates(self):
         # The shell's first sync sets `home`, so reading the remembered

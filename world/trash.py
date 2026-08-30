@@ -31,7 +31,9 @@ RECEIPT_VERSION = 1
 # Retention, in days, by what was lost.
 COMPLETED_RETENTION_DAYS = 30
 INCOMPLETE_RETENTION_DAYS = 7
-INCOMPLETE_STATUSES = frozenset({"generating", "failed", "incomplete", "cancelled"})
+INCOMPLETE_STATUSES = frozenset({
+    "generating", "interrupted", "failed", "incomplete", "cancelled",
+})
 
 # A warning threshold, never a deletion trigger.
 SOFT_LIMIT_BYTES = 5 * 1024 * 1024 * 1024

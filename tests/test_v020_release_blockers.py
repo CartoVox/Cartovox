@@ -81,12 +81,55 @@ class V020ReleaseBlockerTests(unittest.TestCase):
         finally:
             studio.JOBS.pop(world_id, None)
 
+    def test_restart_reconciles_only_orphaned_generations(self):
+        with tempfile.TemporaryDirectory() as root, \
+                patch("world.paths.worlds_root", lambda: Path(root)):
+            interrupted_dir = os.path.join(root, "world_interrupted")
+            committed_dir = os.path.join(root, "world_committed")
+            live_dir = os.path.join(root, "world_live")
+            ensure_manifest(
+                interrupted_dir, world_id="world_interrupted", seed=12,
+                project_status="generating")
+            ensure_manifest(
+                committed_dir, world_id="world_committed", seed=13,
+                project_status="generating")
+            update_manifest(committed_dir, {"active_revision": "r0001"})
+            ensure_manifest(
+                live_dir, world_id="world_live", seed=14,
+                project_status="generating")
+            studio.JOBS["world_live"] = studio._new_job(
+                "world_live", 14, "balanced", "starting", "starting")
+            try:
+                changed = studio._reconcile_interrupted_generations()
+            finally:
+                studio.JOBS.pop("world_live", None)
+
+            self.assertEqual(changed, [
+                {"world_id": "world_committed", "status": "completed"},
+                {"world_id": "world_interrupted", "status": "interrupted"},
+            ])
+            self.assertEqual(
+                json.load(open(os.path.join(interrupted_dir, "world.json")))["project_status"],
+                "interrupted")
+            self.assertEqual(
+                json.load(open(os.path.join(committed_dir, "world.json")))["project_status"],
+                "completed")
+            self.assertEqual(
+                json.load(open(os.path.join(live_dir, "world.json")))["project_status"],
+                "generating")
+
     def test_library_disables_delete_for_active_generation(self):
         script = open("web/app.js", encoding="utf-8").read()
         self.assertRegex(
             script,
             r"w\.project_status === 'generating'[\s\S]{0,500}aria-label=\"Delete unavailable[\s\S]{0,200}disabled",
         )
+
+    def test_interrupted_generation_is_explained_and_removable(self):
+        script = open("web/app.js", encoding="utf-8").read()
+        self.assertIn("'interrupted'", script)
+        self.assertIn("Generation interrupted", script)
+        self.assertIn("You can move this incomplete project to Trash", script)
 
     def test_chronicle_strips_obsidian_markup(self):
         with tempfile.TemporaryDirectory() as world_dir:

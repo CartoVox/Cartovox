@@ -78,6 +78,11 @@
     const simulationWidth = Math.round(Number(options.simulationWidth));
     const simulationHeight = Math.round(Number(options.simulationHeight));
     const kmPerCell = Number(options.kmPerCell);
+    const distancePerCell = options.distancePerCell != null
+      && options.distancePerCell !== ''
+      && Number.isFinite(Number(options.distancePerCell))
+      ? Number(options.distancePerCell) : kmPerCell;
+    const distanceUnit = String(options.distanceUnit || 'km');
     const parts = [];
     if (options.vector) {
       parts.push('Vector drawing');
@@ -91,10 +96,10 @@
     } else {
       parts.push('simulation grid unavailable');
     }
-    if (Number.isFinite(kmPerCell) && kmPerCell > 0) {
-      parts.push(`~${kmPerCell.toLocaleString('en-US', {
+    if (Number.isFinite(distancePerCell) && distancePerCell > 0) {
+      parts.push(`~${distancePerCell.toLocaleString('en-US', {
         maximumFractionDigits: 1,
-      })} km/cell`);
+      })} ${distanceUnit}/cell`);
     }
     return parts.join(' · ');
   }

@@ -6320,16 +6320,33 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     max-height: calc(100% - 128px);
   }
 
-  /* States that replace the map rather than floating on it. */
-  #tab-studio #world-empty-state,
-  #tab-studio #candidate-preview-context {
+  /* An empty workspace replaces the map because there is no map yet. */
+  #tab-studio #world-empty-state {
     position: absolute;
     inset: 0;
     z-index: 14;
     overflow: auto;
     background: var(--bg);
   }
-  #tab-studio #world-empty-state.hidden,
+  #tab-studio #world-empty-state.hidden { display: none; }
+
+  /* A candidate is the opposite: its generated map is the point of this
+     state. Keep the temporary-state explanation above the HUD instead of
+     stretching an opaque panel across (and therefore hiding) the preview. */
+  #tab-studio #candidate-preview-context {
+    position: absolute;
+    z-index: 14;
+    right: 12px;
+    bottom: var(--world-bar-clearance);
+    left: 12px;
+    max-height: min(150px, calc(100% - 136px));
+    overflow: auto;
+    border: 1px solid var(--accent-line);
+    border-radius: 11px;
+    background: var(--dock-surface);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .34);
+    backdrop-filter: blur(13px);
+  }
   #tab-studio #candidate-preview-context.hidden { display: none; }
 
   /* What you are looking at, stated where it cannot be covered.

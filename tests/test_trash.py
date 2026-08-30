@@ -71,6 +71,17 @@ class RetentionTests(TrashTestCase):
         self.assertEqual(by_name["Abandoned"]["retention_days"],
                          INCOMPLETE_RETENTION_DAYS)
 
+    def test_interrupted_generation_uses_incomplete_retention(self):
+        from world.manager import delete_world
+        from world.trash import INCOMPLETE_RETENTION_DAYS, trash_state
+
+        self.make_world("world_interrupted", status="interrupted",
+                        name="Interrupted", revision=None)
+        self.assertTrue(delete_world("world_interrupted"))
+        entry = trash_state()["entries"][0]
+        self.assertEqual(entry["project_status"], "interrupted")
+        self.assertEqual(entry["retention_days"], INCOMPLETE_RETENTION_DAYS)
+
     def test_pruning_expires_the_abandoned_run_first(self):
         from world.manager import delete_world
         from world.trash import prune_trash, trash_state

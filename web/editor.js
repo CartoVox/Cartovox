@@ -8,6 +8,10 @@ function editorAppBridge() {
   return window.AtlasEditorBridge || {};
 }
 
+function editorDisplayUnit(kind, value, digits = 0, options = {}) {
+  return window.AtlasUnits?.format(kind, value, { ...options, digits }) || '—';
+}
+
 class MapEditor {
   constructor() {
     this.activeTool = 'view';
@@ -40,6 +44,7 @@ class MapEditor {
 
   init() {
     this.bindEvents();
+    this.refreshUnitLabels();
   }
 
   bindEvents() {
@@ -73,7 +78,8 @@ class MapEditor {
     if (radiusSlider) {
       radiusSlider.addEventListener('input', (e) => {
         this.brushRadiusKm = parseInt(e.target.value);
-        if (radiusVal) radiusVal.textContent = `${this.brushRadiusKm} km`;
+        if (radiusVal) radiusVal.textContent = editorDisplayUnit(
+          'distance-km', this.brushRadiusKm, 0);
         this.refreshImmediatePreview();
         this.scheduleCumulativePreview();
       });
@@ -84,7 +90,8 @@ class MapEditor {
     if (intensitySlider) {
       intensitySlider.addEventListener('input', (e) => {
         this.brushIntensityM = parseInt(e.target.value);
-        if (intensityVal) intensityVal.textContent = `${this.brushIntensityM} m`;
+        if (intensityVal) intensityVal.textContent = editorDisplayUnit(
+          'length-m', this.brushIntensityM, 0);
         this.refreshImmediatePreview();
         this.scheduleCumulativePreview();
       });
@@ -111,6 +118,10 @@ class MapEditor {
         this.scheduleCumulativePreview();
       });
     }
+
+    window.addEventListener('atlas:preferences-changed', event => {
+      if (event.detail?.preferences?.appearance?.units) this.refreshUnitLabels();
+    });
 
     // Map Click Handler for Sculpting and Pin Dropping
     const img = document.getElementById('active-map-img');
@@ -196,6 +207,17 @@ class MapEditor {
       this.hoverOperationIndex = null;
       this.refreshImmediatePreview();
     });
+  }
+
+  refreshUnitLabels() {
+    const radius = document.getElementById('editor-radius-val');
+    const intensity = document.getElementById('editor-intensity-val');
+    if (radius) radius.textContent = editorDisplayUnit(
+      'distance-km', this.brushRadiusKm, 0);
+    if (intensity) intensity.textContent = editorDisplayUnit(
+      'length-m', this.brushIntensityM, 0);
+    this.renderPendingList();
+    this.renderPreviewSummary();
   }
 
   mapCoordinate(event, clamp) {
@@ -416,9 +438,9 @@ class MapEditor {
       const bearing = Number(operation.bearing_deg || 0);
       const strength = Number(operation.strength || 0);
       button.textContent = `${index + 1} · ${kind} · `
-        + `${Math.round(Number(operation.radius_km || 0)).toLocaleString()} km`
+        + editorDisplayUnit('distance-km', operation.radius_km || 0, 0)
         + `${aspect > 1 ? ` · ${aspect.toFixed(1)}× @ ${Math.round(bearing)}°` : ''}`
-        + `${delta ? ` · ${delta > 0 ? '+' : ''}${Math.round(delta).toLocaleString()} m` : ''}`;
+        + `${delta ? ` · ${editorDisplayUnit('length-m', delta, 0, { sign: true })}` : ''}`;
       button.title = `Highlight pending terrain edit ${index + 1}`
         + `${strength ? ` · ${Math.round(strength * 100)}% strength` : ''}`;
       button.setAttribute('aria-pressed', String(this.selectedOperationIndex === index));
@@ -540,13 +562,11 @@ class MapEditor {
     if (measured && terrainCount) {
       const crossings = Number(measured.sea_to_land_cells || 0)
         + Number(measured.land_to_sea_cells || 0);
-      const signed = value => {
-        const rounded = Math.round(Number(value) || 0);
-        return `${rounded > 0 ? '+' : ''}${rounded.toLocaleString()}`;
-      };
-      summary.textContent = `${Math.round(measured.affected_area_km2).toLocaleString()} km² affected · `
+      const signed = value => editorDisplayUnit(
+        'length-m', value, 0, { sign: true });
+      summary.textContent = `${editorDisplayUnit('area-km2', measured.affected_area_km2, 0)} affected · `
         + `${signed(measured.minimum_change_m)} to `
-        + `${signed(measured.maximum_change_m)} m · `
+        + `${signed(measured.maximum_change_m)} · `
         + `${Number(measured.raised_cells).toLocaleString()} raised / `
         + `${Number(measured.lowered_cells).toLocaleString()} lowered · `
         + `${crossings.toLocaleString()} provisional coast crossing${crossings === 1 ? '' : 's'}`;

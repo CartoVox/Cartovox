@@ -100,7 +100,11 @@ def test_region_page_labels_every_planned_measurement_and_its_unit():
         "Stable region ID", "Naming vocabulary",
     ):
         assert label in block
-    for unit in ("km²", "%", "m", "°C", "unitless", "km per cell"):
+    # Physical units are selected at display time; the renderer must identify
+    # their canonical measurement kinds instead of hard-coding Metric labels.
+    for kind in ("area-km2", "length-m", "temperature-c", "distance-km"):
+        assert f"displayUnit('{kind}'" in block or f"displayUnitRange('{kind}'" in block
+    for unit in ("%", "unitless", "per cell"):
         assert unit in block
     assert "Neighbours" in block
     assert "saved simulation cells" in block

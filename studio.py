@@ -117,6 +117,51 @@ JOBS: Dict[str, Dict[str, Any]] = {}
 JOBS_LOCK = threading.Lock()
 
 
+def _reconcile_interrupted_generations(world_id=None):
+    """Turn persisted orphan jobs into honest, removable library entries.
+
+    Generation workers live only in this process.  If the app is force-closed,
+    the project manifest can survive with ``project_status=generating`` even
+    though no worker can ever finish it.  Reinstallation does not normally
+    remove the user's data directory, so that stale status used to survive a
+    reinstall and kept the Library's delete action disabled forever.
+
+    A live worker always owns a JOBS entry before it creates its manifest.  A
+    generating manifest without such an entry is therefore an interrupted
+    run.  The one exception is the tiny commit window where the first revision
+    was already written but the final status was not; preserve that completed
+    work instead of demoting it.
+    """
+    with JOBS_LOCK:
+        live_world_ids = {
+            key for key, job in JOBS.items()
+            if job.get("status") == "running"
+        }
+
+    root = os.path.realpath(worlds_dir())
+    try:
+        names = ([str(world_id)] if world_id is not None
+                 else sorted(os.listdir(root)))
+    except OSError:
+        return []
+
+    reconciled = []
+    for candidate_id in names:
+        candidate_dir = os.path.realpath(os.path.join(root, candidate_id))
+        if (os.path.dirname(candidate_dir) != root
+                or not os.path.isdir(candidate_dir)
+                or candidate_id in live_world_ids):
+            continue
+        manifest = load_manifest(candidate_dir) or {}
+        if manifest.get("project_status") != "generating":
+            continue
+        next_status = ("completed" if manifest.get("active_revision")
+                       else "interrupted")
+        update_manifest(candidate_dir, {"project_status": next_status})
+        reconciled.append({"world_id": candidate_id, "status": next_status})
+    return reconciled
+
+
 def static_content_type(file_path: str) -> str:
     """Return a stable MIME type for executable and text web assets.
 
@@ -1108,6 +1153,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_json(build_history())
 
         elif path == "/api/worlds":
+            _reconcile_interrupted_generations()
             return self._send_json({"worlds": list_worlds()})
 
         elif path == "/api/geologic-histories":
@@ -2117,6 +2163,7 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/api/worlds/"):
             world_id = path.split("/")[3]
+            _reconcile_interrupted_generations(world_id)
             world = get_world(world_id)
             if world:
                 world_dir = self._resolve_world_dir(world_id)

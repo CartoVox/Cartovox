@@ -1557,6 +1557,73 @@ function rounded(v, digits = 1, suffix = '') {
   return `${Number(v).toFixed(digits).replace(/\.0+$/, '')}${suffix}`;
 }
 
+function displayUnit(kind, value, digits = null, options = {}) {
+  const settings = digits == null ? options : { ...options, digits };
+  return window.AtlasUnits?.format(kind, value, settings) || '—';
+}
+
+function displayUnitNumber(kind, value, digits = null, options = {}) {
+  const settings = digits == null ? options : { ...options, digits };
+  return window.AtlasUnits?.number(kind, value, settings) || '—';
+}
+
+function displayUnitRange(kind, values, digits = null, options = {}) {
+  const settings = digits == null ? options : { ...options, digits };
+  return window.AtlasUnits?.range(kind, values, settings) || '—';
+}
+
+function displayMetricUnit(value, metricUnit, digits = 2, options = {}) {
+  let kind = window.AtlasUnits?.kindForMetricUnit(metricUnit);
+  if (options.delta && kind === 'temperature-c') kind = 'temperature-delta-c';
+  if (kind) return displayUnit(kind, value, digits, options);
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return '—';
+  const shown = amount.toLocaleString(undefined, {
+    maximumFractionDigits: digits,
+  });
+  return `${options.sign && amount > 0 ? '+' : ''}${shown}${
+    metricUnit ? ` ${metricUnit}` : ''}`;
+}
+
+let activeDisplayUnitSystem = window.AtlasUnits?.current() || 'metric';
+
+function refreshDisplayUnits() {
+  if (state.candidateWorlds.length) {
+    renderSeedGrid(state.candidateWorlds);
+    renderCompareGrid();
+  }
+  if (state.savedWorlds.length) renderArchiveGrid(state.savedWorlds);
+  if (state.activeWorldData) {
+    renderStatsStrip(state.activeWorldData.stats
+      || state.activeWorldData.summary?.planet || {});
+  }
+  updateMapMeasurementUI();
+  syncMapMeasurementOverlay();
+  updateMapResolutionBadge();
+  renderMapLayerLegend(currentMapView());
+  if (state.reportPlace && !elements.cellInspector?.classList.contains('hidden')) {
+    inspectMapCell(state.reportPlace.latitude, state.reportPlace.longitude);
+  }
+  renderRegionCatalog();
+  if (state.activeRegion) renderRegionalBrief(state.activeRegion);
+  if (state.activeCodexView === 'lands') renderLandsView();
+  if (state.activeGeologicHistory) {
+    renderGeologicSnapshot(state.activeGeologicSnapshot);
+  }
+  if (state.travelResult) renderTravelRoute(state.travelResult);
+  if (state.campaignData) renderCampaignLinks(activeCampaign());
+  if (climateLab.frames) renderClimateLabSeason();
+  if (erosionLab.preview) renderErosionPreview(erosionLab.preview);
+}
+
+window.addEventListener('atlas:preferences-changed', event => {
+  const next = window.AtlasUnits?.normalizeSystem(
+    event.detail?.preferences?.appearance?.units);
+  if (!next || next === activeDisplayUnitSystem) return;
+  activeDisplayUnitSystem = next;
+  refreshDisplayUnits();
+});
+
 function figure(label, value) {
   return `<div class="figure">
             <span class="figure-label">${escapeHtml(label)}</span>
@@ -1616,7 +1683,7 @@ function candidateCardMarkup(w) {
           <div class="figures compact-figures">
             ${figure('Land', num(s.land_fraction_pct, '%'))}
             ${figure('Islands', num(m.island_count ?? s.island_count))}
-            ${figure('Inner seas', rounded(m.inland_sea_area_mkm2, 2, 'M km²'))}
+            ${figure('Inner seas', displayUnit('million-area-km2', m.inland_sea_area_mkm2, 2))}
           </div>
           <div class="card-actions">
             <button class="btn btn-primary" data-ui-action="candidate-inspect" data-seed="${seed}">Preview</button>
@@ -1755,7 +1822,7 @@ function renderCompareGrid() {
           <dt>Major continents</dt><dd>${escapeHtml(num(m.major_continent_count))}</dd>
           <dt>Largest landmass</dt><dd>${escapeHtml(num(Math.round((Number(m.largest_land_share) || 0) * 100), '%'))}</dd>
           <dt>Substantial islands</dt><dd>${escapeHtml(num(m.island_count))}</dd>
-          <dt>Enclosed seas</dt><dd>${escapeHtml(rounded(m.inland_sea_area_mkm2, 2, 'M km²'))}</dd>
+          <dt>Enclosed seas</dt><dd>${escapeHtml(displayUnit('million-area-km2', m.inland_sea_area_mkm2, 2))}</dd>
           <dt>Coast complexity index</dt><dd>${escapeHtml(rounded(m.coast_complexity, 1))}</dd>
         </dl>
         <p class="compare-scale-help">Coast complexity is coastline length divided by √land area; higher values mean a more broken coast.</p>
@@ -1826,8 +1893,12 @@ async function previewSeed(seed, preset) {
       summary: null, manifest: null, preview: {} });
     const previewContext = document.getElementById('candidate-preview-context');
     const previewTitle = document.getElementById('candidate-preview-title');
+    const previewStatus = document.getElementById('candidate-preview-status');
     const previewGenerate = document.getElementById('candidate-preview-generate');
     if (previewTitle) previewTitle.textContent = `Candidate #${seed} · not saved`;
+    if (previewStatus) {
+      previewStatus.textContent = 'Building an approximate map. World editing and saved-world tools remain unavailable.';
+    }
     if (previewGenerate) {
       previewGenerate.dataset.seed = String(seed);
       previewGenerate.dataset.preset = String(preset);
@@ -1848,13 +1919,26 @@ async function previewSeed(seed, preset) {
       })
     });
     const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'The preview service could not build this candidate.');
+    if (typeof data.thumbnail !== 'string' || !data.thumbnail.startsWith('data:image/')) {
+      throw new Error('The preview completed without a usable map image.');
+    }
     state.activeWorldData = data;
-    
-    if (data.thumbnail) {
-      elements.activeMapImg.src = data.thumbnail;
-      if (window.planetGlobe && window.planetGlobe.updateTexture) {
-        window.planetGlobe.updateTexture(data.thumbnail);
-      }
+
+    // Decode off-screen first. A malformed or truncated data URL must become
+    // a visible error, not a blank map with an apparently successful preview.
+    await new Promise((resolve, reject) => {
+      const preload = new Image();
+      preload.onload = resolve;
+      preload.onerror = () => reject(new Error('The preview map image could not be decoded.'));
+      preload.src = data.thumbnail;
+    });
+    elements.activeMapImg.src = data.thumbnail;
+    if (window.planetGlobe && window.planetGlobe.updateTexture) {
+      window.planetGlobe.updateTexture(data.thumbnail);
+    }
+    if (previewStatus) {
+      previewStatus.textContent = 'Approximate preview ready. Generate this world to unlock editing, diagnostics and saved-world tools.';
     }
     
     renderStatsStrip(data.stats || {});
@@ -1863,6 +1947,8 @@ async function previewSeed(seed, preset) {
     renderActiveCodexView();
   } catch (err) {
     console.error('Failed to preview seed:', err);
+    const previewStatus = document.getElementById('candidate-preview-status');
+    if (previewStatus) previewStatus.textContent = `Preview failed: ${err.message}`;
     if (elements.mapMouseCoords) elements.mapMouseCoords.textContent = `Preview failed: ${err.message}`;
   } finally {
     elements.mapLoadingState?.classList.add('hidden');
@@ -1873,13 +1959,13 @@ async function previewSeed(seed, preset) {
 function renderStatsStrip(stats) {
   const chips = [
     { label: 'Continents', val: num(stats.continent_count) },
-    { label: 'Largest landmass', val: num(stats.largest_continent_mkm2, 'M km²') },
+    { label: 'Largest landmass', val: displayUnit('million-area-km2', stats.largest_continent_mkm2, 2) },
     { label: 'Total land', val: num(stats.land_fraction_pct, '%') },
     { label: 'Usable belt', val: num(stats.usable_land_pct, '%') },
     { label: 'Polar land', val: num(stats.polar_land_pct, '%') },
     { label: 'North / south', val: num(stats.northern_hemisphere_pct, '% N') },
-    { label: 'Tallest peak', val: num(stats.highest_peak_m, ' m') },
-    { label: 'Deepest trench', val: num(stats.deepest_trench_m, ' m') },
+    { label: 'Tallest peak', val: displayUnit('length-m', stats.highest_peak_m, 0) },
+    { label: 'Deepest trench', val: displayUnit('length-m', stats.deepest_trench_m, 0) },
   ];
 
   elements.worldStatsStrip.innerHTML = chips.map(c =>
@@ -2534,10 +2620,8 @@ function activePlanetRadiusKm() {
 function formatMapDistance(distanceKm) {
   const value = Number(distanceKm);
   if (!Number.isFinite(value)) return '—';
-  if (value < 10) return value.toLocaleString(undefined, {
-    minimumFractionDigits: 1, maximumFractionDigits: 1,
-  });
-  return Math.round(value).toLocaleString();
+  return displayUnit('distance-km', value, value < 10 ? 1 : 0,
+    { fixed: value < 10 });
 }
 
 function defaultMapMouseHint() {
@@ -2585,7 +2669,7 @@ function renderMapMeasurementOverlay(plate) {
   const total = radius
     ? window.AtlasMapGeometry.pathDistanceKm(fixed, radius) : null;
   svg.setAttribute('aria-label', fixed.length > 1 && total != null
-    ? `Measured route, ${formatMapDistance(total)} kilometres across ${fixed.length} points`
+    ? `Measured route, ${formatMapDistance(total)} across ${fixed.length} points`
     : 'Measured great-circle route');
 }
 
@@ -2617,15 +2701,15 @@ function updateMapMeasurementUI() {
     elements.mapMeasureDetail.textContent = 'This world cannot be measured without its saved radius.';
   } else if (!points.length) {
     elements.mapMeasureTotal.textContent = 'Click the map to set the start';
-    elements.mapMeasureDetail.textContent = `${radius.toLocaleString()} km planet radius · Esc exits`;
+    elements.mapMeasureDetail.textContent = `${displayUnit('distance-km', radius, 0)} planet radius · Esc exits`;
   } else {
     const previewTotal = Number(fixedTotal || 0) + Number(liveDistance || 0);
     elements.mapMeasureTotal.textContent = liveDistance
-      ? `${formatMapDistance(previewTotal)} km to pointer`
-      : points.length === 1 ? 'Start point set' : `${formatMapDistance(fixedTotal)} km total`;
+      ? `${formatMapDistance(previewTotal)} to pointer`
+      : points.length === 1 ? 'Start point set' : `${formatMapDistance(fixedTotal)} total`;
     const pointLabel = `${points.length} fixed ${points.length === 1 ? 'point' : 'points'}`;
-    const liveLabel = liveDistance ? ` · +${formatMapDistance(liveDistance)} km live` : '';
-    elements.mapMeasureDetail.textContent = `${pointLabel}${liveLabel} · ${radius.toLocaleString()} km radius · Esc exits`;
+    const liveLabel = liveDistance ? ` · +${formatMapDistance(liveDistance)} live` : '';
+    elements.mapMeasureDetail.textContent = `${pointLabel}${liveLabel} · ${displayUnit('distance-km', radius, 0)} radius · Esc exits`;
   }
   elements.btnMeasureUndo.disabled = !points.length;
   elements.btnMeasureClear.disabled = !points.length;
@@ -3086,6 +3170,23 @@ function cellValue(value, suffix = '', digits = null) {
   return `${escapeHtml(shown)}${escapeHtml(suffix)}`;
 }
 
+function cellMeasurement(kind, value, digits = null) {
+  if (value == null || value === '') {
+    return '<span class="cell-empty">not recorded</span>';
+  }
+  return escapeHtml(displayUnit(kind, value, digits, { fixed: digits != null }));
+}
+
+function cellMeasurementRange(kind, values, digits = null) {
+  if (!Array.isArray(values) || values.some(value => value == null || value === '')) {
+    return '<span class="cell-empty">not recorded</span>';
+  }
+  return escapeHtml(displayUnitRange(kind, values, digits, {
+    fixed: digits != null,
+    separator: ' / ',
+  }));
+}
+
 function cellRows(rows) {
   return rows.map(([label, value]) =>
     `<div class="cell-reading"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`
@@ -3142,10 +3243,10 @@ async function inspectMapCell(lat, lon, options = {}) {
         ...(nr.name || nr.label ? [
           ['Natural region', naturalRegionValue],
           ['Region type', cellValue(nr.label)],
-          ['Region area', cellValue(nr.area_km2, ' km²', 0)],
-          ['Regional relief', cellValue(nr.relief_m, ' m', 0)],
+          ['Region area', cellMeasurement('area-km2', nr.area_km2, 0)],
+          ['Regional relief', cellMeasurement('length-m', nr.relief_m, 0)],
         ] : []),
-        ['Elevation', cellValue(s.elevation_m, ' m', 0)],
+        ['Elevation', cellMeasurement('length-m', s.elevation_m, 0)],
         ['Plate', cellValue(s.plate_id == null ? null : `#${s.plate_id + 1}`)],
         ['Boundary', cellValue(s.boundary?.name)],
         ['Crust', s.continental_crust ? 'Continental' : 'Oceanic'],
@@ -3154,16 +3255,16 @@ async function inspectMapCell(lat, lon, options = {}) {
         ['Biome', cellValue(e.biome)],
         ['Köppen climate', cellValue(c.koppen?.code ? `${c.koppen.code} · ${c.koppen.name}` : null)],
         ['Sea ice', cellValue(c.sea_ice?.name)],
-        ['Annual temperature', cellValue(c.temperature_annual_c, ' °C', 1)],
-        ['Warmest / coldest', c.temperature_warmest_c == null ? cellValue(null) : `${cellValue(c.temperature_warmest_c, ' °C', 1)} / ${cellValue(c.temperature_coldest_c, ' °C', 1)}`],
-        ['Annual rain', cellValue(c.precipitation_annual_mm, ' mm', 0)],
+        ['Annual temperature', cellMeasurement('temperature-c', c.temperature_annual_c, 1)],
+        ['Warmest / coldest', cellMeasurementRange('temperature-c', [c.temperature_warmest_c, c.temperature_coldest_c], 1)],
+        ['Annual rain', cellMeasurement('precipitation-mm', c.precipitation_annual_mm, window.AtlasUnits?.current() === 'imperial' ? 1 : 0)],
         ['Ice cover', cellValue(c.ice_fraction == null ? null : c.ice_fraction * 100, '%', 1)],
         ['Canopy', cellValue(e.canopy_fraction == null ? null : e.canopy_fraction * 100, '%', 0)],
       ])}</section>
       <section><h4>Soil &amp; substrate</h4>${cellRows([
         ['Soil', cellValue(sg.soil)],
         ['Bedrock', cellValue(sg.bedrock)],
-        ['Profile depth', cellValue(sg.soil_depth_m, ' m', 2)],
+        ['Profile depth', cellMeasurement('length-m', sg.soil_depth_m, 2)],
         ['Fertility', cellValue(sg.fertility == null ? null : sg.fertility * 100, '%', 0)],
         ['Rockiness', cellValue(sg.rockiness == null ? null : sg.rockiness * 100, '%', 0)],
         ['Free drainage', cellValue(sg.drainage == null ? null : sg.drainage * 100, '%', 0)],
@@ -3173,10 +3274,10 @@ async function inspectMapCell(lat, lon, options = {}) {
       ])}</section>
       <section><h4>Glacial history</h4>${cellRows([
         ['Legacy strength', cellValue(gh.legacy_intensity == null ? null : gh.legacy_intensity * 100, '%', 0)],
-        ['Maximum ice', cellValue(gh.maximum_ice_thickness_m, ' m', 0)],
-        ['Terrain scoured', cellValue(gh.erosion_m, ' m', 1)],
-        ['Till deposited', cellValue(gh.deposition_m, ' m', 1)],
-        ['Small-lake density', cellValue(gh.subgrid_lakes_per_10000_km2, ' / 10,000 km²', 1)],
+        ['Maximum ice', cellMeasurement('length-m', gh.maximum_ice_thickness_m, 0)],
+        ['Terrain scoured', cellMeasurement('length-m', gh.erosion_m, 1)],
+        ['Till deposited', cellMeasurement('length-m', gh.deposition_m, 1)],
+        ['Small-lake density', cellMeasurement('density-per-10000-km2', gh.subgrid_lakes_per_10000_km2, 1)],
       ])}</section>
       <section><h4>Geological resources</h4>${cellRows([
         ['Primary province', cellValue(gr.primary)],
@@ -3188,34 +3289,34 @@ async function inspectMapCell(lat, lon, options = {}) {
         ['Salt / evaporites', cellValue(gr.potentials?.evaporites == null ? null : gr.potentials.evaporites * 100, '%', 0)],
       ])}<p class="cell-grid-note">Prospectivity estimates favourable geology; it is not a proven reserve.</p></section>
       <section><h4>Water</h4>${cellRows([
-        ['Drainage area', cellValue(h.drainage_km2, ' km²', 0)],
+        ['Drainage area', cellMeasurement('area-km2', h.drainage_km2, 0)],
         ['Watershed', cellValue(h.drainage_basin_id == null ? null : `#${h.drainage_basin_id}`)],
         ['Feature', cellValue([h.river && 'River', h.lake && 'Lake', h.salt_pan && 'Salt pan'].filter(Boolean).join(', ') || 'None')],
         ['River regime', cellValue(h.river ? h.river_regime : null)],
         ['Stream order', cellValue(h.river && h.stream_order ? h.stream_order : null)],
         ['Channel form', cellValue(h.river ? h.channel_morphology : null)],
-        ['Mean / low / peak flow', h.mean_discharge_m3s == null ? cellValue(null) : `${cellValue(h.mean_discharge_m3s, ' m³/s', 2)} / ${cellValue(h.minimum_discharge_m3s, ' m³/s', 2)} / ${cellValue(h.peak_discharge_m3s, ' m³/s', 2)}`],
-        ['Bankfull width / depth', !h.river ? cellValue(null) : `${cellValue(h.bankfull_width_m, ' m', 1)} / ${cellValue(h.bankfull_depth_m, ' m', 1)}`],
-        ['Floodplain width', h.river ? cellValue(h.floodplain_width_km, ' km', 2) : cellValue(null)],
+        ['Mean / low / peak flow', cellMeasurementRange('flow-m3s', [h.mean_discharge_m3s, h.minimum_discharge_m3s, h.peak_discharge_m3s], 2)],
+        ['Bankfull width / depth', !h.river ? cellValue(null) : cellMeasurementRange('length-m', [h.bankfull_width_m, h.bankfull_depth_m], 1)],
+        ['Floodplain width', h.river ? cellMeasurement('distance-km', h.floodplain_width_km, 2) : cellValue(null)],
         ['Lake regime', (h.lake || h.salt_pan) ? cellValue(h.lake_regime) : cellValue(null)],
-        ['Lake depth', (h.lake || h.salt_pan) ? cellValue(h.lake_depth_m, ' m', 1) : cellValue(null)],
+        ['Lake depth', (h.lake || h.salt_pan) ? cellMeasurement('length-m', h.lake_depth_m, 1) : cellValue(null)],
         ['Solved outlet', (h.lake || h.salt_pan) ? (h.lake_outlet ? 'This cell' : 'Elsewhere or closed') : cellValue(null)],
-        ['Tidal range', cellValue(h.coastal_tidal_range_m ?? h.tidal_range_m, ' m', 2)],
+        ['Tidal range', cellMeasurement('length-m', h.coastal_tidal_range_m ?? h.tidal_range_m, 2)],
       ])}</section>
       <section><h4>Runoff &amp; storage</h4>${cellRows([
         ['Aquifer', cellValue(h.aquifer?.id ? h.aquifer.id.toUpperCase().replace('_', '-') : null)],
         ['Recharge status', cellValue(h.aquifer ? (h.aquifer.renewable === true ? 'Renewable' : h.aquifer.renewable === false ? 'Fossil' : 'Unknown') : null)],
-        ['Water-table depth', cellValue(h.depth_to_water_m, ' m', 1)],
-        ['Saturated thickness', cellValue(h.aquifer_thickness_m, ' m', 1)],
-        ['Stored water', cellValue(h.aquifer?.stored_water_km3, ' km³', 2)],
-        ['Estimated well yield', cellValue(h.aquifer?.estimated_well_yield_m3_day, ' m³/day', 1)],
+        ['Water-table depth', cellMeasurement('length-m', h.depth_to_water_m, 1)],
+        ['Saturated thickness', cellMeasurement('length-m', h.aquifer_thickness_m, 1)],
+        ['Stored water', cellMeasurement('volume-km3', h.aquifer?.stored_water_km3, 2)],
+        ['Estimated well yield', cellMeasurement('volume-m3-day', h.aquifer?.estimated_well_yield_m3_day, 1)],
         ['Arid settlement support', h.aquifer?.supports_arid_settlement ? 'Yes' : cellValue(h.aquifer ? 'No' : null)],
-        ['Annual runoff', cellValue(h.runoff_annual_mm, ' mm', 0)],
-        ['Seasonal runoff', h.seasonal_runoff_mm?.midwinter == null ? cellValue(null) : `${cellValue(h.seasonal_runoff_mm.midwinter, '', 0)} / ${cellValue(h.seasonal_runoff_mm.spring, '', 0)} / ${cellValue(h.seasonal_runoff_mm.midsummer, '', 0)} / ${cellValue(h.seasonal_runoff_mm.autumn, ' mm', 0)}`],
-        ['Seasonal discharge', h.seasonal_discharge_m3s?.midwinter == null ? cellValue(null) : `${cellValue(h.seasonal_discharge_m3s.midwinter, '', 2)} / ${cellValue(h.seasonal_discharge_m3s.spring, '', 2)} / ${cellValue(h.seasonal_discharge_m3s.midsummer, '', 2)} / ${cellValue(h.seasonal_discharge_m3s.autumn, ' m³/s', 2)}`],
-        ['Snowpack', cellValue(h.snowpack_mm, ' mm', 0)],
+        ['Annual runoff', cellMeasurement('precipitation-mm', h.runoff_annual_mm, window.AtlasUnits?.current() === 'imperial' ? 1 : 0)],
+        ['Seasonal runoff', cellMeasurementRange('precipitation-mm', [h.seasonal_runoff_mm?.midwinter, h.seasonal_runoff_mm?.spring, h.seasonal_runoff_mm?.midsummer, h.seasonal_runoff_mm?.autumn], window.AtlasUnits?.current() === 'imperial' ? 1 : 0)],
+        ['Seasonal discharge', cellMeasurementRange('flow-m3s', [h.seasonal_discharge_m3s?.midwinter, h.seasonal_discharge_m3s?.spring, h.seasonal_discharge_m3s?.midsummer, h.seasonal_discharge_m3s?.autumn], 2)],
+        ['Snowpack', cellMeasurement('precipitation-mm', h.snowpack_mm, window.AtlasUnits?.current() === 'imperial' ? 1 : 0)],
         ['Snowmelt share', cellValue(h.snowmelt_fraction == null ? null : h.snowmelt_fraction * 100, '%', 0)],
-        ['Groundwater storage', cellValue(h.groundwater_storage_mm, ' mm', 0)],
+        ['Groundwater storage', cellMeasurement('precipitation-mm', h.groundwater_storage_mm, window.AtlasUnits?.current() === 'imperial' ? 1 : 0)],
         ['Substrate permeability', cellValue(h.substrate_permeability == null ? null : h.substrate_permeability * 100, '%', 0)],
         ['Permafrost', cellValue(h.permafrost_fraction == null ? null : h.permafrost_fraction * 100, '%', 0)],
       ])}<p class="cell-grid-note">Seasonal values are midwinter / spring / midsummer / autumn.</p></section>
@@ -3260,10 +3361,13 @@ function renderClimateWhy(target, data) {
   const block = key => {
     const b = data[key];
     if (!b) return '';
+    const valueIsDelta = key === 'seasonality';
+    const reading = (value, delta = false, sign = false) => displayMetricUnit(
+      value, b.unit, 2, { delta: delta || valueIsDelta, sign });
     const terms = (b.attribution || []).map(term => `
       <div class="cell-reading" title="${escapeHtml(term.note || '')}">
         <span>${escapeHtml(term.cause)}</span>
-        <strong>${term.effect >= 0 ? '+' : ''}${term.effect} ${escapeHtml(b.unit)}</strong>
+        <strong>${escapeHtml(reading(term.effect, true, true))}</strong>
       </div>`).join('');
     const fit = b.fit || {};
     const percent = Math.round((fit.r_squared || 0) * 100);
@@ -3271,16 +3375,16 @@ function renderClimateWhy(target, data) {
       <div class="cell-why-block">
         <div class="cell-reading cell-why-head">
           <span>${escapeHtml(b.label)}</span>
-          <strong>${b.value} ${escapeHtml(b.unit)}</strong>
+          <strong>${escapeHtml(reading(b.value))}</strong>
         </div>
         <div class="cell-reading cell-why-base">
           <span>average for this latitude</span>
-          <strong>${b.latitude_average} ${escapeHtml(b.unit)}</strong>
+          <strong>${escapeHtml(reading(b.latitude_average))}</strong>
         </div>
         ${terms}
         <div class="cell-reading cell-why-residual">
           <span>unexplained</span>
-          <strong>${b.unexplained >= 0 ? '+' : ''}${b.unexplained} ${escapeHtml(b.unit)}</strong>
+          <strong>${escapeHtml(reading(b.unexplained, true, true))}</strong>
         </div>
         <p class="cell-grid-note">These causes account for ${percent}% of the
           variation across this world's land.${percent < 40
@@ -3302,16 +3406,16 @@ function renderClimateContext(target, path, profile) {
   const rows = [];
   if (path && path.available) {
     rows.push(`<div class="cell-reading"><span>air arrives from</span>
-      <strong>${Math.round(path.from_bearing_deg)}° at ${path.wind_speed_ms} m/s</strong></div>`);
+      <strong>${Math.round(path.from_bearing_deg)}° at ${escapeHtml(displayUnit('wind-ms', path.wind_speed_ms, 1))}</strong></div>`);
     rows.push(`<div class="cell-reading"><span>crossed water</span>
       <strong>${Math.round((path.ocean_fetch_share || 0) * 100)}% of the way</strong></div>`);
     if (path.shortfall_mm != null && path.shortfall_mm > 1) {
       rows.push(`<div class="cell-reading"><span>rain it gave up on the way</span>
-        <strong>${path.shortfall_mm} mm</strong></div>`);
+        <strong>${escapeHtml(displayUnit('precipitation-mm', path.shortfall_mm, window.AtlasUnits?.current() === 'imperial' ? 1 : 0))}</strong></div>`);
     }
     if (path.barrier_above_m > 1) {
       rows.push(`<div class="cell-reading"><span>highest ground crossed</span>
-        <strong>${Math.round(path.barrier_above_m)} m above here</strong></div>`);
+        <strong>${escapeHtml(displayUnit('length-m', path.barrier_above_m, 0))} above here</strong></div>`);
     }
   }
   const byHeight = profile && profile.by_elevation;
@@ -3319,9 +3423,9 @@ function renderClimateContext(target, path, profile) {
     rows.push(`<div class="cell-reading"
       title="${escapeHtml(byHeight.lapse_method || '')}">
       <span>lapse rate measured here</span>
-      <strong>${byHeight.measured_lapse_c_per_km} C/km</strong></div>`);
+      <strong>${escapeHtml(displayUnit('lapse-c-km', byHeight.measured_lapse_c_per_km, 2))}</strong></div>`);
     rows.push(`<div class="cell-reading"><span>lapse rate configured</span>
-      <strong>${byHeight.configured_lapse_c_per_km} C/km</strong></div>`);
+      <strong>${escapeHtml(displayUnit('lapse-c-km', byHeight.configured_lapse_c_per_km, 2))}</strong></div>`);
   }
   if (!rows.length) return;
   target.innerHTML = `<div class="cell-why-block">
@@ -3908,6 +4012,9 @@ function updateMapResolutionBadge(view = currentMapView()) {
     simulationHeight: simulation?.height,
     kmPerCell: resolution.km_per_cell
       ?? resolution.honesty?.simulation?.km_per_cell,
+    distancePerCell: window.AtlasUnits?.convert('distance-km',
+      resolution.km_per_cell ?? resolution.honesty?.simulation?.km_per_cell),
+    distanceUnit: window.AtlasUnits?.unit('distance-km'),
     vector: resolution.mode === 'vector',
   }) || 'Drawing and simulation resolution unavailable';
   elements.mapResolutionExplanation.textContent = resolution.honesty?.notice
@@ -4685,17 +4792,45 @@ const MAP_LAYER_LEGENDS = {
     ['#cda741', 'Precious metals'], ['#dfcdaa', 'Salt / evaporites'],
     ['#755997', 'Strategic minerals'], ['#d2469d', 'Geothermal'],
   ],
-  precipitation: [
-    ['#eeeeee', '0–24 mm'], ['#d1d1d1', '25–74'],
-    ['#a6a8aa', '75–124'], ['#c97878', '125–224'],
-    ['#d9a17d', '225–274'], ['#ffc66d', '275–374'],
-    ['#fff36a', '375–474'], ['#9af39b', '475–724'],
-    ['#32df43', '725–974'], ['#10b52d', '975–1,474'],
-    ['#087d2c', '1,475–2,474'], ['#08736a', '2,475–4,974'],
-    ['#bc32ba', '4,975–7,474'], ['#74207c', '7,475–10,004'],
-    ['#1775d1', '10,005+ mm'],
-  ],
 };
+
+const PRECIPITATION_LEGEND = [
+  ['#eeeeee', 0, 24], ['#d1d1d1', 25, 74],
+  ['#a6a8aa', 75, 124], ['#c97878', 125, 224],
+  ['#d9a17d', 225, 274], ['#ffc66d', 275, 374],
+  ['#fff36a', 375, 474], ['#9af39b', 475, 724],
+  ['#32df43', 725, 974], ['#10b52d', 975, 1474],
+  ['#087d2c', 1475, 2474], ['#08736a', 2475, 4974],
+  ['#bc32ba', 4975, 7474], ['#74207c', 7475, 10004],
+  ['#1775d1', 10005, null],
+];
+
+function mapScaleDisplay(scale) {
+  const kind = window.AtlasUnits?.kindForMetricUnit(scale?.unit);
+  return {
+    unit: kind ? window.AtlasUnits.unit(kind) : String(scale?.unit || ''),
+    number(value, digits = 2) {
+      return kind
+        ? displayUnitNumber(kind, value, digits)
+        : Number(value).toLocaleString(undefined, { maximumFractionDigits: digits });
+    },
+    converted(value) {
+      return kind ? window.AtlasUnits.convert(kind, value) : Number(value);
+    },
+  };
+}
+
+function precipitationLegendEntries() {
+  const digits = window.AtlasUnits?.current() === 'imperial' ? 1 : 0;
+  const suffix = window.AtlasUnits?.unit('precipitation-mm') || 'mm';
+  return PRECIPITATION_LEGEND.map(([colour, low, high]) => {
+    const start = displayUnitNumber('precipitation-mm', low, digits);
+    const label = high == null
+      ? `${start}+ ${suffix}`
+      : `${start}–${displayUnitNumber('precipitation-mm', high, digits)} ${suffix}`;
+    return [colour, label];
+  });
+}
 
 function renderMapLayerLegend(view) {
   const target = elements.mapLayerLegend;
@@ -4709,15 +4844,14 @@ function renderMapLayerLegend(view) {
       target.innerHTML = '';
       return;
     }
-    const number = value => Number(value).toLocaleString(undefined, {
-      maximumFractionDigits: 2,
-    });
+    const display = mapScaleDisplay(active);
+    const number = value => display.number(value, 2);
     const range = `${number(active.minimum)}–${number(active.maximum)}`;
     const gradient = `linear-gradient(90deg, ${(active.gradient || []).join(', ')})`;
     target.innerHTML = `
       <div class="map-property-head">
         <strong>Property</strong>
-        <span>${escapeHtml(active.label)} · ${escapeHtml(range)} ${escapeHtml(active.unit || '')}</span>
+        <span>${escapeHtml(active.label)} · ${escapeHtml(range)} ${escapeHtml(display.unit)}</span>
       </div>
       <div class="map-property-options" role="radiogroup"
            aria-label="${escapeHtml(view.title)} property shown">
@@ -4731,7 +4865,7 @@ function renderMapLayerLegend(view) {
       <div class="map-property-scale" aria-label="${escapeHtml(active.label)} colour scale">
         <span>${number(active.minimum)}</span>
         <i style="--map-property-gradient:${escapeHtml(gradient)}"></i>
-        <span>${number(active.maximum)} ${escapeHtml(active.unit || '')}</span>
+        <span>${number(active.maximum)} ${escapeHtml(display.unit)}</span>
       </div>`;
     target.classList.add('is-interactive', 'is-variant');
     target.classList.remove('hidden');
@@ -4749,11 +4883,12 @@ function renderMapLayerLegend(view) {
     : view?.value_scale;
   if (continuousScale) {
     const scale = continuousScale;
+    const display = mapScaleDisplay(scale);
     // Significant digits, not fixed decimals: a log plate's low end is a
     // small fraction, and rounding it to "0" states something a logarithmic
     // scale cannot mean.
     const number = (value) => {
-      const amount = Number(value);
+      const amount = Number(display.converted(value));
       if (!Number.isFinite(amount)) return String(value);
       if (amount === 0) return '0';
       if (Math.abs(amount) < 1) {
@@ -4772,7 +4907,7 @@ function renderMapLayerLegend(view) {
       <div class="map-property-scale" aria-label="${escapeHtml(scale.label)} colour scale">
         <span>${escapeHtml(number(scale.minimum))}</span>
         <i style="--map-property-gradient:${escapeHtml(gradient)}"></i>
-        <span>${escapeHtml(number(scale.maximum))} ${escapeHtml(scale.unit || '')}</span>
+        <span>${escapeHtml(number(scale.maximum))} ${escapeHtml(display.unit)}</span>
       </div>`;
     target.classList.add('is-interactive', 'is-variant');
     target.classList.remove('hidden');
@@ -4833,7 +4968,9 @@ function renderMapLayerLegend(view) {
   }
   target.classList.remove('is-interactive');
   target.classList.remove('is-variant');
-  const entries = MAP_LAYER_LEGENDS[view?.legend || view?.id];
+  const legendKey = view?.legend || view?.id;
+  const entries = legendKey === 'precipitation'
+    ? precipitationLegendEntries() : MAP_LAYER_LEGENDS[legendKey];
   if (!entries) {
     target.classList.add('hidden');
     target.innerHTML = '';
@@ -5052,10 +5189,10 @@ function renderRegionalBrief(region) {
   const percent = value => value == null ? '—' : `${Math.round(Number(value) * 100)}%`;
   const entries = [
     ['Land', percent(stats.land_share)],
-    ['Mean elevation', stats.mean_land_elevation_m == null ? '—' : `${Number(stats.mean_land_elevation_m).toLocaleString()} m`],
-    ['Highest point', stats.highest_elevation_m == null ? '—' : `${Number(stats.highest_elevation_m).toLocaleString()} m`],
+    ['Mean elevation', displayUnit('length-m', stats.mean_land_elevation_m, 0)],
+    ['Highest point', displayUnit('length-m', stats.highest_elevation_m, 0)],
     ['Ecology', stats.dominant_biome || '—'],
-    ['Mean climate', stats.mean_temperature_c == null ? '—' : `${stats.mean_temperature_c} °C · ${Number(stats.mean_rainfall_mm || 0).toLocaleString()} mm`],
+    ['Mean climate', stats.mean_temperature_c == null ? '—' : `${displayUnit('temperature-c', stats.mean_temperature_c, 1)} · ${displayUnit('precipitation-mm', stats.mean_rainfall_mm || 0, window.AtlasUnits?.current() === 'imperial' ? 1 : 0)}`],
     ['Largest realm', stats.dominant_realm || 'Unclaimed / mixed'],
   ];
   document.getElementById('region-summary').innerHTML = entries.map(([label, value]) =>
@@ -5064,7 +5201,7 @@ function renderRegionalBrief(region) {
   const nearby = region.nearby_features || [];
   document.getElementById('region-nearby').innerHTML = nearby.length
     ? `<strong>Nearby named features</strong><div class="region-nearby-list">${nearby.slice(0, 18).map(feature =>
-        `<button type="button" data-region-feature="${escapeHtml(feature.id)}">${escapeHtml(feature.name)} · ${Number(feature.distance_km).toLocaleString()} km</button>`
+        `<button type="button" data-region-feature="${escapeHtml(feature.id)}">${escapeHtml(feature.name)} · ${escapeHtml(displayUnit('distance-km', feature.distance_km, 0))}</button>`
       ).join('')}</div>`
     : '<strong>No named feature lies inside this lens yet</strong>';
   elements.regionExplorer?.classList.remove('hidden');
@@ -5088,7 +5225,7 @@ async function loadRegionAt(lat, lon, radius = null, title = null) {
     if (radiusControl) {
       const exact = String(region.radius_km);
       if (![...radiusControl.options].some(option => option.value === exact)) {
-        radiusControl.add(new Option(`${Number(region.radius_km).toLocaleString()} km`, exact));
+        radiusControl.add(new Option(displayUnit('distance-km', region.radius_km, 0), exact));
       }
       radiusControl.value = exact;
     }
@@ -5106,8 +5243,9 @@ function renderRegionCatalog() {
   const view = document.getElementById('region-view');
   preset.innerHTML = '<option value="">Choose on map…</option>' + (data.regions || []).map((row, index) =>
     `<option value="${index}">${escapeHtml(row.title)}</option>`).join('');
+  const selectedRadius = Number(radius.value || 1400);
   radius.innerHTML = (data.radius_options_km || [500, 900, 1400, 2200, 3500]).map(value =>
-    `<option value="${value}" ${value === 1400 ? 'selected' : ''}>${Number(value).toLocaleString()} km</option>`).join('');
+    `<option value="${value}" ${value === selectedRadius ? 'selected' : ''}>${escapeHtml(displayUnit('distance-km', value, 0))}</option>`).join('');
   view.innerHTML = (data.views || []).map(row =>
     `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
 }
@@ -5576,7 +5714,7 @@ function renderLandGazetteer(report) {
         createLandElement('span', 'land-region-name', landRegionName(region)),
         createLandElement(
           'span', 'land-region-meta',
-          `${humanizeLandValue(region.label)} · ${formatLandNumber(region.area_km2) || 'unknown'} km²`,
+          `${humanizeLandValue(region.label)} · ${region.area_km2 == null ? 'unknown' : displayUnit('area-km2', region.area_km2, 0)}`,
         ),
       );
       item.append(button);
@@ -5640,7 +5778,7 @@ function renderLandRegionDetail(detail) {
   const measuredFacts = createLandElement('dl', 'land-fact-grid');
   addLandFact(measuredFacts, 'Character', humanizeLandValue(detail.character));
   addLandFact(measuredFacts, 'Area', formatLandNumber(detail.area_km2, 1) == null
-    ? null : `${formatLandNumber(detail.area_km2, 1)} km²`);
+    ? null : displayUnit('area-km2', detail.area_km2, 1, { fixed: true }));
   addLandFact(measuredFacts, 'Share of land', formatLandNumber(
     Number(detail.area_share) * 100, 2) == null
     ? null : `${formatLandNumber(Number(detail.area_share) * 100, 2)}%`);
@@ -5648,22 +5786,22 @@ function renderLandRegionDetail(detail) {
     formatLandNumber(detail.elevation_m?.min, 1) == null
       || formatLandNumber(detail.elevation_m?.max, 1) == null
       ? null
-      : `${formatLandNumber(detail.elevation_m.min, 1)}–${formatLandNumber(detail.elevation_m.max, 1)} m`);
+      : displayUnitRange('length-m', [detail.elevation_m.min, detail.elevation_m.max], 1, { fixed: true }));
   addLandFact(measuredFacts, 'Median elevation',
     formatLandNumber(detail.elevation_m?.median, 1) == null
-      ? null : `${formatLandNumber(detail.elevation_m.median, 1)} m`);
+      ? null : displayUnit('length-m', detail.elevation_m.median, 1, { fixed: true }));
   addLandFact(measuredFacts, 'Regional relief',
     formatLandNumber(detail.relief_m, 1) == null
-      ? null : `${formatLandNumber(detail.relief_m, 1)} m`);
+      ? null : displayUnit('length-m', detail.relief_m, 1, { fixed: true }));
   addLandFact(measuredFacts, 'Mean temperature',
     formatLandNumber(detail.temperature_c, 2) == null
-      ? null : `${formatLandNumber(detail.temperature_c, 2)} °C`);
+      ? null : displayUnit('temperature-c', detail.temperature_c, 2, { fixed: true }));
   addLandFact(measuredFacts, 'Moisture index',
     formatLandNumber(detail.moisture_index, 3) == null
       ? null : `${formatLandNumber(detail.moisture_index, 3)} · unitless index`);
   addLandFact(measuredFacts, 'Distance to coast',
     formatLandNumber(detail.coast_distance_km, 1) == null
-      ? null : `${formatLandNumber(detail.coast_distance_km, 1)} km`);
+      ? null : displayUnit('distance-km', detail.coast_distance_km, 1, { fixed: true }));
   const latitudeText = formatLandCoordinate(
     detail.centroid?.latitude_deg, 'N', 'S');
   const longitudeText = formatLandCoordinate(
@@ -5706,7 +5844,7 @@ function renderLandRegionDetail(detail) {
   const honesty = createLandElement('p', 'land-honesty');
   honesty.textContent = resolution == null
     ? `Statistics are measured over ${cells || 'the region’s'} saved simulation cells at this world’s saved resolution. The simulation did not create features below one saved cell.`
-    : `Statistics are measured over ${cells || 'the region’s'} saved simulation cells at this world’s resolution of about ${formatLandNumber(resolution, 1)} km per cell. The simulation did not create features below one saved cell.`;
+    : `Statistics are measured over ${cells || 'the region’s'} saved simulation cells at this world’s resolution of about ${displayUnit('distance-km', resolution, 1)} per cell. The simulation did not create features below one saved cell.`;
   root.append(honesty);
   elements.dossierContent.replaceChildren(root);
 }
@@ -6365,7 +6503,7 @@ ${(lore.places_of_power || []).map(p => {
 ${kv([
   ['Phenomenon', p.kind],
   ['Position', p.location],
-  ['Extent', `${p.extent_km2} km²`],
+  ['Extent', displayUnit('area-km2', p.extent_km2, 0)],
   ['Manifestation', p.supernatural_phenomenon],
   ['Rumoured relic', relic],
 ])}
@@ -6545,7 +6683,9 @@ function historySnapshot() {
 function formatHistoryMetric(value, kind) {
   const numeric = Number(value || 0);
   if (kind === 'percent') return `${Math.round(numeric * 100)}%`;
-  if (kind === 'temperature') return `${numeric.toFixed(1)}°C`;
+  if (kind === 'temperature') return displayUnit('temperature-c', numeric, 1, {
+    fixed: true,
+  });
   return String(Math.round(numeric));
 }
 
@@ -7660,8 +7800,9 @@ function renderArchiveGrid(worlds) {
     const worldId = escapeHtml(w.id);
     const thumbUrl = escapeHtml(`/api/worlds/${encodedWorldId}/file/01_relief.png`);
     const fallbackUrl = escapeHtml(`/api/worlds/${encodedWorldId}/file/02_biomes.png`);
-    const pending = ['generating', 'failed', 'incomplete'].includes(w.project_status);
+    const pending = ['generating', 'interrupted', 'failed', 'incomplete'].includes(w.project_status);
     const statusLabel = w.project_status === 'generating' ? 'Generation in progress'
+      : w.project_status === 'interrupted' ? 'Generation interrupted'
       : w.project_status === 'failed' ? 'Generation failed'
       : w.project_status === 'incomplete' ? 'Incomplete project'
       : w.legacy ? 'Migration ready' : 'Committed';
@@ -7678,7 +7819,7 @@ function renderArchiveGrid(worlds) {
     return `
       <article class="world-card${pending ? ' world-card-pending' : ''}">
         <div class="card-media">
-          ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : 'This project did not reach a committed revision.'}</span></div>`
+          ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : w.project_status === 'interrupted' ? 'Atlas Studio closed before the first revision was committed. You can move this incomplete project to Trash.' : 'This project did not reach a committed revision.'}</span></div>`
             : `<button class="card-media-open" type="button"
                        aria-label="Open ${escapeHtml(w.name)}"
                        data-ui-action="open-world" data-world-id="${worldId}">
@@ -7699,7 +7840,7 @@ function renderArchiveGrid(worlds) {
           </div>
           <div class="figures">
             ${figure(continentLabel, num(s.continent_count))}
-            ${figure('Land area', num(s.total_land_mkm2, 'M km²'))}
+            ${figure('Land area', displayUnit('million-area-km2', s.total_land_mkm2, 2))}
             ${figure(revisionLabel, num(revisionValue))}
             ${figure('Status', statusLabel)}
           </div>
@@ -8742,11 +8883,11 @@ function travelElevationChart(profile) {
     const y = 122 - (Number(row.elevation_m) - low) / span * 104;
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(' ');
-  return `<svg class="travel-elevation-chart" viewBox="0 0 700 140" preserveAspectRatio="none" role="img" aria-label="Elevation profile from ${Math.round(low).toLocaleString()} to ${Math.round(high).toLocaleString()} metres">
+  return `<svg class="travel-elevation-chart" viewBox="0 0 700 140" preserveAspectRatio="none" role="img" aria-label="Elevation profile from ${escapeHtml(displayUnit('length-m', low, 0))} to ${escapeHtml(displayUnit('length-m', high, 0))}">
     <line x1="0" y1="122" x2="700" y2="122"></line>
     <polygon points="0,122 ${points} 700,122"></polygon>
     <polyline points="${points}"></polyline>
-    <text x="4" y="14">${Math.round(high).toLocaleString()} m</text><text x="4" y="136">${Math.round(low).toLocaleString()} m</text>
+    <text x="4" y="14">${escapeHtml(displayUnit('length-m', high, 0))}</text><text x="4" y="136">${escapeHtml(displayUnit('length-m', low, 0))}</text>
   </svg>`;
 }
 
@@ -8767,8 +8908,8 @@ async function showTravelRouteChoice(index) {
   renderTravelRouteGeometry(choice.route, index < 0 ? null : colours[index % colours.length]);
   const el = travelElements();
   el.subtitle.textContent = index < 0
-    ? `${result.mode_label} · ${result.season_label} · ${result.profile_label || 'Balanced'} · ${Math.round(result.distance_km).toLocaleString()} km`
-    : `Map showing ${choice.profile_label} alternative · ${Math.round(choice.distance_km).toLocaleString()} km · ${choice.travel_days.toLocaleString()} days`;
+    ? `${result.mode_label} · ${result.season_label} · ${result.profile_label || 'Balanced'} · ${displayUnit('distance-km', result.distance_km, 0)}`
+    : `Map showing ${choice.profile_label} alternative · ${displayUnit('distance-km', choice.distance_km, 0)} · ${choice.travel_days.toLocaleString()} days`;
   document.querySelectorAll('[data-travel-choice]').forEach(button =>
     button.classList.toggle('active', Number(button.dataset.travelChoice) === index));
 }
@@ -8779,7 +8920,7 @@ function renderTravelRoute(result) {
   state.travelDisplayedAlternative = -1;
   if (el.saveCampaign) el.saveCampaign.disabled = false;
   el.title.textContent = `${result.start.name} → ${result.end.name}`;
-  el.subtitle.textContent = `${result.mode_label} · ${result.season_label} · ${result.profile_label || 'Balanced'} · ${Math.round(result.distance_km).toLocaleString()} km`;
+  el.subtitle.textContent = `${result.mode_label} · ${result.season_label} · ${result.profile_label || 'Balanced'} · ${displayUnit('distance-km', result.distance_km, 0)}`;
   renderTravelRouteGeometry(result.route);
 
   const hazardHtml = result.hazards?.length
@@ -8802,7 +8943,7 @@ function renderTravelRoute(result) {
     : '<li><strong>No dominant trade good inferred</strong><span>Author interpretation required</span></li>';
   const stopHtml = stops.length ? stops.map(row =>
     `<span class="travel-chip">${escapeHtml(row.name)}${row.port ? ' · port' : ''}</span>`).join('')
-    : '<span class="travel-chip muted">No named market lies within 180 km of the solved path</span>';
+    : `<span class="travel-chip muted">No named market lies within ${escapeHtml(displayUnit('distance-km', 180, 0))} of the solved path</span>`;
   const borderHtml = tolls.border_legs?.length ? tolls.border_legs.map(row =>
     `<li><strong>${escapeHtml(row.from)} → ${escapeHtml(row.to)}</strong><span>checkpoint or tariff scene</span></li>`).join('')
     : '<li><strong>No mapped realm frontier</strong><span>No formal border toll inferred</span></li>';
@@ -8811,12 +8952,12 @@ function renderTravelRoute(result) {
     ...(result.alternatives || []).map((row, index) => `<button type="button" class="travel-alternative" data-travel-choice="${index}"><strong>${escapeHtml(row.profile_label)}</strong><span>${row.travel_days} days · ${isShip ? `${row.route_difference_pct}% different` : `${Math.round(row.road_share * 100)}% road · ${row.route_difference_pct}% different`}</span></button>`),
   ].join('');
   const routeMetrics = isShip ? `
-      <article><span>Open water</span><strong>${Number(nautical.open_water_distance_km || 0).toLocaleString()} km</strong><small>${Math.round(Number(nautical.open_water_share || 0) * 100)}% beyond coastal cells</small></article>
-      <article><span>Longest sea leg</span><strong>${Number(nautical.longest_open_water_leg_km || 0).toLocaleString()} km</strong><small>${Number(nautical.longest_open_water_leg_days || 0).toLocaleString()} days without coastal shelter</small></article>
-      <article><span>Port interval</span><strong>${Number(nautical.longest_port_interval_km || 0).toLocaleString()} km</strong><small>longest gap between plausible calls</small></article>
+      <article><span>Open water</span><strong>${escapeHtml(displayUnit('distance-km', nautical.open_water_distance_km || 0, 0))}</strong><small>${Math.round(Number(nautical.open_water_share || 0) * 100)}% beyond coastal cells</small></article>
+      <article><span>Longest sea leg</span><strong>${escapeHtml(displayUnit('distance-km', nautical.longest_open_water_leg_km || 0, 0))}</strong><small>${Number(nautical.longest_open_water_leg_days || 0).toLocaleString()} days without coastal shelter</small></article>
+      <article><span>Port interval</span><strong>${escapeHtml(displayUnit('distance-km', nautical.longest_port_interval_km || 0, 0))}</strong><small>longest gap between plausible calls</small></article>
       <article><span>Current effect</span><strong>${current ? `${current.estimated_speed_effect_pct > 0 ? '+' : ''}${current.estimated_speed_effect_pct}%` : '—'}</strong><small>${escapeHtml(current?.interpretation || 'No current field saved')}</small></article>
       <article><span>Wind effect</span><strong>${wind ? `${wind.estimated_speed_effect_pct > 0 ? '+' : ''}${wind.estimated_speed_effect_pct}%` : '—'}</strong><small>${escapeHtml(wind?.interpretation || 'No wind field saved')}</small></article>` : `
-      <article><span>Total ascent</span><strong>${Number(elevation.ascent_m || 0).toLocaleString()} m</strong><small>${Number(elevation.highest_m || 0).toLocaleString()} m highest route point</small></article>
+      <article><span>Total ascent</span><strong>${escapeHtml(displayUnit('length-m', elevation.ascent_m || 0, 0))}</strong><small>${escapeHtml(displayUnit('length-m', elevation.highest_m || 0, 0))} highest route point</small></article>
       <article><span>Realm borders</span><strong>${result.border_crossings}</strong><small>territory transitions</small></article>
       <article><span>River crossings</span><strong>${result.river_crossings}</strong><small>mapped channel encounters</small></article>
       <article><span>Established road</span><strong>${Math.round(result.road_share * 100)}%</strong><small>share of solved route</small></article>
@@ -8827,32 +8968,32 @@ function renderTravelRoute(result) {
       <p class="side-note">The sea model follows bathymetry only as navigable water; seabed depth is never counted as vessel ascent.</p>
     </div>` : `
     <div class="travel-elevation-panel">
-      <div><span class="eyebrow">Elevation profile</span><strong>${Number(elevation.ascent_m || 0).toLocaleString()} m up · ${Number(elevation.descent_m || 0).toLocaleString()} m down</strong></div>
+      <div><span class="eyebrow">Elevation profile</span><strong>${escapeHtml(displayUnit('length-m', elevation.ascent_m || 0, 0))} up · ${escapeHtml(displayUnit('length-m', elevation.descent_m || 0, 0))} down</strong></div>
       ${travelElevationChart(elevation)}
     </div>`;
   const logisticsPanel = isShip ? `
     <div class="travel-analysis travel-logistics">
       <article><span class="eyebrow">Vessel capacity · ${Number(result.party_size || 4)} travellers</span><ul>
-        <li><strong>Estimated displacement</strong><span>${Number(nautical.estimated_displacement_tonnes || 0).toLocaleString()} tonnes</span></li>
-        <li><strong>Working cargo</strong><span>${Number(nautical.estimated_cargo_capacity_tonnes || 0).toLocaleString()} tonnes</span></li>
-        <li><strong>Potable-water capacity</strong><span>${Number(nautical.potable_water_capacity_l || 0).toLocaleString()} L</span></li>
-        <li><strong>Voyage food</strong><span>${Number(nautical.food_kg || 0).toLocaleString()} kg</span></li>
+        <li><strong>Estimated displacement</strong><span>${escapeHtml(displayUnit('mass-tonnes', nautical.estimated_displacement_tonnes || 0, 1))}</span></li>
+        <li><strong>Working cargo</strong><span>${escapeHtml(displayUnit('mass-tonnes', nautical.estimated_cargo_capacity_tonnes || 0, 1))}</span></li>
+        <li><strong>Potable-water capacity</strong><span>${escapeHtml(displayUnit('volume-l', nautical.potable_water_capacity_l || 0, 0))}</span></li>
+        <li><strong>Voyage food</strong><span>${escapeHtml(displayUnit('mass-kg', nautical.food_kg || 0, 0))}</span></li>
       </ul><p>${escapeHtml(nautical.note || '')}</p></article>
-      <article><span class="eyebrow">Ports and sea room</span><div class="travel-chips">${nautical.port_calls?.length ? nautical.port_calls.map(row => `<span class="travel-chip">${escapeHtml(row.name)} · ${Number(row.distance_along_route_km).toLocaleString()} km</span>`).join('') : '<span class="travel-chip muted">No intermediate named port near the route</span>'}</div></article>
+      <article><span class="eyebrow">Ports and sea room</span><div class="travel-chips">${nautical.port_calls?.length ? nautical.port_calls.map(row => `<span class="travel-chip">${escapeHtml(row.name)} · ${escapeHtml(displayUnit('distance-km', row.distance_along_route_km, 0))}</span>`).join('') : '<span class="travel-chip muted">No intermediate named port near the route</span>'}</div></article>
     </div>` : `
     <div class="travel-analysis travel-logistics">
       <article><span class="eyebrow">Provisioning · party of ${Number(supplies.party_size || result.party_size || 4)}</span><ul>
-        <li><strong>Food plan</strong><span>${Number(supplies.food_kg || 0).toLocaleString()} kg</span></li>
-        <li><strong>Daily water</strong><span>${Number(supplies.water_l_per_day || 0).toLocaleString()} L</span></li>
-        <li><strong>Water reserve</strong><span>${Number(supplies.recommended_water_reserve_l || 0).toLocaleString()} L · ${Number(supplies.longest_dry_stretch_days || 0)} dry days</span></li>
-        ${supplies.resupply_warning ? `<li class="travel-warning"><strong>Dry-gap demand</strong><span>${Number(supplies.water_required_for_dry_stretch_l || 0).toLocaleString()} L before resupply</span></li>` : ''}
-        ${supplies.pack_animals ? `<li><strong>Pack animals</strong><span>${supplies.pack_animals} · ${supplies.fodder_kg_per_day} kg fodder/day</span></li>` : ''}
+        <li><strong>Food plan</strong><span>${escapeHtml(displayUnit('mass-kg', supplies.food_kg || 0, 0))}</span></li>
+        <li><strong>Daily water</strong><span>${escapeHtml(displayUnit('volume-l', supplies.water_l_per_day || 0, 0))}</span></li>
+        <li><strong>Water reserve</strong><span>${escapeHtml(displayUnit('volume-l', supplies.recommended_water_reserve_l || 0, 0))} · ${Number(supplies.longest_dry_stretch_days || 0)} dry days</span></li>
+        ${supplies.resupply_warning ? `<li class="travel-warning"><strong>Dry-gap demand</strong><span>${escapeHtml(displayUnit('volume-l', supplies.water_required_for_dry_stretch_l || 0, 0))} before resupply</span></li>` : ''}
+        ${supplies.pack_animals ? `<li><strong>Pack animals</strong><span>${supplies.pack_animals} · ${escapeHtml(displayUnit('mass-kg', supplies.fodder_kg_per_day, 0))} fodder/day</span></li>` : ''}
       </ul>${supplies.resupply_warning ? `<p class="travel-warning-copy">${escapeHtml(supplies.resupply_warning)}</p>` : ''}<p>${escapeHtml(supplies.note || '')}</p></article>
       <article><span class="eyebrow">Markets and resupply</span><ul>${marketHtml}</ul><div class="travel-chips">${stopHtml}</div></article>
     </div>`;
   el.results.innerHTML = `
     <div class="travel-metrics">
-      <article><span>Distance</span><strong>${Math.round(result.distance_km).toLocaleString()} km</strong><small>great-circle path length</small></article>
+      <article><span>Distance</span><strong>${escapeHtml(displayUnit('distance-km', result.distance_km, 0))}</strong><small>great-circle path length</small></article>
       <article><span>Estimated time</span><strong>${result.travel_days.toLocaleString()} days</strong><small>terrain and season adjusted</small></article>
       ${routeMetrics}
     </div>
@@ -9368,7 +9509,7 @@ function renderCampaignLinks(campaign) {
     !state.campaignPlayerMode || row.player_visible);
   el.regions.innerHTML = regions.length ? regions.map(region => `
     <div class="campaign-link-row"><button type="button" data-campaign-open-region="${escapeHtml(region.id)}">
-      <strong>${escapeHtml(region.title)}</strong><span>${Number(region.radius_km).toLocaleString()} km lens</span></button>
+      <strong>${escapeHtml(region.title)}</strong><span>${escapeHtml(displayUnit('distance-km', region.radius_km, 0))} lens</span></button>
       ${state.campaignPlayerMode ? '' : `<button type="button" class="icon-btn" data-campaign-delete-region="${escapeHtml(region.id)}" aria-label="Remove ${escapeHtml(region.title)}">×</button>`}</div>`
   ).join('') : '<p class="side-note">No known regions yet.</p>';
 
@@ -13611,8 +13752,10 @@ function renderClimateLabSeason() {
   const frame = (data.frames || [])[Number(slider?.value || 0)];
   if (!frame) return;
   readout.innerHTML = `<strong>${escapeHtml(frame.season)}</strong> — `
-    + `${frame.min} to ${frame.max} ${escapeHtml(data.unit || '')}, `
-    + `mean ${frame.mean}. <em>${escapeHtml(data.resolution_note || '')}</em>`;
+    + `${escapeHtml(displayMetricUnit(frame.min, data.unit, 2))} to `
+    + `${escapeHtml(displayMetricUnit(frame.max, data.unit, 2))}, `
+    + `mean ${escapeHtml(displayMetricUnit(frame.mean, data.unit, 2))}. `
+    + `<em>${escapeHtml(data.resolution_note || '')}</em>`;
 }
 
 async function runClimateComparison() {
@@ -13637,7 +13780,7 @@ async function runClimateComparison() {
         ${changed?.from} → ${changed?.to}</p>`
       + (data.comparisons || []).map(row => `
         <div class="cell-reading"><span>${escapeHtml(row.label)}</span>
-          <strong>${row.before_mean} → ${row.after_mean} ${escapeHtml(row.unit)}</strong>
+          <strong>${escapeHtml(displayMetricUnit(row.before_mean, row.unit, 2))} → ${escapeHtml(displayMetricUnit(row.after_mean, row.unit, 2))}</strong>
         </div>`).join('')
       + `<p class="side-note">${escapeHtml(data.note || '')}</p>`;
   } catch (error) {
@@ -15354,6 +15497,7 @@ const erosionLab = {
   divisor: 4,
   overlay: null,
   polling: null,
+  preview: null,
 };
 
 async function loadErosionCatalog() {
@@ -15437,16 +15581,22 @@ function renderErosionControls() {
   if (note) note.textContent = catalog.note;
 }
 
-function erosionFigure(label, before, after, unit, invert) {
+function erosionFigure(label, before, after, unit, invert, displayKind = null) {
   const delta = after - before;
   const row = document.createElement('div');
   row.className = 'erosion-figure';
   const arrow = delta === 0 ? '—' : (delta > 0 ? '↑' : '↓');
   const sense = delta === 0 ? '' : ((delta < 0) === !invert ? ' erosion-down' : ' erosion-up');
+  const digits = Math.abs(delta) < 1 ? 3 : 1;
+  const shown = value => displayKind
+    ? displayUnit(displayKind, value, digits)
+    : `${value}${unit}`;
+  const shownDelta = displayKind
+    ? displayUnit(displayKind, Math.abs(delta), digits)
+    : `${Math.abs(delta).toFixed(digits)}${unit}`;
   row.innerHTML = `<span>${escapeHtml(label)}</span>`
-    + `<span>${before}${unit} <em>${arrow}</em> ${after}${unit}`
-    + `<b class="${sense.trim()}">${delta > 0 ? '+' : ''}${delta.toFixed(
-        Math.abs(delta) < 1 ? 3 : 1)}${unit}</b></span>`;
+    + `<span>${escapeHtml(shown(before))} <em>${arrow}</em> ${escapeHtml(shown(after))}`
+    + `<b class="${sense.trim()}">${delta > 0 ? '+' : delta < 0 ? '−' : ''}${escapeHtml(shownDelta)}</b></span>`;
   return row;
 }
 
@@ -15476,6 +15626,7 @@ async function runErosionBench() {
 }
 
 function renderErosionPreview(data) {
+  erosionLab.preview = data;
   document.getElementById('erosion-resolution').textContent =
     data.resolution.note;
 
@@ -15483,9 +15634,9 @@ function renderErosionPreview(data) {
   compare.innerHTML = '';
   compare.append(
     erosionFigure('Mean land height', data.before.mean_elevation_m,
-                  data.after.mean_elevation_m, ' m'),
+                  data.after.mean_elevation_m, '', false, 'length-m'),
     erosionFigure('Local relief', data.before.local_relief_m,
-                  data.after.local_relief_m, ' m'),
+                  data.after.local_relief_m, '', false, 'length-m'),
     erosionFigure('Land carrying a channel',
                   +(data.before.channel_share * 100).toFixed(2),
                   +(data.after.channel_share * 100).toFixed(2), '%', true));
@@ -15498,7 +15649,7 @@ function renderErosionPreview(data) {
     const row = document.createElement('div');
     row.className = 'erosion-figure';
     row.innerHTML = `<span>${labels[key] || key}</span>`
-      + `<span>${term.mean_m} m average · ${term.max_m} m at most</span>`;
+      + `<span>${escapeHtml(displayUnit('length-m', term.mean_m, 2))} average · ${escapeHtml(displayUnit('length-m', term.max_m, 2))} at most</span>`;
     moved.appendChild(row);
   });
 

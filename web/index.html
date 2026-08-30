@@ -28,6 +28,7 @@
       var DENSITIES = ['comfortable', 'compact'];
       var TEXT_SCALES = [1, 1.1, 1.25];
       var MOTIONS = ['system', 'reduced'];
+      var UNIT_SYSTEMS = ['metric', 'imperial'];
       var THEME_COLORS = {
         'atlas-dark': '#131417',
         'parchment-light': '#f4ece0'
@@ -75,6 +76,8 @@
       root.setAttribute('data-motion',
         (motion === 'reduced' || (reduce && reduce.matches))
           ? 'reduced' : 'full');
+      root.setAttribute('data-unit-system',
+        pick(UNIT_SYSTEMS, appearance.units, 'metric'));
       root.style.colorScheme = resolved === 'parchment-light' ? 'light' : 'dark';
       try {
         var meta = document.querySelector('meta[name="theme-color"]');
@@ -399,6 +402,23 @@
                 <label class="settings-option">
                   <input type="radio" name="ui-density" value="compact">
                   <span>Compact</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend>Display units</legend>
+              <p class="settings-hint">Changes measurements shown throughout
+                the interface. Saved simulation data, Advanced Settings inputs,
+                generated map artwork and exports stay metric.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="unit-system" value="metric">
+                  <span>Metric · km, m, °C</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="unit-system" value="imperial">
+                  <span>Imperial · mi, ft, °F</span>
                 </label>
               </div>
             </fieldset>
@@ -1475,7 +1495,7 @@
               <div>
                 <span class="eyebrow">Temporary preview</span>
                 <strong id="candidate-preview-title">Candidate · not saved</strong>
-                <span>World editing, diagnostics and saved-world data are unavailable in this view.</span>
+                <span id="candidate-preview-status">Building an approximate map. World editing and saved-world tools remain unavailable.</span>
               </div>
               <div class="btn-row">
                 <button type="button" class="btn btn-ghost btn-sm" data-open-tab="explorer">
@@ -3024,6 +3044,7 @@
   <!-- One shared answer to "where is the world on screen", used by the lore
        overlay, the cell inspector and the terrain editor alike. -->
   <script src="app-settings.js"></script>
+  <script src="units.js"></script>
   <script src="map-geometry.js"></script>
   <script src="sculpt-preview.js"></script>
   <script src="map-density.js"></script>

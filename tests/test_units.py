@@ -1,0 +1,152 @@
+"""Display-unit preference and conversion contract."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run_units(script):
+    module = (WEB / "units.js").as_posix()
+    source = textwrap.dedent(f"""
+        const units = require({json.dumps(module)});
+        {script}
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True,
+                            text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@unittest.skipUnless(NODE, "node is required to exercise the browser module")
+class UnitConversionTests(unittest.TestCase):
+    def test_metric_is_the_safe_default(self):
+        result = _run_units("""
+            process.stdout.write(JSON.stringify({
+              missing: units.normalizeSystem(),
+              unknown: units.normalizeSystem('nautical'),
+              currentWithoutDocument: units.current(),
+              metricDistance: units.format('distance-km', 12.5, {digits: 1}),
+            }));
+        """)
+        self.assertEqual(result, {
+            "missing": "metric",
+            "unknown": "metric",
+            "currentWithoutDocument": "metric",
+            "metricDistance": "12.5 km",
+        })
+
+    def test_core_imperial_conversions_are_numerically_correct(self):
+        result = _run_units("""
+            const imperial = 'imperial';
+            process.stdout.write(JSON.stringify({
+              kilometre: units.convert('distance-km', 1, imperial),
+              squareKilometre: units.convert('area-km2', 1, imperial),
+              metre: units.convert('length-m', 1, imperial),
+              freezing: units.convert('temperature-c', 0, imperial),
+              tenDegreeChange: units.convert('temperature-delta-c', 10, imperial),
+              inch: units.convert('precipitation-mm', 25.4, imperial),
+              cubicMetreSecond: units.convert('flow-m3s', 1, imperial),
+              kilogram: units.convert('mass-kg', 1, imperial),
+              litre: units.convert('volume-l', 1, imperial),
+            }));
+        """)
+        self.assertAlmostEqual(result["kilometre"], 0.6213711922)
+        self.assertAlmostEqual(result["squareKilometre"], 0.3861021585)
+        self.assertAlmostEqual(result["metre"], 3.280839895)
+        self.assertEqual(result["freezing"], 32)
+        self.assertEqual(result["tenDegreeChange"], 18)
+        self.assertAlmostEqual(result["inch"], 1)
+        self.assertAlmostEqual(result["cubicMetreSecond"], 35.3146667215)
+        self.assertAlmostEqual(result["kilogram"], 2.2046226218)
+        self.assertAlmostEqual(result["litre"], 0.2641720524)
+
+    def test_formatting_names_the_selected_unit_once(self):
+        result = _run_units("""
+            process.stdout.write(JSON.stringify({
+              distance: units.format('distance-km', 100, {
+                system: 'imperial', digits: 1, fixed: true }),
+              temperature: units.format('temperature-c', 20, {
+                system: 'imperial', digits: 0 }),
+              range: units.range('length-m', [10, 20], {
+                system: 'imperial', digits: 0, separator: ' / ' }),
+              missing: units.format('length-m', null, {system: 'imperial'}),
+            }));
+        """)
+        self.assertEqual(result["distance"], "62.1 mi")
+        self.assertEqual(result["temperature"], "68 °F")
+        self.assertEqual(result["range"], "33 / 66 ft")
+        self.assertEqual(result["missing"], "—")
+
+    def test_dynamic_metric_units_map_to_conversion_kinds(self):
+        result = _run_units("""
+            process.stdout.write(JSON.stringify({
+              temperature: units.kindForMetricUnit('C'),
+              rain: units.kindForMetricUnit('mm'),
+              wind: units.kindForMetricUnit('m/s'),
+              relative: units.kindForMetricUnit('rel'),
+            }));
+        """)
+        self.assertEqual(result, {
+            "temperature": "temperature-c",
+            "rain": "precipitation-mm",
+            "wind": "wind-ms",
+            "relative": None,
+        })
+
+
+class UnitIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.index = (WEB / "index.html").read_text(encoding="utf-8")
+        self.app = (WEB / "app.js").read_text(encoding="utf-8")
+        self.editor = (WEB / "editor.js").read_text(encoding="utf-8")
+
+    def test_units_load_before_every_display_controller(self):
+        self.assertLess(self.index.index('src="units.js"'),
+                        self.index.index('src="map-density.js"'))
+        self.assertLess(self.index.index('src="units.js"'),
+                        self.index.index('src="editor.js"'))
+        self.assertLess(self.index.index('src="units.js"'),
+                        self.index.index('src="app.js"'))
+
+    def test_setting_is_explicitly_display_only(self):
+        panel = self.index[self.index.index("<legend>Display units</legend>"):]
+        panel = panel[:panel.index("</fieldset>")]
+        for promise in ("Saved simulation data", "Advanced Settings inputs",
+                        "generated map artwork", "exports"):
+            self.assertIn(promise, panel)
+
+    def test_high_value_surfaces_use_the_shared_formatter(self):
+        for helper, kind in (
+                ("displayUnit", "million-area-km2"),
+                ("displayUnit", "temperature-c"),
+                ("displayUnit", "precipitation-mm"),
+                ("cellMeasurementRange", "flow-m3s"),
+                ("displayUnit", "distance-km"),
+                ("displayUnit", "mass-kg"),
+                ("displayUnit", "volume-l")):
+            self.assertIn(f"{helper}('{kind}'", self.app)
+        for kind in ("distance-km", "length-m", "area-km2"):
+            self.assertIn(f"editorDisplayUnit('{kind}'", self.editor)
+
+    def test_open_measurement_surfaces_refresh_when_units_change(self):
+        block = self.app[self.app.index("function refreshDisplayUnits"):
+                         self.app.index("window.addEventListener(",
+                                        self.app.index("function refreshDisplayUnits"))]
+        for call in ("updateMapMeasurementUI()", "renderMapLayerLegend(",
+                     "renderRegionalBrief(", "renderTravelRoute(",
+                     "renderGeologicSnapshot(", "renderErosionPreview("):
+            self.assertIn(call, block)
+        self.assertIn("atlas:preferences-changed", self.editor)
+
+
+if __name__ == "__main__":
+    unittest.main()

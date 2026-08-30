@@ -40,6 +40,7 @@
   const DENSITIES = Object.freeze(['comfortable', 'compact']);
   const TEXT_SCALES = Object.freeze([1, 1.1, 1.25]);
   const MOTIONS = Object.freeze(['system', 'reduced']);
+  const UNIT_SYSTEMS = Object.freeze(['metric', 'imperial']);
   const STARTUPS = Object.freeze(['library', 'create', 'resume']);
 
   /* Only Atlas Dark has a token set today; Parchment Light is designed in
@@ -58,6 +59,7 @@
       density: 'comfortable',
       textScale: 1,
       motion: 'system',
+      units: 'metric',
     }),
     workspace: Object.freeze({
       startup: 'library',
@@ -73,6 +75,7 @@
     'appearance.density': DENSITIES,
     'appearance.textScale': TEXT_SCALES,
     'appearance.motion': MOTIONS,
+    'appearance.units': UNIT_SYSTEMS,
     'workspace.startup': STARTUPS,
     'workspace.rememberWorkspaceTabs': Object.freeze([true, false]),
     'updates.automaticChecks': Object.freeze([true, false]),
@@ -433,6 +436,7 @@
       'data-text-scale': String(prefs.appearance.textScale),
       'data-motion': resolveMotion(
         prefs.appearance.motion, hints.prefersReducedMotion),
+      'data-unit-system': prefs.appearance.units,
     };
   }
 
@@ -552,7 +556,7 @@
          accessibility defaults" a button that did nothing. */
       resetSection(name) {
         const OWNS = {
-          appearance: { appearance: ['theme', 'density'] },
+          appearance: { appearance: ['theme', 'density', 'units'] },
           accessibility: { appearance: ['textScale', 'motion'] },
           workspace: { workspace: ['startup', 'rememberWorkspaceTabs'] },
         };
@@ -896,6 +900,7 @@
       set('ui-density', prefs.appearance.density);
       set('text-scale', String(prefs.appearance.textScale));
       set('ui-motion', prefs.appearance.motion);
+      set('unit-system', prefs.appearance.units);
       set('startup', prefs.workspace.startup);
       set('remember-tabs', prefs.workspace.rememberWorkspaceTabs ? 'on' : 'off');
       set('auto-updates', prefs.updates.automaticChecks ? 'on' : 'off');
@@ -1009,7 +1014,8 @@
       if (event.target.closest('[data-settings-reset-all]')) {
         const ok = typeof context.confirm !== 'function' || context.confirm(
           'Reset every app setting on this computer?\n\n'
-          + 'This restores the theme, text size, density, motion, layout, '
+          + 'This restores the theme, display units, text size, density, '
+          + 'motion, layout, '
           + 'collapsed panels, remembered tabs and generation defaults.\n\n'
           + 'Your worlds, maps, lore, revisions and project backups will not '
           + 'be deleted.');
@@ -1180,6 +1186,7 @@
         'ui-density': () => ({ appearance: { density: input.value } }),
         'text-scale': () => ({ appearance: { textScale: Number(input.value) } }),
         'ui-motion': () => ({ appearance: { motion: input.value } }),
+        'unit-system': () => ({ appearance: { units: input.value } }),
         'startup': () => ({ workspace: { startup: input.value } }),
         'remember-tabs': () => ({
           workspace: { rememberWorkspaceTabs: input.value === 'on' } }),
@@ -1255,6 +1262,7 @@
     DENSITIES,
     TEXT_SCALES,
     MOTIONS,
+    UNIT_SYSTEMS,
     STARTUPS,
     THEME_COLORS,
     DEFAULTS,

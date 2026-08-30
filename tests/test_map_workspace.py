@@ -297,7 +297,8 @@ def test_the_dashboard_draws_a_scale_for_a_continuous_plate():
     assert "view?.value_scale" in branch
     assert "map-property-scale" in branch
     assert "scale.gradient" in branch
-    assert "scale.unit" in branch
+    assert "mapScaleDisplay(scale)" in branch
+    assert "display.unit" in branch
     assert "scale.log ?" in branch, "a logarithmic ramp must say so"
     # The colours come from the server, which sampled the painter's colormap.
     assert "linear-gradient(90deg" in branch
