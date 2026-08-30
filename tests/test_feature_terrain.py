@@ -23,9 +23,16 @@ def _world(tmp_path):
     elevation[2:4, 8:10] = 2100.0
     regions = np.full(shape, -1, dtype=np.int16)
     regions[2:4, 8:10] = 0
+    river = np.zeros(shape, dtype=bool)
+    river[1, 7:10] = True
+    basin = np.zeros(shape, dtype=np.int16)
+    basin[river] = 9
+    lake_id = np.full(shape, -1, dtype=np.int16)
+    lake_id[3, 10] = 4
     np.savez_compressed(
         tmp_path / "world_data.npz", elevation=elevation, land=land,
-        physiographic_region=regions,
+        physiographic_region=regions, is_river=river,
+        drainage_basin_id=basin, lake_id=lake_id,
     )
     (tmp_path / "world_config.json").write_text(json.dumps({
         "radius_km": 1000.0,
@@ -132,3 +139,38 @@ def test_remove_rejects_non_mountain_natural_region(tmp_path):
     with pytest.raises(ValueError, match="Only islands, hills and mountain"):
         build_feature_terrain_operation(
             str(tmp_path), "terrain:region:phys_0000", "remove")
+
+
+@pytest.mark.parametrize("feature_id,action,feature_type,label", [
+    ("hydrology:river:9", "lower", "river", "Deepen river course"),
+    ("hydrology:river:9", "raise", "river",
+     "Raise river bed to encourage rerouting"),
+    ("hydrology:lake:4", "lower", "lake", "Deepen lake basin"),
+])
+def test_water_features_build_exact_pre_hydrology_terrain_changes(
+        tmp_path, feature_id, action, feature_type, label):
+    elevation, land, _regions = _world(tmp_path)
+    result = build_feature_terrain_operation(
+        str(tmp_path), feature_id, action, amount_m=900, strength=0.6)
+    operation = result["operation"]
+    footprint = decode_mask(operation["footprint"], land.shape)
+    assert operation["domain"] == "hydrology"
+    assert operation["feature_type"] == feature_type
+    assert operation["feature_action_label"] == label
+    assert operation["mode"] == "footprint_delta"
+    assert abs(operation["delta_m"]) <= 600
+    if action == "lower":
+        assert operation["floor_m"] == 5.0
+    changed = apply_elevation_nudges(
+        Grid(land.shape[1], land.shape[0], 1000.0), elevation, [operation])
+    np.testing.assert_array_equal(changed[~footprint], elevation[~footprint])
+    assert np.all(changed[footprint] != elevation[footprint])
+    if action == "lower":
+        assert np.all(changed[footprint] >= 5.0)
+
+
+def test_water_feature_remove_stays_a_hydrology_constraint(tmp_path):
+    _world(tmp_path)
+    with pytest.raises(ValueError, match="generated-feature Remove"):
+        build_feature_terrain_operation(
+            str(tmp_path), "hydrology:river:9", "remove")

@@ -24,7 +24,7 @@ from .hydrology import (
 )
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 9
+CELL_RESPONSE_SCHEMA_VERSION = 10
 
 CHANNEL_MORPHOLOGY_NAMES = {
     value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()
@@ -282,7 +282,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "detail": (f"Drainage basin #{basin_id}"
                            if basin_id > 0 else "Saved river channel"),
                 "anchor": anchor,
-                "actions": ["select", "remove"],
+                "actions": ["select", "remove", "reshape"],
             })
         if lake_id >= 0:
             editable_features.append({
@@ -293,7 +293,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "salt_pan", row, col, shape, False)) else "Salt pan",
                 "detail": LAKE_REGIME_NAMES.get(lake_regime_id, "standing water"),
                 "anchor": anchor,
-                "actions": ["select", "remove"],
+                "actions": ["select", "remove", "reshape"],
             })
         if natural_region:
             natural_landform = str(
@@ -319,7 +319,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "name": biome_name,
                 "detail": "Connected biome patch at this location",
                 "anchor": anchor,
-                "actions": (["select", "remove"]
+                "actions": (["select", "remove", "reshape"]
                             if land and lake_id < 0 else ["select"]),
             })
         landmass_km2 = (natural_region.get("landmass_km2")

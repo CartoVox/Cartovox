@@ -1,4 +1,4 @@
-"""Apply durable author exclusions to solved world features.
+"""Apply durable author changes to solved world features.
 
 These edits enter the simulation at the stage that owns the feature.  They do
 not paint over a rendered map: hydrology exclusions change the saved water
@@ -153,8 +153,29 @@ def apply_hydrology_feature_removals(
     return reports
 
 
-def _boundary_values(values: np.ndarray, selected: np.ndarray,
-                     allowed: np.ndarray) -> Counter:
+def neighbor_ring(selected: np.ndarray) -> np.ndarray:
+    """Return the four-neighbour ring outside a wrapped feature mask."""
+    selected = np.asarray(selected, dtype=bool)
+    adjacent = np.roll(selected, 1, axis=1) | np.roll(selected, -1, axis=1)
+    adjacent[1:] |= selected[:-1]
+    adjacent[:-1] |= selected[1:]
+    return adjacent & ~selected
+
+
+def boundary_cells(selected: np.ndarray) -> np.ndarray:
+    """Return feature cells touching their outside four-neighbour ring."""
+    selected = np.asarray(selected, dtype=bool)
+    outside = ~selected
+    touches = np.roll(outside, 1, axis=1) | np.roll(outside, -1, axis=1)
+    touches[1:] |= outside[:-1]
+    touches[:-1] |= outside[1:]
+    touches[0] = True
+    touches[-1] = True
+    return selected & touches
+
+
+def boundary_values(values: np.ndarray, selected: np.ndarray,
+                    allowed: np.ndarray) -> Counter:
     counts: Counter = Counter()
     height, width = selected.shape
     ys, xs = np.nonzero(selected)
@@ -167,10 +188,46 @@ def _boundary_values(values: np.ndarray, selected: np.ndarray,
     return counts
 
 
+def plan_biome_feature_change(
+        land: np.ndarray, biome_id: np.ndarray, row: int, col: int,
+        action: str, expected_biome_id: int | None = None
+) -> dict[str, Any]:
+    """Plan one connected biome edit without mutating the saved field."""
+    result = np.asarray(biome_id)
+    land = np.asarray(land, dtype=bool)
+    old_id = int(result[row, col])
+    if expected_biome_id is not None and old_id != int(expected_biome_id):
+        return {"status": "unmatched", "old_id": old_id}
+    surface = land if land[row, col] else ~land
+    selected = component_at((result == old_id) & surface, row, col)
+    if not selected.any():
+        return {"status": "unmatched", "old_id": old_id}
+    candidates = boundary_values(
+        result, selected, surface & (result >= 0) & (result != old_id))
+    action = str(action or "replace")
+    if action == "expand":
+        changed = neighbor_ring(selected) & surface & (result != old_id)
+        if not changed.any():
+            return {"status": "no_boundary", "old_id": old_id,
+                    "selected": selected, "changed": changed}
+        return {"status": "applied", "old_id": old_id,
+                "selected": selected, "changed": changed,
+                "replacement_id": old_id}
+    if not candidates:
+        return {"status": "no_replacement", "old_id": old_id,
+                "selected": selected,
+                "changed": np.zeros_like(selected)}
+    replacement_id = candidates.most_common(1)[0][0]
+    changed = boundary_cells(selected) if action == "shrink" else selected
+    return {"status": "applied", "old_id": old_id,
+            "selected": selected, "changed": changed,
+            "replacement_id": replacement_id}
+
+
 def apply_biome_feature_removals(
         grid, land: np.ndarray, biome_id: np.ndarray,
         operations: Iterable[Mapping[str, Any]]) -> tuple[np.ndarray, list[dict]]:
-    """Replace selected biome patches with their dominant adjacent biome."""
+    """Expand, shrink, or replace connected biome patches authoritatively."""
     result = np.asarray(biome_id).copy()
     land = np.asarray(land, dtype=bool)
     reports: list[dict] = []
@@ -183,22 +240,24 @@ def apply_biome_feature_removals(
         except ValueError as exc:
             reports.append(_result(operation, "invalid_anchor", reason=str(exc)))
             continue
-        old_id = int(result[row, col])
-        # A patch may not jump from land to water simply because the same
-        # numeric biome id happens to occur on both surfaces.
-        surface = land if land[row, col] else ~land
-        selected = component_at((result == old_id) & surface, row, col)
-        candidates = _boundary_values(
-            result, selected, surface & (result >= 0) & (result != old_id))
-        if not selected.any():
-            reports.append(_result(operation, "unmatched"))
+        expected_id = None
+        feature_parts = str(operation.get("feature_id") or "").split(":")
+        if len(feature_parts) >= 3:
+            try:
+                expected_id = int(feature_parts[2])
+            except (TypeError, ValueError):
+                expected_id = None
+        action = str(operation.get("action") or "replace")
+        planned = plan_biome_feature_change(
+            land, result, row, col, action, expected_id)
+        if planned["status"] != "applied":
+            reports.append(_result(operation, planned["status"]))
             continue
-        if not candidates:
-            reports.append(_result(operation, "no_replacement"))
-            continue
-        replacement_id = candidates.most_common(1)[0][0]
-        result[selected] = replacement_id
+        changed = planned["changed"]
+        replacement_id = int(planned["replacement_id"])
+        result[changed] = replacement_id
         reports.append(_result(
-            operation, "applied", int(selected.sum()),
-            previous_biome_id=old_id, replacement_biome_id=replacement_id))
+            operation, "applied", int(changed.sum()), action=action,
+            previous_biome_id=int(planned["old_id"]),
+            replacement_biome_id=replacement_id))
     return result, reports

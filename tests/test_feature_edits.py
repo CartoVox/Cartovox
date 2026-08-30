@@ -10,6 +10,7 @@ from world.feature_edits import (
     anchor_cell,
     apply_biome_feature_removals,
     apply_hydrology_feature_removals,
+    plan_biome_feature_change,
     configure_hydrology_feature_removals,
 )
 from world.sphere import Grid
@@ -85,6 +86,48 @@ def test_biome_removal_replaces_only_the_connected_patch_from_its_boundary():
     assert report[0]["replacement_biome_id"] == 2
     assert (result[1, 2:4] == 2).all()
     assert result[3, 7] == 7
+
+
+def test_biome_patch_can_expand_one_exact_land_ring():
+    land = np.ones((4, 8), dtype=bool)
+    biomes = np.full((4, 8), 2, dtype=np.int16)
+    biomes[1, 2:4] = 7
+    operation = _operation(
+        "ecology", "biome", 1, 2, action="expand",
+        feature_id="ecology:biome:7:1-2")
+    planned = plan_biome_feature_change(land, biomes, 1, 2, "expand", 7)
+    result, report = apply_biome_feature_removals(
+        GRID, land, biomes, [operation])
+    assert report[0]["action"] == "expand"
+    assert report[0]["affected_cells"] == int(planned["changed"].sum()) == 6
+    assert (result[planned["changed"]] == 7).all()
+
+
+def test_biome_patch_shrink_replaces_only_its_outer_edge():
+    land = np.ones((4, 8), dtype=bool)
+    biomes = np.full((4, 8), 2, dtype=np.int16)
+    biomes[0:3, 2:5] = 7
+    operation = _operation(
+        "ecology", "biome", 1, 3, action="shrink",
+        feature_id="ecology:biome:7:1-3")
+    result, report = apply_biome_feature_removals(
+        GRID, land, biomes, [operation])
+    assert report[0]["action"] == "shrink"
+    assert report[0]["affected_cells"] == 8
+    assert result[1, 3] == 7
+    assert (result[0, 2:5] == 2).all()
+
+
+def test_biome_patch_edit_does_not_move_to_a_new_anchor_classification():
+    land = np.ones((4, 8), dtype=bool)
+    biomes = np.full((4, 8), 2, dtype=np.int16)
+    operation = _operation(
+        "ecology", "biome", 1, 2, action="expand",
+        feature_id="ecology:biome:7:1-2")
+    result, report = apply_biome_feature_removals(
+        GRID, land, biomes, [operation])
+    np.testing.assert_array_equal(result, biomes)
+    assert report[0]["status"] == "unmatched"
 
 
 def test_disabled_and_stale_operations_leave_feature_state_unchanged():

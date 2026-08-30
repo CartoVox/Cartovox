@@ -100,8 +100,8 @@ EDIT_KINDS: Tuple[Dict[str, Any], ...] = (
     },
     {
         "id": "feature_removals",
-        "name": "Generated-feature removal",
-        "summary": "Excluding a river or lake, or replacing a biome patch.",
+        "name": "Generated-feature change",
+        "summary": "Excluding water features or replacing, expanding, or shrinking a biome patch.",
         "needs": "hydrology",
         "applied_via": "resimulation",
         "evidence": "override.py applies hydrology exclusions immediately "

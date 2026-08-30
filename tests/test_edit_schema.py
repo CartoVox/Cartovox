@@ -171,11 +171,14 @@ def test_cell_query_returns_typed_editor_targets_with_geographic_anchor(tmp_path
     assert by_type["biome"]["domain"] == "ecology"
     assert "remove" in by_type["river"]["actions"]
     assert "remove" in by_type["lake"]["actions"]
+    assert "reshape" in by_type["river"]["actions"]
+    assert "reshape" in by_type["lake"]["actions"]
     assert "remove" not in by_type["biome"]["actions"]
     dry_land = inspect_world_cell(str(tmp_path), 22.5, -157.5)
     dry_biome = next(row for row in dry_land["editable_features"]
                      if row["type"] == "biome")
     assert "remove" in dry_biome["actions"]
+    assert "reshape" in dry_biome["actions"]
     assert by_type["land"]["anchor"] == {
         "latitude": -22.5, "longitude": 22.5, "row": 2, "column": 4}
 

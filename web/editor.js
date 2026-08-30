@@ -39,7 +39,14 @@ class MapEditor {
     this.selectedFeatureOverlay = null;
     this._featureSelectionSequence = 0;
     this._featureTerrainSequence = 0;
+    this._featureClassSequence = 0;
     this.featureTerrainPending = false;
+    this.featureClassPending = false;
+    this.featureActionOverlay = null;
+    this.featurePreviewOverlays = new Map();
+    this._feedbackTimer = null;
+    this._feedbackRestoreText = null;
+    this._feedbackRestoreBorder = null;
     this.appliedEdits = [];
     this.appliedBaseline = [];
     this.appliedOverrideTemplate = {};
@@ -228,6 +235,8 @@ class MapEditor {
           };
           this.appliedEdits = structuredClone(this.appliedBaseline);
           this.selectedAppliedEditId = null;
+          this.featureActionOverlay = null;
+          this.featurePreviewOverlays.clear();
           this.history = [];
           this.redoStack = [];
           this.clearPersisted();
@@ -284,6 +293,10 @@ class MapEditor {
       document.getElementById(`feature-selection-${action}`)?.addEventListener(
         'click', () => this.stageTerrainFeatureAction(action));
     }
+    for (const action of ['expand', 'shrink']) {
+      document.getElementById(`feature-selection-${action}`)?.addEventListener(
+        'click', () => this.stageBiomeFeatureAction(action));
+    }
     document.getElementById('applied-edits-list')?.addEventListener(
       'click', event => {
         const button = event.target.closest('[data-applied-action]');
@@ -317,11 +330,15 @@ class MapEditor {
       instruction: 'Choose a build, carve, or refine tool to begin.',
     };
     if (this.activeTool === 'select'
+        && this.selectedFeature?.domain !== 'ecology'
         && (this.selectedFeature?.actions || []).includes('reshape')) {
+      const water = this.selectedFeature?.domain === 'hydrology';
       profile = {
         ...profile,
         controls: ['intensity', 'strength'],
-        description: 'Edits the exact saved footprint of the selected island or natural region.',
+        description: water
+          ? 'Changes elevation beneath the exact saved river or lake footprint before hydrology reruns.'
+          : 'Edits the exact saved footprint of the selected island or natural region.',
         instruction: 'Set the change and blend, then choose Raise, Lower, or Smooth below.',
         intensityLabel: 'Change',
       };
@@ -385,6 +402,7 @@ class MapEditor {
     });
     this.redoStack = [];
     this.updateEditsBadge();
+    return prepared;
   }
 
   storageKey(worldId = this.currentWorldId) {
@@ -407,9 +425,14 @@ class MapEditor {
     this.featureCandidates = [];
     this.selectedFeature = null;
     this.selectedFeatureOverlay = null;
+    this.featureActionOverlay = null;
     this._featureSelectionSequence += 1;
     this._featureTerrainSequence += 1;
+    this._featureClassSequence += 1;
     this.featureTerrainPending = false;
+    this.featureClassPending = false;
+    this.featureActionOverlay = null;
+    this.featurePreviewOverlays.clear();
     this.appliedEdits = [];
     this.appliedBaseline = [];
     this.appliedOverrideTemplate = {};
@@ -459,6 +482,7 @@ class MapEditor {
   async selectFeatureAt(lat, lon) {
     if (!this.currentWorldId) return;
     this.selectedFeatureOverlay = null;
+    this.featureActionOverlay = null;
     this._featureSelectionSequence += 1;
     this.syncPreviewOverlay();
     const panel = document.getElementById('feature-selection-panel');
@@ -486,6 +510,7 @@ class MapEditor {
       this.featureCandidates = [];
       this.selectedFeature = null;
       this.selectedFeatureOverlay = null;
+      this.featureActionOverlay = null;
       this._featureSelectionSequence += 1;
       this.syncPreviewOverlay();
       this.updateToolControls();
@@ -497,6 +522,7 @@ class MapEditor {
   chooseFeature(featureId) {
     this.selectedFeature = this.featureCandidates.find(
       feature => String(feature.id) === featureId) || null;
+    this.featureActionOverlay = null;
     this.renderFeatureSelection();
     this.updateToolControls();
     this.refreshImmediatePreview();
@@ -532,6 +558,7 @@ class MapEditor {
     this.featureCandidates = [];
     this.selectedFeature = null;
     this.selectedFeatureOverlay = null;
+    this.featureActionOverlay = null;
     this._featureSelectionSequence += 1;
     this.renderFeatureSelection();
     this.updateToolControls();
@@ -545,10 +572,19 @@ class MapEditor {
     const choices = document.getElementById('feature-selection-choices');
     const action = document.getElementById('feature-selection-remove');
     const reshape = document.getElementById('feature-selection-reshape-actions');
+    const biomeActions = document.getElementById('feature-selection-biome-actions');
     const reshapeButtons = [...document.querySelectorAll(
       '#feature-selection-reshape-actions button')];
+    const biomeButtons = [...document.querySelectorAll(
+      '#feature-selection-biome-actions button')];
     const next = document.getElementById('feature-selection-next');
     if (!panel || !name || !detail || !choices) return;
+    const stagedClassOperation = (this.pendingEdits.feature_removals || []).find(
+      operation => operation.feature_id === this.selectedFeature?.id
+        && ['expand', 'shrink'].includes(operation.action));
+    this.featureActionOverlay = stagedClassOperation
+      ? (this.featurePreviewOverlays.get(stagedClassOperation.id) || null)
+      : null;
     panel.hidden = !this.selectedFeature && !this.featureCandidates.length;
     if (!this.selectedFeature) {
       name.textContent = 'Choose a feature';
@@ -556,6 +592,7 @@ class MapEditor {
       choices.replaceChildren();
       if (action) action.hidden = true;
       if (reshape) reshape.hidden = true;
+      if (biomeActions) biomeActions.hidden = true;
       if (next) next.textContent = 'Choose a generated feature to see the actions available for it.';
       return;
     }
@@ -576,6 +613,9 @@ class MapEditor {
     }));
     const canRemove = (this.selectedFeature.actions || []).includes('remove');
     const canReshape = (this.selectedFeature.actions || []).includes('reshape');
+    const canReshapeBiome = canReshape
+      && this.selectedFeature.domain === 'ecology';
+    const canReshapeElevation = canReshape && !canReshapeBiome;
     const stagedRemoval = (this.pendingEdits.feature_removals || []).some(
       operation => operation.feature_id === this.selectedFeature.id);
     const stagedTerrain = (this.pendingEdits.elevation_nudges || []).some(
@@ -583,7 +623,8 @@ class MapEditor {
     const staged = stagedRemoval || stagedTerrain;
     if (action) {
       action.hidden = !canRemove;
-      action.disabled = staged || this.featureTerrainPending;
+      action.disabled = staged || this.featureTerrainPending
+        || this.featureClassPending;
       action.textContent = staged ? 'Change staged' : (
         this.selectedFeature.type === 'biome'
           ? 'Replace with surrounding biome'
@@ -593,23 +634,49 @@ class MapEditor {
               ? `Flatten ${this.selectedFeature.name}`
               : `Remove ${this.selectedFeature.name}`);
     }
-    if (reshape) reshape.hidden = !canReshape;
+    if (reshape) reshape.hidden = !canReshapeElevation;
+    if (biomeActions) biomeActions.hidden = !canReshapeBiome;
     reshapeButtons.forEach(button => {
-      button.disabled = staged || this.featureTerrainPending;
+      button.disabled = staged || this.featureTerrainPending
+        || this.featureClassPending;
+      if (this.selectedFeature.type === 'river') {
+        button.textContent = button.id.endsWith('raise') ? 'Raise bed'
+          : button.id.endsWith('lower') ? 'Deepen course' : 'Smooth valley';
+      } else if (this.selectedFeature.type === 'lake') {
+        button.textContent = button.id.endsWith('raise') ? 'Raise basin'
+          : button.id.endsWith('lower') ? 'Deepen basin' : 'Smooth basin';
+      } else {
+        button.textContent = button.id.endsWith('raise') ? 'Raise'
+          : button.id.endsWith('lower') ? 'Lower' : 'Smooth';
+      }
     });
-    if (this.featureTerrainPending && next) {
-      next.textContent = 'Preparing the exact selected terrain footprint…';
+    biomeButtons.forEach(button => {
+      button.disabled = staged || this.featureTerrainPending
+        || this.featureClassPending;
+    });
+    if ((this.featureTerrainPending || this.featureClassPending) && next) {
+      next.textContent = this.featureClassPending
+        ? 'Preparing the exact classification-boundary preview…'
+        : 'Preparing the exact selected terrain footprint…';
       return;
     }
     if (next) {
       if (staged) {
-        next.textContent = 'This change is pending. Nothing changes until Apply & re-simulate.';
+        next.textContent = stagedClassOperation
+          ? `${stagedClassOperation.feature_action_label}: ${stagedClassOperation.feature_changed_cells || 0} changed cells are highlighted ${stagedClassOperation.action === 'expand' ? 'green' : 'coral'}. Nothing changes until Apply & re-simulate.`
+          : 'This change is pending. Nothing changes until Apply & re-simulate.';
       } else if (this.selectedFeature.type === 'lake' && canRemove) {
-        next.textContent = 'Removes the solved standing water; the basin terrain remains for later reshaping.';
+        next.textContent = canReshape
+          ? 'Remove suppresses the solved lake without changing terrain. Raise, deepen, or smooth instead changes the basin before hydrology rebuilds its shoreline.'
+          : 'Removes the solved standing water; the basin terrain remains for later reshaping.';
       } else if (this.selectedFeature.type === 'river' && canRemove) {
-        next.textContent = 'Excludes this connected channel network before downstream maps and world systems rebuild.';
+        next.textContent = canReshape
+          ? 'Remove excludes the current network. Deepening reinforces its terrain; raising encourages hydrology to reroute it, without guaranteeing a replacement line.'
+          : 'Excludes this connected channel network before downstream maps and world systems rebuild.';
       } else if (this.selectedFeature.type === 'biome' && canRemove) {
-        next.textContent = 'Reclassifies this connected patch as its dominant neighboring land biome.';
+        next.textContent = canReshapeBiome
+          ? 'Expand or shrink this classification by one cell band, or replace the whole connected patch. Terrain and climate stay unchanged.'
+          : 'Reclassifies this connected patch as its dominant neighboring land biome.';
       } else if (this.selectedFeature.type === 'island') {
         next.textContent = 'Raise, lower, smooth, or sink this exact connected landmass. The terrain preview appears before re-simulation.';
       } else if (canReshape) {
@@ -637,6 +704,8 @@ class MapEditor {
       return;
     }
     const replacingBiome = feature.type === 'biome';
+    const sourceBiomeId = replacingBiome
+      ? Number(String(feature.id || '').split(':')[2]) : null;
     this.recordOperation('feature_removals', {
       action: replacingBiome ? 'replace' : 'remove',
       domain: feature.domain,
@@ -644,6 +713,10 @@ class MapEditor {
       feature_id: feature.id,
       feature_name: feature.name,
       feature_detail: feature.detail,
+      feature_action_label: replacingBiome
+        ? `Replace ${feature.name} patch` : `Remove ${feature.name}`,
+      ...(Number.isInteger(sourceBiomeId)
+        ? { source_biome_id: sourceBiomeId } : {}),
       lat: latitude,
       lon: longitude,
     });
@@ -657,7 +730,7 @@ class MapEditor {
     const feature = this.selectedFeature;
     const worldId = this.currentWorldId;
     const permitted = action === 'remove' ? 'remove' : 'reshape';
-    if (!worldId || feature?.domain !== 'terrain'
+    if (!worldId || !['terrain', 'hydrology'].includes(feature?.domain)
         || !(feature.actions || []).includes(permitted)) return;
     if ((this.pendingEdits.elevation_nudges || []).some(
       operation => operation.source_feature_id === feature.id)) return;
@@ -695,6 +768,57 @@ class MapEditor {
     } finally {
       if (sequence === this._featureTerrainSequence) {
         this.featureTerrainPending = false;
+        this.renderFeatureSelection();
+      }
+    }
+  }
+
+  async stageBiomeFeatureAction(action) {
+    const feature = this.selectedFeature;
+    const worldId = this.currentWorldId;
+    if (!worldId || feature?.domain !== 'ecology'
+        || feature.type !== 'biome'
+        || !(feature.actions || []).includes('reshape')) return;
+    if ((this.pendingEdits.feature_removals || []).some(
+      operation => operation.feature_id === feature.id)) return;
+    const revision = String(
+      editorAppBridge().state?.activeWorldData?.active_revision || 'legacy');
+    const sequence = ++this._featureClassSequence;
+    this.featureClassPending = true;
+    this.renderFeatureSelection();
+    try {
+      const response = await fetch(
+        `/api/worlds/${encodeURIComponent(worldId)}/feature-class-operation`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            feature_id: feature.id,
+            action,
+            active_revision: revision,
+          }),
+        });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'biome reshape failed');
+      if (sequence !== this._featureClassSequence
+          || worldId !== this.currentWorldId
+          || feature.id !== this.selectedFeature?.id
+          || String(data.active_revision || 'legacy') !== String(revision)) return;
+      const operation = this.recordOperation(
+        'feature_removals', data.operation);
+      if (operation?.id && data.preview_overlay) {
+        this.featurePreviewOverlays.set(operation.id, data.preview_overlay);
+        this.featureActionOverlay = data.preview_overlay;
+        this.syncPreviewOverlay();
+      }
+      this.flashFeedback(
+        `Staged ${data.operation.feature_action_label} across ${data.summary.changed_cells} cells`);
+    } catch (error) {
+      if (sequence === this._featureClassSequence) {
+        this.flashFeedback(error.message || 'Could not prepare that biome edit');
+      }
+    } finally {
+      if (sequence === this._featureClassSequence) {
+        this.featureClassPending = false;
         this.renderFeatureSelection();
       }
     }
@@ -819,9 +943,9 @@ class MapEditor {
       const label = operation.bucket === 'custom_pois'
         ? (operation.name || 'Story pin')
         : operation.bucket === 'feature_removals'
-          ? (operation.action === 'replace'
+          ? (operation.feature_action_label || (operation.action === 'replace'
             ? `Replace ${operation.feature_name || 'biome patch'}`
-            : `Remove ${operation.feature_name || 'generated feature'}`)
+            : `Remove ${operation.feature_name || 'generated feature'}`))
         : (operation.feature_action_label
           || (operation.mode === 'island' ? 'Island' : 'Terrain edit'));
       const state = operation.enabled === false ? 'disabled' : 'active';
@@ -956,6 +1080,7 @@ class MapEditor {
     this.redoStack.push(operation);
     this.updateEditsBadge();
     this.renderFeatureSelection();
+    this.syncPreviewOverlay();
     this.flashFeedback('Undid the last pending edit');
   }
 
@@ -971,6 +1096,7 @@ class MapEditor {
     this.history.push(operation);
     this.updateEditsBadge();
     this.renderFeatureSelection();
+    this.syncPreviewOverlay();
     this.flashFeedback('Restored the last pending edit');
   }
 
@@ -1085,13 +1211,16 @@ class MapEditor {
     (this.pendingEdits.feature_removals || []).forEach(operation => {
       const item = document.createElement('li');
       item.className = 'feature-removal-pending';
-      const label = operation.action === 'replace'
-        ? `Replace ${operation.feature_name || 'biome patch'}`
-        : `Remove ${operation.feature_name || 'generated feature'}`;
+      const label = operation.feature_action_label || (
+        operation.action === 'replace'
+          ? `Replace ${operation.feature_name || 'biome patch'}`
+          : `Remove ${operation.feature_name || 'generated feature'}`);
       const description = document.createElement('span');
       const detail = document.createElement('small');
       description.textContent = label;
-      detail.textContent = `${operation.domain || 'world'} · applied during re-simulation`;
+      detail.textContent = operation.domain === 'ecology'
+        ? `${operation.feature_changed_cells || 0} cells · classification boundary · terrain and climate unchanged`
+        : `${operation.domain || 'world'} · applied during re-simulation`;
       item.append(description, detail);
       list.appendChild(item);
     });
@@ -1191,9 +1320,10 @@ class MapEditor {
           lat: this.pointerCoordinate.lat, lon: this.pointerCoordinate.lon },
         -1, plate, { prospective: true }) : '';
     const selectedFeature = this.featureSelectionMarkup(plate);
-    if (this.selectedFeatureOverlay) {
-      if (featureOverlay.src !== this.selectedFeatureOverlay) {
-        featureOverlay.src = this.selectedFeatureOverlay;
+    const featureRaster = this.featureActionOverlay || this.selectedFeatureOverlay;
+    if (featureRaster) {
+      if (featureOverlay.src !== featureRaster) {
+        featureOverlay.src = featureRaster;
       }
       featureOverlay.classList.remove('hidden');
     } else {
@@ -1547,12 +1677,19 @@ class MapEditor {
   flashFeedback(msg) {
     const coordsHUD = document.getElementById('map-mouse-coords');
     if (coordsHUD) {
-      const original = coordsHUD.textContent;
+      if (this._feedbackRestoreText == null) {
+        this._feedbackRestoreText = coordsHUD.textContent;
+        this._feedbackRestoreBorder = coordsHUD.style.borderColor;
+      }
+      clearTimeout(this._feedbackTimer);
       coordsHUD.textContent = `✨ ${msg}`;
       coordsHUD.style.borderColor = 'var(--accent-gold)';
-      setTimeout(() => {
-        coordsHUD.textContent = original;
-        coordsHUD.style.borderColor = 'rgba(255, 255, 255, 0.1)';
+      this._feedbackTimer = setTimeout(() => {
+        coordsHUD.textContent = this._feedbackRestoreText || '';
+        coordsHUD.style.borderColor = this._feedbackRestoreBorder || '';
+        this._feedbackTimer = null;
+        this._feedbackRestoreText = null;
+        this._feedbackRestoreBorder = null;
       }, 2000);
     }
   }

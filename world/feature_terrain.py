@@ -95,13 +95,21 @@ def build_feature_terrain_operation(
                 _radius(world_dir, manifest))
     area_km2 = float(grid.cell_area_km2[mask].sum())
     parts = str(feature_id).split(":")
-    if len(parts) < 3 or parts[0] != "terrain":
-        raise ValueError("Only selected terrain features can reshape elevation")
+    if len(parts) < 3 or parts[0] not in {"terrain", "hydrology"}:
+        raise ValueError(
+            "Only selected terrain and water features can reshape elevation")
 
+    domain = parts[0]
     feature_type = parts[1]
     feature_name = selection_label.title()
     landform = None
-    if feature_type == "surface":
+    if domain == "hydrology" and feature_type in {"river", "lake"}:
+        if action == "remove":
+            raise ValueError(
+                "Use the generated-feature Remove action for rivers and lakes")
+        feature_name = "River course" if feature_type == "river" else "Lake basin"
+        amount_m = float(np.clip(amount_m, 100.0, 600.0))
+    elif domain == "terrain" and feature_type == "surface":
         if not bool(land[mask].all()):
             raise ValueError("Seafloor reshaping still uses the Deep water brush")
         if area_km2 >= MAX_ISLAND_AREA_KM2:
@@ -109,7 +117,7 @@ def build_feature_terrain_operation(
                 "Whole continents are too large for one exact feature edit")
         feature_type = "island"
         feature_name = "Island"
-    elif feature_type == "region":
+    elif domain == "terrain" and feature_type == "region":
         region = _region(world_dir, parts[2])
         feature_name = str(
             region.get("name") or region.get("label") or "Natural region")
@@ -138,17 +146,25 @@ def build_feature_terrain_operation(
         mode = "footprint_delta"
         target_m = None
         operation_strength = strength
-        label = f"{action.title()} {feature_name}"
+        if feature_type == "river":
+            label = ("Raise river bed to encourage rerouting"
+                     if action == "raise" else "Deepen river course")
+        elif feature_type == "lake":
+            label = ("Raise lake basin" if action == "raise"
+                     else "Deepen lake basin")
+        else:
+            label = f"{action.title()} {feature_name}"
     else:
         mode = "footprint_smooth"
         target_m = None
         operation_strength = strength
-        label = f"Smooth {feature_name}"
+        label = ("Smooth river valley" if feature_type == "river"
+                 else f"Smooth {feature_name}")
 
     latitude, longitude = _centroid(grid, mask)
     equivalent_radius = math.sqrt(max(area_km2, 1.0) / math.pi)
     operation = {
-        "domain": "terrain",
+        "domain": domain,
         "action": action,
         "mode": mode,
         "lat": round(latitude, 6),
@@ -165,6 +181,8 @@ def build_feature_terrain_operation(
         operation["target_m"] = round(float(target_m), 3)
     elif mode == "footprint_delta":
         operation["delta_m"] = amount_m if action == "raise" else -amount_m
+        if domain == "hydrology" and action == "lower" and bool(land[mask].all()):
+            operation["floor_m"] = 5.0
     else:
         operation["smoothing_km"] = round(float(np.clip(
             equivalent_radius * 0.35, 35.0, 650.0)), 3)

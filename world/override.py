@@ -212,7 +212,12 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                 out[footprint] = (out[footprint] * (1.0 - alpha)
                                   + target_m * alpha)
             elif mode == "footprint_delta":
-                out[footprint] += delta_m * strength
+                changed = out[footprint] + delta_m * strength
+                if nudge.get("floor_m") is not None:
+                    changed = np.maximum(changed, float(nudge["floor_m"]))
+                if nudge.get("ceiling_m") is not None:
+                    changed = np.minimum(changed, float(nudge["ceiling_m"]))
+                out[footprint] = changed
             elif mode == "footprint_smooth":
                 smoothing_km = max(10.0, float(nudge.get(
                     "smoothing_km", radius_km * 0.35)))
