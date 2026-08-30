@@ -6620,6 +6620,74 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   #tab-explorer .archetypes > .field-label,
   #tab-explorer .preflight-facts em { color: var(--ink-3); }
 
+  /* ---- Collapse handles stop being furniture -------------------------
+     Three full-width bars at 41px each, 123px of a 321px rail, to say "Hide
+     World brief", "Hide Starting conditions" and "Show Detailed world
+     constraints". The rail scrolls 1578px in 437px; a row that exists to
+     carry a verb is not paying for itself.
+
+     The brief's handle becomes an icon alone. Its name is not deleted, it is
+     clipped -- it is still the button's accessible name, and the collapsed
+     rail already shows the same icon with the same name, so a screen reader
+     hears "Hide World brief" either way. Sticky, because a control that
+     scrolls out of a 1578px column is a control you have to go looking for.
+
+     The other two keep their words. Collapsed, the label is the only thing
+     that says what comes back; an icon alone there would be a button that
+     does not say what it does. They just stop taking a whole row for it. */
+  #tab-explorer .brief-panel:not(.is-panel-collapsed) > .panel-collapse-bar {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    justify-content: flex-end;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    /* Overlays rather than occupies. The side-head below it starts at the
+       left, so a button at the right edge collides with nothing, and the
+       handle stops costing a row of a column that already scrolls 1553px. */
+    height: 0;
+    overflow: visible;
+  }
+  #tab-explorer .brief-panel:not(.is-panel-collapsed)
+      > .panel-collapse-bar .panel-collapse-toggle {
+    padding: 5px;
+    border-radius: var(--r-sm);
+    background: var(--bg-raised);
+  }
+  /* Clipped rather than removed: this is the button's accessible name. */
+  #tab-explorer .brief-panel:not(.is-panel-collapsed)
+      > .panel-collapse-bar .panel-collapse-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  #tab-explorer #create-tuning > .panel-collapse-bar,
+  #tab-explorer .brief-grid > .panel-collapse-bar {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+  #tab-explorer #create-tuning > .panel-collapse-bar .panel-collapse-toggle,
+  #tab-explorer .brief-grid > .panel-collapse-bar .panel-collapse-toggle {
+    gap: 5px;
+    padding: 3px 4px 3px 0;
+  }
+  #tab-explorer #create-tuning > .panel-collapse-bar .panel-collapse-label,
+  #tab-explorer .brief-grid > .panel-collapse-bar .panel-collapse-label {
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+
   /* And the point of all of it: the work gets the rest of the window, rather
      than a 620px floor that overflowed it. The floor stays below this width,
      where it is what keeps the columns reachable at all. */

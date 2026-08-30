@@ -912,3 +912,57 @@ def test_the_run_note_is_readable_at_the_size_it_matters_most():
     assert "font-size: 0.71875rem" in side_note, (
         "the point is that it matches the app's small prose, not that it is "
         "some particular number")
+
+
+def test_a_collapse_handle_does_not_cost_a_row_to_carry_a_verb():
+    """Three full-width bars at 41px each, 123px of a 321px rail, to say
+    "Hide World brief", "Hide Starting conditions" and "Show Detailed world
+    constraints" — in a column that scrolls 1515px in 437px.
+
+    The brief's handle overlays instead: zero height, a small button at the
+    right edge where the heading below it does not reach. Sticky, because a
+    control that scrolls out of a column that long is one you have to go
+    looking for.
+    """
+    block = _create_head_block()
+    rule = block[block.index(
+        "#tab-explorer .brief-panel:not(.is-panel-collapsed) > .panel-collapse-bar {"):]
+    rule = rule[:rule.index("}")]
+    # Anchored: `min-height: 0` contains "height: 0" as a substring, and the
+    # looser assertion passed with the real declaration deleted.
+    assert re.search(r"(?<!min-)height: 0;", rule), (
+        "the handle must not occupy a row")
+    assert "position: sticky" in rule
+    assert "overflow: visible" in rule
+
+
+def test_the_handle_keeps_its_name_for_anyone_who_cannot_see_the_icon():
+    """Clipped, not removed. `display: none` would have taken the button's
+    accessible name with it and left an unlabelled icon.
+
+    Measured: the label lays out at 1x1 and owns no pixel, while the button
+    still reports "Hide World brief".
+    """
+    block = _create_head_block()
+    rule = block[block.index(
+        "#tab-explorer .brief-panel:not(.is-panel-collapsed)\n"
+        "      > .panel-collapse-bar .panel-collapse-label {"):]
+    rule = rule[:rule.index("}")]
+    assert "clip-path: inset(50%)" in rule
+    assert "display: none" not in rule, (
+        "that would remove the button's accessible name")
+
+
+def test_the_two_that_can_be_collapsed_shut_keep_their_words():
+    """Collapsed, the label is the only thing that says what comes back.
+
+    An icon alone there is a button that does not say what it does — so
+    Starting conditions and Detailed world constraints keep their text and
+    only stop taking a whole row for it.
+    """
+    block = _create_head_block()
+    start = block.index("#tab-explorer #create-tuning > .panel-collapse-bar .panel-collapse-label")
+    rule = block[start:block.index("}", start)]
+    assert ".brief-grid > .panel-collapse-bar .panel-collapse-label" in block
+    assert "font-size: 0.625rem" in rule
+    assert "clip-path" not in rule, "these two are read, not guessed at"
