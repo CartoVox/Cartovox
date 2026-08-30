@@ -73,6 +73,29 @@
     return operation;
   }
 
+  function appliedEditsChanged(baseline, draft) {
+    return stableStringify(baseline || []) !== stableStringify(draft || []);
+  }
+
+  function replacementOverrides(template, appliedOperations, pendingEdits) {
+    const result = { ...(template || {}) };
+    const buckets = ['elevation_nudges', 'custom_pois'];
+    buckets.forEach(bucket => { result[bucket] = []; });
+    (appliedOperations || []).forEach(operation => {
+      const bucket = operation?.bucket;
+      if (!buckets.includes(bucket)) return;
+      const value = { ...operation };
+      delete value.bucket;
+      result[bucket].push(value);
+    });
+    buckets.forEach(bucket => {
+      (pendingEdits?.[bucket] || []).forEach(operation => {
+        result[bucket].push({ ...operation });
+      });
+    });
+    return result;
+  }
+
   const TOOL_PROFILES = Object.freeze({
     view: {
       name: 'Explore map', controls: [],
@@ -319,6 +342,8 @@
     responseMatches,
     newEditId,
     prepareOperation,
+    appliedEditsChanged,
+    replacementOverrides,
     toolProfile,
     operationForTool,
     operationKind,

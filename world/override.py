@@ -100,6 +100,14 @@ def save_world_overrides(world_dir: str, data: Dict[str, Any]):
     atomic_write_json(path, normalise_overrides(data))
 
 
+def _resolve_override_submission(world_dir: str, incoming: Dict[str, Any],
+                                 merge_existing: bool = True) -> Dict[str, Any]:
+    """Resolve an append batch or a complete revision-checked replacement."""
+    if merge_existing:
+        return _merge_overrides(get_world_overrides(world_dir), incoming)
+    return normalise_overrides(incoming)
+
+
 def _resolved_config_for_world(world_dir: str, seed: int, preset: str,
                                report: Dict[str, Any] = None) -> PlanetConfig:
     """Load the exact configuration that produced a world.
@@ -285,7 +293,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               overrides_data: Dict[str, Any],
                               log_callback=None,
                               progress_callback=None,
-                              cancel_callback=None) -> Dict[str, Any]:
+                              cancel_callback=None,
+                              merge_existing: bool = True) -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
@@ -311,7 +320,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         and isinstance(edit.get("guided_repair"), Mapping)
     ]
 
-    # Sculpt edits accumulate.
+    # Sculpt edits normally accumulate.
     #
     # The browser only ever holds the batch you have drawn since the page
     # loaded, and this used to save exactly that batch over overrides.json --
@@ -320,7 +329,12 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # regeneration, so they have to be merged with what is already on disk
     # rather than replacing it. (`get_world_overrides` was written for this and
     # had never been called.)
-    overrides_data = _merge_overrides(get_world_overrides(out_dir), overrides_data)
+    # Feature-aware editing can also submit the complete desired operation
+    # list after disabling or removing an earlier edit.  That path must not
+    # append the same records again; the Studio endpoint revision-checks it
+    # before the worker starts and opts into replacement explicitly.
+    overrides_data = _resolve_override_submission(
+        out_dir, overrides_data, merge_existing=merge_existing)
     save_world_overrides(out_dir, overrides_data)
 
     prog = Progress(RESIM_PIPELINE, progress_callback,

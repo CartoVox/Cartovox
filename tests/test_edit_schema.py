@@ -16,6 +16,7 @@ from world.edit_schema import (
 from world.cell_inspector import inspect_world_cell
 from world.override import (
     _merge_overrides,
+    _resolve_override_submission,
     apply_elevation_nudges,
     get_world_overrides,
     save_world_overrides,
@@ -78,6 +79,28 @@ def test_merge_appends_records_and_preserves_unknown_legacy_keys():
         "edit_existing_1234"]
     assert [row["id"] for row in merged["custom_pois"]] == [
         "edit_new_pin_1234"]
+
+
+def test_revision_checked_replacement_does_not_reappend_stored_edits(tmp_path):
+    save_world_overrides(str(tmp_path), {
+        "elevation_nudges": [{
+            "id": "edit_old_peak_1234", "lat": 0, "lon": 0,
+            "mode": "delta", "delta_m": 100,
+        }],
+        "custom_pois": [],
+    })
+    replacement = _resolve_override_submission(str(tmp_path), {
+        "elevation_nudges": [],
+        "custom_pois": [{
+            "id": "edit_kept_pin_1234", "lat": 4, "lon": 5,
+            "name": "The Gate", "enabled": False,
+        }],
+        "future_key": {"preserved": True},
+    }, merge_existing=False)
+    assert replacement["elevation_nudges"] == []
+    assert replacement["custom_pois"][0]["id"] == "edit_kept_pin_1234"
+    assert replacement["custom_pois"][0]["enabled"] is False
+    assert replacement["future_key"] == {"preserved": True}
 
 
 def test_disabled_terrain_operation_does_not_change_elevation():

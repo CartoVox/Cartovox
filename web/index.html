@@ -1766,7 +1766,7 @@
                 <details id="applied-edits-panel" class="applied-edits-panel" hidden>
                   <summary><span>Applied author edits</span>
                     <span id="applied-edits-count" class="badge"></span></summary>
-                  <p>These durable operations are replayed whenever this world is rebuilt.</p>
+                  <p id="applied-edits-status">These durable operations are replayed whenever this world is rebuilt. Select one to see its footprint.</p>
                   <ol id="applied-edits-list" aria-label="Applied author edits"></ol>
                 </details>
                 <!-- What the pending batch would actually rebuild, what it
@@ -1923,6 +1923,8 @@
                 <img id="sculpt-result-overlay" class="sculpt-result-overlay hidden"
                      alt="Terrain-only preview after pending sculpt edits">
                 <img id="sculpt-delta-overlay" class="sculpt-delta-overlay hidden"
+                     alt="" aria-hidden="true">
+                <img id="feature-selection-overlay" class="feature-selection-overlay hidden"
                      alt="" aria-hidden="true">
                 <svg id="sculpt-map-overlay" class="sculpt-map-overlay hidden"
                      viewBox="0 0 1000 500" preserveAspectRatio="none"

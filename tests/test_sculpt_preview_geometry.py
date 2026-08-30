@@ -190,3 +190,29 @@ def test_request_identity_rejects_stale_world_revision_and_edit_stack():
     assert result["world"] is False
     assert result["revision"] is False
     assert result["edits"] is False
+
+
+def test_replacement_payload_preserves_unknown_keys_and_operation_state():
+    result = _run("""
+      const baseline = [
+        {bucket:'elevation_nudges',id:'edit_peak_1234',lat:1,lon:2,
+         radius_km:100,mode:'delta',delta_m:500,enabled:false},
+        {bucket:'custom_pois',id:'edit_pin_123456',lat:3,lon:4,name:'Gate'}
+      ];
+      const draft = [baseline[0]];
+      const payload = preview.replacementOverrides(
+        {future_key:{preserved:true},schema_version:2}, draft,
+        {elevation_nudges:[{id:'edit_new_12345678',lat:5,lon:6}],custom_pois:[]});
+      process.stdout.write(JSON.stringify({
+        unchanged:preview.appliedEditsChanged(baseline, baseline),
+        changed:preview.appliedEditsChanged(baseline, draft),
+        payload
+      }));
+    """)
+    assert result["unchanged"] is False
+    assert result["changed"] is True
+    assert result["payload"]["future_key"] == {"preserved": True}
+    assert result["payload"]["elevation_nudges"][0]["enabled"] is False
+    assert "bucket" not in result["payload"]["elevation_nudges"][0]
+    assert len(result["payload"]["elevation_nudges"]) == 2
+    assert result["payload"]["custom_pois"] == []

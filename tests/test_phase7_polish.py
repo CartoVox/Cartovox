@@ -24,6 +24,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import studio
+from world.manifest import update_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -80,6 +81,48 @@ class SculptPreviewBodyTests(unittest.TestCase):
     def test_a_revision_check_without_edits_is_still_allowed(self):
         _payload, status = self._post({"active_revision": "r0001"})
         self.assertNotEqual(status, 400)
+
+
+class AppliedEditReplacementSafetyTests(unittest.TestCase):
+    def setUp(self):
+        self._temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self._temporary.name)
+        world = self.root / "world_test"
+        world.mkdir()
+        update_manifest(str(world), {"active_revision": "r0002"})
+        self._patch = patch("world.paths.worlds_root", lambda: self.root)
+        self._patch.start()
+
+    def tearDown(self):
+        self._patch.stop()
+        self._temporary.cleanup()
+
+    def _post(self, body):
+        handler = _handler("/api/worlds/world_test/resimulate", body)
+        with patch.object(studio.StudioHandler, "_authorize_mutation",
+                          return_value=True):
+            studio.StudioHandler._dispatch_post(handler)
+        return handler.json_responses[-1]
+
+    def test_replace_requires_the_loaded_revision(self):
+        payload, status = self._post({
+            "override_strategy": "replace", "overrides": {}})
+        self.assertEqual(status, 400)
+        self.assertEqual(payload["active_revision"], "r0002")
+
+    def test_stale_replacement_is_refused_before_a_job_starts(self):
+        payload, status = self._post({
+            "override_strategy": "replace", "active_revision": "r0001",
+            "overrides": {}})
+        self.assertEqual(status, 409)
+        self.assertEqual(payload["active_revision"], "r0002")
+        self.assertIn("Reload", payload["error"])
+
+    def test_unknown_strategy_is_rejected(self):
+        payload, status = self._post({
+            "override_strategy": "overwrite", "overrides": {}})
+        self.assertEqual(status, 400)
+        self.assertIn("append or replace", payload["error"])
 
 
 class ProductEvidenceTests(unittest.TestCase):

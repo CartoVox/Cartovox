@@ -1773,7 +1773,26 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "world_id": world_id,
                 "active_revision": manifest.get("active_revision"),
                 "operations": flatten_operations(overrides),
+                # Replacement rebuilds need the whole record, including
+                # unknown forward-compatible keys that are not UI operations.
+                "overrides": overrides,
             })
+
+        elif (path.startswith("/api/worlds/")
+              and path.endswith("/feature-selection")):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            feature_id = str((query.get("feature_id") or [""])[0])
+            try:
+                from world.feature_selection import render_feature_selection
+                return self._send_json(
+                    render_feature_selection(world_dir, feature_id))
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, TypeError, ValueError) as exc:
+                return self._send_json({"error": str(exc)}, 400)
 
         elif path.startswith("/api/worlds/") and path.endswith("/rainfall-bands"):
             world_id = path.split("/")[3]
@@ -4001,6 +4020,35 @@ class StudioHandler(BaseHTTPRequestHandler):
             if not isinstance(overrides, dict):
                 return self._send_json(
                     {"error": "Sculpt overrides must be an object"}, 400)
+            override_strategy = str(
+                body.get("override_strategy") or "append").strip().lower()
+            if override_strategy not in {"append", "replace"}:
+                return self._send_json({
+                    "error": "override_strategy must be append or replace",
+                }, 400)
+
+            # Replacing the durable operation list is safe only if the browser
+            # edited the same revision that is still active on disk.  Without
+            # this check, a second window or a restore could be overwritten by
+            # an older draft that happens to finish later.
+            manifest = load_manifest(world_dir) or {}
+            current_revision = str(
+                manifest.get("active_revision") or "legacy")
+            expected_revision = body.get("active_revision")
+            if override_strategy == "replace" and expected_revision is None:
+                return self._send_json({
+                    "error": ("Replacing applied edits requires the active "
+                              "revision that was loaded in the editor."),
+                    "active_revision": current_revision,
+                }, 400)
+            if (expected_revision is not None
+                    and str(expected_revision) != current_revision):
+                return self._send_json({
+                    "error": ("This world changed after the edit list was "
+                              "loaded. Reload it before applying changes."),
+                    "expected_revision": str(expected_revision),
+                    "active_revision": current_revision,
+                }, 409)
 
             # Two re-simulations of one world write the same directory. Refuse
             # the second rather than letting them interleave.
@@ -4027,16 +4075,21 @@ class StudioHandler(BaseHTTPRequestHandler):
                     resimulate_with_overrides(world_id, seed, preset, overrides,
                                               log_callback=log_cb,
                                               progress_callback=progress_cb,
-                                              cancel_callback=cancel_cb)
+                                              cancel_callback=cancel_cb,
+                                              merge_existing=(
+                                                  override_strategy == "append"))
                     manifest = load_manifest(world_dir) or {}
                     record_revision(
                         world_dir, kind="sculpt", label="Terrain sculpt",
                         resolved_config=read_json(
                             os.path.join(world_dir, "world_config.json"), {}),
                         brief=manifest.get("brief"),
-                        extra={"operation_count": sum(
-                            len(value) for value in overrides.values()
-                            if isinstance(value, list))},
+                        extra={
+                            "operation_count": sum(
+                                len(value) for value in overrides.values()
+                                if isinstance(value, list)),
+                            "override_strategy": override_strategy,
+                        },
                     )
                     from world.diff import diff_world
                     try:
@@ -4070,7 +4123,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                         JOBS[world_id]["logs"].append(f"[ERROR] {err_msg}")
 
             threading.Thread(target=run_resim_job, daemon=True).start()
-            return self._send_json({"status": "started", "world_id": world_id, "seed": seed})
+            return self._send_json({
+                "status": "started", "world_id": world_id, "seed": seed,
+                "override_strategy": override_strategy,
+            })
 
         self.send_error(404, "Unknown API endpoint")
 
