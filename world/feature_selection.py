@@ -60,7 +60,7 @@ def _region_index(world_dir: str, region_id: str) -> int:
     raise ValueError("Natural region is no longer available")
 
 
-def _selection_mask(world_dir: str, feature_id: str) -> tuple[np.ndarray, str]:
+def selection_mask(world_dir: str, feature_id: str) -> tuple[np.ndarray, str]:
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
         raise FileNotFoundError("This world has no saved cell data")
@@ -136,7 +136,7 @@ def _overlay_data_url(mask: np.ndarray) -> str:
 
 
 def render_feature_selection(world_dir: str, feature_id: str) -> dict[str, Any]:
-    mask, label = _selection_mask(world_dir, feature_id)
+    mask, label = selection_mask(world_dir, feature_id)
     return {
         "feature_id": feature_id,
         "label": label,

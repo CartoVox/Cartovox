@@ -252,6 +252,11 @@
 
   function operationKind(operation) {
     const mode = String(operation?.mode || 'delta');
+    if (mode === 'footprint_target') return operation?.action === 'remove'
+      ? 'lower' : 'flatten';
+    if (mode === 'footprint_delta') return Number(operation?.delta_m || 0) >= 0
+      ? 'raise' : 'lower';
+    if (mode === 'footprint_smooth') return 'smooth';
     if (mode === 'plateau') return 'raise';
     if (mode === 'basin') return 'lower';
     if (mode === 'delta') return Number(operation?.delta_m || 0) >= 0

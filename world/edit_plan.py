@@ -90,8 +90,8 @@ def upstream_of(stage_id: str) -> List[Dict[str, Any]]:
 EDIT_KINDS: Tuple[Dict[str, Any], ...] = (
     {
         "id": "elevation_nudges",
-        "name": "Terrain brush",
-        "summary": "Raising, lowering or smoothing the ground.",
+        "name": "Terrain change",
+        "summary": "Raising, lowering or smoothing a brush or selected feature footprint.",
         "needs": "climate",
         "applied_via": "resimulation",
         "evidence": "override.py applies the nudges to the elevation array "

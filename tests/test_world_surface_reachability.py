@@ -124,6 +124,9 @@ HOME = {
     "sculpt-preview-result": "MODE:sculpt",
     "feature-selection-clear": "MODE:sculpt",
     "feature-selection-remove": "MODE:sculpt",
+    "feature-selection-raise": "MODE:sculpt",
+    "feature-selection-lower": "MODE:sculpt",
+    "feature-selection-smooth": "MODE:sculpt",
     "applied-edits-panel": "MODE:sculpt",
 
     # --- render studio ---------------------------------------------------

@@ -99,6 +99,27 @@ def test_browser_prepares_durable_edit_identity_and_geometry():
     assert result["pin"]["action"] == "add"
 
 
+def test_exact_feature_modes_have_truthful_preview_kinds():
+    result = _run("""
+      const operations = {
+        remove:{mode:'footprint_target',action:'remove'},
+        raise:{mode:'footprint_delta',delta_m:500},
+        lower:{mode:'footprint_delta',delta_m:-500},
+        smooth:{mode:'footprint_smooth'}
+      };
+      process.stdout.write(JSON.stringify(Object.fromEntries(
+        Object.entries(operations).map(([key, value]) =>
+          [key, {kind:preview.operationKind(value),
+                 glyph:preview.operationGlyph(value)}]))));
+    """)
+    assert result == {
+        "remove": {"kind": "lower", "glyph": "−"},
+        "raise": {"kind": "raise", "glyph": "+"},
+        "lower": {"kind": "lower", "glyph": "−"},
+        "smooth": {"kind": "smooth", "glyph": "S"},
+    }
+
+
 def test_irregular_outline_matches_engine_phases_and_varies_the_coast_radius():
     operation = {"lat": 13.25, "lon": -47.5, "radius_km": 300,
                  "aspect": 1, "bearing_deg": 0, "irregularity": 0.8}

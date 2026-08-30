@@ -38,6 +38,8 @@ class MapEditor {
     this.selectedFeature = null;
     this.selectedFeatureOverlay = null;
     this._featureSelectionSequence = 0;
+    this._featureTerrainSequence = 0;
+    this.featureTerrainPending = false;
     this.appliedEdits = [];
     this.appliedBaseline = [];
     this.appliedOverrideTemplate = {};
@@ -231,6 +233,7 @@ class MapEditor {
           this.clearPersisted();
           this.renderAppliedEdits();
           this.updateEditsBadge();
+          this.renderFeatureSelection();
         }
       });
     }
@@ -277,6 +280,10 @@ class MapEditor {
       });
     document.getElementById('feature-selection-remove')?.addEventListener(
       'click', () => this.removeSelectedFeature());
+    for (const action of ['raise', 'lower', 'smooth']) {
+      document.getElementById(`feature-selection-${action}`)?.addEventListener(
+        'click', () => this.stageTerrainFeatureAction(action));
+    }
     document.getElementById('applied-edits-list')?.addEventListener(
       'click', event => {
         const button = event.target.closest('[data-applied-action]');
@@ -304,11 +311,21 @@ class MapEditor {
   }
 
   updateToolControls() {
-    const profile = window.AtlasSculptPreview?.toolProfile(this.activeTool) || {
+    let profile = window.AtlasSculptPreview?.toolProfile(this.activeTool) || {
       name: 'Explore map', controls: [],
       description: 'Pan and inspect without adding terrain edits.',
       instruction: 'Choose a build, carve, or refine tool to begin.',
     };
+    if (this.activeTool === 'select'
+        && (this.selectedFeature?.actions || []).includes('reshape')) {
+      profile = {
+        ...profile,
+        controls: ['intensity', 'strength'],
+        description: 'Edits the exact saved footprint of the selected island or natural region.',
+        instruction: 'Set the change and blend, then choose Raise, Lower, or Smooth below.',
+        intensityLabel: 'Change',
+      };
+    }
     const controls = new Set(profile.controls || []);
     document.querySelectorAll('#sculpt-control-grid [data-sculpt-control]')
       .forEach(control => {
@@ -391,6 +408,8 @@ class MapEditor {
     this.selectedFeature = null;
     this.selectedFeatureOverlay = null;
     this._featureSelectionSequence += 1;
+    this._featureTerrainSequence += 1;
+    this.featureTerrainPending = false;
     this.appliedEdits = [];
     this.appliedBaseline = [];
     this.appliedOverrideTemplate = {};
@@ -433,6 +452,7 @@ class MapEditor {
     }
     this.updateEditsBadge();
     this.renderFeatureSelection();
+    this.updateToolControls();
     this.loadAppliedEdits();
   }
 
@@ -456,6 +476,7 @@ class MapEditor {
         ? data.editable_features : [];
       this.selectedFeature = this.featureCandidates[0] || null;
       this.renderFeatureSelection();
+      this.updateToolControls();
       this.refreshImmediatePreview();
       this.loadFeatureHighlight();
       if (!this.selectedFeature) {
@@ -467,6 +488,7 @@ class MapEditor {
       this.selectedFeatureOverlay = null;
       this._featureSelectionSequence += 1;
       this.syncPreviewOverlay();
+      this.updateToolControls();
       if (name) name.textContent = 'Selection unavailable';
       if (detail) detail.textContent = error.message;
     }
@@ -476,6 +498,7 @@ class MapEditor {
     this.selectedFeature = this.featureCandidates.find(
       feature => String(feature.id) === featureId) || null;
     this.renderFeatureSelection();
+    this.updateToolControls();
     this.refreshImmediatePreview();
     this.loadFeatureHighlight();
   }
@@ -511,6 +534,7 @@ class MapEditor {
     this.selectedFeatureOverlay = null;
     this._featureSelectionSequence += 1;
     this.renderFeatureSelection();
+    this.updateToolControls();
     this.refreshImmediatePreview();
   }
 
@@ -520,6 +544,9 @@ class MapEditor {
     const detail = document.getElementById('feature-selection-detail');
     const choices = document.getElementById('feature-selection-choices');
     const action = document.getElementById('feature-selection-remove');
+    const reshape = document.getElementById('feature-selection-reshape-actions');
+    const reshapeButtons = [...document.querySelectorAll(
+      '#feature-selection-reshape-actions button')];
     const next = document.getElementById('feature-selection-next');
     if (!panel || !name || !detail || !choices) return;
     panel.hidden = !this.selectedFeature && !this.featureCandidates.length;
@@ -528,6 +555,7 @@ class MapEditor {
       detail.textContent = 'Click the map to inspect editable targets.';
       choices.replaceChildren();
       if (action) action.hidden = true;
+      if (reshape) reshape.hidden = true;
       if (next) next.textContent = 'Choose a generated feature to see the actions available for it.';
       return;
     }
@@ -547,14 +575,31 @@ class MapEditor {
       return button;
     }));
     const canRemove = (this.selectedFeature.actions || []).includes('remove');
-    const staged = (this.pendingEdits.feature_removals || []).some(
+    const canReshape = (this.selectedFeature.actions || []).includes('reshape');
+    const stagedRemoval = (this.pendingEdits.feature_removals || []).some(
       operation => operation.feature_id === this.selectedFeature.id);
+    const stagedTerrain = (this.pendingEdits.elevation_nudges || []).some(
+      operation => operation.source_feature_id === this.selectedFeature.id);
+    const staged = stagedRemoval || stagedTerrain;
     if (action) {
       action.hidden = !canRemove;
-      action.disabled = staged;
+      action.disabled = staged || this.featureTerrainPending;
       action.textContent = staged ? 'Change staged' : (
         this.selectedFeature.type === 'biome'
-          ? 'Replace with surrounding biome' : `Remove ${this.selectedFeature.name}`);
+          ? 'Replace with surrounding biome'
+          : this.selectedFeature.type === 'island'
+            ? 'Remove island'
+            : ['mountains', 'hills'].includes(this.selectedFeature.type)
+              ? `Flatten ${this.selectedFeature.name}`
+              : `Remove ${this.selectedFeature.name}`);
+    }
+    if (reshape) reshape.hidden = !canReshape;
+    reshapeButtons.forEach(button => {
+      button.disabled = staged || this.featureTerrainPending;
+    });
+    if (this.featureTerrainPending && next) {
+      next.textContent = 'Preparing the exact selected terrain footprint…';
+      return;
     }
     if (next) {
       if (staged) {
@@ -565,8 +610,12 @@ class MapEditor {
         next.textContent = 'Excludes this connected channel network before downstream maps and world systems rebuild.';
       } else if (this.selectedFeature.type === 'biome' && canRemove) {
         next.textContent = 'Reclassifies this connected patch as its dominant neighboring land biome.';
+      } else if (this.selectedFeature.type === 'island') {
+        next.textContent = 'Raise, lower, smooth, or sink this exact connected landmass. The terrain preview appears before re-simulation.';
+      } else if (canReshape) {
+        next.textContent = 'Raise, lower, or smooth this exact natural-region footprint. Flatten is available for hills and mountains.';
       } else {
-        next.textContent = 'This feature can be inspected now. Reshaping it requires a terrain tool in a later batch.';
+        next.textContent = 'This feature can be inspected, but it has no physical terrain action yet.';
       }
     }
   }
@@ -574,6 +623,10 @@ class MapEditor {
   removeSelectedFeature() {
     const feature = this.selectedFeature;
     if (!feature || !(feature.actions || []).includes('remove')) return;
+    if (feature.domain === 'terrain') {
+      this.stageTerrainFeatureAction('remove');
+      return;
+    }
     if ((this.pendingEdits.feature_removals || []).some(
       operation => operation.feature_id === feature.id)) return;
     const anchor = feature.anchor || {};
@@ -598,6 +651,53 @@ class MapEditor {
     this.flashFeedback(replacingBiome
       ? `Staged replacement of ${feature.name}`
       : `Staged removal of ${feature.name}`);
+  }
+
+  async stageTerrainFeatureAction(action) {
+    const feature = this.selectedFeature;
+    const worldId = this.currentWorldId;
+    const permitted = action === 'remove' ? 'remove' : 'reshape';
+    if (!worldId || feature?.domain !== 'terrain'
+        || !(feature.actions || []).includes(permitted)) return;
+    if ((this.pendingEdits.elevation_nudges || []).some(
+      operation => operation.source_feature_id === feature.id)) return;
+    const revision = String(
+      editorAppBridge().state?.activeWorldData?.active_revision || 'legacy');
+    const sequence = ++this._featureTerrainSequence;
+    this.featureTerrainPending = true;
+    this.renderFeatureSelection();
+    try {
+      const response = await fetch(
+        `/api/worlds/${encodeURIComponent(worldId)}/feature-terrain-operation`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            feature_id: feature.id,
+            action,
+            amount_m: this.brushIntensityM,
+            strength: this.brushStrength,
+            active_revision: revision,
+          }),
+        });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'terrain feature edit failed');
+      if (sequence !== this._featureTerrainSequence
+          || worldId !== this.currentWorldId
+          || feature.id !== this.selectedFeature?.id
+          || String(data.active_revision || 'legacy') !== String(revision)) return;
+      this.recordOperation('elevation_nudges', data.operation);
+      this.selectedOperationIndex = this.pendingEdits.elevation_nudges.length - 1;
+      this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
+    } catch (error) {
+      if (sequence === this._featureTerrainSequence) {
+        this.flashFeedback(error.message || 'Could not prepare that terrain edit');
+      }
+    } finally {
+      if (sequence === this._featureTerrainSequence) {
+        this.featureTerrainPending = false;
+        this.renderFeatureSelection();
+      }
+    }
   }
 
   async loadAppliedEdits() {
@@ -691,7 +791,8 @@ class MapEditor {
     const label = operation.bucket === 'custom_pois'
       ? (operation.name || 'story pin')
       : operation.bucket === 'feature_removals'
-        ? (operation.feature_name || 'generated feature') : 'terrain edit';
+        ? (operation.feature_name || 'generated feature')
+        : (operation.feature_action_label || 'terrain edit');
     this.updateAppliedDraft(
       this.appliedEdits.filter(row => String(row.id) !== id),
       `Marked ${label} for removal`);
@@ -721,7 +822,8 @@ class MapEditor {
           ? (operation.action === 'replace'
             ? `Replace ${operation.feature_name || 'biome patch'}`
             : `Remove ${operation.feature_name || 'generated feature'}`)
-        : (operation.mode === 'island' ? 'Island' : 'Terrain edit');
+        : (operation.feature_action_label
+          || (operation.mode === 'island' ? 'Island' : 'Terrain edit'));
       const state = operation.enabled === false ? 'disabled' : 'active';
       const title = document.createElement('button');
       title.type = 'button';
@@ -853,6 +955,7 @@ class MapEditor {
     }
     this.redoStack.push(operation);
     this.updateEditsBadge();
+    this.renderFeatureSelection();
     this.flashFeedback('Undid the last pending edit');
   }
 
@@ -867,6 +970,7 @@ class MapEditor {
     }
     this.history.push(operation);
     this.updateEditsBadge();
+    this.renderFeatureSelection();
     this.flashFeedback('Restored the last pending edit');
   }
 
@@ -946,6 +1050,15 @@ class MapEditor {
       button.dataset.sculptOperation = String(index);
       button.dataset.sculptGlyph = window.AtlasSculptPreview.operationGlyph(operation);
       button.classList.toggle('is-selected', this.selectedOperationIndex === index);
+      if (operation.source_feature_id) {
+        button.textContent = `${index + 1} · ${operation.feature_action_label || 'Reshape feature'} · exact ${operation.feature_type || 'terrain'} footprint`;
+        button.title = 'Highlight this feature-shaped terrain edit';
+        button.setAttribute(
+          'aria-pressed', String(this.selectedOperationIndex === index));
+        item.appendChild(button);
+        list.appendChild(item);
+        return;
+      }
       const kind = window.AtlasSculptPreview.operationKind(operation);
       const aspect = Number(operation.aspect || 1);
       const delta = Number(operation.delta_m || 0);
@@ -1001,13 +1114,14 @@ class MapEditor {
     const radius = this.currentPlanetRadiusKm();
     if (!preview || !radius) return '';
     const kind = preview.operationKind(operation);
-    const nominal = this.pathMarkup(
+    const isExactFeature = String(operation.mode || '').startsWith('footprint_');
+    const nominal = isExactFeature ? '' : this.pathMarkup(
       preview.footprintSegments(operation, radius, 1), plate,
       'sculpt-footprint is-nominal');
-    const affected = this.pathMarkup(
+    const affected = isExactFeature ? '' : this.pathMarkup(
       preview.footprintSegments(operation, radius, 2), plate,
       'sculpt-footprint is-affected');
-    const axis = Number(operation.aspect || 1) > 1
+    const axis = !isExactFeature && Number(operation.aspect || 1) > 1
       ? this.pathMarkup(preview.axisSegments(operation, radius), plate,
         'sculpt-axis') : '';
     const centre = window.AtlasMapGeometry.latLonToPoint(
@@ -1351,7 +1465,8 @@ class MapEditor {
         preview.classList.remove('has-edits');
       } else {
         const parts = [];
-        if (terrainCount) parts.push(`${terrainCount} terrain brush${terrainCount === 1 ? '' : 'es'}`);
+        if (terrainCount) parts.push(
+          `${terrainCount} terrain change${terrainCount === 1 ? '' : 's'}`);
         if (removalCount) parts.push(
           `${removalCount} generated-feature change${removalCount === 1 ? '' : 's'}`);
         if (pinCount) parts.push(`${pinCount} story pin${pinCount === 1 ? '' : 's'}`);

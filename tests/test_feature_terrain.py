@@ -1,0 +1,134 @@
+"""Exact saved-feature footprints can become replayable terrain edits."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pytest
+
+from world.feature_terrain import build_feature_terrain_operation
+from world.override import apply_elevation_nudges
+from world.sphere import Grid
+from world.terrain_footprint import decode_mask, encode_mask
+
+
+def _world(tmp_path):
+    shape = (6, 12)
+    land = np.zeros(shape, dtype=bool)
+    land[2:4, 2:4] = True
+    land[1:5, 7:11] = True
+    elevation = np.full(shape, -900.0, dtype=np.float32)
+    elevation[land] = 320.0
+    elevation[2:4, 8:10] = 2100.0
+    regions = np.full(shape, -1, dtype=np.int16)
+    regions[2:4, 8:10] = 0
+    np.savez_compressed(
+        tmp_path / "world_data.npz", elevation=elevation, land=land,
+        physiographic_region=regions,
+    )
+    (tmp_path / "world_config.json").write_text(json.dumps({
+        "radius_km": 1000.0,
+    }))
+    (tmp_path / "world.json").write_text(json.dumps({
+        "active_revision": "rev_test",
+        "resolved_config": {"radius_km": 1000.0},
+    }))
+    (tmp_path / "physiography.json").write_text(json.dumps({
+        "regions": [{
+            "id": "phys_0000", "name": "Crownspine",
+            "landform": "mountains",
+        }],
+    }))
+    return elevation, land, regions
+
+
+def test_footprint_round_trips_and_scales_without_becoming_a_brush():
+    mask = np.zeros((4, 8), dtype=bool)
+    mask[1, 1:4] = True
+    mask[2, 2:5] = True
+    encoded = encode_mask(mask)
+    np.testing.assert_array_equal(decode_mask(encoded, mask.shape), mask)
+    scaled = decode_mask(encoded, (8, 16))
+    assert scaled.sum() == mask.sum() * 4
+    assert not scaled[0].any()
+    assert scaled[2:6, 2:10].any()
+
+
+def test_island_removal_targets_exact_connected_landmass(tmp_path):
+    _elevation, land, _regions = _world(tmp_path)
+    result = build_feature_terrain_operation(
+        str(tmp_path), "terrain:surface:2-2", "remove",
+        expected_revision="rev_test",
+    )
+    operation = result["operation"]
+    footprint = decode_mask(operation["footprint"], land.shape)
+    expected = np.zeros_like(land)
+    expected[2:4, 2:4] = True
+    np.testing.assert_array_equal(footprint, expected)
+    assert operation["mode"] == "footprint_target"
+    assert operation["target_m"] == -180.0
+    assert operation["feature_action_label"] == "Remove island"
+    assert result["summary"]["cells"] == 4
+
+
+def test_mountain_removal_flattens_region_to_adjacent_land(tmp_path):
+    elevation, land, regions = _world(tmp_path)
+    result = build_feature_terrain_operation(
+        str(tmp_path), "terrain:region:phys_0000", "remove")
+    operation = result["operation"]
+    assert operation["mode"] == "footprint_target"
+    assert operation["feature_type"] == "mountains"
+    assert operation["target_m"] == pytest.approx(320.0)
+    changed = apply_elevation_nudges(
+        Grid(land.shape[1], land.shape[0], 1000.0), elevation, [operation])
+    selected = regions == 0
+    assert np.allclose(changed[selected], 320.0)
+    np.testing.assert_array_equal(changed[~selected], elevation[~selected])
+
+
+@pytest.mark.parametrize("action,mode,sign", [
+    ("raise", "footprint_delta", 1),
+    ("lower", "footprint_delta", -1),
+    ("smooth", "footprint_smooth", 0),
+])
+def test_region_reshape_modes_replay_only_inside_selected_shape(
+        tmp_path, action, mode, sign):
+    elevation, land, regions = _world(tmp_path)
+    result = build_feature_terrain_operation(
+        str(tmp_path), "terrain:region:phys_0000", action,
+        amount_m=600, strength=0.5)
+    operation = result["operation"]
+    assert operation["mode"] == mode
+    if sign:
+        assert np.sign(operation["delta_m"]) == sign
+    changed = apply_elevation_nudges(
+        Grid(land.shape[1], land.shape[0], 1000.0), elevation, [operation])
+    selected = regions == 0
+    np.testing.assert_array_equal(changed[~selected], elevation[~selected])
+    assert np.any(changed[selected] != elevation[selected])
+
+
+def test_feature_edit_rejects_stale_revision_and_whole_continent(tmp_path):
+    _elevation, land, _regions = _world(tmp_path)
+    with pytest.raises(RuntimeError, match="active revision changed"):
+        build_feature_terrain_operation(
+            str(tmp_path), "terrain:surface:2-2", "raise",
+            expected_revision="rev_old")
+    with np.load(tmp_path / "world_data.npz") as source:
+        arrays = {name: source[name] for name in source.files}
+    arrays["land"] = np.ones_like(land)
+    np.savez_compressed(tmp_path / "world_data.npz", **arrays)
+    with pytest.raises(ValueError, match="continents are too large"):
+        build_feature_terrain_operation(
+            str(tmp_path), "terrain:surface:2-2", "raise")
+
+
+def test_remove_rejects_non_mountain_natural_region(tmp_path):
+    _world(tmp_path)
+    report = json.loads((tmp_path / "physiography.json").read_text())
+    report["regions"][0]["landform"] = "plain"
+    (tmp_path / "physiography.json").write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="Only islands, hills and mountain"):
+        build_feature_terrain_operation(
+            str(tmp_path), "terrain:region:phys_0000", "remove")

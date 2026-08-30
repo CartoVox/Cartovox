@@ -24,7 +24,7 @@ from .hydrology import (
 )
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 8
+CELL_RESPONSE_SCHEMA_VERSION = 9
 
 CHANNEL_MORPHOLOGY_NAMES = {
     value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()
@@ -196,6 +196,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     "landform": source_region.get("landform"),
                     "character": source_region.get("character"),
                     "area_km2": _round(source_region.get("area_km2"), 1),
+                    "landmass_km2": _round(
+                        source_region.get("landmass_km2"), 1),
                     "relief_m": _round(source_region.get("relief_m"), 1),
                 }
         farming_potential = _cell(
@@ -294,15 +296,20 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "actions": ["select", "remove"],
             })
         if natural_region:
+            natural_landform = str(
+                natural_region.get("landform") or "region")
+            natural_actions = ["select", "reshape"]
+            if natural_landform in {"mountains", "hills"}:
+                natural_actions.append("remove")
             editable_features.append({
                 "id": f"terrain:region:{natural_region.get('id')}",
                 "domain": "terrain",
-                "type": str(natural_region.get("landform") or "region"),
+                "type": natural_landform,
                 "name": (natural_region.get("name")
                          or natural_region.get("label") or "Natural region"),
                 "detail": natural_region.get("label") or "Natural region",
                 "anchor": anchor,
-                "actions": ["select"],
+                "actions": natural_actions,
             })
         if biome_id >= 0:
             editable_features.append({
@@ -315,14 +322,27 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "actions": (["select", "remove"]
                             if land and lake_id < 0 else ["select"]),
             })
+        landmass_km2 = (natural_region.get("landmass_km2")
+                        if natural_region else None)
+        try:
+            landmass_km2 = float(landmass_km2)
+        except (TypeError, ValueError):
+            landmass_km2 = None
+        is_island = bool(
+            land and landmass_km2 is not None
+            and landmass_km2 < 2.0e6)
         editable_features.append({
             "id": f"terrain:surface:{row}-{col}",
             "domain": "terrain",
-            "type": "land" if land else "water",
-            "name": "Land surface" if land else "Sea floor",
-            "detail": f"{_round(_cell(data, 'elevation', row, col, shape), 0):,.0f} m elevation",
+            "type": "island" if is_island else ("land" if land else "water"),
+            "name": "Island" if is_island else (
+                "Land surface" if land else "Sea floor"),
+            "detail": ((f"{landmass_km2:,.0f} km² connected landmass"
+                        if is_island else
+                        f"{_round(_cell(data, 'elevation', row, col, shape), 0):,.0f} m elevation")),
             "anchor": anchor,
-            "actions": ["select"],
+            "actions": (["select", "remove", "reshape"]
+                        if is_island else ["select"]),
         })
 
         return {

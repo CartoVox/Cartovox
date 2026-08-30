@@ -47,6 +47,7 @@ from .edit_schema import (enabled_operations, normalise_overrides)
 from .feature_edits import (apply_biome_feature_removals,
                             configure_hydrology_feature_removals,
                             apply_hydrology_feature_removals)
+from .terrain_footprint import decode_mask
 from worldbook import write_worldbook, measure_only
 
 
@@ -54,7 +55,7 @@ def get_world_overrides(world_dir: str) -> Dict[str, Any]:
     """Load overrides.json from world directory.
 
     These are the durable operations the editor stages and the re-simulation
-    applies: terrain brushes, generated-feature removals and story pins. There
+    applies: terrain changes, generated-feature removals and story pins. There
     used to be a further ``custom_realms`` bucket which was declared and
     merged and then read by nobody — no producer in `web/editor.js`, no
     consumer here. Author-described realms have a real home in `nation_brief`,
@@ -202,6 +203,25 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
         irregularity = min(1.0, max(0.0, float(
             nudge.get("irregularity", 0.0))))
         bearing = math.radians(float(nudge.get("bearing_deg", 0.0)))
+
+        if mode.startswith("footprint_"):
+            footprint = decode_mask(nudge.get("footprint"), out.shape)
+            if mode == "footprint_target":
+                target_m = float(nudge.get("target_m", 0.0))
+                alpha = strength
+                out[footprint] = (out[footprint] * (1.0 - alpha)
+                                  + target_m * alpha)
+            elif mode == "footprint_delta":
+                out[footprint] += delta_m * strength
+            elif mode == "footprint_smooth":
+                smoothing_km = max(10.0, float(nudge.get(
+                    "smoothing_km", radius_km * 0.35)))
+                softened = grid.smooth_km(out, smoothing_km)
+                out[footprint] = (out[footprint] * (1.0 - strength)
+                                  + softened[footprint] * strength)
+            else:
+                raise ValueError(f"Unsupported footprint mode: {mode}")
+            continue
 
         # Target center vector
         clat = math.cos(math.radians(lat))

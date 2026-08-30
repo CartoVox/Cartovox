@@ -3806,6 +3806,32 @@ class StudioHandler(BaseHTTPRequestHandler):
                                     "settings": overrides_for(settings)})
 
         elif path.startswith("/api/worlds/") and path.endswith(
+                "/feature-terrain-operation"):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            try:
+                from world.feature_terrain import (
+                    build_feature_terrain_operation,
+                )
+                payload = build_feature_terrain_operation(
+                    world_dir,
+                    body.get("feature_id"),
+                    body.get("action"),
+                    amount_m=body.get("amount_m", 1200),
+                    strength=body.get("strength", 0.8),
+                    expected_revision=body.get("active_revision"),
+                )
+                return self._send_json(payload)
+            except RuntimeError as exc:
+                return self._send_json({"error": str(exc)}, 409)
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 409)
+            except (KeyError, TypeError, ValueError) as exc:
+                return self._send_json({"error": self._error_text(exc)}, 400)
+
+        elif path.startswith("/api/worlds/") and path.endswith(
                 "/sculpt-preview"):
             world_id = path.split("/")[3]
             world_dir = self._resolve_world_dir(world_id)

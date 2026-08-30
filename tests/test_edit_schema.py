@@ -178,3 +178,30 @@ def test_cell_query_returns_typed_editor_targets_with_geographic_anchor(tmp_path
     assert "remove" in dry_biome["actions"]
     assert by_type["land"]["anchor"] == {
         "latitude": -22.5, "longitude": 22.5, "row": 2, "column": 4}
+
+
+def test_cell_query_exposes_physical_island_and_mountain_actions(tmp_path):
+    shape = (6, 12)
+    land = np.zeros(shape, dtype=bool)
+    land[2:4, 2:4] = True
+    regions = np.full(shape, -1, dtype=np.int16)
+    regions[land] = 0
+    np.savez_compressed(
+        tmp_path / "world_data.npz",
+        elevation=np.where(land, 1600.0, -800.0).astype(np.float32),
+        land=land, physiographic_region=regions,
+        biome_id=np.where(land, 5, -1).astype(np.int16),
+    )
+    (tmp_path / "physiography.json").write_text(json.dumps({
+        "regions": [{
+            "id": "phys_0000", "name": "Needle Crown",
+            "label": "mountain island", "landform": "mountains",
+            "landmass_km2": 12000, "area_km2": 12000,
+        }],
+    }))
+    result = inspect_world_cell(str(tmp_path), 15.0, -105.0)
+    by_type = {row["type"]: row for row in result["editable_features"]}
+    assert by_type["island"]["actions"] == ["select", "remove", "reshape"]
+    assert by_type["mountains"]["actions"] == [
+        "select", "reshape", "remove"]
+    assert result["natural_region"]["landmass_km2"] == 12000.0
