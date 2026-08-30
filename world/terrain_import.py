@@ -76,18 +76,35 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             raise ValueError(f"Could not read heightfield image: {exc}") from exc
 
         requested_mode = str(cfg.terrain_image_mode or "auto").strip().lower()
-        if requested_mode not in {"auto", "heightfield", "land-water"}:
+        if requested_mode not in {
+                "auto", "heightfield", "land-water", "colour-map"}:
             raise ValueError(
-                "terrain_image_mode must be auto, heightfield, or land-water")
+                "terrain_image_mode must be auto, heightfield, land-water, "
+                "or colour-map")
         brightness = rgb.mean(axis=2)
         whiteness = ((rgb.max(axis=2) - rgb.min(axis=2)) < 0.13) & (brightness > 0.72)
         blue_water = (((rgb[:, :, 2] - rgb[:, :, 0]) > 0.12)
                       & ((rgb[:, :, 2] - rgb[:, :, 1]) > 0.02))
-        categorical = requested_mode == "land-water" or (
+        detected = None
+        if requested_mode == "auto":
+            from .import_workshop import detect_kind
+            detected = detect_kind({
+                "kind": "image", "field": brightness, "rgb": rgb})
+        colour_map = requested_mode == "colour-map" or (
+            requested_mode == "auto" and detected
+            and detected.get("kind") == "colour-map")
+        categorical = colour_map or requested_mode == "land-water" or (
             requested_mode == "auto"
             and float(whiteness.mean()) > 0.03
             and float(blue_water.mean()) > 0.03)
-        if categorical:
+        interpretation = None
+        if colour_map:
+            from .import_workshop import _colour_map_land
+            categorical_land, interpretation = _colour_map_land(rgb)
+            normalized = np.where(
+                categorical_land, 0.72, 0.16).astype(np.float32)
+            applied_mode = "colour-map"
+        elif categorical:
             # Dark neutral border ink is intentionally land, not a trench. It
             # stays land when it touches the white interior, while isolated
             # labels or marks in the ocean do not become islands.
@@ -149,6 +166,10 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             "maximum_ocean_depth_m": float(cfg.terrain_ocean_depth_m),
             "relief_basis": relief_basis,
         }
+        if detected:
+            mapping["detected_image_kind"] = detected
+        if interpretation:
+            mapping["colour_map_interpretation"] = interpretation
 
     land_share = float(grid.cell_area_km2[land].sum() / grid.total_area_km2)
     if land_share < 0.005 or land_share > 0.995:

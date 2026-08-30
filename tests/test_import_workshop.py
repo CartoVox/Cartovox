@@ -18,12 +18,22 @@ What these tests defend:
 """
 
 import io
+import os
+import tempfile
 import unittest
+from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
 
 from world import import_workshop as iw
+from world.config import CONFIG
+from world.sphere import Grid
+from world.terrain_import import import_heightfield
+
+
+REPO = Path(__file__).resolve().parents[1]
 
 
 def png_bytes(array) -> bytes:
@@ -54,6 +64,51 @@ def reference_map(height=120, width=240):
     draw.ellipse([60, 25, 180, 95], fill=(238, 236, 228))
     draw.text((95, 55), "MIDLANDS", fill=(15, 15, 18))
     return np.asarray(image)
+
+
+def political_map(height=240, width=480):
+    """Finished-map fixture: shaded sea, coloured realms, ink and rivers."""
+    y, x = np.mgrid[0:height, 0:width]
+    sea_band = ((x // 32 + y // 24) % 4).astype(np.uint8)
+    ocean_colours = np.array([
+        (65, 91, 150), (76, 105, 165),
+        (88, 119, 180), (96, 128, 188)], dtype=np.uint8)
+    rgb = ocean_colours[sea_band]
+
+    mask_image = Image.new("L", (width, height), 0)
+    mask_draw = ImageDraw.Draw(mask_image)
+    mask_draw.ellipse([42, 42, 215, 190], fill=255)
+    mask_draw.polygon([(260, 35), (430, 28), (448, 108), (405, 200),
+                       (275, 185), (238, 106)], fill=255)
+    mask_draw.ellipse([220, 95, 285, 155], fill=255)
+    expected = np.asarray(mask_image) > 0
+
+    palette = np.array([(226, 202, 142), (176, 205, 150),
+                        (216, 164, 161), (176, 190, 220)], dtype=np.uint8)
+    realm = ((x // 55 + y // 70) % len(palette)).astype(int)
+    rgb[expected] = palette[realm[expected]]
+    image = Image.fromarray(rgb, mode="RGB")
+    draw = ImageDraw.Draw(image)
+    draw.ellipse([42, 42, 215, 190], outline=(26, 33, 48), width=3)
+    draw.line([(260, 35), (430, 28), (448, 108), (405, 200),
+               (275, 185), (238, 106), (260, 35)],
+              fill=(26, 33, 48), width=3)
+    draw.ellipse([220, 95, 285, 155], outline=(26, 33, 48), width=3)
+    # A blue realm is still land because its coast/border isolates it from
+    # the edge-connected ocean palette.
+    draw.rectangle([110, 80, 170, 145], fill=(165, 187, 220),
+                   outline=(30, 35, 48), width=3)
+    # Common cartographic overlays that must not become sea tunnels or relief.
+    for gx in range(60, width, 80):
+        draw.line([(gx, 0), (gx, height)], fill=(126, 155, 201), width=1)
+    draw.text((82, 104), "KINGDOM", fill=(28, 35, 52))
+    draw.text((310, 92), "EMPIRE", fill=(28, 35, 52))
+    draw.line([(360, 55), (350, 90), (370, 130), (355, 176)],
+              fill=(52, 126, 194), width=2)
+    for mx in range(300, 390, 14):
+        draw.polygon([(mx, 76), (mx + 6, 62), (mx + 12, 76)],
+                     fill=(218, 222, 220), outline=(70, 92, 120))
+    return np.asarray(image), expected
 
 
 class ReadTests(unittest.TestCase):
@@ -101,6 +156,12 @@ class DetectionTests(unittest.TestCase):
         self.assertEqual(detected["kind"], "land-water")
         self.assertGreater(detected["confidence"], 0.5)
         self.assertIn("water", detected["reason"])
+
+    def test_a_finished_political_map_gets_its_own_interpretation(self):
+        rgb, _expected = political_map()
+        detected = iw.detect_kind(iw.read_source(png_bytes(rgb), "atlas.png"))
+        self.assertEqual(detected["kind"], "colour-map")
+        self.assertGreater(detected["significant_colours"], 6)
 
     def test_numeric_data_is_certain_and_reports_its_range(self):
         source = iw.read_source(npy_bytes(np.linspace(-500, 900, 400).reshape(
@@ -207,6 +268,20 @@ class InkTests(unittest.TestCase):
 
 
 class PreviewTests(unittest.TestCase):
+    def test_colour_map_recovers_coast_without_labels_or_rivers(self):
+        rgb, expected = political_map()
+        source = iw.read_source(png_bytes(rgb), "atlas.png")
+        result = iw.preview(
+            source, [{"op": "despeckle", "min_cells": 8}],
+            width=expected.shape[1], height=expected.shape[0])
+        actual = result["land_mask"]
+        intersection = int((actual & expected).sum())
+        union = int((actual | expected).sum())
+        self.assertGreater(intersection / union, 0.86)
+        self.assertEqual(result["using_kind"], "colour-map")
+        self.assertEqual(result["interpretation"]["method"],
+                         "edge-connected ocean palette")
+
     def test_despeckling_removes_specks_without_moving_the_coast(self):
         rng = np.random.default_rng(5)
         mask = np.zeros((120, 240))
@@ -306,6 +381,8 @@ class InspectTests(unittest.TestCase):
         safe = iw.json_safe(result)
         self.assertNotIn("_land", safe)
         self.assertNotIn("_elevation", safe)
+        self.assertTrue(safe["preview_data_url"].startswith(
+            "data:image/png;base64,"))
         json.dumps(safe)
 
     def test_a_preview_plate_can_be_rendered(self):
@@ -318,6 +395,62 @@ class InspectTests(unittest.TestCase):
             with Image.open(path) as image:
                 self.assertEqual(image.size,
                                  (iw.PREVIEW_WIDTH, iw.PREVIEW_HEIGHT))
+
+    def test_confirmed_colour_map_prepares_a_binary_generation_mask(self):
+        rgb, _expected = political_map()
+        prepared = iw.prepare_generation(
+            png_bytes(rgb), "atlas.png",
+            [{"op": "despeckle", "min_cells": 8}], kind="colour-map")
+        self.assertEqual(prepared["terrain_image_mode"], "land-water")
+        self.assertEqual(prepared["terrain_sea_level_fraction"], 0.5)
+        with Image.open(io.BytesIO(prepared["data"])) as image:
+            colours = image.convert("RGB").getcolors(maxcolors=8)
+        self.assertEqual(len(colours), 2)
+        self.assertGreater(
+            prepared["report"]["realized_land_fraction"], 0.10)
+        self.assertIn("exact mask", prepared["report"]["note"])
+
+    def test_large_source_is_bounded_before_float_expansion(self):
+        large = Image.new("RGB", (2600, 1300), (50, 90, 160))
+        buffer = io.BytesIO()
+        large.save(buffer, format="PNG")
+        source = iw.read_source(buffer.getvalue(), "large.png")
+        self.assertEqual(source["shape"], [1300, 2600])
+        self.assertLessEqual(source["field"].shape[1], iw.MAX_WORKING_WIDTH)
+        self.assertLessEqual(source["field"].shape[0], iw.MAX_WORKING_HEIGHT)
+
+
+class GenerationIntegrationTests(unittest.TestCase):
+    def test_core_importer_auto_detects_a_finished_colour_map(self):
+        rgb, expected = political_map()
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "political.png")
+            Image.fromarray(rgb).save(path)
+            cfg = replace(
+                CONFIG, width=480, height=240, out_dir=folder,
+                terrain_heightmap_path=path, terrain_image_mode="auto")
+            reference = np.linspace(-4000.0, 5000.0, 480)[None, :]
+            reference = np.repeat(reference, 240, axis=0)
+            imported = import_heightfield(
+                cfg, Grid(480, 240, cfg.radius_km),
+                reference_elevation=reference)
+            self.assertEqual(
+                imported.report["mapping"]["applied_image_mode"],
+                "colour-map")
+            overlap = (imported.land & expected).sum() / (
+                imported.land | expected).sum()
+            self.assertGreater(overlap, 0.80)
+
+    def test_ui_confirms_the_preview_and_generation_uses_its_recipe(self):
+        app = (REPO / "web" / "app.js").read_text(
+            encoding="utf-8", errors="replace")
+        server = (REPO / "studio.py").read_text(encoding="utf-8")
+        self.assertIn("data-confirm-import", app)
+        self.assertIn("interpretation.confirmed = true", app)
+        self.assertIn("terrainImportUpload.interpretation?.confirmed", app)
+        self.assertIn("prepare_generation(", server)
+        self.assertIn("terrain_import_recipe.json", server)
+        self.assertIn("source_map_original", server)
 
 
 if __name__ == "__main__":

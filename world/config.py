@@ -73,7 +73,7 @@ class PlanetConfig:
     # Empty means generate terrain. With a path, this image or .npy elevation
     # grid becomes the terrain foundation; later systems are still simulated.
     terrain_heightmap_path: str = ""
-    terrain_image_mode: str = "auto"          # auto, heightfield, or land-water
+    terrain_image_mode: str = "auto"          # auto, heightfield, land-water, colour-map
     terrain_sea_level_fraction: float = 0.50  # image luminance below this is water
     terrain_land_max_m: float = 6500.0        # brightest image pixel
     terrain_ocean_depth_m: float = 8000.0     # darkest image pixel

@@ -26,6 +26,8 @@ cannot carry them and pointed at the export that can.
 
 from __future__ import annotations
 
+import base64
+from collections import deque
 import io
 import math
 import os
@@ -40,6 +42,14 @@ SCHEMA_VERSION = 1
 #: enough to answer while the author is still looking at it.
 PREVIEW_WIDTH = 480
 PREVIEW_HEIGHT = 240
+
+# The tester's 9,401 x 4,419 reference map occupied nearly half a gigabyte
+# when it was immediately expanded to float RGB.  The simulation itself does
+# not use that many cells, and the import workshop certainly does not need
+# them, so inspect a bounded working copy while retaining the original shape
+# in the report.
+MAX_WORKING_WIDTH = 2048
+MAX_WORKING_HEIGHT = 1024
 
 #: Largest source accepted, matching the upload limit the client enforces.
 MAX_SOURCE_BYTES = 24 * 1024 * 1024
@@ -135,14 +145,37 @@ def read_source(data: bytes, filename: str = "") -> Dict[str, Any]:
     try:
         with Image.open(io.BytesIO(data)) as image:
             shape = [int(image.height), int(image.width)]
-            rgb = np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0
+            working = image.convert("RGBA")
+            working.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT),
+                              Image.Resampling.LANCZOS)
+            rgba = np.asarray(working, dtype=np.float32) / 255.0
+            rgb = rgba[..., :3]
+            alpha = rgba[..., 3]
     except (OSError, ValueError) as exc:
         raise ValueError(f"Could not read that image: {exc}") from exc
 
     luminance = (rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587
                  + rgb[..., 2] * 0.114).astype(float)
-    return {"kind": "image", "field": luminance, "rgb": rgb, "shape": shape,
+    return {"kind": "image", "field": luminance, "rgb": rgb,
+            "alpha": alpha, "shape": shape,
+            "working_shape": [int(v) for v in luminance.shape],
             "units": "0 to 1"}
+
+
+def _colour_complexity(rgb: np.ndarray) -> Tuple[float, int]:
+    """Entropy and significant-colour count on a coarse RGB cube.
+
+    A two-colour coastline mask and a fully illustrated political map can both
+    be blue and white.  Luminance cannot tell them apart; colour complexity
+    can, and it is cheap enough to report before a build.
+    """
+    buckets = np.clip((np.asarray(rgb) * 8).astype(np.int16), 0, 7)
+    index = buckets[..., 0] * 64 + buckets[..., 1] * 8 + buckets[..., 2]
+    histogram = np.bincount(index.ravel(), minlength=512).astype(float)
+    share = histogram / max(float(histogram.sum()), 1.0)
+    occupied = share[share > 0]
+    entropy = float(-(occupied * np.log2(occupied)).sum())
+    return entropy, int((share > 0.005).sum())
 
 
 def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
@@ -172,9 +205,23 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
     share = histogram / max(histogram.sum(), 1)
     # A drawn map lives in a few flat colours; a heightfield is continuous.
     peaks = int((share > 0.08).sum())
+    colour_entropy, significant_colours = _colour_complexity(rgb)
 
     if saturation > 0.12 and blue_water > 0.02:
         confidence = min(1.0, 0.55 + blue_water * 2.0 + saturation)
+        if colour_entropy > 1.8 or significant_colours > 6:
+            return {
+                "kind": "colour-map",
+                "confidence": round(confidence, 3),
+                "reason": (
+                    f"A finished colour map with {significant_colours} major "
+                    "colour families. Atlas will infer the ocean palette and "
+                    "ignore political fills, labels and drawn detail."),
+                "saturation": round(saturation, 3),
+                "blue_water_share": round(blue_water, 4),
+                "colour_entropy": round(colour_entropy, 3),
+                "significant_colours": significant_colours,
+            }
         return {
             "kind": "land-water",
             "confidence": round(confidence, 3),
@@ -183,6 +230,21 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
             "saturation": round(saturation, 3),
             "blue_water_share": round(blue_water, 4),
             "white_share": round(whiteness, 4),
+            "colour_entropy": round(colour_entropy, 3),
+            "significant_colours": significant_colours,
+        }
+    if saturation > 0.12 and colour_entropy > 2.2:
+        return {
+            "kind": "colour-map",
+            "confidence": 0.55,
+            "reason": (
+                f"A complex illustrated map with {significant_colours} major "
+                "colour families, but no strong blue-water convention. Atlas "
+                "will start from the dominant edge colour; check the preview."),
+            "saturation": round(saturation, 3),
+            "blue_water_share": round(blue_water, 4),
+            "colour_entropy": round(colour_entropy, 3),
+            "significant_colours": significant_colours,
         }
     if peaks <= 3 and saturation < 0.06:
         return {
@@ -235,7 +297,8 @@ def remove_ink(rgb: np.ndarray, field: np.ndarray, *,
     ink = neutral & (field < darkness)
     share = float(ink.mean())
     if not ink.any():
-        return {"field": field, "removed_share": 0.0, "mask": ink}
+        return {"field": field, "rgb": rgb, "removed_share": 0.0,
+                "mask": ink}
 
     # Fill from the surroundings: repeated blur of the un-inked field, kept
     # only where the ink was. Cheap, and it borrows the local colour rather
@@ -245,7 +308,15 @@ def remove_ink(rgb: np.ndarray, field: np.ndarray, *,
     for _ in range(6):
         smoothed = _blur(working, 2)
         working = np.where(ink, smoothed, field)
-    return {"field": working, "removed_share": round(share, 5), "mask": ink}
+    colour = np.asarray(rgb, dtype=float).copy()
+    for channel in range(3):
+        plane = colour[..., channel]
+        replacement = np.where(ink, float(np.median(plane[~ink])), plane)
+        for _ in range(6):
+            replacement = np.where(ink, _blur(replacement, 2), plane)
+        colour[..., channel] = replacement
+    return {"field": working, "rgb": colour,
+            "removed_share": round(share, 5), "mask": ink}
 
 
 def _despeckle(mask: np.ndarray, min_cells: int) -> Tuple[np.ndarray, int]:
@@ -267,12 +338,49 @@ def _despeckle(mask: np.ndarray, min_cells: int) -> Tuple[np.ndarray, int]:
     return out, removed
 
 
+def _remove_thin_land_artifacts(mask: np.ndarray,
+                                min_length: int = 12) -> Tuple[np.ndarray, int]:
+    """Remove long pen strokes in the ocean without deleting round islands.
+
+    A scale bar or graticule can contain hundreds of pixels and therefore is
+    not a "speck". Its component is nevertheless only a few pixels thick. The
+    cleanup option treats that geometry as cartographic ink; authors can turn
+    the option off when a deliberately needle-thin island matters more.
+    """
+    from .analysis import label_components
+    from .sphere import Grid
+
+    out = np.asarray(mask, dtype=bool).copy()
+    grid = Grid(out.shape[1], out.shape[0], 6100.0)
+    labels, components = label_components(grid, out)
+    removed = 0
+    cell_limit = max(64, int(out.size * 0.004))
+    for component in components:
+        cells = component.get("cells")
+        if cells is None or not len(cells) or len(cells) > cell_limit:
+            continue
+        y_span = int(cells[:, 0].max() - cells[:, 0].min() + 1)
+        x_span = int(cells[:, 1].max() - cells[:, 1].min() + 1)
+        longest = max(y_span, x_span)
+        average_thickness = len(cells) / max(float(longest), 1.0)
+        # A component touching both longitude edges may be a real seam-
+        # crossing island whose naive bounding box looks long and thin.
+        crosses_seam = (cells[:, 1].min() == 0
+                        and cells[:, 1].max() == out.shape[1] - 1)
+        if (not crosses_seam and longest >= min_length
+                and average_thickness <= 8.0):
+            out[labels == component["id"]] = False
+            removed += 1
+    return out, removed
+
+
 def apply_operations(source: Mapping[str, Any],
                      operations: Sequence[Mapping[str, Any]]
                      ) -> Dict[str, Any]:
     """Apply cleanup steps in order, reporting what each one did."""
     field = np.asarray(source["field"], dtype=float).copy()
     rgb = source.get("rgb")
+    alpha = source.get("alpha")
     applied: List[Dict[str, Any]] = []
     rejected: List[Dict[str, Any]] = []
 
@@ -304,18 +412,24 @@ def apply_operations(source: Mapping[str, Any],
                 field = field[top:bottom, left:right]
                 if rgb is not None:
                     rgb = rgb[top:bottom, left:right]
+                if alpha is not None:
+                    alpha = alpha[top:bottom, left:right]
                 applied.append({"op": name, "shape": list(field.shape)})
             elif name == "rotate":
                 turns = int(step.get("quarter_turns", 1)) % 4
                 field = np.rot90(field, turns)
                 if rgb is not None:
                     rgb = np.rot90(rgb, turns)
+                if alpha is not None:
+                    alpha = np.rot90(alpha, turns)
                 applied.append({"op": name, "quarter_turns": turns})
             elif name == "flip":
                 axis = 0 if str(step.get("axis", "vertical")) == "vertical" else 1
                 field = np.flip(field, axis=axis)
                 if rgb is not None:
                     rgb = np.flip(rgb, axis=axis)
+                if alpha is not None:
+                    alpha = np.flip(alpha, axis=axis)
                 applied.append({"op": name, "axis": int(axis)})
             elif name == "roll":
                 # Moving the seam, which is what an author wants when their
@@ -324,6 +438,8 @@ def apply_operations(source: Mapping[str, Any],
                 field = np.roll(field, by, axis=1)
                 if rgb is not None:
                     rgb = np.roll(rgb, by, axis=1)
+                if alpha is not None:
+                    alpha = np.roll(alpha, by, axis=1)
                 applied.append({"op": name, "columns": by})
             elif name == "smooth":
                 radius = int(step.get("radius", 1))
@@ -338,6 +454,7 @@ def apply_operations(source: Mapping[str, Any],
                     darkness=float(step.get("darkness", 0.28)),
                     saturation=float(step.get("saturation", 0.16)))
                 field = outcome["field"]
+                rgb = outcome.get("rgb", rgb)
                 applied.append({"op": name,
                                 "removed_share": outcome["removed_share"]})
             elif name == "despeckle":
@@ -348,7 +465,7 @@ def apply_operations(source: Mapping[str, Any],
         except (TypeError, ValueError) as exc:
             rejected.append({"op": name, "reason": str(exc)})
 
-    return {"field": field, "rgb": rgb, "applied": applied,
+    return {"field": field, "rgb": rgb, "alpha": alpha, "applied": applied,
             "rejected": rejected}
 
 
@@ -362,9 +479,166 @@ def _resize(field: np.ndarray, width: int, height: int) -> np.ndarray:
                       dtype=float)
 
 
+def _resize_rgb(rgb: Optional[np.ndarray], width: int,
+                height: int) -> Optional[np.ndarray]:
+    if rgb is None:
+        return None
+    image = Image.fromarray(
+        np.clip(np.asarray(rgb) * 255.0, 0, 255).astype(np.uint8), mode="RGB")
+    return np.asarray(image.resize((width, height), Image.Resampling.BILINEAR),
+                      dtype=float) / 255.0
+
+
+def _border_connected(mask: np.ndarray) -> np.ndarray:
+    """Keep candidate water connected to the map edge.
+
+    Political regions can use exactly the same blue as the sea.  Their coast
+    outline separates them spatially, while the actual ocean reaches the map
+    edge.  That spatial fact is much more reliable than asking brightness to
+    distinguish two intentionally similar inks.
+    """
+    mask = np.asarray(mask, dtype=bool)
+    height, width = mask.shape
+    reached = np.zeros_like(mask)
+    depth = max(1, min(height, width) // 80)
+    ys, xs = np.nonzero(mask & (
+        (np.arange(height)[:, None] < depth)
+        | (np.arange(height)[:, None] >= height - depth)
+        | (np.arange(width)[None, :] < depth)
+        | (np.arange(width)[None, :] >= width - depth)))
+    queue = deque()
+    for y, x in zip(ys.tolist(), xs.tolist()):
+        if not reached[y, x]:
+            reached[y, x] = True
+            queue.append((y, x))
+    while queue:
+        y, x = queue.popleft()
+        for ny, nx in ((y - 1, x), (y + 1, x),
+                       (y, (x - 1) % width), (y, (x + 1) % width)):
+            if 0 <= ny < height and mask[ny, nx] and not reached[ny, nx]:
+                reached[ny, nx] = True
+                queue.append((ny, nx))
+    return reached
+
+
+def _colour_map_land(rgb: np.ndarray, alpha: Optional[np.ndarray] = None,
+                     ocean_sensitivity: float = 0.22
+                     ) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """Infer coastlines from a finished colour or political map.
+
+    The sea palette is learned from colours that reach the map edge.  Blue
+    families are preferred when present, but a sepia or monochrome map can
+    still fall back to the dominant edge colours.  Only edge-connected
+    candidates become ocean, which stops a blue political fill inside a dark
+    coastline from turning into an inland sea.
+    """
+    rgb = np.asarray(rgb, dtype=float)
+    height, width = rgb.shape[:2]
+    sensitivity = min(0.60, max(0.05, float(ocean_sensitivity)))
+    quantized = Image.fromarray(
+        np.clip(rgb * 255.0, 0, 255).astype(np.uint8), mode="RGB").quantize(
+            colors=24, method=Image.Quantize.MEDIANCUT,
+            dither=Image.Dither.NONE)
+    labels = np.asarray(quantized, dtype=np.int16)
+    count = int(labels.max()) + 1
+    palette = np.asarray(quantized.getpalette(), dtype=float).reshape(-1, 3)
+    centres = palette[:count] / 255.0
+
+    edge_depth = max(2, min(height, width) // 32)
+    edge = np.zeros((height, width), dtype=bool)
+    edge[:edge_depth, :] = edge[-edge_depth:, :] = True
+    edge[:, :edge_depth] = edge[:, -edge_depth:] = True
+    all_counts = np.bincount(labels.ravel(), minlength=count).astype(float)
+    edge_counts = np.bincount(labels[edge].ravel(), minlength=count).astype(float)
+    all_share = all_counts / max(float(all_counts.sum()), 1.0)
+    edge_share = edge_counts / max(float(edge_counts.sum()), 1.0)
+
+    blue = ((centres[:, 2] - centres[:, 0]) > 0.055) \
+        & ((centres[:, 2] - centres[:, 1]) > 0.012) \
+        & ((centres.max(axis=1) - centres.min(axis=1)) > 0.10)
+    blue_at_edge = float(edge_share[blue].sum())
+    selected = np.zeros(count, dtype=bool)
+    used_blue_convention = blue_at_edge >= 0.08
+    if used_blue_convention:
+        # Include coastal bathymetric bands even when a particular shade does
+        # not itself reach the outer image border.
+        selected = blue & ((all_share >= 0.002) | (edge_share >= 0.002))
+    else:
+        # Non-blue maps need a cautious fallback. Prefer colours unusually
+        # concentrated on the edge, then cover at most three quarters of it.
+        affinity = edge_share / np.maximum(all_share, 1e-9)
+        order = np.argsort(-(edge_share * np.minimum(affinity, 4.0)))
+        covered = 0.0
+        for index in order:
+            if edge_share[index] < 0.01 or covered >= 0.72:
+                break
+            selected[index] = True
+            covered += float(edge_share[index])
+
+    if not selected.any():
+        selected[int(np.argmax(edge_counts))] = True
+
+    selected_centres = centres[selected]
+    distance2 = np.min(np.sum(
+        (rgb[..., None, :] - selected_centres[None, None, ...]) ** 2,
+        axis=-1), axis=-1)
+    close_to_ocean = distance2 <= sensitivity ** 2
+    if used_blue_convention:
+        # A loose hue guard keeps beige and green political fills out even if
+        # their luminance lies close to a pale coastal-water band.
+        hue_guard = (rgb[..., 2] - rgb[..., 0] > 0.015) \
+            & (rgb[..., 2] - rgb[..., 1] > -0.025) \
+            & ((rgb.max(axis=2) - rgb.min(axis=2)) > 0.08)
+        candidate = close_to_ocean & hue_guard
+    else:
+        candidate = close_to_ocean
+    if alpha is not None:
+        candidate |= np.asarray(alpha) < 0.5
+
+    # Rivers and decorative blue strokes run from land to sea. If they remain
+    # in the candidate mask they become tunnels through which every blue map
+    # symbol can join the ocean. A scale-aware binary opening removes those
+    # narrow strokes, then restores the edge of broad water bodies.
+    line_radius = max(1, int(round(min(height, width) / 480.0)))
+    broad_water = _blur(candidate.astype(float), line_radius) > 0.999
+    broad_water = _blur(broad_water.astype(float), line_radius) > 0.001
+    water = _border_connected(broad_water)
+    land = ~water
+    diagnostics = {
+        "method": "edge-connected ocean palette",
+        "ocean_sensitivity": round(sensitivity, 3),
+        "blue_water_convention": used_blue_convention,
+        "blue_share_at_edge": round(blue_at_edge, 4),
+        "ocean_palette_colours": int(selected.sum()),
+        "line_cleanup_radius": line_radius,
+        "edge_water_share": round(float(water[edge].mean()), 4),
+    }
+    return land, diagnostics
+
+
+def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
+                   sea_level: float, ocean_sensitivity: float,
+                   operations: Sequence[Mapping[str, Any]]
+                   ) -> Tuple[np.ndarray, Dict[str, Any]]:
+    if kind == "colour-map":
+        land, diagnostics = _colour_map_land(
+            cleaned.get("rgb"), cleaned.get("alpha"), ocean_sensitivity)
+        # Inversion happens to luminance in apply_operations. A colour map is
+        # classified from RGB instead, so apply that author choice here.
+        if any(str((step or {}).get("op") or "") == "invert"
+               for step in operations or []):
+            land = ~land
+        return land, diagnostics
+    return _land_from(np.asarray(cleaned["field"], dtype=float),
+                      kind, sea_level), {
+        "method": ("brightness above sea level" if kind == "heightfield"
+                   else "explicit land and water mask")}
+
+
 def preview(source: Mapping[str, Any],
             operations: Sequence[Mapping[str, Any]] = (),
             *, kind: str = "", sea_level: float = 0.5,
+            ocean_sensitivity: float = 0.22,
             width: int = PREVIEW_WIDTH,
             height: int = PREVIEW_HEIGHT) -> Dict[str, Any]:
     """What Atlas would read from this file, before it builds anything.
@@ -375,25 +649,40 @@ def preview(source: Mapping[str, Any],
     """
     detected = detect_kind(source)
     resolved_kind = kind if kind in ("heightfield", "land-water",
-                                     "elevation-metres") else detected["kind"]
+                                     "colour-map", "elevation-metres") \
+        else detected["kind"]
 
     cleaned = apply_operations(source, operations)
-    field = _resize(cleaned["field"], width, height)
+    cleaned = dict(cleaned)
+    cleaned["field"] = _resize(cleaned["field"], width, height)
+    cleaned["rgb"] = _resize_rgb(cleaned.get("rgb"), width, height)
+    if cleaned.get("alpha") is not None:
+        cleaned["alpha"] = _resize(cleaned["alpha"], width, height)
 
-    before_field = _resize(np.asarray(source["field"], dtype=float),
-                           width, height)
-    before_land = _land_from(before_field, resolved_kind, sea_level)
+    before = {
+        "field": _resize(np.asarray(source["field"], dtype=float),
+                         width, height),
+        "rgb": _resize_rgb(source.get("rgb"), width, height),
+        "alpha": (_resize(source["alpha"], width, height)
+                  if source.get("alpha") is not None else None),
+    }
+    before_land, _before_diagnostics = _land_for_kind(
+        before, resolved_kind, sea_level, ocean_sensitivity, ())
 
-    land = _land_from(field, resolved_kind, sea_level)
+    land, interpretation = _land_for_kind(
+        cleaned, resolved_kind, sea_level, ocean_sensitivity, operations)
     despeckled = 0
     for step in operations or []:
         if str((step or {}).get("op") or "") == "despeckle":
             land, despeckled = _despeckle(
                 land, max(1, int(step.get("min_cells", 6))))
+            land, thin_removed = _remove_thin_land_artifacts(land)
+            despeckled += thin_removed
 
     # Drainage on the surface the author would actually get. A coastline that
     # routes no water is usually a coastline read the wrong way round.
-    elevation = _elevation_from(field, resolved_kind, sea_level, land)
+    elevation = _elevation_from(cleaned["field"], resolved_kind,
+                                sea_level, land)
     drainage = _drainage(elevation, land)
 
     return {
@@ -401,6 +690,7 @@ def preview(source: Mapping[str, Any],
         "detected": detected,
         "using_kind": resolved_kind,
         "sea_level": round(float(sea_level), 4),
+        "interpretation": interpretation,
         "shape": [height, width],
         "applied": cleaned["applied"],
         "rejected": cleaned["rejected"],
@@ -434,7 +724,7 @@ def _elevation_from(field: np.ndarray, kind: str, sea_level: float,
                     land: np.ndarray) -> np.ndarray:
     if kind == "elevation-metres":
         return np.asarray(field, dtype=float)
-    if kind == "land-water":
+    if kind in ("land-water", "colour-map"):
         # A flat mask has no surface to route water over, so the preview
         # gives it a gentle slope inland. The real import borrows generated
         # relief instead; this is only enough to show a drainage pattern.
@@ -553,6 +843,7 @@ def rebuild_plan(source_kind: str = "image") -> Dict[str, Any]:
 def inspect(data: bytes, filename: str = "",
             operations: Sequence[Mapping[str, Any]] = (),
             *, kind: str = "", sea_level: float = 0.5,
+            ocean_sensitivity: float = 0.22,
             intents: Sequence[str] = ()) -> Dict[str, Any]:
     """The whole bench in one call: read, clean, preview, and be honest.
 
@@ -561,21 +852,25 @@ def inspect(data: bytes, filename: str = "",
     a megabyte of floats to a browser.
     """
     source = read_source(data, filename)
-    result = preview(source, operations, kind=kind, sea_level=sea_level)
+    result = preview(source, operations, kind=kind, sea_level=sea_level,
+                     ocean_sensitivity=ocean_sensitivity)
     resolved = result["using_kind"]
     land = result.pop("land_mask")
     elevation = result.pop("elevation")
     result["intents"] = intent_report(intents, resolved)
     result["plan"] = rebuild_plan(resolved)
     result["source"] = {"filename": str(filename or ""),
-                        "shape": source["shape"], "units": source["units"]}
+                        "shape": source["shape"],
+                        "working_shape": source.get("working_shape",
+                                                    source["shape"]),
+                        "units": source["units"]}
     result["_land"] = land
     result["_elevation"] = elevation
+    result["preview_data_url"] = render_preview_data_url(result)
     return result
 
 
-def render_preview(result: Mapping[str, Any], out_path: str) -> str:
-    """A plate of the inferred coastline, for the author to look at."""
+def _preview_image(result: Mapping[str, Any]) -> Image.Image:
     land = np.asarray(result["_land"], dtype=bool)
     elevation = np.asarray(result["_elevation"], dtype=float)
     if land.any():
@@ -588,8 +883,104 @@ def render_preview(result: Mapping[str, Any], out_path: str) -> str:
     sea = np.array([28.0, 62.0, 104.0])
     rgb = np.where(land[..., None], rgb, sea)
     rgb[_coast(land)] = np.array([250.0, 240.0, 210.0])
-    Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).save(out_path)
+    return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+
+
+def render_preview(result: Mapping[str, Any], out_path: str) -> str:
+    """A plate of the inferred coastline, for the author to look at."""
+    _preview_image(result).save(out_path)
     return out_path
+
+
+def render_preview_data_url(result: Mapping[str, Any]) -> str:
+    """Browser-ready preview without writing an author upload to disk."""
+    buffer = io.BytesIO()
+    # A palette PNG keeps this response small even for a detailed coastline.
+    _preview_image(result).save(buffer, format="PNG", optimize=True)
+    encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
+
+
+def prepare_generation(data: bytes, filename: str = "",
+                       operations: Sequence[Mapping[str, Any]] = (),
+                       *, kind: str = "", sea_level: float = 0.5,
+                       ocean_sensitivity: float = 0.22) -> Dict[str, Any]:
+    """Turn the confirmed preview into the exact foundation generation uses.
+
+    This closes the most important workshop bug: its controls used to change
+    the diagnostic numbers but generation still received the untouched source
+    image.  The prepared mask or heightfield is now the single hand-off point,
+    so the coastline the author confirms is the coastline the solver gets.
+    """
+    source = read_source(data, filename)
+    detected = detect_kind(source)
+    resolved = kind if kind in ("heightfield", "land-water", "colour-map",
+                                "elevation-metres") else detected["kind"]
+    if resolved == "colour-map" and source.get("rgb") is None:
+        raise ValueError("A colour-map interpretation needs a colour image")
+    cleaned = apply_operations(source, operations)
+    land, interpretation = _land_for_kind(
+        cleaned, resolved, sea_level, ocean_sensitivity, operations)
+    specks_removed = 0
+    for step in operations or []:
+        if str((step or {}).get("op") or "") == "despeckle":
+            land, specks_removed = _despeckle(
+                land, max(1, int(step.get("min_cells", 6))))
+            land, thin_removed = _remove_thin_land_artifacts(land)
+            specks_removed += thin_removed
+
+    land_share = float(land.mean())
+    if land_share < 0.005 or land_share > 0.995:
+        raise ValueError(
+            f"The confirmed import reads as {land_share:.1%} land. Adjust the "
+            "interpretation until the preview contains both land and water.")
+
+    output = io.BytesIO()
+    if resolved in ("land-water", "colour-map"):
+        pixels = np.empty((*land.shape, 3), dtype=np.uint8)
+        pixels[~land] = (24, 72, 156)
+        pixels[land] = (255, 255, 255)
+        Image.fromarray(pixels, mode="RGB").save(output, format="PNG",
+                                                   optimize=True)
+        extension = ".png"
+        terrain_mode = "land-water"
+        prepared_sea_level = 0.5
+    elif resolved == "elevation-metres":
+        np.save(output, np.asarray(cleaned["field"], dtype=np.float32))
+        extension = ".npy"
+        terrain_mode = "auto"
+        prepared_sea_level = sea_level
+    else:
+        field = np.clip(np.asarray(cleaned["field"], dtype=float), 0.0, 1.0)
+        Image.fromarray(np.rint(field * 255.0).astype(np.uint8), mode="L").save(
+            output, format="PNG", optimize=True)
+        extension = ".png"
+        terrain_mode = "heightfield"
+        prepared_sea_level = sea_level
+
+    return {
+        "data": output.getvalue(),
+        "extension": extension,
+        "terrain_image_mode": terrain_mode,
+        "terrain_sea_level_fraction": float(prepared_sea_level),
+        "report": {
+            "schema_version": SCHEMA_VERSION,
+            "source_filename": str(filename or ""),
+            "source_shape": source["shape"],
+            "working_shape": [int(v) for v in land.shape],
+            "detected": detected,
+            "using_kind": resolved,
+            "sea_level": round(float(sea_level), 4),
+            "interpretation": interpretation,
+            "operations": cleaned["applied"],
+            "rejected_operations": cleaned["rejected"],
+            "specks_removed": int(specks_removed),
+            "realized_land_fraction": round(land_share, 6),
+            "note": ("This prepared foundation is the exact mask or surface "
+                     "used by generation. The untouched upload is archived "
+                     "beside it for recovery."),
+        },
+    }
 
 
 def json_safe(result: Mapping[str, Any]) -> Dict[str, Any]:

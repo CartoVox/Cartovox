@@ -2596,7 +2596,7 @@ input[type=range]::-moz-range-thumb {
 .settings-layout {
   flex: 1;
   display: grid;
-  grid-template-columns: 268px minmax(0, 1fr);
+  grid-template-columns: minmax(320px, 360px) minmax(0, 1fr);
   height: auto;
   min-height: 0;
 }
@@ -5314,10 +5314,54 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   border-left: 3px solid var(--accent);
 }
 .import-workshop h5 { margin: 0 0 6px; font-size: 0.9rem; }
+.import-workshop-head,
+.import-reading {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.import-reading { justify-content: flex-start; min-height: 54px; }
+.import-reading p { margin: 2px 0 0; }
+.import-uncommitted {
+  flex: none; padding: 3px 6px; border-radius: 999px;
+  background: var(--accent-dim); color: var(--accent);
+  font-size: 0.6rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.import-preview-pair {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+  margin: 8px 0 10px;
+}
+.import-preview-pair figure { min-width: 0; margin: 0; }
+.import-preview-pair img {
+  display: block; width: 100%; aspect-ratio: 2 / 1; object-fit: contain;
+  border: 1px solid var(--line); border-radius: 4px;
+  background: #132946;
+}
+.import-preview-pair figcaption {
+  margin-top: 3px; color: var(--ink-3); font-size: 0.6rem; text-align: center;
+}
+.import-workshop .composer-field {
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  gap: 5px; min-width: 0; margin: 8px 0; padding: 0;
+}
+.import-workshop .composer-field select { width: 100%; max-width: none; }
+.import-workshop .composer-field small {
+  display: block; margin-top: 4px; color: var(--ink-3);
+  font-size: 0.64rem; line-height: 1.35;
+}
 .import-workshop .cell-reading { padding: 2px 0; }
 .import-workshop ul { margin: 4px 0 8px; padding-left: 18px; }
 .import-workshop li { font-size: 0.82rem; opacity: 0.82; }
 .import-workshop .workshop-warn { color: #e8a87c; }
+.workshop-boundary {
+  margin: 8px 0 !important; padding: 8px; border-radius: 5px;
+  background: var(--bg-raised); color: var(--ink-2) !important;
+}
+.import-confirm-note { margin: 6px 0 0 !important; text-align: center; }
+.import-guidance { margin-top: 10px; }
+.import-guidance summary {
+  cursor: pointer; color: var(--ink-2); font-size: 0.72rem; font-weight: 600;
+}
+.import-guidance li { margin: 5px 0; line-height: 1.35; }
 .heightfield-file-label.dropping {
   outline: 2px dashed var(--accent); outline-offset: 3px;
 }

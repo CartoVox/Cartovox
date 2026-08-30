@@ -3070,6 +3070,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                     body.get("operations") or [],
                     kind=body.get("kind") or "",
                     sea_level=float(body.get("sea_level", 0.5)),
+                    ocean_sensitivity=float(body.get(
+                        "ocean_sensitivity", 0.22)),
                     intents=body.get("intents") or [])
             except (TypeError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
@@ -3220,6 +3222,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             terrain_upload = body.get("terrain_import")
             terrain_bytes = None
             terrain_filename = ""
+            terrain_source_bytes = None
+            terrain_source_filename = ""
+            terrain_preparation = None
             if terrain_upload:
                 if foundation_history_id:
                     return self._send_json({
@@ -3227,7 +3232,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     }, 400)
                 try:
                     if not isinstance(terrain_upload, dict):
-                        raise ValueError("heightfield upload is invalid")
+                        raise ValueError("map upload is invalid")
                     data_url = str(terrain_upload.get("data_url") or "")
                     header, encoded = data_url.split(",", 1)
                     mime_extensions = {
@@ -3237,17 +3242,41 @@ class StudioHandler(BaseHTTPRequestHandler):
                     }
                     extension = mime_extensions.get(header)
                     if not extension:
-                        raise ValueError("heightfield must be a PNG, JPEG, or TIFF image")
-                    terrain_bytes = base64.b64decode(encoded, validate=True)
-                    if len(terrain_bytes) > 24 * 1024 * 1024:
-                        raise ValueError("heightfield upload is larger than 24 MB")
-                    with Image.open(io.BytesIO(terrain_bytes)) as image:
+                        raise ValueError("map must be a PNG, JPEG, or TIFF image")
+                    terrain_source_bytes = base64.b64decode(encoded, validate=True)
+                    if len(terrain_source_bytes) > 24 * 1024 * 1024:
+                        raise ValueError("map upload is larger than 24 MB")
+                    with Image.open(io.BytesIO(terrain_source_bytes)) as image:
                         image.verify()
                         if image.width < 16 or image.height < 8:
-                            raise ValueError("heightfield image is too small")
+                            raise ValueError("map image is too small")
                         if image.width * image.height > 80_000_000:
-                            raise ValueError("heightfield image has too many pixels")
-                    terrain_filename = f"source_heightfield{extension}"
+                            raise ValueError("map image has too many pixels")
+                    interpretation = terrain_upload.get("interpretation")
+                    if not isinstance(interpretation, dict) \
+                            or not interpretation.get("confirmed"):
+                        raise ValueError(
+                            "Review the interpreted coastline and choose Use "
+                            "this coastline before generating")
+                    operations = interpretation.get("operations") or []
+                    if not isinstance(operations, list):
+                        raise ValueError("map cleanup operations must be a list")
+                    from world.import_workshop import prepare_generation
+                    terrain_preparation = prepare_generation(
+                        terrain_source_bytes,
+                        str(terrain_upload.get("name") or "source-map"),
+                        operations,
+                        kind=str(interpretation.get("kind") or ""),
+                        sea_level=float(interpretation.get(
+                            "sea_level", 0.5)),
+                        ocean_sensitivity=float(interpretation.get(
+                            "ocean_sensitivity", 0.22)))
+                    terrain_preparation["report"]["source_sha256"] = (
+                        hashlib.sha256(terrain_source_bytes).hexdigest())
+                    terrain_bytes = terrain_preparation["data"]
+                    terrain_filename = (
+                        f"source_heightfield{terrain_preparation['extension']}")
+                    terrain_source_filename = f"source_map_original{extension}"
                 except (ValueError, TypeError, binascii.Error, OSError,
                         Image.DecompressionBombError) as exc:
                     return self._send_json({"error": str(exc)}, 400)
@@ -3292,7 +3321,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                        + (f", {n_over} custom setting{'' if n_over == 1 else 's'}"
                           if n_over else "")
                        + (", from selected deep-time era" if foundation_path else "")
-                       + (", from imported heightfield" if terrain_bytes else "")
+                       + (", from confirmed imported map" if terrain_bytes else "")
                        + (", quick" if quick else "")
                        + ((f", with {atlas_options['quality']} atlas") if atlas else ""))
             with JOBS_LOCK:
@@ -3344,7 +3373,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                         cfg, tectonic_intent_path="tectonic_intent.json")
                 if terrain_bytes is not None:
                     cfg = dataclasses.replace(
-                        cfg, terrain_heightmap_path=terrain_filename)
+                        cfg, terrain_heightmap_path=terrain_filename,
+                        terrain_image_mode=terrain_preparation[
+                            "terrain_image_mode"],
+                        terrain_sea_level_fraction=terrain_preparation[
+                            "terrain_sea_level_fraction"])
                 cfg, quality_adjustments = enforce_studio_quality(
                     cfg, quick=quick)
                 # This is a renderer policy shared by relief and illustrated
@@ -3378,6 +3411,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                     with open(terrain_path + ".tmp", "wb") as handle:
                         handle.write(terrain_bytes)
                     os.replace(terrain_path + ".tmp", terrain_path)
+                    source_path = os.path.join(
+                        out_dir, terrain_source_filename)
+                    with open(source_path + ".tmp", "wb") as handle:
+                        handle.write(terrain_source_bytes)
+                    os.replace(source_path + ".tmp", source_path)
+                    atomic_write_json(
+                        os.path.join(out_dir, "terrain_import_recipe.json"),
+                        terrain_preparation["report"])
                 ensure_manifest(out_dir, world_id=world_id, seed=seed,
                                 preset=preset_name,
                                 name=world_name or f"World {seed}",
@@ -3448,7 +3489,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                                "overrides": dict(user_overrides),
                                "quality_adjustments": quality_adjustments,
                                "geologic_history_id": foundation_history_id or None,
-                               "terrain_import": terrain_filename or None},
+                               "terrain_import": (
+                                   terrain_preparation["report"]
+                                   if terrain_preparation else None)},
                     )
                     update_manifest(out_dir, {"project_status": "completed"})
                     rebuild_index()

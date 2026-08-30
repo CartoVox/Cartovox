@@ -7375,6 +7375,18 @@ async function triggerFullGeneration(seed, preset, options) {
     elements.generationModal.classList.remove('hidden');
     return;
   }
+  if (state.terrainImportUpload
+      && !state.terrainImportUpload.interpretation?.confirmed) {
+    switchTab('settings');
+    document.getElementById('import-workshop')?.scrollIntoView({
+      behavior: 'smooth', block: 'center',
+    });
+    const status = document.getElementById('terrain-heightfield-status');
+    if (status) {
+      status.textContent = 'Check the coastline preview and choose “Use this coastline” before generating.';
+    }
+    return;
+  }
   state.isGenerating = true;
 
   // Candidate cards are valid generation entry points. Synchronize the
@@ -12134,14 +12146,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const reader = new FileReader();
     reader.onload = () => {
+      resetImportCleanup();
       state.terrainImportUpload = {
         name: file.name,
         size: file.size,
         data_url: reader.result,
+        interpretation: null,
       };
-      if (status) status.textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB · ready`;
+      if (status) status.textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB · reading the coastline…`;
       clearTerrain?.classList.remove('hidden');
       updateOverrideCount();
+      inspectImportSource();
     };
     reader.onerror = () => {
       if (status) status.textContent = 'The browser could not read that image.';
@@ -12153,12 +12168,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function clearTerrainImport() {
   state.terrainImportUpload = null;
+  resetImportCleanup();
   const input = document.getElementById('terrain-heightfield-file');
   const status = document.getElementById('terrain-heightfield-status');
   const button = document.getElementById('btn-clear-heightfield');
   if (input) input.value = '';
   if (status) status.textContent = 'Generated terrain will be used.';
   button?.classList.add('hidden');
+  const panel = document.getElementById('import-workshop');
+  if (panel) { panel.classList.add('hidden'); panel.innerHTML = ''; }
+  syncImportGenerateAvailability();
   updateOverrideCount();
 }
 
@@ -13297,8 +13316,29 @@ function setupCreationChecklist() {
 // Cleanup the author can actually reach. These were only available through
 // the endpoint, so a map with label ink or a scatter of specks could be
 // diagnosed in the panel and not fixed from it.
-const importCleanup = { invert: false, remove_ink: false, despeckle: false,
-                        sea_level: null };
+const importCleanup = {
+  kind: 'auto', invert: false, remove_ink: false, despeckle: true,
+  sea_level: null, ocean_sensitivity: 0.22, request_id: 0,
+};
+
+function resetImportCleanup() {
+  importCleanup.kind = 'auto';
+  importCleanup.invert = false;
+  importCleanup.remove_ink = false;
+  importCleanup.despeckle = true;
+  importCleanup.sea_level = null;
+  importCleanup.ocean_sensitivity = 0.22;
+  importCleanup.request_id += 1;
+}
+
+function syncImportGenerateAvailability() {
+  const button = document.getElementById('btn-settings-generate');
+  if (!button) return;
+  const waiting = !!state.terrainImportUpload
+    && !state.terrainImportUpload.interpretation?.confirmed;
+  button.disabled = waiting;
+  button.title = waiting ? 'Confirm the interpreted coastline first' : '';
+}
 
 function importOperations() {
   const operations = [];
@@ -13313,11 +13353,20 @@ function importOperations() {
 async function inspectImportSource() {
   const panel = document.getElementById('import-workshop');
   const upload = state.terrainImportUpload;
-  if (!panel) return;
-  if (!upload) { panel.classList.add('hidden'); panel.innerHTML = ''; return; }
+  if (!panel) return false;
+  if (!upload) {
+    panel.classList.add('hidden');
+    panel.innerHTML = '';
+    syncImportGenerateAvailability();
+    return false;
+  }
 
   panel.classList.remove('hidden');
-  panel.innerHTML = '<h5>Reading your map…</h5>';
+  panel.innerHTML = '<div class="import-reading"><span class="spinner"></span>'
+    + '<div><h5>Reading your map…</h5><p>Separating coastline from labels, borders and illustration.</p></div></div>';
+  upload.interpretation = null;
+  syncImportGenerateAvailability();
+  const requestId = ++importCleanup.request_id;
   try {
     const seaLevel = importCleanup.sea_level != null
       ? importCleanup.sea_level
@@ -13329,22 +13378,40 @@ async function inspectImportSource() {
         data_url: upload.data_url,
         filename: upload.name,
         operations: importOperations(),
+        kind: importCleanup.kind === 'auto' ? '' : importCleanup.kind,
         sea_level: seaLevel,
+        ocean_sensitivity: importCleanup.ocean_sensitivity,
         intents: ['coastline', 'elevation'],
       }),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'could not read that file');
+    if (requestId !== importCleanup.request_id
+        || upload !== state.terrainImportUpload) return false;
+    upload.interpretation = {
+      kind: data.using_kind,
+      sea_level: seaLevel,
+      ocean_sensitivity: importCleanup.ocean_sensitivity,
+      operations: importOperations(),
+      confirmed: false,
+    };
     renderImportWorkshop(panel, data);
+    const status = document.getElementById('terrain-heightfield-status');
+    if (status) status.textContent = `${upload.name} · preview ready · not generated yet`;
+    syncImportGenerateAvailability();
+    return true;
   } catch (error) {
+    if (requestId !== importCleanup.request_id) return false;
     panel.innerHTML = `<h5>Reading your map</h5>`
       + `<p class="cell-error">${escapeHtml(error.message)}</p>`;
+    syncImportGenerateAvailability();
+    return false;
   }
 }
 
 function renderImportWorkshop(panel, data) {
+  const upload = state.terrainImportUpload;
   const after = data.after || {};
-  const drainage = data.drainage || {};
   const reading = (label, value) =>
     `<div class="cell-reading"><span>${escapeHtml(label)}</span>`
     + `<strong>${escapeHtml(String(value))}</strong></div>`;
@@ -13357,47 +13424,75 @@ function renderImportWorkshop(panel, data) {
   const seaLevel = importCleanup.sea_level != null
     ? importCleanup.sea_level
     : Number(state.settingsValues?.terrain_sea_level_fraction ?? 0.5);
+  const isColourMap = data.using_kind === 'colour-map';
+  const kindLabels = {
+    'colour-map': 'Finished colour / political map',
+    'land-water': 'Simple land and water mask',
+    heightfield: 'Grayscale elevation heightmap',
+    'elevation-metres': 'Numeric elevation in metres',
+  };
   panel.innerHTML = `
-    <h5>What Atlas reads from this file</h5>
-    ${reading('read as', `${data.detected?.kind || '—'} (${Math.round((data.detected?.confidence || 0) * 100)}% sure)`)}
+    <div class="import-workshop-head">
+      <div><span class="eyebrow">Before any simulation</span>
+        <h5>Check what Atlas will use</h5></div>
+      <span class="import-uncommitted">Not generated</span>
+    </div>
+    <div class="import-preview-pair">
+      <figure><img data-import-original alt="The uploaded map"><figcaption>Uploaded map</figcaption></figure>
+      <figure><img src="${data.preview_data_url || ''}" alt="The coastline Atlas inferred"><figcaption>Interpreted coastline</figcaption></figure>
+    </div>
+    <label class="composer-field import-kind"><span>How should Atlas read it?</span>
+      <select data-import-kind>
+        <option value="auto" ${importCleanup.kind === 'auto' ? 'selected' : ''}>Auto-detect (recommended)</option>
+        <option value="colour-map" ${importCleanup.kind === 'colour-map' ? 'selected' : ''}>Finished colour / political map</option>
+        <option value="land-water" ${importCleanup.kind === 'land-water' ? 'selected' : ''}>Simple land and water mask</option>
+        <option value="heightfield" ${importCleanup.kind === 'heightfield' ? 'selected' : ''}>Grayscale elevation heightmap</option>
+      </select>
+    </label>
+    ${reading('detected as', `${kindLabels[data.detected?.kind] || data.detected?.kind || '—'} (${Math.round((data.detected?.confidence || 0) * 100)}% sure)`)}
     <p class="side-note">${escapeHtml(data.detected?.reason || '')}</p>
     ${reading('land', `${(share * 100).toFixed(1)}%`)}
     ${reading('separate landmasses', after.landmasses ?? '—')}
-    ${drainage.available
-        ? reading('cells carrying a river', drainage.channel_cells)
-        : ''}
     ${extreme ? `<p class="workshop-warn">Almost all of this file reads as
         ${share > 0.5 ? 'land' : 'water'}. Check the sea level, and whether the
         image needs inverting.</p>` : ''}
-    <p class="side-note">${escapeHtml(drainage.note || '')}</p>
-    <h5>Kept from your file</h5>
-    <ul>${(data.plan?.kept || []).map(k => `<li>${escapeHtml(k)}</li>`).join('')}</ul>
-    <h5>Rebuilt by Atlas (${(data.plan?.rebuilt || []).length} stages)</h5>
-    <ul>${(data.plan?.rebuilt || []).slice(0, 5).map(r =>
-        `<li>${escapeHtml(r.detail)}</li>`).join('')}
-      <li>…and ${Math.max(0, (data.plan?.rebuilt || []).length - 5)} more</li></ul>
-    ${(data.intents?.unavailable || []).length ? `<h5>This file cannot carry</h5>
-      <ul>${data.intents.unavailable.map(i =>
-        `<li>${escapeHtml(i.label)} — ${escapeHtml(i.note)}</li>`).join('')}</ul>` : ''}
-    <h5>Clean it up</h5>
+    <p class="workshop-boundary"><strong>Kept:</strong> the coastline shown above${data.using_kind === 'heightfield' ? ' and its elevation' : ''}.
+      <strong>Rebuilt:</strong> terrain relief, climate, rivers, lakes, biomes,
+      settlements, realms, names and lore. Text, borders, roads and icons in a
+      picture are not imported as editable data.</p>
+    <h5>Correct the reading</h5>
     <label class="switch"><input type="checkbox" data-import-op="invert"
       ${importCleanup.invert ? 'checked' : ''}>
       <span class="switch-text"><strong>Invert</strong>
         <em>If your land came out as sea.</em></span></label>
-    <label class="switch"><input type="checkbox" data-import-op="remove_ink"
-      ${importCleanup.remove_ink ? 'checked' : ''}>
-      <span class="switch-text"><strong>Lift label ink</strong>
-        <em>So captions and borders do not become terrain.</em></span></label>
     <label class="switch"><input type="checkbox" data-import-op="despeckle"
       ${importCleanup.despeckle ? 'checked' : ''}>
-      <span class="switch-text"><strong>Drop specks</strong>
-        <em>Remove stray islands and pinholes under eight cells.</em></span></label>
-    <label class="composer-field"><span>Sea level</span>
+      <span class="switch-text"><strong>Remove small artifacts</strong>
+        <em>Drop stray marks and pinholes, while keeping major islands.</em></span></label>
+    ${isColourMap ? `<label class="composer-field"><span>Ocean colour tolerance · ${Math.round(importCleanup.ocean_sensitivity * 100)}%</span>
+      <input type="range" min="0.08" max="0.45" step="0.01"
+             data-import-ocean value="${importCleanup.ocean_sensitivity}">
+      <small>Raise this if coastal water is missing; lower it if coloured land becomes sea.</small></label>` :
+    `<label class="composer-field"><span>Sea level · ${Math.round(seaLevel * 100)}%</span>
       <input type="range" min="0.05" max="0.95" step="0.01"
-             data-import-sea value="${seaLevel}"></label>
+             data-import-sea value="${seaLevel}"></label>`}
     ${(data.applied || []).length
         ? `<p class="side-note">Applied: ${data.applied.map(a =>
-             escapeHtml(a.op)).join(', ')}.</p>` : ''}`;
+             escapeHtml(a.op)).join(', ')}.</p>` : ''}
+    <button type="button" class="btn btn-primary btn-block" data-confirm-import>
+      Use this coastline
+    </button>
+    <p class="side-note import-confirm-note">Nothing expensive runs until you confirm this preview and choose Generate.</p>
+    <details class="import-guidance"><summary>Which files work best?</summary>
+      <ul>
+        <li><strong>Finished colour maps:</strong> Atlas follows the dominant ocean around the edges and ignores most labels, borders and decorative relief.</li>
+        <li><strong>Land/water masks:</strong> use one clear land colour and one clear water colour.</li>
+        <li><strong>Heightmaps:</strong> grayscale only, with dark low ground and bright high ground.</li>
+        <li>Use an edge-to-edge world map near a 2:1 ratio. Crop legends, frames and blank margins first.</li>
+      </ul>
+    </details>`;
+  const original = panel.querySelector('[data-import-original]');
+  if (original && upload) original.src = upload.data_url;
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -13424,17 +13519,15 @@ document.addEventListener('DOMContentLoaded', () => {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
-  // Inspect once the existing handler has read the file into state.
-  input.addEventListener('change', () => {
-    window.setTimeout(inspectImportSource, 350);
-  });
-  document.getElementById('btn-clear-heightfield')
-    ?.addEventListener('click', () => window.setTimeout(inspectImportSource, 0));
-
   // Re-inspect when a cleanup is toggled, so the numbers shown always
   // describe the file as it would actually be imported.
   const panel = document.getElementById('import-workshop');
   panel?.addEventListener('change', event => {
+    if (event.target.dataset.importKind !== undefined) {
+      importCleanup.kind = event.target.value;
+      inspectImportSource();
+      return;
+    }
     const op = event.target.dataset.importOp;
     if (op) {
       importCleanup[op] = event.target.checked;
@@ -13443,10 +13536,32 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   let seaTimer = null;
   panel?.addEventListener('input', event => {
-    if (event.target.dataset.importSea === undefined) return;
-    importCleanup.sea_level = Number(event.target.value);
+    if (event.target.dataset.importSea !== undefined) {
+      importCleanup.sea_level = Number(event.target.value);
+    } else if (event.target.dataset.importOcean !== undefined) {
+      importCleanup.ocean_sensitivity = Number(event.target.value);
+    } else return;
     window.clearTimeout(seaTimer);
     seaTimer = window.setTimeout(inspectImportSource, 250);
+  });
+  panel?.addEventListener('click', event => {
+    const button = event.target.closest('[data-confirm-import]');
+    if (!button || !state.terrainImportUpload?.interpretation) return;
+    state.terrainImportUpload.interpretation.confirmed = true;
+    button.textContent = 'Coastline confirmed';
+    button.disabled = true;
+    const readiness = panel.querySelector('.import-uncommitted');
+    if (readiness) readiness.textContent = 'Ready to generate';
+    const note = panel.querySelector('.import-confirm-note');
+    if (note) {
+      note.textContent = 'Generation will use this interpreted coastline, not the original map pixels.';
+    }
+    const status = document.getElementById('terrain-heightfield-status');
+    if (status) {
+      status.textContent = `${state.terrainImportUpload.name} · coastline confirmed`;
+    }
+    syncImportGenerateAvailability();
+    updateOverrideCount();
   });
 });
 
