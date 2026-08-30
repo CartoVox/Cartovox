@@ -101,14 +101,16 @@ EDIT_KINDS: Tuple[Dict[str, Any], ...] = (
     {
         "id": "feature_removals",
         "name": "Generated-feature change",
-        "summary": "Changing generated water, biome, or settlement features.",
+        "summary": "Changing generated water, biome, settlement, route, or realm features.",
         "needs": "hydrology",
         "applied_via": "resimulation",
         "evidence": "override.py applies hydrology exclusions immediately "
                     "after Hydrology.run() and biome replacements immediately "
                     "after biome classification. Settlement removals and moves "
                     "are applied after Civilization.run() but before roads, "
-                    "realms, names and lore are built.",
+                    "realms, names and lore are built. Route exclusions and "
+                    "avoid zones participate in pathfinding; realm border "
+                    "bands are replayed after realm growth.",
     },
     {
         "id": "custom_pois",
@@ -272,6 +274,7 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
                 "hydrology": "hydrology",
                 "ecology": "biomes",
                 "civilization": "civilization",
+                "settlement": "settlement",
             }
             operation_stages = [
                 domain_stages.get(str(operation.get("domain") or ""),

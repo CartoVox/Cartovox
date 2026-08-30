@@ -69,8 +69,11 @@ def write_atlas_source(world_dir: str, hydrology: Any, civilization: Any,
         "settlement": {
             "roads": _plain(getattr(settlement, "roads", []) or []),
             "road_class": _plain(getattr(settlement, "road_class", []) or []),
+            "road_ends": _plain(getattr(settlement, "road_ends", []) or []),
             "sea_lanes": _plain(getattr(settlement, "sea_lanes", []) or []),
             "sea_lane_ends": _plain(getattr(settlement, "sea_lane_ends", []) or []),
+            "sea_lane_roles": _plain(getattr(
+                settlement, "sea_lane_roles", []) or []),
             "forts": _plain(getattr(settlement, "forts", []) or []),
         },
         "fantasy": {
@@ -144,8 +147,10 @@ def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
             realm=np.asarray(saved["realm"]),
             roads=[np.asarray(row) for row in settlement_source.get("roads") or []],
             road_class=list(settlement_source.get("road_class") or []),
+            road_ends=list(settlement_source.get("road_ends") or []),
             sea_lanes=[np.asarray(row) for row in settlement_source.get("sea_lanes") or []],
             sea_lane_ends=list(settlement_source.get("sea_lane_ends") or []),
+            sea_lane_roles=list(settlement_source.get("sea_lane_roles") or []),
             forts=list(settlement_source.get("forts") or []),
         )
         fantasy_source = source.get("fantasy") or {}

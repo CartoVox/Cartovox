@@ -33,6 +33,52 @@ class Settlements:
         self.fant = fantasy
         self.surface = surface
 
+    @staticmethod
+    def _place_roles(civilization):
+        """Stable editor roles for route-capable generated places."""
+        return ([f"C{i + 1}" for i in range(len(civilization.cradles))]
+                + [f"s{i + 1}" for i in range(len(civilization.secondary))])
+
+    @staticmethod
+    def _route_key(kind, first, second):
+        return str(kind), tuple(sorted((str(first), str(second))))
+
+    def _route_change(self, kind, first, second):
+        return (getattr(self, "route_feature_changes", {}) or {}).get(
+            self._route_key(kind, first, second))
+
+    def _edited_route_cost(self, base, change, k, start, goal):
+        """Add a local avoid zone while retaining the least-cost route solve."""
+        if not change or change.get("action") != "reroute":
+            return base
+        row, col = change.get("anchor", (-1, -1))
+        if not (0 <= row < self.g.h and 0 <= col < self.g.w):
+            return base
+        result = np.asarray(base, dtype=float).copy()
+        radius_km = max(25.0, float(change.get("avoid_radius_km", 180.0)))
+        coarse_km = max(float(self.g.dlat_km) * k, 1.0)
+        radius = max(1, int(np.ceil(radius_km / coarse_km)))
+        cy = min(result.shape[0] - 1, row // k)
+        cx = min(result.shape[1] - 1, col // k)
+        yy = np.arange(result.shape[0])[:, None]
+        xx = np.arange(result.shape[1])[None, :]
+        dx = np.minimum(np.abs(xx - cx), result.shape[1] - np.abs(xx - cx))
+        cos_lat = max(0.15, np.cos(np.deg2rad(
+            90.0 - (row + 0.5) * 180.0 / self.g.h)))
+        avoid = ((yy - cy) ** 2 + (dx * cos_lat) ** 2) <= radius ** 2
+        result[avoid] += 5000.0
+        # Never wall off the endpoints themselves.
+        result[start] = base[start]
+        result[goal] = base[goal]
+        return result
+
+    def _record_route_edit(self, change):
+        operation_id = change.get("id") if change else None
+        if operation_id:
+            counts = getattr(self, "route_edit_counts", None)
+            if counts is not None:
+                counts[operation_id] = counts.get(operation_id, 0) + 1
+
     # ------------------------------------------------------------------
 
     def _cost_field(self):
@@ -94,6 +140,7 @@ class Settlements:
         if not cfg.build_roads:
             self.roads = []
             self.road_class = []
+            self.road_ends = []
             return self.roads
 
         k = max(1, int(cfg.road_coarsen))
@@ -103,6 +150,7 @@ class Settlements:
         land_c = self._coarse(self.land.astype(float), k) > 0.4
 
         nodes = self.civ.cradles + self.civ.secondary
+        roles = self._place_roles(self.civ)
         pts = []
         for n in nodes:
             r, c = n["row"] // k, n["col"] // k
@@ -111,6 +159,7 @@ class Settlements:
         xyz = g.xyz
         self.roads = []
         self.road_class = []
+        self.road_ends = []
         seen_pairs = set()
 
         for a in range(len(pts)):
@@ -132,9 +181,17 @@ class Settlements:
                 if key in seen_pairs:
                     continue
                 seen_pairs.add(key)
-                path = self._dijkstra(cc, land_c, pts[a], pts[b])
+                change = self._route_change("road", roles[a], roles[b])
+                if change and change.get("action") == "remove":
+                    self._record_route_edit(change)
+                    continue
+                edited_cost = self._edited_route_cost(
+                    cc, change, k, pts[a], pts[b])
+                path = self._dijkstra(edited_cost, land_c, pts[a], pts[b])
                 if path:
                     self.roads.append(np.array(path) * k + k // 2)
+                    self.road_ends.append([roles[a], roles[b]])
+                    self._record_route_edit(change)
                     # A road's rank is the rank of what it joins. Drawing every
                     # route at one weight is why the network read as a spider
                     # web instead of as a trunk with spurs hanging off it.
@@ -295,6 +352,7 @@ class Settlements:
         cfg, g = self.cfg, self.g
         self.sea_lanes = []
         self.sea_lane_ends = []
+        self.sea_lane_roles = []
         if not cfg.build_sea_lanes:
             return self.sea_lanes
 
@@ -306,7 +364,9 @@ class Settlements:
         h, w = cost.shape
 
         ports = []
-        for c in (self.civ.cradles + self.civ.secondary):
+        nodes = self.civ.cradles + self.civ.secondary
+        roles = self._place_roles(self.civ)
+        for role, c in zip(roles, nodes):
             if c["coast_distance_km"] > cfg.port_max_coast_km:
                 continue
             y, x = min(c["row"] // k, h - 1), min(c["col"] // k, w - 1)
@@ -320,7 +380,7 @@ class Settlements:
                         if best is None or dd < best[0]:
                             best = (dd, ny, nx)
             if best:
-                ports.append((best[1], best[2], c))
+                ports.append((best[1], best[2], c, role))
         self.ports = [p[2] for p in ports]
 
         xyz = g.xyz
@@ -341,10 +401,20 @@ class Settlements:
                 if key in seen:
                     continue
                 seen.add(key)
-                path = self._dijkstra(cost, ~land_c, (ports[a][0], ports[a][1]),
-                                      (ports[b][0], ports[b][1]))
+                change = self._route_change(
+                    "sea_lane", ports[a][3], ports[b][3])
+                if change and change.get("action") == "remove":
+                    self._record_route_edit(change)
+                    continue
+                start = (ports[a][0], ports[a][1])
+                goal = (ports[b][0], ports[b][1])
+                edited_cost = self._edited_route_cost(
+                    cost, change, k, start, goal)
+                path = self._dijkstra(edited_cost, ~land_c, start, goal)
                 if path:
                     self.sea_lanes.append(np.array(path) * k + k // 2)
+                    self.sea_lane_roles.append([ports[a][3], ports[b][3]])
+                    self._record_route_edit(change)
                     # Remember which two harbours a lane joins, so the plate can
                     # name it. A trade route with no name is a dotted line; with
                     # one it is a thing a character can be sailing on.

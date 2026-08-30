@@ -348,3 +348,176 @@ def apply_civilization_feature_changes(
     if changed:
         civilization._mark_ports()
     return reports
+
+
+def _route_parts(operation: Mapping[str, Any]) -> tuple[str, str, str] | None:
+    kind = str(operation.get("feature_type") or "")
+    if kind not in {"road", "sea_lane"}:
+        return None
+    roles = operation.get("feature_roles")
+    if isinstance(roles, (list, tuple)) and len(roles) == 2:
+        first, second = map(str, roles)
+    else:
+        parts = str(operation.get("feature_id") or "").split(":")
+        pair = parts[2] if len(parts) == 3 else ""
+        endpoints = pair.split("~")
+        if len(endpoints) != 2:
+            return None
+        first, second = endpoints
+    if not first or not second or first == second:
+        return None
+    return kind, first, second
+
+
+def configure_route_feature_changes(
+        grid, settlement, operations: Iterable[Mapping[str, Any]]) -> None:
+    """Install route exclusions and avoid zones before paths are solved."""
+    changes: dict[tuple[str, tuple[str, str]], dict[str, Any]] = {}
+    errors: dict[str, str] = {}
+    counts: dict[str, int] = {}
+    for operation in enabled_operations(operations):
+        if operation.get("domain") != "settlement":
+            continue
+        route = _route_parts(operation)
+        if route is None:
+            continue
+        kind, first, second = route
+        action = str(operation.get("action") or "remove")
+        if action not in {"remove", "reroute"}:
+            errors[str(operation.get("id"))] = "unsupported"
+            continue
+        change = dict(operation)
+        if action == "reroute":
+            try:
+                change["anchor"] = anchor_cell(grid, operation)
+            except ValueError:
+                errors[str(operation.get("id"))] = "invalid_anchor"
+                continue
+        key = settlement._route_key(kind, first, second)
+        changes[key] = change
+        if operation.get("id"):
+            counts[str(operation["id"])] = 0
+    settlement.route_feature_changes = changes
+    settlement.route_edit_errors = errors
+    settlement.route_edit_counts = counts
+
+
+def report_route_feature_changes(
+        settlement, operations: Iterable[Mapping[str, Any]]) -> list[dict]:
+    """Report whether each authored route pair matched the rebuilt network."""
+    reports = []
+    errors = getattr(settlement, "route_edit_errors", {}) or {}
+    counts = getattr(settlement, "route_edit_counts", {}) or {}
+    for operation in enabled_operations(operations):
+        if operation.get("domain") != "settlement":
+            continue
+        if _route_parts(operation) is None:
+            continue
+        operation_id = str(operation.get("id"))
+        error = errors.get(operation_id)
+        if error:
+            reports.append(_result(operation, error))
+            continue
+        matched = int(counts.get(operation_id, 0))
+        reports.append(_result(
+            operation, "applied" if matched else "unmatched", matched,
+            action=str(operation.get("action") or "remove")))
+    return reports
+
+
+def plan_realm_feature_change(
+        land: np.ndarray, realm: np.ndarray, row: int, col: int,
+        action: str, expected_realm_id: int | None = None,
+        protected: np.ndarray | None = None) -> dict[str, Any]:
+    """Plan one connected realm-border band without mutating the field."""
+    values = np.asarray(realm)
+    land = np.asarray(land, dtype=bool)
+    if not land[row, col]:
+        return {"status": "unmatched"}
+    old_id = int(values[row, col])
+    if old_id < 0 or (expected_realm_id is not None
+                      and old_id != int(expected_realm_id)):
+        return {"status": "unmatched", "old_id": old_id}
+    selected = component_at((values == old_id) & land, row, col)
+    action = str(action or "")
+    replacements = values.copy()
+    if action == "expand":
+        changed = neighbor_ring(selected) & land & (values != old_id)
+        replacements[changed] = old_id
+    elif action == "shrink":
+        changed = boundary_cells(selected)
+        if protected is not None:
+            changed &= ~np.asarray(protected, dtype=bool)
+        height, width = values.shape
+        fallback = boundary_values(
+            values, selected, land & (values != old_id))
+        fallback_id = fallback.most_common(1)[0][0] if fallback else -1
+        for y, x in zip(*np.nonzero(changed)):
+            candidates = []
+            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                ny, nx = y + dy, (x + dx) % width
+                if (0 <= ny < height and land[ny, nx]
+                        and int(values[ny, nx]) != old_id):
+                    candidates.append(int(values[ny, nx]))
+            replacements[y, x] = (
+                Counter(candidates).most_common(1)[0][0]
+                if candidates else fallback_id)
+    else:
+        return {"status": "unsupported", "old_id": old_id}
+    if not changed.any():
+        return {"status": "no_boundary", "old_id": old_id,
+                "selected": selected, "changed": changed,
+                "replacements": replacements}
+    return {"status": "applied", "old_id": old_id,
+            "selected": selected, "changed": changed,
+            "replacements": replacements}
+
+
+def apply_realm_feature_changes(
+        grid, land: np.ndarray, settlement,
+        operations: Iterable[Mapping[str, Any]]) -> list[dict]:
+    """Replay authored realm expansion/shrinkage after realm growth."""
+    result = np.asarray(settlement.realm).copy()
+    protected = np.zeros(result.shape, dtype=bool)
+    protected_places = ((getattr(settlement.civ, "cradles", []) or [])
+                        + (getattr(settlement.civ, "secondary", []) or []))
+    for seat in protected_places:
+        try:
+            protected[int(seat["row"]), int(seat["col"])] = True
+        except (KeyError, TypeError, ValueError, IndexError):
+            continue
+    reports = []
+    changed_any = False
+    for operation in enabled_operations(operations):
+        if (operation.get("domain") != "settlement"
+                or operation.get("feature_type") != "realm"):
+            continue
+        try:
+            row, col = anchor_cell(grid, operation)
+        except ValueError as exc:
+            reports.append(_result(
+                operation, "invalid_anchor", reason=str(exc)))
+            continue
+        parts = str(operation.get("feature_id") or "").split(":")
+        try:
+            expected_id = int(parts[2]) if len(parts) >= 3 else None
+        except (TypeError, ValueError):
+            expected_id = None
+        action = str(operation.get("action") or "")
+        planned = plan_realm_feature_change(
+            land, result, row, col, action, expected_id, protected)
+        if planned["status"] != "applied":
+            reports.append(_result(operation, planned["status"]))
+            continue
+        changed = planned["changed"]
+        result[changed] = planned["replacements"][changed]
+        changed_any = True
+        reports.append(_result(
+            operation, "applied", int(changed.sum()), action=action,
+            realm_id=int(planned["old_id"])))
+    if changed_any:
+        settlement.realm = result.astype(np.int16)
+        # Forts record their owning realm, so recompute them against the edited
+        # frontier rather than leaving stale ownership metadata.
+        settlement.find_passes()
+    return reports

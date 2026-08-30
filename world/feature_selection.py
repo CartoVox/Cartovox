@@ -115,6 +115,19 @@ def selection_mask(world_dir: str, feature_id: str) -> tuple[np.ndarray, str]:
             mask = np.zeros(shape, dtype=bool)
             mask[row, col] = True
             label = "settlement"
+        elif (domain == "settlement" and kind in {"road", "sea_lane"}
+              and len(parts) == 3):
+            from .feature_routes import route_selection_mask
+            mask = route_selection_mask(world_dir, feature_id, shape)
+            label = "road" if kind == "road" else "sea lane"
+        elif (domain == "settlement" and kind == "realm"
+              and len(parts) == 4):
+            if "realm" not in data.files:
+                raise ValueError("This world has no saved realm frontiers")
+            row, col = _anchor(parts[3], shape)
+            realm_id = int(parts[2])
+            mask = _component_at(data["realm"] == realm_id, row, col)
+            label = "connected realm territory"
         elif domain == "terrain" and kind == "surface" and len(parts) == 3:
             if "land" not in data.files:
                 raise ValueError("This world has no saved land mask")

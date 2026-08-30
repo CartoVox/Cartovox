@@ -54,7 +54,7 @@ class FeedbackFeatureTests(unittest.TestCase):
                 with patch.object(studio.StudioHandler, "_trusted_host", return_value=True):
                     handler.do_GET()
                 self.assertEqual(captured["status"], 200)
-                self.assertEqual(captured["data"]["schema_version"], 11)
+                self.assertEqual(captured["data"]["schema_version"], 12)
                 self.assertIn("coordinates", captured["data"])
                 self.assertIn("surface", captured["data"])
 
@@ -145,7 +145,7 @@ class FeedbackFeatureTests(unittest.TestCase):
                     "estimated_well_yield_m3_day": 440.0,
                 }]}, handle)
             cell = inspect_world_cell(root, 67.5, -157.5)
-            self.assertEqual(cell["schema_version"], 11)
+            self.assertEqual(cell["schema_version"], 12)
             self.assertEqual(cell["coordinates"]["row"], 0)
             self.assertEqual(cell["coordinates"]["column"], 0)
             self.assertEqual(cell["civilization"]["realm"], "Aster")

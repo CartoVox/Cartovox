@@ -76,6 +76,15 @@ def test_settlement_feature_change_enters_after_physical_world_systems():
     assert {"tectonics", "climate", "hydrology", "biomes"} <= untouched
 
 
+def test_route_and_realm_changes_enter_at_settlement_pathfinding():
+    plan = ep.plan({"feature_removals": [{
+        "domain": "settlement", "feature_type": "road",
+    }, {
+        "domain": "settlement", "feature_type": "realm",
+    }]})
+    assert plan["needs"]["stage"] == "settlement"
+
+
 def test_the_story_pin_claim_still_holds_in_the_code():
     source = _source(os.path.join("world", "override.py"))
     pin_at = source.index('custom_pois = overrides_data.get("custom_pois"')

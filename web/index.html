@@ -1746,12 +1746,20 @@
                       </div>
                       <div id="feature-selection-biome-actions"
                            class="feature-selection-reshape-actions" hidden>
-                        <span>Reshape classification boundary</span>
-                        <div role="group" aria-label="Reshape selected biome patch">
+                        <span id="feature-selection-boundary-label">Reshape classification boundary</span>
+                        <div role="group" aria-label="Reshape selected boundary">
                           <button type="button" id="feature-selection-expand"
                                   class="btn btn-secondary btn-sm">Expand one band</button>
                           <button type="button" id="feature-selection-shrink"
                                   class="btn btn-secondary btn-sm">Shrink one band</button>
+                        </div>
+                      </div>
+                      <div id="feature-selection-route-actions"
+                           class="feature-selection-reshape-actions" hidden>
+                        <span>Re-solve generated route</span>
+                        <div role="group" aria-label="Reroute selected route">
+                          <button type="button" id="feature-selection-reroute"
+                                  class="btn btn-secondary btn-sm">Reroute around here</button>
                         </div>
                       </div>
                       <div id="feature-selection-civilization-actions"

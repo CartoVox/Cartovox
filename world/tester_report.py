@@ -350,6 +350,21 @@ def _strip_names(reading: Mapping[str, Any]) -> Dict[str, Any]:
     if isinstance(civilization, dict) and "realm" in civilization:
         civilization["realm"] = None
         civilization["realm_name_withheld"] = True
+    generic_feature_names = {
+        ("civilization", "settlement"): "Generated settlement",
+        ("settlement", "road"): "Generated road",
+        ("settlement", "sea_lane"): "Generated sea lane",
+        ("settlement", "realm"): "Generated realm",
+    }
+    for feature in cleaned.get("editable_features") or []:
+        if not isinstance(feature, dict):
+            continue
+        generic = generic_feature_names.get((
+            str(feature.get("domain") or ""),
+            str(feature.get("type") or "")))
+        if generic:
+            feature["name"] = generic
+            feature["name_withheld"] = True
     return cleaned
 
 

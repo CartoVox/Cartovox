@@ -24,7 +24,7 @@ from .hydrology import (
 )
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 11
+CELL_RESPONSE_SCHEMA_VERSION = 12
 
 CHANNEL_MORPHOLOGY_NAMES = {
     value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()
@@ -301,6 +301,36 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     "actions": ["select", "remove", "reshape"],
                     "role": place_id,
                 })
+        try:
+            from .feature_routes import route_name, routes_at_cell
+            for route in routes_at_cell(world_dir, row, col, shape):
+                editable_features.append({
+                    "id": route["id"],
+                    "domain": "settlement",
+                    "type": route["kind"],
+                    "name": route_name(world_dir, route),
+                    "detail": ("Generated least-cost land route"
+                               if route["kind"] == "road"
+                               else "Generated least-cost shipping lane"),
+                    "anchor": anchor,
+                    "actions": ["select", "remove", "reshape"],
+                    "roles": route["roles"],
+                })
+        except (FileNotFoundError, OSError, KeyError, TypeError, ValueError):
+            # Route sources are optional in worlds saved before deferred atlas.
+            pass
+        if realm_id >= 0 and land:
+            realm_name = str(realm_names.get(realm_key)
+                             or f"Realm {realm_id + 1}")
+            editable_features.append({
+                "id": f"settlement:realm:{realm_id}:{row}-{col}",
+                "domain": "settlement",
+                "type": "realm",
+                "name": realm_name,
+                "detail": "Connected generated realm territory",
+                "anchor": anchor,
+                "actions": ["select", "reshape"],
+            })
         if bool(_cell(data, "is_river", row, col, shape, False)):
             river_key = str(basin_id) if basin_id > 0 else f"{row}-{col}"
             editable_features.append({

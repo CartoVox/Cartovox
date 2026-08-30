@@ -305,6 +305,8 @@ class MapEditor {
       document.getElementById(`feature-selection-${action}`)?.addEventListener(
         'click', () => this.stageBiomeFeatureAction(action));
     }
+    document.getElementById('feature-selection-reroute')?.addEventListener(
+      'click', () => this.stageRouteFeatureAction('reroute'));
     document.getElementById('feature-selection-move')?.addEventListener(
       'click', () => this.beginSettlementRelocation());
     document.getElementById('applied-edits-list')?.addEventListener(
@@ -598,6 +600,8 @@ class MapEditor {
     const action = document.getElementById('feature-selection-remove');
     const reshape = document.getElementById('feature-selection-reshape-actions');
     const biomeActions = document.getElementById('feature-selection-biome-actions');
+    const boundaryLabel = document.getElementById('feature-selection-boundary-label');
+    const routeActions = document.getElementById('feature-selection-route-actions');
     const civilizationActions = document.getElementById(
       'feature-selection-civilization-actions');
     const reshapeButtons = [...document.querySelectorAll(
@@ -606,6 +610,8 @@ class MapEditor {
       '#feature-selection-biome-actions button')];
     const civilizationButtons = [...document.querySelectorAll(
       '#feature-selection-civilization-actions button')];
+    const routeButtons = [...document.querySelectorAll(
+      '#feature-selection-route-actions button')];
     const next = document.getElementById('feature-selection-next');
     if (!panel || !name || !detail || !choices) return;
     const stagedClassOperation = (this.pendingEdits.feature_removals || []).find(
@@ -615,8 +621,12 @@ class MapEditor {
       this.pendingEdits.feature_removals || []).find(
       operation => operation.feature_id === this.selectedFeature?.id
         && operation.domain === 'civilization');
+    const stagedRouteOperation = (this.pendingEdits.feature_removals || []).find(
+      operation => operation.feature_id === this.selectedFeature?.id
+        && operation.domain === 'settlement'
+        && ['road', 'sea_lane'].includes(operation.feature_type));
     const stagedPreviewOperation = stagedClassOperation
-      || stagedCivilizationOperation;
+      || stagedCivilizationOperation || stagedRouteOperation;
     this.featureActionOverlay = stagedPreviewOperation
       ? (this.featurePreviewOverlays.get(stagedPreviewOperation.id) || null)
       : null;
@@ -628,6 +638,7 @@ class MapEditor {
       if (action) action.hidden = true;
       if (reshape) reshape.hidden = true;
       if (biomeActions) biomeActions.hidden = true;
+      if (routeActions) routeActions.hidden = true;
       if (civilizationActions) civilizationActions.hidden = true;
       if (next) next.textContent = 'Choose a generated feature to see the actions available for it.';
       return;
@@ -650,7 +661,13 @@ class MapEditor {
     const canRemove = (this.selectedFeature.actions || []).includes('remove');
     const canReshape = (this.selectedFeature.actions || []).includes('reshape');
     const canReshapeBiome = canReshape
-      && this.selectedFeature.domain === 'ecology';
+      && ((this.selectedFeature.domain === 'ecology'
+           && this.selectedFeature.type === 'biome')
+        || (this.selectedFeature.domain === 'settlement'
+            && this.selectedFeature.type === 'realm'));
+    const canReshapeRoute = canReshape
+      && this.selectedFeature.domain === 'settlement'
+      && ['road', 'sea_lane'].includes(this.selectedFeature.type);
     const canReshapeSettlement = canReshape
       && this.selectedFeature.domain === 'civilization'
       && this.selectedFeature.type === 'settlement';
@@ -677,6 +694,10 @@ class MapEditor {
     }
     if (reshape) reshape.hidden = !canReshapeElevation;
     if (biomeActions) biomeActions.hidden = !canReshapeBiome;
+    if (boundaryLabel) boundaryLabel.textContent =
+      this.selectedFeature.type === 'realm'
+        ? 'Move realm frontier one band' : 'Reshape classification boundary';
+    if (routeActions) routeActions.hidden = !canReshapeRoute;
     if (civilizationActions) {
       civilizationActions.hidden = !canReshapeSettlement;
     }
@@ -698,6 +719,10 @@ class MapEditor {
       button.disabled = staged || this.featureTerrainPending
         || this.featureClassPending || this.featureCivilizationPending;
     });
+    routeButtons.forEach(button => {
+      button.disabled = staged || this.featureTerrainPending
+        || this.featureClassPending || this.featureCivilizationPending;
+    });
     civilizationButtons.forEach(button => {
       button.disabled = staged || this.featureCivilizationPending;
       button.textContent = this.relocatingFeature
@@ -716,6 +741,8 @@ class MapEditor {
       if (staged) {
         next.textContent = stagedCivilizationOperation?.action === 'move'
           ? 'The old location is coral and the new location is green. Roads, realms, names, lore and maps rebuild only after Apply & re-simulate.'
+          : stagedRouteOperation?.action === 'reroute'
+          ? `The coral area is a ${stagedRouteOperation.avoid_radius_km || 180} km avoid zone for this route only. Apply re-solves the same endpoints by least travel cost; no freehand replacement is implied.`
           : stagedClassOperation
           ? `${stagedClassOperation.feature_action_label}: ${stagedClassOperation.feature_changed_cells || 0} changed cells are highlighted ${stagedClassOperation.action === 'expand' ? 'green' : 'coral'}. Nothing changes until Apply & re-simulate.`
           : 'This change is pending. Nothing changes until Apply & re-simulate.';
@@ -735,6 +762,10 @@ class MapEditor {
         next.textContent = canReshapeBiome
           ? 'Expand or shrink this classification by one cell band, or replace the whole connected patch. Terrain and climate stay unchanged.'
           : 'Reclassifies this connected patch as its dominant neighboring land biome.';
+      } else if (this.selectedFeature.type === 'realm') {
+        next.textContent = 'Expand or shrink this realm by one border band. Settlement cells remain protected; names, lore and political maps rebuild on Apply & re-simulate.';
+      } else if (canReshapeRoute) {
+        next.textContent = 'Remove excludes this endpoint pair. Reroute makes the coral avoid zone expensive and lets least-cost pathfinding find another course; it does not draw a freehand line.';
       } else if (this.selectedFeature.type === 'island') {
         next.textContent = 'Raise, lower, smooth, or sink this exact connected landmass. The terrain preview appears before re-simulation.';
       } else if (canReshape) {
@@ -774,6 +805,7 @@ class MapEditor {
       feature_action_label: replacingBiome
         ? `Replace ${feature.name} patch` : `Remove ${feature.name}`,
       ...(feature.role ? { feature_role: feature.role } : {}),
+      ...(Array.isArray(feature.roles) ? { feature_roles: feature.roles } : {}),
       ...(Number.isInteger(sourceBiomeId)
         ? { source_biome_id: sourceBiomeId } : {}),
       lat: latitude,
@@ -835,8 +867,9 @@ class MapEditor {
   async stageBiomeFeatureAction(action) {
     const feature = this.selectedFeature;
     const worldId = this.currentWorldId;
-    if (!worldId || feature?.domain !== 'ecology'
-        || feature.type !== 'biome'
+    const isBiome = feature?.domain === 'ecology' && feature.type === 'biome';
+    const isRealm = feature?.domain === 'settlement' && feature.type === 'realm';
+    if (!worldId || (!isBiome && !isRealm)
         || !(feature.actions || []).includes('reshape')) return;
     if ((this.pendingEdits.feature_removals || []).some(
       operation => operation.feature_id === feature.id)) return;
@@ -846,8 +879,10 @@ class MapEditor {
     this.featureClassPending = true;
     this.renderFeatureSelection();
     try {
-      const response = await fetch(
-        `/api/worlds/${encodeURIComponent(worldId)}/feature-class-operation`, {
+      const requestPath = isRealm
+        ? `/api/worlds/${encodeURIComponent(worldId)}/feature-realm-operation`
+        : `/api/worlds/${encodeURIComponent(worldId)}/feature-class-operation`;
+      const response = await fetch(requestPath, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -857,7 +892,8 @@ class MapEditor {
           }),
         });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'biome reshape failed');
+      if (!response.ok) throw new Error(
+        data.error || `${isRealm ? 'realm' : 'biome'} reshape failed`);
       if (sequence !== this._featureClassSequence
           || worldId !== this.currentWorldId
           || feature.id !== this.selectedFeature?.id
@@ -873,7 +909,60 @@ class MapEditor {
         `Staged ${data.operation.feature_action_label} across ${data.summary.changed_cells} cells`);
     } catch (error) {
       if (sequence === this._featureClassSequence) {
-        this.flashFeedback(error.message || 'Could not prepare that biome edit');
+        this.flashFeedback(error.message
+          || `Could not prepare that ${isRealm ? 'realm' : 'biome'} edit`);
+      }
+    } finally {
+      if (sequence === this._featureClassSequence) {
+        this.featureClassPending = false;
+        this.renderFeatureSelection();
+      }
+    }
+  }
+
+  async stageRouteFeatureAction(action) {
+    const feature = this.selectedFeature;
+    const worldId = this.currentWorldId;
+    if (!worldId || feature?.domain !== 'settlement'
+        || !['road', 'sea_lane'].includes(feature.type)
+        || !(feature.actions || []).includes('reshape') || action !== 'reroute') return;
+    if ((this.pendingEdits.feature_removals || []).some(
+      operation => operation.feature_id === feature.id)) return;
+    const anchor = feature.anchor || {};
+    const revision = String(
+      editorAppBridge().state?.activeWorldData?.active_revision || 'legacy');
+    const sequence = ++this._featureClassSequence;
+    this.featureClassPending = true;
+    this.renderFeatureSelection();
+    try {
+      const response = await fetch(
+        `/api/worlds/${encodeURIComponent(worldId)}/feature-route-operation`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            feature_id: feature.id,
+            action,
+            latitude: anchor.latitude,
+            longitude: anchor.longitude,
+            active_revision: revision,
+          }),
+        });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'route edit failed');
+      if (sequence !== this._featureClassSequence
+          || worldId !== this.currentWorldId
+          || feature.id !== this.selectedFeature?.id
+          || String(data.active_revision || 'legacy') !== revision) return;
+      const operation = this.recordOperation('feature_removals', data.operation);
+      if (operation?.id && data.preview_overlay) {
+        this.featurePreviewOverlays.set(operation.id, data.preview_overlay);
+        this.featureActionOverlay = data.preview_overlay;
+        this.syncPreviewOverlay();
+      }
+      this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
+    } catch (error) {
+      if (sequence === this._featureClassSequence) {
+        this.flashFeedback(error.message || 'Could not prepare that route edit');
       }
     } finally {
       if (sequence === this._featureClassSequence) {

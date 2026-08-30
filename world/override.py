@@ -46,8 +46,11 @@ from .manifest import atomic_write_json, read_json
 from .edit_schema import (enabled_operations, normalise_overrides)
 from .feature_edits import (apply_biome_feature_removals,
                             apply_civilization_feature_changes,
+                            apply_realm_feature_changes,
+                            configure_route_feature_changes,
                             configure_hydrology_feature_removals,
-                            apply_hydrology_feature_removals)
+                            apply_hydrology_feature_removals,
+                            report_route_feature_changes)
 from .terrain_footprint import decode_mask
 from worldbook import write_worldbook, measure_only
 
@@ -455,6 +458,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             grid, hyd, feature_removals),
         "ecology": [],
         "civilization": [],
+        "settlement": [],
     }
     elev = hyd.elev
     hyd.tides = Tides(
@@ -534,7 +538,13 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                        aridity, civ, np.random.default_rng(seed + 4242), tec=tec).run()
 
     settle = Settlements(grid, cfg, elev, land, hyd, biome_id, civ,
-                         fantasy=fant, surface=surface).run()
+                         fantasy=fant, surface=surface)
+    configure_route_feature_changes(grid, settle, feature_removals)
+    settle.run()
+    feature_edit_report["settlement"] = (
+        report_route_feature_changes(settle, feature_removals)
+        + apply_realm_feature_changes(
+            grid, land, settle, feature_removals))
 
     # Inject custom Story Pins into fantasy regions
     custom_pois = overrides_data.get("custom_pois", [])

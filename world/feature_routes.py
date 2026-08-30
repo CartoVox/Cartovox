@@ -1,0 +1,228 @@
+"""Saved route identity, hit-testing, highlighting, and durable edit records."""
+
+from __future__ import annotations
+
+import base64
+import io
+import os
+from typing import Any, Mapping
+
+import numpy as np
+from PIL import Image
+
+from .manifest import load_manifest, read_json
+
+
+def _roles(source: Mapping[str, Any]) -> tuple[list[str], list[dict]]:
+    civilization = source.get("civilization") or {}
+    cradles = list(civilization.get("cradles") or [])
+    secondary = list(civilization.get("secondary") or [])
+    return ([f"C{i + 1}" for i in range(len(cradles))]
+            + [f"s{i + 1}" for i in range(len(secondary))],
+            cradles + secondary)
+
+
+def _nearest_role(point: np.ndarray, roles: list[str], places: list[dict],
+                  width: int) -> str | None:
+    if len(point) < 2:
+        return None
+    row, col = float(point[0]), float(point[1])
+    best = None
+    for role, place in zip(roles, places):
+        try:
+            py, px = float(place["row"]), float(place["col"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        dx = abs(px - col)
+        dx = min(dx, width - dx)
+        distance = (py - row) ** 2 + dx ** 2
+        if best is None or distance < best[0]:
+            best = (distance, role)
+    return best[1] if best else None
+
+
+def _endpoint_roles(paths, saved_roles, roles, places, width):
+    result = []
+    for index, raw_path in enumerate(paths):
+        path = np.asarray(raw_path)
+        explicit = saved_roles[index] if index < len(saved_roles) else None
+        if (isinstance(explicit, (list, tuple)) and len(explicit) == 2
+                and all(str(item) for item in explicit)):
+            result.append((str(explicit[0]), str(explicit[1])))
+            continue
+        if path.ndim != 2 or len(path) < 2:
+            result.append((None, None))
+            continue
+        result.append((_nearest_role(path[0], roles, places, width),
+                       _nearest_role(path[-1], roles, places, width)))
+    return result
+
+
+def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
+                 ) -> list[dict[str, Any]]:
+    """Return routes with stable endpoint-pair identities, including old worlds."""
+    source = read_json(os.path.join(world_dir, "atlas_source.json"), {}) or {}
+    settlement = source.get("settlement") or {}
+    if shape is None:
+        with np.load(os.path.join(world_dir, "world_data.npz"),
+                     allow_pickle=False) as saved:
+            shape = tuple(saved["elevation"].shape)
+    roles, places = _roles(source)
+    result = []
+    for kind, path_key, role_key in (
+            ("road", "roads", "road_ends"),
+            ("sea_lane", "sea_lanes", "sea_lane_roles")):
+        paths = list(settlement.get(path_key) or [])
+        endpoints = _endpoint_roles(
+            paths, list(settlement.get(role_key) or []), roles, places,
+            shape[1])
+        for path, pair in zip(paths, endpoints):
+            if not pair[0] or not pair[1] or pair[0] == pair[1]:
+                continue
+            canonical = tuple(sorted(pair))
+            result.append({
+                "id": f"settlement:{kind}:{canonical[0]}~{canonical[1]}",
+                "kind": kind,
+                "roles": list(canonical),
+                "path": np.asarray(path, dtype=int),
+            })
+    return result
+
+
+def _line_mask(path: np.ndarray, shape: tuple[int, int], radius: int = 0
+               ) -> np.ndarray:
+    height, width = shape
+    mask = np.zeros(shape, dtype=bool)
+    if path.ndim != 2 or path.shape[1] < 2:
+        return mask
+    for first, second in zip(path[:-1], path[1:]):
+        y0, x0 = map(int, first[:2])
+        y1, x1 = map(int, second[:2])
+        dx = x1 - x0
+        if dx > width // 2:
+            x1 -= width
+        elif dx < -width // 2:
+            x1 += width
+        steps = max(abs(y1 - y0), abs(x1 - x0), 1)
+        for step in range(steps + 1):
+            y = int(round(y0 + (y1 - y0) * step / steps))
+            x = int(round(x0 + (x1 - x0) * step / steps)) % width
+            if 0 <= y < height:
+                mask[y, x] = True
+    for _ in range(max(0, int(radius))):
+        grown = mask | np.roll(mask, 1, axis=1) | np.roll(mask, -1, axis=1)
+        grown[1:] |= mask[:-1]
+        grown[:-1] |= mask[1:]
+        mask = grown
+    return mask
+
+
+def route_reference(world_dir: str, feature_id: str,
+                    shape: tuple[int, int] | None = None) -> dict[str, Any]:
+    for route in saved_routes(world_dir, shape):
+        if route["id"] == feature_id:
+            return route
+    raise ValueError("The selected route is no longer present")
+
+
+def route_name(world_dir: str, route: Mapping[str, Any]) -> str:
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    names = (summary.get("names") or {}).get("cities") or {}
+    first, second = route["roles"]
+    joined = f"{names.get(first, first)}–{names.get(second, second)}"
+    return f"{joined} {'road' if route['kind'] == 'road' else 'sea lane'}"
+
+
+def routes_at_cell(world_dir: str, row: int, col: int,
+                   shape: tuple[int, int]) -> list[dict[str, Any]]:
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    radius = max(2, int(config.get("road_coarsen", 4)) // 2 + 1)
+    matches = []
+    for route in saved_routes(world_dir, shape):
+        if _line_mask(route["path"], shape, radius)[row, col]:
+            matches.append(route)
+    return matches
+
+
+def route_selection_mask(world_dir: str, feature_id: str,
+                         shape: tuple[int, int]) -> np.ndarray:
+    route = route_reference(world_dir, feature_id, shape)
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    return _line_mask(route["path"], shape,
+                      max(1, int(config.get("road_coarsen", 4)) // 3))
+
+
+def _preview(selected: np.ndarray, avoid: np.ndarray) -> str:
+    pixels = np.zeros((*selected.shape, 4), dtype=np.uint8)
+    pixels[selected] = (232, 188, 92, 210)
+    pixels[avoid] = (242, 132, 105, 145)
+    pixels[selected & avoid] = (255, 222, 130, 240)
+    stream = io.BytesIO()
+    Image.fromarray(pixels, mode="RGBA").save(
+        stream, format="PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(
+        stream.getvalue()).decode("ascii")
+
+
+def build_route_feature_operation(
+        world_dir: str, feature_id: str, action: str, *,
+        latitude: float, longitude: float,
+        expected_revision: str | None = None) -> dict[str, Any]:
+    manifest = load_manifest(world_dir) or {}
+    revision = str(manifest.get("active_revision") or "legacy")
+    if expected_revision and str(expected_revision) != revision:
+        raise RuntimeError(
+            f"The active revision changed from {expected_revision} to {revision}")
+    if str(action or "").lower() != "reroute":
+        raise ValueError("Route action must be reroute")
+    with np.load(os.path.join(world_dir, "world_data.npz"),
+                 allow_pickle=False) as saved:
+        shape = tuple(saved["elevation"].shape)
+    route = route_reference(world_dir, feature_id, shape)
+    latitude, longitude = float(latitude), float(longitude)
+    if not np.isfinite(latitude) or not -90 <= latitude <= 90:
+        raise ValueError("Route anchor latitude is invalid")
+    if not np.isfinite(longitude):
+        raise ValueError("Route anchor longitude is invalid")
+    height, width = shape
+    row = min(height - 1, max(0, int((90 - latitude) / 180 * height)))
+    wrapped = (longitude + 180) % 360
+    col = min(width - 1, max(0, int(wrapped / 360 * width)))
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    radius_km = 180.0
+    planet_radius = float(config.get("radius_km", 6371.0))
+    cells = max(2, int(round(radius_km / (np.pi * planet_radius / height))))
+    yy = np.arange(height)[:, None]
+    xx = np.arange(width)[None, :]
+    dx = np.minimum(np.abs(xx - col), width - np.abs(xx - col))
+    cos_lat = max(0.15, np.cos(np.deg2rad(latitude)))
+    avoid = (yy - row) ** 2 + (dx * cos_lat) ** 2 <= cells ** 2
+    selected = route_selection_mask(world_dir, feature_id, shape)
+    name = route_name(world_dir, route)
+    operation = {
+        "domain": "settlement",
+        "action": "reroute",
+        "feature_type": route["kind"],
+        "feature_id": feature_id,
+        "feature_name": name,
+        "feature_action_label": f"Reroute {name}",
+        "feature_roles": route["roles"],
+        "lat": round(latitude, 6),
+        "lon": round(longitude, 6),
+        "avoid_radius_km": radius_km,
+    }
+    return {
+        "schema_version": 1,
+        "active_revision": revision,
+        "operation": operation,
+        "preview_overlay": _preview(selected, avoid),
+        "summary": {
+            "feature_id": feature_id,
+            "feature_name": name,
+            "avoid_radius_km": radius_km,
+            "statement": (
+                "The coral area becomes expensive for this route only. Apply "
+                "re-solves the same endpoint pair by least travel cost; it does "
+                "not draw an arbitrary replacement line."),
+        },
+    }
