@@ -3006,7 +3006,8 @@ input[type=range]::-moz-range-thumb {
 .setting-note { font-size: 0.71875rem; line-height: 1.45; color: var(--ink-3); }
 
 .setting-row input[type=number],
-.setting-row input[type=text] {
+.setting-row input[type=text],
+.setting-row select {
   width: 100%;
   height: 30px;
   padding: 0 10px;
@@ -3019,7 +3020,9 @@ input[type=range]::-moz-range-thumb {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-.setting-row input:focus { border-color: var(--accent-line); outline: none; }
+.setting-row select { cursor: pointer; text-align: left; }
+.setting-row input:focus,
+.setting-row select:focus { border-color: var(--accent-line); outline: none; }
 .setting-row input[type=checkbox] {
   justify-self: start;
   width: 17px; height: 17px;
@@ -3039,7 +3042,8 @@ input[type=range]::-moz-range-thumb {
 }
 .setting-row.dirty { background: rgba(216, 177, 99, .05); }
 .setting-row.dirty .setting-name { color: var(--accent-hi); }
-.setting-row.dirty input { border-color: var(--accent-line); }
+.setting-row.dirty input,
+.setting-row.dirty select { border-color: var(--accent-line); }
 
 /* ================================================================= lore == */
 
@@ -3878,7 +3882,12 @@ input[type=range]::-moz-range-thumb {
 .create-toolbar .composer { flex: 0 1 auto; min-width: 0; }
 .create-toolbar .composer-field select { width: clamp(150px, 16vw, 230px); max-width: 230px; }
 .create-toolbar .composer-seed input { width: 104px; }
-.create-toolbar .popover { z-index: 80; }
+.create-toolbar .popover {
+  z-index: 80;
+  max-height: min(640px, calc(100dvh - var(--header-h) - 96px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .create-primary-actions {
   display: flex;
   justify-content: flex-end;
@@ -5582,6 +5591,15 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   border-radius: 10px; padding: 12px 14px; margin: 0 0 16px;
 }
 .create-route-summary { flex: 1 1 260px; min-width: 0; }
+.create-route-context {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--ink-3);
+  font-size: 0.59375rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
 .create-route-summary strong { display: block; margin-bottom: 2px; }
 /* The guard, again: `.side-note` carries a `display`, so without this the
    explanation stayed on screen while `aria-expanded` said it had gone. */
@@ -6824,9 +6842,20 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
    ========================================================================== */
 @media (min-width: 900px) {
 
-  /* The tab stops scrolling. Its two columns already do, and three scrollers
-     agreeing about which one a wheel gesture meant was the defect. */
-  #tab-explorer.active { overflow: hidden; }
+  /* The columns remain the ordinary scrollers, but the tab is the escape
+     scroller when setup chrome or the generation popover makes the whole
+     surface taller than the window. Without this, controls below the fold
+     can only be reached by closing something above them. */
+  #tab-explorer.active {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block-end: 72px;
+  }
+  #tab-explorer.active:has(#creation-checklist:not([hidden])) > .create-workspace,
+  #tab-explorer.active:has(#composer-options[open]) > .create-workspace {
+    flex: 0 0 auto;
+    min-height: 100%;
+  }
 
   /* The route: identity and where to go next, on one line; the two options it
      carries on a second. Both were full-width rows of their own before. */
@@ -6846,6 +6875,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     align-items: baseline;
     gap: 10px;
   }
+  #tab-explorer .create-route-context { margin-bottom: 0; }
   #tab-explorer .create-route-summary strong { margin-bottom: 0; }
   #tab-explorer #create-route-detail { flex: 1 0 100%; }
   #tab-explorer .create-route-steps { flex: 1 1 auto; justify-content: flex-end; }

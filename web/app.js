@@ -11998,6 +11998,15 @@ function cssId(s) {
   return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-');
 }
 
+function renderSettingChoiceOptions(choices, selectedValue) {
+  return (choices || []).map(choice => {
+    const value = typeof choice === 'string' ? choice : choice.value;
+    const label = typeof choice === 'string' ? choice : (choice.label || choice.value);
+    const selected = String(value) === String(selectedValue) ? ' selected' : '';
+    return `<option value="${escapeHtml(value)}"${selected}>${escapeHtml(label)}</option>`;
+  }).join('');
+}
+
 function renderSettingField(f) {
   const val = state.settingsValues[f.name];
   const dirty = String(val) !== String(state.settingsBaseline[f.name]);
@@ -12015,8 +12024,12 @@ function renderSettingField(f) {
     const range = hasRange ? ` min="${f.min}" max="${f.max}"` : '';
     control = `<input type="number" id="${id}" data-setting="${f.name}" data-type="${f.type}"` +
               ` value="${val}" step="${f.type === 'int' ? '1' : 'any'}"${range}>`;
+  } else if (f.type === 'str' && f.choices?.length) {
+    control = `<select id="${id}" data-setting="${f.name}" data-type="str">` +
+              `${renderSettingChoiceOptions(f.choices, val)}</select>`;
   } else {
-    control = `<input type="text" id="${id}" data-setting="${f.name}" data-type="${f.type}" value="${val == null ? '' : val}">`;
+    control = `<input type="text" id="${id}" data-setting="${f.name}" data-type="${f.type}"` +
+              ` value="${val == null ? '' : escapeHtml(val)}">`;
   }
   const limit = hasRange ? `<span class="setting-range">${f.min} – ${f.max}</span>` : '';
   const help = state.settingsHelp[f.name];
@@ -13023,6 +13036,13 @@ function renderSkippedRoute() {
   setCreateRouteSurface('manual');
 }
 
+function openCreateRouteChooser() {
+  saveRoute(null);
+  Object.assign(
+    createRoute, window.AtlasCreateWorkflow.changeRoute(createRoute));
+  renderCreateRoute();
+}
+
 function skipCreateRoute() {
   Object.assign(createRoute, window.AtlasCreateWorkflow.skipRoute());
   saveRoute({ path: createRoute.path, purpose: createRoute.purpose });
@@ -13059,12 +13079,7 @@ function setupCreateRoute() {
     skipCreateRoute();
   });
 
-  el.change?.addEventListener('click', () => {
-    saveRoute(null);
-    Object.assign(
-      createRoute, window.AtlasCreateWorkflow.changeRoute(createRoute));
-    renderCreateRoute();
-  });
+  el.change?.addEventListener('click', openCreateRouteChooser);
 
   // Bound to the tab rather than to the route bar, because the empty
   // candidate grid points at the search with the same kind of signpost and
@@ -13428,7 +13443,8 @@ function renderChecklistBody(step) {
   if (step.id === 'begin' || step.id === 'goal') {
     parts.push(`<div class="checklist-actions">
       <button type="button" class="btn btn-ghost btn-sm"
-              data-step-goto="${step.tab}" data-step-element="${step.element}">
+              data-step-goto="${step.tab}" data-step-element="${step.element}"
+              ${step.id === 'begin' ? 'data-step-action="change-route"' : ''}>
         ${step.id === 'begin' ? 'Choose how to begin' : 'Set the purpose and brief'}
       </button></div>`);
   }
@@ -13474,6 +13490,10 @@ function renderChecklistField(field) {
     control = `<input type="number" id="${id}" data-setting="${field.name}"
                  data-type="int" value="${value}" step="1"
                  ${field.min !== null ? `min="${field.min}" max="${field.max}"` : ''}>`;
+  } else if (field.type === 'str' && field.choices?.length) {
+    control = `<select id="${id}" data-setting="${field.name}" data-type="str">
+                 ${renderSettingChoiceOptions(field.choices, value)}
+               </select>`;
   } else {
     control = `<input type="text" id="${id}" data-setting="${field.name}"
                  data-type="str" value="${value == null ? '' : escapeHtml(String(value))}">`;
@@ -13555,6 +13575,10 @@ function wireChecklistStep(list) {
   });
   list.querySelectorAll('[data-step-goto]').forEach(button => {
     button.addEventListener('click', () => {
+      if (button.dataset.stepAction === 'change-route') {
+        openCreateRouteChooser();
+        return;
+      }
       switchTab(button.dataset.stepGoto);
       revealControl(button.dataset.stepElement);
     });

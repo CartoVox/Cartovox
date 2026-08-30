@@ -177,7 +177,7 @@
 }
 .checklist-field {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 108px;
+  grid-template-columns: minmax(0, 1fr) 132px;
   align-items: center;
   gap: 12px;
   padding: 7px 8px;
@@ -216,7 +216,8 @@
   overflow: hidden;
 }
 .checklist-field input[type=number],
-.checklist-field input[type=text] {
+.checklist-field input[type=text],
+.checklist-field select {
   width: 100%;
   height: 28px;
   padding: 0 9px;
@@ -228,6 +229,10 @@
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+.checklist-field select {
+  cursor: pointer;
+  text-align: left;
 }
 .checklist-field input[type=checkbox] {
   justify-self: start;

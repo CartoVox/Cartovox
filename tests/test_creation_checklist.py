@@ -103,6 +103,45 @@ def test_a_decision_is_a_switch_a_count_or_a_choice():
     assert "road_wall_elev_m" in society["tuning"]
 
 
+def test_every_exposed_string_setting_is_a_bounded_choice():
+    """A finite vocabulary must render as a picker, not a spelling test."""
+    strings = [field for field in EXPOSED if field["type"] == "str"]
+    assert strings, "the schema unexpectedly exposes no string settings"
+    for field in strings:
+        choices = field["choices"]
+        assert choices, f"{field['name']} is a string with no selectable choices"
+        values = [choice["value"] for choice in choices]
+        assert len(values) == len(set(values)), f"{field['name']} repeats a choice"
+        assert field["value"] in values, f"{field['name']} default is not selectable"
+        assert all(choice["label"].strip() for choice in choices)
+
+
+def test_both_setup_surfaces_render_choice_settings_as_selects():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "web", "app.js"), encoding="utf-8") as handle:
+        source = handle.read()
+    for function_name, next_function in (
+        ("function renderSettingField", "function renderSettingCostBadge"),
+        ("function renderChecklistField", "function renderChecklistReview"),
+    ):
+        block = source[source.index(function_name):source.index(next_function)]
+        assert ".choices?.length" in block
+        assert "<select" in block
+
+
+def test_begin_action_reopens_the_route_chooser_instead_of_revealing_hidden_markup():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "web", "app.js"), encoding="utf-8") as handle:
+        source = handle.read()
+    body = source[source.index("function renderChecklistBody"):]
+    body = body[:body.index("function renderChecklistSettings")]
+    assert 'data-step-action="change-route"' in body
+    wiring = source[source.index("function wireChecklistStep"):]
+    wiring = wiring[:wiring.index("let checklistTimer")]
+    assert "button.dataset.stepAction === 'change-route'" in wiring
+    assert "openCreateRouteChooser()" in wiring
+
+
 # ---------------------------------------------------------------------------
 # What does not apply, given how you began
 # ---------------------------------------------------------------------------

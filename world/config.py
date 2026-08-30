@@ -616,6 +616,56 @@ class PlanetConfig:
 CONFIG = PlanetConfig()
 
 
+# Text settings with a fixed vocabulary are choices, not free-form prose.
+# Keeping that vocabulary beside the config makes every studio surface render
+# the same control and prevents a spelling mistake from silently becoming a
+# different simulation mode.
+SETTING_CHOICES = {
+    "terrain_image_mode": (
+        ("auto", "Auto detect"),
+        ("heightfield", "Heightfield"),
+        ("land-water", "Land and water"),
+        ("colour-map", "Colour map"),
+    ),
+    "magic_source": (
+        ("geological", "Geological"),
+        ("celestial", "Celestial"),
+        ("divine", "Divine"),
+        ("biological", "Biological"),
+        ("unknown", "Unknown"),
+    ),
+    "magic_cost": (
+        ("low", "Low"),
+        ("moderate", "Moderate"),
+        ("high", "High"),
+        ("catastrophic", "Catastrophic"),
+    ),
+    "name_apostrophe_policy": (
+        ("rare", "Rare"),
+        ("forbid", "Forbid"),
+    ),
+    "name_family_relation": (
+        ("one_family", "One family"),
+        ("related_cluster", "Related cluster"),
+        ("varied_world", "Varied world"),
+    ),
+    "atlas_label_profile": (
+        ("quiet", "Quiet"),
+        ("balanced", "Balanced"),
+        ("reference", "Reference"),
+    ),
+    "lake_display_profile": (
+        ("scientific", "Scientific"),
+        ("balanced", "Balanced"),
+        ("major", "Major only"),
+    ),
+    "palette": (
+        ("atlas", "Atlas"),
+        ("parchment", "Parchment"),
+    ),
+}
+
+
 # ---------------------------------------------------------------------------
 # What a field is allowed to be
 # ---------------------------------------------------------------------------
@@ -912,6 +962,10 @@ def config_schema(cfg: PlanetConfig = None):
             "note": notes.get(f.name, ""),
             "min": None if bounds is None else bounds[0],
             "max": None if bounds is None else bounds[1],
+            "choices": [
+                {"value": choice, "label": label}
+                for choice, label in SETTING_CHOICES.get(f.name, ())
+            ],
         })
     return groups
 

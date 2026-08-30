@@ -501,12 +501,30 @@ def test_the_create_head_is_scoped_to_the_layout_it_belongs_to():
     assert strays == [], f"these escape #tab-explorer: {strays}"
 
 
-def test_the_tab_stops_being_a_third_scroller():
-    """Four nested scrollers -- tab, workspace, brief, candidates -- and a
-    wheel gesture had no predictable target. The two columns already scroll;
-    the tab does not need to."""
+def test_the_tab_can_escape_scroll_when_setup_controls_make_it_taller():
+    """The columns keep their local scroll, but open setup chrome can exceed
+    the viewport and must not make its lower controls unreachable."""
     block = _create_head_block()
-    assert "#tab-explorer.active { overflow: hidden; }" in block
+    tab = block[block.index("#tab-explorer.active {"):]
+    tab = tab[:tab.index("}")]
+    assert "overflow-y: auto" in tab
+    assert "overflow: hidden" not in tab
+    assert ":has(#creation-checklist:not([hidden]))" in block
+    assert ":has(#composer-options[open])" in block
+    assert "min-height: 100%" in block
+
+
+def test_the_generation_options_have_their_own_safe_height():
+    start = STYLES.index(".create-toolbar .popover {")
+    rule = STYLES[start:STYLES.index("}", start)]
+    assert "max-height:" in rule
+    assert "overflow-y: auto" in rule
+
+
+def test_the_route_always_names_its_dynamic_state():
+    """Browser and desktop storage can remember different paths; the stable
+    label makes clear that the changing text is a selection, not a build."""
+    assert 'class="create-route-context">Creation path</span>' in INDEX
 
 
 def test_the_foundry_floor_is_lifted_only_where_the_window_can_pay_for_it():

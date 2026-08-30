@@ -353,6 +353,16 @@ class ClientTests(unittest.TestCase):
         self.assertIn("switchTab(next.tab)", code)
         self.assertIn("revealControl(next.element)", code)
 
+    def test_the_route_bar_and_setup_guide_share_one_change_transition(self):
+        changer = self._code_of("openCreateRouteChooser")
+        self.assertIn("AtlasCreateWorkflow.changeRoute", changer)
+        self.assertIn("renderCreateRoute()", changer)
+        setup = self.source[self.source.index("function setupCreateRoute"):]
+        setup = setup[:setup.index("document.addEventListener('click'")]
+        self.assertIn(
+            "el.change?.addEventListener('click', openCreateRouteChooser)",
+            setup)
+
     def test_writing_and_game_surface_nation_brief_near_the_top(self):
         markup = (WEB / "index.html").read_text(encoding="utf-8")
         self.assertLess(markup.index('id="nation-brief-panel"'),
