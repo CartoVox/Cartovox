@@ -119,8 +119,13 @@ def test_deep_time_markup_exposes_the_large_explicit_authoring_workflow():
         "history-outline", "history-fill", "history-brush-size-value",
         "history-undo", "history-redo", "history-land-share",
         "history-landmasses", "history-tectonic-tempo",
+        "btn-open-history-editor", "btn-open-history-editor-stage",
+        "btn-close-history-editor",
     ):
         assert f'id="{control}"' in markup
+    assert 'id="history-empty" class="history-authoring hidden"' in markup
+    assert "const openHistoryEditor" in script
+    assert "const closeHistoryEditor" in script
     assert "fillEnclosedRgba" in script
     assert "/api/geologic-history/initial-continent" in script
     assert "history-mask-audit" in styles

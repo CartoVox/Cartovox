@@ -143,6 +143,25 @@ def _carry_nation_brief_presentation(
     }
 
 
+def _brush_detail_seed(lat: float, lon: float, supplied: Any = None) -> int:
+    """Stable seed shared with the browser's shaped-footprint preview."""
+    derived = (round((lat + 90.0) * 1000) * 1_000_003
+               + round((lon + 180.0) * 1000) * 97)
+    return int(derived if supplied is None else supplied) & 0x7fffffff
+
+
+def _irregular_boundary_factor(angle: np.ndarray, amount: float,
+                               detail_seed: int) -> np.ndarray:
+    """Low-order shoreline lobes without random one-cell coast noise."""
+    phase1 = math.radians(detail_seed % 360)
+    phase2 = math.radians((detail_seed // 7) % 360)
+    phase3 = math.radians((detail_seed // 31) % 360)
+    warp = (0.56 * np.sin(3.0 * angle + phase1)
+            + 0.29 * np.sin(5.0 * angle + phase2)
+            + 0.15 * np.sin(8.0 * angle + phase3))
+    return np.clip(1.0 + float(amount) * 0.34 * warp, 0.66, 1.34)
+
+
 def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, Any]]) -> np.ndarray:
     """Apply non-destructive spherical terrain operations.
 
@@ -166,6 +185,8 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
         mode = str(nudge.get("mode", "delta"))
         strength = min(1.0, max(0.05, float(nudge.get("strength", 0.7))))
         aspect = min(8.0, max(1.0, float(nudge.get("aspect", 1.0))))
+        irregularity = min(1.0, max(0.0, float(
+            nudge.get("irregularity", 0.0))))
         bearing = math.radians(float(nudge.get("bearing_deg", 0.0)))
 
         # Target center vector
@@ -175,7 +196,7 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
         tz = math.sin(math.radians(lat))
         target_v = np.array([tx, ty, tz])
 
-        if aspect > 1.0:
+        if aspect > 1.0 or irregularity > 0.0:
             # A local tangent-plane distance is appropriate for author brushes
             # (capped at 800 km in Studio) and lets one click describe an
             # elongated ridge or river course with a repeatable bearing.
@@ -186,7 +207,14 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
             north = (grid.lat2d - target_lat) * r_km
             along = north * math.cos(bearing) + east * math.sin(bearing)
             across = -north * math.sin(bearing) + east * math.cos(bearing)
-            dist_km = np.sqrt((along / aspect) ** 2 + across ** 2)
+            shaped_along = along / aspect
+            dist_km = np.sqrt(shaped_along ** 2 + across ** 2)
+            if irregularity > 0.0:
+                angle = np.arctan2(across, shaped_along)
+                detail_seed = _brush_detail_seed(
+                    lat, lon, nudge.get("detail_seed"))
+                dist_km = dist_km / _irregular_boundary_factor(
+                    angle, irregularity, detail_seed)
         else:
             dots = np.clip(np.einsum("ijk,k->ij", xyz, target_v), -1.0, 1.0)
             dist_km = np.arccos(dots) * r_km
@@ -223,12 +251,19 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                 raised = np.maximum(out[mask], target_m)
                 alpha = np.clip(falloff * strength, 0.0, 1.0)
                 out[mask] = out[mask] * (1.0 - alpha) + raised * alpha
+            elif mode == "island":
+                # "Add island" is an outcome tool, not a relative uplift.
+                # A +1,800 m delta applied to a -4,000 m abyss still leaves
+                # water, which made a successful-looking pending operation do
+                # nothing its name promised. Build a smooth shelf-to-summit
+                # target instead and only raise terrain toward it.
+                summit_m = max(50.0, abs(delta_m))
+                shelf_m = -240.0
+                target = shelf_m + (summit_m - shelf_m) * falloff
+                out[mask] = np.maximum(out[mask], target)
             elif mode == "roughen":
-                derived_seed = int(
-                    round((lat + 90.0) * 1000) * 1_000_003
-                    + round((lon + 180.0) * 1000) * 97)
-                detail_seed = int(nudge.get("detail_seed", derived_seed)) \
-                    & 0x7fffffff
+                detail_seed = _brush_detail_seed(
+                    lat, lon, nudge.get("detail_seed"))
                 wavelength_km = max(radius_km * 0.22, grid.dlat_km * 2.5)
                 frequency = np.clip(
                     2.0 * np.pi * r_km / wavelength_km, 8.0, 180.0)

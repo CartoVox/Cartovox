@@ -24,11 +24,13 @@ from PIL import Image
 
 from .manifest import load_manifest, read_json
 from .override import apply_elevation_nudges
+from .preview import render_fast_relief
 from .sphere import Grid
 
 
 MAX_PREVIEW_OPERATIONS = 512
 MAX_OVERLAY_WIDTH = 1440
+MAX_TERRAIN_PREVIEW_WIDTH = 1440
 CHANGE_EPSILON_M = 0.05
 
 
@@ -57,7 +59,7 @@ def _validated_operations(raw: Any) -> List[Dict[str, Any]]:
     operations: List[Dict[str, Any]] = []
     numeric_fields = {
         "lat", "lon", "radius_km", "delta_m", "aspect", "bearing_deg",
-        "strength", "target_m", "detail_seed",
+        "strength", "target_m", "detail_seed", "irregularity",
     }
     for index, item in enumerate(raw):
         if not isinstance(item, dict):
@@ -168,6 +170,34 @@ def _overlay_data_url(delta: np.ndarray) -> str:
     return f"data:image/png;base64,{encoded}"
 
 
+def _terrain_preview_data_url(grid: Grid, elevation: np.ndarray) -> str:
+    """Render the pending elevation as a bounded, map-like relief image.
+
+    The delta overlay answers *where and by how much* a brush acts.  It does
+    not answer the much more natural author question: "what terrain will I
+    have if I apply this?"  This companion image is deliberately terrain-only
+    (no old rivers, biomes, or labels) so it cannot imply that downstream
+    systems have already been re-simulated.
+    """
+    preview_elevation = np.asarray(elevation, dtype=np.float32)
+    preview_grid = grid
+    if preview_elevation.shape[1] > MAX_TERRAIN_PREVIEW_WIDTH:
+        width = MAX_TERRAIN_PREVIEW_WIDTH
+        height = max(1, round(
+            preview_elevation.shape[0] * width / preview_elevation.shape[1]))
+        source = Image.fromarray(preview_elevation, mode="F")
+        source = source.resize((width, height), Image.Resampling.BILINEAR)
+        preview_elevation = np.asarray(source, dtype=np.float32)
+        preview_grid = Grid(width, height, grid.radius_km)
+
+    image = render_fast_relief(
+        preview_grid, preview_elevation, preview_elevation >= 0.0)
+    stream = io.BytesIO()
+    image.save(stream, format="PNG", optimize=True)
+    encoded = base64.b64encode(stream.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
+
+
 def preview_world(
         world_dir: str,
         world_id: str,
@@ -183,14 +213,16 @@ def preview_world(
         raise RuntimeError(
             f"The active revision changed from {expected_revision} to {revision}")
     grid, elevation, delta = calculate_delta(world_dir, edits)
+    result = elevation + delta
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "world_id": str(world_id),
         "active_revision": revision,
         "pending_digest": pending_digest(edits),
         "operation_count": len(edits),
         "terrain_only": True,
         "overlay": _overlay_data_url(delta),
+        "terrain_preview": _terrain_preview_data_url(grid, result),
         "overlay_width": min(delta.shape[1], MAX_OVERLAY_WIDTH),
         "overlay_height": min(
             delta.shape[0],

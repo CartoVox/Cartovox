@@ -234,6 +234,8 @@ DEEP_TIME = {
     "history-star-luminosity": PERSISTENT,
     "history-orbital-distance": PERSISTENT,
     "history-milankovitch": PERSISTENT,
+    "btn-open-history-editor": PERSISTENT,
+    "btn-open-history-editor-stage": PERSISTENT,
     "btn-run-history": PERSISTENT,
 
     "history-brush": "MODE:mask",
@@ -247,6 +249,7 @@ DEEP_TIME = {
     "history-generated": "MODE:mask",
     "history-mask-canvas": "MODE:mask",
     "history-drawing-help": "MODE:mask",
+    "btn-close-history-editor": "MODE:mask",
 
     "history-timeline": "MODE:playback",
     "history-play-toggle": "MODE:playback",

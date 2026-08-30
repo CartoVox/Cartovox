@@ -1311,12 +1311,13 @@
               </span>
             </label>
 
-            <div class="history-start-summary">
+            <button id="btn-open-history-editor" class="history-start-summary" type="button">
               <span class="field-label">Starting crust</span>
               <strong id="history-start-summary">Generated outline</strong>
               <p>Shape it in the large editor beside these controls. A custom
                  drawing uses its measured land share instead of the generated target.</p>
-            </div>
+              <span class="history-start-summary-action">Open drawing editor →</span>
+            </button>
 
             <button id="btn-run-history" class="btn btn-primary history-run" type="button">
               Simulate the cycle
@@ -1334,7 +1335,16 @@
               <span id="history-selected-badge" class="badge hidden">Foundation selected</span>
             </header>
 
-            <div id="history-empty" class="history-authoring">
+            <div id="history-editor-closed" class="empty-state history-editor-closed">
+              <span class="eyebrow">Optional custom crust</span>
+              <h3>Use the generated continent, or draw your own</h3>
+              <p>The generated outline is ready to simulate. Open the drawing
+                 editor only when you want to reshape it; closing the editor
+                 does not start a run or change an existing timeline.</p>
+              <button id="btn-open-history-editor-stage" class="btn btn-ghost" type="button">Open custom drawing editor</button>
+            </div>
+
+            <div id="history-empty" class="history-authoring hidden">
               <div class="history-authoring-head">
                 <div>
                   <span class="field-label">1 · Shape the starting crust</span>
@@ -1343,7 +1353,10 @@
                      an outline and release to fill it, or close a boundary with
                      the brush and fill its middle with one click.</p>
                 </div>
-                <span id="history-mask-state" class="badge">Loading generated outline…</span>
+                <div class="history-authoring-head-actions">
+                  <span id="history-mask-state" class="badge">Loading generated outline…</span>
+                  <button id="btn-close-history-editor" class="btn btn-ghost btn-sm" type="button">Close editor</button>
+                </div>
               </div>
 
               <div class="continent-sketch-tools" role="toolbar" aria-label="Continent drawing tools">
@@ -1618,48 +1631,121 @@
                 <span id="pending-edits-count" class="badge badge-accent" style="display:none;"></span>
               </summary>
               <div class="sculptor-body">
-                <div class="tool-group" role="group" aria-label="Sculpt tool">
-                  <button class="editor-tool-btn active" data-tool="view">View</button>
-                  <button class="editor-tool-btn" data-tool="mountain">Raise peak</button>
-                  <button class="editor-tool-btn" data-tool="ridge">Raise ridge</button>
-                  <button class="editor-tool-btn" data-tool="plateau">Raise plateau</button>
-                  <button class="editor-tool-btn" data-tool="valley">Carve strait</button>
-                  <button class="editor-tool-btn" data-tool="river">Carve river</button>
-                  <button class="editor-tool-btn" data-tool="basin">Carve basin</button>
-                  <button class="editor-tool-btn" data-tool="land">Add island</button>
-                  <button class="editor-tool-btn" data-tool="ocean">Deepen water</button>
-                  <button class="editor-tool-btn" data-tool="coast">Shape coast</button>
-                  <button class="editor-tool-btn" data-tool="flatten">Flatten</button>
-                  <button class="editor-tool-btn" data-tool="smooth">Smooth</button>
-                  <button class="editor-tool-btn" data-tool="roughen">Add terrain detail</button>
-                  <button class="editor-tool-btn" data-tool="pin">Story pin</button>
+                <ol class="sculpt-workflow" aria-label="Terrain sculpting workflow">
+                  <li class="is-current"><span>1</span><strong>Choose a change</strong></li>
+                  <li><span>2</span><strong>Hover, then click</strong></li>
+                  <li><span>3</span><strong>Inspect terrain result</strong></li>
+                  <li><span>4</span><strong>Apply &amp; re-simulate</strong></li>
+                </ol>
+                <div class="sculpt-workbench">
+                  <section class="sculpt-tool-shelf" aria-label="Terrain tools">
+                    <div class="sculpt-tool-group">
+                      <span>Navigate</span>
+                      <div class="tool-group" role="group" aria-label="Navigate the map">
+                        <button class="editor-tool-btn active" data-tool="view">Explore map</button>
+                      </div>
+                    </div>
+                    <div class="sculpt-tool-group">
+                      <span>Build</span>
+                      <div class="tool-group" role="group" aria-label="Build terrain">
+                        <button class="editor-tool-btn" data-tool="mountain">Peak</button>
+                        <button class="editor-tool-btn" data-tool="ridge">Ridge</button>
+                        <button class="editor-tool-btn" data-tool="plateau">Plateau</button>
+                        <button class="editor-tool-btn" data-tool="land">Island</button>
+                      </div>
+                    </div>
+                    <div class="sculpt-tool-group">
+                      <span>Carve</span>
+                      <div class="tool-group" role="group" aria-label="Carve terrain">
+                        <button class="editor-tool-btn" data-tool="valley">Strait</button>
+                        <button class="editor-tool-btn" data-tool="river">River valley</button>
+                        <button class="editor-tool-btn" data-tool="basin">Basin</button>
+                        <button class="editor-tool-btn" data-tool="ocean">Deep water</button>
+                      </div>
+                    </div>
+                    <div class="sculpt-tool-group">
+                      <span>Refine</span>
+                      <div class="tool-group" role="group" aria-label="Refine terrain">
+                        <button class="editor-tool-btn" data-tool="coast">Coast</button>
+                        <button class="editor-tool-btn" data-tool="flatten">Flatten</button>
+                        <button class="editor-tool-btn" data-tool="smooth">Smooth</button>
+                        <button class="editor-tool-btn" data-tool="roughen">Detail</button>
+                      </div>
+                    </div>
+                    <div class="sculpt-tool-group">
+                      <span>Story</span>
+                      <div class="tool-group" role="group" aria-label="Add authored landmarks">
+                        <button class="editor-tool-btn" data-tool="pin">Story pin</button>
+                      </div>
+                    </div>
+                  </section>
+                  <section class="sculpt-tool-settings" aria-labelledby="sculpt-tool-name">
+                    <div class="sculpt-active-tool">
+                      <span class="eyebrow">Active tool</span>
+                      <strong id="sculpt-tool-name">Explore map</strong>
+                      <p id="sculpt-tool-description">Pan and inspect without adding terrain edits.</p>
+                      <small id="sculpt-tool-instruction">Choose a build, carve, or refine tool to begin.</small>
+                    </div>
+                    <div class="sculpt-control-grid" id="sculpt-control-grid">
+                      <label class="slider" data-sculpt-control="radius" hidden>
+                        <span>Radius</span>
+                        <input type="range" id="editor-radius-slider" min="50" max="800" step="25" value="250">
+                        <output id="editor-radius-val">250 km</output>
+                      </label>
+                      <label class="slider" data-sculpt-control="intensity" hidden>
+                        <span id="editor-intensity-label">Height</span>
+                        <input type="range" id="editor-intensity-slider" min="300" max="4000" step="100" value="1800">
+                        <output id="editor-intensity-val">1800 m</output>
+                      </label>
+                      <label class="slider" data-sculpt-control="aspect" hidden>
+                        <span title="Length compared with width">Elongation</span>
+                        <input type="range" id="editor-aspect-slider" min="1" max="4" step="0.25" value="1">
+                        <output id="editor-aspect-val">1.00×</output>
+                      </label>
+                      <label class="slider" data-sculpt-control="bearing" hidden>
+                        <span title="0° runs north–south; 90° runs east–west">Direction</span>
+                        <input type="range" id="editor-bearing-slider" min="0" max="165" step="15" value="45">
+                        <output id="editor-bearing-val">45°</output>
+                      </label>
+                      <label class="slider" data-sculpt-control="irregularity" hidden>
+                        <span title="Adds broad bays and headlands without noisy one-cell edges">Coast detail</span>
+                        <input type="range" id="editor-irregularity-slider" min="0" max="1" step="0.05" value="0.35">
+                        <output id="editor-irregularity-val">35%</output>
+                      </label>
+                      <label class="slider" data-sculpt-control="strength" hidden>
+                        <span title="How strongly reshape brushes blend into the saved terrain">Blend</span>
+                        <input type="range" id="editor-strength-slider" min="0.05" max="1" step="0.05" value="0.8">
+                        <output id="editor-strength-val">80%</output>
+                      </label>
+                    </div>
+                  </section>
                 </div>
-                <label class="slider">
-                  <span>Radius</span>
-                  <input type="range" id="editor-radius-slider" min="50" max="800" step="25" value="250">
-                  <output id="editor-radius-val">250 km</output>
-                </label>
-                <label class="slider">
-                  <span>Height</span>
-                  <input type="range" id="editor-intensity-slider" min="300" max="4000" step="100" value="1800">
-                  <output id="editor-intensity-val">1800 m</output>
-                </label>
-                <label class="slider">
-                  <span title="0° runs north–south; 90° runs east–west">Brush axis</span>
-                  <input type="range" id="editor-bearing-slider" min="0" max="165" step="15" value="45">
-                  <output id="editor-bearing-val">45°</output>
-                </label>
-                <label class="slider">
-                  <span title="How strongly reshape brushes blend into the saved terrain">Strength</span>
-                  <input type="range" id="editor-strength-slider" min="0.05" max="1" step="0.05" value="0.8">
-                  <output id="editor-strength-val">80%</output>
-                </label>
+                <aside id="sculpt-preview-panel" class="sculpt-preview-panel hidden"
+                       aria-live="polite">
+                  <div class="sculpt-preview-head">
+                    <span class="eyebrow">Pending terrain preview</span>
+                    <div class="sculpt-preview-switch" role="group"
+                         aria-label="Compare current map with pending terrain">
+                      <button type="button" id="sculpt-preview-current"
+                              aria-pressed="false">Current + change</button>
+                      <button type="button" id="sculpt-preview-result"
+                              aria-pressed="true" disabled>Terrain result</button>
+                    </div>
+                  </div>
+                  <div class="sculpt-preview-legend" aria-label="Sculpt preview legend">
+                    <span class="is-raise"><i></i>Raise +</span>
+                    <span class="is-lower"><i></i>Lower −</span>
+                    <span class="is-process"><i></i>Reshape</span>
+                  </div>
+                  <strong id="sculpt-preview-summary">Calculating terrain effect…</strong>
+                  <small id="sculpt-preview-statement">Terrain-only preview; dependent world systems update after re-simulation.</small>
+                </aside>
                 <div id="editor-impact-preview" class="editor-impact-preview" aria-live="polite">
-                  No pending edits. Terrain edits rebuild climate, rivers, biomes, settlements, routes, names, lore, and maps.
+                  Nothing is changed until you apply. Terrain edits then rebuild climate, rivers, biomes, settlements, routes, names, lore, and maps.
                 </div>
                 <label class="sculpt-preview-toggle">
                   <input type="checkbox" id="sculpt-preview-toggle" checked>
-                  <span>Show pending edits</span>
+                  <span>Show footprints and terrain preview</span>
                 </label>
                 <ol id="sculpt-pending-list" class="sculpt-pending-list"
                     aria-label="Pending terrain edits"></ol>
@@ -1814,6 +1900,8 @@
                  data-map-label="World map">
               <div class="map-canvas-container" id="map-container">
                 <img id="active-map-img" src="" alt="Active world map">
+                <img id="sculpt-result-overlay" class="sculpt-result-overlay hidden"
+                     alt="Terrain-only preview after pending sculpt edits">
                 <img id="sculpt-delta-overlay" class="sculpt-delta-overlay hidden"
                      alt="" aria-hidden="true">
                 <svg id="sculpt-map-overlay" class="sculpt-map-overlay hidden"
@@ -1826,16 +1914,6 @@
                      viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet"
                      role="group" aria-label="Interactive lore markers"></svg>
               </div>
-              <aside id="sculpt-preview-panel" class="sculpt-preview-panel hidden"
-                     aria-live="polite">
-                <div class="sculpt-preview-legend" aria-label="Sculpt preview legend">
-                  <span class="is-raise"><i></i>Raise +</span>
-                  <span class="is-lower"><i></i>Lower −</span>
-                  <span class="is-process"><i></i>Reshape</span>
-                </div>
-                <strong id="sculpt-preview-summary">Calculating terrain effect…</strong>
-                <small id="sculpt-preview-statement">Terrain-only preview; dependent world systems update after re-simulation.</small>
-              </aside>
               <div id="map-loading-state" class="map-loading-state hidden" role="status"
                    aria-live="polite">
                 <span class="map-loading-spinner" aria-hidden="true"></span>

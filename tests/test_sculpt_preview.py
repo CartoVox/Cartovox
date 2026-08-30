@@ -84,7 +84,41 @@ def test_overlapping_and_non_delta_operations_keep_exact_order(tmp_path):
         apply_elevation_nudges(grid, elevation, operations) - elevation)
 
 
-def test_response_measures_the_delta_and_returns_a_transparent_overlay(tmp_path):
+def test_shaped_island_is_deterministic_and_differs_from_a_round_brush(tmp_path):
+    world = _world(tmp_path)
+    base = {"lat": -8.0, "lon": 32.0, "radius_km": 260,
+            "delta_m": 2200, "mode": "island"}
+    shaped = {**base, "aspect": 2.75, "bearing_deg": 60,
+              "irregularity": 0.7}
+    _grid, _elevation, round_delta = calculate_delta(str(world), [base])
+    _grid, _elevation, shaped_delta = calculate_delta(str(world), [shaped])
+    _grid, _elevation, repeated = calculate_delta(str(world), [shaped])
+    assert not np.array_equal(round_delta, shaped_delta)
+    np.testing.assert_array_equal(shaped_delta, repeated)
+    assert np.count_nonzero(np.abs(shaped_delta) > 0.05) > np.count_nonzero(
+        np.abs(round_delta) > 0.05)
+
+
+def test_island_mode_reliably_crosses_sea_level_from_deep_water(tmp_path):
+    world = _world(tmp_path)
+    grid, elevation, _delta = calculate_delta(str(world), [])
+    deepest_y, deepest_x = np.unravel_index(
+        np.argmin(elevation), elevation.shape)
+    operation = {"lat": float(grid.lat_deg[deepest_y]),
+                 "lon": float(grid.lon_deg[deepest_x]), "radius_km": 220,
+                 "delta_m": 1600, "mode": "island", "aspect": 1.8,
+                 "bearing_deg": 25, "irregularity": 0.5}
+    grid, elevation, delta = calculate_delta(str(world), [operation])
+    result = elevation + delta
+    nearest_y = int(np.argmin(np.abs(grid.lat_deg - operation["lat"])))
+    nearest_x = int(np.argmin(np.abs(grid.lon_deg - operation["lon"])))
+    assert elevation[nearest_y, nearest_x] < 0
+    assert result[nearest_y, nearest_x] > 1200
+    response = preview_world(str(world), world.name, [operation])
+    assert response["summary"]["sea_to_land_cells"] > 0
+
+
+def test_response_measures_delta_and_returns_change_and_result_maps(tmp_path):
     world = _world(tmp_path)
     response = preview_world(
         str(world), world.name, _operations(), expected_revision="r0003")
@@ -92,6 +126,7 @@ def test_response_measures_the_delta_and_returns_a_transparent_overlay(tmp_path)
     assert response["active_revision"] == "r0003"
     assert response["pending_digest"] == pending_digest(_operations())
     assert response["terrain_only"] is True
+    assert response["schema_version"] == 2
     assert "dependent world systems" in response["statement"]
     summary = response["summary"]
     assert summary["affected_area_km2"] > 0
@@ -103,6 +138,12 @@ def test_response_measures_the_delta_and_returns_a_transparent_overlay(tmp_path)
         assert image.mode == "RGBA"
         assert image.size == (96, 48)
         assert np.asarray(image)[..., 3].max() > 0
+    terrain_encoded = response["terrain_preview"].split(",", 1)[1]
+    with Image.open(io.BytesIO(base64.b64decode(terrain_encoded))) as image:
+        assert image.mode == "RGB"
+        assert image.size == (96, 48)
+        pixels = np.asarray(image)
+        assert pixels.std() > 0
 
 
 def test_preview_does_not_write_or_touch_any_world_file(tmp_path):

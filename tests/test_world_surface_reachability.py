@@ -113,11 +113,15 @@ HOME = {
     "editor-strength-slider": "MODE:sculpt",
     "editor-bearing-slider": "MODE:sculpt",
     "editor-intensity-slider": "MODE:sculpt",
+    "editor-aspect-slider": "MODE:sculpt",
+    "editor-irregularity-slider": "MODE:sculpt",
     "btn-undo-edit": "MODE:sculpt",
     "btn-redo-edit": "MODE:sculpt",
     "btn-clear-edits": "MODE:sculpt",
     "btn-apply-resimulate": "MODE:sculpt",
     "sculpt-preview-toggle": "MODE:sculpt",
+    "sculpt-preview-current": "MODE:sculpt",
+    "sculpt-preview-result": "MODE:sculpt",
 
     # --- render studio ---------------------------------------------------
     "render-studio": "MODE:render",
@@ -400,12 +404,14 @@ def test_the_library_reads_down_its_own_column():
     assert "white-space: normal" in block
 
 
-def test_the_sculptor_wraps_into_rows():
-    """`flex-wrap: wrap` on the body cannot help while the groups refuse."""
-    block = STYLES[STYLES.index("#tab-studio #editor-toolbar .sculptor-body"):]
-    block = block[:block.index("\n\n")]
-    assert "flex-wrap: wrap" in block
-    assert "#tab-studio #editor-toolbar .tool-group" in block
+def test_the_sculptor_groups_tools_and_settings_inside_its_narrow_panel():
+    """A named shelf reads vertically; contextual settings no longer overflow."""
+    assert 'class="sculpt-tool-shelf"' in WORLD
+    assert 'class="sculpt-tool-settings"' in WORLD
+    for group in ("Navigate", "Build", "Carve", "Refine", "Story"):
+        assert f"<span>{group}</span>" in WORLD
+    assert "grid-template-columns: 56px minmax(0, 1fr)" in STYLES
+    assert ".sculpt-tool-group .tool-group { flex-wrap: wrap" in STYLES
 
 
 def test_an_open_workbench_takes_the_edge_like_the_library():

@@ -237,6 +237,7 @@ const elements = {
   historyMaskCanvas: document.getElementById('history-mask-canvas'),
   historyMaskState: document.getElementById('history-mask-state'),
   historyAuthoring: document.getElementById('history-empty'),
+  historyEditorClosed: document.getElementById('history-editor-closed'),
   btnRunHistory: document.getElementById('btn-run-history'),
   historyRunStatus: document.getElementById('history-run-status'),
   historyResult: document.getElementById('history-result'),
@@ -6801,6 +6802,7 @@ function showGeologicHistory(history) {
   stopHistoryPlayback();
   state.activeGeologicHistory = history;
   setHistoryStageMode(false);
+  elements.historyEditorClosed.classList.add('hidden');
   elements.historyEmpty.classList.add('hidden');
   elements.historyResult.classList.remove('hidden');
   const snapshots = history.snapshots || [];
@@ -6848,6 +6850,7 @@ function setupGeologicHistory() {
   const landShare = document.getElementById('history-land-share');
   const landmasses = document.getElementById('history-landmasses');
   const maskGuidance = document.getElementById('history-mask-guidance');
+  const closeEditorButton = document.getElementById('btn-close-history-editor');
   const modeButtons = {
     land: brushButton,
     outline: outlineButton,
@@ -7150,6 +7153,44 @@ function setupGeologicHistory() {
     });
   }
 
+  const openHistoryEditor = () => {
+    stopHistoryPlayback();
+    setHistoryStageMode(true);
+    elements.historyEditorClosed.classList.add('hidden');
+    elements.historyResult.classList.add('hidden');
+    elements.historyAuthoring.classList.remove('hidden');
+    closeEditorButton.textContent = state.activeGeologicHistory
+      ? 'Back to timeline' : 'Close editor';
+    updateBrushReadout();
+    elements.historyRunStatus.textContent = state.activeGeologicHistory
+      ? 'Adjust the starting crust or settings, then simulate a new cycle. The existing timeline is unchanged until then.'
+      : 'The drawing editor is open. Close it at any time to keep the generated outline without simulating.';
+    elements.historyAuthoring.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const closeHistoryEditor = () => {
+    elements.historyAuthoring.classList.add('hidden');
+    if (state.activeGeologicHistory) {
+      setHistoryStageMode(false);
+      elements.historyResult.classList.remove('hidden');
+      elements.historyRunStatus.textContent = 'Returned to the existing timeline. Unsimulated drawing changes remain available in the editor.';
+      elements.historyResult.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      setHistoryStageMode(true);
+      elements.historyEditorClosed.classList.remove('hidden');
+      elements.historyRunStatus.textContent = state.historyMaskDirty
+        ? 'Drawing editor closed. Your custom crust is still ready to simulate.'
+        : 'Drawing editor closed. The generated outline is ready to simulate.';
+      elements.historyEditorClosed.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  document.getElementById('btn-open-history-editor')
+    .addEventListener('click', openHistoryEditor);
+  document.getElementById('btn-open-history-editor-stage')
+    .addEventListener('click', openHistoryEditor);
+  closeEditorButton.addEventListener('click', closeHistoryEditor);
+
   elements.historyTimeline.addEventListener('input', event => {
     stopHistoryPlayback();
     renderGeologicSnapshot(event.target.value);
@@ -7161,14 +7202,7 @@ function setupGeologicHistory() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopHistoryPlayback();
   });
-  elements.btnEditHistoryFoundation?.addEventListener('click', () => {
-    stopHistoryPlayback();
-    setHistoryStageMode(true);
-    elements.historyResult.classList.add('hidden');
-    elements.historyAuthoring.classList.remove('hidden');
-    elements.historyRunStatus.textContent = 'Adjust the starting crust or settings, then simulate a new cycle.';
-    elements.historyAuthoring.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
+  elements.btnEditHistoryFoundation?.addEventListener('click', openHistoryEditor);
   elements.btnRunHistory.addEventListener('click', async () => {
     if (elements.btnRunHistory.disabled) return;
     historyRunning = true;

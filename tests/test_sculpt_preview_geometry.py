@@ -7,8 +7,10 @@ from pathlib import Path
 import shutil
 import subprocess
 
+import numpy as np
 import pytest
 
+from world.override import _brush_detail_seed, _irregular_boundary_factor
 from world.sculpt_preview import pending_digest
 
 
@@ -46,6 +48,60 @@ def test_tool_records_match_the_authoritative_brush_shapes():
     assert result["river"]["aspect"] == 5
     assert result["basin"]["delta_m"] == -1800
     assert result["plateau"]["mode"] == "plateau"
+    assert result["land"]["delta_m"] == 1800
+    assert result["land"]["mode"] == "island"
+    assert result["ocean"]["delta_m"] == -1800
+
+    shaped = _run("""
+      process.stdout.write(JSON.stringify(
+        preview.operationForTool('land', 250, 1800, 75, 0.8, 2.75, 0.65)));
+    """)
+    assert shaped["aspect"] == 2.75
+    assert shaped["bearing_deg"] == 75
+    assert shaped["irregularity"] == 0.65
+
+
+def test_tool_profiles_explain_intent_and_only_show_relevant_controls():
+    result = _run("""
+      const tools = ['view','mountain','ridge','plateau','valley','river',
+        'basin','land','ocean','coast','flatten','smooth','roughen','pin'];
+      process.stdout.write(JSON.stringify(Object.fromEntries(tools.map(tool =>
+        [tool, preview.toolProfile(tool)]))));
+    """)
+    assert result["view"]["controls"] == []
+    assert result["pin"]["controls"] == []
+    assert result["mountain"]["controls"] == ["radius", "intensity"]
+    assert result["land"]["controls"] == [
+        "radius", "intensity", "aspect", "bearing", "irregularity"]
+    assert "bearing" in result["ridge"]["controls"]
+    assert result["valley"]["intensityLabel"] == "Depth"
+    assert result["roughen"]["intensityLabel"] == "Detail"
+    assert "recalculated after Apply" in result["river"]["description"]
+
+
+def test_irregular_outline_matches_engine_phases_and_varies_the_coast_radius():
+    operation = {"lat": 13.25, "lon": -47.5, "radius_km": 300,
+                 "aspect": 1, "bearing_deg": 0, "irregularity": 0.8}
+    result = _run(f"""
+      const operation = {json.dumps(operation)};
+      const geometry = require('./web/map-geometry.js');
+      const seed = preview.derivedDetailSeed(operation);
+      const factors = [0,0.7,1.9,3.2,5.4].map(angle =>
+        preview.irregularBoundaryFactor(angle, operation.irregularity, seed));
+      const points = preview.ellipsePoints(operation, 6100, 1);
+      const distance = point => geometry.greatCircleDistanceKm(
+        {{lat:operation.lat,lon:operation.lon}}, point, 6100);
+      process.stdout.write(JSON.stringify({{
+        seed, factors,
+        radii:points.map(distance)
+      }}));
+    """)
+    seed = _brush_detail_seed(operation["lat"], operation["lon"])
+    expected = _irregular_boundary_factor(
+        np.asarray([0, 0.7, 1.9, 3.2, 5.4]), 0.8, seed)
+    assert result["seed"] == seed
+    np.testing.assert_allclose(result["factors"], expected, rtol=0, atol=1e-12)
+    assert max(result["radii"]) - min(result["radii"]) > 70
 
 
 def test_circle_and_ellipse_use_kilometres_aspect_and_bearing():
@@ -114,4 +170,3 @@ def test_request_identity_rejects_stale_world_revision_and_edit_stack():
     assert result["world"] is False
     assert result["revision"] is False
     assert result["edits"] is False
-

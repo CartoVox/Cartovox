@@ -43,11 +43,101 @@
       && response.pending_digest === pendingDigest(operations));
   }
 
-  function operationForTool(tool, radiusKm, intensityM, bearingDeg, strengthValue) {
+  const TOOL_PROFILES = Object.freeze({
+    view: {
+      name: 'Explore map', controls: [],
+      description: 'Pan and inspect without adding terrain edits.',
+      instruction: 'Choose a build, carve, or refine tool to begin.',
+    },
+    mountain: {
+      name: 'Raise peak', controls: ['radius', 'intensity'],
+      description: 'Raises one rounded summit with a soft outer falloff.',
+      instruction: 'Hover to place the footprint, then click once to add it as a pending edit.',
+      intensityLabel: 'Height',
+    },
+    ridge: {
+      name: 'Raise ridge', controls: ['radius', 'intensity', 'bearing'],
+      description: 'Raises an elongated mountain range along the chosen direction.',
+      instruction: 'Hover to orient the ridge, then click once. The dotted line is the outer falloff.',
+      intensityLabel: 'Height',
+    },
+    plateau: {
+      name: 'Raise plateau', controls: ['radius', 'intensity', 'bearing', 'strength'],
+      description: 'Lifts a broad highland and blends it into the saved terrain.',
+      instruction: 'Set its direction and blend, hover to inspect the footprint, then click once.',
+      intensityLabel: 'Height',
+    },
+    valley: {
+      name: 'Carve strait', controls: ['radius', 'intensity'],
+      description: 'Lowers a broad corridor; crossing sea level can open a strait.',
+      instruction: 'Hover over the intended crossing, then click once to add the cut.',
+      intensityLabel: 'Depth',
+    },
+    river: {
+      name: 'Carve river valley', controls: ['radius', 'intensity', 'bearing'],
+      description: 'Carves a long low corridor. Flowing rivers are recalculated after Apply.',
+      instruction: 'Point the corridor downhill, hover to check its reach, then click once.',
+      intensityLabel: 'Depth',
+    },
+    basin: {
+      name: 'Carve basin', controls: ['radius', 'intensity', 'bearing', 'strength'],
+      description: 'Lowers and blends a broad structural depression.',
+      instruction: 'Set its shape and blend, hover to inspect the footprint, then click once.',
+      intensityLabel: 'Depth',
+    },
+    land: {
+      name: 'Add island',
+      controls: ['radius', 'intensity', 'aspect', 'bearing', 'irregularity'],
+      description: 'Builds a shaped landmass to the chosen summit, even over deep seabed.',
+      instruction: 'Set its elongation, direction, and coast detail; hover to inspect the outline, then click once.',
+      intensityLabel: 'Summit',
+    },
+    ocean: {
+      name: 'Deepen water', controls: ['radius', 'intensity'],
+      description: 'Lowers seabed or land; crossing sea level creates provisional water.',
+      instruction: 'Hover over the target and click once. Check coast crossings in the preview.',
+      intensityLabel: 'Depth',
+    },
+    coast: {
+      name: 'Shape coast', controls: ['radius', 'strength'],
+      description: 'Pulls nearby elevations toward sea level to soften or reshape a coast.',
+      instruction: 'Use a lower blend for a subtle shoreline adjustment, then click once.',
+    },
+    flatten: {
+      name: 'Flatten terrain', controls: ['radius', 'strength'],
+      description: 'Blends relief inside the brush toward its local average elevation.',
+      instruction: 'Hover over uneven terrain, choose the blend, then click once.',
+    },
+    smooth: {
+      name: 'Smooth terrain', controls: ['radius', 'strength'],
+      description: 'Softens abrupt local relief while retaining the larger landform.',
+      instruction: 'Hover over rough terrain, choose the blend, then click once.',
+    },
+    roughen: {
+      name: 'Add terrain detail', controls: ['radius', 'intensity', 'strength'],
+      description: 'Adds deterministic small-scale relief without moving the whole landform.',
+      instruction: 'Set the detail amplitude and blend, hover to inspect its reach, then click once.',
+      intensityLabel: 'Detail',
+    },
+    pin: {
+      name: 'Add story pin', controls: [],
+      description: 'Authors a named landmark without changing elevation.',
+      instruction: 'Click the map, then name and describe the landmark. It is saved on Apply.',
+    },
+  });
+
+  function toolProfile(tool) {
+    return TOOL_PROFILES[tool] || TOOL_PROFILES.view;
+  }
+
+  function operationForTool(tool, radiusKm, intensityM, bearingDeg, strengthValue,
+                            aspectValue, irregularityValue) {
     const radius = Number(radiusKm);
     const intensity = Number(intensityM);
     const bearing = Number(bearingDeg);
     const suppliedStrength = Number(strengthValue);
+    const suppliedAspect = Number(aspectValue);
+    const suppliedIrregularity = Number(irregularityValue);
     const strength = fallback => Number.isFinite(suppliedStrength)
       ? Math.max(0.05, Math.min(1, suppliedStrength)) : fallback;
     const common = { radius_km: radius };
@@ -73,9 +163,15 @@
           bearing_deg: bearing, mode: 'basin',
           label: 'structural basin', strength: strength(0.84) };
       case 'land':
-        return { ...common, mode: 'delta', delta_m: 1200, label: 'island' };
+        return { ...common, mode: 'island', delta_m: intensity,
+          aspect: Number.isFinite(suppliedAspect)
+            ? Math.max(1, Math.min(4, suppliedAspect)) : 1,
+          bearing_deg: bearing,
+          irregularity: Number.isFinite(suppliedIrregularity)
+            ? Math.max(0, Math.min(1, suppliedIrregularity)) : 0,
+          label: 'island' };
       case 'ocean':
-        return { ...common, mode: 'delta', delta_m: -2500,
+        return { ...common, mode: 'delta', delta_m: -intensity,
           label: 'deep water' };
       case 'coast':
         return { ...common, mode: 'coast', target_m: 0, strength: strength(0.82),
@@ -109,6 +205,26 @@
       smooth: 'S', roughen: 'R' })[operationKind(operation)];
   }
 
+  function derivedDetailSeed(operation) {
+    if (Number.isFinite(Number(operation?.detail_seed))) {
+      return Math.trunc(Number(operation.detail_seed)) & 0x7fffffff;
+    }
+    const lat = Math.round((Number(operation?.lat || 0) + 90) * 1000);
+    const lon = Math.round((Number(operation?.lon || 0) + 180) * 1000);
+    return Math.trunc((lat * 1000003 + lon * 97) % 2147483648);
+  }
+
+  function irregularBoundaryFactor(angle, amount, detailSeed) {
+    const phase1 = (detailSeed % 360) * Math.PI / 180;
+    const phase2 = (Math.floor(detailSeed / 7) % 360) * Math.PI / 180;
+    const phase3 = (Math.floor(detailSeed / 31) % 360) * Math.PI / 180;
+    const warp = 0.56 * Math.sin(3 * angle + phase1)
+      + 0.29 * Math.sin(5 * angle + phase2)
+      + 0.15 * Math.sin(8 * angle + phase3);
+    return Math.max(0.66, Math.min(1.34,
+      1 + Math.max(0, Math.min(1, Number(amount) || 0)) * 0.34 * warp));
+  }
+
   function ellipsePoints(operation, planetRadiusKm, multiplier) {
     const radius = Number(operation?.radius_km);
     const planet = Number(planetRadiusKm);
@@ -118,12 +234,17 @@
         || ![lat, lon].every(Number.isFinite) || !geometry) return [];
     const aspect = Math.max(1, Math.min(8, Number(operation?.aspect || 1)));
     const bearing = Number(operation?.bearing_deg || 0) * Math.PI / 180;
+    const irregularity = Math.max(0, Math.min(
+      1, Number(operation?.irregularity || 0)));
+    const detailSeed = derivedDetailSeed(operation);
     const factor = Number(multiplier || 1);
     const points = [];
     for (let index = 0; index <= 96; index += 1) {
       const angle = index / 96 * Math.PI * 2;
-      const along = radius * aspect * factor * Math.cos(angle);
-      const across = radius * factor * Math.sin(angle);
+      const boundary = irregularBoundaryFactor(
+        angle, irregularity, detailSeed);
+      const along = radius * aspect * factor * boundary * Math.cos(angle);
+      const across = radius * factor * boundary * Math.sin(angle);
       const north = along * Math.cos(bearing) - across * Math.sin(bearing);
       const east = along * Math.sin(bearing) + across * Math.cos(bearing);
       const distance = Math.hypot(north, east);
@@ -161,9 +282,12 @@
     pendingDigest,
     previewKey,
     responseMatches,
+    toolProfile,
     operationForTool,
     operationKind,
     operationGlyph,
+    derivedDetailSeed,
+    irregularBoundaryFactor,
     ellipsePoints,
     footprintSegments,
     axisSegments,
