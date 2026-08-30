@@ -1,0 +1,82 @@
+Atlas Studio 0.7.0 — A map-first World workspace, deeper scientific maps, flexible atlas lettering, and honest quality upgrades
+
+Atlas Studio 0.7.0 makes the generated world itself the centre of the workspace. It adds new climate, geology, water, land and civilisation views; turns natural regions into connected Lands pages; and gives authors clearer choices about atlas labels, drawing quality and simulation quality. Create and Render Studio now explain their consequences where the decision is made. Existing projects remain readable and are never silently re-simulated.
+
+## The map is now the World workspace
+
+- World opens around the map rather than treating it as one panel among many. The contextual toolbar keeps Sculpt, Render and the Map Library close to the geography they affect.
+- The Map Library can be shown or hidden from that toolbar. The choice is remembered, while the generic panel-collapse behaviour remains available elsewhere.
+- World tools behave as modes: an author-opened workbench comes to the front, the right edge presents one active panel, and the inspector has a stable place rather than competing with unrelated controls.
+- The globe has its own corner and can be hidden independently. Its spin control is explicitly labelled, and map, globe, dock and bottom-band controls remain reachable in Atlas Dark and Parchment Light.
+- Project findings use readable titles and measured supporting text instead of presenting every result with the same visual urgency.
+- Data-map keys, map controls and the selected view stay legible over the map at desktop and compact widths.
+
+## More of the simulated world is visible
+
+- Natural regions groups contiguous landscapes by landform and climate character. Selecting one opens a measured Lands entry with terrain, climate, water, neighbouring regions and connected lore.
+- Lands is connected across the map, search and Codex rather than living as a detached regional key. The generated gazetteer can also be exported into the Codex vault.
+- Domestication & farming shows wild-crop package strength, actual agricultural cradles and their historical reach. Whether domestication may shape civilisation hearths remains an explicit author choice.
+- Köppen climate classification derives conventional climate codes from the world's saved temperatures and seasonal rainfall.
+- Sea ice & winter extent separates the persistent ice cap from the potential cold-season fringe and explains the limits of that model.
+- Groundwater & aquifers delineates water-bearing bodies, recharge status, saturated thickness and accessibility, including aquifers that can support settlement beneath arid ground.
+- Soil properties lets authors switch among fertility, profile depth, free drainage, rockiness and organic carbon without replacing the categorical soil map.
+- Crust age & igneous provinces exposes the age of surface crust alongside the footprints of major flood-basalt events.
+- Every generated data view has a readable key. New maps remain honestly unavailable when an older project does not contain their required saved fields.
+
+## Connected evidence and safer author workflows
+
+- Map, inspector, search, Lands, Codex and scientific-export routes now cover substantially more of the numerical fields Atlas saves. Generated sidecars and GIS exports carry the corresponding evidence instead of leaving useful simulation state stranded on disk.
+- Late or optional capabilities are routed through the workflows where an author would look for them. A missing capability stays visibly unavailable rather than becoming a link to an empty surface.
+- Author canon, locked names, revisions, brief choices and other authored state are protected while switching workflows, rebuilding derived output or returning to Create.
+- Lands pages and exported gazetteer records keep stable connections to the map and related Codex material.
+
+## Labeled and no-label illustrated atlases
+
+- Create now offers Atlas lettering choices for Labeled only, No labels, or Both versions. The same default is available in App settings.
+- The choice applies to world, continent and regional illustrated sheets. A no-label atlas changes only the rendered plate pixels; Atlas still generates names, settlements, lore and searchable features for the world.
+- A saved world that creates its illustrated atlas later receives the same lettering options, rather than being forced into a single output style.
+- Missing no-label or labeled companions can be drawn later from the saved atlas source without re-running terrain, climate, rivers, settlements, names or lore.
+- Labeled sheets can be redrawn from current canon after lore or name edits.
+- The Map Library groups labeled and no-label versions beneath one authored sheet name. Small Labeled and No labels controls switch the visible variant instead of filling the library with duplicate titles.
+- Deferred rendering, pause-after-current-plate and resume understand the selected variants and preserve completed sheets.
+
+## A clear path from a Quick world to finished output
+
+- A Quick world now offers Best-quality drawings. Eligible maps are rebuilt at 4x drawing density from the exact saved simulation, so the geography, names and lore do not change.
+- Authors who want more simulated detail can instead choose Rebuild at full simulation resolution. Atlas creates a separate project from the same seed and saved recipe, runs the complete simulation and rebuilds the Map Library.
+- The Quick source project is left untouched. The confirmation explains that the broader geography should remain familiar while exact coastlines, rivers, climate boundaries, settlements, names and generated lore may change on the finer grid.
+- Best-quality drawing mode is remembered and used when eligible maps are opened; it does not pretend that extra drawing pixels are extra simulated cells.
+
+## Render Studio says what it creates
+
+- Render Studio identifies itself as a whole-world layered export and now states its scope before rendering.
+- One render creates one viewable whole-world composition at the chosen pixel size plus separate editable PNG layers for the checked ingredients.
+- It does not render every Map Library map, follow whichever library view is selected, overwrite those maps, re-run the world or add simulation detail below a saved cell.
+- Ocean, land, biomes, relief, lakes, rivers, coastline, borders, graticule and labels are compositing ingredients for that one custom sheet. Selecting Biomes therefore adds a biome layer to the composition; it does not create a high-resolution copy of the standalone Biomes library map.
+- The plan explains whether the chosen size writes single images or tiled layers, and keeps render pixels beside saved simulation dimensions.
+
+## Map filters survive sharper drawing
+
+- Filterable data maps preserve the selected classes, property variant and visible overlays when switching among Original, 2x, 3x and 4x drawing density.
+- Rivers, lakes and graticule controls now describe the visible high-density result instead of accidentally exposing an unrelated original PNG underneath.
+- Visible classes can be collapsed and expanded at the author's preference. The choice is remembered locally, while the selected-class count remains visible.
+- Continuous fields, categorical classes and boundary overlays retain their appropriate resampling rules at every supported density.
+
+## Create puts the answer beside the ask
+
+- Create collects planet type, geography, brief and detailed constraints on the authoring edge while leaving the main canvas for candidate results and comparison.
+- Recipe, seed, Quick mode, atlas finish, lettering and sheet selection remain close to the generation actions without consuming permanent rows of the workspace.
+- The optional setup guide is summoned when needed instead of reserving a standing band on every visit.
+- Generation preflight asks whether the selected output fits the current disk, reports the estimated range and available space, and reserves a safety margin before a long run begins.
+- Run advice is announced where generation starts and remains readable long enough to understand without turning the cost strip into another permanent panel.
+
+## Compatibility and practical limits
+
+- Existing projects open unchanged. No migration silently re-simulates a world or rewrites authored canon.
+- Older worlds can use newly derived views only when the required saved numerical fields exist. Atlas reports missing prerequisites rather than fabricating a map.
+- No-label atlas output removes lettering from illustrated sheets; it is not a switch that disables world naming or lore generation.
+- 2x–4x map density and 1K–16K Render Studio output improve the drawing. Only the explicit full-simulation rebuild adds simulated cells, and it does so in a separate project because downstream details can change.
+- Full generation and publication atlases remain demanding. Quick generation, candidate previews, selective sheets, Draft finish, deferred rendering and stop-after-current-plate remain the practical iteration tools.
+- Atlas Studio remains local and limited to invited testers with an offline beta key. Worlds, maps, settings, reports, textures and author data stay on the tester's machine.
+
+Choose the Apple Silicon (`arm64`) macOS DMG, the Windows Setup executable, the Debian/Ubuntu Linux x64 package, or the `glibc2.28-portable` Linux x64 archive for Slackware and other non-Debian distributions. Intel (`x64`) macOS is not a supported build for this release. These early builds may be unsigned; download only from the release and verify `SHA256SUMS.txt`.
