@@ -177,6 +177,49 @@ def verify_frozen_web_assets(
     return bundled_web
 
 
+def verify_frozen_analysis_sources(
+    output: Path, source_root: Path | None = None
+) -> Path:
+    """Verify the source inputs used by packaged setting-reach analysis.
+
+    The modules themselves live in PyInstaller's bytecode archive, but
+    ``world.setting_help`` deliberately reads source to measure which systems
+    each setting reaches. Without these data files the installed setup guide
+    and settings help fail while a source checkout continues to work.
+    """
+    output = Path(output)
+    source_root = Path(source_root) if source_root is not None else ROOT
+    if output.suffix.lower() == ".app":
+        bundled_root = output / "Contents" / "Resources"
+    else:
+        bundled_root = output.parent / "_internal"
+
+    sources = [source_root / "generate.py", source_root / "studio.py"]
+    sources.extend(sorted((source_root / "world").glob("*.py")))
+    missing: list[str] = []
+    changed: list[str] = []
+    for source in sources:
+        relative = source.relative_to(source_root)
+        bundled = bundled_root / relative
+        if not bundled.is_file():
+            missing.append(relative.as_posix())
+            continue
+        if hashlib.sha256(source.read_bytes()).digest() != hashlib.sha256(
+                bundled.read_bytes()).digest():
+            changed.append(relative.as_posix())
+    if missing or changed:
+        details = []
+        if missing:
+            details.append("missing: " + ", ".join(missing))
+        if changed:
+            details.append("changed: " + ", ".join(changed))
+        raise RuntimeError(
+            "Frozen setting-analysis source verification failed ("
+            + "; ".join(details) + ")"
+        )
+    return bundled_root
+
+
 def freeze() -> Path:
     """Create the platform-native one-folder application bundle."""
     # Keep release-tag validation dependency-free in the publishing job.
@@ -207,6 +250,7 @@ def freeze() -> Path:
     if not output.exists():
         raise FileNotFoundError(f"PyInstaller did not create {output}")
     verify_frozen_web_assets(output)
+    verify_frozen_analysis_sources(output)
     if sys.platform.startswith("linux"):
         verify_frozen_linux_python(output)
     return output

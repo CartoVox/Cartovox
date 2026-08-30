@@ -16,6 +16,7 @@ from desktop.build.build import (
     stage_linux_portable,
     validate_linux_build_python,
     validate_release_tag,
+    verify_frozen_analysis_sources,
     verify_frozen_linux_python,
     verify_frozen_web_assets,
     write_windows_version_info,
@@ -243,6 +244,40 @@ def test_frozen_app_bundles_the_beta_public_key():
     )
     assert '"beta_access" / "public_key.json"' in spec
     assert (root / "desktop" / "beta_access" / "public_key.json").is_file()
+
+
+def test_frozen_app_bundles_setting_analysis_sources():
+    root = Path(__file__).resolve().parents[1]
+    spec = (root / "desktop" / "build" / "atlas_studio.spec").read_text(
+        encoding="utf-8"
+    )
+    assert 'str(ROOT / "generate.py")' in spec
+    assert 'str(ROOT / "studio.py")' in spec
+    assert 'str(ROOT / "world" / "*.py")' in spec
+
+
+def test_frozen_setting_analysis_source_verification_is_byte_exact(tmp_path):
+    source = tmp_path / "source"
+    (source / "world").mkdir(parents=True)
+    (source / "generate.py").write_text("generate = True\n", encoding="utf-8")
+    (source / "studio.py").write_text("studio = True\n", encoding="utf-8")
+    (source / "world" / "config.py").write_text(
+        "config = True\n", encoding="utf-8")
+
+    executable = tmp_path / "frozen" / "Atlas Studio" / "Atlas Studio.exe"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"exe")
+    internal = executable.parent / "_internal"
+    for relative in ("generate.py", "studio.py", "world/config.py"):
+        target = internal / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((source / relative).read_bytes())
+
+    assert verify_frozen_analysis_sources(executable, source) == internal
+    (internal / "world" / "config.py").write_text(
+        "config = False\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="changed: world/config.py"):
+        verify_frozen_analysis_sources(executable, source)
 
 
 def test_frozen_web_asset_verification_catches_missing_vendor_files(tmp_path):
