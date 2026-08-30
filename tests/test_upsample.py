@@ -284,6 +284,30 @@ class SavedWorldRenderTests(unittest.TestCase):
         # terrain under it can never disagree.
         self.assertTrue(np.array_equal(land, elevation > 0.0))
 
+    def test_scaled_world_restores_and_scales_saved_river_reaches(self):
+        from world.upsample import load_scaled_world
+
+        Path(self.world, "hydrology_graph.json").write_text(json.dumps({
+            "river_reaches": [{
+                "id": 7,
+                "stream_order": 3,
+                "mean_discharge_m3s": 48.5,
+                "start": {"row": 10, "column": 20},
+                "end": {"row": 12, "column": 24},
+            }],
+        }), encoding="utf-8")
+
+        _grid, _cfg, _elevation, _land, hydro, _b, _c = load_scaled_world(
+            self.world, 3)
+
+        self.assertEqual(len(hydro.river_reaches), 1)
+        self.assertEqual(hydro.river_reaches[0]["stream_order"], 3)
+        self.assertEqual(hydro.river_reaches[0]["mean_discharge_m3s"], 48.5)
+        self.assertEqual(
+            hydro.river_reaches[0]["geometry_xy"],
+            [[60.0, 30.0], [72.0, 36.0]],
+        )
+
     def test_a_scaled_render_has_scaled_pixels_and_is_cached(self):
         from world.upsample import render_scaled_source, scaled_source_etag
 
@@ -303,6 +327,29 @@ class SavedWorldRenderTests(unittest.TestCase):
         self.assertEqual(os.path.getmtime(third), stamp)
         self.assertEqual(scaled_source_etag(self.world, "relief", 3),
                          scaled_source_etag(self.world, "relief", 3))
+
+    def test_scaled_relief_visibly_draws_the_persisted_river_network(self):
+        from world.upsample import render_scaled_source
+
+        graph = Path(self.world, "hydrology_graph.json")
+        graph.write_text(json.dumps({
+            "river_reaches": [{
+                "id": 1,
+                "stream_order": 3,
+                "mean_discharge_m3s": 70.0,
+                "start": {"row": 18, "column": 34},
+                "end": {"row": 18, "column": 46},
+            }],
+        }), encoding="utf-8")
+        with Image.open(render_scaled_source(self.world, "relief", 2)) as image:
+            with_river = np.asarray(image).copy()
+
+        graph.write_text(json.dumps({"river_reaches": []}), encoding="utf-8")
+        with Image.open(render_scaled_source(self.world, "relief", 2)) as image:
+            without_river = np.asarray(image).copy()
+
+        self.assertGreater(
+            int(np.count_nonzero(with_river != without_river)), 20)
 
     def test_every_supported_density_has_the_exact_grid_multiple(self):
         from world.upsample import render_scaled_source
@@ -357,6 +404,27 @@ class SavedWorldRenderTests(unittest.TestCase):
             second_etag = scaled_source_etag(self.world, "relief", 2)
 
         self.assertEqual(len(rendered), 2)
+        self.assertNotEqual(first_etag, second_etag)
+
+    def test_saved_hydrology_change_invalidates_relief_cache(self):
+        from world.upsample import render_scaled_source, scaled_source_etag
+
+        def fake_relief(*args, **_kwargs):
+            Image.new("RGB", (24, 12), (30, 60, 90)).save(args[5])
+
+        with patch("world.render.render_relief", side_effect=fake_relief):
+            render_scaled_source(self.world, "relief", 2)
+            first_etag = scaled_source_etag(self.world, "relief", 2)
+            Path(self.world, "hydrology_graph.json").write_text(json.dumps({
+                "river_reaches": [{
+                    "id": 1,
+                    "start": {"row": 10, "column": 20},
+                    "end": {"row": 12, "column": 24},
+                }],
+            }), encoding="utf-8")
+            render_scaled_source(self.world, "relief", 2)
+            second_etag = scaled_source_etag(self.world, "relief", 2)
+
         self.assertNotEqual(first_etag, second_etag)
 
     def test_render_is_promoted_atomically_without_temporary_remnants(self):
@@ -702,6 +770,27 @@ class RebuiltSheetCompletenessTests(unittest.TestCase):
         self.assertEqual(len(reaches), 1)
         self.assertEqual(reaches[0]["stream_order"], 3)
         self.assertEqual(reaches[0]["geometry_xy"], [[20.0, 10.0], [22.0, 11.0]])
+
+    def test_reconstructed_reaches_follow_scaled_map_coordinates(self):
+        import json
+        import tempfile
+
+        from world.sphere import Grid
+        from world.upsample import saved_river_reaches
+
+        with tempfile.TemporaryDirectory() as world:
+            Path(world, "hydrology_graph.json").write_text(json.dumps({
+                "river_reaches": [{
+                    "id": 1,
+                    "start": {"row": 4, "column": 6},
+                    "end": {"row": 7, "column": 11},
+                }],
+            }), encoding="utf-8")
+            reaches = saved_river_reaches(
+                world, Grid(256, 128, 6100.0), scale=4)
+
+        self.assertEqual(
+            reaches[0]["geometry_xy"], [[24.0, 16.0], [44.0, 28.0]])
 
     def test_a_world_without_a_hydrology_graph_rebuilds_without_rivers(self):
         import tempfile

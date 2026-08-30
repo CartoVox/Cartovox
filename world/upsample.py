@@ -53,7 +53,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
-SCALED_RENDER_VERSION = 11
+SCALED_RENDER_VERSION = 12
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -65,11 +65,13 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
     "relief": {
         "output": "01_relief.png", "renderer": "relief",
         "required_fields": ("elevation",),
+        "cache_dependencies": ("hydrology_graph.json",),
     },
     "biomes": {
         "output": "02_biomes.png", "renderer": "biomes",
         "required_fields": ("elevation", "land", "biome_id"),
         "primary_field": "biome_id", "dynamic_filter": True,
+        "cache_dependencies": ("hydrology_graph.json",),
     },
     "crust_history": {
         "output": "__scaled_crust_history.png", "renderer": "dynamic",
@@ -491,6 +493,8 @@ def _scaled_dependency_records(world_dir: str,
     filenames = list(SCALED_SOURCE_DEPENDENCIES)
     if source_key:
         filenames.extend(sorted(scaled_view_required_files(source_key)))
+        filenames.extend(SCALED_VIEW_REGISTRY[source_key].get(
+            "cache_dependencies") or ())
     for filename in dict.fromkeys(filenames):
         path = os.path.join(world_dir, filename)
         try:
@@ -912,6 +916,12 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
                       if raw_canopy is not None else blank_f)
 
     grid = Grid(width, height, float(saved.get("radius_km", cfg.radius_km)))
+    # The original sheet is drawn from the live hydrology object. A scaled
+    # sheet is rebuilt later from disk, so its equivalent river geometry must
+    # be restored from the persisted graph instead of leaving `rivers=[]` and
+    # silently dropping every channel when Map detail changes to 2x-4x.
+    hydro.river_reaches = saved_river_reaches(
+        world_dir, grid, scale=scale)
     return grid, cfg, elevation, land, hydro, biome_id, canopy
 
 
@@ -1051,7 +1061,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
     raise OSError("scaled map rendering did not produce an output")
 
 
-def saved_river_reaches(world_dir: str, grid) -> list:
+def saved_river_reaches(world_dir: str, grid, *, scale: int = 1) -> list:
     """Rebuild drawable river reaches from the persisted hydrology graph.
 
     `hydrology_graph.json` keeps the directed network — every reach's endpoints
@@ -1065,6 +1075,7 @@ def saved_river_reaches(world_dir: str, grid) -> list:
     """
     from .manifest import read_json
 
+    scale = validate_scale(scale)
     graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
     reaches = graph.get("river_reaches") or []
     rebuilt = []
@@ -1082,7 +1093,22 @@ def saved_river_reaches(world_dir: str, grid) -> list:
         rebuilt.append({
             "id": int(reach.get("id", len(rebuilt))),
             "stream_order": int(reach.get("stream_order", 1)),
-            "geometry_xy": [list(first), list(last)],
+            "geometry_xy": [
+                [first[0] * scale, first[1] * scale],
+                [last[0] * scale, last[1] * scale],
+            ],
+            "morphology": str(reach.get("morphology", "unknown")),
+            "length_km": float(reach.get("length_km", 0.0)),
+            "mean_discharge_m3s": float(
+                reach.get("mean_discharge_m3s", 0.0)),
+            "minimum_discharge_m3s": float(
+                reach.get("minimum_discharge_m3s", 0.0)),
+            "peak_discharge_m3s": float(
+                reach.get("peak_discharge_m3s", 0.0)),
+            "bankfull_width_m": float(reach.get("bankfull_width_m", 0.0)),
+            "bankfull_depth_m": float(reach.get("bankfull_depth_m", 0.0)),
+            "floodplain_width_km": float(
+                reach.get("floodplain_width_km", 0.0)),
         })
     return rebuilt
 
