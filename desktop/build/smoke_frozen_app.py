@@ -4,17 +4,21 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
 import tempfile
 import time
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 
 ROOT = Path(__file__).resolve().parents[2]
 STARTED_RE = re.compile(r"Atlas Studio started at (http://127\.0\.0\.1:\d+)")
+SESSION_TOKEN_RE = re.compile(
+    br'<meta name="atlas-session-token" content="([^"]+)">'
+)
 RUNTIME_ASSETS = {
     "dashboard-shell.js": "application/javascript; charset=utf-8",
     "vendor/marked.min.js": "application/javascript; charset=utf-8",
@@ -54,6 +58,42 @@ def fetch_asset(base_url: str, relative: str) -> tuple[bytes, str]:
         return response.read(), response.headers.get("Content-Type", "")
 
 
+def verify_checklist_endpoint(base_url: str, html: bytes) -> None:
+    """Exercise the authenticated POST route used by the native Setup guide."""
+    match = SESSION_TOKEN_RE.search(html)
+    if not match or match.group(1) == b"__ATLAS_SESSION_TOKEN__":
+        raise RuntimeError("Frozen dashboard did not receive a session token")
+    request = Request(
+        f"{base_url}/api/creation-checklist",
+        data=json.dumps({
+            "path": "",
+            "purpose": "",
+            "preset": "balanced",
+            "values": {},
+            "quick": False,
+            "atlas": False,
+            "atlas_options": {},
+            "visited": [],
+        }).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "X-Atlas-Session": match.group(1).decode("utf-8"),
+        },
+        method="POST",
+    )
+    with urlopen(request, timeout=10) as response:
+        content_type = response.headers.get("Content-Type", "")
+        payload = json.loads(response.read())
+    if content_type != "application/json; charset=utf-8":
+        raise RuntimeError(
+            f"Unexpected setup-guide content type: {content_type!r}"
+        )
+    if not isinstance(payload.get("steps"), list) or not payload["steps"]:
+        raise RuntimeError("Frozen setup-guide endpoint returned no steps")
+    if not isinstance(payload.get("preflight"), dict):
+        raise RuntimeError("Frozen setup-guide endpoint returned no preflight")
+
+
 def verify_runtime_assets(base_url: str, source_web: Path) -> None:
     html, content_type = fetch_asset(base_url, "")
     if content_type != "text/html; charset=utf-8":
@@ -70,6 +110,8 @@ def verify_runtime_assets(base_url: str, source_web: Path) -> None:
         source = source_web / relative
         if payload != source.read_bytes():
             raise RuntimeError(f"Frozen runtime changed {relative}")
+
+    verify_checklist_endpoint(base_url, html)
 
 
 def smoke_frozen_app(

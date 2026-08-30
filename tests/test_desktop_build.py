@@ -1,6 +1,8 @@
+import json
 import os
 from pathlib import Path
 from urllib.error import URLError
+from urllib.request import Request
 
 import pytest
 
@@ -272,8 +274,20 @@ def test_frozen_runtime_smoke_verifies_local_asset_bytes_and_mime_types(
 ):
     source_web = tmp_path / "web"
     source_web.mkdir()
-    payloads = {"": b"<title>Atlas Studio</title>"}
-    content_types = {"": "text/html; charset=utf-8"}
+    payloads = {
+        "": (
+            b'<meta name="atlas-session-token" content="smoke-token">'
+            b"<title>Atlas Studio</title>"
+        ),
+        "api/creation-checklist": json.dumps({
+            "steps": [{"id": "physical"}],
+            "preflight": {},
+        }).encode("utf-8"),
+    }
+    content_types = {
+        "": "text/html; charset=utf-8",
+        "api/creation-checklist": "application/json; charset=utf-8",
+    }
     for relative, content_type in RUNTIME_ASSETS.items():
         source = source_web / relative
         source.parent.mkdir(parents=True, exist_ok=True)
@@ -295,8 +309,14 @@ def test_frozen_runtime_smoke_verifies_local_asset_bytes_and_mime_types(
         def read(self):
             return payloads[self.relative]
 
-    def fake_open(url, timeout):
-        assert timeout == 5
+    def fake_open(request, timeout):
+        url = request.full_url if isinstance(request, Request) else request
+        if isinstance(request, Request):
+            assert timeout == 10
+            assert request.method == "POST"
+            assert request.headers["X-atlas-session"] == "smoke-token"
+        else:
+            assert timeout == 5
         relative = url.removeprefix("http://127.0.0.1:9999/")
         if relative not in payloads:
             raise URLError(relative)

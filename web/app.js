@@ -3,6 +3,10 @@
  */
 
 const SIMULATION_HEALTH_SCHEMA_VERSION = 2;
+// Keep this in lockstep with world.cell_inspector.CELL_RESPONSE_SCHEMA_VERSION.
+// The desktop bundle owns both halves of this contract; a focused regression
+// test fails the build if one changes without the other.
+const CELL_RESPONSE_SCHEMA_VERSION = 13;
 const WORLD_PANEL_COLLAPSE_KEY = 'atlasStudio.worldPanelCollapsed';
 const MAP_CLASSES_COLLAPSE_KEY = 'atlasStudio.mapClassesCollapsed';
 const BEST_MAP_DRAWING_KEY_PREFIX = 'atlasStudio.bestMapDrawing.';
@@ -3214,7 +3218,7 @@ async function inspectMapCell(lat, lon, options = {}) {
     if (state.activeWorldId !== worldId) return;
     if (!response.ok) throw new Error(data.error || 'cell query failed');
     if (!data || Number(data.schema_version || 0) < 1
-        || Number(data.schema_version || 0) > 7
+        || Number(data.schema_version || 0) > CELL_RESPONSE_SCHEMA_VERSION
         || !data.coordinates || !data.surface) {
       throw new Error(
         'Atlas components are out of sync. Fully close Atlas Studio, reopen it, and try again.'
@@ -13119,6 +13123,7 @@ const CHECKLIST_KEY = 'atlas.creationChecklist';
 
 const checklist = {
   plan: null,
+  error: '',
   open: null,          // which step is expanded
   visited: [],         // steps the author has actually opened
   expert: false,       // Expert view shows the classic dense sheet instead
@@ -13158,6 +13163,7 @@ async function loadCreationChecklist() {
     return;
   }
   checklist.pending = true;
+  checklist.error = '';
   try {
     const response = await fetch('/api/creation-checklist', {
       method: 'POST',
@@ -13174,14 +13180,27 @@ async function loadCreationChecklist() {
         visited: checklist.visited,
       }),
     });
-    if (!response.ok) return;
-    checklist.plan = await response.json();
-    renderCreationChecklist();
+    let payload = {};
+    try {
+      payload = await response.json();
+    } catch (error) {
+      if (response.ok) throw new Error('The setup guide returned unreadable data.');
+    }
+    if (!response.ok) {
+      throw new Error(payload.error || `The setup guide request failed (${response.status}).`);
+    }
+    if (!payload || !Array.isArray(payload.steps)) {
+      throw new Error('The setup guide returned incomplete data.');
+    }
+    checklist.plan = payload;
   } catch (error) {
-    // An unguided Create is exactly what shipped before this; it is not worth
-    // a banner over the thing the author came here to use.
+    checklist.error = error?.message || 'The setup guide could not be loaded.';
   } finally {
     checklist.pending = false;
+    // Render the chrome even without a plan. Otherwise the compact-mode click
+    // changes state internally but appears dead in the desktop app whenever
+    // the first request is slow or fails.
+    renderCreationChecklist();
     if (checklist.refreshQueued) {
       checklist.refreshQueued = false;
       window.setTimeout(loadCreationChecklist, 0);
@@ -13192,16 +13211,47 @@ async function loadCreationChecklist() {
 function renderCreationChecklist() {
   const host = document.getElementById('creation-checklist');
   const list = document.getElementById('checklist-steps');
-  if (!host || !list || !checklist.plan) return;
-  // The preflight is rendered from the checklist plan, so this has to run
-  // whether or not the guide itself is on screen. It was the one thing the
-  // band was doing that nothing else could.
-  renderGenerationPreflight(checklist.plan.preflight);
+  if (!host || !list) return;
   host.classList.remove('hidden');
   // Visibility now belongs to the control that opens it, not to a render.
   syncChecklistChip();
   host.classList.toggle('is-expert', checklist.expert);
   host.classList.toggle('is-compact', checklist.compact || checklist.expert);
+
+  const guideButton = document.getElementById('btn-checklist-mode');
+  if (guideButton) {
+    const expanded = !checklist.compact && !checklist.expert;
+    guideButton.textContent = expanded ? 'Hide guide' : 'Show guide';
+    guideButton.setAttribute('aria-expanded', String(expanded));
+    guideButton.classList.toggle('active', expanded);
+  }
+  document.getElementById('btn-expert-mode')
+    ?.setAttribute('aria-pressed', String(checklist.expert));
+
+  if (!checklist.plan) {
+    const failed = Boolean(checklist.error);
+    const progress = document.getElementById('checklist-progress');
+    const chip = document.getElementById('checklist-progress-chip');
+    if (progress) progress.textContent = failed ? 'Guide unavailable' : 'Loading guide…';
+    if (chip) chip.textContent = failed ? 'Setup guide · retry' : 'Setup guide · loading';
+    list.innerHTML = `
+      <li class="checklist-status ${failed ? 'is-error' : 'is-loading'}"
+          role="${failed ? 'alert' : 'status'}">
+        <strong>${failed ? 'The setup guide could not be loaded.' : 'Loading five setup steps…'}</strong>
+        <span>${failed
+          ? escapeHtml(checklist.error)
+          : 'You can keep configuring the world while Atlas prepares the guide.'}</span>
+        ${failed ? '<button type="button" id="btn-retry-checklist" class="btn btn-ghost btn-sm">Try again</button>' : ''}
+      </li>`;
+    document.getElementById('btn-retry-checklist')
+      ?.addEventListener('click', loadCreationChecklist);
+    return;
+  }
+
+  // The preflight is rendered from the checklist plan, so this has to run
+  // whether or not the guide itself is on screen. It was the one thing the
+  // band was doing that nothing else could.
+  renderGenerationPreflight(checklist.plan.preflight);
 
   const steps = checklist.plan.steps || [];
   // Counts what the author actually did, not what is merely out of their way.
@@ -13223,16 +13273,6 @@ function renderCreationChecklist() {
       ? `Setup guide · ${done} of ${steps.length}`
       : `Setup guide · ${done} of ${steps.length}, ${blocking} needed`;
   }
-  const guideButton = document.getElementById('btn-checklist-mode');
-  if (guideButton) {
-    const expanded = !checklist.compact && !checklist.expert;
-    guideButton.textContent = expanded ? 'Hide guide' : 'Show guide';
-    guideButton.setAttribute('aria-expanded', String(expanded));
-    guideButton.classList.toggle('active', expanded);
-  }
-  document.getElementById('btn-expert-mode')
-    ?.setAttribute('aria-pressed', String(checklist.expert));
-
   list.innerHTML = steps.map(step => renderChecklistStep(step)).join('');
   wireChecklistStep(list);
 }

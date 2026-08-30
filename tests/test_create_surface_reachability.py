@@ -828,8 +828,24 @@ def test_the_setup_guide_is_summoned_and_says_where_you_are():
     assert setup.index("renderCreationChecklist()") < setup.index(
         "setChecklistOpen(opening)")
 
+    # A slow or failed native checklist request must not turn the inner mode
+    # button into a no-op. Chrome state is rendered before plan availability
+    # is checked, and the failure offers a visible recovery action.
+    render = APP[APP.index("function renderCreationChecklist"):]
+    render = render[:render.index("// Always visible beside Generate")]
+    assert render.index("host.classList.toggle('is-compact'") < render.index(
+        "if (!checklist.plan)")
+    assert 'id="btn-retry-checklist"' in render
+    assert "checklist.error" in render
+    loader = APP[APP.index("async function loadCreationChecklist"):]
+    loader = loader[:loader.index("function renderCreationChecklist")]
+    assert "if (!response.ok)" in loader
+    assert "renderCreationChecklist();" in loader
+
     # The count has to reach the chip, or retiring the band costs a glance.
-    render = APP[APP.index("const chip = document.getElementById('checklist-progress-chip')"):]
+    planned = APP[APP.index("const steps = checklist.plan.steps || [];"):]
+    render = planned[planned.index(
+        "const chip = document.getElementById('checklist-progress-chip')"):]
     render = render[:render.index("\n  }")]
     # Both branches, ready and not: the count is the point of the label, and
     # an assertion that only reads one of them passes while half the states

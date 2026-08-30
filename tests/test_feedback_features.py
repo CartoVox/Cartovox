@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 import unittest
@@ -12,7 +13,7 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from world.cell_inspector import inspect_world_cell
+from world.cell_inspector import CELL_RESPONSE_SCHEMA_VERSION, inspect_world_cell
 from world.climate import Climate
 from world.config import CONFIG
 from world.hydrology import Hydrology
@@ -32,6 +33,18 @@ from world.terrain_import import import_heightfield
 
 
 class FeedbackFeatureTests(unittest.TestCase):
+    def test_cell_inspector_client_accepts_the_server_schema(self):
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "web" / "app.js").read_text(encoding="utf-8")
+        match = re.search(
+            r"const CELL_RESPONSE_SCHEMA_VERSION = (\d+);", source)
+        self.assertIsNotNone(match)
+        self.assertEqual(int(match.group(1)), CELL_RESPONSE_SCHEMA_VERSION)
+        self.assertIn(
+            "Number(data.schema_version || 0) > CELL_RESPONSE_SCHEMA_VERSION",
+            source,
+        )
+
     def test_studio_routes_return_cell_contract_and_banded_rainfall(self):
         import studio
 
@@ -54,7 +67,10 @@ class FeedbackFeatureTests(unittest.TestCase):
                 with patch.object(studio.StudioHandler, "_trusted_host", return_value=True):
                     handler.do_GET()
                 self.assertEqual(captured["status"], 200)
-                self.assertEqual(captured["data"]["schema_version"], 13)
+                self.assertEqual(
+                    captured["data"]["schema_version"],
+                    CELL_RESPONSE_SCHEMA_VERSION,
+                )
                 self.assertIn("coordinates", captured["data"])
                 self.assertIn("surface", captured["data"])
 

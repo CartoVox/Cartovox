@@ -59,6 +59,23 @@
   counter-reset: none;
 }
 
+.checklist-status {
+  min-height: 68px;
+  padding: 14px 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  color: var(--ink-2);
+}
+.checklist-status strong { color: var(--ink); font-size: 0.8125rem; }
+.checklist-status span { grid-column: 1; font-size: 0.71875rem; line-height: 1.5; }
+.checklist-status .btn { grid-column: 2; grid-row: 1 / span 2; }
+.checklist-status.is-error {
+  border-left: 3px solid var(--danger);
+  background: color-mix(in srgb, var(--danger) 7%, transparent);
+}
+
 .checklist-step { border-bottom: 1px solid var(--line); }
 .checklist-step:last-child { border-bottom: none; }
 
