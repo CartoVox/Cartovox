@@ -456,6 +456,33 @@ const geologicHistoryDomain = window.AtlasGeologicHistory.create({
   warn: (...args) => console.warn(...args),
 });
 
+const workspaceNavigationDomain = window.AtlasWorkspaceNavigation.create({
+  document,
+  state,
+  elements,
+  storage: localStorage,
+  HTMLElement: window.HTMLElement,
+  requestAnimationFrame: callback => window.requestAnimationFrame(callback),
+  setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+  onPlanetResize: () => window.planetGlobe?.onResize(),
+  syncLoreOverlay,
+  closeCompactWorldPanelsAfterNavigation,
+  renderCapabilityTour,
+  syncMapOverlays,
+  loadAtlasPlates,
+  fitAtlasPlate,
+  loadTravelLab,
+  loadCampaigns,
+  loadHistoricalMap,
+  restoreSettingsDraft,
+  renderActiveCodexView,
+  renderCompareGrid,
+  loadSettingsSchema,
+  loadArchive,
+  loadWorldIntoStudio,
+  loadRegionalProjects,
+});
+
 const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
   document,
   window,
@@ -563,8 +590,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   restoreCandidateWorkspace();
   restoreGenerationPreferences();
   setupDelegatedActions();
-  setupWorldPanel();
-  setupTabs();
+  setupWorkspaceNavigation();
   setupTravelLab();
   setupCampaignStudio();
   setupRegionalProjects();
@@ -572,7 +598,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupWorldExploration();
   setupMapMeasurement();
   setupTextInputModal();
-  setupManual();
   setupDesktopIntegration();
   setupPanZoom();
   setupPlanetToggle();
@@ -641,180 +666,33 @@ document.addEventListener('DOMContentLoaded', async () => {
 // ==========================================================================
 // Navigation & Tabs
 // ==========================================================================
+function setupWorkspaceNavigation() {
+  return workspaceNavigationDomain.init();
+}
+
 function setWorldPanelCollapsed(collapsed, options = {}) {
-  const isCollapsed = Boolean(collapsed);
-  state.worldPanelCollapsed = isCollapsed;
-  elements.studioLayout?.classList.toggle('world-panel-collapsed', isCollapsed);
-  if (elements.btnToggleWorldPanel) {
-    const label = isCollapsed ? 'Show panel' : 'Hide panel';
-    elements.btnToggleWorldPanel.setAttribute('aria-expanded', String(!isCollapsed));
-    elements.btnToggleWorldPanel.setAttribute(
-      'aria-label', `${label}: world details and globe`);
-    elements.btnToggleWorldPanel.title = `${label}: world details and globe`;
-    const visibleLabel = elements.btnToggleWorldPanel.querySelector('.world-panel-toggle-label');
-    if (visibleLabel) visibleLabel.textContent = label;
-  }
-  if (options.persist !== false) {
-    try {
-      localStorage.setItem(WORLD_PANEL_COLLAPSE_KEY, String(isCollapsed));
-    } catch (_error) { /* private browser modes may disable storage */ }
-  }
-  window.requestAnimationFrame(() => {
-    window.planetGlobe?.onResize();
-    // Collapsing the panel widens the map stage without touching the window,
-    // so the marker plane has to be re-registered on the plate's new place.
-    syncLoreOverlay();
-  });
+  return workspaceNavigationDomain.setWorldPanelCollapsed(collapsed, options);
 }
 
 function setupWorldPanel() {
-  let collapsed = false;
-  try {
-    collapsed = localStorage.getItem(WORLD_PANEL_COLLAPSE_KEY) === 'true';
-  } catch (_error) { /* use the visible default */ }
-  setWorldPanelCollapsed(collapsed, { persist: false });
-  elements.btnToggleWorldPanel?.addEventListener('click', () => {
-    setWorldPanelCollapsed(!state.worldPanelCollapsed);
-  });
+  return workspaceNavigationDomain.setupWorldPanel();
 }
 
 function setupTabs() {
-  elements.tabs.forEach(btn => {
-    btn.addEventListener('click', () => {
-      const tabId = btn.dataset.tab;
-      closeCompactWorldPanelsAfterNavigation(tabId);
-      elements.tabs.forEach(b => b.classList.remove('active'));
-      elements.tabViews.forEach(v => v.classList.remove('active'));
-      
-      btn.classList.add('active');
-      const targetView = document.getElementById(`tab-${tabId}`);
-      if (targetView) targetView.classList.add('active');
-      
-      if (tabId === 'studio' && window.planetGlobe) {
-        setTimeout(() => window.planetGlobe.onResize(), 60);
-      }
-      if (tabId === 'studio') {
-        // A restored world can load its image and pending edits while this
-        // workspace is display:none. Register every overlay once the map has
-        // layout dimensions again.
-        setTimeout(syncMapOverlays, 0);
-      }
-      if (tabId === 'atlas') {
-        loadAtlasPlates();
-        setTimeout(fitAtlasPlate, 80);
-      }
-      if (tabId === 'travel') loadTravelLab();
-      if (tabId === 'campaign') loadCampaigns();
-      if (tabId === 'chronicle') loadHistoricalMap();
-      if (tabId === 'explorer') {
-        // Opening a saved world temporarily puts its preset on the shared
-        // header because Studio needs that identity for revision work. The
-        // Create sheet remains a separate authored draft; restore it when the
-        // author comes back instead of making inspection rewrite their next
-        // world.
-        restoreSettingsDraft();
-      }
-      if (tabId === 'dossier') {
-        renderActiveCodexView();
-      }
-      if (tabId === 'compare') renderCompareGrid();
-      if (tabId === 'settings') {
-        loadSettingsSchema();
-      }
-      if (tabId === 'archive') loadArchive();
-      if (tabId !== 'studio' && state.previewReturnWorldId) {
-        const returnWorldId = state.previewReturnWorldId;
-        state.previewReturnWorldId = null;
-        loadWorldIntoStudio(returnWorldId, { restoreTab: false });
-      }
-      window.setTimeout(renderCapabilityTour, 0);
-    });
-  });
-
-  document.querySelectorAll('[data-return-create]').forEach(control => {
-    control.addEventListener('click', event => {
-      event.preventDefault();
-      switchTab('explorer');
-    });
-  });
+  return workspaceNavigationDomain.setupTabs();
 }
 
 function switchTab(tabId, options = {}) {
-  const btn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
-  if (btn) {
-    btn.click();
-    window.setTimeout(renderCapabilityTour, 0);
-    return;
-  }
-  closeCompactWorldPanelsAfterNavigation(tabId);
-  // Advanced Settings is intentionally not a primary lifecycle tab, but it is
-  // still a full workspace for expert authors.
-  elements.tabs.forEach(b => b.classList.remove('active'));
-  elements.tabViews.forEach(v => v.classList.remove('active'));
-  const target = document.getElementById(`tab-${tabId}`);
-  if (target) target.classList.add('active');
-  if (tabId === 'settings') {
-    // Settings is a child workspace of Create, so retain that lifecycle cue in
-    // the primary navigation (especially important in the mobile bottom bar).
-    document.querySelector('.tab-btn[data-tab="explorer"]')?.classList.add('active');
-    window.setTimeout(renderCapabilityTour, 0);
-    return loadSettingsSchema(options.settings || {});
-  }
-  if (tabId === 'region-project') {
-    document.querySelector('.tab-btn[data-tab="studio"]')?.classList.add('active');
-    return loadRegionalProjects();
-  }
+  return workspaceNavigationDomain.switchTab(tabId, options);
 }
 
-let manualReturnFocus = null;
-const DESKTOP_WELCOME_KEY = 'atlasStudio.desktopWelcomeVersion';
-const DESKTOP_UPDATE_DISMISS_KEY = 'atlasStudio.dismissedUpdateVersion';
-
 function setManualOpen(open) {
-  const modal = elements.manualModal;
-  if (!modal) return;
-  if (open) {
-    manualReturnFocus = document.activeElement;
-    modal.classList.remove('hidden');
-    modal.setAttribute('aria-hidden', 'false');
-    modal.querySelector('[data-close-manual]')?.focus();
-  } else {
-    modal.classList.add('hidden');
-    modal.setAttribute('aria-hidden', 'true');
-    if (state.desktopWelcomePending && state.desktopInfo?.version) {
-      localStorage.setItem(DESKTOP_WELCOME_KEY, state.desktopInfo.version);
-      state.desktopWelcomePending = false;
-    }
-    if (manualReturnFocus instanceof HTMLElement) manualReturnFocus.focus();
-    manualReturnFocus = null;
-  }
+  return workspaceNavigationDomain.openManual(open);
 }
 
 function setupManual() {
-  const modal = elements.manualModal;
-  if (!modal) return;
-  document.addEventListener('click', event => {
-    const openControl = event.target.closest('[data-open-manual]');
-    if (openControl) {
-      event.preventDefault();
-      setManualOpen(true);
-      return;
-    }
-    if (event.target.closest('[data-close-manual]')) {
-      event.preventDefault();
-      setManualOpen(false);
-    }
-  });
-  modal.addEventListener('click', event => {
-    if (event.target === modal) setManualOpen(false);
-  });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !modal.classList.contains('hidden')) {
-      setManualOpen(false);
-    }
-  });
+  return workspaceNavigationDomain.setupManual();
 }
-
 function desktopBridge() {
   return desktopIntegrationDomain.bridge();
 }

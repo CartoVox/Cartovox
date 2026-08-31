@@ -123,7 +123,9 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     app = (root / "web" / "app.js").read_text(encoding="utf-8")
     desktop = (root / "web" / "desktop-integration.js").read_text(
         encoding="utf-8")
-    js = app + "\n" + desktop
+    navigation = (root / "web" / "workspace-navigation.js").read_text(
+        encoding="utf-8")
+    js = "\n".join((app, desktop, navigation))
     map_catalog = (root / "world" / "map_catalog.py").read_text(
         encoding="utf-8")
 

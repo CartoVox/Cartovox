@@ -20,6 +20,8 @@ from conftest import strip_comments
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+NAVIGATION = (ROOT / "web" / "workspace-navigation.js").read_text(
+    encoding="utf-8")
 EDITOR = (ROOT / "web" / "editor.js").read_text(encoding="utf-8")
 CAMPAIGN = (ROOT / "web" / "campaign.js").read_text(encoding="utf-8")
 CHRONICLE = (ROOT / "web" / "chronicle.js").read_text(encoding="utf-8")
@@ -277,7 +279,8 @@ class SideEffectProtectionTests(unittest.TestCase):
         self.assertIn("loadWorldIntoStudio(result.world_id)", actions)
 
     def test_returning_to_create_restores_the_sheet_world_open_reset(self):
-        tabs = function_block(APP, "setupTabs")
+        tabs = NAVIGATION[NAVIGATION.index("function activatePrimaryTab"):
+                          NAVIGATION.index("function setupTabs")]
         self.assertIn("tabId === 'explorer'", tabs)
         self.assertIn("restoreSettingsDraft();", tabs)
         opened = function_block(APP, "loadWorldIntoStudio")

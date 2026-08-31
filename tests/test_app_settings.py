@@ -66,7 +66,8 @@ STATE_OWNERSHIP = {
     "atlasStudio.layoutPreferences.v1": ("dashboard-shell.js", CLEAR, ""),
     "atlasStudio.collapsedPanels.v1": ("dashboard-shell.js", CLEAR, ""),
     "atlasStudio.workspaceTabs.v1": ("dashboard-shell.js", CLEAR, ""),
-    "atlasStudio.worldPanelCollapsed": ("app.js", CLEAR, ""),
+    "atlasStudio.worldPanelCollapsed": (
+        "workspace-navigation.js", CLEAR, ""),
     "atlasStudio.mapClassesCollapsed": ("app.js", CLEAR, ""),
     "atlasStudio.openSettingsGroups": ("app.js", CLEAR, ""),
     "atlasStudio.generationOptions": ("app.js", CLEAR, ""),
@@ -76,7 +77,7 @@ STATE_OWNERSHIP = {
     "atlasStudio.dismissedUpdateVersion": (
         "desktop-integration.js", CLEAR, ""),
     "atlasStudio.desktopWelcomeVersion": (
-        "desktop-integration.js", CLEAR, ""),
+        "workspace-navigation.js", CLEAR, ""),
     "atlasStudio.localDiagnosticsEnabled.v1": (
         "diagnostics.js", CLEAR, "explicit opt-in for local diagnostics"),
     "atlasStudio.localDiagnostics.v1": (
