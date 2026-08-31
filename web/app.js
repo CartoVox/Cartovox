@@ -794,6 +794,31 @@ const mapCatalogDomain = window.AtlasMapCatalog.create({
   logError: (...args) => console.error(...args),
 });
 
+const mapMeasurementDomain = window.AtlasMapMeasurement.create({
+  document,
+  state,
+  elements: {
+    btnMapMeasure: elements.btnMapMeasure,
+    btnMeasureUndo: elements.btnMeasureUndo,
+    btnMeasureClear: elements.btnMeasureClear,
+    measureMapOverlay: elements.measureMapOverlay,
+    activeMapImg: elements.activeMapImg,
+    mapMeasurePanel: elements.mapMeasurePanel,
+    mapMeasureTotal: elements.mapMeasureTotal,
+    mapMeasureDetail: elements.mapMeasureDetail,
+    mapMouseCoords: elements.mapMouseCoords,
+    cellInspector: elements.cellInspector,
+  },
+  mapGeometry: window.AtlasMapGeometry,
+  displayUnit,
+  currentMapView,
+  currentGeoFrame,
+  setRegionLensArmed,
+  setClimateExplainArmed,
+  selectMapView,
+  mapEditor: () => window.mapEditor,
+});
+
 const candidateWorkspaceDomain = window.AtlasCandidateWorkspace.create({
   document,
   state,
@@ -1608,201 +1633,60 @@ function currentGeoRect() {
     : null;
 }
 
-function currentMapCanMeasure() {
-  const view = currentMapView();
-  return Boolean(state.activeWorldId && view && view.layout === 'world-map');
+function currentMapCanMeasure(...args) {
+  return mapMeasurementDomain.currentMapCanMeasure(...args);
 }
 
-function activePlanetRadiusKm() {
-  const world = state.activeWorldData || {};
-  const candidates = [
-    world.planet_radius_km,
-    world.manifest?.resolved_config?.radius_km,
-    world.summary?.planet?.radius_km,
-  ];
-  const radius = candidates.map(Number).find(value => Number.isFinite(value) && value > 0);
-  return radius || null;
+function activePlanetRadiusKm(...args) {
+  return mapMeasurementDomain.activePlanetRadiusKm(...args);
 }
 
-function formatMapDistance(distanceKm) {
-  const value = Number(distanceKm);
-  if (!Number.isFinite(value)) return '—';
-  return displayUnit('distance-km', value, value < 10 ? 1 : 0,
-    { fixed: value < 10 });
+function formatMapDistance(...args) {
+  return mapMeasurementDomain.formatMapDistance(...args);
 }
 
-function defaultMapMouseHint() {
-  const view = currentMapView();
-  if (!state.activeWorldId) return 'Preview only · generate this world for cell inspection';
-  if (view?.inspectable === false) return 'Composite or illustrated sheet · cell inspection is unavailable';
-  return 'Hover for coordinates · click to inspect';
+function defaultMapMouseHint(...args) {
+  return mapMeasurementDomain.defaultMapMouseHint(...args);
 }
 
-function measurementPointMarkup(point, plate, className) {
-  const projected = window.AtlasMapGeometry.latLonToPoint(
-    { left: 0, top: 0, width: plate.width, height: plate.height },
-    point.lat, point.lon);
-  return `<circle class="measure-point ${className}" cx="${projected.x.toFixed(3)}" `
-    + `cy="${projected.y.toFixed(3)}" r="4.2"></circle>`;
+function measurementPointMarkup(...args) {
+  return mapMeasurementDomain.measurementPointMarkup(...args);
 }
 
-function measurementSegmentsMarkup(points, plate, className, withShadow = false) {
-  const local = { left: 0, top: 0, width: plate.width, height: plate.height };
-  return window.AtlasMapGeometry.greatCircleSegments(points).map(segment => {
-    const value = segment.map(point => {
-      const projected = window.AtlasMapGeometry.latLonToPoint(
-        local, point.lat, point.lon);
-      return `${projected.x.toFixed(3)},${projected.y.toFixed(3)}`;
-    }).join(' ');
-    return `${withShadow ? `<polyline class="measure-route-shadow" points="${value}"></polyline>` : ''}`
-      + `<polyline class="${className}" points="${value}"></polyline>`;
-  }).join('');
+function measurementSegmentsMarkup(...args) {
+  return mapMeasurementDomain.measurementSegmentsMarkup(...args);
 }
 
-function renderMapMeasurementOverlay(plate) {
-  const svg = elements.measureMapOverlay;
-  if (!svg || !plate || !window.AtlasMapGeometry) return;
-  const fixed = state.mapMeasurePoints;
-  const preview = fixed.length && state.mapMeasureHover
-    ? [fixed[fixed.length - 1], state.mapMeasureHover] : [];
-  const route = measurementSegmentsMarkup(fixed, plate, 'measure-route-line', true);
-  const live = measurementSegmentsMarkup(preview, plate, 'measure-route-preview');
-  const points = fixed.map((point, index) =>
-    measurementPointMarkup(point, plate, index === 0 ? 'is-start' : '')).join('');
-  const hover = state.mapMeasureHover
-    ? measurementPointMarkup(state.mapMeasureHover, plate, 'is-hover') : '';
-  svg.innerHTML = route + live + points + hover;
-  const radius = activePlanetRadiusKm();
-  const total = radius
-    ? window.AtlasMapGeometry.pathDistanceKm(fixed, radius) : null;
-  svg.setAttribute('aria-label', fixed.length > 1 && total != null
-    ? `Measured route, ${formatMapDistance(total)} across ${fixed.length} points`
-    : 'Measured great-circle route');
+function renderMapMeasurementOverlay(...args) {
+  return mapMeasurementDomain.renderOverlay(...args);
 }
 
-function syncMapMeasurementOverlay() {
-  const svg = elements.measureMapOverlay;
-  const img = elements.activeMapImg;
-  if (!svg || !img || !window.AtlasMapGeometry) return;
-  const plate = window.AtlasMapGeometry.geoRectInLayout(img, currentGeoFrame());
-  if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
-  svg.style.left = `${plate.left}px`;
-  svg.style.top = `${plate.top}px`;
-  svg.style.width = `${plate.width}px`;
-  svg.style.height = `${plate.height}px`;
-  svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
-  renderMapMeasurementOverlay(plate);
+function syncMapMeasurementOverlay(...args) {
+  return mapMeasurementDomain.syncOverlay(...args);
 }
 
-function updateMapMeasurementUI() {
-  const radius = activePlanetRadiusKm();
-  const points = state.mapMeasurePoints;
-  const fixedTotal = radius
-    ? window.AtlasMapGeometry.pathDistanceKm(points, radius) : null;
-  const liveDistance = radius && points.length && state.mapMeasureHover
-    ? window.AtlasMapGeometry.greatCircleDistanceKm(
-      points[points.length - 1], state.mapMeasureHover, radius)
-    : 0;
-  if (!radius) {
-    elements.mapMeasureTotal.textContent = 'Saved planet radius unavailable';
-    elements.mapMeasureDetail.textContent = 'This world cannot be measured without its saved radius.';
-  } else if (!points.length) {
-    elements.mapMeasureTotal.textContent = 'Click the map to set the start';
-    elements.mapMeasureDetail.textContent = `${displayUnit('distance-km', radius, 0)} planet radius · Esc exits`;
-  } else {
-    const previewTotal = Number(fixedTotal || 0) + Number(liveDistance || 0);
-    elements.mapMeasureTotal.textContent = liveDistance
-      ? `${formatMapDistance(previewTotal)} to pointer`
-      : points.length === 1 ? 'Start point set' : `${formatMapDistance(fixedTotal)} total`;
-    const pointLabel = `${points.length} fixed ${points.length === 1 ? 'point' : 'points'}`;
-    const liveLabel = liveDistance ? ` · +${formatMapDistance(liveDistance)} live` : '';
-    elements.mapMeasureDetail.textContent = `${pointLabel}${liveLabel} · ${displayUnit('distance-km', radius, 0)} radius · Esc exits`;
-  }
-  elements.btnMeasureUndo.disabled = !points.length;
-  elements.btnMeasureClear.disabled = !points.length;
+function updateMapMeasurementUI(...args) {
+  return mapMeasurementDomain.updateUI(...args);
 }
 
-function refreshMapMeasurementVisibility() {
-  const radius = activePlanetRadiusKm();
-  const canPlace = currentMapCanMeasure();
-  const enabled = Boolean(state.mapMeasureEnabled && radius);
-  elements.btnMapMeasure.disabled = !state.activeWorldId || !radius;
-  elements.btnMapMeasure.setAttribute('aria-disabled', String(elements.btnMapMeasure.disabled));
-  elements.btnMapMeasure.setAttribute('aria-pressed', String(enabled));
-  elements.btnMapMeasure.textContent = enabled ? 'Measuring…' : 'Measure';
-  elements.mapMeasurePanel.classList.toggle('hidden', !enabled);
-  elements.measureMapOverlay.classList.toggle('hidden', !enabled || !canPlace);
-  document.getElementById('map-viewport')?.classList.toggle('is-measuring', enabled && canPlace);
-  if (enabled) {
-    updateMapMeasurementUI();
-    if (!canPlace) {
-      elements.mapMeasureTotal.textContent = 'Choose a whole-world map';
-      elements.mapMeasureDetail.textContent = 'Measurement pauses on composite and illustrated sheets · Esc exits';
-      elements.mapMouseCoords.textContent = 'Choose a whole-world map to continue measuring';
-    }
-  }
-  syncMapMeasurementOverlay();
+function refreshMapMeasurementVisibility(...args) {
+  return mapMeasurementDomain.refreshVisibility(...args);
 }
 
-function setMapMeasureEnabled(enabled) {
-  const next = Boolean(enabled && state.activeWorldId && activePlanetRadiusKm());
-  if (next && state.regionLensArmed) setRegionLensArmed(false);
-  if (next && state.climateExplainArmed) setClimateExplainArmed(false);
-  if (next && window.mapEditor?.activeTool !== 'view') {
-    document.querySelector('.editor-tool-btn[data-tool="view"]')?.click();
-  }
-  if (!next || !state.mapMeasureEnabled) {
-    state.mapMeasurePoints = [];
-    state.mapMeasureHover = null;
-  }
-  state.mapMeasureEnabled = next;
-  if (next && !currentMapCanMeasure()) selectMapView('relief');
-  if (elements.mapMouseCoords) {
-    elements.mapMouseCoords.textContent = next
-      ? 'Click the map to set the measurement start' : defaultMapMouseHint();
-  }
-  refreshMapMeasurementVisibility();
+function setMapMeasureEnabled(...args) {
+  return mapMeasurementDomain.setEnabled(...args);
 }
 
-function setMapMeasureHover(point) {
-  state.mapMeasureHover = point && state.mapMeasureEnabled ? point : null;
-  updateMapMeasurementUI();
-  syncMapMeasurementOverlay();
+function setMapMeasureHover(...args) {
+  return mapMeasurementDomain.setHover(...args);
 }
 
-function addMapMeasurePoint(point) {
-  if (!state.mapMeasureEnabled || !point) return;
-  state.mapMeasurePoints.push({
-    lat: Number(point.lat.toFixed(5)),
-    lon: Number(point.lon.toFixed(5)),
-  });
-  state.mapMeasureHover = state.mapMeasurePoints[state.mapMeasurePoints.length - 1];
-  elements.cellInspector?.classList.add('hidden');
-  updateMapMeasurementUI();
-  syncMapMeasurementOverlay();
+function addMapMeasurePoint(...args) {
+  return mapMeasurementDomain.addPoint(...args);
 }
 
 function setupMapMeasurement() {
-  elements.btnMapMeasure?.addEventListener('click', () =>
-    setMapMeasureEnabled(!state.mapMeasureEnabled));
-  elements.btnMeasureUndo?.addEventListener('click', () => {
-    state.mapMeasurePoints.pop();
-    state.mapMeasureHover = null;
-    updateMapMeasurementUI();
-    syncMapMeasurementOverlay();
-  });
-  elements.btnMeasureClear?.addEventListener('click', () => {
-    state.mapMeasurePoints = [];
-    state.mapMeasureHover = null;
-    updateMapMeasurementUI();
-    syncMapMeasurementOverlay();
-    elements.mapMouseCoords.textContent = 'Click the map to set the measurement start';
-  });
-  document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || !state.mapMeasureEnabled) return;
-    if (document.querySelector('.modal-overlay:not(.hidden)')) return;
-    setMapMeasureEnabled(false);
-  });
+  return mapMeasurementDomain.init();
 }
 
 // Controls floating over the map own their pointer and wheel gestures. Keep
