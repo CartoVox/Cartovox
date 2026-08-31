@@ -521,6 +521,13 @@ const renderStudioDomain = window.AtlasRenderStudio.create({
   clearInterval: timer => window.clearInterval(timer),
 });
 
+const testerReportsDomain = window.AtlasTesterReports.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+});
+
 const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
   document,
   window,
@@ -633,6 +640,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupClimateLab();
   setupErosionLab();
   setupRenderStudio();
+  setupTesterReports();
   setupTravelLab();
   setupCampaignStudio();
   setupRegionalProjects();
@@ -9407,307 +9415,63 @@ async function openRenderStudio() {
    are off rather than simply omitting them.
    --------------------------------------------------------------------------- */
 
-const testerReport = {
-  catalog: null,
-  place: null,        // {latitude, longitude, layer}
-  share: null,
-  answers: {},
-  drawing: false,
-  hasShot: false,
-};
+function setupTesterReports() {
+  return testerReportsDomain.init();
+}
 
 async function loadReportCatalog() {
-  if (testerReport.catalog) return testerReport.catalog;
-  const response = await fetch('/api/tester-report');
-  testerReport.catalog = await response.json();
-  if (!testerReport.share) {
-    testerReport.share = {};
-    testerReport.catalog.sections.forEach((section) => {
-      testerReport.share[section.id] = !!section.default;
-    });
-  }
-  return testerReport.catalog;
+  return testerReportsDomain.load();
 }
 
 function renderReportSections() {
-  const host = document.getElementById('report-sections');
-  const catalog = testerReport.catalog;
-  if (!host || !catalog) return;
-  host.innerHTML = '';
-  catalog.sections.forEach((section) => {
-    const row = document.createElement('label');
-    row.className = 'report-section'
-      + (section.sensitive ? ' report-section-sensitive' : '');
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.checked = !!testerReport.share[section.id];
-    box.addEventListener('change', () => {
-      testerReport.share[section.id] = box.checked;
-      document.getElementById('report-shot')
-        ?.classList.toggle('hidden', !testerReport.share.screenshot);
-      renderReportPrivacy();
-    });
-    const text = document.createElement('span');
-    text.innerHTML = `<strong>${escapeHtml(section.label)}</strong>`;
-    const note = document.createElement('small');
-    note.textContent = section.note;
-    text.appendChild(document.createElement('br'));
-    text.appendChild(note);
-    row.append(box, text);
-    host.appendChild(row);
-  });
-  renderReportPrivacy();
+  return testerReportsDomain.renderSections();
 }
 
 function renderReportPrivacy() {
-  const host = document.getElementById('report-privacy');
-  if (!host || !testerReport.catalog) return;
-  const off = testerReport.catalog.sections
-    .filter((section) => !testerReport.share[section.id])
-    .map((section) => section.label);
-  host.textContent = testerReport.catalog.privacy
-    + (off.length ? ` Leaving out: ${off.join(', ')}.` : '');
+  return testerReportsDomain.renderPrivacy();
 }
 
 function renderReportChecklist() {
-  const select = document.getElementById('report-checklist');
-  const host = document.getElementById('report-checklist-items');
-  const note = document.getElementById('report-checklist-note');
-  const catalog = testerReport.catalog;
-  if (!select || !host || !catalog) return;
-
-  if (!select.options.length) {
-    const none = document.createElement('option');
-    none.value = '';
-    none.textContent = 'None — just this report';
-    select.appendChild(none);
-    catalog.checklists.forEach((entry) => {
-      const option = document.createElement('option');
-      option.value = entry.id;
-      option.textContent = entry.label;
-      select.appendChild(option);
-    });
-  }
-
-  const chosen = catalog.checklists.find((entry) => entry.id === select.value);
-  note.textContent = chosen ? chosen.note : '';
-  host.innerHTML = '';
-  if (!chosen) return;
-  chosen.items.forEach((item) => {
-    const row = document.createElement('div');
-    row.className = 'report-check';
-    const prompt = document.createElement('div');
-    prompt.className = 'report-check-prompt';
-    prompt.innerHTML = `${escapeHtml(item.prompt)}<br><small>Look at: `
-      + `${escapeHtml(item.look_at)}</small>`;
-    const group = document.createElement('div');
-    group.className = 'report-check-answers';
-    catalog.answers.filter((answer) => answer !== 'skipped').forEach((answer) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'report-answer';
-      button.textContent = answer;
-      button.addEventListener('click', () => {
-        // Clicking the chosen answer again clears it back to skipped, so a
-        // mis-click is not a permanent claim about the world.
-        testerReport.answers[item.id] =
-          testerReport.answers[item.id] === answer ? undefined : answer;
-        renderReportAnswers(chosen);
-      });
-      group.appendChild(button);
-    });
-    const comment = document.createElement('input');
-    comment.type = 'text';
-    comment.placeholder = 'a note, if you have one';
-    comment.addEventListener('change', () => {
-      testerReport.answers[item.id + '_comment'] = comment.value;
-    });
-    row.append(prompt, group, comment);
-    row.dataset.item = item.id;
-    host.appendChild(row);
-  });
-  renderReportAnswers(chosen);
+  return testerReportsDomain.renderChecklist();
 }
 
 function renderReportAnswers(chosen) {
-  document.querySelectorAll('#report-checklist-items .report-check').forEach((row) => {
-    const chosenAnswer = testerReport.answers[row.dataset.item];
-    row.querySelectorAll('.report-answer').forEach((button) => {
-      button.classList.toggle('active', button.textContent === chosenAnswer);
-    });
-  });
+  return testerReportsDomain.renderAnswers(chosen);
 }
 
 function reportPayload() {
-  const answers = {};
-  Object.entries(testerReport.answers).forEach(([key, value]) => {
-    if (value !== undefined && value !== '') answers[key] = value;
-  });
-  return {
-    expected: document.getElementById('report-expected')?.value || '',
-    observed: document.getElementById('report-observed')?.value || '',
-    steps: document.getElementById('report-steps')?.value || '',
-    latitude: testerReport.place?.latitude ?? null,
-    longitude: testerReport.place?.longitude ?? null,
-    layer: testerReport.place?.layer || state.activeLayer || '',
-    checklist: document.getElementById('report-checklist')?.value || '',
-    answers,
-    share: testerReport.share || {},
-  };
+  return testerReportsDomain.payload();
 }
 
 /* The screenshot is drawn here rather than taken by the app: the tester marks
    what is wrong, and only the map goes in — not the rest of their screen. */
 function captureReportShot() {
-  const canvas = document.getElementById('report-shot-canvas');
-  const image = document.getElementById('active-map-img');
-  const status = document.getElementById('report-status');
-  if (!canvas || !image || !image.naturalWidth) {
-    if (status) status.textContent = 'No map is open to capture.';
-    return;
-  }
-  const width = Math.min(image.naturalWidth, 1600);
-  const height = Math.round(image.naturalHeight * (width / image.naturalWidth));
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d');
-  context.drawImage(image, 0, 0, width, height);
-  testerReport.hasShot = true;
-  if (status) status.textContent = 'Captured. Drag on it to circle what is wrong.';
+  return testerReportsDomain.captureShot();
 }
 
 function setupReportCanvas() {
-  const canvas = document.getElementById('report-shot-canvas');
-  if (!canvas) return;
-  const position = (event) => {
-    const box = canvas.getBoundingClientRect();
-    return [(event.clientX - box.left) * (canvas.width / box.width),
-            (event.clientY - box.top) * (canvas.height / box.height)];
-  };
-  canvas.addEventListener('pointerdown', (event) => {
-    if (!testerReport.hasShot) return;
-    testerReport.drawing = true;
-    canvas.setPointerCapture(event.pointerId);
-    const context = canvas.getContext('2d');
-    context.strokeStyle = '#ff3b30';
-    context.lineWidth = Math.max(2, canvas.width / 320);
-    context.lineCap = 'round';
-    context.lineJoin = 'round';
-    context.beginPath();
-    context.moveTo(...position(event));
-  });
-  canvas.addEventListener('pointermove', (event) => {
-    if (!testerReport.drawing) return;
-    const context = canvas.getContext('2d');
-    context.lineTo(...position(event));
-    context.stroke();
-  });
-  const stop = () => { testerReport.drawing = false; };
-  canvas.addEventListener('pointerup', stop);
-  canvas.addEventListener('pointercancel', stop);
+  return testerReportsDomain.setupCanvas();
 }
 
 function reportScreenshot() {
-  if (!testerReport.share?.screenshot || !testerReport.hasShot) return null;
-  const canvas = document.getElementById('report-shot-canvas');
-  return canvas ? canvas.toDataURL('image/png') : null;
+  return testerReportsDomain.screenshot();
 }
 
 function openReportModal(place) {
-  const modal = document.getElementById('report-modal');
-  if (!modal || !state.activeWorldId) return;
-  testerReport.place = place || null;
-  loadReportCatalog().then(() => {
-    renderReportSections();
-    renderReportChecklist();
-    const where = document.getElementById('report-place');
-    if (where) {
-      where.textContent = place
-        ? `Reporting ${place.latitude.toFixed(3)}, ${place.longitude.toFixed(3)}`
-          + ` on the ${place.layer} layer. Everything reproducible about this`
-          + ' moment is collected for you.'
-        : 'No particular place — reporting the world as a whole.';
-    }
-    document.getElementById('report-shot')
-      ?.classList.toggle('hidden', !testerReport.share.screenshot);
-    modal.classList.remove('hidden');
-    modal.setAttribute('aria-hidden', 'false');
-  });
+  return testerReportsDomain.open(place);
 }
 
 function closeReportModal() {
-  const modal = document.getElementById('report-modal');
-  modal?.classList.add('hidden');
-  modal?.setAttribute('aria-hidden', 'true');
+  return testerReportsDomain.close();
 }
 
 async function previewTesterReport() {
-  const status = document.getElementById('report-status');
-  const preview = document.getElementById('report-preview');
-  if (!state.activeWorldId) return;
-  status.textContent = 'Collecting…';
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/tester-report/preview`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reportPayload()) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'could not collect the report');
-    preview.textContent = data.markdown;
-    preview.classList.remove('hidden');
-    status.textContent = 'This is everything it collected. Nothing has been '
-      + 'written or sent yet.';
-  } catch (error) {
-    status.textContent = error.message;
-  }
+  return testerReportsDomain.preview();
 }
 
 async function writeTesterReport() {
-  const status = document.getElementById('report-status');
-  if (!state.activeWorldId) return;
-  status.textContent = 'Writing…';
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/tester-report/write`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...reportPayload(),
-                               screenshot: reportScreenshot() }) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'could not write the report');
-    const preview = document.getElementById('report-preview');
-    preview.textContent = data.markdown;
-    preview.classList.remove('hidden');
-    status.innerHTML = `Written to <code>${escapeHtml(data.folder)}</code> beside `
-      + `this world (${data.files.map(escapeHtml).join(', ')}). It stays on this `
-      + 'machine. <a href="/api/worlds/'
-      + encodeURIComponent(state.activeWorldId)
-      + '/tester-report/download?name=' + encodeURIComponent(data.name)
-      + '">Download it as a .zip</a> when you want to attach it to an issue.';
-  } catch (error) {
-    status.textContent = error.message;
-  }
+  return testerReportsDomain.write();
 }
-
-document.addEventListener('DOMContentLoaded', () => {
-  setupReportCanvas();
-  document.getElementById('btn-close-report')?.addEventListener('click', closeReportModal);
-  document.getElementById('btn-report-preview')?.addEventListener('click', previewTesterReport);
-  document.getElementById('btn-report-write')?.addEventListener('click', writeTesterReport);
-  document.getElementById('report-checklist')?.addEventListener('change', renderReportChecklist);
-  document.getElementById('btn-report-shot-capture')?.addEventListener('click', captureReportShot);
-  document.getElementById('btn-report-shot-clear')?.addEventListener('click', captureReportShot);
-  document.getElementById('btn-report-this-place')?.addEventListener('click', () => {
-    openReportModal(state.reportPlace);
-  });
-  // The same report, reachable without having clicked a cell first: a map can
-  // be wrong as a whole, not only at a point.
-  document.getElementById('btn-report-map')?.addEventListener('click', () => {
-    openReportModal(state.reportPlace || null);
-  });
-  document.getElementById('report-modal')?.addEventListener('click', (event) => {
-    if (event.target.id === 'report-modal') closeReportModal();
-  });
-});
 
 /* ---------------------------------------------------------------------------
    Tectonic Director
