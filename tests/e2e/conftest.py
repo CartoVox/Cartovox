@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sys
 import threading
 import time
@@ -123,7 +124,7 @@ class AtlasBrowserPage:
             self.page.reload(wait_until="domcontentloaded")
         finally:
             self.failures.ignore_navigation_aborts = False
-        self.page.locator("#archive-grid article.world-card").wait_for(
+        self.page.locator("#archive-grid article.world-card").first.wait_for(
             state="visible")
         self.page.wait_for_function("""
           document.querySelector('#tab-explorer')?.dataset.createRouteState
@@ -132,19 +133,65 @@ class AtlasBrowserPage:
 
 
 def _fixture_world(data_root: Path) -> Path:
+    fixture_path = data_root / "worlds" / "world_professionalization"
+    if fixture_path.exists():
+        shutil.rmtree(fixture_path)
+    return _build_saved_fixture(
+        "world_professionalization", "Meridian Test World",
+        "Browser fixture baseline")
+
+
+def _build_saved_fixture(world_id: str, display_name: str,
+                         revision_label: str) -> Path:
     from professionalization_world import build_professionalization_world
-    from world.manifest import read_json, record_revision
+    from world.manifest import read_json, record_revision, update_manifest
     from world.manager import rebuild_index
     from world.paths import worlds_root
 
-    world_dir = build_professionalization_world(worlds_root())
+    world_dir = build_professionalization_world(
+        worlds_root(), world_id=world_id)
+    if display_name != "Meridian Test World":
+        update_manifest(str(world_dir), {
+            "name": display_name,
+            "tags": ["fixture", "browser-recovery"],
+            "notes": "Disposable recovery-path browser fixture.",
+        })
     config = read_json(str(world_dir / "world_config.json"), {})
     record_revision(
-        str(world_dir), kind="generate", label="Browser fixture baseline",
+        str(world_dir), kind="generate", label=revision_label,
         resolved_config=config,
     )
     rebuild_index()
     return world_dir
+
+
+@pytest.fixture
+def recovery_page(atlas_page: AtlasBrowserPage) -> Iterator[AtlasBrowserPage]:
+    """Create one exact disposable world for destructive Library controls."""
+    from world.manager import rebuild_index
+    from world.trash import delete_trash_entry, list_trash
+
+    world_id = "world_recovery_fixture"
+    world_path = atlas_page.server.data_root / "worlds" / world_id
+
+    def remove_recovery_state() -> None:
+        if world_path.exists():
+            shutil.rmtree(world_path)
+        for entry in list_trash():
+            if entry.get("world_id") == world_id:
+                delete_trash_entry(entry["entry_id"])
+        rebuild_index()
+
+    remove_recovery_state()
+    try:
+        _build_saved_fixture(
+            world_id, "Recovery Test World", "Recovery fixture baseline")
+        atlas_page.reload()
+        yield atlas_page
+    finally:
+        # A failed destructive journey must not poison the other viewport or
+        # any later smoke test. Both paths are inside the isolated temp root.
+        remove_recovery_state()
 
 
 @pytest.fixture(scope="session")
@@ -285,6 +332,10 @@ def atlas_page(
     request: pytest.FixtureRequest,
 ) -> Iterator[AtlasBrowserPage]:
     """Give each test clean storage, strict failure collectors, and tracing."""
+    # Browser storage is already per-context. Reset the exact deterministic
+    # saved world as well, so a failed authoring journey cannot leak a draft,
+    # era, campaign, or revision into the next viewport.
+    _fixture_world(atlas_server.data_root)
     context = browser_engine.new_context(
         viewport={"width": viewport["width"], "height": viewport["height"]})
     context.add_init_script("""
@@ -323,7 +374,8 @@ def atlas_page(
 
     page.goto(atlas_server.url, wait_until="domcontentloaded")
     page.locator("#tab-archive.active").wait_for(state="visible")
-    page.locator("#archive-grid article.world-card").wait_for(state="visible")
+    page.locator("#archive-grid article.world-card").first.wait_for(
+        state="visible")
     # Atlas intentionally keeps some long-lived pollers, so network-idle is
     # not its readiness contract. The Create route leaving `loading` is the
     # app's own bounded startup contract.

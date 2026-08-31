@@ -268,6 +268,8 @@ function setWorldUIState(mode) {
     elements.btnMapMeasure.setAttribute('aria-disabled', String(!hasSavedWorld));
   }
   [
+    document.getElementById('btn-open-sculptor'),
+    document.getElementById('btn-open-render'),
     elements.btnExportMarkdown,
     elements.btnExportObsidianZip,
     document.getElementById('btn-export-handbooks-zip'),
@@ -7990,7 +7992,7 @@ async function loadArchive() {
   } catch (err) {
     console.error('Failed to load archive:', err);
   }
-  loadTrash();
+  await loadTrash();
 }
 
 // ==========================================================================
@@ -8130,6 +8132,9 @@ function setupTrash() {
       const result = await trashCommand(
         'restore', { entry_id: restore.getAttribute('data-trash-restore') });
       if (result) {
+        // Wait for both Library surfaces to finish rendering before publishing
+        // the outcome. Otherwise loadArchive's background trash refresh can
+        // erase this confirmation a moment after it appears.
         await loadArchive();
         if (el.status) {
           el.status.textContent = result.renamed
@@ -8526,7 +8531,8 @@ async function saveLoreOverrides() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ overrides: state.loreOverrides })
     });
-    if (!res.ok) throw new Error('save failed');
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error || 'The canon edit could not be saved');
     await refreshWorldData();
     status.textContent = 'saved & reapplied';
     status.style.color = 'var(--accent-green)';

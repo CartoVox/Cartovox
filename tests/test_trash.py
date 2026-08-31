@@ -267,6 +267,24 @@ class LibraryThumbnailTests(unittest.TestCase):
         self.assertIn("card-media-missing", block)
 
 
+class LibraryTrashFeedbackTests(unittest.TestCase):
+    def test_archive_refresh_finishes_before_restore_feedback_is_published(self):
+        app = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(
+            encoding="utf-8")
+        load_archive = app[app.index("async function loadArchive()") :]
+        load_archive = load_archive[:load_archive.index(
+            "// ==========================================================================\n"
+            "// Trash")]
+        self.assertIn("await loadTrash();", load_archive)
+
+        restore = app[app.index("const restore = event.target.closest") :]
+        restore = restore[:restore.index("const remove = event.target.closest")]
+        self.assertLess(
+            restore.index("await loadArchive();"),
+            restore.index("Restored to the library."),
+        )
+
+
 class JobRetirementTests(unittest.TestCase):
     """Finished jobs used to keep their whole transcript forever."""
 

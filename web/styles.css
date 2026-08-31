@@ -5312,6 +5312,18 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .create-primary-actions { min-width: 0; width: 100%; }
   .create-primary-actions .btn { min-height: 42px; }
   .create-primary-note { text-align: left; }
+  /* Run advice is part of the compact toolbar flow. These selectors include
+     the toolbar relationship so they keep precedence over the later shared
+     notice positioning without adding a second mobile media block. */
+  .create-toolbar > .preflight-notices {
+    position: static;
+    order: 2;
+    width: 100%;
+    align-items: stretch;
+  }
+  .create-toolbar > .preflight-notices > .preflight-notice {
+    max-width: none;
+  }
   .page { padding: 22px 14px 72px; }
   .page-head { margin-bottom: 20px; }
   .page-head h1 { font-size: 1.375rem; }
@@ -7203,7 +7215,10 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   pointer-events: none;
 }
 .preflight-notice {
-  pointer-events: auto;
+  /* Advice must never turn the control beneath it into a dead zone. Only its
+     own explicit actions receive pointer events; text remains readable and
+     clicks pass through to the workspace. */
+  pointer-events: none;
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -7217,6 +7232,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   font-size: 0.6875rem;
   line-height: 1.45;
 }
+.preflight-notice :is(button, a) { pointer-events: auto; }
 .preflight-notice strong { color: var(--accent-hi); margin-right: 4px; }
 .preflight-notice .btn { flex: 0 0 auto; }
 .preflight-notice-close {

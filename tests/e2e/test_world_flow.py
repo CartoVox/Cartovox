@@ -115,7 +115,21 @@ def test_campaign_and_chronicle_persist_across_reload(atlas_page):
     page.locator("#campaign-status").filter(
         has_text="Campaign profile saved.").wait_for(state="visible")
 
+    page.locator("#campaign-present").click()
+    page.wait_for_function(
+        "document.body.classList.contains('campaign-player-presenting')")
+    page.locator("#campaign-exit-present").wait_for(state="visible")
+
+    # Player presentation is deliberate state, not a transient CSS effect. It
+    # survives a reload and can always be exited back to the author workspace.
     atlas_page.reload()
+    page.wait_for_function(
+        "document.body.classList.contains('campaign-player-presenting')")
+    page.locator("#campaign-player-unavailable").wait_for(state="hidden")
+    page.locator("#campaign-exit-present").click()
+    page.wait_for_function(
+        "!document.body.classList.contains('campaign-player-presenting')")
+
     # The remembered active project is restored without forcibly changing the
     # author's current lifecycle surface.
     page.locator("#active-world-badge").filter(
@@ -138,3 +152,52 @@ def test_campaign_and_chronicle_persist_across_reload(atlas_page):
     assert page.locator("#chronicle-era-title").input_value() == "Founding Era"
     assert page.locator("#chronicle-events").get_by_text(
         "Meridian Road opened", exact=True).count() == 1
+
+    era_summary = page.locator("#chronicle-era-summary")
+    original_era_summary = era_summary.input_value()
+    saved_era_summary = (
+        f"Browser-authored Chronicle summary ({atlas_page.viewport['name']}).")
+    era_summary.fill(saved_era_summary)
+    page.get_by_role("button", name="Save era", exact=True).click()
+    page.locator("#chronicle-status").filter(
+        has_text="Historical era saved.").wait_for(state="visible")
+    page.locator("#chronicle-sync").click()
+    page.locator("#chronicle-status").filter(
+        has_text="Lore timeline events synchronized").wait_for(state="visible")
+
+    atlas_page.reload()
+    atlas_page.open_workspace("world", "studio")
+    atlas_page.open_workspace("write", "dossier")
+    atlas_page.open_tab("chronicle")
+    assert era_summary.input_value() == saved_era_summary
+
+    # Adding an era uses both steps of the accessible modal, then permanent
+    # deletion is confirmed through the same deliberate flow.
+    new_era = f"Browser Era {atlas_page.viewport['name']}"
+    page.locator("#chronicle-add-era").click()
+    page.locator("#text-input-title").filter(
+        has_text="Add historical era").wait_for(state="visible")
+    page.locator("#text-input-value").fill(new_era)
+    page.get_by_role("button", name="Add era", exact=True).click()
+    page.locator("#text-input-title").filter(
+        has_text=new_era).wait_for(state="visible")
+    page.locator("#text-input-value").fill("Year 2")
+    page.get_by_role("button", name="Create era", exact=True).click()
+    page.wait_for_function(
+        "title => document.querySelector('#chronicle-era-title').value === title",
+        arg=new_era,
+    )
+    page.locator("#chronicle-delete-era").click()
+    page.locator("#text-input-title").filter(
+        has_text=f"Delete the “{new_era}” historical era?").wait_for(
+            state="visible")
+    page.locator("#text-input-submit").click()
+    page.wait_for_function(
+        "title => document.querySelector('#chronicle-era-title').value !== title",
+        arg=new_era,
+    )
+
+    era_summary.fill(original_era_summary)
+    page.get_by_role("button", name="Save era", exact=True).click()
+    page.locator("#chronicle-status").filter(
+        has_text="Historical era saved.").wait_for(state="visible")
