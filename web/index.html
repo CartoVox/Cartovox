@@ -1818,7 +1818,8 @@
                   <button id="btn-undo-edit" class="btn btn-ghost btn-sm" disabled>Undo</button>
                   <button id="btn-redo-edit" class="btn btn-ghost btn-sm" disabled>Redo</button>
                   <button id="btn-apply-resimulate" class="btn btn-primary btn-sm">Apply &amp; re-simulate</button>
-                  <button id="btn-clear-edits" class="icon-btn" title="Discard edits">
+                  <button id="btn-clear-edits" class="icon-btn" type="button"
+                          title="Discard edits" aria-label="Discard terrain edits">
                     <svg class="icon"><use href="#i-trash"/></svg>
                   </button>
                 </div>
@@ -1933,10 +1934,12 @@
               <div class="panel-head">
                 <h2>Planet</h2>
                 <div class="btn-row">
-                  <button id="btn-toggle-spin" class="icon-btn" title="Toggle rotation">
+                  <button id="btn-toggle-spin" class="icon-btn" type="button"
+                          title="Toggle rotation" aria-label="Toggle planet rotation">
                     <svg class="icon"><use href="#i-rotate"/></svg>
                   </button>
-                  <button id="btn-reset-globe" class="icon-btn" title="Recentre">
+                  <button id="btn-reset-globe" class="icon-btn" type="button"
+                          title="Recentre" aria-label="Recentre planet globe">
                     <svg class="icon"><use href="#i-target"/></svg>
                   </button>
                 </div>
@@ -2423,7 +2426,11 @@
               <label class="travel-field"><span>Campaign</span>
                 <select id="campaign-select"><option value="">Open a world first</option></select>
               </label>
-              <button type="button" id="campaign-new" class="icon-btn" title="New campaign">＋</button>
+              <button type="button" id="campaign-new"
+                      class="btn btn-primary btn-sm campaign-create-btn"
+                      aria-label="New campaign">
+                <span aria-hidden="true">＋</span> New campaign
+              </button>
             </div>
             <div id="campaign-editor" class="campaign-editor hidden">
               <label class="travel-field"><span>Author name</span>
@@ -2489,7 +2496,7 @@
                 <h1 id="campaign-title">No campaign selected</h1>
                 <p id="campaign-summary">Create a campaign profile to prepare a spoiler-safe map.</p>
               </div>
-              <div class="btn-row">
+              <div id="campaign-player-controls" class="btn-row hidden">
                 <select id="campaign-player-map" class="select" aria-label="Player map layer"></select>
                 <button type="button" id="campaign-present" class="btn btn-primary" disabled>Present player view</button>
                 <button type="button" id="campaign-exit-present" class="btn btn-ghost hidden">Exit player view</button>
@@ -2500,7 +2507,14 @@
               <img id="campaign-map-image" alt="Spoiler-safe campaign map">
               <svg id="campaign-map-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
                    role="img" aria-label="Revealed places and campaign journeys"></svg>
-              <div id="campaign-empty" class="travel-map-empty">Open a world and create a campaign profile.</div>
+              <div id="campaign-empty" class="travel-map-empty">
+                <div class="campaign-empty-content">
+                  <strong id="campaign-empty-title">Open a generated world first</strong>
+                  <p id="campaign-empty-detail">Choose a project from the World Library, then create a separate spoiler-safe player atlas.</p>
+                  <button type="button" id="campaign-empty-action"
+                          class="btn btn-primary btn-sm">Open World Library</button>
+                </div>
+              </div>
             </div>
             <div class="campaign-player-footer">
               <section>
@@ -2531,12 +2545,15 @@
             </div>
             <div class="chronicle-seed-actions">
               <button type="button" id="chronicle-initialize" class="btn btn-primary btn-block">Initialize from Lore timeline</button>
+              <button type="button" id="chronicle-add-era"
+                      class="btn btn-ghost btn-sm" aria-label="Add historical era">
+                <span aria-hidden="true">＋</span> Add authored era
+              </button>
               <button type="button" id="chronicle-sync" class="btn btn-ghost btn-sm">Refresh Lore events</button>
             </div>
             <div id="chronicle-editor" class="hidden">
               <div class="campaign-profile-row">
                 <label class="travel-field"><span>Era</span><select id="chronicle-era-select"></select></label>
-                <button type="button" id="chronicle-add-era" class="icon-btn" title="Add era">＋</button>
               </div>
               <label class="travel-field"><span>Era title</span><input id="chronicle-era-title" maxlength="160"></label>
               <label class="travel-field"><span>Date or age</span><input id="chronicle-era-year" maxlength="100"></label>
@@ -2581,7 +2598,18 @@
                  data-map-label="Chronicle map">
               <img id="chronicle-map-image" alt="Chronicle map for the active human era">
               <svg id="chronicle-map-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none" role="img" aria-label="Chronicle events and authored boundaries"></svg>
-              <div id="chronicle-map-empty" class="travel-map-empty">Initialize Chronicle from Lore to begin.</div>
+              <div id="chronicle-map-empty" class="travel-map-empty">
+                <div class="chronicle-empty-content">
+                  <strong id="chronicle-empty-title">Open a generated world first</strong>
+                  <p id="chronicle-empty-detail">Chronicle adds authored history above a committed world; it never changes the simulation.</p>
+                  <div id="chronicle-empty-actions" class="chronicle-empty-actions hidden">
+                    <button type="button" id="chronicle-empty-initialize"
+                            class="btn btn-primary btn-sm">Initialize from Lore</button>
+                    <button type="button" id="chronicle-empty-add-era"
+                            class="btn btn-ghost btn-sm">Add first authored era</button>
+                  </div>
+                </div>
+              </div>
             </div>
             <div class="chronicle-timeline-panel">
               <div><span id="chronicle-position">Era 0 of 0</span><strong id="chronicle-year">Undated</strong></div>

@@ -118,7 +118,7 @@ class StudioQualityGuardTests(unittest.TestCase):
         loader = javascript[start:end]
         self.assertIn("loadSettingsSchema({ reset: true })", loader)
         self.assertNotIn("resolved_config", loader)
-        self.assertIn("SIMULATION_HEALTH_SCHEMA_VERSION = 2", javascript)
+        self.assertIn("SIMULATION_HEALTH_SCHEMA_VERSION = 3", javascript)
 
 
 class ManifestTests(unittest.TestCase):

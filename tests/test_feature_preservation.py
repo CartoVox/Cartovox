@@ -1,0 +1,149 @@
+"""The v0.7.6 public surface may grow, but cannot silently shrink."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from scripts.build_feature_surface import (BASELINE_PATH,
+                                           SURFACE_SCHEMA_VERSION,
+                                           build_feature_surface)
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _identities(rows, key="id"):
+    return {row[key] for row in rows}
+
+
+def _assert_preserved(label, baseline, current):
+    missing = sorted(set(baseline) - set(current))
+    assert not missing, f"{label} disappeared from the public surface: {missing}"
+
+
+def _baseline():
+    return json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
+
+
+def test_feature_surface_builder_is_deterministic():
+    assert build_feature_surface() == build_feature_surface()
+
+
+def test_baseline_fixture_is_self_describing():
+    baseline = _baseline()
+    assert baseline["schema_version"] == SURFACE_SCHEMA_VERSION
+    assert baseline["contract"] == "atlas-feature-surface"
+    assert baseline["baseline_release"] == "v0.7.6"
+    assert baseline["baseline_commit"].startswith("6ebab8e")
+    assert baseline["summary"] == {
+        "api_routes": len(baseline["api_routes"]),
+        "cli_flags": len(baseline["cli_flags"]),
+        "config_fields": len(baseline["config"]["fields"]),
+        "contextual_tabs": len(baseline["html"]["contextual_tabs"]),
+        "controls": len(baseline["html"]["controls"]),
+        "desktop_bridge_methods": len(baseline["desktop_bridge_methods"]),
+        "map_static_views": len(baseline["maps"]["static_views"]),
+        "storage_keys": len(baseline["storage_keys"]),
+        "workflow_paths": len(baseline["workflows"]["paths"]),
+        "workflow_purposes": len(baseline["workflows"]["purposes"]),
+    }
+
+
+def test_workspaces_workflows_and_controls_are_additive():
+    baseline, current = _baseline(), build_feature_surface()
+    for key in ("html_tabs", "primary_workspaces", "contextual_tabs"):
+        _assert_preserved(
+            f"HTML {key}", baseline["html"][key], current["html"][key])
+    _assert_preserved(
+        "source-defined controls",
+        _identities(baseline["html"]["controls"], "identity"),
+        _identities(current["html"]["controls"], "identity"),
+    )
+    _assert_preserved(
+        "workflow tabs", baseline["workflows"]["tabs"],
+        current["workflows"]["tabs"])
+    for key in ("paths", "purposes", "capability_tour", "map_view_routes",
+                "runtime_map_families"):
+        _assert_preserved(
+            f"workflow {key}",
+            _identities(baseline["workflows"][key]),
+            _identities(current["workflows"][key]),
+        )
+    assert all(row["map_policy"] == "complete_catalog"
+               for row in current["workflows"]["purposes"])
+
+
+def test_existing_exposed_settings_cannot_be_hidden():
+    baseline, current = _baseline(), build_feature_surface()
+    current_fields = {row["name"]: row for row in current["config"]["fields"]}
+    _assert_preserved(
+        "PlanetConfig fields",
+        _identities(baseline["config"]["fields"], "name"),
+        current_fields,
+    )
+    hidden = sorted(
+        row["name"] for row in baseline["config"]["fields"]
+        if row["exposed"] and not current_fields[row["name"]]["exposed"]
+    )
+    assert not hidden, f"existing Studio settings became unreachable: {hidden}"
+    _assert_preserved(
+        "settings groups",
+        _identities(baseline["config"]["groups"]),
+        _identities(current["config"]["groups"]),
+    )
+
+
+def test_existing_maps_styles_and_runtime_families_remain_catalogued():
+    baseline, current = _baseline(), build_feature_surface()
+    for key in ("groups", "static_views", "styles"):
+        _assert_preserved(
+            f"map {key}", _identities(baseline["maps"][key]),
+            _identities(current["maps"][key]))
+    _assert_preserved(
+        "runtime map families", baseline["maps"]["runtime_families"],
+        current["maps"]["runtime_families"])
+    _assert_preserved(
+        "canonical atlas files", baseline["maps"]["canonical_atlas_files"],
+        current["maps"]["canonical_atlas_files"])
+
+
+def test_routes_storage_bridge_cli_and_persistence_contracts_are_preserved():
+    baseline, current = _baseline(), build_feature_surface()
+    for label, before, after in (
+        ("API routes", _identities(baseline["api_routes"], "identity"),
+         _identities(current["api_routes"], "identity")),
+        ("storage keys", baseline["storage_keys"], current["storage_keys"]),
+        ("desktop bridge methods", baseline["desktop_bridge_methods"],
+         current["desktop_bridge_methods"]),
+        ("CLI flags", _identities(baseline["cli_flags"], "identity"),
+         _identities(current["cli_flags"], "identity")),
+        ("authoritative files", baseline["persistence"]["authoritative_files"],
+         current["persistence"]["authoritative_files"]),
+        ("scientific metadata", baseline["persistence"]["scientific_metadata_files"],
+         current["persistence"]["scientific_metadata_files"]),
+        ("canonical files", baseline["persistence"]["canonical_files"],
+         current["persistence"]["canonical_files"]),
+        ("export routes", baseline["persistence"]["export_routes"],
+         current["persistence"]["export_routes"]),
+        ("schema constants",
+         _identities(baseline["persistence"]["schema_constants"], "identity"),
+         _identities(current["persistence"]["schema_constants"], "identity")),
+    ):
+        _assert_preserved(label, before, after)
+
+
+def test_every_manifest_identity_is_unique():
+    current = build_feature_surface()
+    collections = (
+        ("controls", current["html"]["controls"], "identity"),
+        ("routes", current["api_routes"], "identity"),
+        ("config fields", current["config"]["fields"], "name"),
+        ("maps", current["maps"]["static_views"], "id"),
+        ("CLI flags", current["cli_flags"], "identity"),
+        ("schema constants", current["persistence"]["schema_constants"],
+         "identity"),
+    )
+    for label, rows, key in collections:
+        values = [row[key] for row in rows]
+        assert len(values) == len(set(values)), f"duplicate {label} identities"

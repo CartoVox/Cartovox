@@ -4417,6 +4417,28 @@ input[type=range]::-moz-range-thumb {
   align-items: end;
   gap: 8px;
 }
+.campaign-create-btn { white-space: nowrap; }
+
+.campaign-empty-content,
+.chronicle-empty-content {
+  width: min(500px, 100%);
+  padding: 20px;
+}
+.campaign-empty-content strong,
+.chronicle-empty-content strong {
+  display: block;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 1rem;
+}
+.campaign-empty-content p,
+.chronicle-empty-content p {
+  margin: 7px auto 13px;
+  max-width: 52ch;
+  color: var(--ink-3);
+  font-size: 0.71875rem;
+  line-height: 1.5;
+}
 
 .campaign-editor { padding-top: 6px; }
 .campaign-editor input,
@@ -4749,6 +4771,12 @@ body.campaign-player-presenting .campaign-player-note { display: none; }
 .chronicle-controls textarea { resize: vertical; line-height: 1.5; }
 .chronicle-seed-actions,
 .chronicle-era-actions { display: grid; gap: 8px; margin-bottom: 14px; }
+.chronicle-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
 .chronicle-event-editor { margin-top: 16px; border: 1px solid var(--line); border-radius: var(--r); }
 .chronicle-event-editor summary { padding: 12px; color: var(--ink-2); cursor: pointer; font-size: 0.6875rem; font-weight: 600; }
 .chronicle-event-editor > div { padding: 2px 12px 14px; }
@@ -5214,6 +5242,16 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .candidate-stage { overflow: visible; scroll-padding-block-end: 0; }
   .history-layout { grid-template-columns: minmax(300px, 350px) minmax(0, 1fr); }
   .history-stage { padding-inline: 22px; }
+}
+
+@media (max-width: 560px) {
+  .campaign-profile-row { grid-template-columns: minmax(0, 1fr); }
+  .campaign-create-btn { width: 100%; }
+  .campaign-head .btn-row { width: 100%; }
+  .campaign-head select,
+  .campaign-head .btn { width: 100%; }
+  .chronicle-empty-actions { flex-direction: column; }
+  .chronicle-empty-actions .btn { width: 100%; }
 }
 
 @media (max-width: 760px) {
@@ -6804,11 +6842,41 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   border: 1px solid var(--line);
 }
 .project-finding + .project-finding { margin-top: 6px; }
+.project-finding-kind {
+  display: inline-block;
+  margin-bottom: 5px;
+  color: var(--ink-3);
+  font-size: 0.5625rem;
+  font-weight: 700;
+}
+.project-finding-kind.finding-question_to_inspect { color: var(--accent); }
+.project-finding-kind.finding-health_failure { color: #d46d68; }
 .project-finding strong {
   display: block; font-size: 0.78125rem; margin-bottom: 3px; color: var(--ink);
 }
 .project-finding p {
   margin: 0; font-size: 0.71875rem; line-height: 1.45; color: var(--ink-2);
+}
+.project-finding .project-finding-meta {
+  display: block;
+  margin-top: 5px;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 0.5625rem;
+}
+.project-finding .project-finding-caveat,
+.project-finding .project-finding-action {
+  margin-top: 7px;
+  padding-left: 9px;
+  border-left: 2px solid var(--line);
+  color: var(--ink-3);
+}
+.project-finding .project-finding-caveat strong,
+.project-finding .project-finding-action strong {
+  display: inline;
+  margin-right: 5px;
+  color: var(--ink-2);
+  font-size: inherit;
 }
 .project-finding .health-action { margin-top: 8px; }
 .project-findings-more { margin-top: 7px; }

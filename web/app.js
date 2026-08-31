@@ -2,7 +2,7 @@
  * Atlas Studio — Main Web Workspace Controller
  */
 
-const SIMULATION_HEALTH_SCHEMA_VERSION = 2;
+const SIMULATION_HEALTH_SCHEMA_VERSION = 3;
 // Keep this in lockstep with world.cell_inspector.CELL_RESPONSE_SCHEMA_VERSION.
 // The desktop bundle owns both halves of this contract; a focused regression
 // test fails the build if one changes without the other.
@@ -2070,6 +2070,18 @@ function renderWorldDashboard(world) {
     warnings.push({
       title: check.title,
       detail: check.summary,
+      category: check.category || (check.status === 'error'
+        ? 'health_failure' : 'plausibility_warning'),
+      severity: check.severity || check.status || 'note',
+      confidence: check.confidence || 'unknown',
+      scoreEffect: Number(check.score_effect || 0),
+      affectedCount: Number(check.affected_count ?? check.count ?? 0),
+      affectedShare: Number(check.affected_share
+        ?? check.share_of_land ?? 0),
+      units: check.units || place.unit || null,
+      evidence: check.evidence || {},
+      caveat: check.caveat || check.note || '',
+      recommendedAction: check.recommended_action || '',
       location: {
         latitude: Number(place.latitude_deg),
         longitude: Number(place.longitude_deg),
@@ -2106,7 +2118,7 @@ function renderWorldDashboard(world) {
     <p>${escapeHtml(thesis || 'No author thesis yet. Add one in Create to guide future variations.')}</p>
     <ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
     ${renderProjectFindings(warnings)}
-    ${renderSimulationHealth(simulationHealth, Boolean(state.activeWorldId))}
+    ${renderSimulationHealth(simulationHealth, Boolean(state.activeWorldId), warnings)}
     <div class="dashboard-meta">
       <span>Seed ${num(world.seed)}</span>
       <span>${world.revision_count ? `${world.revision_count} revision${world.revision_count === 1 ? '' : 's'}` : 'preview only'}</span>
@@ -2387,6 +2399,22 @@ function renderBuildRecordAtlas(atlas) {
    between summarising and hiding.
 */
 function renderProjectFinding(finding) {
+  // Defaults keep older health and climate sidecars readable. Missing
+  // metadata means "unclassified project warning", never a scored failure.
+  const category = finding.category || 'project_warning';
+  const severity = finding.severity || 'warning';
+  const kindLabel = category === 'question_to_inspect' || severity === 'question'
+    ? 'Question to inspect'
+    : category === 'health_failure' ? 'Health failure'
+      : category === 'plausibility_warning' ? 'Plausibility warning'
+        : 'Project warning';
+  const affectedShare = Number(finding.affectedShare);
+  const affected = Number.isFinite(affectedShare) && affectedShare > 0
+    ? `${num(affectedShare * 100, '%')} of land`
+    : '';
+  const confidence = finding.confidence && finding.confidence !== 'unknown'
+    ? `${finding.confidence} confidence` : '';
+  const metadata = [affected, confidence].filter(Boolean).join(' · ');
   const place = finding.location;
   const locationAction = place && Number.isFinite(place.latitude)
     && Number.isFinite(place.longitude)
@@ -2398,8 +2426,12 @@ function renderProjectFinding(finding) {
     ? `<button type="button" class="health-action" data-ui-action="${escapeHtml(finding.action.id)}">${escapeHtml(finding.action.label || 'Resolve')}</button>`
     : '';
   return `<div class="project-finding">
+    <span class="project-finding-kind finding-${escapeHtml(category)}">${escapeHtml(kindLabel)}</span>
     <strong>${escapeHtml(finding.title || 'Worth a look')}</strong>
     <p>${escapeHtml(finding.detail || '')}</p>
+    ${metadata ? `<span class="project-finding-meta">${escapeHtml(metadata)}</span>` : ''}
+    ${finding.caveat ? `<p class="project-finding-caveat"><strong>Why this may be legitimate</strong>${escapeHtml(finding.caveat)}</p>` : ''}
+    ${finding.recommendedAction ? `<p class="project-finding-action"><strong>Next check</strong>${escapeHtml(finding.recommendedAction)}</p>` : ''}
     ${locationAction || namedAction}
   </div>`;
 }
@@ -2409,10 +2441,20 @@ function renderProjectFindings(findings) {
     return '<div class="world-health good"><span>Project files current</span></div>';
   }
   const [first, ...rest] = findings;
+  const questions = findings.filter(finding =>
+    finding.category === 'question_to_inspect'
+      || finding.severity === 'question').length;
+  const warnings = findings.length - questions;
+  const heading = questions === findings.length
+    ? 'Questions to inspect' : 'Project findings';
+  const findingSummary = [
+    questions ? `${questions} question${questions === 1 ? '' : 's'}` : '',
+    warnings ? `${warnings} warning${warnings === 1 ? '' : 's'}` : '',
+  ].filter(Boolean).join(' · ');
   return `<div class="project-findings">
     <div class="project-findings-head">
-      <span class="health-kicker">Project findings</span>
-      <span>${findings.length} worth a look</span>
+      <span class="health-kicker">${heading}</span>
+      <span>${findings.length} total · ${findingSummary}</span>
     </div>
     ${renderProjectFinding(first)}
     ${rest.length ? `<details class="project-findings-more">
@@ -2422,7 +2464,7 @@ function renderProjectFindings(findings) {
   </div>`;
 }
 
-function renderSimulationHealth(report, canLoad) {
+function renderSimulationHealth(report, canLoad, reviewFindings = []) {
   if (!report) {
     return canLoad
       ? `<div class="simulation-health is-loading">
@@ -2437,8 +2479,12 @@ function renderSimulationHealth(report, canLoad) {
   const informational = checks.filter(check => ['info', 'not_applicable'].includes(check.status));
   const passed = checks.filter(check => check.status === 'pass');
   const comparison = report.comparison || null;
+  const independentQuestions = reviewFindings.filter(finding =>
+    finding.category === 'question_to_inspect'
+      || finding.severity === 'question').length;
   const statusLabel = report.status === 'attention' ? 'Needs attention'
-    : report.status === 'review' ? 'Review suggested' : 'Healthy';
+    : report.status === 'review' ? 'Review suggested'
+      : independentQuestions ? 'Healthy · questions remain' : 'Healthy';
 
   const checkButton = (check) => {
     const location = check.location || null;
@@ -2482,7 +2528,9 @@ function renderSimulationHealth(report, canLoad) {
       ${comparison.attempted_repairs?.length ? `<div class="health-repair-outcomes">${comparison.attempted_repairs.map(item => `<span class="is-${escapeHtml(item.outcome || 'unchanged')}"><strong>${escapeHtml(item.title || item.check_id)}</strong> ${escapeHtml(item.outcome || 'unchanged')}</span>`).join('')}</div>` : ''}
     </div>` : ''}
     ${findings.length ? `<div class="health-checks">${findings.map(checkButton).join('')}</div>`
-      : '<p class="health-clear">No blocking or review-level anomalies detected.</p>'}
+      : `<p class="health-clear">No blocking or review-level anomalies detected.${independentQuestions
+        ? ` ${independentQuestions} independent plausibility question${independentQuestions === 1 ? '' : 's'} ${independentQuestions === 1 ? 'remains' : 'remain'}; ${independentQuestions === 1 ? 'it does' : 'they do'} not affect this score.`
+        : ''}</p>`}
     ${informational.length ? `<details class="health-more"><summary>Model limits &amp; unavailable checks (${informational.length})</summary><div>${informational.map(checkButton).join('')}</div></details>` : ''}
     ${passed.length ? `<details class="health-more"><summary>Passed checks (${passed.length})</summary><div>${passed.map(checkButton).join('')}</div></details>` : ''}
   </details>`;
@@ -9408,12 +9456,16 @@ function campaignElements() {
     status: document.getElementById('campaign-status'),
     title: document.getElementById('campaign-title'),
     playerSummary: document.getElementById('campaign-summary'),
+    playerControls: document.getElementById('campaign-player-controls'),
     playerMap: document.getElementById('campaign-player-map'),
     present: document.getElementById('campaign-present'),
     exitPresent: document.getElementById('campaign-exit-present'),
     image: document.getElementById('campaign-map-image'),
     overlay: document.getElementById('campaign-map-overlay'),
     empty: document.getElementById('campaign-empty'),
+    emptyTitle: document.getElementById('campaign-empty-title'),
+    emptyDetail: document.getElementById('campaign-empty-detail'),
+    emptyAction: document.getElementById('campaign-empty-action'),
     regions: document.getElementById('campaign-regions'),
     tracks: document.getElementById('campaign-tracks'),
     snapshotLabel: document.getElementById('campaign-snapshot-label'),
@@ -9765,9 +9817,16 @@ function renderCampaignMap(campaign = activeCampaign()) {
   if (!campaign || !state.activeWorldId) {
     if (el.image) el.image.removeAttribute('src');
     if (el.overlay) el.overlay.innerHTML = '';
-    if (el.empty) el.empty.textContent = state.activeWorldId
-      ? 'Create a campaign profile to build this player atlas.'
-      : 'Open a world and create a campaign profile.';
+    if (el.emptyTitle) el.emptyTitle.textContent = state.activeWorldId
+      ? 'Create a campaign profile' : 'Open a generated world first';
+    if (el.emptyDetail) el.emptyDetail.textContent = state.activeWorldId
+      ? 'Choose New campaign. Atlas creates a separate spoiler-safe view; the simulated world stays unchanged.'
+      : 'Choose a project from the World Library, then create a separate spoiler-safe player atlas.';
+    if (el.emptyAction) {
+      el.emptyAction.textContent = state.activeWorldId
+        ? 'New campaign' : 'Open World Library';
+      el.emptyAction.classList.remove('hidden');
+    }
     el.empty?.classList.remove('hidden');
     return;
   }
@@ -9781,7 +9840,16 @@ function renderCampaignMap(campaign = activeCampaign()) {
     if (el.image) el.image.removeAttribute('src');
     if (el.overlay) el.overlay.innerHTML = '';
     if (el.empty) {
-      el.empty.textContent = 'Choose at least one player-visible whole-world map layer.';
+      if (el.emptyTitle) {
+        el.emptyTitle.textContent = 'Choose a player-visible map layer';
+      }
+      if (el.emptyDetail) {
+        el.emptyDetail.textContent = 'Check at least one whole-world layer in the Campaign desk, then save the profile. Only checked layers can appear at the table.';
+      }
+      if (el.emptyAction) {
+        el.emptyAction.textContent = 'Choose player layers';
+        el.emptyAction.classList.remove('hidden');
+      }
       el.empty.classList.remove('hidden');
     }
     return;
@@ -9790,6 +9858,7 @@ function renderCampaignMap(campaign = activeCampaign()) {
   const view = visibleViews.find(row => row.id === chosenId);
   const url = mapViewUrl(view);
   if (el.image?.getAttribute('src') !== url) el.image.src = url;
+  el.emptyAction?.classList.add('hidden');
   el.empty?.classList.add('hidden');
 
   const categories = new Map((state.loreMapData?.categories || []).map(row => [row.id, row]));
@@ -9849,10 +9918,11 @@ function renderCampaignStudio() {
   const el = campaignElements();
   const campaign = activeCampaign();
   const recoveredDraft = renderCampaignEditor(campaign);
+  el.playerControls?.classList.toggle('hidden', !campaign);
   if (!campaign) {
     el.title.textContent = state.activeWorldId ? 'Create a campaign profile' : 'No campaign selected';
     el.playerSummary.textContent = state.activeWorldId
-      ? 'Use the plus button to make a spoiler-safe player atlas.'
+      ? 'Choose New campaign to make a spoiler-safe player atlas.'
       : 'Open a generated world to prepare a spoiler-safe map.';
     el.playerMap.innerHTML = '';
     el.present.disabled = true;
@@ -10088,6 +10158,20 @@ function setupCampaignStudio() {
     } catch (error) { setCampaignStatus(error.message, true); }
   });
   el.create?.addEventListener('click', createCampaignProfile);
+  el.emptyAction?.addEventListener('click', () => {
+    if (!state.activeWorldId) {
+      switchTab('archive');
+      return;
+    }
+    if (!activeCampaign()) {
+      createCampaignProfile();
+      return;
+    }
+    document.querySelector('.campaign-author-tools')?.scrollIntoView({
+      behavior: 'smooth', block: 'start',
+    });
+    el.mapViews?.closest('details')?.setAttribute('open', '');
+  });
   el.save?.addEventListener('click', saveCampaignProfile);
   el.snapshotCapture?.addEventListener('click', async () => {
     const campaign = activeCampaign();
@@ -10875,6 +10959,7 @@ function setupRegionalProjects() {
 function chronicleElements() {
   return {
     initialize: document.getElementById('chronicle-initialize'),
+    addEra: document.getElementById('chronicle-add-era'),
     sync: document.getElementById('chronicle-sync'),
     editor: document.getElementById('chronicle-editor'),
     eraSelect: document.getElementById('chronicle-era-select'),
@@ -10890,6 +10975,11 @@ function chronicleElements() {
     image: document.getElementById('chronicle-map-image'),
     overlay: document.getElementById('chronicle-map-overlay'),
     empty: document.getElementById('chronicle-map-empty'),
+    emptyTitle: document.getElementById('chronicle-empty-title'),
+    emptyDetail: document.getElementById('chronicle-empty-detail'),
+    emptyActions: document.getElementById('chronicle-empty-actions'),
+    emptyInitialize: document.getElementById('chronicle-empty-initialize'),
+    emptyAddEra: document.getElementById('chronicle-empty-add-era'),
     position: document.getElementById('chronicle-position'),
     year: document.getElementById('chronicle-year'),
     timeline: document.getElementById('chronicle-timeline'),
@@ -11033,6 +11123,12 @@ function renderChronicleMap() {
   if (!era || !state.activeWorldId) {
     el.image?.removeAttribute('src');
     if (el.overlay) el.overlay.innerHTML = '';
+    if (el.emptyTitle) el.emptyTitle.textContent = state.activeWorldId
+      ? 'Start this world’s Chronicle' : 'Open a generated world first';
+    if (el.emptyDetail) el.emptyDetail.textContent = state.activeWorldId
+      ? 'Initialize from Lore to preserve its timeline identities, or add an authored era from scratch. Either choice adds history without changing the simulation.'
+      : 'Chronicle adds authored history above a committed world; it never changes the simulation.';
+    el.emptyActions?.classList.toggle('hidden', !state.activeWorldId);
     el.empty?.classList.remove('hidden');
     return;
   }
@@ -11044,6 +11140,11 @@ function renderChronicleMap() {
     const url = mapViewUrl(view);
     if (el.image?.getAttribute('src') !== url) el.image.src = url;
     el.empty?.classList.add('hidden');
+  } else {
+    if (el.emptyTitle) el.emptyTitle.textContent = 'No whole-world base map is available';
+    if (el.emptyDetail) el.emptyDetail.textContent = 'The era is preserved. Add or restore a whole-world map before presenting it.';
+    el.emptyActions?.classList.add('hidden');
+    el.empty?.classList.remove('hidden');
   }
   const events = visibleChronicleEvents();
   el.overlay.innerHTML = events.map(row =>
@@ -11060,10 +11161,11 @@ function renderChronicle() {
     el.sync.classList.remove('hidden');
     el.editor?.classList.add('hidden');
     el.initialize.disabled = !hasWorld;
+    el.addEra.disabled = !hasWorld;
     el.sync.disabled = !hasWorld;
     el.heading.textContent = 'No historical eras yet';
     el.summary.textContent = hasWorld
-      ? 'Initialize from the Lore timeline or add authored eras.'
+      ? 'Initialize from Lore to keep its timeline identities, or add a first authored era without changing the simulation.'
       : 'Open a generated world to create historical-map playback.';
     el.play.disabled = true;
     el.timeline.max = '0'; el.timeline.value = '0';
@@ -11075,6 +11177,7 @@ function renderChronicle() {
     return;
   }
   el.editor?.classList.remove('hidden');
+  el.addEra.disabled = false;
   el.initialize.classList.add('hidden');
   el.sync.classList.remove('hidden');
   el.eraSelect.innerHTML = data.eras.map((row, index) =>
@@ -11168,12 +11271,32 @@ function editChronicleEvent(event) {
     : 'This event is unplaced. Draw it on the map.';
 }
 
+async function initializeChronicle() {
+  try { await historicalMapCommand({ action: 'initialize' }); }
+  catch (error) { setChronicleStatus(error.message, true); }
+}
+
+async function addChronicleEra() {
+  if (!state.activeWorldId) return;
+  const title = await requestTextInput({ title: 'Add historical era',
+    description: 'Name a period whose events and map state belong together.',
+    initial: 'New era', confirmLabel: 'Add era' });
+  if (!title) return;
+  const year = await requestTextInput({ title,
+    description: 'Give it a date, range or age label.',
+    initial: 'Undated', confirmLabel: 'Create era' });
+  if (year === null) return;
+  try {
+    await historicalMapCommand({
+      action: 'add_era', era: { title, year_label: year },
+    });
+  } catch (error) { setChronicleStatus(error.message, true); }
+}
+
 function setupChronicle() {
   const el = chronicleElements();
-  el.initialize?.addEventListener('click', async () => {
-    try { await historicalMapCommand({ action: 'initialize' }); }
-    catch (error) { setChronicleStatus(error.message, true); }
-  });
+  el.initialize?.addEventListener('click', initializeChronicle);
+  el.emptyInitialize?.addEventListener('click', initializeChronicle);
   el.sync?.addEventListener('click', async () => {
     try {
       await historicalMapCommand({ action: 'sync_lore' });
@@ -11184,17 +11307,8 @@ function setupChronicle() {
     const index = state.historicalMapData?.eras?.findIndex(row => row.id === el.eraSelect.value);
     if (index >= 0) { state.historicalEraIndex = index; clearChronicleEventForm(); renderChronicle(); }
   });
-  document.getElementById('chronicle-add-era')?.addEventListener('click', async () => {
-    const title = await requestTextInput({ title: 'Add historical era',
-      description: 'Name a period whose events and map state belong together.',
-      initial: 'New era', confirmLabel: 'Add era' });
-    if (!title) return;
-    const year = await requestTextInput({ title, description: 'Give it a date, range or age label.',
-      initial: 'Undated', confirmLabel: 'Create era' });
-    if (year === null) return;
-    try { await historicalMapCommand({ action: 'add_era', era: { title, year_label: year } }); }
-    catch (error) { setChronicleStatus(error.message, true); }
-  });
+  el.addEra?.addEventListener('click', addChronicleEra);
+  el.emptyAddEra?.addEventListener('click', addChronicleEra);
   document.getElementById('chronicle-save-era')?.addEventListener('click', async () => {
     const era = activeHistoricalEra();
     if (!era) return;
@@ -11373,7 +11487,7 @@ function authoredRecipes() {
 
 function cleanRecipeName(value) {
   return String(value == null ? '' : value)
-    .replace(/[ -]/g, ' ')
+    .replace(/[\x00-\x1f\x7f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, MAX_RECIPE_NAME);

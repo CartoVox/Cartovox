@@ -36,6 +36,12 @@ from .climate_explain import (UPWIND_REACH_KM, _read_fields, _zonal_mean,
 
 SCHEMA_VERSION = 1
 
+#: Version of the shared finding contract returned by ``plausibility``.
+#: Climate Lab's endpoint schema remains at version 1; this nested version lets
+#: consumers add defaults for an older finding without mistaking a heuristic
+#: question for a scored health failure.
+PLAUSIBILITY_FINDING_SCHEMA_VERSION = 2
+
 #: Samples along a profile. Enough to draw, few enough to send.
 PROFILE_SAMPLES = 160
 
@@ -279,15 +285,46 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
 
     land_cells = max(int(land.sum()), 1)
 
-    def add(check_id, title, status, summary, found, note=""):
+    def add(check_id, title, status, summary, found, note="", *,
+            category="plausibility_warning", confidence="medium",
+            score_effect=0, units=None, evidence=None,
+            recommended_action="Inspect the named cells and their climate explanation.",
+            layer="relief"):
         # A check whose own note admits the finding can be legitimate should
         # not shout. Severity follows how much of the world is involved.
         share = found.get("count", 0) / land_cells
         if status == "warning" and share < 0.02:
             status = "note"
-        checks.append({"id": check_id, "title": title, "status": status,
-                       "summary": summary, "note": note,
-                       "share_of_land": round(share, 5), **found})
+        if status == "pass":
+            severity = "none"
+        elif category == "question_to_inspect":
+            severity = "question"
+        else:
+            severity = status
+        affected_share = round(share, 5)
+        checks.append({
+            "finding_schema_version": PLAUSIBILITY_FINDING_SCHEMA_VERSION,
+            "id": check_id,
+            "title": title,
+            "status": status,
+            "category": category,
+            "severity": severity,
+            "confidence": confidence,
+            "score_effect": int(score_effect),
+            "summary": summary,
+            "affected_count": int(found.get("count", 0)),
+            "affected_share": affected_share,
+            "units": units,
+            "evidence": dict(evidence or {}),
+            "caveat": note,
+            "recommended_action": recommended_action,
+            "layer": layer,
+            # Compatibility aliases retained for existing review bundles and
+            # third-party readers while they adopt the explicit contract.
+            "note": note,
+            "share_of_land": affected_share,
+            **found,
+        })
 
     # 1. Ice where it is comfortably above freezing.
     if "ice_fraction" in fields and "temp_annual" in fields:
@@ -302,7 +339,14 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
             "No ice sits on ground that is comfortably above freezing.",
             found,
             "Permanent ice needs a cold season, not merely a cold year, so a "
-            "few cells here can be legitimate; a field of them is not.")
+            "few cells here can be legitimate; a field of them is not.",
+            units="C",
+            evidence={"ice_fraction_minimum": 0.35,
+                      "annual_temperature_minimum_c": 5.0},
+            recommended_action=(
+                "Inspect the temperature and ice layers at the named cells; "
+                "compare the coldest season before changing the world."),
+            layer="temperature")
 
     # 2. Heavy rain with nowhere for the water to have come from.
     model = cached_model(world_dir)
@@ -312,14 +356,23 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
         dry_fetch = upwind["ocean_fetch_share"] < 0.02
         mask = land & dry_fetch & (precipitation > 1500.0)
         found = _locations_from(mask, precipitation, shape, "mm")
-        add("climate.rain_without_source", "Rain with no moisture source",
-            "warning" if found["count"] else "pass",
+        add("climate.rain_without_source", "Rain without nearby ocean fetch",
+            "note" if found["count"] else "pass",
             f"{found['count']} cells receive over 1,500 mm although the air "
-            "reaching them crossed no water." if found["count"] else
+            "path sampled by this diagnostic crossed almost no water."
+            if found["count"] else
             "Heavy rainfall everywhere has an upwind moisture source.",
             found,
             "Recycled continental moisture is real, so this is a question "
-            "rather than an error — but it should be a small number.")
+            "rather than an error. The diagnostic measures ocean fetch, not "
+            "all terrestrial evapotranspiration and moisture recycling.",
+            category="question_to_inspect", confidence="medium", units="mm/year",
+            evidence={"annual_precipitation_minimum_mm": 1500.0,
+                      "ocean_fetch_share_maximum": 0.02},
+            recommended_action=(
+                "Open the precipitation layer and inspect the moisture path; "
+                "look for continental recycling before treating it as a fault."),
+            layer="precipitation")
 
     # 3. A summer colder than the annual mean, or a winter warmer than it.
     if "temp_warmest" in fields and "temp_coldest" in fields:
@@ -335,7 +388,15 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
             "Every cell's warmest and coldest seasons bracket its annual mean.",
             found,
             "This one has no benign reading: it would mean the seasonal "
-            "aggregation disagrees with itself.")
+            "aggregation disagrees with itself.",
+            category="health_failure", confidence="high", score_effect=-18,
+            units="C",
+            evidence={"comparison": (
+                "warmest >= annual >= coldest for every cell")},
+            recommended_action=(
+                "Regenerate the climate fields and inspect seasonal aggregation "
+                "at the first named cell."),
+            layer="temperature")
 
     # 4. Where this world's own explanation runs out.
     for key, unit, label in (("temperature", "C", "Temperature"),
@@ -362,13 +423,21 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
             found,
             "Not a fault. These are the places worth looking at, because "
             "something is happening there that the named causes do not "
-            "describe.")
+            "describe.",
+            category="question_to_inspect", confidence="low", units=unit,
+            evidence={"residual_sigma_threshold": RESIDUAL_SIGMA,
+                      "named_causes": ["latitude", "terrain", "ocean fetch"]},
+            recommended_action=(
+                f"Inspect the {key} explanation at the named cells and compare "
+                "it with neighboring terrain and moisture paths."),
+            layer="temperature" if key == "temperature" else "precipitation")
 
     counts: Dict[str, int] = {}
     for check in checks:
         counts[check["status"]] = counts.get(check["status"], 0) + 1
     return {
         "schema_version": SCHEMA_VERSION,
+        "finding_schema_version": PLAUSIBILITY_FINDING_SCHEMA_VERSION,
         "checks": checks,
         "counts": counts,
         "note": ("Every check names coordinates. A single score for a planet "

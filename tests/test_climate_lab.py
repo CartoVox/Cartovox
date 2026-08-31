@@ -23,6 +23,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -148,7 +149,10 @@ class PlausibilityTests(Fixture):
         self.assertTrue(out["checks"])
         for check in out["checks"]:
             for key in ("id", "title", "status", "summary", "count",
-                        "locations", "share_of_land"):
+                        "locations", "share_of_land", "category", "severity",
+                        "confidence", "score_effect", "affected_count",
+                        "affected_share", "units", "evidence", "caveat",
+                        "recommended_action", "finding_schema_version"):
                 self.assertIn(key, check, check.get("id"))
             for place in check["locations"]:
                 self.assertGreaterEqual(place["latitude_deg"], -90.0)
@@ -173,6 +177,42 @@ class PlausibilityTests(Fixture):
         for check in out["checks"]:
             self.assertLessEqual(len(check["locations"]), lab.MAX_LOCATIONS)
             self.assertGreaterEqual(check["count"], len(check["locations"]))
+
+    def test_recycled_moisture_is_a_question_not_a_health_failure(self):
+        with tempfile.TemporaryDirectory() as root:
+            build_world(root)
+            path = os.path.join(root, "world_data.npz")
+            with np.load(path) as archive:
+                fields = {key: np.asarray(archive[key]) for key in archive.files}
+            fields["precip_annual"] = np.where(fields["land"], 1800.0, 700.0)
+            np.savez_compressed(path, **fields)
+            upwind = {"ocean_fetch_share": np.zeros(fields["land"].shape)}
+            with patch.object(lab, "cached_model", return_value={"upwind": upwind}), \
+                    patch.object(lab, "residual_field",
+                                 return_value={"available": False}):
+                out = lab.plausibility(root)
+        finding = next(check for check in out["checks"]
+                       if check["id"] == "climate.rain_without_source")
+        self.assertEqual(finding["category"], "question_to_inspect")
+        self.assertEqual(finding["severity"], "question")
+        self.assertEqual(finding["score_effect"], 0)
+        self.assertIn("continental moisture", finding["caveat"])
+        self.assertGreater(finding["affected_share"], 0)
+
+    def test_season_ordering_is_an_explicit_scored_health_failure(self):
+        with tempfile.TemporaryDirectory() as root:
+            build_world(root)
+            path = os.path.join(root, "world_data.npz")
+            with np.load(path) as archive:
+                fields = {key: np.asarray(archive[key]) for key in archive.files}
+            fields["temp_warmest"] = fields["temp_annual"] - 1.0
+            np.savez_compressed(path, **fields)
+            out = lab.plausibility(root)
+        finding = next(check for check in out["checks"]
+                       if check["id"] == "climate.season_ordering")
+        self.assertEqual(finding["category"], "health_failure")
+        self.assertEqual(finding["score_effect"], -18)
+        self.assertEqual(finding["confidence"], "high")
 
 
 class SeasonalTests(Fixture):

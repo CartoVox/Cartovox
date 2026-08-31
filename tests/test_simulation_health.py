@@ -12,10 +12,11 @@ import numpy as np
 from PIL import Image
 
 from world.config import CONFIG
-from world.health import (build_saved_simulation_health,
+from world.health import (SCHEMA_VERSION, build_saved_simulation_health,
                           build_simulation_health,
                           compare_health_reports,
                           load_or_build_simulation_health,
+                          normalize_simulation_health,
                           write_simulation_health)
 from world.sphere import Grid
 from world.scientific_export import export_scientific_bundle
@@ -68,11 +69,38 @@ class SimulationHealthTests(unittest.TestCase):
         report = self._report(tectonic_provenance=provenance)
         finding = next(check for check in report["checks"]
                        if check["id"] == "tectonics.ridge_swell_signal_positive")
-        self.assertEqual(report["schema_version"], 2)
+        self.assertEqual(report["schema_version"], SCHEMA_VERSION)
         self.assertEqual(finding["status"], "warning")
         self.assertEqual(finding["location"]["layer"], "tectonics")
         self.assertLess(report["score"], 100)
         self.assertTrue(report["model_scope"])
+
+    def test_every_health_check_carries_the_versioned_finding_contract(self):
+        report = self._report()
+        required = {
+            "finding_schema_version", "category", "severity", "confidence",
+            "score_effect", "affected_count", "affected_share", "units",
+            "evidence", "caveat", "recommended_action",
+        }
+        for check in report["checks"]:
+            self.assertTrue(required.issubset(check), check["id"])
+        for check in report["checks"]:
+            expected = -18 if check["status"] == "error" else (
+                -5 if check["status"] == "warning" else 0)
+            self.assertEqual(check["score_effect"], expected)
+
+    def test_invalid_season_ordering_is_a_scored_health_error(self):
+        clean = self._report()
+        warmest = self.fields["temp_warmest"].copy()
+        warmest[8, 18] = self.fields["temp_annual"][8, 18] - 1.0
+        broken = self._report(arrays={"temp_warmest": warmest})
+        finding = next(check for check in broken["checks"]
+                       if check["id"] == "climate.season_ordering")
+        self.assertEqual(finding["category"], "health_failure")
+        self.assertEqual(finding["status"], "error")
+        self.assertEqual(finding["score_effect"], -18)
+        self.assertEqual(broken["score"], max(0, clean["score"] - 18))
+        self.assertEqual(finding["affected_count"], 1)
 
     def test_nonfinite_cell_is_an_error_with_a_map_location(self):
         elevation = self.elevation.copy()
@@ -216,6 +244,33 @@ class SimulationHealthTests(unittest.TestCase):
             self.assertEqual(loaded["score"], expected["score"])
             self.assertTrue(os.path.isfile(os.path.join(
                 root, "simulation_health.json")))
+
+    def test_version_two_report_is_upgraded_without_losing_or_rewriting_findings(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, "simulation_health.json")
+            saved = {
+                "schema_version": 2, "status": "review", "score": 95,
+                "counts": {"errors": 0, "warnings": 1, "passed": 0},
+                "checks": [{
+                    "id": "legacy.located", "status": "warning",
+                    "title": "Recorded warning", "message": "Keep me.",
+                    "location": {"latitude": 2.0, "longitude": 3.0,
+                                 "layer": "relief"},
+                }],
+            }
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(saved, handle)
+            loaded = load_or_build_simulation_health(root)
+            self.assertEqual(loaded["schema_version"], SCHEMA_VERSION)
+            self.assertEqual(loaded["checks"][0]["id"], "legacy.located")
+            self.assertEqual(loaded["checks"][0]["score_effect"], -5)
+            with open(path, encoding="utf-8") as handle:
+                self.assertEqual(json.load(handle)["schema_version"], 2)
+
+    def test_future_or_unversioned_report_is_not_silently_downgraded(self):
+        self.assertIsNone(normalize_simulation_health(
+            {"schema_version": SCHEMA_VERSION + 1, "checks": []}))
+        self.assertIsNone(normalize_simulation_health({"checks": []}))
 
     def test_scientific_bundle_exports_numeric_georeferenced_allowlisted_data(self):
         with tempfile.TemporaryDirectory() as root:

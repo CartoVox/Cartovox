@@ -20,7 +20,8 @@ from .sphere import Grid
 from .tectonics import ARC, COLLIDE, RIDGE, SUBDUCT
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+FINDING_SCHEMA_VERSION = 1
 _PENALTIES = {"error": 18, "warning": 5}
 
 # Passed checks read as assurances; findings must name the actual problem. A
@@ -108,21 +109,34 @@ class _Report:
             message: str, *, evidence: Optional[Mapping[str, Any]] = None,
             expectation: str = "", suggested_action: str = "",
             location: Optional[Mapping[str, Any]] = None,
-            repair: Optional[Mapping[str, Any]] = None) -> None:
+            repair: Optional[Mapping[str, Any]] = None,
+            affected_count: Optional[int] = None,
+            affected_share: Optional[float] = None,
+            units: Optional[str] = None,
+            confidence: str = "high", caveat: str = "") -> None:
         if status not in {"pass", "warning", "error", "info", "not_applicable"}:
             raise ValueError(f"Unknown health status: {status}")
         if status in {"warning", "error"}:
             title = _ISSUE_TITLES.get(check_id, title)
         item: Dict[str, Any] = {
+            "finding_schema_version": FINDING_SCHEMA_VERSION,
             "id": check_id,
             "system": system,
             "status": status,
+            "category": ("health_failure" if status in {"warning", "error"}
+                         else "health_check"),
             "severity": status if status in {"warning", "error"} else "none",
+            "confidence": confidence,
+            "score_effect": -_PENALTIES.get(status, 0),
             "title": title,
             "message": message,
+            "affected_count": affected_count,
+            "affected_share": affected_share,
+            "units": units,
+            "evidence": dict(evidence or {}),
+            "caveat": caveat,
+            "recommended_action": suggested_action,
         }
-        if evidence:
-            item["evidence"] = dict(evidence)
         if expectation:
             item["expectation"] = expectation
         if suggested_action:
@@ -155,6 +169,7 @@ class _Report:
                        f"{'s' if counts['errors'] != 1 else ''} should be resolved before export.")
         return {
             "schema_version": SCHEMA_VERSION,
+            "finding_schema_version": FINDING_SCHEMA_VERSION,
             "generated_from": self.source,
             "status": status,
             "score": score,
@@ -455,6 +470,35 @@ def _climate_checks(report: _Report, grid: Grid,
                       "maximum_c": _json_number(np.nanmax(temp), 2)},
             location=_first_location(grid, extreme if extreme.any() else unusual, "temperature"),
             suggested_action="Review stellar flux, pressure, greenhouse forcing, and elevation scaling.",
+        )
+
+    if all(key in arrays for key in (
+            "temp_annual", "temp_warmest", "temp_coldest")):
+        annual = np.asarray(arrays["temp_annual"], dtype=float)
+        warmest = np.asarray(arrays["temp_warmest"], dtype=float)
+        coldest = np.asarray(arrays["temp_coldest"], dtype=float)
+        compatible = all(field.shape == (grid.h, grid.w)
+                         for field in (annual, warmest, coldest))
+        finite = np.isfinite(annual) & np.isfinite(warmest) & np.isfinite(coldest)
+        invalid = (finite & ((warmest < annual - 0.01)
+                             | (coldest > annual + 0.01))) if compatible else np.zeros(
+                                 (grid.h, grid.w), dtype=bool)
+        count = int(invalid.sum())
+        share = count / max(int(finite.sum()), 1) if compatible else 0.0
+        report.add(
+            "climate.season_ordering", "Climate", "error" if count else "pass",
+            "Seasonal temperature extrema bracket the annual mean",
+            (f"{count} cells report a warmest season below the annual mean or "
+             "a coldest season above it." if count else
+             "Every finite cell's warmest and coldest seasons bracket its annual mean."),
+            evidence={"invalid_cells": count,
+                      "relation": "warmest >= annual >= coldest"},
+            affected_count=count, affected_share=round(share, 5), units="cells",
+            location=_first_location(grid, invalid, "temperature") if count else None,
+            expectation="Seasonal extrema must contain the annual aggregate.",
+            suggested_action=(
+                "Regenerate the climate fields and inspect seasonal aggregation "
+                "at the marked cell."),
         )
 
     target_ice = float(getattr(cfg, "target_ice_fraction", -1.0))
@@ -1014,17 +1058,66 @@ def compare_health_reports(
     }
 
 
+def normalize_simulation_health(
+        report: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """Upgrade a readable older health report without touching its sidecar.
+
+    Version 2 reports already contain stable check identifiers, locations,
+    evidence, status, and score. Rebuilding them just to add presentation
+    metadata can discard findings that were captured for a specific revision.
+    This additive migration retains every recorded field and supplies the
+    explicit finding contract introduced in version 3.
+    """
+    try:
+        schema_version = int(report.get("schema_version", 0) or 0)
+    except (TypeError, ValueError):
+        return None
+    raw_checks = report.get("checks")
+    if schema_version < 2 or schema_version > SCHEMA_VERSION:
+        return None
+    if not isinstance(raw_checks, list):
+        return None
+
+    checks: list[Dict[str, Any]] = []
+    for raw in raw_checks:
+        if not isinstance(raw, Mapping):
+            continue
+        item = dict(raw)
+        status = str(item.get("status") or "info")
+        scored = status in {"warning", "error"}
+        item.setdefault("finding_schema_version", FINDING_SCHEMA_VERSION)
+        item.setdefault("category", "health_failure" if scored else "health_check")
+        item.setdefault("severity", status if scored else "none")
+        item.setdefault("confidence", "high")
+        item.setdefault("score_effect", -_PENALTIES.get(status, 0))
+        item.setdefault("affected_count", None)
+        item.setdefault("affected_share", None)
+        item.setdefault("units", None)
+        if not isinstance(item.get("evidence"), Mapping):
+            item["evidence"] = {}
+        item.setdefault("caveat", "")
+        item.setdefault(
+            "recommended_action", str(item.get("suggested_action") or ""))
+        checks.append(item)
+
+    normalized = dict(report)
+    normalized["schema_version"] = SCHEMA_VERSION
+    normalized["finding_schema_version"] = FINDING_SCHEMA_VERSION
+    normalized["checks"] = checks
+    return normalized
+
+
 def write_simulation_health(out_dir: str, grid: Grid, cfg: Any, *,
                             previous_report: Optional[Mapping[str, Any]] = None,
                             repair_attempts: Optional[
                                 Sequence[Mapping[str, Any]]] = None,
                             **kwargs: Any) -> Dict[str, Any]:
     report = build_simulation_health(grid, cfg, **kwargs)
-    if (isinstance(previous_report, Mapping)
-            and previous_report.get("schema_version") == SCHEMA_VERSION
-            and isinstance(previous_report.get("checks"), list)):
+    previous = (normalize_simulation_health(previous_report)
+                if isinstance(previous_report, Mapping) else None)
+    if previous is not None:
         report["comparison"] = compare_health_reports(
-            report, previous_report, repair_attempts=repair_attempts)
+            report, previous, repair_attempts=repair_attempts)
     atomic_write_json(os.path.join(out_dir, "simulation_health.json"), report)
     return report
 
@@ -1060,6 +1153,8 @@ def build_saved_simulation_health(world_dir: str) -> Dict[str, Any]:
 
 def load_or_build_simulation_health(world_dir: str) -> Dict[str, Any]:
     saved = read_json(os.path.join(world_dir, "simulation_health.json"))
-    if isinstance(saved, dict) and saved.get("schema_version") == SCHEMA_VERSION:
-        return saved
+    if isinstance(saved, dict):
+        normalized = normalize_simulation_health(saved)
+        if normalized is not None:
+            return normalized
     return build_saved_simulation_health(world_dir)

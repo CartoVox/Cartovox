@@ -196,6 +196,46 @@ def _nearest(mask: np.ndarray, row: int, col: int, radius: int = 12) -> Tuple[in
     raise ValueError("No passable route surface lies near that endpoint")
 
 
+def _edge_cost_km(grid: Grid, start: Tuple[int, int], end: Tuple[int, int],
+                  cell_cost: np.ndarray, current_u=None,
+                  current_v=None) -> float:
+    """Return one edge's effective physical distance.
+
+    ``cell_cost`` contains actual going: slope, surface, temperature, roads,
+    seasonal wetness, sea ice, and other mode-specific effects.  Authorial
+    route preferences never belong here.  Keeping this calculation shared by
+    A* and fixed-path evaluation prevents a selected route from being timed by
+    a different physical model than the one the solver searched.
+    """
+    row, col = start
+    rr, cc = end
+    edge_km = float(grid.great_circle_km(
+        grid.xyz[row, col], grid.xyz[rr, cc]))
+    directional = 1.0
+    if current_u is not None and current_v is not None:
+        width = cell_cost.shape[1]
+        dx = ((cc - col + width // 2) % width) - width // 2
+        dy = rr - row
+        norm = math.hypot(dx, dy) or 1.0
+        flow_norm = math.hypot(float(current_u[row, col]),
+                               float(current_v[row, col])) or 1.0
+        alignment = ((float(current_u[row, col]) / flow_norm) * dx / norm
+                     + (float(current_v[row, col]) / flow_norm) * (-dy) / norm)
+        directional = 1.0 - 0.23 * float(np.clip(alignment, -1.0, 1.0))
+    return edge_km * 0.5 * (
+        float(cell_cost[row, col]) + float(cell_cost[rr, cc])) * directional
+
+
+def _path_effective_distance(grid: Grid, path: List[Tuple[int, int]],
+                             cell_cost: np.ndarray, current_u=None,
+                             current_v=None) -> float:
+    """Evaluate a chosen path with the common physical movement model."""
+    return float(sum(
+        _edge_cost_km(grid, start, end, cell_cost, current_u, current_v)
+        for start, end in zip(path, path[1:])
+    ))
+
+
 def _astar(passable: np.ndarray, cell_cost: np.ndarray, grid: Grid,
            start: Tuple[int, int], goal: Tuple[int, int],
            current_u=None, current_v=None) -> Tuple[List[Tuple[int, int]], float]:
@@ -231,18 +271,8 @@ def _astar(passable: np.ndarray, cell_cost: np.ndarray, grid: Grid,
             neighbour = rr * w + cc
             if visited[neighbour]:
                 continue
-            edge_km = float(grid.great_circle_km(
-                grid.xyz[row, col], grid.xyz[rr, cc]))
-            directional = 1.0
-            if current_u is not None and current_v is not None:
-                norm = math.hypot(dx, dy) or 1.0
-                flow_norm = math.hypot(float(current_u[row, col]),
-                                      float(current_v[row, col])) or 1.0
-                alignment = ((float(current_u[row, col]) / flow_norm) * dx / norm
-                             + (float(current_v[row, col]) / flow_norm) * (-dy) / norm)
-                directional = 1.0 - 0.23 * float(np.clip(alignment, -1.0, 1.0))
-            candidate = score + edge_km * 0.5 * (
-                float(cell_cost[row, col]) + float(cell_cost[rr, cc])) * directional
+            candidate = score + _edge_cost_km(
+                grid, (row, col), (rr, cc), cell_cost, current_u, current_v)
             if candidate < distance[neighbour]:
                 distance[neighbour] = candidate
                 parent[neighbour] = node
@@ -290,11 +320,12 @@ def _profile_cost(base: np.ndarray, profile: str, *, mode: str,
                   slope: np.ndarray) -> np.ndarray:
     cost = np.asarray(base, dtype=float).copy()
     if profile == "fastest":
-        # Compress terrain penalties so a direct mountain or rough-ground
-        # crossing can beat a long detour, without making it free.
-        cost = 1.0 + (cost - 1.0) * 0.64
-        cost = np.where(roads, cost * 0.91, cost)
-    elif profile == "safer":
+        # The physical cost is the definition of fastest.  An earlier version
+        # compressed terrain penalties here, then divided this preference
+        # score by speed and presented it as elapsed time.  That let Trade road
+        # appear faster than Fastest for identical geometry.
+        return np.clip(cost, 0.55, None)
+    if profile == "safer":
         cost += 1.10 * np.clip(fantasy, 0.0, 1.0)
         cost += 0.58 * np.clip((np.abs(temperature - 17.0) - 13.0) / 25.0,
                               0.0, 1.0)
@@ -664,13 +695,17 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         cell_cost, profile, mode=mode, roads=roads, fantasy=fantasy,
         temperature=temperature, boundary=boundary,
         suitability=suitability, resources=resources, slope=slope)
-    path, cost_km = _astar(
+    path, routing_score = _astar(
         passable, selected_cost, grid, start, goal,
         current_u=current_u if mode == "ship" else None,
         current_v=current_v if mode == "ship" else None)
     distance_km = _route_distance(grid, path)
+    effective_distance_km = _path_effective_distance(
+        grid, path, cell_cost,
+        current_u=current_u if mode == "ship" else None,
+        current_v=current_v if mode == "ship" else None)
     speed = float(MODES[mode]["speed_km_day"])
-    days = cost_km / speed
+    days = effective_distance_km / speed
 
     path_realms = [int(realm[cell]) for cell in path if int(realm[cell]) >= 0]
     realm_sequence = []
@@ -790,8 +825,12 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             cell_cost, alternate_profile, mode=mode, roads=roads,
             fantasy=fantasy, temperature=temperature, boundary=boundary,
             suitability=suitability, resources=resources, slope=slope)
-        alternate_path, alternate_cost_km = _astar(
+        alternate_path, alternate_routing_score = _astar(
             passable, alternate_cost, grid, start, goal,
+            current_u=current_u if mode == "ship" else None,
+            current_v=current_v if mode == "ship" else None)
+        alternate_effective_distance_km = _path_effective_distance(
+            grid, alternate_path, cell_cost,
             current_u=current_u if mode == "ship" else None,
             current_v=current_v if mode == "ship" else None)
         alternate_realms = [int(realm[cell]) for cell in alternate_path
@@ -809,7 +848,9 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             "profile_label": PROFILES[alternate_profile]["label"],
             "description": PROFILES[alternate_profile]["description"],
             "distance_km": round(_route_distance(grid, alternate_path), 1),
-            "travel_days": round(alternate_cost_km / speed, 1),
+            "effective_distance_km": round(alternate_effective_distance_km, 1),
+            "routing_score": round(alternate_routing_score, 1),
+            "travel_days": round(alternate_effective_distance_km / speed, 1),
             "border_crossings": max(0, len(compressed) - 1),
             "road_share": (round(float(np.mean([roads[cell] for cell in alternate_path])), 3)
                            if mode != "ship" else None),
@@ -831,7 +872,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "profile_description": PROFILES[profile]["description"],
         "party_size": party_size,
         "distance_km": round(distance_km, 1),
-        "effective_distance_km": round(cost_km, 1),
+        "effective_distance_km": round(effective_distance_km, 1),
+        "routing_score": round(routing_score, 1),
         "travel_days": round(days, 1),
         "border_crossings": int(border_crossings),
         "river_crossings": int(river_crossings),

@@ -271,7 +271,7 @@
   function cleanThemeName(value) {
     // Plain text, bounded, and never inserted as markup anywhere.
     return String(value == null ? '' : value)
-      .replace(/[ -]/g, ' ')
+      .replace(/[\x00-\x1f\x7f]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, MAX_NAME_LENGTH);
