@@ -162,16 +162,17 @@ PRODUCT_EVIDENCE = {
     },
     "orbital_forcing.json": {
         "climate review": ("world/climate_lab.py", "orbital_forcing.json"),
-        "download:orbital provenance": ("web/app.js", "orbital_forcing.json"),
+        "download:orbital provenance": (
+            "web/map-exports.js", "orbital_forcing.json"),
     },
     "tectonic_provenance.json": {
         "download:tectonic provenance": (
-            "web/app.js", "tectonic_provenance.json"),
+            "web/map-exports.js", "tectonic_provenance.json"),
         "simulation health": ("world/health.py", "tectonic_provenance.json"),
     },
     "simulation_health.json": {
         "download:simulation health": (
-            "web/app.js", "simulation_health.json"),
+            "web/map-exports.js", "simulation_health"),
         "health dashboard": ("studio.py", "load_or_build_simulation_health"),
     },
     "name_registry.json": {

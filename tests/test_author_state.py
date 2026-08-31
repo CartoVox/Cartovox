@@ -283,9 +283,12 @@ class SideEffectProtectionTests(unittest.TestCase):
         self.assertNotIn("fillBriefForm(", opened)
         self.assertNotIn("saveBrief();", opened)
 
-        actions = function_block(APP, "setupLayerSwitcher")
+        actions = (ROOT / "web" / "map-exports.js").read_text(
+            encoding="utf-8")
         self.assertIn("/api/project-backup/import", actions)
-        self.assertIn("loadWorldIntoStudio(result.world_id)", actions)
+        self.assertIn("context.loadWorld?.(result.world_id)", actions)
+        self.assertIn(
+            "loadWorld: worldId => loadWorldIntoStudio(worldId)", APP)
 
     def test_returning_to_create_restores_the_sheet_world_open_reset(self):
         tabs = NAVIGATION[NAVIGATION.index("function activatePrimaryTab"):

@@ -1,0 +1,296 @@
+/* Atlas Studio map, provenance, scientific, and project export ownership. */
+(function attachAtlasMapExports(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasMapExports = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function mapExportsModule() {
+    'use strict';
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const state = context.state || {};
+      // Direct aliases keep all routes visible to endpoint governance.
+      const request = context.fetch;
+      const openExternal = context.openExternal;
+      const urlApi = context.URL || {};
+      const listeners = [];
+      let initialized = false;
+      let operationVersion = 0;
+
+      function node(id) {
+        return doc.getElementById?.(id) || null;
+      }
+
+      function listen(target, type, handler, options) {
+        if (!target?.addEventListener) return;
+        target.addEventListener(type, handler, options);
+        listeners.push({ target, type, handler, options });
+      }
+
+      function init() {
+        if (initialized) return controller;
+        initialized = true;
+        context.setupMapCatalog?.();
+        listen(node('btn-export-dropdown'), 'click', toggleMenu);
+        listen(doc, 'click', closeMenu);
+        listen(node('btn-dl-mercator'), 'click', exportMercator);
+        listen(node('btn-dl-tectonics'), 'click', downloadTectonics);
+        listen(node('btn-dl-orbit'), 'click', downloadOrbit);
+        listen(node('btn-dl-health'), 'click', downloadHealth);
+        listen(node('btn-dl-svg'), 'click', exportSvg);
+        listen(node('btn-dl-geojson'), 'click', exportGeoJson);
+        listen(node('btn-dl-vector-zip'), 'click', exportVectorBundle);
+        listen(node('btn-dl-scientific-zip'), 'click', exportScientificBundle);
+        listen(node('btn-dl-project-backup'), 'click', exportProjectBackup);
+        listen(node('btn-import-project'), 'click', chooseProjectBackup);
+        listen(node('project-backup-file'), 'change', importProjectBackup);
+        return controller;
+      }
+
+      function dispose() {
+        if (!initialized) return;
+        initialized = false;
+        operationVersion += 1;
+        for (const entry of listeners.splice(0).reverse()) {
+          entry.target.removeEventListener?.(
+            entry.type, entry.handler, entry.options);
+        }
+        closeMenu();
+        resetImportControl();
+      }
+
+      function announce(kind, title, detail, recovery = '') {
+        return context.announce?.(kind, title, detail, recovery);
+      }
+
+      function requireWorld(title, detail) {
+        if (state.activeWorldId) return state.activeWorldId;
+        announce('unavailable', title, detail);
+        return null;
+      }
+
+      function toggleMenu(event) {
+        event?.stopPropagation?.();
+        const menu = node('export-dropdown-menu');
+        const button = node('btn-export-dropdown');
+        if (!menu?.classList) return;
+        const opening = menu.classList.contains('hidden');
+        menu.classList[opening ? 'remove' : 'add']('hidden');
+        button?.setAttribute?.('aria-expanded', String(opening));
+      }
+
+      function closeMenu() {
+        node('export-dropdown-menu')?.classList?.add('hidden');
+        node('btn-export-dropdown')?.setAttribute?.('aria-expanded', 'false');
+      }
+
+      function exportMercator(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'Mercator export needs a saved world',
+          'Open or generate a committed world before exporting it.');
+        if (!worldId) return;
+        const selected = state.activeLayer || 'relief';
+        const supported = selected === 'relief' || selected === 'biomes'
+          || selected.startsWith('style_');
+        if (!supported) {
+          announce(
+            'unavailable', 'This map cannot be exported to Mercator',
+            'Mercator export is available for Relief, Biomes, and cartographic styles.',
+            'Choose a supported map view, then export again.');
+          return;
+        }
+        openExternal(
+          `/api/worlds/${worldId}/export/mercator?source=${encodeURIComponent(selected)}`,
+          '_blank');
+      }
+
+      async function saveJsonResponse(response, worldId, suffix) {
+        const href = urlApi.createObjectURL(await response.blob());
+        const link = doc.createElement?.('a');
+        if (!link) {
+          urlApi.revokeObjectURL?.(href);
+          return;
+        }
+        link.href = href;
+        link.download = `${worldId}_${suffix}.json`;
+        link.click?.();
+        urlApi.revokeObjectURL?.(href);
+      }
+
+      async function downloadTectonics(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'Tectonic provenance needs a saved world',
+          'Open or generate a committed world before downloading its report.');
+        if (!worldId) return;
+        const response = await request(
+          `/api/worlds/${worldId}/file/tectonic_provenance.json`);
+        if (!response.ok) {
+          announce(
+            'unavailable', 'Tectonic provenance was not recorded',
+            'This world predates the tectonic provenance report.',
+            'Re-simulate it once to create and save that report.');
+          return;
+        }
+        await saveJsonResponse(response, worldId, 'tectonic_provenance');
+      }
+
+      async function downloadOrbit(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'Orbital provenance needs a saved world',
+          'Open or generate a committed world before downloading its report.');
+        if (!worldId) return;
+        const response = await request(
+          `/api/worlds/${worldId}/file/orbital_forcing.json`);
+        if (!response.ok) {
+          announce(
+            'unavailable', 'Orbital provenance was not recorded',
+            'This world predates the orbital provenance report.',
+            'Re-simulate it once to create and save that report.');
+          return;
+        }
+        await saveJsonResponse(response, worldId, 'orbital_forcing');
+      }
+
+      async function downloadHealth(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'Simulation health needs a saved world',
+          'Open or generate a committed world before downloading its report.');
+        if (!worldId) return;
+        const response = await request(`/api/worlds/${worldId}/health`);
+        if (!response.ok) {
+          announce(
+            'unavailable', 'Simulation health was not recorded',
+            'A simulation health report is not available for this world.',
+            'Re-simulate the world to run the current validation checks.');
+          return;
+        }
+        await saveJsonResponse(response, worldId, 'simulation_health');
+      }
+      function exportSvg(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'SVG export needs a saved world',
+          'Open or generate a committed world before exporting it.');
+        if (worldId) openExternal(`/api/worlds/${worldId}/export/svg`, '_blank');
+      }
+
+      function exportGeoJson(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'GeoJSON export needs a saved world',
+          'Open or generate a committed world before exporting it.');
+        if (worldId) {
+          openExternal(`/api/worlds/${worldId}/export/geojson`, '_blank');
+        }
+      }
+
+      function exportVectorBundle(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'Vector bundle export needs a saved world',
+          'Open or generate a committed world before exporting its vector data.');
+        if (worldId) {
+          openExternal(`/api/worlds/${worldId}/export/vector_zip`, '_blank');
+        }
+      }
+
+      function exportScientificBundle(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'Scientific bundle export needs a saved world',
+          'Open or generate a committed world before exporting its measured data.');
+        if (worldId) {
+          openExternal(
+            `/api/worlds/${worldId}/export/scientific_zip`, '_blank');
+        }
+      }
+
+      function exportProjectBackup(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'Project backup needs a saved world',
+          'Open a committed world before exporting its project backup.');
+        if (worldId) {
+          openExternal(
+            `/api/worlds/${worldId}/export/project_backup`, '_blank');
+        }
+      }
+
+      function chooseProjectBackup() {
+        node('project-backup-file')?.click?.();
+      }
+
+      function resetImportControl() {
+        const input = node('project-backup-file');
+        const button = node('btn-import-project');
+        if (input) input.value = '';
+        if (button) {
+          button.disabled = false;
+          button.textContent = 'Import project backup';
+        }
+      }
+
+      async function importProjectBackup() {
+        const input = node('project-backup-file');
+        const button = node('btn-import-project');
+        const file = input?.files?.[0];
+        if (!file) return;
+        const version = ++operationVersion;
+        if (button) {
+          button.disabled = true;
+          button.textContent = 'Importing project…';
+        }
+        try {
+          const response = await request('/api/project-backup/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/zip' },
+            body: file,
+          });
+          const result = await response.json();
+          if (version !== operationVersion || !initialized) return;
+          if (!response.ok) {
+            throw new Error(result.error || 'Project import failed');
+          }
+          await context.loadArchive?.();
+          if (version !== operationVersion || !initialized) return;
+          await context.loadWorld?.(result.world_id);
+        } catch (error) {
+          if (version !== operationVersion || !initialized) return;
+          announce(
+            'failed', 'Project backup was not imported', error.message,
+            'No existing world was changed. Check the backup file and try again.');
+        } finally {
+          if (version !== operationVersion || !initialized) return;
+          resetImportControl();
+        }
+      }
+
+      const controller = Object.freeze({
+        init,
+        dispose,
+        toggleMenu,
+        closeMenu,
+        exportMercator,
+        downloadTectonics,
+        downloadOrbit,
+        downloadHealth,
+        exportSvg,
+        exportGeoJson,
+        exportVectorBundle,
+        exportScientificBundle,
+        exportProjectBackup,
+        chooseProjectBackup,
+        importProjectBackup,
+        isInitialized: () => initialized,
+      });
+      return controller;
+    }
+
+    return { create };
+  }));

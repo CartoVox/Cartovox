@@ -2427,9 +2427,15 @@ input[type=range]::-moz-range-thumb {
 
 .map-hud {
   position: absolute; left: 14px; right: 14px; bottom: 14px;
+  /* The HUD must remain above the transformed map canvas at every width.
+     Without an explicit stacking level the compact layout paints the map
+     image over visible controls, so pointer input lands on the map instead. */
+  z-index: 4;
   display: flex; align-items: center; justify-content: space-between;
   pointer-events: none;
 }
+/* Only the empty HUD space passes gestures through to the map. */
+.map-hud-view { pointer-events: auto; }
 .map-hud-tools { display: flex; align-items: center; gap: 7px; pointer-events: auto; }
 /* The library has an external toolbar handle, so its collapsed element does
    not need to leave an empty panel shell behind in the compact stack. */
@@ -6595,14 +6601,6 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   #tab-studio .studio-layout.world-panel-collapsed #world-context-panel { display: none; }
 
   /* The map's own bar: coordinates at the left, the viewing controls in the
-     gap it already had, its tools at the right.
-
-     It carries no z-index of its own, so it shared a stacking context
-     with the map image and lost to it -- every button in the bar was
-     unclickable, the image taking the hits. Ambient chrome level, like
-     the reading key it sits under. */
-  #tab-studio #map-viewport > .map-hud { z-index: 4; }
-  /* The map's own bar: coordinates at the left, the viewing controls in the
      gap it already had, its tools at the right. */
   #tab-studio .map-hud-view {
     display: flex;
@@ -6611,10 +6609,6 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     /* One row. Wrapping made the bar 68px tall and it reached into the
        reading band above it, which reserves a fixed clearance. */
     flex-wrap: nowrap;
-    /* `.map-hud` is pointer-events: none so a drag across it still pans the
-       map; each group inside puts them back. A group that forgets renders
-       perfectly and cannot be clicked, which is how this arrived. */
-    pointer-events: auto;
   }
   /* Opening downward from the bottom bar would put the menu off-screen. */
   #tab-studio .map-hud-view #export-dropdown-menu {

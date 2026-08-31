@@ -794,6 +794,18 @@ const mapCatalogDomain = window.AtlasMapCatalog.create({
   logError: (...args) => console.error(...args),
 });
 
+const mapExportsDomain = window.AtlasMapExports.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  openExternal: (url, target) => window.open(url, target),
+  URL: window.URL,
+  setupMapCatalog,
+  announce: announceInteraction,
+  loadArchive,
+  loadWorld: worldId => loadWorldIntoStudio(worldId),
+});
+
 const mapMeasurementDomain = window.AtlasMapMeasurement.create({
   document,
   state,
@@ -2203,197 +2215,8 @@ function toggleBestQualityMaps(...args) {
 }
 
 function setupLayerSwitcher() {
-  setupMapCatalog();
-  // Export Dropdown Toggle
-  const btnExportDrop = document.getElementById('btn-export-dropdown');
-  const exportMenu = document.getElementById('export-dropdown-menu');
-  if (btnExportDrop && exportMenu) {
-    btnExportDrop.addEventListener('click', (e) => {
-      e.stopPropagation();
-      exportMenu.classList.toggle('hidden');
-    });
-
-    document.addEventListener('click', () => {
-      exportMenu.classList.add('hidden');
-    });
-  }
-
-  const btnDlMercator = document.getElementById('btn-dl-mercator');
-  if (btnDlMercator) {
-    btnDlMercator.addEventListener('click', (e) => {
-      e.preventDefault();
-      if (!state.activeWorldId) return announceInteraction(
-        'unavailable', 'Mercator export needs a saved world',
-        'Open or generate a committed world before exporting it.');
-      const selected = state.activeLayer || 'relief';
-      const supported = selected === 'relief' || selected === 'biomes'
-        || selected.startsWith('style_');
-      if (!supported) {
-        return announceInteraction(
-          'unavailable', 'This map cannot be exported to Mercator',
-          'Mercator export is available for Relief, Biomes, and cartographic styles.',
-          'Choose a supported map view, then export again.');
-      }
-      window.open(
-        `/api/worlds/${state.activeWorldId}/export/mercator?source=${encodeURIComponent(selected)}`,
-        '_blank'
-      );
-    });
-  }
-
-  const btnDlSvg = document.getElementById('btn-dl-svg');
-  const btnDlTectonics = document.getElementById('btn-dl-tectonics');
-  if (btnDlTectonics) {
-    btnDlTectonics.addEventListener('click', async (e) => {
-      e.preventDefault();
-      if (!state.activeWorldId) return announceInteraction(
-        'unavailable', 'Tectonic provenance needs a saved world',
-        'Open or generate a committed world before downloading its report.');
-      const response = await fetch(
-        `/api/worlds/${state.activeWorldId}/file/tectonic_provenance.json`);
-      if (!response.ok) {
-        return announceInteraction(
-          'unavailable', 'Tectonic provenance was not recorded',
-          'This world predates the tectonic provenance report.',
-          'Re-simulate it once to create and save that report.');
-      }
-      const href = URL.createObjectURL(await response.blob());
-      const link = document.createElement('a');
-      link.href = href;
-      link.download = `${state.activeWorldId}_tectonic_provenance.json`;
-      link.click();
-      URL.revokeObjectURL(href);
-    });
-  }
-
-  const btnDlOrbit = document.getElementById('btn-dl-orbit');
-  if (btnDlOrbit) {
-    btnDlOrbit.addEventListener('click', async (e) => {
-      e.preventDefault();
-      if (!state.activeWorldId) return announceInteraction(
-        'unavailable', 'Orbital provenance needs a saved world',
-        'Open or generate a committed world before downloading its report.');
-      const response = await fetch(
-        `/api/worlds/${state.activeWorldId}/file/orbital_forcing.json`);
-      if (!response.ok) {
-        return announceInteraction(
-          'unavailable', 'Orbital provenance was not recorded',
-          'This world predates the orbital provenance report.',
-          'Re-simulate it once to create and save that report.');
-      }
-      const href = URL.createObjectURL(await response.blob());
-      const link = document.createElement('a');
-      link.href = href;
-      link.download = `${state.activeWorldId}_orbital_forcing.json`;
-      link.click();
-      URL.revokeObjectURL(href);
-    });
-  }
-
-  const btnDlHealth = document.getElementById('btn-dl-health');
-  if (btnDlHealth) {
-    btnDlHealth.addEventListener('click', async (e) => {
-      e.preventDefault();
-      if (!state.activeWorldId) return announceInteraction(
-        'unavailable', 'Simulation health needs a saved world',
-        'Open or generate a committed world before downloading its report.');
-      const response = await fetch(
-        `/api/worlds/${state.activeWorldId}/health`);
-      if (!response.ok) {
-        return announceInteraction(
-          'unavailable', 'Simulation health was not recorded',
-          'A simulation health report is not available for this world.',
-          'Re-simulate the world to run the current validation checks.');
-      }
-      const href = URL.createObjectURL(await response.blob());
-      const link = document.createElement('a');
-      link.href = href;
-      link.download = `${state.activeWorldId}_simulation_health.json`;
-      link.click();
-      URL.revokeObjectURL(href);
-    });
-  }
-
-  if (btnDlSvg) {
-    btnDlSvg.addEventListener('click', (e) => {
-      e.preventDefault();
-      if (!state.activeWorldId) return announceInteraction(
-        'unavailable', 'SVG export needs a saved world',
-        'Open or generate a committed world before exporting it.');
-      window.open(`/api/worlds/${state.activeWorldId}/export/svg`, '_blank');
-    });
-  }
-
-  const btnDlGeojson = document.getElementById('btn-dl-geojson');
-  if (btnDlGeojson) {
-    btnDlGeojson.addEventListener('click', (e) => {
-      e.preventDefault();
-      if (!state.activeWorldId) return announceInteraction(
-        'unavailable', 'GeoJSON export needs a saved world',
-        'Open or generate a committed world before exporting it.');
-      window.open(`/api/worlds/${state.activeWorldId}/export/geojson`, '_blank');
-    });
-  }
-
-  const btnDlVecZip = document.getElementById('btn-dl-vector-zip');
-  if (btnDlVecZip) {
-    btnDlVecZip.addEventListener('click', (e) => {
-      e.preventDefault();
-      if (!state.activeWorldId) return announceInteraction(
-        'unavailable', 'Vector bundle export needs a saved world',
-        'Open or generate a committed world before exporting its vector data.');
-      window.open(`/api/worlds/${state.activeWorldId}/export/vector_zip`, '_blank');
-    });
-  }
-
-  const btnDlScientificZip = document.getElementById('btn-dl-scientific-zip');
-  if (btnDlScientificZip) {
-    btnDlScientificZip.addEventListener('click', (e) => {
-      e.preventDefault();
-      if (!state.activeWorldId) return announceInteraction(
-        'unavailable', 'Scientific bundle export needs a saved world',
-        'Open or generate a committed world before exporting its measured data.');
-      window.open(`/api/worlds/${state.activeWorldId}/export/scientific_zip`, '_blank');
-    });
-  }
-
-  const btnDlProjectBackup = document.getElementById('btn-dl-project-backup');
-  btnDlProjectBackup?.addEventListener('click', (event) => {
-    event.preventDefault();
-    if (!state.activeWorldId) return announceInteraction(
-      'unavailable', 'Project backup needs a saved world',
-      'Open a committed world before exporting its project backup.');
-    window.open(`/api/worlds/${state.activeWorldId}/export/project_backup`, '_blank');
-  });
-
-  const importButton = document.getElementById('btn-import-project');
-  const importInput = document.getElementById('project-backup-file');
-  importButton?.addEventListener('click', () => importInput?.click());
-  importInput?.addEventListener('change', async () => {
-    const file = importInput.files?.[0];
-    if (!file) return;
-    importButton.disabled = true;
-    importButton.textContent = 'Importing project…';
-    try {
-      const response = await fetch('/api/project-backup/import', {
-        method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: file,
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Project import failed');
-      await loadArchive();
-      await loadWorldIntoStudio(result.world_id);
-    } catch (error) {
-      announceInteraction(
-        'failed', 'Project backup was not imported', error.message,
-        'No existing world was changed. Check the backup file and try again.');
-    } finally {
-      importInput.value = '';
-      importButton.disabled = false;
-      importButton.textContent = 'Import project backup';
-    }
-  });
+  return mapExportsDomain.init();
 }
-
 function applyStyle(styleKey) {
   selectMapView(`style_${styleKey}`);
 }

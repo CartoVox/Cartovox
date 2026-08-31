@@ -2225,7 +2225,9 @@
                           aria-pressed="true" aria-controls="world-planet"
                           title="Show or hide the rotating planet">Planet</button>
                   <div class="dropdown-container">
-                    <button id="btn-export-dropdown" class="btn btn-ghost btn-sm">
+                    <button id="btn-export-dropdown" class="btn btn-ghost btn-sm"
+                            type="button" aria-expanded="false"
+                            aria-controls="export-dropdown-menu">
                       <svg class="icon"><use href="#i-download"/></svg> Export
                       <svg class="icon icon-caret"><use href="#i-chevron"/></svg>
                     </button>
@@ -3391,6 +3393,7 @@
   <script src="map-interactions.js"></script>
   <script src="map-detail.js"></script>
   <script src="map-catalog.js"></script>
+  <script src="map-exports.js"></script>
   <script src="create-workflow.js"></script>
   <script src="create-presets.js"></script>
   <script src="create-generation-controls.js"></script>

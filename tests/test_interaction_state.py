@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULE = ROOT / "web" / "interaction-state.js"
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+MAP_EXPORTS = (ROOT / "web" / "map-exports.js").read_text(encoding="utf-8")
 CANDIDATE_RESULTS = (ROOT / "web" / "candidate-results.js").read_text(
     encoding="utf-8")
 GENERATION_JOBS = (ROOT / "web" / "generation-jobs.js").read_text(
@@ -226,8 +227,9 @@ class InteractionStateIntegrationTests(unittest.TestCase):
 
     def test_app_actions_no_longer_fall_back_to_native_alerts(self):
         self.assertNotRegex(APP, r"\balert\s*\(")
+        self.assertNotRegex(MAP_EXPORTS, r"\balert\s*\(")
         self.assertIn("function announceInteraction", APP)
-        self.assertIn("Project backup was not imported", APP)
+        self.assertIn("Project backup was not imported", MAP_EXPORTS)
         self.assertIn("Checkpoint was not created", WORLD_DASHBOARD)
 
     def test_generation_reports_stage_confidence_boundary_output_and_recovery(self):

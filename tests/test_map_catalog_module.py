@@ -213,7 +213,9 @@ def test_module_loads_before_app_and_keeps_private_compatibility_shims():
         assert f"mapCatalogDomain.{name}" in app
     assert "function setupMapCatalog()" in app
     assert "return mapCatalogDomain.init();" in app
-    assert "setupMapCatalog();" in app
+    exports = (WEB / "map-exports.js").read_text(encoding="utf-8")
+    assert "context.setupMapCatalog?.();" in exports
+    assert "setupMapCatalog," in app
     shims = app[app.index("function setupMapCatalog"):]
     shims = shims[:shims.index("function setupMapDetail")]
     assert "addEventListener" not in shims

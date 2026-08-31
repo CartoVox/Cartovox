@@ -523,12 +523,18 @@ def test_the_bar_takes_the_occasional_control_not_the_constant_one():
 def test_every_hud_group_takes_back_its_own_pointer_events():
     """`.map-hud` is pointer-events: none so a drag across it pans the map.
 
-    Each group inside puts them back. A group that forgets renders perfectly
-    and cannot be clicked -- which is how the relocated controls arrived.
+    Each group inside puts them back at every width. A group that forgets
+    renders perfectly and cannot be clicked -- which is how the relocated
+    controls arrived in the compact layout.
     """
-    start = STYLES.index("#tab-studio .map-hud-view {")
-    block = STYLES[start:STYLES.index("}", start)]
-    assert "pointer-events: auto" in block
+    hud_start = STYLES.index(".map-hud {")
+    hud_block = STYLES[hud_start:STYLES.index("}", hud_start)]
+    assert "z-index: 4" in hud_block
+    assert "pointer-events: none" in hud_block
+
+    view_start = STYLES.index(".map-hud-view {")
+    view_block = STYLES[view_start:STYLES.index("}", view_start)]
+    assert "pointer-events: auto" in view_block
 
 
 def test_the_column_accounts_for_both_of_its_ends():

@@ -99,6 +99,35 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
     assert "Eastmere" in page.locator("#travel-title").inner_text()
 
 
+def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+
+    menu = page.locator("#export-dropdown-menu")
+    assert not menu.is_visible()
+    page.locator("#btn-export-dropdown").click()
+    menu.wait_for(state="visible")
+    assert page.locator("#btn-export-dropdown").get_attribute(
+        "aria-expanded") == "true"
+    for label in (
+        "Current map — Mercator PNG",
+        "Tectonic provenance (JSON)",
+        "Orbit & tides provenance (JSON)",
+        "Simulation health & repair outcomes (JSON)",
+        "Scalable vector (SVG)",
+        "GIS features (GeoJSON)",
+        "Vector bundle (.zip)",
+        "Scientific rasters + metadata (.zip)",
+        "Complete project backup (.atlas)",
+    ):
+        assert menu.get_by_text(label, exact=True).count() == 1
+
+    page.locator("#active-world-title").click()
+    menu.wait_for(state="hidden")
+    assert page.locator("#btn-export-dropdown").get_attribute(
+        "aria-expanded") == "false"
+
+
 def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
