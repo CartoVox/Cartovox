@@ -34,10 +34,52 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert page.locator(
         '#create-route-steps [aria-label="Go to Create Quick world"]').count() == 1
 
+    contract = page.locator("#create-contract")
+    assert contract.is_visible()
+    expected_position = (
+        "sticky" if atlas_page.viewport["name"] == "desktop" else "relative")
+    assert contract.evaluate(
+        "element => getComputedStyle(element).position") == expected_position
+    page.locator("#create-output-summary").filter(
+        has_text="Saved half-resolution simulation").wait_for(state="visible")
+    page.locator("#create-cost-summary").filter(has_text="·").wait_for(
+        state="visible")
+    for selector in ("#create-output-details", "#create-cost-details"):
+        assert page.locator(selector).evaluate(
+            "element => element.getBoundingClientRect().height") < 60
+    assert not page.locator("#create-cost-details").evaluate(
+        "element => element.open")
+    page.locator("#create-cost-details > summary").click()
+    assert page.locator("#create-generation-preflight").is_visible()
+    page.locator("#create-output-details > summary").click()
+    assert page.locator("#create-primary-note").filter(
+        has_text="Commits a 720 × 360-or-larger simulation").is_visible()
+    assert page.locator("#candidate-search-consequence").filter(
+        has_text="no world is saved").is_visible()
+
+    page.locator("#btn-open-checklist").click()
+    page.locator("#creation-checklist").wait_for(state="visible")
+    assert page.locator("#btn-expert-mode").is_visible()
+    page.locator("#btn-open-checklist").click()
+    page.locator("#creation-checklist").wait_for(state="hidden")
+
     page.locator("#brief-thesis").fill(
         "A warm inner sea connects rival ports beneath a glaciated north.")
+    page.locator("#header-seed-input").fill("")
+    page.locator("#create-contract-inputs").filter(
+        has_text="Enter a whole-number seed").wait_for(state="visible")
+    assert page.locator("#header-seed-input").get_attribute(
+        "aria-invalid") == "true"
+    page.get_by_role("button", name="Preview this seed", exact=True).click()
+    assert page.locator("#header-seed-input").evaluate(
+        "element => document.activeElement === element")
+    page.locator("#header-seed-input").fill("0")
+    page.locator("#create-contract-inputs").filter(
+        has_text="seed 0").wait_for(state="visible")
+    assert page.locator("#header-seed-input").get_attribute(
+        "aria-invalid") == "false"
     page.locator("#header-seed-input").fill("60613")
-    page.get_by_role("button", name="Preview seed", exact=True).click()
+    page.get_by_role("button", name="Preview this seed", exact=True).click()
     page.locator("#tab-studio.active").wait_for(state="visible")
     page.locator("#candidate-preview-status").filter(
         has_text="Approximate preview ready.").wait_for(

@@ -134,6 +134,8 @@ BRIEF = {
     "btn-roll-batch": PERSISTENT,
     "brief-budget": PERSISTENT,
     "composer-options": PERSISTENT,
+    "create-output-details": PERSISTENT,
+    "create-cost-details": PERSISTENT,
     "btn-open-checklist": PERSISTENT,
     "btn-checklist-mode": "MODE:checklist",
     "btn-expert-mode": "MODE:checklist",
@@ -377,9 +379,10 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 110, (
+    assert controls <= 112, (
         f"Create now identifies {controls} controls; the plan was written "
-        "against 96. Re-measure before continuing.")
+        "against 96, plus two deliberate contract disclosures. Re-measure "
+        "before continuing.")
 
 
 def test_a_signpost_is_not_shaped_like_the_action_it_points_at():
@@ -524,7 +527,7 @@ def test_the_generation_options_have_their_own_safe_height():
 def test_the_route_always_names_its_dynamic_state():
     """Browser and desktop storage can remember different paths; the stable
     label makes clear that the changing text is a selection, not a build."""
-    assert 'class="create-route-context">Creation path</span>' in INDEX
+    assert 'class="create-route-context">Purpose &amp; path</span>' in INDEX
 
 
 def test_the_foundry_floor_is_lifted_only_where_the_window_can_pay_for_it():
@@ -785,21 +788,30 @@ def test_the_shortlist_filters_open_from_the_row_above_them():
 
 
 def test_the_setup_bands_read_as_one_region():
-    """Four bands stacked directly on each other carried three surface
-    colours, four corner radii (0, 6, 8, 10px) and two of them a border.
+    """Purpose, inputs, consequences and cost are one semantic contract.
 
-    They are one thing -- the setup you pass through on the way to the work --
-    so they take one surface and a hairline between them. A rounded card is
-    for something that floats; these do not float.
+    The optional guide is still a separately summoned region below it, so
+    opening expert help does not make it permanent first-screen chrome.
     """
+    contract = INDEX[INDEX.index('<div id="create-contract"'):]
+    contract = contract[:contract.index('id="creation-checklist"')]
+    assert 'id="create-route"' in contract
+    assert 'class="create-toolbar"' in contract
+    assert contract.index('id="create-route"') < contract.index(
+        'class="create-toolbar"')
+
+    base = STYLES[STYLES.index("\n.create-contract {") + 1:]
+    base = base[:base.index("}")]
+    assert "position: sticky" in base
+
     block = _create_head_block()
-    start = block.index("#tab-explorer > .create-route,")
+    start = block.index(
+        "#tab-explorer > .create-contract > .create-route,")
     rule = block[start:block.index("}", start)]
-    for band in ("> #creation-checklist", ".create-toolbar"):
-        assert band in rule, f"{band} must share the treatment"
+    assert ".create-contract > .create-toolbar" in rule
     assert "border-radius: 0" in rule
     assert "border-bottom: 1px solid var(--line)" in rule
-    assert "background: var(--bg-raised)" in rule
+    assert "background: transparent" in rule
 
 
 def test_one_small_label_spec_for_the_whole_workspace():

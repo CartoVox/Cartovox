@@ -413,10 +413,10 @@ body[data-active-workspace="write"] .tab-btn:not([data-workspace="write"]) {
    every other direct surface and makes the two questions a real first screen.
    `inert` and aria-hidden are applied by the client as the accessibility half
    of these visual rules. */
-#tab-explorer[data-create-route-state="loading"] > #create-route,
+#tab-explorer[data-create-route-state="loading"] > #create-contract,
 #tab-explorer[data-create-route-state="loading"] > #creation-checklist,
 #tab-explorer[data-create-route-state="loading"] > .create-workspace,
-#tab-explorer[data-create-route-state="asking"] > #create-route,
+#tab-explorer[data-create-route-state="asking"] > #create-contract,
 #tab-explorer[data-create-route-state="asking"] > #creation-checklist,
 #tab-explorer[data-create-route-state="asking"] > .create-workspace {
   display: none !important;
@@ -431,15 +431,9 @@ body[data-active-workspace="write"] .tab-btn:not([data-workspace="write"]) {
    Import keeps the generation toolbar (it still has to commit a world) but
    not the seed foundry; Deep Time goes straight to its own live workspace. */
 #tab-explorer[data-create-show-checklist="false"] > #creation-checklist,
-#tab-explorer[data-create-show-toolbar="false"] > .create-workspace,
-#tab-explorer[data-create-show-foundry="false"] .foundry-layout {
+#tab-explorer[data-create-show-toolbar="false"] > #create-contract .create-toolbar,
+#tab-explorer[data-create-show-foundry="false"] > .create-workspace {
   display: none !important;
-}
-#tab-explorer[data-create-show-toolbar="true"][data-create-show-foundry="false"]
-  > .create-workspace {
-  display: block;
-  flex: 0 0 auto;
-  min-height: 0;
 }
 .candidate-search-actions {
   display: flex;

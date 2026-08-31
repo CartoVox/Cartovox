@@ -3856,11 +3856,30 @@ body.world-map-focused #tab-studio #measure-map-overlay { display: none; }
   scroll-padding-block-end: 72px;
 }
 #tab-explorer > .create-start,
-#tab-explorer > .create-route { flex: 0 0 auto; }
+#tab-explorer > .create-contract { flex: 0 0 auto; }
+
+/* One decision surface: purpose, inputs, consequences and cost. It stays at
+   the top while the brief and candidates scroll; the optional guide remains
+   a separately summoned region immediately below it. */
+.create-contract {
+  position: sticky;
+  top: 0;
+  z-index: 24;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg-raised) 96%, var(--accent-dim));
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .12);
+}
+.create-contract > .create-route {
+  margin: 0;
+  border-top: 0;
+  border-right: 0;
+  border-left-width: 3px;
+  border-radius: 0;
+}
 
 .create-workspace {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: block;
   flex: 1 1 auto;
   height: auto;
   min-height: min(420px, 100%);
@@ -3888,6 +3907,7 @@ body.world-map-focused #tab-studio #measure-map-overlay { display: none; }
   font-weight: 500;
   white-space: nowrap;
 }
+.create-toolbar-title strong.is-invalid { color: var(--danger); }
 .create-toolbar .composer { flex: 0 1 auto; min-width: 0; }
 .create-toolbar .composer-field select { width: clamp(150px, 16vw, 230px); max-width: 230px; }
 .create-toolbar .composer-seed input { width: 104px; }
@@ -3902,23 +3922,75 @@ body.world-map-focused #tab-studio #measure-map-overlay { display: none; }
   justify-content: flex-end;
   gap: 8px;
 }
-/* This is a sentence about what a run commits to -- for the atlas it is the
-   batch-operation warning, which is the longest and most consequential thing
-   said on this bar. At 0.59375rem it was 9.5px: small enough that the note
-   most worth reading was the hardest to. It takes the same size as the rest
-   of the app's small prose. */
+.create-action-choice,
+.candidate-search-commit {
+  display: grid;
+  gap: 3px;
+  justify-items: stretch;
+}
+.create-action-choice small,
+.candidate-search-commit small {
+  color: var(--ink-3);
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  text-align: center;
+}
+/* The concise line stays visible; the longer, measured explanation is one
+   disclosure away instead of consuming a permanent row. */
+.create-output-details,
+.create-cost-details {
+  flex: 1 1 360px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-recessed);
+}
+.create-output-details > summary,
+.create-cost-details > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  list-style: none;
+}
+.create-output-details > summary::-webkit-details-marker,
+.create-cost-details > summary::-webkit-details-marker { display: none; }
+.create-output-details > summary strong,
+.create-cost-details > summary strong {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.create-output-details > summary small,
+.create-cost-details > summary small {
+  color: var(--ink-3);
+  font-size: 0.625rem;
+}
+.contract-field-label {
+  color: var(--ink-3);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+#create-cost-summary.is-warning { color: var(--warning, var(--accent-hi)); }
 .create-primary-note {
-  flex: 1 0 100%;
-  max-width: none;
+  margin: 0;
+  padding: 0 10px 9px;
   color: var(--ink-3);
   font-size: 0.71875rem;
   line-height: 1.5;
-  text-align: right;
+  text-align: left;
 }
 
-/* The cost preflight is always visible with the action it qualifies.  It is a
-   compact facts row at ordinary sizes and only grows when there is a warning
-   the author needs before committing the run. */
+/* The cost summary is always visible with the action it qualifies. The
+   measured breakdown is expandable, and opens itself only for a standing
+   warning the author needs before committing the run. */
 .create-generation-preflight {
   grid-column: 1 / -1;
   flex: 1 0 100%;
@@ -3927,8 +3999,9 @@ body.world-map-focused #tab-studio #measure-map-overlay { display: none; }
   gap: 6px;
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--r-sm) var(--r-sm);
   background: var(--bg-sunken);
 }
 .preflight-facts {
@@ -5311,6 +5384,11 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
     gap: 8px;
     padding: 10px 14px 12px;
   }
+  .create-contract {
+    position: relative;
+    top: auto;
+    box-shadow: none;
+  }
   .create-toolbar-title strong { white-space: normal; }
   .create-toolbar .composer { width: 100%; max-width: none; }
   .create-toolbar .composer-field:first-child { flex: 1 1 auto; }
@@ -5319,6 +5397,13 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .create-toolbar .composer-options { display: flex; }
   .create-toolbar .popover { width: min(296px, calc(100vw - 28px)); }
   .create-primary-actions { min-width: 0; width: 100%; }
+  .create-action-choice { flex: 1 1 0; }
+  .create-action-choice .btn { width: 100%; }
+  .create-output-details,
+  .create-cost-details {
+    flex: 0 0 auto;
+    width: 100%;
+  }
   .create-primary-actions .btn { min-height: 42px; }
   .create-primary-note { text-align: left; }
   /* Run advice is part of the compact toolbar flow. These selectors include
@@ -6947,7 +7032,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 
   /* The route: identity and where to go next, on one line; the two options it
      carries on a second. Both were full-width rows of their own before. */
-  #tab-explorer > .create-route {
+  #tab-explorer > .create-contract > .create-route {
     align-items: center;
     gap: 10px 16px;
     padding: 8px 22px;
@@ -7003,32 +7088,30 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   #tab-explorer .checklist-head .eyebrow { white-space: nowrap; }
   #tab-explorer #checklist-progress { font-size: 0.75rem; font-weight: 500; }
 
-  /* Generation setup: the label, the two fields, the options and both actions
-     on one row; the commitment note and the cost facts on the next. */
-  #tab-explorer .create-toolbar { gap: 8px 18px; padding: 8px 22px; }
+  /* The contract's first row is Inputs → controls → consequences. Its second
+     row keeps concise Output and Cost summaries visible while their measured
+     detail remains one disclosure away. */
+  #tab-explorer .create-toolbar {
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) auto auto;
+    gap: 8px 18px;
+    padding: 8px 22px;
+  }
   #tab-explorer .create-toolbar-title {
     display: flex;
     align-items: baseline;
     gap: 9px;
-    flex: 0 1 auto;
+    min-width: 0;
   }
-  #tab-explorer .create-toolbar-title strong { margin-top: 0; }
-  /* The commitment note and the cost facts stay on separate rows, and this
-     is the one place in Create where that is not a layout decision. Sharing a
-     row was tried: the note is 234 characters and measures 1051px, the facts
-     need 640, and the toolbar is 1396 — they cannot fit while the note says
-     what it says. Its wording is pinned by tests/test_phase5_workflow.py as a
-     measured claim, and it also predates world/resolution_upgrade.py: it
-     offers plates later without mentioning that a full-resolution rebuild is
-     now available too. Shortening it is a copy decision, not a layout one. */
-  #tab-explorer .create-primary-note {
-    /* Does not grow: growing made it claim the whole row and pushed the
-       resolution promise, all 177px of it, onto a line of its own. */
-    flex: 0 1 auto;
-    text-align: left;
-    align-self: center;
+  #tab-explorer .create-toolbar-title strong {
+    min-width: 0;
+    margin-top: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  #tab-explorer .create-generation-preflight { flex: 1 1 100%; padding: 6px 10px; }
+  #tab-explorer .create-output-details { grid-column: 1 / 3; }
+  #tab-explorer .create-cost-details { grid-column: 3; }
+  #tab-explorer .create-generation-preflight { padding: 6px 10px; }
 
   /* The route bar keeps one row: identity, signposts, Change, and the import
      link. The world option that used to take a second row is on the rail. */
@@ -7080,27 +7163,19 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   #tab-explorer .candidate-empty p { margin: 0; max-width: 62ch; }
   #tab-explorer .candidate-empty .route-step { font-size: 0.875rem; }
 
-  /* ---- One setup region, not four competing cards --------------------
-     Measured across the four stacked bands: three different surface colours,
-     four different corner radii (0, 6, 8 and 10px), two with a border and two
-     without — laid directly on top of each other. Read together they look
-     like four unrelated components that happened to land in a pile, which is
-     what "inconsistent" means here.
-
-     They are one thing: the setup you pass through on the way to the work. So
-     they take one surface, no radius, and a single hairline between them. A
-     rounded card is for something that floats; these do not float. */
-  #tab-explorer > .create-route,
-  #tab-explorer > #creation-checklist,
-  #tab-explorer .create-toolbar {
-    background: var(--bg-raised);
+  /* Route and generation controls are now children of one sticky contract,
+     not adjacent cards made to resemble one another. */
+  #tab-explorer > .create-contract > .create-route,
+  #tab-explorer > .create-contract > .create-toolbar {
+    background: transparent;
     border: 0;
     border-bottom: 1px solid var(--line);
     border-radius: 0;
   }
-  /* The route keeps its accent edge: it is the one band that says which of
-     three genuinely different pipelines you are in. */
-  #tab-explorer > .create-route { border-left: 3px solid var(--accent); }
+  #tab-explorer > .create-contract > .create-toolbar { border-bottom: 0; }
+  #tab-explorer > .create-contract > .create-route {
+    border-left: 3px solid var(--accent);
+  }
   #tab-explorer > #creation-checklist { padding: 0; }
   /* The cost facts are an inset within the setup rather than a card on it:
      the same recessed surface the app uses elsewhere, one radius from the
@@ -7108,11 +7183,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   #tab-explorer .create-generation-preflight {
     background: var(--surface-recessed);
     border: 0;
-    border-radius: var(--r-sm);
-    /* Laid out last. It is full-width, so in DOM order it broke the line
-       between the commitment note and the resolution promise and put a 177px
-       disclosure on a row of its own. */
-    order: 1;
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 var(--r-sm) var(--r-sm);
   }
 
   /* ---- One label spec ------------------------------------------------

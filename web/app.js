@@ -64,6 +64,7 @@ const state = {
   candidateWorlds: [],
   compareSeeds: new Set(),
   activeBrief: null,
+  briefSaveFailed: false,
   briefStarters: [],
   searchResult: null,
   candidateCuration: {},
@@ -1058,6 +1059,7 @@ function syncPresetUI(preset) {
   (elements.presetPills || document).querySelectorAll('.pill-btn').forEach(pill => {
     pill.classList.toggle('active', pill.dataset.preset === state.activePreset);
   });
+  renderCreateContractInputs();
 }
 
 // ==========================================================================
@@ -1150,7 +1152,12 @@ async function loadBriefStarters() {
     const res = await fetch('/api/briefs');
     const data = await res.json();
     state.briefStarters = data.briefs || [];
-    const saved = localStorage.getItem('fantasymap.worldBrief');
+    let saved = null;
+    try {
+      saved = localStorage.getItem('fantasymap.worldBrief');
+    } catch (_) {
+      state.briefSaveFailed = true;
+    }
     if (saved) {
       try { state.activeBrief = JSON.parse(saved); } catch (_) { /* use starter */ }
     }
@@ -1306,11 +1313,21 @@ function collectBrief() {
     avoid: list('brief-avoid').map(rule => ({ rule, priority: 'avoid' })),
   });
   saveBrief();
+  renderCreateContractInputs();
   return state.activeBrief;
 }
 
 function saveBrief() {
-  if (state.activeBrief) localStorage.setItem('fantasymap.worldBrief', JSON.stringify(state.activeBrief));
+  if (!state.activeBrief) return true;
+  try {
+    localStorage.setItem(
+      'fantasymap.worldBrief', JSON.stringify(state.activeBrief));
+    state.briefSaveFailed = false;
+    return true;
+  } catch (_) {
+    state.briefSaveFailed = true;
+    return false;
+  }
 }
 
 function setupBriefComposer() {
@@ -1514,11 +1531,16 @@ function revealCandidateResults() {
 
 async function rollBatch(count = 6, baseSeed = null) {
   if (state.isScanning) return;
+  const contractSeed = generationSeedValue();
+  if (baseSeed === null && contractSeed === null) {
+    renderCreateContractInputs();
+    elements.headerSeedInput?.focus();
+    return;
+  }
   state.isScanning = true;
   elements.seedScanStatus.classList.remove('hidden');
   const brief = collectBrief();
   const budget = parseInt(document.getElementById('brief-budget')?.value || '36', 10);
-  const searchSeed = parseInt(elements.headerSeedInput.value, 10) || 60613;
   elements.scanStatusText.textContent = baseSeed === null
     ? `Searching ${budget} structures for ${count} strong, distinct matches…`
     : `Building ${count} controlled variations around seed ${baseSeed}…`;
@@ -1526,7 +1548,7 @@ async function rollBatch(count = 6, baseSeed = null) {
   try {
     const endpoint = baseSeed === null ? '/api/search' : '/api/variations';
     const payload = baseSeed === null
-      ? { brief, count, budget, search_seed: searchSeed, width: 240, height: 120,
+      ? { brief, count, budget, search_seed: contractSeed, width: 240, height: 120,
           overrides: collectSettingsOverrides(), taste_profile: buildTasteProfile() }
       : { brief, count, parent_seed: baseSeed, width: 240, height: 120,
           overrides: collectSettingsOverrides(), taste_profile: buildTasteProfile() };
@@ -7560,8 +7582,57 @@ function syncGenerationAction() {
   if (settingsButton) settingsButton.textContent = model.settingsLabel;
   const note = document.getElementById('create-primary-note');
   if (note) note.textContent = model.note;
+  const consequence = document.getElementById('create-generate-consequence');
+  const consequenceText = model.consequence
+    || 'Saved world with reproducible simulation data';
+  if (consequence) consequence.textContent = consequenceText;
+  const output = document.getElementById('create-output-summary');
+  if (output) output.textContent = consequenceText;
   document.querySelectorAll('.candidate-generate, #candidate-preview-generate')
     .forEach(button => { button.textContent = model.label; });
+  renderCreateContractInputs();
+}
+
+function generationSeedValue() {
+  return window.AtlasCreateWorkflow?.seedValue(
+    elements.headerSeedInput?.value ?? '') ?? null;
+}
+
+function renderCreateContractInputs() {
+  const host = document.getElementById('create-contract-inputs');
+  if (!host) return;
+  const selection = elements.headerPresetSelect?.selectedOptions?.[0]
+    ?.textContent?.trim() || state.activePreset || 'World shape';
+  const seed = generationSeedValue();
+  const thesis = document.getElementById('brief-thesis')?.value?.trim() || '';
+  const must = (document.getElementById('brief-must-have')?.value || '')
+    .split(',').map(value => value.trim()).filter(Boolean).length;
+  const avoid = (document.getElementById('brief-avoid')?.value || '')
+    .split(',').map(value => value.trim()).filter(Boolean).length;
+  const overrides = Object.entries(state.settingsValues || {}).filter(
+    ([name, value]) => state.settingsBaseline[name] !== undefined
+      && String(value) !== String(state.settingsBaseline[name])).length;
+  const parts = [selection];
+  if (seed === null) parts.push('Enter a whole-number seed from 0 to 2,147,483,647');
+  else parts.push(`seed ${seed}`);
+  if (!thesis) parts.push('brief ready for a thesis');
+  else if (state.briefSaveFailed) {
+    parts.push('brief changed · local autosave unavailable');
+  } else parts.push('brief autosaved');
+  if (must || avoid) {
+    parts.push(`${must} must-have${must === 1 ? '' : 's'} · ${avoid} avoid`);
+  }
+  if (overrides) {
+    parts.push(`${overrides} advanced change${overrides === 1 ? '' : 's'} autosaved`);
+  }
+  host.textContent = parts.join(' · ');
+  host.classList.toggle('is-invalid', seed === null);
+  elements.headerSeedInput?.setAttribute('aria-invalid', String(seed === null));
+}
+
+function focusInvalidGenerationSeed() {
+  renderCreateContractInputs();
+  elements.headerSeedInput?.focus();
 }
 
 function saveGenerationPreferences() {
@@ -7660,14 +7731,17 @@ function collectAtlasOptions() {
 
 function setupActions() {
   elements.btnQuickPreview.addEventListener('click', () => {
-    state.activeSeed = parseInt(elements.headerSeedInput.value) || 60613;
+    const seed = generationSeedValue();
+    if (seed === null) return focusInvalidGenerationSeed();
+    state.activeSeed = seed;
     state.activePreset = elements.headerPresetSelect.value;
     previewSeed(state.activeSeed, state.activePreset);
     switchTab('studio');
   });
 
   elements.btnGenerateFull.addEventListener('click', () => {
-    const seed = parseInt(elements.headerSeedInput.value) || 60613;
+    const seed = generationSeedValue();
+    if (seed === null) return focusInvalidGenerationSeed();
     const preset = elements.headerPresetSelect.value;
     triggerFullGeneration(seed, preset);
   });
@@ -7677,9 +7751,12 @@ function setupActions() {
   });
 
   elements.btnRollSimilar.addEventListener('click', () => {
-    const seed = parseInt(elements.headerSeedInput.value) || 60613;
+    const seed = generationSeedValue();
+    if (seed === null) return focusInvalidGenerationSeed();
     rollBatch(24, seed);
   });
+
+  elements.headerSeedInput?.addEventListener('input', renderCreateContractInputs);
 
   elements.btnCloseModal.addEventListener('click', () => {
     elements.generationModal.classList.add('hidden');
@@ -12626,6 +12703,7 @@ function updateOverrideCount() {
   }
   queueSettingsDraft();
   renderResolvedSettings();
+  renderCreateContractInputs();
 }
 
 // The resolved-setting summary: what the preset supplied, what you changed,
@@ -13107,6 +13185,7 @@ async function applyCreateRoute(options = {}) {
   setCreateRouteSurface('resolved', resolved);
   el.title.textContent = `${resolved.path.name} · ${resolved.purpose.name}`;
   el.detail.textContent = resolved.explanation.join(' ');
+  renderCreateContractInputs();
   // A signpost, dressed as a signpost. These carry an `element` and do
   // nothing but scroll to it and highlight it -- yet they were `btn-ghost`
   // buttons wearing their destination's exact label, so "Create Quick world"
@@ -13357,6 +13436,7 @@ function renderSkippedRoute() {
   }
   if (el.steps) el.steps.innerHTML = '';
   setCreateRouteSurface('manual');
+  renderCreateContractInputs();
 }
 
 function openCreateRouteChooser() {
@@ -13694,6 +13774,8 @@ function showPreflightNotices(warnings) {
 function renderGenerationPreflight(preflight) {
   const host = document.getElementById('create-generation-preflight');
   if (!host || !preflight) return;
+  const details = document.getElementById('create-cost-details');
+  const summary = document.getElementById('create-cost-summary');
   const shape = preflight.shape || {};
   const timing = preflight.time || {};
   const storage = preflight.storage || {};
@@ -13707,6 +13789,16 @@ function renderGenerationPreflight(preflight) {
   // `low-disk` says the run may not fit at all, which is not advice.
   const all = preflight.warnings || [];
   const standing = all.filter(w => !TRANSIENT_PREFLIGHT_WARNINGS.has(w.id));
+  if (summary) {
+    summary.textContent = standing.length
+      ? `${standing[0].title || 'Check this run'} · ${timing.range_text || 'time unknown'} · ${storage.range_text || 'output unknown'}`
+      : `${timing.range_text || 'Time unknown'} · ${storage.range_text || 'Output unknown'}`;
+    summary.classList.toggle('is-warning', Boolean(standing.length));
+  }
+  if (details) {
+    details.dataset.costState = standing.length ? 'warning' : 'ready';
+    if (standing.length) details.open = true;
+  }
   showPreflightNotices(all.filter(w => TRANSIENT_PREFLIGHT_WARNINGS.has(w.id)));
   const warnings = standing.map(warning => `
     <div class="preflight-warning" data-warning="${escapeHtml(warning.id || '')}">

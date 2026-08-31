@@ -43,11 +43,35 @@ def test_action_copy_names_the_three_honest_run_shapes():
         }));
     """)
     assert result["quick"]["label"] == "Create Quick world"
+    assert result["quick"]["consequence"].startswith("Saved half-resolution")
     assert "63 seconds" in result["quick"]["note"]
     assert "later" in result["quick"]["note"]
     assert result["full"]["label"] == "Create full-resolution world"
+    assert result["full"]["consequence"].startswith("Saved full-resolution")
     assert result["atlas"]["label"] == "Generate publication atlas"
+    assert "selected illustrated plates" in result["atlas"]["consequence"]
     assert "Batch operation" in result["atlas"]["note"]
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
+def test_generation_seed_contract_preserves_zero_and_rejects_ambiguous_input():
+    result = _run_workflow("""
+        const values = ['0', '0007', '2147483647', '', '-1', '+1', '1.0',
+                        '2147483648', 'not-a-seed'];
+        process.stdout.write(JSON.stringify(
+          Object.fromEntries(values.map(value => [value, workflow.seedValue(value)]))));
+    """)
+    assert result == {
+        "0": 0,
+        "0007": 7,
+        "2147483647": 2147483647,
+        "": None,
+        "-1": None,
+        "+1": None,
+        "1.0": None,
+        "2147483648": None,
+        "not-a-seed": None,
+    }
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for browser policy")

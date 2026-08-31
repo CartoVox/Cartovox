@@ -138,6 +138,7 @@
         id: 'publication-atlas',
         label: 'Generate publication atlas',
         settingsLabel: 'Generate publication atlas with these',
+        consequence: 'Saved world + selected illustrated plates',
         note: 'Batch operation: build the saved world, then draw the selected '
           + 'publication sheets. Plates commonly take 20–25+ minutes on '
           + 'high-end Apple Silicon and 50–55 minutes on high-end Windows.',
@@ -148,6 +149,7 @@
         id: 'quick-world',
         label: 'Create Quick world',
         settingsLabel: 'Create Quick world with these',
+        consequence: 'Saved half-resolution simulation; plates can be added later',
         note: 'Commits a 720 × 360-or-larger simulation without illustrated '
           + 'plates. The measured reference run finished in 63 seconds on a '
           + 'fast Apple Silicon Mac; this machine may differ. Publication '
@@ -158,10 +160,19 @@
       id: 'full-world',
       label: 'Create full-resolution world',
       settingsLabel: 'Create full-resolution world with these',
+      consequence: 'Saved full-resolution simulation; plates can be added later',
       note: 'Commits a 1440 × 720-or-larger simulation without illustrated '
         + 'plates. It is slower than Quick, but still leaves the publication '
         + 'atlas as a later saved-world action.',
     };
+  }
+
+  function seedValue(raw) {
+    const text = String(raw ?? '').trim();
+    if (!/^\d+$/.test(text)) return null;
+    const seed = Number(text);
+    return Number.isSafeInteger(seed) && seed >= 0 && seed <= 2147483647
+      ? seed : null;
   }
 
   function defaultsForPurpose(options = {}) {
@@ -190,6 +201,7 @@
     questionModel,
     surfaceModel,
     actionModel,
+    seedValue,
     defaultsForPurpose,
     resolvedControls,
   };

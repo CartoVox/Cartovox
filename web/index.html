@@ -766,6 +766,8 @@
           </div>
         </div>
 
+        <div id="create-contract" class="create-contract" role="region"
+             aria-label="Generation contract">
         <div id="create-route" class="create-route hidden">
           <!-- The explanation is three lines of prose that were read once and
                then stood at the top of Create forever, 57px of the bar's 224.
@@ -774,7 +776,7 @@
                resolution explanation, including the `:not([hidden])` guard a
                bare `display` would otherwise defeat. -->
           <div class="create-route-summary">
-            <span class="create-route-context">Creation path</span>
+            <span class="create-route-context">Purpose &amp; path</span>
             <strong id="create-route-title"></strong>
             <button type="button" id="create-route-why" class="route-why"
                     aria-expanded="false" aria-controls="create-route-detail"
@@ -796,47 +798,12 @@
           </p>
         </div>
 
-        <!-- The sequence. Create used to open as a character sheet: a recipe,
-             a seed and 288 controls behind one button, with nothing to say
-             what order to do them in or when you were done. Every control it
-             shows still lives where it always did — Expert view is the same
-             dense sheet, unchanged. -->
-        <!-- A labelled region rather than a nested <section>: the tab's own
-             markup is sliced to its first closing section tag elsewhere, and
-             role="region" with a label is the same thing to a screen reader. -->
-        <!-- Summoned, not standing. As a band it cost 44px on every visit to
-             show a progress line and four buttons; the progress is now the
-             label on the control that opens it, in the route bar, so nothing
-             it said is gone and nothing it holds is harder to reach. -->
-        <div id="creation-checklist" class="creation-checklist hidden"
-             role="region" aria-label="Creation checklist" hidden>
-          <header class="checklist-head">
-            <div>
-              <span class="eyebrow">Optional setup guide</span>
-              <strong id="checklist-progress">Five steps</strong>
-            </div>
-            <div class="checklist-shortcuts" aria-label="Go directly to world controls">
-              <button type="button" class="btn btn-ghost btn-sm"
-                      data-checklist-shortcut="shape">Planet &amp; geography</button>
-              <button type="button" class="btn btn-ghost btn-sm"
-                      data-checklist-shortcut="variations">24 controlled variations</button>
-            </div>
-            <div class="checklist-modes" role="group" aria-label="Setup view">
-              <button type="button" id="btn-checklist-mode"
-                      class="pill-btn" aria-expanded="false"
-                      aria-controls="checklist-steps">Show guide</button>
-              <button type="button" id="btn-expert-mode"
-                      class="pill-btn" aria-pressed="false">Expert view</button>
-            </div>
-          </header>
-          <ol id="checklist-steps" class="checklist-steps"></ol>
-        </div>
-
-        <div class="create-workspace" id="create-workspace">
           <div class="create-toolbar" aria-label="World generation setup">
             <div class="create-toolbar-title">
-              <span class="eyebrow">Generation setup</span>
-              <strong>Choose a recipe and reproducible seed</strong>
+              <span class="eyebrow">Inputs</span>
+              <strong id="create-contract-inputs" role="status" aria-live="polite">
+                Loading the saved recipe and brief…
+              </strong>
             </div>
             <!-- These controls belong to Create rather than the global
                  navigation. Rarely changed options remain in the disclosure. -->
@@ -848,7 +815,9 @@
               <span class="composer-sep" aria-hidden="true"></span>
               <label class="composer-field composer-seed">
                 <span>Seed</span>
-                <input type="number" id="header-seed-input" value="60613" placeholder="60613" aria-label="World seed">
+                <input type="number" id="header-seed-input" value="60613"
+                       min="0" max="2147483647" step="1" placeholder="60613"
+                       aria-label="World seed" aria-describedby="create-contract-inputs">
               </label>
               <details id="composer-options" class="composer-options">
                 <summary title="Generation options" aria-label="Generation options">
@@ -923,13 +892,37 @@
               </details>
             </div>
             <div class="create-primary-actions" aria-label="Generation actions">
-              <button id="btn-quick-preview" class="btn btn-ghost">Preview seed</button>
-              <button id="btn-generate-full" class="btn btn-primary">Generate world</button>
+              <div class="create-action-choice">
+                <button id="btn-quick-preview" class="btn btn-ghost"
+                        aria-describedby="create-preview-consequence">Preview this seed</button>
+                <small id="create-preview-consequence">Approximate map · not saved</small>
+              </div>
+              <div class="create-action-choice">
+                <button id="btn-generate-full" class="btn btn-primary"
+                        aria-describedby="create-generate-consequence">Generate world</button>
+                <small id="create-generate-consequence">Saved world with reproducible simulation data</small>
+              </div>
             </div>
-            <span id="create-primary-note" class="create-primary-note"
-                  role="status" aria-live="polite"></span>
-            <div id="create-generation-preflight" class="create-generation-preflight hidden"
-                 role="status" aria-live="polite"></div>
+            <details id="create-output-details" class="create-output-details">
+              <summary>
+                <span class="contract-field-label">Output</span>
+                <strong id="create-output-summary">Saved reproducible world</strong>
+                <small>Details</small>
+              </summary>
+              <p id="create-primary-note" class="create-primary-note"
+                 role="status" aria-live="polite"></p>
+            </details>
+            <details id="create-cost-details" class="create-cost-details">
+              <summary>
+                <span class="contract-field-label">Cost</span>
+                <strong id="create-cost-summary" role="status" aria-live="polite">
+                  Calculating time and local storage…
+                </strong>
+                <small>Details</small>
+              </summary>
+              <div id="create-generation-preflight" class="create-generation-preflight hidden"
+                   role="status" aria-live="polite"></div>
+            </details>
             <!-- Advice about the run, shown briefly rather than standing in
                  the cost strip. `role="status"` so it is announced once; the
                  timer pauses on hover and focus so reading it is not a race. -->
@@ -937,6 +930,38 @@
                  role="status" aria-live="polite" aria-label="Run advice"></div>
 
           </div>
+        </div>
+
+        <!-- The sequence. Create used to open as a character sheet: a recipe,
+             a seed and 288 controls behind one button, with nothing to say
+             what order to do them in or when you were done. Every control it
+             shows still lives where it always did — Expert view is the same
+             dense sheet, unchanged. Summoned from the contract, not standing. -->
+        <div id="creation-checklist" class="creation-checklist hidden"
+             role="region" aria-label="Creation checklist" hidden>
+          <header class="checklist-head">
+            <div>
+              <span class="eyebrow">Optional setup guide</span>
+              <strong id="checklist-progress">Five steps</strong>
+            </div>
+            <div class="checklist-shortcuts" aria-label="Go directly to world controls">
+              <button type="button" class="btn btn-ghost btn-sm"
+                      data-checklist-shortcut="shape">Planet &amp; geography</button>
+              <button type="button" class="btn btn-ghost btn-sm"
+                      data-checklist-shortcut="variations">24 controlled variations</button>
+            </div>
+            <div class="checklist-modes" role="group" aria-label="Setup view">
+              <button type="button" id="btn-checklist-mode"
+                      class="pill-btn" aria-expanded="false"
+                      aria-controls="checklist-steps">Show guide</button>
+              <button type="button" id="btn-expert-mode"
+                      class="pill-btn" aria-pressed="false">Expert view</button>
+            </div>
+          </header>
+          <ol id="checklist-steps" class="checklist-steps"></ol>
+        </div>
+
+        <div class="create-workspace" id="create-workspace">
 
           <div class="foundry-layout" id="create-foundry">
           <aside class="brief-panel" data-collapsible data-collapse-label="World brief">
@@ -1186,9 +1211,15 @@
                   <label for="brief-budget">Search depth</label>
                   <select id="brief-budget"><option value="18">Quick</option><option value="36" selected>Thorough</option><option value="72">Deep</option></select>
                 </div>
-                <button id="btn-roll-batch" class="btn btn-primary">
-                  <svg class="icon"><use href="#i-dice"/></svg> Find 6 strong matches
-                </button>
+                <div class="candidate-search-commit">
+                  <button id="btn-roll-batch" class="btn btn-primary"
+                          aria-describedby="candidate-search-consequence">
+                    <svg class="icon"><use href="#i-dice"/></svg> Find 6 strong matches
+                  </button>
+                  <small id="candidate-search-consequence">
+                    Scored previews · no world is saved
+                  </small>
+                </div>
               </div>
             </header>
             <div class="roll-actions">
