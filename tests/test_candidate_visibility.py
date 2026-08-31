@@ -5,6 +5,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+CANDIDATES = (ROOT / "web" / "candidate-workspace.js").read_text(
+    encoding="utf-8")
 MARKUP = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 SERVER = (ROOT / "studio.py").read_text(encoding="utf-8")
 
@@ -16,7 +18,7 @@ def test_controlled_variations_request_and_describe_all_24_cards():
 
 
 def test_candidate_summary_distinguishes_checked_from_shown():
-    assert "function candidateSearchSummary(result)" in APP
-    assert "showing all ${shown}" in APP
-    assert "showing ${shown} best matches" in APP
-    assert "passed measurable hard checks" not in APP
+    assert "function searchSummary(result)" in CANDIDATES
+    assert "showing all ${shown}" in CANDIDATES
+    assert "showing ${shown} best matches" in CANDIDATES
+    assert "passed measurable hard checks" not in CANDIDATES

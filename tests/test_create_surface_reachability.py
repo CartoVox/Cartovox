@@ -613,8 +613,10 @@ def test_the_answer_is_restored_rather_than_regenerated():
     assert "rollBatch(" not in boot, (
         "a search on page load would cost 19-46s unasked")
     # And the persistence it depends on has to survive a tight storage quota.
-    save = APP[APP.index("function saveCandidateWorkspace"):]
-    save = save[:save.index("\n}")]
+    candidate_source = (ROOT / "web" / "candidate-workspace.js").read_text(
+        encoding="utf-8")
+    save = candidate_source[candidate_source.index("function save()"):]
+    save = save[:save.index("function restore")]
     assert "thumbnail: null" in save, (
         "when storage is full the decisions must outlive the pictures")
 

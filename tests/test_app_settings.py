@@ -112,7 +112,8 @@ STATE_OWNERSHIP = {
     "fantasymap.activeWorldId": (
         "app.js", RETAIN, "which world is open, not how the app looks"),
     "fantasymap.candidateWorkspace": (
-        "app.js", RETAIN, "an in-progress shortlist, not a preference"),
+        "candidate-workspace.js", RETAIN,
+        "an in-progress shortlist, not a preference"),
     "atlasStudio.playerMode": (
         "campaign.js", RETAIN,
         "presentation safety state; clearing it mid-session could reveal "

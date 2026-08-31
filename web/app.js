@@ -563,6 +563,17 @@ const worldBriefDomain = window.AtlasWorldBrief.create({
   logError: (...args) => console.error(...args),
 });
 
+const candidateWorkspaceDomain = window.AtlasCandidateWorkspace.create({
+  document,
+  state,
+  storage: localStorage,
+  compareCount: elements.compareCount,
+  escapeHtml,
+  requestConfirmation,
+  renderCandidates: worlds => renderSeedGrid(worlds),
+  renderComparison: () => renderCompareGrid(),
+});
+
 const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
   document,
   window,
@@ -1116,150 +1127,31 @@ function setupBriefComposer() {
 }
 
 function setupCandidateWorkspace() {
-  document.getElementById('candidate-filter')?.addEventListener('change', event => {
-    state.candidateFilter = event.target.value;
-    saveCandidateWorkspace();
-    renderSeedGrid(state.candidateWorlds);
-  });
-  document.getElementById('candidate-sort')?.addEventListener('change', event => {
-    state.candidateSort = event.target.value;
-    saveCandidateWorkspace();
-    renderSeedGrid(state.candidateWorlds);
-  });
-  document.getElementById('candidate-taste-influence')?.addEventListener('change', event => {
-    state.candidateTasteInfluence = event.target.value;
-    saveCandidateWorkspace();
-    updateTasteSummary();
-  });
-  document.getElementById('btn-clear-curation')?.addEventListener('click', async () => {
-    if (!await requestConfirmation({
-      title: 'Clear this shortlist?',
-      description: 'Favourites, rejection reasons, notes and Compare selections '
-        + 'for these candidates are all discarded. The candidates themselves stay.',
-      confirmLabel: 'Clear shortlist',
-    })) return;
-    state.candidateCuration = {};
-    state.compareSeeds.clear();
-    saveCandidateWorkspace();
-    renderSeedGrid(state.candidateWorlds);
-    renderCompareGrid();
-    updateTasteSummary();
-  });
+  return candidateWorkspaceDomain.init();
 }
 
 function saveCandidateWorkspace() {
-  const payload = {
-    results: state.candidateWorlds,
-    searchResult: state.searchResult ? {
-      brief: state.searchResult.brief,
-      archetype: state.searchResult.archetype,
-      search_seed: state.searchResult.search_seed,
-      budget: state.searchResult.budget,
-      pass_count: state.searchResult.pass_count,
-      result_count: state.candidateWorlds.length,
-      parent_seed: state.searchResult.parent_seed,
-      messages: state.searchResult.messages,
-    } : null,
-    curation: state.candidateCuration,
-    compareSeeds: Array.from(state.compareSeeds),
-    filter: state.candidateFilter,
-    sort: state.candidateSort,
-    tasteInfluence: state.candidateTasteInfluence,
-  };
-  try {
-    localStorage.setItem('fantasymap.candidateWorkspace', JSON.stringify(payload));
-  } catch (error) {
-    // Embedded thumbnails can exceed a browser's private-storage allowance.
-    // Keep decisions and lineage even when the pictures must be regenerated.
-    payload.results = (payload.results || []).map(item => Object.assign({}, item, { thumbnail: null }));
-    try { localStorage.setItem('fantasymap.candidateWorkspace', JSON.stringify(payload)); } catch (_) {}
-  }
+  return candidateWorkspaceDomain.save();
 }
 
 function restoreCandidateWorkspace() {
-  try {
-    const saved = JSON.parse(localStorage.getItem('fantasymap.candidateWorkspace') || '{}');
-    state.candidateWorlds = Array.isArray(saved.results) ? saved.results : [];
-    state.searchResult = saved.searchResult || null;
-    state.candidateCuration = saved.curation && typeof saved.curation === 'object' ? saved.curation : {};
-    state.compareSeeds = new Set((saved.compareSeeds || []).map(Number));
-    state.candidateFilter = saved.filter || 'all';
-    state.candidateSort = saved.sort || 'score';
-    state.candidateTasteInfluence = saved.tasteInfluence || 'balanced';
-    // Older saved workspaces predate structural snapshots. Recover them from
-    // the still-saved candidate batch without touching notes or reasons.
-    state.candidateWorlds.forEach(candidate => {
-      const decision = state.candidateCuration[String(Number(candidate.seed))];
-      if (decision && !decision.example && candidate.metrics) {
-        decision.example = candidateTasteExample(candidate);
-      }
-    });
-    const filter = document.getElementById('candidate-filter');
-    const sort = document.getElementById('candidate-sort');
-    if (filter) filter.value = state.candidateFilter;
-    if (sort) sort.value = state.candidateSort;
-    const taste = document.getElementById('candidate-taste-influence');
-    if (taste) taste.value = state.candidateTasteInfluence;
-    if (elements.compareCount) elements.compareCount.textContent = state.compareSeeds.size;
-    const summary = document.getElementById('candidate-search-summary');
-    if (summary && state.searchResult) {
-      summary.textContent = candidateSearchSummary(state.searchResult);
-    }
-    updateTasteSummary();
-  } catch (_) {
-    localStorage.removeItem('fantasymap.candidateWorkspace');
-  }
+  return candidateWorkspaceDomain.restore();
 }
 
 function candidateSearchSummary(result) {
-  const checked = Math.max(0, Number(result?.budget) || 0);
-  const passed = Math.max(0, Number(result?.pass_count) || 0);
-  const shown = Array.isArray(result?.results)
-    ? result.results.length
-    : Math.max(0, Number(result?.result_count) || state.candidateWorlds.length || 0);
-  const checkedText = `${passed} of ${checked} structures passed the brief's hard checks`;
-  if (!shown) return checkedText;
-  return shown === checked
-    ? `${checkedText} · showing all ${shown}`
-    : `${checkedText} · showing ${shown} best matches`;
+  return candidateWorkspaceDomain.searchSummary(result);
 }
 
 function candidateTasteExample(candidate) {
-  if (!candidate?.metrics) return null;
-  return {
-    seed: Number(candidate.seed),
-    metrics: candidate.metrics,
-  };
+  return candidateWorkspaceDomain.tasteExample(candidate);
 }
 
 function buildTasteProfile() {
-  const liked = [];
-  const rejected = [];
-  Object.values(state.candidateCuration || {}).forEach(decision => {
-    if (!decision?.example?.metrics) return;
-    if (decision.favorite) liked.push(decision.example);
-    else if (decision.rejected) rejected.push(decision.example);
-  });
-  return {
-    influence: state.candidateTasteInfluence,
-    liked,
-    rejected,
-  };
+  return candidateWorkspaceDomain.tasteProfile();
 }
 
 function updateTasteSummary() {
-  const target = document.getElementById('candidate-taste-summary');
-  if (!target) return;
-  const profile = buildTasteProfile();
-  if (profile.influence === 'off') {
-    target.innerHTML = '<strong>Taste guidance off.</strong> The World Brief and diversity rules alone will rank the next search.';
-    return;
-  }
-  if (!profile.liked.length && !profile.rejected.length) {
-    target.innerHTML = '<strong>Taste guidance is ready.</strong> Favourite or reject candidates to guide the next search. Written notes and rejection reasons stay private in this browser.';
-    return;
-  }
-  target.innerHTML = `<strong>${escapeHtml(profile.influence)} guidance:</strong> ${profile.liked.length} favourite${profile.liked.length === 1 ? '' : 's'} and ${profile.rejected.length} rejection${profile.rejected.length === 1 ? '' : 's'} will influence the next search. Hard brief constraints still decide eligibility; written text stays local.`;
+  return candidateWorkspaceDomain.renderTaste();
 }
 
 // ==========================================================================

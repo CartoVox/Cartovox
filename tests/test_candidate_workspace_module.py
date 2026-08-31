@@ -1,0 +1,180 @@
+"""Executable persistence and lifecycle contracts for candidate workspaces."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "candidate-workspace.js").as_posix()
+    source = textwrap.dedent(f"""
+        const candidates = require({json.dumps(module)});
+        globalThis.added=0; globalThis.removed=0;
+        function node(id) {{
+          const listeners=new Map();
+          return {{id,value:'',innerHTML:'',textContent:'',
+            addEventListener(type,handler) {{
+              const rows=listeners.get(type)||[];rows.push(handler);
+              listeners.set(type,rows);globalThis.added+=1;
+            }},
+            removeEventListener(type,handler) {{
+              const rows=listeners.get(type)||[];const index=rows.indexOf(handler);
+              if(index>=0){{rows.splice(index,1);globalThis.removed+=1;}}
+            }},
+            async emit(type) {{
+              await Promise.all((listeners.get(type)||[]).map(
+                handler=>handler({{target:this}})));
+            }},
+          }};
+        }}
+        const ids=['candidate-filter','candidate-sort','candidate-taste-influence',
+          'btn-clear-curation','candidate-taste-summary',
+          'candidate-search-summary','compare-count'];
+        const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
+        const document={{getElementById:id=>controls[id]||null}};
+        {script}
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_restore_migrates_old_decisions_and_controls_are_owned_once():
+    result = _run("""
+      const record={results:[
+        {seed:11,thumbnail:'data:image/png;base64,one',metrics:{land:1}},
+        {seed:12,thumbnail:'data:image/png;base64,two',metrics:{land:2}}],
+        searchResult:{budget:18,pass_count:6,result_count:2},
+        curation:{'11':{favorite:true,note:'Keep the coast'}},
+        compareSeeds:[11,12],filter:'favorites',sort:'diversity',
+        tasteInfluence:'gentle'};
+      const rows={'fantasymap.candidateWorkspace':JSON.stringify(record)};
+      const writes=[];
+      const storage={getItem:key=>rows[key]||null,
+        setItem(key,value){rows[key]=value;writes.push(JSON.parse(value));},
+        removeItem:key=>delete rows[key]};
+      const state={candidateWorlds:[],searchResult:null,candidateCuration:{},
+        compareSeeds:new Set(),candidateFilter:'all',candidateSort:'score',
+        candidateTasteInfluence:'balanced'};
+      const calls={candidate:0,comparison:0,confirm:0};
+      const controller=candidates.create({document,state,storage,
+        compareCount:controls['compare-count'],escapeHtml:String,
+        requestConfirmation:async()=>{calls.confirm+=1;return true;},
+        renderCandidates:()=>calls.candidate+=1,
+        renderComparison:()=>calls.comparison+=1});
+      controller.restore(); controller.init();
+      const firstListeners=globalThis.added;controller.init();
+      controls['candidate-filter'].value='kept';
+      controls['candidate-filter'].emit('change').then(async()=>{
+        controls['candidate-sort'].value='seed';
+        await controls['candidate-sort'].emit('change');
+        controls['candidate-taste-influence'].value='strong';
+        await controls['candidate-taste-influence'].emit('change');
+        await controls['btn-clear-curation'].emit('click');
+        controller.dispose();
+        process.stdout.write(JSON.stringify({state:{...state,
+          compareSeeds:Array.from(state.compareSeeds)},calls,writes,
+          firstListeners,secondListeners:globalThis.added,removed:globalThis.removed,
+          controls:Object.fromEntries(Object.entries(controls).map(
+            ([key,value])=>[key,{value:value.value,text:value.textContent,
+              html:value.innerHTML}]))}));
+      });
+    """)
+    assert result["firstListeners"] == result["secondListeners"] == 4
+    assert result["removed"] == 4
+    assert result["calls"] == {"candidate": 3, "comparison": 1, "confirm": 1}
+    assert result["state"]["candidateFilter"] == "kept"
+    assert result["state"]["candidateSort"] == "seed"
+    assert result["state"]["candidateTasteInfluence"] == "strong"
+    assert result["state"]["candidateCuration"] == {}
+    assert result["state"]["compareSeeds"] == []
+    assert result["controls"]["candidate-search-summary"]["text"].startswith(
+        "6 of 18 structures passed")
+    assert result["controls"]["compare-count"]["text"] == "0"
+    assert "Taste guidance is ready" in result["controls"][
+        "candidate-taste-summary"]["html"]
+    # The migrated structural example was present in the first saved update.
+    assert result["writes"][0]["curation"]["11"]["example"] == {
+        "seed": 11, "metrics": {"land": 1}}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_quota_fallback_drops_only_regenerable_thumbnails():
+    result = _run("""
+      let attempts=0;let stored=null;
+      const storage={getItem:()=>null,setItem(key,value){attempts+=1;
+        if(attempts===1)throw new Error('quota');stored=JSON.parse(value);}};
+      const state={candidateWorlds:[{seed:9,thumbnail:'data:image/png;base64,large',
+        metrics:{land:3}}],searchResult:null,
+        candidateCuration:{'9':{favorite:true,note:'Authored'}},
+        compareSeeds:new Set([9]),candidateFilter:'all',candidateSort:'score',
+        candidateTasteInfluence:'balanced'};
+      const controller=candidates.create({document,state,storage});
+      process.stdout.write(JSON.stringify({saved:controller.save(),attempts,stored,
+        liveThumbnail:state.candidateWorlds[0].thumbnail}));
+    """)
+    assert result["saved"] is True
+    assert result["attempts"] == 2
+    assert result["stored"]["results"][0]["thumbnail"] is None
+    assert result["stored"]["curation"]["9"]["note"] == "Authored"
+    assert result["stored"]["compareSeeds"] == [9]
+    assert result["liveThumbnail"].startswith("data:image/")
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_disposal_cancels_a_pending_clear_confirmation():
+    result = _run("""
+      let resolveConfirmation;
+      const confirmation=new Promise(resolve=>{resolveConfirmation=resolve;});
+      const state={candidateWorlds:[{seed:5}],searchResult:null,
+        candidateCuration:{'5':{favorite:true}},compareSeeds:new Set([5]),
+        candidateFilter:'all',candidateSort:'score',
+        candidateTasteInfluence:'balanced'};
+      const controller=candidates.create({document,state,
+        requestConfirmation:()=>confirmation});
+      controller.init();const pending=controller.clearCuration();controller.dispose();
+      resolveConfirmation(true);
+      pending.then(value=>process.stdout.write(JSON.stringify({value,
+        curation:state.candidateCuration,compare:Array.from(state.compareSeeds)})));
+    """)
+    assert result == {
+        "value": False,
+        "curation": {"5": {"favorite": True}},
+        "compare": [5],
+    }
+
+
+def test_module_loads_before_app_and_keeps_private_compatibility_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    source = (WEB / "candidate-workspace.js").read_text(encoding="utf-8")
+    assert index.index('src="candidate-workspace.js"') < index.index(
+        'src="app.js"')
+    assert "const candidateWorkspaceDomain = window.AtlasCandidateWorkspace.create({" in app
+    for name, owner in (
+        ("setupCandidateWorkspace", "init"),
+        ("saveCandidateWorkspace", "save"),
+        ("restoreCandidateWorkspace", "restore"),
+        ("candidateSearchSummary", "searchSummary"),
+        ("candidateTasteExample", "tasteExample"),
+        ("buildTasteProfile", "tasteProfile"),
+        ("updateTasteSummary", "renderTaste"),
+    ):
+        assert f"function {name}" in app
+        assert f"candidateWorkspaceDomain.{owner}" in app
+    assert "fantasymap.candidateWorkspace" not in app
+    assert source.count("target.addEventListener(") == 1
+    assert source.count("listener.target.removeEventListener?.(") == 1
+    assert "version !== actionVersion" in source
