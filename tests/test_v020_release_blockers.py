@@ -119,14 +119,14 @@ class V020ReleaseBlockerTests(unittest.TestCase):
                 "generating")
 
     def test_library_disables_delete_for_active_generation(self):
-        script = open("web/app.js", encoding="utf-8").read()
+        script = open("web/library.js", encoding="utf-8").read()
         self.assertRegex(
             script,
             r"w\.project_status === 'generating'[\s\S]{0,500}aria-label=\"Delete unavailable[\s\S]{0,200}disabled",
         )
 
     def test_interrupted_generation_is_explained_and_removable(self):
-        script = open("web/app.js", encoding="utf-8").read()
+        script = open("web/library.js", encoding="utf-8").read()
         self.assertIn("'interrupted'", script)
         self.assertIn("Generation interrupted", script)
         self.assertIn("You can move this incomplete project to Trash", script)

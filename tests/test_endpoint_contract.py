@@ -164,7 +164,7 @@ def test_service_ownership_is_specific_for_high_risk_families():
 
 def test_every_literal_frontend_action_has_a_governed_endpoint():
     actions = extract_frontend_actions()
-    assert actions
+    assert len(actions) == 101
     for action in actions:
         assert action["schema_version"] == ENDPOINT_CONTRACT_SCHEMA_VERSION
         assert action["method"] in {"GET", "POST", "PATCH", "DELETE"}
@@ -173,6 +173,24 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
         assert action["test_reference"] == "tests/test_endpoint_contract.py"
     report = endpoint_contract_report()
     assert report["findings"]["frontend_without_endpoint"] == []
+
+
+def test_injected_fetch_aliases_keep_extracted_domains_visible_to_governance():
+    actions = extract_frontend_actions()
+    library_actions = [
+        action for action in actions
+        if any(source.startswith("web/library.js:")
+               for source in action["sources"])
+    ]
+    assert library_actions
+    assert {
+        "GET /api/worlds",
+        "GET /api/trash",
+        "POST /api/trash/{entry_id}",
+        "POST /api/worlds/{world_id}/migrate",
+        "PATCH /api/worlds/{world_id}",
+        "DELETE /api/worlds/{world_id}",
+    } <= {action["id"] for action in library_actions}
 
 
 def test_report_is_deterministic_and_flags_unreferenced_server_routes():

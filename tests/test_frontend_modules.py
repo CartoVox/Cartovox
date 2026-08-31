@@ -96,15 +96,16 @@ def test_classic_script_order_and_commonjs_contract_are_documented():
 def test_existing_controller_names_are_compatibility_shims():
     app = (WEB / "app.js").read_text(encoding="utf-8")
     interaction = (WEB / "interaction-state.js").read_text(encoding="utf-8")
+    library = (WEB / "library.js").read_text(encoding="utf-8")
     for call in (
         "Formatting.escapeHtml(value)",
         "Formatting.value(v, suffix)",
         "Formatting.rounded(v, digits, suffix)",
         "Formatting.fixed(value, digits, suffix)",
         "Formatting.duration(seconds)",
-        "Formatting.bytes(bytes)",
-        "Formatting.expiry(entry)",
         "Formatting.dateStamp(seconds)",
     ):
         assert call in app
+    for call in ("formatting.bytes(bytes)", "formatting.expiry(entry)"):
+        assert call in library
     assert "formatting?.escapeHtml(value)" in interaction

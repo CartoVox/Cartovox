@@ -283,10 +283,12 @@ class InlineHandlerEscapingTests(unittest.TestCase):
 
     def setUp(self):
         self.app = (REPO / "web" / "app.js").read_text(encoding="utf-8")
+        self.library = (REPO / "web" / "library.js").read_text(encoding="utf-8")
 
     def test_generated_markup_contains_no_inline_event_handlers(self):
+        generated = self.app + "\n" + self.library
         self.assertNotRegex(
-            self.app,
+            generated,
             r"<[^>\n]*\bon(?:click|error|load|change|input|submit|keydown|keyup)\s*=",
             "generated markup must use delegated events rather than inline code",
         )
@@ -298,7 +300,7 @@ class InlineHandlerEscapingTests(unittest.TestCase):
             "create-checkpoint", "open-world",
             "favorite-world", "migrate-world", "delete-world",
         ):
-            self.assertIn(f'data-ui-action="{action}"', self.app)
+            self.assertIn(f'data-ui-action="{action}"', generated)
 
     def test_candidate_values_are_escaped_for_html_data_and_text_contexts(self):
         candidate = self.app.split("function candidateCardMarkup")[1]

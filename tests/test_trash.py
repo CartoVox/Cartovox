@@ -252,7 +252,7 @@ class LibraryThumbnailTests(unittest.TestCase):
     """A world with no rendered maps must not hammer the local server."""
 
     def test_the_thumbnail_fallback_cannot_retry_forever(self):
-        app = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(
+        app = (Path(__file__).resolve().parents[1] / "web" / "library.js").read_text(
             encoding="utf-8")
         # The inline handler reassigned the same failing URL from inside its
         # own error event: measured at ~1,750 requests/second, indefinitely.
@@ -269,12 +269,11 @@ class LibraryThumbnailTests(unittest.TestCase):
 
 class LibraryTrashFeedbackTests(unittest.TestCase):
     def test_archive_refresh_finishes_before_restore_feedback_is_published(self):
-        app = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(
+        app = (Path(__file__).resolve().parents[1] / "web" / "library.js").read_text(
             encoding="utf-8")
         load_archive = app[app.index("async function loadArchive()") :]
         load_archive = load_archive[:load_archive.index(
-            "// ==========================================================================\n"
-            "// Trash")]
+            "async function trashCommand")]
         self.assertIn("await loadTrash();", load_archive)
 
         restore = app[app.index("const restore = event.target.closest") :]

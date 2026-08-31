@@ -196,7 +196,7 @@ class AdoptionLimitsTests(LibraryIdentityTests):
 
     def test_the_client_warns_before_the_author_commits_to_adopting(self):
         root = Path(__file__).resolve().parents[1]
-        source = (root / "web" / "app.js").read_text(encoding="utf-8")
+        source = (root / "web" / "library.js").read_text(encoding="utf-8")
         block = source.split("async function migrateLegacyWorld")[1]
         block = block.split("\n};")[0]
         self.assertIn("has_atlas_source === false", block)
@@ -214,7 +214,7 @@ class WorldCardTests(unittest.TestCase):
 
     def setUp(self):
         root = Path(__file__).resolve().parents[1]
-        self.source = (root / "web" / "app.js").read_text(encoding="utf-8")
+        self.source = (root / "web" / "library.js").read_text(encoding="utf-8")
         self.block = self.source.split("function renderArchiveGrid")[1]
         self.block = self.block.split("\n}\n")[0]
 
@@ -224,7 +224,10 @@ class WorldCardTests(unittest.TestCase):
 
     def test_the_revision_figure_carries_the_revision(self):
         self.assertIn("w.active_revision || w.revision_count", self.block)
-        self.assertIn("figure(revisionLabel, num(revisionValue))", self.block)
+        self.assertIn(
+            "context.figure(revisionLabel, context.value(revisionValue))",
+            self.block,
+        )
 
     def test_a_world_with_no_seed_shows_no_empty_hash(self):
         self.assertIn("w.seed === null || w.seed === undefined ? ''",

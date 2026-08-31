@@ -1,0 +1,416 @@
+/*
+ * Atlas Studio Library and recoverable-trash domain.
+ *
+ * The controller owns Library rendering, trash commands, and the listeners on
+ * the Trash surface. Dependencies that cross into another domain are injected
+ * so this file does not acquire app.js's global state by accident.
+ */
+(function (root, factory) {
+  'use strict';
+  const formatting = typeof module !== 'undefined' && module.exports
+    ? require('./formatting.js') : root?.AtlasFormatting;
+  const api = Object.freeze(factory(formatting));
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasLibrary = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting) {
+  'use strict';
+
+  function create(context = {}) {
+    const doc = context.document;
+    const state = context.state || {};
+    const elements = context.elements || {};
+    const request = context.fetch;
+    let initialized = false;
+
+    function escapeHtml(value) {
+      return formatting.escapeHtml(value);
+    }
+
+    function formatBytes(bytes) {
+      return formatting.bytes(bytes);
+    }
+
+    function formatExpiry(entry) {
+      return formatting.expiry(entry);
+    }
+
+    function trashElements() {
+      return {
+        list: doc?.getElementById('trash-list'),
+        status: doc?.getElementById('trash-status'),
+        policy: doc?.getElementById('trash-policy'),
+        warning: doc?.getElementById('trash-warning'),
+        empty: doc?.getElementById('btn-trash-empty'),
+        refresh: doc?.getElementById('btn-trash-refresh'),
+      };
+    }
+
+    function renderQuickstartCard() {
+      const card = doc?.getElementById('quickstart-card');
+      if (!card) return;
+      card.hidden = (state.savedWorlds || []).length > 0;
+    }
+
+    function renderArchiveGrid(worlds) {
+      if (!elements.archiveGrid) return;
+      if (!worlds || worlds.length === 0) {
+        elements.archiveGrid.innerHTML = `
+          <div class="empty-state">
+            <p>Nothing here yet. Find a few candidates in Create, then
+               build one — finished worlds are kept here with all their plates.</p>
+          </div>
+        `;
+        return;
+      }
+
+      elements.archiveGrid.innerHTML = worlds.map(w => {
+        const stats = w.stats || {};
+        const encodedWorldId = encodeURIComponent(w.id);
+        const worldId = escapeHtml(w.id);
+        const thumbUrl = escapeHtml(
+          `/api/worlds/${encodedWorldId}/file/01_relief.png`);
+        const fallbackUrl = escapeHtml(
+          `/api/worlds/${encodedWorldId}/file/02_biomes.png`);
+        const pending = ['generating', 'interrupted', 'failed', 'incomplete']
+          .includes(w.project_status);
+        const statusLabel = w.project_status === 'generating'
+          ? 'Generation in progress'
+          : w.project_status === 'interrupted' ? 'Generation interrupted'
+          : w.project_status === 'failed' ? 'Generation failed'
+          : w.project_status === 'incomplete' ? 'Incomplete project'
+          : w.legacy ? 'Migration ready' : 'Committed';
+        const continentLabel = Number(stats.continent_count) === 1
+          ? 'Continent' : 'Continents';
+        const revisionLabel = w.legacy ? 'Revisions'
+          : (w.active_revision ? 'Revision'
+            : (Number(w.revision_count) === 1 ? 'Revision' : 'Revisions'));
+        const revisionValue = w.legacy ? 'legacy'
+          : (w.active_revision || w.revision_count || 0);
+        return `
+          <article class="world-card${pending ? ' world-card-pending' : ''}">
+            <div class="card-media">
+              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : w.project_status === 'interrupted' ? 'Atlas Studio closed before the first revision was committed. You can move this incomplete project to Trash.' : 'This project did not reach a committed revision.'}</span></div>`
+                : `<button class="card-media-open" type="button"
+                           aria-label="Open ${escapeHtml(w.name)}"
+                           data-ui-action="open-world" data-world-id="${worldId}">
+                     <img src="${thumbUrl}" alt="" data-thumb-fallback="${fallbackUrl}">
+                   </button>`}
+              ${pending ? '' : `<button class="card-fav ${w.is_favorite ? 'starred' : ''}"
+                      title="${w.is_favorite ? 'Remove from favourites' : 'Add to favourites'}"
+                      aria-label="${w.is_favorite ? 'Remove from favourites' : 'Add to favourites'}"
+                      data-ui-action="favorite-world" data-world-id="${worldId}" data-favorite="${!w.is_favorite}">
+                <svg class="icon"><use href="#i-star"/></svg>
+              </button>`}
+            </div>
+            <div class="card-body">
+              <div class="card-title-row">
+                <h3 class="card-title">${escapeHtml(w.name)}</h3>
+                ${w.seed === null || w.seed === undefined ? ''
+                  : `<span class="card-sub">#${escapeHtml(w.seed)}</span>`}
+              </div>
+              <div class="figures">
+                ${context.figure(continentLabel, context.value(stats.continent_count))}
+                ${context.figure('Land area', context.displayUnit(
+                  'million-area-km2', stats.total_land_mkm2, 2))}
+                ${context.figure(revisionLabel, context.value(revisionValue))}
+                ${context.figure('Status', statusLabel)}
+              </div>
+              <div class="card-actions">
+                ${pending ? '<button class="btn btn-primary" disabled>Unavailable until committed</button>'
+                  : `<button class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">Open</button>`}
+                ${w.legacy && !pending ? `<button class="btn btn-ghost" data-ui-action="migrate-world" data-world-id="${worldId}">Adopt safely</button>` : ''}
+                ${w.project_status === 'generating'
+                  ? `<button class="icon-btn" title="Cancel generation before removing this project" aria-label="Delete unavailable while ${escapeHtml(w.name)} is generating" disabled>
+                      <svg class="icon"><use href="#i-trash"/></svg>
+                    </button>`
+                  : `<button class="icon-btn" title="Delete world" aria-label="Delete ${escapeHtml(w.name)}"
+                        data-ui-action="delete-world" data-world-id="${worldId}">
+                      <svg class="icon"><use href="#i-trash"/></svg>
+                    </button>`}
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      // One fallback, then stop. A partial project with neither image must not
+      // turn its card into an unbounded request loop.
+      elements.archiveGrid.querySelectorAll('img[data-thumb-fallback]')
+        .forEach(img => {
+          img.addEventListener('error', () => {
+            const fallback = img.getAttribute('data-thumb-fallback');
+            img.removeAttribute('data-thumb-fallback');
+            if (fallback && img.getAttribute('src') !== fallback) {
+              img.src = fallback;
+              return;
+            }
+            img.removeAttribute('src');
+            img.closest('.card-media')?.classList.add('card-media-missing');
+          }, { once: false });
+        });
+    }
+
+    function render(worlds) {
+      state.savedWorlds = Array.isArray(worlds) ? worlds : [];
+      if (elements.archiveCount) {
+        elements.archiveCount.textContent = state.savedWorlds.length;
+      }
+      renderArchiveGrid(state.savedWorlds);
+      renderQuickstartCard();
+    }
+
+    function renderTrash(data) {
+      const el = trashElements();
+      if (!el.list) return;
+      state.trashData = data;
+      const entries = data?.entries || [];
+      const retention = data?.retention || {};
+
+      if (el.policy) {
+        el.policy.textContent = `Deleted worlds are recoverable for `
+          + `${retention.completed_days || 30} days; cancelled or incomplete `
+          + `generations for ${retention.incomplete_days || 7}. Nothing is removed `
+          + `early to save space.`;
+      }
+      if (el.warning) {
+        el.warning.textContent = data?.warning || '';
+        el.warning.classList.toggle('hidden', !data?.warning);
+      }
+      if (el.empty) el.empty.disabled = !entries.length;
+
+      if (!entries.length) {
+        el.list.innerHTML = '<p class="side-note">Trash is empty.</p>';
+        if (el.status) el.status.textContent = '';
+        return;
+      }
+
+      el.list.innerHTML = entries.map(entry => `
+        <div class="trash-row">
+          <div class="trash-row-main">
+            <strong>${escapeHtml(entry.name || entry.world_id)}</strong>
+            <span>${escapeHtml(entry.project_status)} · ${formatBytes(entry.size_bytes)} · ${escapeHtml(formatExpiry(entry))}</span>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-ghost btn-sm" data-trash-restore="${escapeHtml(entry.entry_id)}">Restore</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-trash-delete="${escapeHtml(entry.entry_id)}">Delete permanently</button>
+          </div>
+        </div>`).join('');
+
+      if (el.status) {
+        const expired = data?.expired_now?.length || 0;
+        el.status.textContent =
+          `${entries.length} deleted project${entries.length === 1 ? '' : 's'} · `
+          + `${formatBytes(data.total_bytes)} recoverable`
+          + (expired
+            ? ` · ${expired} past its retention window was removed just now` : '');
+      }
+    }
+
+    async function loadTrash() {
+      const el = trashElements();
+      if (!el.list) return;
+      try {
+        const response = await request('/api/trash');
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not read the trash');
+        renderTrash(data);
+      } catch (error) {
+        if (el.status) el.status.textContent = error.message;
+      }
+    }
+
+    async function loadArchive() {
+      try {
+        const response = await request('/api/worlds');
+        const data = await response.json();
+        render(data.worlds || []);
+      } catch (error) {
+        context.logError?.('Failed to load archive:', error);
+      }
+      await loadTrash();
+    }
+
+    async function trashCommand(action, body = {}) {
+      const el = trashElements();
+      try {
+        const response = await request(`/api/trash/${action}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'That trash action failed');
+        renderTrash(data.trash);
+        return data;
+      } catch (error) {
+        if (el.status) el.status.textContent = error.message;
+        return null;
+      }
+    }
+
+    async function emptyTrash() {
+      const el = trashElements();
+      const total = formatBytes(state.trashData?.total_bytes || 0);
+      const count = state.trashData?.entries?.length || 0;
+      if (!count) return;
+      if (!await context.requestConfirmation({
+        eyebrow: 'Permanent deletion',
+        title: `Permanently delete ${count} project${count === 1 ? '' : 's'}?`,
+        description: `This frees ${total} and cannot be undone.`,
+        confirmLabel: 'Delete permanently',
+      })) return;
+      const result = await trashCommand('empty');
+      if (result && el.status) {
+        el.status.textContent =
+          `Removed ${result.removed} project${result.removed === 1 ? '' : 's'} · `
+          + `${formatBytes(result.freed_bytes)} freed`;
+      }
+    }
+
+    async function handleTrashClick(event) {
+      const el = trashElements();
+      const restore = event.target.closest('[data-trash-restore]');
+      if (restore) {
+        const result = await trashCommand(
+          'restore', { entry_id: restore.getAttribute('data-trash-restore') });
+        if (result) {
+          // Both surfaces finish before the result is announced, so the
+          // background trash refresh cannot erase the confirmation.
+          await loadArchive();
+          if (el.status) {
+            el.status.textContent = result.renamed
+              ? `Restored under a new id (${result.world_id}) because the original was taken.`
+              : 'Restored to the library.';
+          }
+        }
+        return;
+      }
+      const remove = event.target.closest('[data-trash-delete]');
+      if (!remove) return;
+      const entryId = remove.getAttribute('data-trash-delete');
+      const entry = (state.trashData?.entries || [])
+        .find(row => row.entry_id === entryId);
+      if (!await context.requestConfirmation({
+        eyebrow: 'Permanent deletion',
+        title: `Permanently delete “${entry?.name || entryId}”?`,
+        description: `This frees ${formatBytes(entry?.size_bytes)} and cannot `
+          + 'be undone.',
+        confirmLabel: 'Delete permanently',
+      })) return;
+      await trashCommand('delete', { entry_id: entryId });
+    }
+
+    const handlers = {
+      refresh: () => loadTrash(),
+      empty: () => emptyTrash(),
+      list: event => handleTrashClick(event),
+    };
+
+    function init() {
+      if (initialized) return controller;
+      const el = trashElements();
+      if (!el.list) return controller;
+      el.refresh?.addEventListener('click', handlers.refresh);
+      el.empty?.addEventListener('click', handlers.empty);
+      el.list.addEventListener('click', handlers.list);
+      initialized = true;
+      return controller;
+    }
+
+    function dispose() {
+      if (!initialized) return;
+      const el = trashElements();
+      el.refresh?.removeEventListener('click', handlers.refresh);
+      el.empty?.removeEventListener('click', handlers.empty);
+      el.list?.removeEventListener('click', handlers.list);
+      initialized = false;
+    }
+
+    async function migrateLegacyWorld(worldId) {
+      const entry = (state.savedWorlds || []).find(w => w.id === worldId);
+      const platesCaveat = entry && entry.has_atlas_source === false
+        ? ' This world has no saved atlas source, so illustrated plates will still '
+          + 'need one re-simulation; everything else works immediately.'
+        : '';
+      if (!await context.requestConfirmation({
+        eyebrow: 'Adopt world',
+        title: 'Adopt this legacy world into the revision system?',
+        description: 'Its source files are backed up inside the world folder '
+          + 'first, and rendered maps are not changed.' + platesCaveat,
+        confirmLabel: 'Adopt safely',
+      })) return;
+      try {
+        const response = await request(`/api/worlds/${worldId}/migrate`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'migration failed');
+        await loadArchive();
+        await context.openWorld(worldId);
+      } catch (error) {
+        context.announce(
+          'failed', 'World could not be adopted', error.message,
+          'The source project remains recoverable and no committed world was replaced.');
+      }
+    }
+
+    async function toggleFavorite(worldId, isFavorite) {
+      try {
+        await request(`/api/worlds/${worldId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_favorite: isFavorite }),
+        });
+        await loadArchive();
+      } catch (error) {
+        context.logError?.('Failed to toggle favorite:', error);
+      }
+    }
+
+    async function deleteArchivedWorld(worldId) {
+      if (!await context.requestConfirmation({
+        title: 'Move this project to trash?',
+        description: `${worldId} goes to the project's recoverable trash, where it `
+          + 'can be restored until it ages out.',
+        confirmLabel: 'Move to trash',
+      })) return;
+      try {
+        const response = await request(`/api/worlds/${worldId}`, {
+          method: 'DELETE',
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.error || 'The project could not be moved to trash');
+        }
+        if (state.activeWorldId === worldId) context.clearActiveWorld();
+        await loadArchive();
+      } catch (error) {
+        context.logError?.('Failed to delete world:', error);
+        context.announce(
+          'failed', 'Project was not moved to Trash', error.message,
+          'The project remains in the Library. Check the Studio connection and try again.');
+      }
+    }
+
+    const controller = Object.freeze({
+      init,
+      render,
+      dispose,
+      renderQuickstartCard,
+      renderArchiveGrid,
+      trashElements,
+      formatBytes,
+      formatExpiry,
+      renderTrash,
+      loadTrash,
+      loadArchive,
+      trashCommand,
+      migrateLegacyWorld,
+      toggleFavorite,
+      deleteArchivedWorld,
+    });
+    return controller;
+  }
+
+  return { create };
+}));

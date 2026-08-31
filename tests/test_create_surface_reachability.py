@@ -30,6 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+LIBRARY = (ROOT / "web" / "library.js").read_text(encoding="utf-8")
 STYLES = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
 
 #: Create's three tabs, each bounded by the next section. Matching
@@ -421,13 +422,17 @@ def test_the_first_world_card_stops_asking_once_there_is_one():
     card was unconditional markup. It now hides once a world exists, which
     is the condition it already names, and the brief drops 1178px to 1040px.
     """
-    body = APP[APP.index("function renderQuickstartCard"):]
+    body = LIBRARY[LIBRARY.index("function renderQuickstartCard"):]
     body = body[:body.index("\n}")]
     assert "state.savedWorlds" in body
     assert "card.hidden" in body
     # Called where the count is actually known, or it would never update.
-    archive = APP[APP.index("async function loadArchive"):]
-    assert "renderQuickstartCard()" in archive[:archive.index("\n}")]
+    archive = LIBRARY[LIBRARY.index("async function loadArchive"):]
+    archive = archive[:archive.index("async function trashCommand")]
+    assert "render(data.worlds || [])" in archive
+    renderer = LIBRARY[LIBRARY.index("function render(worlds)"):]
+    renderer = renderer[:renderer.index("function renderTrash")]
+    assert "renderQuickstartCard()" in renderer
 
 
 def test_the_card_actually_collapses_when_hidden():
