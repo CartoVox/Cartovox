@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 EDITOR = (ROOT / "web" / "editor.js").read_text(encoding="utf-8")
 CAMPAIGN = (ROOT / "web" / "campaign.js").read_text(encoding="utf-8")
+CHRONICLE = (ROOT / "web" / "chronicle.js").read_text(encoding="utf-8")
 
 KEEP = "retained"
 CONFIRM = "confirmed before replacement"
@@ -195,7 +196,7 @@ MECHANISMS = {
         "reason": "the in-memory copy is cleared only after its durable write",
     },
     SERVER: {
-        "source": APP + CAMPAIGN,
+        "source": APP + CAMPAIGN + CHRONICLE,
         "evidence": (
             "/lore_overrides",
             "/campaigns",

@@ -117,16 +117,16 @@ def test_codex_and_dashboard_keep_faith_and_history_outside_canon(
 
     faith = (tmp_path / "Religions.md").read_text(encoding="utf-8")
     history = (tmp_path / "Timeline.md").read_text(encoding="utf-8")
-    app = Path("web/app.js").read_text(encoding="utf-8")
+    chronicle = Path("web/chronicle.js").read_text(encoding="utf-8")
     assert "awaiting acceptance" in faith
     assert "Symbol suggestions — not canon" in faith
     assert "Holy Symbol**: —" not in faith
     assert "Capital 1 Rite" not in faith
     assert "Proposal · awaiting author acceptance" in history
     assert "Author decision:" in history
-    assert "data-chronicle-accept-event" in app
-    assert "action: 'accept_proposal'" in app
-    assert "event.canon_status !== 'generated_proposal'" in app
+    assert "data-chronicle-accept-event" in chronicle
+    assert "action: 'accept_proposal'" in chronicle
+    assert "event.canon_status !== 'generated_proposal'" in chronicle
 
 
 def test_chronicle_acceptance_is_explicit_and_persistent(tmp_path: Path):

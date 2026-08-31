@@ -620,6 +620,8 @@ class FeedbackImprovementTests(unittest.TestCase):
             markup = handle.read()
         with open("web/app.js", "r", encoding="utf-8") as handle:
             script = handle.read()
+        with open("web/chronicle.js", "r", encoding="utf-8") as handle:
+            script += handle.read()
         self.assertIn('data-tab="chronicle"', markup)
         self.assertIn('id="chronicle-timeline"', markup)
         self.assertIn('id="chronicle-cumulative"', markup)

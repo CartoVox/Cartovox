@@ -215,8 +215,12 @@ class CorruptAuthorDataTests(unittest.TestCase):
 
     def test_the_studio_tells_the_author_records_were_skipped(self):
         app = (REPO / "web" / "app.js").read_text(encoding="utf-8")
-        self.assertIn("function skippedRecordNote", app)
-        self.assertEqual(app.count("skippedRecordNote("), 4)
+        campaign = (REPO / "web" / "campaign.js").read_text(encoding="utf-8")
+        chronicle = (REPO / "web" / "chronicle.js").read_text(encoding="utf-8")
+        self.assertIn("function skippedRecordNote", campaign)
+        self.assertIn("${skippedRecordNote(state.campaignData)}", campaign)
+        self.assertIn("${skippedRecordNote(state.regionalProjectData)}", app)
+        self.assertIn("${skippedRecordNote(data)}", chronicle)
 
 
 if __name__ == "__main__":
