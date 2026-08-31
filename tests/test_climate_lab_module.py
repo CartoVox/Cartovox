@@ -103,7 +103,8 @@ def test_season_loading_preserves_layer_route_and_metric_rendering():
         readout:controls['climate-lab-season-readout'].innerHTML,
         max:controls['climate-lab-season'].max,
         disabled:controls['climate-lab-season'].disabled,
-        layers:controls['climate-lab-layer'].innerHTML}));
+        layers:controls['climate-lab-layer'].innerHTML,
+        hasFrames:controller.hasFrames()}));
     """)
     assert result["calls"] == [
         "/api/worlds/world%201/climate-seasons?layer=temperature"
@@ -114,6 +115,7 @@ def test_season_loading_preserves_layer_route_and_metric_rendering():
     assert result["max"] == "1"
     assert result["disabled"] is False
     assert "Temperature" in result["layers"]
+    assert result["hasFrames"] is True
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -171,6 +173,8 @@ def test_climate_lab_module_loads_before_app_and_keeps_private_shims():
     source = (WEB / "climate-lab.js").read_text(encoding="utf-8")
     assert index.index('src="climate-lab.js"') < index.index('src="app.js"')
     assert "const climateLabDomain = window.AtlasClimateLab.create({" in app
+    assert "if (climateLabDomain.hasFrames()) renderClimateLabSeason();" in app
+    assert "climateLab.frames" not in app
     for name, owner in (
         ("setupClimateLab", "init"),
         ("loadClimateLabSeasons", "load"),
@@ -182,4 +186,3 @@ def test_climate_lab_module_loads_before_app_and_keeps_private_shims():
         assert f"climateLabDomain.{owner}" in app
     assert source.count("target.addEventListener(") == 1
     assert "listener.target.removeEventListener?.(" in source
-

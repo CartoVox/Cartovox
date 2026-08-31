@@ -1533,7 +1533,7 @@ function refreshDisplayUnits() {
   }
   if (state.travelResult) renderTravelRoute(state.travelResult);
   if (state.campaignData) renderCampaignLinks(activeCampaign());
-  if (climateLab.frames) renderClimateLabSeason();
+  if (climateLabDomain.hasFrames()) renderClimateLabSeason();
   if (erosionLab.preview) renderErosionPreview(erosionLab.preview);
 }
 

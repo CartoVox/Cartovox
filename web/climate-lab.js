@@ -211,6 +211,7 @@
         writeReview,
         close,
         parameters: () => PARAMETERS.map(row => [...row]),
+        hasFrames: () => Boolean(climate.frames),
         isInitialized: () => initialized,
       });
       return controller;
