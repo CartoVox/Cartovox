@@ -490,6 +490,28 @@ const planetClassificationDomain = window.AtlasPlanetClassification.create({
   escapeHtml,
 });
 
+const createPresetsDomain = window.AtlasCreatePresets.create({
+  document,
+  state,
+  elements: {
+    headerPresetSelect: elements.headerPresetSelect,
+    presetPills: elements.presetPills,
+  },
+  fetch: (...args) => window.fetch(...args),
+  renderContract: renderCreateContractInputs,
+  readRecipes,
+  loadPlanetTaxonomy,
+  geographyIds: () => planetClassificationDomain.geographyIds(),
+  confirmPresetChange,
+  applyStarterBrief,
+  loadSettingsSchema,
+  resolvePlanetComposition,
+  applyRecipe,
+  syncRecipeControls,
+  setRecipeStatus,
+  logError: (...args) => console.error(...args),
+});
+
 const climateLabDomain = window.AtlasClimateLab.create({
   document,
   state,
@@ -840,6 +862,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupCodexContent();
   setupCodexBrowser();
   setupTrash();
+  setupCreatePresets();
   setupGenerationRunner();
   setupActions();
   setupLoreEditor();
@@ -1132,95 +1155,18 @@ function requestTextInput(options) {
   return dialogsDomain.text(options);
 }
 function syncPresetUI(preset) {
-  state.activePreset = preset || 'balanced';
-  if (elements.headerPresetSelect) elements.headerPresetSelect.value = state.activePreset;
-  // Scoped to the geography row. A bare `.pill-btn` also matched the
-  // planet-type pills, which carry no `data-preset`, so every geography
-  // change cleared the planet row's selection marker.
-  (elements.presetPills || document).querySelectorAll('.pill-btn').forEach(pill => {
-    pill.classList.toggle('active', pill.dataset.preset === state.activePreset);
-  });
-  renderCreateContractInputs();
+  return createPresetsDomain.sync(preset);
 }
 
 // ==========================================================================
 // Presets
 // ==========================================================================
-async function loadPresets() {
-  try {
-    const res = await fetch('/api/presets');
-    const data = await res.json();
-    state.presets = data.presets || [];
-    
-    // Built-ins and the author's own recipes, in one list.
-    renderPresetOptions();
-    
-    // Populate Explorer pills
-    // The taxonomy decides which presets belong on this row, so it has to be
-    // loaded before the row is drawn — otherwise the filter silently falls
-    // back to "everything" and the split never appears.
-    await loadPlanetTaxonomy().catch(() => null);
-    // Only geographies here now; the planet is chosen on its own row. A
-    // preset id that is a *planet* (from a saved world or a shared link) is
-    // mapped onto the pair rather than dropped, which is what makes every
-    // existing id a compatibility alias rather than a broken link.
-    const geographies = planetClassificationDomain.geographyIds();
-    const shown = geographies
-      ? state.presets.filter(p => geographies.has(p.id))
-      : state.presets;
-    elements.presetPills.innerHTML = shown.map(p =>
-      `<button class="pill-btn ${p.id === state.activePreset ? 'active' : ''}" data-preset="${p.id}">${p.name}</button>`
-    ).join('');
-    
-    // Bind pill events.
-    //
-    // Scoped to this row on purpose. The selector used to be a bare
-    // `.pill-btn`, which was harmless while there was one pill group and
-    // wrong the moment there were two: the planet-type row inherited the
-    // geography handler, and choosing a planet silently reset the geography
-    // to Balanced because a planet pill carries no `data-preset`.
-    elements.presetPills.querySelectorAll('.pill-btn').forEach(pill => {
-      pill.addEventListener('click', async () => {
-        if (!await confirmPresetChange(pill.textContent.trim() || 'That shape')) {
-          return;
-        }
-        syncPresetUI(pill.dataset.preset);
-        applyStarterBrief(state.activePreset, false);
-        loadSettingsSchema({ reset: true });
-        resolvePlanetComposition();
-      });
-    });
-    
-    // The value before the author touched it. A <select> is always focused
-    // before it can be changed, and programmatic assignments fire no change
-    // event, so this is the selection to put back if they cancel.
-    elements.headerPresetSelect.addEventListener('focus', e => {
-      presetSelectionBeforeChange = e.target.value;
-    });
+function setupCreatePresets() {
+  return createPresetsDomain.init();
+}
 
-    elements.headerPresetSelect.addEventListener('change', async (e) => {
-      // Loading a recipe replaces the sheet just as a preset does, so the
-      // same work is at stake either way.
-      const label = e.target.selectedOptions[0]?.textContent?.trim()
-        || 'That shape';
-      if (!await confirmPresetChange(label)) {
-        e.target.value = presetSelectionBeforeChange
-          || state.activePreset || 'balanced';
-        return;
-      }
-      // A saved recipe is a preset plus overrides, so it takes a different
-      // path: applying it as though it were a preset id would ask the server
-      // for a preset that does not exist.
-      if (await applyRecipe(e.target.value)) return;
-      syncPresetUI(e.target.value);
-      applyStarterBrief(state.activePreset, false);
-      loadSettingsSchema({ reset: true });
-      syncRecipeControls();
-      setRecipeStatus('');
-    });
-  } catch (err) {
-    console.error('Failed to load presets:', err);
-  }
+async function loadPresets() {
+  return createPresetsDomain.load();
 }
 
 // ==========================================================================
@@ -5437,8 +5383,6 @@ try {
  * list the author is responsible for, and storing those means a recipe still
  * makes sense after a preset's own defaults move underneath it.
  */
-let presetSelectionBeforeChange = null;
-
 const RECIPE_KEY = 'atlasStudio.recipes.v1';
 const RECIPE_SCHEMA = 1;
 const MAX_RECIPES = 24;
@@ -5885,45 +5829,11 @@ async function confirmPresetChange(label) {
 /* Built-in presets first, then the author's own. One list, because an author
    choosing how a world starts does not care which of the two we shipped. */
 function renderPresetOptions() {
-  const select = elements.headerPresetSelect;
-  if (!select) return;
-  const recipes = readRecipes();
-  // Rebuilding the list clears the selection. Every caller that means to
-  // change it sets it afterwards; the ones that are only refreshing the list
-  // would otherwise slide the picker silently back to the first built-in.
-  const selected = select.value;
-  select.replaceChildren();
-  const builtIn = document.createElement('optgroup');
-  builtIn.label = 'Built-in';
-  (state.presets || []).forEach(preset => {
-    const option = document.createElement('option');
-    option.value = preset.id;
-    option.textContent = preset.name;
-    builtIn.appendChild(option);
-  });
-  select.appendChild(builtIn);
-  if (!recipes.length) {
-    restorePresetSelection(select, selected);
-    return;
-  }
-  const mine = document.createElement('optgroup');
-  mine.label = 'Your recipes';
-  recipes.forEach(recipe => {
-    const option = document.createElement('option');
-    option.value = recipe.id;
-    // textContent, not innerHTML: this name came from a person.
-    option.textContent = recipe.name;
-    mine.appendChild(option);
-  });
-  select.appendChild(mine);
-  restorePresetSelection(select, selected);
+  return createPresetsDomain.renderOptions();
 }
 
 function restorePresetSelection(select, selected) {
-  if (!selected) return;
-  const stillThere = Array.from(select.options)
-    .some(option => option.value === selected);
-  if (stillThere) select.value = selected;
+  return createPresetsDomain.restoreSelection(select, selected);
 }
 
 /* Applying a recipe is applying its preset and then its overrides, in that

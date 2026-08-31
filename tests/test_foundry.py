@@ -106,11 +106,11 @@ class StudioQualityGuardTests(unittest.TestCase):
         for field in ("thesis", "story_frame", "must_have", "avoid",
                       "author_notes"):
             self.assertIn(f"next.{field} = state.activeBrief.{field}", switcher)
-        with open(os.path.join(root, "web", "app.js"),
+        with open(os.path.join(root, "web", "create-presets.js"),
                   encoding="utf-8") as handle:
-            app = handle.read()
+            presets = handle.read()
         self.assertGreaterEqual(
-            app.count("applyStarterBrief(state.activePreset, false)"), 2)
+            presets.count("applyStarterBrief?.(state.activePreset, false)"), 2)
         self.assertIn("'brief-thesis', 'brief-must-have', 'brief-avoid'",
                       javascript)
 

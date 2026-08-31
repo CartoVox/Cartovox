@@ -20,6 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+CREATE_PRESETS = (ROOT / "web" / "create-presets.js").read_text(
+    encoding="utf-8")
 GENERATION_RUNNER = (ROOT / "web" / "generation-runner.js").read_text(
     encoding="utf-8")
 WORLD_BRIEF = (ROOT / "web" / "world-brief.js").read_text(encoding="utf-8")
@@ -41,6 +43,14 @@ def _generation_start():
     body = GENERATION_RUNNER[
         GENERATION_RUNNER.index("async function start"):
         GENERATION_RUNNER.index("function poll")]
+    body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
+    return re.sub(r"//[^\n]*", "", body)
+
+
+def _preset_fn(name, next_name):
+    body = CREATE_PRESETS[
+        CREATE_PRESETS.index(f"function {name}"):
+        CREATE_PRESETS.index(f"function {next_name}")]
     body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
     return re.sub(r"//[^\n]*", "", body)
 
@@ -111,7 +121,7 @@ class RecipeStoreTests(unittest.TestCase):
 
     def test_a_recipe_name_never_becomes_markup(self):
         # The name came from a person, and it is rendered into a <select>.
-        block = _fn("renderPresetOptions", "\n}")
+        block = _preset_fn("renderOptions", "renderPills")
         self.assertIn("option.textContent = recipe.name", block)
         self.assertNotIn("innerHTML", block)
 
@@ -160,10 +170,9 @@ class RecipeApplicationTests(unittest.TestCase):
         self.assertIn("no longer part of Atlas", block)
 
     def test_choosing_a_recipe_does_not_go_down_the_preset_path(self):
-        handler = APP[APP.index(
-            "elements.headerPresetSelect.addEventListener('change'"):]
-        handler = handler[:handler.index("});")]
-        self.assertIn("if (await applyRecipe(e.target.value)) return;", handler)
+        handler = _preset_fn("chooseSelect", "init")
+        self.assertIn("context.applyRecipe?.(select.value)", handler)
+        self.assertIn("if (appliedRecipe) return true;", handler)
 
     def test_deleting_a_recipe_keeps_the_settings_on_the_sheet(self):
         block = APP[APP.index("if (btnDeleteRecipe) {"):]
@@ -328,12 +337,9 @@ class PresetChangeGuardTests(unittest.TestCase):
         self.assertIn("keys.every(", block)
 
     def test_both_ways_of_changing_shape_are_guarded(self):
-        pills = APP[APP.index("elements.presetPills.querySelectorAll"):]
-        pills = pills[:pills.index("resolvePlanetComposition();")]
+        pills = _preset_fn("choosePill", "rememberSelection")
         self.assertIn("await confirmPresetChange(", pills)
-        handler = APP[APP.index(
-            "elements.headerPresetSelect.addEventListener(\'change\'"):]
-        handler = handler[:handler.index("syncRecipeControls();")]
+        handler = _preset_fn("chooseSelect", "init")
         self.assertIn("await confirmPresetChange(", handler)
         # The guard runs before the recipe path, which replaces the sheet too.
         self.assertLess(handler.index("confirmPresetChange"),
@@ -342,18 +348,15 @@ class PresetChangeGuardTests(unittest.TestCase):
     def test_cancelling_puts_the_picker_back(self):
         # Without this the sheet keeps the old preset while the picker shows
         # the new one, which is a lie the next generation would act on.
-        handler = APP[APP.index(
-            "elements.headerPresetSelect.addEventListener(\'change\'"):]
-        handler = handler[:handler.index("syncRecipeControls();")]
-        self.assertIn("e.target.value = presetSelectionBeforeChange", handler)
-        self.assertIn("addEventListener('focus'", APP)
+        handler = _preset_fn("chooseSelect", "init")
+        self.assertIn("select.value = selectionBeforeChange", handler)
+        self.assertIn("listen(elements.headerPresetSelect, 'focus'", CREATE_PRESETS)
 
     def test_rebuilding_the_list_does_not_move_the_selection(self):
-        block = _fn("renderPresetOptions", "\n}")
+        block = _preset_fn("renderOptions", "renderPills")
         self.assertIn("const selected = select.value", block)
-        self.assertIn("restorePresetSelection(select, selected)", block)
-        # Including the early return for an author with no recipes yet.
-        self.assertEqual(block.count("restorePresetSelection(select, selected)"), 2)
+        self.assertIn("restoreSelection(select, selected)", block)
+        self.assertIn("if (recipes.length)", block)
 
 
 class SettingsDraftTests(unittest.TestCase):
