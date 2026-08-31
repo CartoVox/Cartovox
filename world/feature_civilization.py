@@ -20,6 +20,12 @@ _GROUPS = {
     "s": ("secondary_centres", "Regional centre"),
     "t": ("towns", "Town"),
 }
+_AUTHOR_TIERS = {
+    "capital": ("C", "Capital"),
+    "regional": ("s", "Regional centre"),
+    "town": ("t", "Town"),
+}
+_MIN_AUTHOR_SUITABILITY = 0.20
 
 
 def settlement_reference(
@@ -70,7 +76,7 @@ def _centre(row: int, col: int,
     return latitude, longitude
 
 
-def _preview(shape: tuple[int, int], source: tuple[int, int],
+def _preview(shape: tuple[int, int], source: tuple[int, int] | None,
              target: tuple[int, int]) -> str:
     height, width = shape
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
@@ -83,7 +89,8 @@ def _preview(shape: tuple[int, int], source: tuple[int, int],
             (col - radius, row - radius, col + radius, row + radius),
             fill=fill, outline=(255, 245, 215, 255), width=1)
 
-    marker(source, (242, 132, 105, 230))
+    if source is not None:
+        marker(source, (242, 132, 105, 230))
     marker(target, (102, 214, 142, 240))
     stream = io.BytesIO()
     image.save(stream, format="PNG", optimize=True)
@@ -92,21 +99,32 @@ def _preview(shape: tuple[int, int], source: tuple[int, int],
 
 
 def build_settlement_feature_operation(
-        world_dir: str, feature_id: str, action: str, *,
+        world_dir: str, feature_id: str | None, action: str, *,
         target_latitude: float | None = None,
         target_longitude: float | None = None,
+        settlement_tier: str = "town",
         expected_revision: str | None = None) -> dict[str, Any]:
-    """Return one durable settlement move and its exact point preview."""
+    """Return one durable settlement placement and its exact point preview."""
     manifest = load_manifest(world_dir) or {}
     revision = str(manifest.get("active_revision") or "legacy")
     if expected_revision and str(expected_revision) != revision:
         raise RuntimeError(
             f"The active revision changed from {expected_revision} to {revision}")
     action = str(action or "").strip().lower()
-    if action != "move":
-        raise ValueError("Settlement action must be move")
-    prefix, number, tier, settlement = settlement_reference(
-        world_dir, feature_id)
+    if action not in {"add", "move"}:
+        raise ValueError("Settlement action must be add or move")
+
+    source = None
+    settlement = None
+    if action == "move":
+        prefix, number, tier, settlement = settlement_reference(
+            world_dir, str(feature_id or ""))
+    else:
+        tier_key = str(settlement_tier or "town").strip().lower()
+        if tier_key not in _AUTHOR_TIERS:
+            raise ValueError("Settlement tier must be capital, regional, or town")
+        prefix, tier = _AUTHOR_TIERS[tier_key]
+        number = 0
 
     data_path = os.path.join(world_dir, "world_data.npz")
     with np.load(data_path, allow_pickle=False) as saved:
@@ -116,17 +134,18 @@ def build_settlement_feature_operation(
         suitability = (np.asarray(saved["suitability"], dtype=float)
                        if "suitability" in saved.files else None)
     shape = land.shape
-    source = (int(settlement.get("row", -1)),
-              int(settlement.get("col", -1)))
-    if not (0 <= source[0] < shape[0] and 0 <= source[1] < shape[1]):
-        raise ValueError("The selected settlement has no valid saved location")
+    if settlement is not None:
+        source = (int(settlement.get("row", -1)),
+                  int(settlement.get("col", -1)))
+        if not (0 <= source[0] < shape[0] and 0 <= source[1] < shape[1]):
+            raise ValueError("The selected settlement has no valid saved location")
     if target_latitude is None or target_longitude is None:
         raise ValueError("Choose a destination on the map")
     target = _cell(target_latitude, target_longitude, shape)
-    if target == source:
+    if source is not None and target == source:
         raise ValueError("Choose a different destination for this settlement")
     if not land[target]:
-        raise ValueError("Settlements can only be moved onto land")
+        raise ValueError("Settlements can only be placed on land")
 
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     occupied = {
@@ -137,29 +156,45 @@ def build_settlement_feature_operation(
     if target in occupied:
         raise ValueError("Another settlement already occupies that cell")
 
-    source_lat, source_lon = _centre(*source, shape)
+    target_score = (float(suitability[target])
+                    if suitability is not None else None)
+    if target_score is None or not np.isfinite(target_score):
+        raise ValueError("This world has no settlement-suitability score here")
+    if target_score < _MIN_AUTHOR_SUITABILITY:
+        raise ValueError(
+            "Settlement suitability must be at least 20%; "
+            f"this location is {max(0.0, target_score) * 100:.0f}%")
+
+    source_lat, source_lon = (
+        _centre(*source, shape) if source is not None else (None, None))
     target_lat, target_lon = _centre(*target, shape)
-    name = str(settlement["name"])
+    name = (str(settlement["name"]) if settlement is not None
+            else f"New {tier.lower()}")
+    role = f"{prefix}{number}" if number else prefix
     operation = {
         "domain": "civilization",
-        "action": "move",
+        "action": action,
         "feature_type": "settlement",
-        "feature_id": feature_id,
+        "feature_id": (feature_id if action == "move"
+                       else "civilization:settlement:author"),
         "feature_name": name,
         "feature_detail": tier,
-        "feature_action_label": f"Move {name}",
-        "feature_role": f"{prefix}{number}",
-        "lat": round(source_lat, 6),
-        "lon": round(source_lon, 6),
-        "source_row": source[0],
-        "source_col": source[1],
+        "feature_action_label": (
+            f"Move {name}" if action == "move"
+            else f"Place {name[:1].lower()}{name[1:]}"),
+        "feature_role": role,
+        "settlement_tier": next(
+            (key for key, value in _AUTHOR_TIERS.items()
+             if value[0] == prefix), "town"),
+        "lat": round(source_lat if source_lat is not None else target_lat, 6),
+        "lon": round(source_lon if source_lon is not None else target_lon, 6),
         "target_lat": round(target_lat, 6),
         "target_lon": round(target_lon, 6),
         "target_row": target[0],
         "target_col": target[1],
     }
-    target_score = (float(suitability[target])
-                    if suitability is not None else None)
+    if source is not None:
+        operation.update(source_row=source[0], source_col=source[1])
     return {
         "schema_version": 1,
         "active_revision": revision,
@@ -169,12 +204,14 @@ def build_settlement_feature_operation(
             "feature_id": feature_id,
             "feature_name": name,
             "tier": tier,
-            "source": {"row": source[0], "column": source[1]},
+            "source": ({"row": source[0], "column": source[1]}
+                       if source is not None else None),
             "target": {"row": target[0], "column": target[1]},
             "target_suitability": (
                 round(target_score, 4) if target_score is not None else None),
             "statement": (
                 "Settlement-only preview; roads, realms, names, lore and maps "
-                "rebuild after the move while terrain and climate stay unchanged."),
+                f"rebuild after the {action} while terrain and climate stay "
+                "unchanged."),
         },
     }

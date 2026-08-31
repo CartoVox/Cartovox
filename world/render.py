@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import matplotlib.patheffects as path_effects
 from matplotlib.colors import LinearSegmentedColormap, ListedColormap, BoundaryNorm
 
 from .biomes import BIOME_COLORS, BIOME_NAMES
@@ -795,7 +796,53 @@ def render_biome_legend(grid, land, biome_id, out_path):
     plt.close(fig)
 
 
-def render_civilization(grid, land, civ, hydro, out_path, names=None):
+def _civilization_route_segments(grid, path):
+    """Return seam-safe longitude/latitude segments for one solved route."""
+    segments, current, previous_col = [], [], None
+    for row, col in np.asarray(path, dtype=np.int64):
+        row = int(np.clip(row, 0, grid.h - 1))
+        col = int(col) % grid.w
+        if previous_col is not None and abs(col - previous_col) > grid.w // 2:
+            if len(current) >= 2:
+                segments.append(current)
+            current = []
+        current.append((float(grid.lon2d_deg[row, col]),
+                        float(grid.lat2d_deg[row, col])))
+        previous_col = col
+    if len(current) >= 2:
+        segments.append(current)
+    return segments
+
+
+def _civilization_town_labels(civ, limit=54):
+    """Choose a legible, suitability-ranked sample of minor towns."""
+    occupied = [(float(row["lat"]), float(row["lon"]))
+                for row in list(civ.cradles) + list(civ.secondary)]
+    selected = []
+    candidates = sorted(
+        enumerate(getattr(civ, "towns", []), 1),
+        key=lambda item: -float(item[1].get("suitability", 0.0)))
+    for number, town in candidates:
+        lat, lon = float(town["lat"]), float(town["lon"])
+        separated = True
+        for other_lat, other_lon in occupied:
+            dx = abs(lon - other_lon)
+            dx = min(dx, 360.0 - dx) * max(0.25, np.cos(np.deg2rad(lat)))
+            dy = abs(lat - other_lat)
+            if (dx / 7.0) ** 2 + (dy / 4.0) ** 2 < 1.0:
+                separated = False
+                break
+        if not separated:
+            continue
+        selected.append((number, town))
+        occupied.append((lat, lon))
+        if len(selected) >= max(0, int(limit)):
+            break
+    return selected
+
+
+def render_civilization(grid, land, civ, hydro, out_path, names=None,
+                         settlement=None):
     fig, ax = _base_fig(grid)
     im = ax.pcolormesh(grid.lon_deg, grid.lat_deg,
                        np.where(land, civ.suitability, np.nan),
@@ -805,20 +852,52 @@ def render_civilization(grid, land, civ, hydro, out_path, names=None):
     _coast(ax, grid, land, color="#111", lw=0.8)
 
     city_names = (names or {}).get("cities") or {}
+    if settlement is not None:
+        classes = list(getattr(settlement, "road_class", []) or [])
+        road_style = {
+            "trunk": (1.45, "-", "#60462e", 0.86),
+            "spur": (0.95, "-", "#73583d", 0.76),
+            "track": (0.72, "--", "#82694e", 0.66),
+        }
+        for index, route in enumerate(getattr(settlement, "roads", []) or []):
+            kind = classes[index] if index < len(classes) else "spur"
+            width, style, color, alpha = road_style.get(kind, road_style["spur"])
+            for segment in _civilization_route_segments(grid, route):
+                ax.plot(*zip(*segment), color=color, linewidth=width,
+                        linestyle=style, alpha=alpha, zorder=2)
+        for route in getattr(settlement, "sea_lanes", []) or []:
+            for segment in _civilization_route_segments(grid, route):
+                ax.plot(*zip(*segment), color="#287492", linewidth=0.8,
+                        linestyle=(0, (4, 3)), alpha=0.68, zorder=2)
+
+    label_effect = [path_effects.withStroke(linewidth=2.6, foreground="white")]
     for k, c in enumerate(civ.cradles, 1):
         ax.plot(c["lon"], c["lat"], marker="*", ms=17, color="#111",
                 markerfacecolor="#ffd447", mew=1.1, zorder=5)
-        ax.annotate(str(city_names.get(f"C{k}") or f"Hearth {k}"),
-                    (c["lon"], c["lat"]), textcoords="offset points",
-                    xytext=(9, 6), fontsize=7.5, fontweight="bold", zorder=6)
+        label = ax.annotate(str(city_names.get(f"C{k}") or f"Capital {k}"),
+                            (c["lon"], c["lat"]), textcoords="offset points",
+                            xytext=(9, 6), fontsize=7.5, fontweight="bold",
+                            zorder=6)
+        label.set_path_effects(label_effect)
     for k, c in enumerate(civ.secondary, 1):
         ax.plot(c["lon"], c["lat"], marker="o", ms=6, color="#111",
                 markerfacecolor="#ffffff", mew=0.9, zorder=4)
-        ax.annotate(f"s{k}", (c["lon"], c["lat"]), textcoords="offset points",
-                    xytext=(6, 4), fontsize=6.5, zorder=6)
+        label = ax.annotate(
+            str(city_names.get(f"s{k}") or f"Regional centre {k}"),
+            (c["lon"], c["lat"]), textcoords="offset points",
+            xytext=(6, 4), fontsize=6.5, fontweight="semibold", zorder=6)
+        label.set_path_effects(label_effect)
+    for k, c in _civilization_town_labels(civ):
+        ax.plot(c["lon"], c["lat"], marker="o", ms=2.8, color="#332b24",
+                markerfacecolor="#f6efe0", mew=0.55, zorder=3)
+        label = ax.annotate(
+            str(city_names.get(f"t{k}") or f"Town {k}"),
+            (c["lon"], c["lat"]), textcoords="offset points",
+            xytext=(4, 2), fontsize=5.35, color="#2e271f", zorder=5)
+        label.set_path_effects(label_effect)
 
-    _finish(fig, ax, "Settlement suitability, civilisation cradles (★) and "
-                     "secondary centres (○)", out_path, cbar=im,
+    _finish(fig, ax, "Settlement suitability, named cities, towns, roads and "
+                     "sea lanes", out_path, cbar=im,
             label="suitability index")
 
 

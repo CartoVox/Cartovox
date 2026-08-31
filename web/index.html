@@ -1765,7 +1765,8 @@
                     </div>
                     <div class="sculpt-tool-group">
                       <span>Story</span>
-                      <div class="tool-group" role="group" aria-label="Add authored landmarks">
+                      <div class="tool-group" role="group" aria-label="Add authored places">
+                        <button class="editor-tool-btn" data-tool="settlement">Settlement</button>
                         <button class="editor-tool-btn" data-tool="pin">Story pin</button>
                       </div>
                     </div>
@@ -1807,6 +1808,16 @@
                         <span title="How strongly reshape brushes blend into the saved terrain">Blend</span>
                         <input type="range" id="editor-strength-slider" min="0.05" max="1" step="0.05" value="0.8">
                         <output id="editor-strength-val">80%</output>
+                      </label>
+                      <label class="settlement-authoring-control"
+                             data-sculpt-control="settlement" hidden>
+                        <span>Settlement rank</span>
+                        <select id="editor-settlement-tier">
+                          <option value="town">Town</option>
+                          <option value="regional">Regional centre</option>
+                          <option value="capital">Capital / hearth</option>
+                        </select>
+                        <small>Sites below 20% suitability are protected from accidental placement.</small>
                       </label>
                     </div>
                     <section id="feature-selection-panel" class="feature-selection-panel" hidden

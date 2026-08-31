@@ -62,7 +62,7 @@ def test_settlement_move_rejects_stale_water_and_occupied_destinations(tmp_path)
             str(tmp_path), "civilization:settlement:C1", "move",
             target_latitude=-36.0, target_longitude=67.5,
             expected_revision="r0003")
-    with pytest.raises(ValueError, match="only be moved onto land"):
+    with pytest.raises(ValueError, match="only be placed on land"):
         build_settlement_feature_operation(
             str(tmp_path), "civilization:settlement:C1", "move",
             target_latitude=-72.0, target_longitude=157.5)
@@ -70,6 +70,27 @@ def test_settlement_move_rejects_stale_water_and_occupied_destinations(tmp_path)
         build_settlement_feature_operation(
             str(tmp_path), "civilization:settlement:C1", "move",
             target_latitude=0.0, target_longitude=-22.5)
+
+
+def test_author_can_place_ranked_settlement_only_on_viable_land(tmp_path):
+    _world(tmp_path)
+    result = build_settlement_feature_operation(
+        str(tmp_path), None, "add", settlement_tier="regional",
+        target_latitude=-36.0, target_longitude=67.5,
+        expected_revision="r0004")
+    operation = result["operation"]
+    assert operation["action"] == "add"
+    assert operation["feature_role"] == "s"
+    assert operation["settlement_tier"] == "regional"
+    assert operation["feature_action_label"] == "Place new regional centre"
+    assert result["summary"]["source"] is None
+    assert result["summary"]["target_suitability"] >= 0.2
+    assert int((_pixels(result["preview_overlay"])[:, :, 3] > 0).sum()) > 1
+
+    with pytest.raises(ValueError, match="at least 20%"):
+        build_settlement_feature_operation(
+            str(tmp_path), None, "add", settlement_tier="town",
+            target_latitude=72.0, target_longitude=-157.5)
 
 
 class _Civilization:
@@ -106,12 +127,22 @@ def test_civilization_changes_move_and_remove_before_settlement_build(tmp_path):
         "feature_type": "settlement",
         "feature_id": "civilization:settlement:s1",
         "feature_role": "s1", "lat": 0.0, "lon": -22.5,
+    }, {
+        "domain": "civilization", "action": "add",
+        "feature_type": "settlement",
+        "feature_id": "civilization:settlement:author",
+        "feature_role": "s", "settlement_tier": "regional",
+        "lat": -36.0, "lon": 22.5,
+        "target_lat": -36.0, "target_lon": 22.5,
     }]
     reports = apply_civilization_feature_changes(
         grid, civilization, operations)
-    assert [report["status"] for report in reports] == ["applied", "applied"]
+    assert [report["status"] for report in reports] == [
+        "applied", "applied", "applied"]
     assert (civilization.cradles[0]["row"],
             civilization.cradles[0]["col"]) == (3, 5)
     assert civilization.cradles[0]["nation_realm_id"] == "brief-1"
-    assert civilization.secondary == []
+    assert len(civilization.secondary) == 1
+    assert civilization.secondary[0]["author_placed"] is True
+    assert civilization.secondary[0]["author_tier"] == "regional"
     assert civilization.port_refreshes == 1

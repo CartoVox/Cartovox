@@ -427,7 +427,8 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
 
     render.render_currents(grid, land, clim, f"{o}/11_ocean_currents.png")
     render.render_civilization(grid, land, civ, hyd,
-                                f"{o}/12_civilisation.png", names=named)
+                                f"{o}/12_civilisation.png", names=named,
+                                settlement=settle)
 
     render.render_season_panel(grid, land, clim, f"{o}/13_seasonal_temperature.png",
                                "temperature", "Seasonal surface temperature",

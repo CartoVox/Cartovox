@@ -116,6 +116,7 @@ HOME = {
     "editor-intensity-slider": "MODE:sculpt",
     "editor-aspect-slider": "MODE:sculpt",
     "editor-irregularity-slider": "MODE:sculpt",
+    "editor-settlement-tier": "MODE:sculpt",
     "btn-undo-edit": "MODE:sculpt",
     "btn-redo-edit": "MODE:sculpt",
     "btn-clear-edits": "MODE:sculpt",

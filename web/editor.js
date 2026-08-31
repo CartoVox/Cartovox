@@ -219,6 +219,11 @@ class MapEditor {
           return;
         }
 
+        if (this.activeTool === 'settlement') {
+          this.stageNewSettlement(lat, lon);
+          return;
+        }
+
         const operation = this.operationForActiveTool();
         if (operation) {
           this.addTerrainOperation(lat, lon, operation);
@@ -1107,6 +1112,54 @@ class MapEditor {
       if (sequence === this._featureCivilizationSequence) {
         this.featureCivilizationPending = false;
         this.renderFeatureSelection();
+        this.updateToolControls();
+      }
+    }
+  }
+
+  async stageNewSettlement(targetLatitude, targetLongitude) {
+    const worldId = this.currentWorldId;
+    if (this.featureCivilizationPending || !worldId) return;
+    const tier = String(
+      document.getElementById('editor-settlement-tier')?.value || 'town');
+    const revision = String(
+      editorAppBridge().state?.activeWorldData?.active_revision || 'legacy');
+    const sequence = ++this._featureCivilizationSequence;
+    this.featureCivilizationPending = true;
+    this.updateToolControls();
+    try {
+      const response = await fetch(
+        `/api/worlds/${encodeURIComponent(worldId)}/feature-civilization-operation`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'add',
+            settlement_tier: tier,
+            target_latitude: targetLatitude,
+            target_longitude: targetLongitude,
+            active_revision: revision,
+          }),
+        });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'settlement placement failed');
+      if (sequence !== this._featureCivilizationSequence
+          || worldId !== this.currentWorldId
+          || String(data.active_revision || 'legacy') !== revision) return;
+      const operation = this.recordOperation('feature_removals', data.operation);
+      if (operation?.id && data.preview_overlay) {
+        this.featurePreviewOverlays.set(operation.id, data.preview_overlay);
+        this.featureActionOverlay = data.preview_overlay;
+        this.syncPreviewOverlay();
+      }
+      const score = Math.round(Number(data.summary?.target_suitability || 0) * 100);
+      this.flashFeedback(`Staged ${data.operation.feature_action_label} · ${score}% suitability`);
+    } catch (error) {
+      if (sequence === this._featureCivilizationSequence) {
+        this.flashFeedback(error.message || 'Could not place a settlement there');
+      }
+    } finally {
+      if (sequence === this._featureCivilizationSequence) {
+        this.featureCivilizationPending = false;
         this.updateToolControls();
       }
     }

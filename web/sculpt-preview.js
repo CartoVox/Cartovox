@@ -184,6 +184,11 @@
       description: 'Authors a named landmark without changing elevation.',
       instruction: 'Click the map, then name and describe the landmark. It is saved on Apply.',
     },
+    settlement: {
+      name: 'Place settlement', controls: ['settlement'],
+      description: 'Adds a deliberate settlement before roads, realms, names, lore and maps are rebuilt.',
+      instruction: 'Choose its rank, then click a land site with at least 20% settlement suitability.',
+    },
   });
 
   function toolProfile(tool) {

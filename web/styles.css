@@ -1956,6 +1956,19 @@ a { color: inherit; text-decoration: none; }
 .sculpt-control-grid { display: grid; gap: 8px; }
 .sculpt-control-grid .slider { display: grid; grid-template-columns: 76px minmax(82px, 1fr) auto; }
 .sculpt-control-grid .slider[hidden] { display: none; }
+.settlement-authoring-control {
+  display: grid; grid-template-columns: 112px minmax(140px, 1fr);
+  align-items: center; gap: 5px 9px;
+  color: var(--ink-2); font-size: .6875rem;
+}
+.settlement-authoring-control[hidden] { display: none; }
+.settlement-authoring-control select {
+  width: 100%; padding: 6px 8px; border: 1px solid var(--line);
+  border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink);
+}
+.settlement-authoring-control small {
+  grid-column: 1 / -1; color: var(--ink-3); font-size: .625rem; line-height: 1.4;
+}
 .sculpt-control-grid input[type=range] { width: 100%; }
 .sculpt-control-grid output { min-width: 64px; text-align: right; }
 .feature-selection-panel {

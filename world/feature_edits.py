@@ -279,6 +279,7 @@ def apply_civilization_feature_changes(
         if (operation.get("domain") != "civilization"
                 or operation.get("feature_type") != "settlement"):
             continue
+        action = str(operation.get("action") or "remove")
         parts = str(operation.get("feature_id") or "").split(":")
         role = str(operation.get("feature_role") or (
             parts[2] if len(parts) == 3 else ""))
@@ -286,16 +287,55 @@ def apply_civilization_feature_changes(
         if prefix not in groups:
             reports.append(_result(operation, "unsupported"))
             continue
+        group_name, primary = groups[prefix]
+        rows = getattr(civilization, group_name, None)
+        if not isinstance(rows, list):
+            reports.append(_result(operation, "unmatched"))
+            continue
+        if action == "add":
+            try:
+                target = anchor_cell(grid, {
+                    "lat": operation.get("target_lat", operation.get("lat")),
+                    "lon": operation.get("target_lon", operation.get("lon")),
+                })
+            except ValueError as exc:
+                reports.append(_result(
+                    operation, "invalid_destination", reason=str(exc)))
+                continue
+            if not bool(np.asarray(civilization.land, dtype=bool)[target]):
+                reports.append(_result(operation, "destination_is_water"))
+                continue
+            suitability = getattr(civilization, "suitability", None)
+            if (suitability is not None
+                    and float(np.asarray(suitability, dtype=float)[target]) < 0.20):
+                reports.append(_result(
+                    operation, "destination_below_suitability",
+                    reason="Settlement suitability is below 20%"))
+                continue
+            occupied = {
+                (int(row.get("row", -1)), int(row.get("col", -1)))
+                for candidate_group, _candidate_primary in groups.values()
+                for row in (getattr(civilization, candidate_group, []) or [])
+            }
+            if target in occupied:
+                reports.append(_result(operation, "destination_occupied"))
+                continue
+            flat_index = target[0] * grid.w + target[1]
+            placed = civilization._describe(flat_index, primary)
+            placed["author_placed"] = True
+            placed["author_tier"] = str(
+                operation.get("settlement_tier") or "town")
+            rows.append(placed)
+            changed = True
+            reports.append(_result(
+                operation, "applied", 1, action="add",
+                destination_row=target[0], destination_col=target[1]))
+            continue
         try:
             source = anchor_cell(grid, operation)
         except ValueError as exc:
             reports.append(_result(
                 operation, "invalid_anchor", reason=str(exc)))
-            continue
-        group_name, primary = groups[prefix]
-        rows = getattr(civilization, group_name, None)
-        if not isinstance(rows, list):
-            reports.append(_result(operation, "unmatched"))
             continue
         index = next((i for i, row in enumerate(rows)
                       if (int(row.get("row", -1)), int(row.get("col", -1)))
@@ -303,7 +343,6 @@ def apply_civilization_feature_changes(
         if index is None:
             reports.append(_result(operation, "unmatched"))
             continue
-        action = str(operation.get("action") or "remove")
         if action == "remove":
             rows.pop(index)
             changed = True
