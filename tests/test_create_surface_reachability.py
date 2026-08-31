@@ -30,6 +30,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+CANDIDATE_RESULTS = (ROOT / "web" / "candidate-results.js").read_text(
+    encoding="utf-8")
 LIBRARY = (ROOT / "web" / "library.js").read_text(encoding="utf-8")
 STYLES = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
 
@@ -423,7 +425,7 @@ def test_the_first_world_card_stops_asking_once_there_is_one():
     is the condition it already names, and the brief drops 1178px to 1040px.
     """
     body = LIBRARY[LIBRARY.index("function renderQuickstartCard"):]
-    body = body[:body.index("\n}")]
+    body = body[:body.index("\n      }")]
     assert "state.savedWorlds" in body
     assert "card.hidden" in body
     # Called where the count is actually known, or it would never update.
@@ -467,7 +469,7 @@ def test_the_route_explanation_is_offered_rather_than_standing():
     assert 'id="create-route-why"' in INDEX
     assert 'id="create-route-detail" class="side-note" hidden' in INDEX
     body = APP[APP.index("const why = document.getElementById('create-route-why')"):]
-    body = body[:body.index("\n}")]
+    body = body[:body.index("\n      }")]
     assert "detail.hidden = !showing" in body
     assert "why.setAttribute('aria-expanded', String(showing))" in body
     # The label has to say which way it goes, or the button is a riddle.
@@ -665,14 +667,14 @@ def test_a_finished_search_shows_what_it_found():
     at Thorough; ending it with an unchanged screen is the whole cost with
     none of the payoff. After: scrollTop 489, three cards visible.
     """
-    body = APP[APP.index("function revealCandidateResults"):]
-    body = body[:body.index("\n}")]
+    body = CANDIDATE_RESULTS[CANDIDATE_RESULTS.index("function reveal()"):]
+    body = body[:body.index("\n      }")]
     assert "scrollIntoView" in body
-    assert "state.candidateWorlds.length" in body, (
+    assert "state.candidateWorlds?.length" in body, (
         "an empty result set must not scroll anywhere")
-    roll = APP[APP.index("async function rollBatch"):]
-    roll = roll[:roll.index("\n}")]
-    assert "revealCandidateResults()" in roll
+    roll = CANDIDATE_RESULTS[CANDIDATE_RESULTS.index("async function search"):]
+    roll = roll[:roll.index("function contractBadge")]
+    assert "reveal();" in roll
 
 
 def test_the_reveal_does_not_depend_on_a_smooth_scroll_landing():
@@ -684,16 +686,16 @@ def test_the_reveal_does_not_depend_on_a_smooth_scroll_landing():
     right behaviour on its own terms -- the grid was replaced, not moved, so
     there is no continuity for an animation to carry.
     """
-    body = APP[APP.index("function revealCandidateResults"):]
-    body = body[:body.index("\n}")]
+    body = CANDIDATE_RESULTS[CANDIDATE_RESULTS.index("function reveal()"):]
+    body = body[:body.index("\n      }")]
     assert "behavior: 'auto'" in body
     assert "'smooth'" not in body
 
 
 def test_focus_follows_the_results_for_anyone_not_using_a_mouse():
     """After a 45-second wait the next Tab should land in the results."""
-    body = APP[APP.index("function revealCandidateResults"):]
-    body = body[:body.index("\n}")]
+    body = CANDIDATE_RESULTS[CANDIDATE_RESULTS.index("function reveal()"):]
+    body = body[:body.index("\n      }")]
     assert ".candidate-card button" in body
     assert "preventScroll: true" in body, (
         "focusing must not undo the scroll that just happened")

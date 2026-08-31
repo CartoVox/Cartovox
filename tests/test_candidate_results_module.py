@@ -1,0 +1,239 @@
+"""Executable search, rendering, and lifecycle contracts for candidates."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "candidate-results.js").as_posix()
+    source = textwrap.dedent(f"""
+        const candidateResults = require({json.dumps(module)});
+        function node(id) {{
+          const classes=new Set();
+          return {{id,value:'',innerHTML:'',textContent:'',dataset:{{}},
+            focusCount:0,scrollCount:0,
+            classList:{{add:name=>classes.add(name),remove:name=>classes.delete(name),
+              toggle(name,on){{if(on)classes.add(name);else classes.delete(name);}},
+              contains:name=>classes.has(name)}},
+            focus(){{this.focusCount+=1;}},
+            scrollIntoView(){{this.scrollCount+=1;}},
+            querySelector(){{return this.first||null;}},
+          }};
+        }}
+        const ids=['brief-budget','candidate-search-summary','brief-messages',
+          'compare-grid','shortlist-tray','shortlist-tray-items',
+          'shortlist-tray-compare','candidate-filter'];
+        const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
+        controls['brief-budget'].value='18';
+        const first=node('first-result');
+        const elements={{headerSeedInput:node('seed'),seedScanStatus:node('scan'),
+          scanStatusText:node('scan-text'),seedGrid:node('grid'),
+          compareCount:node('compare-count')}};
+        elements.seedGrid.first=first;
+        const document={{getElementById:id=>controls[id]||null}};
+        function escapeHtml(value) {{return String(value).replaceAll('&','&amp;')
+          .replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');}}
+        {script}
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+def _candidate(seed, score, *, hostile=False):
+    suffix = '\"><script>bad()</script>' if hostile else ''
+    return {
+        "seed": seed,
+        "preset": f"balanced{suffix}",
+        "thumbnail": f"data:image/png;base64,{seed}{suffix}",
+        "stats": {"continent_count": 2, "land_fraction_pct": 31},
+        "metrics": {
+            "largest_land_share": 0.42,
+            "island_count": 7,
+            "inland_sea_area_mkm2": 1.5,
+            "major_continent_count": 2,
+            "coast_complexity": 3.2,
+        },
+        "contract": {
+            "score": score,
+            "passed": True,
+            "status": f"pass{suffix}",
+            "checks": [{
+                "scored": True,
+                "passed": True,
+                "label": f"Land{suffix}",
+                "target": f"30%{suffix}",
+            }],
+        },
+        "quality_score": score,
+        "story_affordances": [f"A coast{suffix}"],
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_cards_curation_and_comparison_share_one_render_owner():
+    rows = [_candidate(22, 80, hostile=True), _candidate(11, 95)]
+    result = _run(f"""
+      const state={{candidateWorlds:{json.dumps(rows)},candidateCuration:{{}},
+        compareSeeds:new Set(),candidateFilter:'all',candidateSort:'score',
+        isScanning:false}};
+      const calls={{saved:0,taste:0,product:[],disabled:[]}};
+      const notes=['  Remember the western coast  ','Too fragmented'];
+      const controller=candidateResults.create({{document,state,elements,
+        escapeHtml,renderProductState:(host,model)=>calls.product.push(model),
+        saveWorkspace:()=>{{calls.saved+=1;}},renderTaste:()=>{{calls.taste+=1;}},
+        requestTextInput:async()=>notes.shift(),
+        figure:(label,value)=>`<b>${{escapeHtml(label)}}:${{escapeHtml(value)}}</b>`,
+        value:(number,suffix='')=>`${{number ?? '—'}}${{suffix}}`,
+        rounded:number=>String(number),displayUnit:()=> '1.5 million km²',
+        generationAction:()=>({{label:'Generate full world'}}),
+        interactionState:{{setDisabled:(control,disabled,reason)=>
+          calls.disabled.push([disabled,reason])}}}});
+      controller.init();
+      const visible=controller.render(state.candidateWorlds);
+      controller.toggleCompare(11);
+      controller.toggleCompare(22);
+      Promise.resolve(controller.curate(11,'favorite')).then(async()=>{{
+        await controller.curate(11,'note');
+        await controller.curate(22,'reject');
+        const selected=controller.renderCompare();
+        process.stdout.write(JSON.stringify({{
+          visible:visible.map(row=>row.seed),curation:state.candidateCuration,
+          compare:Array.from(state.compareSeeds),selected:selected.map(row=>row.seed),
+          grid:elements.seedGrid.innerHTML,comparison:controls['compare-grid'].innerHTML,
+          tray:controls['shortlist-tray-items'].innerHTML,
+          compareCount:elements.compareCount.textContent,calls}}));
+      }});
+    """)
+    assert result["visible"] == [11, 22]
+    assert result["curation"]["11"]["favorite"] is True
+    assert result["curation"]["11"]["note"] == "Remember the western coast"
+    assert result["curation"]["22"]["rejected"] is True
+    assert result["curation"]["22"]["reason"] == "Too fragmented"
+    assert result["compare"] == [11]
+    assert result["selected"] == [11]
+    assert result["compareCount"] == 1
+    assert "<script>bad()" not in result["grid"]
+    assert "&lt;script&gt;bad()&lt;/script&gt;" in result["grid"]
+    assert "Remember the western coast" in result["comparison"]
+    assert result["calls"]["saved"] == 5
+    assert result["calls"]["taste"] == 3
+    assert result["calls"]["disabled"][-1][0] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_search_uses_the_exact_contract_and_focuses_the_measured_answer():
+    rows = [_candidate(101, 91)]
+    result = _run(f"""
+      const state={{candidateWorlds:[],candidateCuration:{{}},compareSeeds:new Set(),
+        candidateFilter:'all',candidateSort:'score',isScanning:false}};
+      const calls={{requests:[],saved:0,announced:[],contract:0}};
+      async function fetch(url,options){{calls.requests.push([url,JSON.parse(options.body)]);
+        return {{ok:true,status:200,async json(){{return {{results:{json.dumps(rows)},
+          budget:18,pass_count:7,messages:[{{level:'note',message:'Measured'}}]}};}}}};}}
+      const controller=candidateResults.create({{document,state,elements,fetch,
+        escapeHtml,collectBrief:()=>({{thesis:'A measured world'}}),
+        generationSeedValue:()=>60613,renderCreateContract:()=>calls.contract+=1,
+        collectSettingsOverrides:()=>({{rain:2}}),
+        buildTasteProfile:()=>({{influence:'balanced',liked:[],rejected:[]}}),
+        saveWorkspace:()=>calls.saved+=1,renderTaste:()=>{{}},
+        searchSummary:data=>`${{data.pass_count}} of ${{data.budget}} structures`,
+        announce:(...args)=>calls.announced.push(args),
+        renderProductState:()=>{{}},figure:()=>'',value:String,rounded:String,
+        displayUnit:String,generationAction:()=>({{label:'Generate'}})}});
+      controller.init();controller.search(6).then(data=>process.stdout.write(JSON.stringify({{
+        data,calls,isScanning:state.isScanning,candidates:state.candidateWorlds.length,
+        summary:controls['candidate-search-summary'].textContent,
+        messages:controls['brief-messages'].innerHTML,
+        scanHidden:elements.seedScanStatus.classList.contains('hidden'),
+        scroll:elements.seedGrid.scrollCount,focus:first.focusCount}})));
+    """)
+    assert result["calls"]["requests"] == [["/api/search", {
+        "brief": {"thesis": "A measured world"},
+        "count": 6,
+        "budget": 18,
+        "search_seed": 60613,
+        "width": 240,
+        "height": 120,
+        "overrides": {"rain": 2},
+        "taste_profile": {
+            "influence": "balanced", "liked": [], "rejected": []},
+    }]]
+    assert result["calls"]["saved"] == 1
+    assert result["calls"]["announced"][0][1] == "Candidate shortlist ready"
+    assert result["isScanning"] is False
+    assert result["candidates"] == 1
+    assert result["summary"] == "7 of 18 structures"
+    assert "Measured" in result["messages"]
+    assert result["scanHidden"] is True
+    assert result["scroll"] == result["focus"] == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_disposal_discards_a_late_search_result_and_pending_note():
+    result = _run("""
+      let resolveFetch;let resolveNote;
+      const fetch=()=>new Promise(resolve=>{resolveFetch=resolve;});
+      const note=new Promise(resolve=>{resolveNote=resolve;});
+      const state={candidateWorlds:[{seed:5,metrics:{land:1}}],
+        candidateCuration:{},compareSeeds:new Set(),candidateFilter:'all',
+        candidateSort:'score',isScanning:false};
+      const controller=candidateResults.create({document,state,elements,fetch,
+        generationSeedValue:()=>7,collectBrief:()=>({}),
+        requestTextInput:()=>note});
+      controller.init();const pendingSearch=controller.search(6);
+      const pendingNote=controller.curate(5,'note');controller.dispose();
+      resolveFetch({ok:true,status:200,async json(){return {results:[{seed:99}]};}});
+      resolveNote('late');
+      Promise.all([pendingSearch,pendingNote]).then(values=>
+        process.stdout.write(JSON.stringify({values,seeds:state.candidateWorlds.map(x=>x.seed),
+          curation:state.candidateCuration,isScanning:state.isScanning,
+          hidden:elements.seedScanStatus.classList.contains('hidden')})));
+    """)
+    assert result == {
+        "values": [None, False],
+        "seeds": [5],
+        "curation": {},
+        "isScanning": False,
+        "hidden": True,
+    }
+
+
+def test_module_loads_before_app_and_keeps_private_compatibility_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    source = (WEB / "candidate-results.js").read_text(encoding="utf-8")
+    assert index.index('src="candidate-results.js"') < index.index('src="app.js"')
+    assert "const candidateResultsDomain = window.AtlasCandidateResults.create({" in app
+    for name, owner in (
+        ("setupCandidateResults", "init"),
+        ("revealCandidateResults", "reveal"),
+        ("rollBatch", "search"),
+        ("contractBadgeText", "contractBadge"),
+        ("candidateCardMarkup", "cardMarkup"),
+        ("renderSeedGrid", "render"),
+        ("toggleCompare", "toggleCompare"),
+        ("curateCandidate", "curate"),
+        ("renderCompareGrid", "renderCompare"),
+        ("renderShortlistTray", "renderTray"),
+        ("clearCandidateComparison", "clearComparison"),
+        ("resetCandidateFilter", "resetFilter"),
+    ):
+        assert f"function {name}" in app
+        assert f"candidateResultsDomain.{owner}" in app
+    assert "fetch('/api/search'" not in app
+    assert "request(endpoint" in source
+    assert "version !== searchVersion" in source
+    assert "version !== curationVersion" in source

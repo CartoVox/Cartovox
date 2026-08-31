@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULE = ROOT / "web" / "interaction-state.js"
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+CANDIDATE_RESULTS = (ROOT / "web" / "candidate-results.js").read_text(
+    encoding="utf-8")
 GENERATION_JOBS = (ROOT / "web" / "generation-jobs.js").read_text(
     encoding="utf-8")
 LANDS = (ROOT / "web" / "lands-browser.js").read_text(encoding="utf-8")
@@ -184,7 +186,13 @@ class InteractionStateIntegrationTests(unittest.TestCase):
             "No candidate met every must-have",
             "No candidates selected for comparison",
         ):
-            self.assertIn(title, APP)
+            self.assertIn(title, APP + CANDIDATE_RESULTS)
+        self.assertIn(
+            "const renderProductState = context.renderProductState",
+            CANDIDATE_RESULTS,
+        )
+        self.assertIn(
+            "renderProductState(elements.seedGrid", CANDIDATE_RESULTS)
         self.assertIn("Lands could not be opened", LANDS)
         self.assertIn("renderProductState(elements.dossierContent", LANDS)
         self.assertIn("renderProductState,", APP)

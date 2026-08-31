@@ -289,6 +289,8 @@ class InlineHandlerEscapingTests(unittest.TestCase):
 
     def setUp(self):
         self.app = (REPO / "web" / "app.js").read_text(encoding="utf-8")
+        self.candidate_results = (
+            REPO / "web" / "candidate-results.js").read_text(encoding="utf-8")
         self.library = (REPO / "web" / "library.js").read_text(encoding="utf-8")
         self.codex_content = (
             REPO / "web" / "codex-content.js").read_text(encoding="utf-8")
@@ -296,7 +298,8 @@ class InlineHandlerEscapingTests(unittest.TestCase):
             REPO / "web" / "codex-browser.js").read_text(encoding="utf-8")
 
     def test_generated_markup_contains_no_inline_event_handlers(self):
-        generated = "\n".join((self.app, self.library, self.codex_content))
+        generated = "\n".join((self.app, self.candidate_results,
+                                self.library, self.codex_content))
         self.assertNotRegex(
             generated,
             r"<[^>\n]*\bon(?:click|error|load|change|input|submit|keydown|keyup)\s*=",
@@ -318,20 +321,20 @@ class InlineHandlerEscapingTests(unittest.TestCase):
         self.assertIn("button.setAttribute('data-ui-action'", self.codex)
 
     def test_candidate_values_are_escaped_for_html_data_and_text_contexts(self):
-        candidate = self.app.split("function candidateCardMarkup")[1]
-        candidate = candidate.split("\nfunction ")[0]
-        compare = self.app.split("function renderCompareGrid")[1]
-        compare = compare.split("\nfunction selectAndInspectWorld")[0]
+        candidate = self.candidate_results.split("function cardMarkup")[1]
+        candidate = candidate.split("\n      function ")[0]
+        compare = self.candidate_results.split("function renderCompare")[1]
+        compare = compare.split("\n      function renderTray")[0]
         figure = self.app.split("function figure")[1].split("\nfunction ")[0]
 
         # Together these values exercise double quotes, apostrophes, angle
         # brackets, ampersands and Unicode without ever becoming source code.
         for expression in (
-            "escapeHtml(w.seed)",
-            "escapeHtml(w.thumbnail",
-            "escapeHtml(w.preset",
-            "escapeHtml(c.label)",
-            "escapeHtml(c.target)",
+            "escapeHtml(world.seed)",
+            "escapeHtml(world.thumbnail",
+            "escapeHtml(world.preset",
+            "escapeHtml(check.label)",
+            "escapeHtml(check.target)",
             "escapeHtml(item)",
             "escapeHtml(decision.note)",
             "escapeHtml(decision.reason",
@@ -340,7 +343,7 @@ class InlineHandlerEscapingTests(unittest.TestCase):
             self.assertIn(expression, candidate)
         self.assertIn("escapeHtml(item.thumbnail", compare)
         self.assertIn("escapeHtml(item.preset", compare)
-        self.assertIn("escapeHtml(c.status", compare)
+        self.assertIn("escapeHtml(contract.status", compare)
         self.assertIn("escapeHtml(label)", figure)
         self.assertIn("escapeHtml(value)", figure)
 
