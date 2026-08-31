@@ -490,6 +490,14 @@ const planetClassificationDomain = window.AtlasPlanetClassification.create({
   escapeHtml,
 });
 
+const climateLabDomain = window.AtlasClimateLab.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  displayMetricUnit,
+});
+
 const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
   document,
   window,
@@ -599,6 +607,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupDelegatedActions();
   setupWorkspaceNavigation();
   setupPlanetClassification();
+  setupClimateLab();
   setupTravelLab();
   setupCampaignStudio();
   setupRegionalProjects();
@@ -9276,144 +9285,25 @@ document.addEventListener('DOMContentLoaded', setupNationBrief);
 // one cause changes, and what a reviewer would need to argue with this world.
 // ---------------------------------------------------------------------------
 
-const climateLab = { frames: null, layers: [], parameters: [] };
-
-const CLIMATE_PARAMETERS = [
-  ['axial_tilt_deg', 'Axial tilt'],
-  ['day_length_hours', 'Day length'],
-  ['surface_pressure_bar', 'Surface pressure'],
-  ['solar_constant', 'Stellar flux'],
-  ['orbital_eccentricity', 'Orbital eccentricity'],
-  ['atmospheric_greenhouse_c', 'Greenhouse warming'],
-];
+function setupClimateLab() {
+  return climateLabDomain.init();
+}
 
 async function loadClimateLabSeasons() {
-  const readout = document.getElementById('climate-lab-season-readout');
-  const layerSelect = document.getElementById('climate-lab-layer');
-  const slider = document.getElementById('climate-lab-season');
-  if (!state.activeWorldId || !readout) return;
-  const layer = layerSelect?.value || 'temperature';
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/climate-seasons`
-      + `?layer=${encodeURIComponent(layer)}`);
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'could not read the year');
-    climateLab.frames = data;
-    if (!data.available) {
-      readout.textContent = data.note;
-      if (slider) slider.disabled = true;
-      return;
-    }
-    if (slider) {
-      slider.disabled = false;
-      slider.max = String(Math.max(0, (data.frames || []).length - 1));
-    }
-    if (layerSelect && !layerSelect.options.length) {
-      layerSelect.innerHTML = (data.layers || []).map(row =>
-        `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`
-      ).join('');
-      layerSelect.value = layer;
-    }
-    renderClimateLabSeason();
-  } catch (error) {
-    readout.textContent = error.message;
-  }
+  return climateLabDomain.load();
 }
 
 function renderClimateLabSeason() {
-  const readout = document.getElementById('climate-lab-season-readout');
-  const slider = document.getElementById('climate-lab-season');
-  const data = climateLab.frames;
-  if (!readout || !data?.available) return;
-  const frame = (data.frames || [])[Number(slider?.value || 0)];
-  if (!frame) return;
-  readout.innerHTML = `<strong>${escapeHtml(frame.season)}</strong> — `
-    + `${escapeHtml(displayMetricUnit(frame.min, data.unit, 2))} to `
-    + `${escapeHtml(displayMetricUnit(frame.max, data.unit, 2))}, `
-    + `mean ${escapeHtml(displayMetricUnit(frame.mean, data.unit, 2))}. `
-    + `<em>${escapeHtml(data.resolution_note || '')}</em>`;
+  return climateLabDomain.render();
 }
 
 async function runClimateComparison() {
-  const host = document.getElementById('climate-lab-compare');
-  const parameter = document.getElementById('climate-lab-parameter')?.value;
-  const raw = document.getElementById('climate-lab-value')?.value;
-  if (!host || !state.activeWorldId) return;
-  if (!parameter || raw === '') {
-    host.innerHTML = '<p class="side-note">Pick a parameter and a value.</p>';
-    return;
-  }
-  host.innerHTML = '<p class="side-note">Solving the climate twice…</p>';
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/climate-compare`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ changes: { [parameter]: Number(raw) } }) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'could not compare');
-    const changed = Object.values(data.changed || {})[0];
-    host.innerHTML = `<p class="side-note">${escapeHtml(changed?.label || parameter)}
-        ${changed?.from} → ${changed?.to}</p>`
-      + (data.comparisons || []).map(row => `
-        <div class="cell-reading"><span>${escapeHtml(row.label)}</span>
-          <strong>${escapeHtml(displayMetricUnit(row.before_mean, row.unit, 2))} → ${escapeHtml(displayMetricUnit(row.after_mean, row.unit, 2))}</strong>
-        </div>`).join('')
-      + `<p class="side-note">${escapeHtml(data.note || '')}</p>`;
-  } catch (error) {
-    host.innerHTML = `<p class="cell-error">${escapeHtml(error.message)}</p>`;
-  }
+  return climateLabDomain.compare();
 }
 
 async function writeClimateReview() {
-  const host = document.getElementById('climate-lab-review');
-  if (!host || !state.activeWorldId) return;
-  host.textContent = 'Gathering the evidence…';
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/climate-review`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ locations: [], note: '' }) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'could not write the bundle');
-    const checks = data.review?.plausibility?.checks?.length || 0;
-    host.textContent = `Written as ${data.written} beside this world — `
-      + `${checks} checks and the fitted response. It stays on this machine.`;
-  } catch (error) {
-    host.textContent = error.message;
-  }
+  return climateLabDomain.writeReview();
 }
-
-document.addEventListener('DOMContentLoaded', () => {
-  const panel = document.getElementById('climate-lab-panel');
-  const toggle = document.getElementById('btn-climate-lab');
-  if (!panel || !toggle) return;
-
-  const parameterSelect = document.getElementById('climate-lab-parameter');
-  if (parameterSelect) {
-    parameterSelect.innerHTML = CLIMATE_PARAMETERS.map(([id, label]) =>
-      `<option value="${id}">${escapeHtml(label)}</option>`).join('');
-  }
-
-  toggle.addEventListener('click', () => {
-    const opening = panel.classList.contains('hidden');
-    panel.classList.toggle('hidden', !opening);
-    toggle.setAttribute('aria-pressed', String(opening));
-    if (opening) loadClimateLabSeasons();
-  });
-  document.getElementById('btn-close-climate-lab')?.addEventListener('click', () => {
-    panel.classList.add('hidden');
-    toggle.setAttribute('aria-pressed', 'false');
-  });
-  document.getElementById('climate-lab-layer')
-    ?.addEventListener('change', loadClimateLabSeasons);
-  document.getElementById('climate-lab-season')
-    ?.addEventListener('input', renderClimateLabSeason);
-  document.getElementById('btn-climate-compare')
-    ?.addEventListener('click', runClimateComparison);
-  document.getElementById('btn-climate-review')
-    ?.addEventListener('click', writeClimateReview);
-});
 
 /* ---------------------------------------------------------------------------
    Render Studio
