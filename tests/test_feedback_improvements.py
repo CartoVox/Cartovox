@@ -167,6 +167,8 @@ class FeedbackImprovementTests(unittest.TestCase):
             markup = handle.read()
         with open("web/app.js", "r", encoding="utf-8") as handle:
             script = handle.read()
+        with open("web/atlas-browser.js", "r", encoding="utf-8") as handle:
+            script += handle.read()
         with open("world/config.py", "r", encoding="utf-8") as handle:
             config = handle.read()
         self.assertIn('id="header-atlas-label-profile"', markup)
@@ -187,6 +189,8 @@ class FeedbackImprovementTests(unittest.TestCase):
         with open("web/app.js", "r", encoding="utf-8") as handle:
             script = handle.read()
         with open("web/lore-editor.js", "r", encoding="utf-8") as handle:
+            script += handle.read()
+        with open("web/atlas-browser.js", "r", encoding="utf-8") as handle:
             script += handle.read()
         for kind in ("range", "river", "lake", "water", "desert"):
             self.assertIn(f'<option value="{kind}">', markup)

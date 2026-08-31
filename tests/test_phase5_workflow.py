@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+ATLAS_BROWSER = (ROOT / "web" / "atlas-browser.js").read_text(
+    encoding="utf-8")
 STUDIO = (ROOT / "studio.py").read_text(encoding="utf-8")
 OVERRIDE = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
 
@@ -205,8 +207,8 @@ def test_quick_world_surfaces_a_saved_world_atlas_action():
     assert "does not re-run terrain, climate, rivers, settlements" in APP
     assert "case 'create-publication-atlas'" in APP
     assert "switchTab('atlas')" in APP
-    assert 'id="deferred-atlas-label-output"' in APP
-    assert "label_output: labelOutput" in APP
+    assert 'id="deferred-atlas-label-output"' in ATLAS_BROWSER
+    assert "label_output: labelOutput" in ATLAS_BROWSER
 
 
 def test_studio_prepares_later_atlas_source_without_a_second_simulation():

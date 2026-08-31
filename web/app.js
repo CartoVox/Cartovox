@@ -376,6 +376,24 @@ const loreEditorDomain = window.AtlasLoreEditor.create({
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
 });
 
+const atlasPlateBrowserDomain = window.AtlasPlateBrowser.create({
+  document,
+  window,
+  state,
+  elements,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  pollGenerationLogs,
+  setGenerationCancellationAvailable,
+  refreshWorldData,
+  loadMapCatalog,
+  renderLoreOverlay,
+  saveLoreOverlayChoices,
+  switchTab,
+  selectMapView,
+  logError: (...args) => console.error(...args),
+});
+
 function setWorldUIState(mode) {
   const next = ['empty', 'preview', 'saved'].includes(mode) ? mode : 'empty';
   document.body.dataset.worldState = next;
@@ -8479,458 +8497,23 @@ async function refreshWorldData() {
 function setupLoreEditor() {
   return loreEditorDomain.init();
 }
-// Atlas plate browser
 // ==========================================================================
-function renderMissingAtlasVariantCard(plates) {
-  const sheets = new Map();
-  (plates || []).forEach(plate => {
-    const source = plate.source_file || String(plate.file || '')
-      .replace(/-unlabelled\.png$/i, '.png');
-    if (!sheets.has(source)) sheets.set(source, new Set());
-    sheets.get(source).add(plate.variant || 'named');
-  });
-  const missing = Array.from(sheets.values()).filter(
-    variants => variants.has('named') && !variants.has('unlabelled')).length;
-  if (!missing) return '';
-  return `<div class="atlas-deferred-card atlas-variant-card">
-    <strong>${missing} plate${missing === 1 ? '' : 's'} have no clean lettering base</strong>
-    <p>Create matching no-label versions from the saved atlas fields. This does
-       not re-run terrain, climate, settlements, names, or lore.</p>
-    <button type="button" class="btn btn-ghost btn-sm"
-            id="btn-create-missing-unlabelled">Create missing no-label versions</button>
-  </div>`;
-}
-
+// Atlas plate browser — compatibility shims
+// ==========================================================================
 async function loadAtlasPlates() {
-  const list = document.getElementById('atlas-plate-list');
-  const styles = document.getElementById('atlas-style-list');
-  const packs = document.getElementById('atlas-pack-list');
-  if (!list) return;
-  if (!state.activeWorldId) {
-    list.innerHTML = `<div class="empty-state"><p>Generate a world with Atlas checked, or open one from the library.</p></div>`;
-    if (styles) styles.innerHTML = '';
-    if (packs) packs.innerHTML = '<div class="empty-state"><p>Open a world to assemble its cartographer packs.</p></div>';
-    return;
-  }
-  try {
-    const res = await fetch(`/api/worlds/${state.activeWorldId}/plates`);
-    const data = await res.json();
-    const plates = data.plates || [];
-    const deferredAction = renderAtlasDeferredCard(data.atlas_render);
-    const variantAction = renderMissingAtlasVariantCard(plates);
-    if (!plates.length) {
-      list.innerHTML = deferredAction || `<div class="empty-state"><p>This world has no illustrated plates. Generate again with Atlas checked.</p></div>`;
-    } else {
-      // Grouped by scale. Sixteen plates in one flat list is a phone book;
-      // the reader is looking for "the continent sheets", not for item 7.
-      const order = ['world', 'continent', 'region'];
-      const heading = { world: 'The world', continent: 'Continents', region: 'Regions' };
-      const groups = new Map();
-      plates.forEach(p => {
-        const k = order.includes(p.kind) ? p.kind : 'region';
-        if (!groups.has(k)) groups.set(k, []);
-        const sheets = groups.get(k);
-        const source = p.source_file || String(p.file || '').replace(/-unlabelled\.png$/i, '.png');
-        let sheet = sheets.find(row => row.source === source);
-        if (!sheet) {
-          sheet = {
-            source,
-            title: String(p.title || source).replace(/ — (?:named|labeled|no labels)$/i, ''),
-            kind: k,
-            variants: [],
-          };
-          sheets.push(sheet);
-        }
-        sheet.variants.push(p);
-      });
-      let n = 0;
-      let firstPlate = null;
-      list.innerHTML = deferredAction + variantAction + order.filter(k => groups.has(k)).map(k => `
-        <span class="thumb-group">${heading[k]}</span>
-        ${groups.get(k).map(sheet => {
-          const selected = sheet.variants.find(p => p.variant === 'named') || sheet.variants[0];
-          if (!firstPlate) firstPlate = selected;
-          const active = n++ === 0;
-          return `
-          <div class="atlas-sheet-card" data-atlas-sheet="${escapeHtml(sheet.source)}">
-            <button class="atlas-thumb ${active ? 'active' : ''}" data-url="${escapeHtml(selected.url)}" data-title="${escapeHtml(selected.title)}" data-kind="${escapeHtml(selected.kind)}">
-              <img src="${escapeHtml(selected.url)}" alt="${escapeHtml(selected.title)}">
-              <span>${escapeHtml(sheet.title)}</span>
-              <em>${escapeHtml(selected.kind)}</em>
-            </button>
-            ${sheet.variants.length > 1 ? `<div class="atlas-variant-toggle" aria-label="${escapeHtml(sheet.title)} lettering">
-              ${sheet.variants.map(variant => `<button type="button" data-atlas-variant
-                data-url="${escapeHtml(variant.url)}" data-title="${escapeHtml(variant.title)}"
-                data-kind="${escapeHtml(variant.kind)}" aria-pressed="${variant === selected}">
-                ${variant.variant === 'unlabelled' ? 'No labels' : 'Labeled'}
-              </button>`).join('')}
-            </div>` : ''}
-          </div>`;
-        }).join('')}
-      `).join('');
-      list.querySelectorAll('.atlas-thumb').forEach(btn => {
-        btn.addEventListener('click', () => showAtlasPlate(btn.dataset.url, btn.dataset.title, btn.dataset.kind, btn));
-      });
-      list.querySelectorAll('[data-atlas-variant]').forEach(button => {
-        button.addEventListener('click', () => {
-          const card = button.closest('.atlas-sheet-card');
-          const thumb = card?.querySelector('.atlas-thumb');
-          if (!thumb) return;
-          thumb.dataset.url = button.dataset.url;
-          thumb.dataset.title = button.dataset.title;
-          thumb.dataset.kind = button.dataset.kind;
-          const image = thumb.querySelector('img');
-          if (image) {
-            image.src = button.dataset.url;
-            image.alt = button.dataset.title;
-          }
-          card.querySelectorAll('[data-atlas-variant]').forEach(control => {
-            control.setAttribute('aria-pressed', String(control === button));
-          });
-          showAtlasPlate(button.dataset.url, button.dataset.title,
-            button.dataset.kind, thumb);
-        });
-      });
-      if (firstPlate) {
-        showAtlasPlate(firstPlate.url, firstPlate.title, firstPlate.kind,
-          list.querySelector('.atlas-thumb'));
-      }
-    }
-    document.getElementById('btn-render-deferred-atlas')?.addEventListener(
-      'click', () => resumeDeferredAtlas());
-    document.getElementById('btn-render-deferred-atlas-draft')?.addEventListener(
-      'click', () => resumeDeferredAtlas('draft'));
-    document.getElementById('btn-create-missing-unlabelled')?.addEventListener(
-      'click', () => renderSavedAtlasVariants({
-        labelOutput: 'unlabelled', missingOnly: true,
-      }));
-    if (styles) {
-      styles.innerHTML = (data.styles || []).map(s => `
-        <button class="atlas-thumb" data-url="${escapeHtml(s.url)}" data-title="${escapeHtml(s.key)}" data-kind="style">
-          <img src="${escapeHtml(s.url)}" alt="${escapeHtml(s.key)}">
-          <span>${escapeHtml(s.key)}</span>
-          <em>style</em>
-        </button>
-      `).join('');
-      styles.querySelectorAll('.atlas-thumb').forEach(btn => {
-        btn.addEventListener('click', () => showAtlasPlate(btn.dataset.url, btn.dataset.title, 'style', btn));
-      });
-    }
-  } catch (err) {
-    console.error('Failed to load plates:', err);
-    list.innerHTML = `<div class="empty-state"><p>Could not load plates.</p></div>`;
-  }
-  if (packs) {
-    try {
-      const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/cartographer-packs`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not assemble cartographer packs');
-      state.cartographerPacks = data;
-      renderCartographerPacks();
-    } catch (error) {
-      packs.innerHTML = `<div class="empty-state"><p>${escapeHtml(error.message)}</p></div>`;
-    }
-  }
-}
-
-/* A deferred plate is not all one thing. Pausing the atlas leaves plates that
-   will render fine on the next attempt; running out of memory leaves plates
-   that will fail identically unless something is given up. The card has to
-   tell those apart, or the only offered button is the one that already
-   failed. */
-function renderAtlasDeferredCard(render) {
-  const deferred = render?.deferred || [];
-  if (!deferred.length) return '';
-  const availableLater = Boolean(render?.available_later);
-  const outOfMemory = deferred.filter(plate => plate.deferred_reason);
-  const memory = render.memory || null;
-  const plural = deferred.length === 1 ? '' : 's';
-  const savedLabelOutput = String(render?.selection?.label_output || 'both');
-  const labelOutput = ['named', 'unlabelled', 'both'].includes(savedLabelOutput)
-    ? savedLabelOutput : 'both';
-
-  const budget = memory && memory.peak_gb != null ? `
-    <p class="side-note">Largest remaining sheet needs about
-      ${escapeHtml(String(memory.peak_gb))} GB${memory.total_bytes
-        ? ` · this machine has ${(memory.available_bytes / 1e9).toFixed(1)} GB free of ${(memory.total_bytes / 1e9).toFixed(1)} GB`
-        : ''}.</p>` : '';
-
-  const why = availableLater ? `
-    <p>The Quick world is complete. These sheets can be drawn from its saved
-       fields and plate framing without re-running the simulation.</p>`
-    : outOfMemory.length ? `
-    <p>${outOfMemory.length} of them ran out of memory at publication size.
-       The world itself is complete and saved — only these sheets are missing.</p>
-    <ul class="atlas-deferred-list">${outOfMemory.slice(0, 6).map(plate =>
-      `<li><strong>${escapeHtml(plate.title || plate.file || 'plate')}</strong>
-           <span>${escapeHtml(plate.deferred_reason || '')}</span></li>`).join('')}
-    </ul>` : `
-    <p>Continue from the saved simulation without rebuilding climate, rivers, or lore.</p>`;
-
-  // Draft first when memory was the reason: it is the one that will work.
-  const buttons = availableLater ? `
-    <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas">Create publication atlas</button>
-    <button type="button" class="btn btn-ghost btn-sm" id="btn-render-deferred-atlas-draft">Create draft plates</button>`
-    : outOfMemory.length ? `
-    <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas-draft">Render at draft quality</button>
-    <button type="button" class="btn btn-ghost btn-sm" id="btn-render-deferred-atlas">Try again at full size</button>`
-    : `
-    <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas">Render remaining plates</button>
-    <button type="button" class="btn btn-ghost btn-sm" id="btn-render-deferred-atlas-draft">Draft quality</button>`;
-
-  return `
-    <div class="atlas-deferred-card">
-      <strong>${availableLater ? 'Publication atlas not created yet' : `${deferred.length} plate${plural} deferred`}</strong>
-      ${why}
-      ${budget}
-      <label class="atlas-deferred-lettering" for="deferred-atlas-label-output">
-        <span>Atlas lettering</span>
-        <select id="deferred-atlas-label-output">
-          <option value="named" ${labelOutput === 'named' ? 'selected' : ''}>Labeled only</option>
-          <option value="unlabelled" ${labelOutput === 'unlabelled' ? 'selected' : ''}>No labels</option>
-          <option value="both" ${labelOutput === 'both' ? 'selected' : ''}>Both versions · recommended</option>
-        </select>
-        <small>Names and lore stay in the project even when plate labels are omitted.</small>
-      </label>
-      <div class="btn-row">${buttons}</div>
-    </div>`;
-}
-
-async function resumeDeferredAtlas(quality = '') {
-  if (!state.activeWorldId || state.isGenerating) return;
-  const labelOutput = document.getElementById(
-    'deferred-atlas-label-output')?.value || 'both';
-  const lettering = {
-    named: 'labeled', unlabelled: 'no labels', both: 'both versions',
-  }[labelOutput] || 'both versions';
-  state.isGenerating = true;
-  elements.generationModal.classList.remove('hidden');
-  elements.generationProgressBar.style.width = '0%';
-  elements.generationProgressBar.classList.add('working');
-  elements.generationProgressBar.classList.remove('failed');
-  elements.generationStepText.textContent = 'Loading the saved atlas source…';
-  elements.generationSubtitle.textContent = `${state.activeWorldId} · saved-world atlas only · ${lettering}`
-    + (quality === 'draft' ? ' · draft quality' : '');
-  elements.generationClock.textContent = '0%  ·  elapsed 0s';
-  elements.generationLogTerminal.innerHTML = '';
-  elements.btnViewGeneratedWorld.classList.add('hidden');
-  setGenerationCancellationAvailable(true, true);
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/atlas/render-deferred`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...(quality ? { quality } : {}), label_output: labelOutput,
-        }) });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not resume the atlas');
-    state.activeJobId = result.world_id;
-    pollGenerationLogs(result.world_id, {
-      doneText: 'Deferred atlas rendering finished.',
-      onComplete: () => loadAtlasPlates(),
-    });
-  } catch (error) {
-    state.isGenerating = false;
-    state.activeJobId = null;
-    setGenerationCancellationAvailable(false);
-    elements.generationProgressBar.classList.remove('working');
-    elements.generationProgressBar.classList.add('failed');
-    elements.generationModal.dataset.interactionState = 'failed';
-    elements.generationStepText.textContent =
-      `Could not resume atlas rendering: ${error.message}. Completed plates remain saved and deferred work can be retried.`;
-  }
-}
-
-async function renderSavedAtlasVariants({
-  labelOutput = 'both', missingOnly = false, refreshLabels = false,
-  quality = '',
-} = {}) {
-  if (!state.activeWorldId || state.isGenerating) return;
-  state.isGenerating = true;
-  elements.generationModal.classList.remove('hidden');
-  elements.generationProgressBar.style.width = '0%';
-  elements.generationProgressBar.classList.add('working');
-  elements.generationProgressBar.classList.remove('failed');
-  elements.generationStepText.textContent = 'Loading the saved atlas source…';
-  elements.generationSubtitle.textContent = `${state.activeWorldId} · ${
-    refreshLabels ? 'refreshing current canon labels' : `${labelOutput} atlas variants`}`;
-  elements.generationClock.textContent = '0%  ·  elapsed 0s';
-  elements.generationLogTerminal.innerHTML = '';
-  elements.btnViewGeneratedWorld.classList.add('hidden');
-  setGenerationCancellationAvailable(true, true);
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/atlas/render-variants`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          label_output: labelOutput, missing_only: missingOnly,
-          refresh_labels: refreshLabels, quality,
-        }) });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not redraw atlas variants');
-    state.activeJobId = result.world_id;
-    pollGenerationLogs(result.world_id, {
-      doneText: refreshLabels
-        ? 'Atlas labels now match the current canon.'
-        : 'Atlas lettering variants are ready.',
-      onComplete: async () => {
-        await refreshWorldData();
-        await loadMapCatalog();
-        await loadAtlasPlates();
-      },
-    });
-  } catch (error) {
-    state.isGenerating = false;
-    state.activeJobId = null;
-    setGenerationCancellationAvailable(false);
-    elements.generationProgressBar.classList.remove('working');
-    elements.generationProgressBar.classList.add('failed');
-    elements.generationModal.dataset.interactionState = 'failed';
-    elements.generationStepText.textContent =
-      `Could not redraw atlas variants: ${error.message}. Existing maps, simulation fields, and plates remain unchanged.`;
-  }
+  return atlasPlateBrowserDomain.load();
 }
 
 function refreshAtlasLabels() {
-  return renderSavedAtlasVariants({ labelOutput: 'named', refreshLabels: true });
-}
-
-function renderCartographerPacks() {
-  const target = document.getElementById('atlas-pack-list');
-  if (!target || !state.cartographerPacks) return;
-  target.innerHTML = (state.cartographerPacks.packs || []).map((pack, index) => `
-    <details class="cartographer-pack" style="--pack-accent:${escapeHtml(pack.accent)}" ${index === 0 ? 'open' : ''}>
-      <summary><strong>${escapeHtml(pack.name)}</strong>
-        <span>${pack.available_count}/${pack.view_count} maps ready · ${escapeHtml(pack.motto)}</span></summary>
-      <p>${escapeHtml(pack.description)}</p>
-      <div class="pack-view-list">${(pack.views || []).filter(view => view.available).map(view =>
-        `<button type="button" data-pack-preview="${escapeHtml(pack.id)}" data-pack-view="${escapeHtml(view.id)}">${escapeHtml(view.title)}</button>`
-      ).join('')}</div>
-      <button type="button" class="btn btn-ghost btn-sm pack-apply" data-pack-apply="${escapeHtml(pack.id)}"
-              ${pack.ready ? '' : 'disabled'}>Use this reading desk</button>
-    </details>`).join('');
-}
-
-function cartographerPack(packId) {
-  return state.cartographerPacks?.packs?.find(row => row.id === packId) || null;
-}
-
-function previewCartographerView(packId, viewId, button) {
-  const pack = cartographerPack(packId);
-  const view = pack?.views?.find(row => row.id === viewId && row.available);
-  if (!view) return;
-  showAtlasPlate(view.url, `${pack.name} · ${view.title}`, 'cartographer pack', null);
-  document.querySelectorAll('[data-pack-view]').forEach(item => item.classList.remove('active'));
-  button?.classList.add('active');
-}
-
-function applyCartographerPack(packId) {
-  const pack = cartographerPack(packId);
-  if (!pack?.ready) return;
-  state.activeCartographerPack = pack.id;
-  if (state.loreMapData) {
-    state.loreOverlayCategories = new Set(pack.lore_categories || []);
-    state.loreOverlayEnabled = true;
-    renderLoreOverlay();
-    saveLoreOverlayChoices();
-  }
-  switchTab('studio');
-  if (pack.resolved_primary_view) selectMapView(pack.resolved_primary_view);
-}
-
-const atlasView = { zoom: 0, naturalW: 0, naturalH: 0 };
-
-function showAtlasPlate(url, title, kind, btn) {
-  const img = document.getElementById('atlas-plate-img');
-  const t = document.getElementById('atlas-plate-title');
-  const k = document.getElementById('atlas-plate-kind');
-  const a = document.getElementById('atlas-open-full');
-  if (img) {
-    img.onload = () => {
-      atlasView.naturalW = img.naturalWidth || 0;
-      atlasView.naturalH = img.naturalHeight || 0;
-      fitAtlasPlate();
-    };
-    img.src = url;
-  }
-  if (t) t.textContent = title || 'Plate';
-  if (k) k.textContent = kind || '';
-  if (a) { a.href = url; a.classList.toggle('hidden', !url); }
-  document.querySelectorAll('.atlas-thumb').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
-}
-
-function atlasViewportSize() {
-  const vp = document.getElementById('atlas-viewport');
-  if (!vp) return { w: 800, h: 600 };
-  return {
-    w: Math.max(80, vp.clientWidth - 32),
-    h: Math.max(80, vp.clientHeight - 32),
-  };
-}
-
-function fitZoomForPlate() {
-  if (!atlasView.naturalW || !atlasView.naturalH) return 1;
-  const { w, h } = atlasViewportSize();
-  return Math.min(1, w / atlasView.naturalW, h / atlasView.naturalH);
-}
-
-function applyAtlasZoom() {
-  const img = document.getElementById('atlas-plate-img');
-  const label = document.getElementById('atlas-zoom-label');
-  if (!img || !atlasView.naturalW) return;
-  const fit = fitZoomForPlate();
-  const z = atlasView.zoom || fit;
-  img.style.width = Math.round(atlasView.naturalW * z) + 'px';
-  img.style.height = 'auto';
-  if (label) {
-    label.textContent = Math.abs(z - fit) < 0.012 ? 'Fit' : `${Math.round(z * 100)}%`;
-  }
+  return atlasPlateBrowserDomain.refreshLabels();
 }
 
 function fitAtlasPlate() {
-  atlasView.zoom = 0;
-  applyAtlasZoom();
-  const vp = document.getElementById('atlas-viewport');
-  if (vp) vp.scrollTop = 0;
-}
-
-function nudgeAtlasZoom(factor) {
-  const fit = fitZoomForPlate();
-  const current = atlasView.zoom || fit;
-  atlasView.zoom = Math.max(0.15, Math.min(3.0, current * factor));
-  applyAtlasZoom();
+  return atlasPlateBrowserDomain.fit();
 }
 
 function setupAtlasViewer() {
-  const vp = document.getElementById('atlas-viewport');
-  const zin = document.getElementById('atlas-zoom-in');
-  const zout = document.getElementById('atlas-zoom-out');
-  const zfit = document.getElementById('atlas-zoom-fit');
-  if (zin) zin.addEventListener('click', () => nudgeAtlasZoom(1.25));
-  if (zout) zout.addEventListener('click', () => nudgeAtlasZoom(0.8));
-  if (zfit) zfit.addEventListener('click', fitAtlasPlate);
-  document.getElementById('atlas-pack-list')?.addEventListener('click', event => {
-    const preview = event.target.closest('[data-pack-view]');
-    if (preview) {
-      previewCartographerView(preview.dataset.packPreview, preview.dataset.packView, preview);
-      return;
-    }
-    const apply = event.target.closest('[data-pack-apply]');
-    if (apply) applyCartographerPack(apply.dataset.packApply);
-  });
-  if (vp) {
-    vp.addEventListener('wheel', (e) => {
-      if (!e.ctrlKey && !e.metaKey) return;
-      e.preventDefault();
-      nudgeAtlasZoom(e.deltaY < 0 ? 1.15 : 0.87);
-    }, { passive: false });
-  }
-  window.addEventListener('resize', () => {
-    if (document.getElementById('tab-atlas')?.classList.contains('active')) {
-      if (!atlasView.zoom) applyAtlasZoom();
-    }
-  });
+  return atlasPlateBrowserDomain.init();
 }
 
 // ==========================================================================

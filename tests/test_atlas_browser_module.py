@@ -1,0 +1,130 @@
+"""Behavior-preserving illustrated Atlas browser extraction."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "atlas-browser.js").as_posix()
+    source = textwrap.dedent(f"""
+        const atlas = require({json.dumps(module)});
+        const result = (() => {{ {script} }})();
+        Promise.resolve(result).then(value =>
+          process.stdout.write(JSON.stringify(value)));
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_atlas_browser_lifecycle_registers_once_and_disposes_in_reverse_order():
+    result = _run("""
+      const changes = [], controls = new Map();
+      const control = id => {
+        if (!controls.has(id)) controls.set(id, {
+          addEventListener(type) { changes.push(['add', id, type]); },
+          removeEventListener(type) { changes.push(['remove', id, type]); },
+        });
+        return controls.get(id);
+      };
+      const fakeWindow = control('window');
+      const controller = atlas.create({
+        document: {getElementById: control}, window: fakeWindow, state: {},
+      });
+      const first = controller.init(), second = controller.init();
+      const added = changes.slice();
+      controller.dispose(); controller.dispose();
+      return {
+        same: first === controller && second === controller,
+        lifecycle: ['init', 'render', 'dispose'].every(
+          name => typeof controller[name] === 'function'),
+        added, removed: changes.slice(added.length),
+      };
+    """)
+    assert result["same"] is True
+    assert result["lifecycle"] is True
+    assert result["added"] == [
+        ["add", "atlas-zoom-in", "click"],
+        ["add", "atlas-zoom-out", "click"],
+        ["add", "atlas-zoom-fit", "click"],
+        ["add", "atlas-pack-list", "click"],
+        ["add", "atlas-viewport", "wheel"],
+        ["add", "window", "resize"],
+    ]
+    assert result["removed"] == [
+        ["remove", row[1], row[2]] for row in reversed(result["added"])
+    ]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_deferred_and_missing_variant_cards_keep_honest_copy_and_escape_failures():
+    result = _run("""
+      const escapeHtml = value => String(value)
+        .replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+      const controller = atlas.create({document: {}, state: {}, escapeHtml});
+      return {
+        missing: controller.renderMissingVariantCard([
+          {source_file:'world.png', variant:'named'},
+          {source_file:'world.png', variant:'unlabelled'},
+          {source_file:'region.png', variant:'named'},
+        ]),
+        deferred: controller.renderDeferredCard({
+          deferred: [{title:'<bad>', deferred_reason:'need & memory'}],
+          available_later: false,
+          selection: {label_output:'unlabelled'},
+          memory: {peak_gb: 3.2},
+        }),
+      };
+    """)
+    assert "1 plate has no clean lettering base" in result["missing"]
+    assert "does not re-run terrain, climate, settlements, names, or lore" in (
+        " ".join(result["missing"].split())
+    )
+    assert "&lt;bad&gt;" in result["deferred"]
+    assert "need &amp; memory" in result["deferred"]
+    assert 'value="unlabelled" selected' in result["deferred"]
+    assert "Render at draft quality" in result["deferred"]
+
+
+def test_atlas_browser_loads_before_app_and_keeps_private_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    assert index.index('src="atlas-browser.js"') < index.index('src="app.js"')
+    assert "const atlasPlateBrowserDomain = window.AtlasPlateBrowser.create({" in app
+    for name, owner in (
+        ("loadAtlasPlates", "load"),
+        ("refreshAtlasLabels", "refreshLabels"),
+        ("fitAtlasPlate", "fit"),
+        ("setupAtlasViewer", "init"),
+    ):
+        assert f"function {name}" in app
+        assert f"atlasPlateBrowserDomain.{owner}" in app
+
+
+def test_atlas_browser_owns_saved_source_routes_and_generation_handoffs():
+    source = (WEB / "atlas-browser.js").read_text(encoding="utf-8")
+    for route in (
+        "/plates", "/cartographer-packs", "/atlas/render-deferred",
+        "/atlas/render-variants",
+    ):
+        assert route in source
+    assert "label_output: labelOutput" in source
+    assert "missing_only: missingOnly" in source
+    assert "refresh_labels: refreshLabels" in source
+    assert source.count("pollGenerationLogs(result.world_id") == 2
+    assert "version !== loadVersion || state.activeWorldId !== worldId" in source
