@@ -1,0 +1,191 @@
+"""Executable contracts for the extracted map-import workshop controller."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "import-workshop.js").as_posix()
+    source = textwrap.dedent(f"""
+      const workshopModule=require({json.dumps(module)});
+      function classList(initial=[]){{return {{values:new Set(initial),
+        add(name){{this.values.add(name);}},remove(name){{this.values.delete(name);}},
+        contains(name){{return this.values.has(name);}}}};}}
+      function node(id){{return {{id,value:'',files:[],disabled:false,title:'',
+        textContent:'',innerHTML:'',dataset:{{}},classList:classList(),listeners:{{}},
+        addEventListener(name,handler){{this.listeners[name]=handler;}},
+        removeEventListener(name,handler){{if(this.listeners[name]===handler)delete this.listeners[name];}},
+        querySelector:()=>null}};}}
+      const ids=['btn-settings-generate','import-workshop','terrain-heightfield-status',
+        'terrain-heightfield-file','btn-clear-heightfield','heightfield-drop'];
+      const nodes=Object.fromEntries(ids.map(id=>[id,node(id)]));
+      const original=node('original');const readiness=node('readiness');const note=node('note');
+      nodes['import-workshop'].querySelector=selector=>({{
+        '[data-import-original]':original,'.import-uncommitted':readiness,
+        '.import-confirm-note':note}}[selector]||null);
+      const document={{getElementById:id=>nodes[id]||null}};
+      const state={{terrainImportUpload:null,
+        settingsValues:{{terrain_sea_level_fraction:0.42}}}};
+      const calls=[];let overrides=0;let timerId=0;const timers=new Map();
+      class FileReader {{readAsDataURL(file){{this.result='data:image/png;base64,AAAA';
+        this.onload?.();}}}}
+      const escapeHtml=value=>String(value).replaceAll('&','&amp;')
+        .replaceAll('<','&lt;').replaceAll('>','&gt;');
+      const base={{document,state,FileReader,escapeHtml,
+        fetch:async()=>({{ok:false,json:async()=>({{error:'no response'}})}}),
+        updateOverrideCount:()=>overrides++,
+        setTimeout:(callback,delay)=>{{const id=++timerId;timers.set(id,{{callback,delay}});return id;}},
+        clearTimeout:id=>timers.delete(id)}};
+      (async()=>{{
+        {script}
+      }})().catch(error=>{{console.error(error);process.exitCode=1;}});
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True,
+                            text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_inspection_posts_the_cleanup_recipe_and_blocks_generation_until_confirmed():
+    result = _run("""
+      state.terrainImportUpload={name:'coast.png',size:1024,
+        data_url:'data:image/png;base64,AAAA',interpretation:null};
+      const response={using_kind:'colour-map',preview_data_url:'data:image/png;base64,BBBB',
+        detected:{kind:'colour-map',confidence:.91,reason:'edge ocean'},
+        after:{land_share:.36,landmasses:4},applied:[{op:'despeckle'}]};
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{calls.push({url,method:options.method,
+          body:JSON.parse(options.body)});return {ok:true,json:async()=>response};}});
+      const inspected=await controller.inspectImportSource();
+      process.stdout.write(JSON.stringify({inspected,calls,
+        interpretation:state.terrainImportUpload.interpretation,
+        disabled:nodes['btn-settings-generate'].disabled,
+        title:nodes['btn-settings-generate'].title,
+        status:nodes['terrain-heightfield-status'].textContent,
+        html:nodes['import-workshop'].innerHTML,original:original.src}));
+    """)
+    assert result["inspected"] is True
+    assert result["calls"][0]["url"] == "/api/import-workshop/inspect"
+    assert result["calls"][0]["method"] == "POST"
+    assert result["calls"][0]["body"] == {
+        "data_url": "data:image/png;base64,AAAA",
+        "filename": "coast.png",
+        "operations": [{"op": "despeckle", "min_cells": 8}],
+        "kind": "",
+        "sea_level": 0.42,
+        "ocean_sensitivity": 0.22,
+        "intents": ["coastline", "elevation"],
+    }
+    assert result["interpretation"]["confirmed"] is False
+    assert result["disabled"] is True
+    assert result["title"] == "Confirm the interpreted coastline first"
+    assert result["status"] == "coast.png · preview ready · not generated yet"
+    assert "Text, borders, roads and icons" in result["html"]
+    assert result["original"] == "data:image/png;base64,AAAA"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_confirmation_is_explicit_and_reenables_generation():
+    result = _run("""
+      state.terrainImportUpload={name:'coast.png',interpretation:{confirmed:false}};
+      const controller=workshopModule.create(base);const button=node('confirm');
+      controller.syncImportGenerateAvailability();
+      const before=nodes['btn-settings-generate'].disabled;
+      const confirmed=controller.confirmImport(button,nodes['import-workshop']);
+      process.stdout.write(JSON.stringify({before,confirmed,
+        interpretation:state.terrainImportUpload.interpretation,
+        after:nodes['btn-settings-generate'].disabled,title:nodes['btn-settings-generate'].title,
+        button:{text:button.textContent,disabled:button.disabled},
+        readiness:readiness.textContent,note:note.textContent,
+        status:nodes['terrain-heightfield-status'].textContent,overrides}));
+    """)
+    assert result["before"] is True
+    assert result["confirmed"] is True
+    assert result["interpretation"]["confirmed"] is True
+    assert result["after"] is False
+    assert result["title"] == ""
+    assert result["button"] == {"text": "Coastline confirmed", "disabled": True}
+    assert result["readiness"] == "Ready to generate"
+    assert "interpreted coastline" in result["note"]
+    assert result["status"] == "coast.png · coastline confirmed"
+    assert result["overrides"] == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_superseded_inspection_cannot_write_into_a_new_upload():
+    result = _run("""
+      let release;const pending=new Promise(resolve=>release=resolve);
+      const first={name:'first.png',data_url:'data:first',interpretation:null};
+      state.terrainImportUpload=first;
+      const controller=workshopModule.create({...base,
+        fetch:async()=>{await pending;return {ok:true,json:async()=>({using_kind:'heightfield',
+          preview_data_url:'data:preview',detected:{},after:{land_share:.5}})};}});
+      const inspection=controller.inspectImportSource();
+      const second={name:'second.png',data_url:'data:second',interpretation:null};
+      state.terrainImportUpload=second;release();const applied=await inspection;
+      process.stdout.write(JSON.stringify({applied,first:first.interpretation,
+        second:second.interpretation,status:nodes['terrain-heightfield-status'].textContent}));
+    """)
+    assert result == {"applied": False, "first": None, "second": None,
+                      "status": ""}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_file_limits_clear_and_listener_disposal_are_one_lifecycle():
+    result = _run("""
+      const controller=workshopModule.create(base);const initialized=controller.init();
+      nodes['terrain-heightfield-file'].value='chosen';
+      const tooLarge=controller.readImportFile({name:'huge.png',size:controller.maxSourceBytes+1});
+      const largeStatus=nodes['terrain-heightfield-status'].textContent;
+      const accepted=controller.readImportFile({name:'small.png',size:1024});
+      await Promise.resolve();
+      nodes['import-workshop'].listeners.input({target:{dataset:{importSea:''},value:'0.3'}});
+      const timerDelay=[...timers.values()][0].delay;
+      controller.clearTerrainImport();controller.dispose();
+      process.stdout.write(JSON.stringify({initialized,tooLarge,largeStatus,accepted,
+        upload:state.terrainImportUpload,input:nodes['terrain-heightfield-file'].value,
+        status:nodes['terrain-heightfield-status'].textContent,
+        clearHidden:nodes['btn-clear-heightfield'].classList.contains('hidden'),
+        timerDelay,timers:timers.size,listeners:Object.values(nodes)
+          .reduce((count,current)=>count+Object.keys(current.listeners).length,0)}));
+    """)
+    assert result["initialized"] is True
+    assert result["tooLarge"] is False
+    assert result["largeStatus"] == "That file is larger than the 24 MB limit."
+    assert result["accepted"] is True
+    assert result["upload"] is None
+    assert result["input"] == ""
+    assert result["status"] == "Generated terrain will be used."
+    assert result["clearHidden"] is True
+    assert result["timerDelay"] == 250
+    assert result["timers"] == 0
+    assert result["listeners"] == 0
+
+
+def test_module_loads_before_app_and_private_compatibility_shims_remain():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    source = (WEB / "import-workshop.js").read_text(encoding="utf-8")
+    assert index.index('src="import-workshop.js"') < index.index('src="app.js"')
+    assert "const importWorkshopDomain = window.AtlasImportWorkshop.create({" in app
+    for name in (
+        "clearTerrainImport", "resetImportCleanup",
+        "syncImportGenerateAvailability", "importOperations",
+        "inspectImportSource", "renderImportWorkshop", "setupImportWorkshop",
+    ):
+        assert f"function {name}" in app or f"async function {name}" in app
+        method = "init" if name == "setupImportWorkshop" else name
+        assert f"importWorkshopDomain.{method}" in app
+    assert "function dispose()" in source

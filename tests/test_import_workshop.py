@@ -444,10 +444,13 @@ class GenerationIntegrationTests(unittest.TestCase):
     def test_ui_confirms_the_preview_and_generation_uses_its_recipe(self):
         app = (REPO / "web" / "app.js").read_text(
             encoding="utf-8", errors="replace")
+        workshop = (REPO / "web" / "import-workshop.js").read_text(
+            encoding="utf-8", errors="replace")
         server = (REPO / "studio.py").read_text(encoding="utf-8")
-        self.assertIn("data-confirm-import", app)
-        self.assertIn("interpretation.confirmed = true", app)
-        self.assertIn("terrainImportUpload.interpretation?.confirmed", app)
+        self.assertIn("data-confirm-import", workshop)
+        self.assertIn("interpretation.confirmed = true", workshop)
+        self.assertIn("terrainImportUpload.interpretation?.confirmed", workshop)
+        self.assertIn("window.AtlasImportWorkshop.create", app)
         self.assertIn("prepare_generation(", server)
         self.assertIn("terrain_import_recipe.json", server)
         self.assertIn("source_map_original", server)
