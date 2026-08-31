@@ -245,10 +245,12 @@ def test_developer_report_cli_supports_reviewable_json_and_markdown():
 
 
 def test_settings_ui_uses_contract_labels_units_and_steps():
-    source = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    source = (ROOT / "web" / "advanced-settings.js").read_text(
+        encoding="utf-8")
     styles = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
-    assert "help?.label || fallbackSettingLabel(f.name)" in source
+    assert "help?.label || fallbackSettingLabel(field.name)" in source
     assert "help?.unit?.label" in source
     assert "help?.step ??" in source
-    assert "Setting ID: ${escapeHtml(f.name)}" in source
+    assert "escapeHtml(field.name)" in source
+    assert "Setting ID:" in source
     assert ".setting-unit" in styles

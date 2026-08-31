@@ -22,6 +22,8 @@ INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 RECIPES = (ROOT / "web" / "generation-recipes.js").read_text(
     encoding="utf-8")
+ADVANCED_SETTINGS = (ROOT / "web" / "advanced-settings.js").read_text(
+    encoding="utf-8")
 WORLD_DASHBOARD = (ROOT / "web" / "world-dashboard.js").read_text(
     encoding="utf-8")
 CREATE_PRESETS = (ROOT / "web" / "create-presets.js").read_text(
@@ -37,7 +39,8 @@ def _fn(name, end="\n}"):
     Assertions about what code must *not* contain kept matching the comment
     explaining the very rule being asserted.
     """
-    source = RECIPES if f"function {name}" in RECIPES else APP
+    source = next(source for source in (RECIPES, ADVANCED_SETTINGS, APP)
+                  if f"function {name}" in source)
     match = re.search(
         rf"^[ \t]*(?:async\s+)?function\s+{re.escape(name)}\s*\(",
         source, re.M)

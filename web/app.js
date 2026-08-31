@@ -489,6 +489,24 @@ const planetClassificationDomain = window.AtlasPlanetClassification.create({
   escapeHtml,
 });
 
+const advancedSettingsDomain = window.AtlasAdvancedSettings.create({
+  document,
+  state,
+  storage: localStorage,
+  elements: {
+    headerPresetSelect: elements.headerPresetSelect,
+  },
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  CSS: window.CSS,
+  setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimeout: timer => window.clearTimeout(timer),
+  collectSettingsOverrides,
+  readRecipes,
+  queueSettingsDraft,
+  renderCreateContractInputs,
+});
+
 const generationRecipesDomain = window.AtlasGenerationRecipes.create({
   document,
   state,
@@ -2914,22 +2932,6 @@ function setupChronicle() {
 // ==========================================================================
 // Settings — every PlanetConfig field, no Python edit required
 // ==========================================================================
-state.settingsSchema = [];
-state.settingsValues = {};
-state.settingsBaseline = {};
-state.settingsPreset = null;
-// What each control actually changes. Measured server-side by reading the
-// source of every pipeline module, so this is a lookup, not a copy of the
-// knowledge — the client never decides what a setting affects.
-state.settingsHelp = {};
-state.settingsHelpMeta = null;
-state.settingsHelpOpen = new Set();
-state.settingsGroupOpen = new Set();
-try {
-  state.settingsGroupOpen = new Set(JSON.parse(
-    localStorage.getItem('atlasStudio.openSettingsGroups') || '[]'));
-} catch (_error) { /* Use the compact default when storage is unavailable. */ }
-
 // Saved generation recipes and recoverable settings drafts — compatibility shims
 function orderRecipes(list) {
   return generationRecipesDomain.orderRecipes(list);
@@ -3054,519 +3056,97 @@ function collectSettingsOverrides() {
 }
 
 async function loadSettingsSchema(options = {}) {
-  const body = document.getElementById('settings-body');
-  try {
-    // Resolve the picker's value, which is not always a preset id.
-    //
-    // When a recipe is selected this used to be sent to the server verbatim.
-    // No such preset exists, so /api/config silently answered with Balanced:
-    // loading a recipe and then merely re-entering this tab replaced the
-    // sheet with Balanced defaults and dropped every override, while
-    // `state.activePreset` still claimed the recipe's real preset. Callers
-    // that set the picker to a recipe id had to load the schema first and
-    // point the picker afterwards; getting that order right at every call
-    // site is not a contract worth keeping when it can be resolved here once.
-    const selected = (elements.headerPresetSelect
-      && elements.headerPresetSelect.value) || '';
-    const recipe = selected
-      ? readRecipes().find(entry => entry.id === selected) : null;
-    const preset = (recipe ? recipe.preset : selected)
-      || state.activePreset || 'balanced';
-    const res = await fetch(`/api/config?preset=${encodeURIComponent(preset)}`);
-    const data = await res.json();
-    state.settingsSchema = data.groups || [];
-    state.settingsBaseline = {};
-    const reset = !!options.reset || (state.settingsPreset !== null && state.settingsPreset !== preset);
-    if (reset) state.settingsValues = {};
-    state.settingsSchema.forEach(g => g.fields.forEach(f => {
-      if (reset || state.settingsValues[f.name] === undefined) {
-        state.settingsValues[f.name] = f.value;
-      }
-      state.settingsBaseline[f.name] = f.value;
-    }));
-    if (options.values) {
-      Object.entries(options.values).forEach(([key, value]) => {
-        if (state.settingsBaseline[key] !== undefined) state.settingsValues[key] = value;
-      });
-    }
-    state.settingsPreset = preset;
-    renderSettings();
-    // Help is a second, larger request. Fetching it after the sheet is on
-    // screen means a slow answer delays the explanation, not the controls.
-    loadSettingsHelp();
-  } catch (err) {
-    if (body) body.innerHTML = `<div class="empty-state"><p>Could not load settings: ${err}</p></div>`;
-  }
+  return advancedSettingsDomain.loadSettingsSchema(options);
 }
 
-// The settings the studio hides are hidden because the studio owns them; the
-// help endpoint describes exactly the fields the sheet shows, so the two
-// always agree without the client filtering anything.
 async function loadSettingsHelp(options = {}) {
-  const preset = state.settingsPreset || 'balanced';
-  try {
-    const res = await fetch('/api/settings-help', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ preset, values: state.settingsValues || {} }),
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    const byField = {};
-    (data.groups || []).forEach(g => (g.fields || []).forEach(f => {
-      byField[f.field] = f;
-    }));
-    state.settingsHelp = byField;
-    state.settingsHelpMeta = data;
-    if (options.inPlace) refreshSettingHelpBlocks();
-    else renderSettings();
-    updateOverrideCount();
-  } catch (err) {
-    // An unexplained sheet is the status quo, not a failure worth a banner.
-  }
+  return advancedSettingsDomain.loadSettingsHelp(options);
 }
 
 function renderSettings() {
-  const body = document.getElementById('settings-body');
-  const nav = document.getElementById('settings-group-nav');
-  if (!body) return;
-  const groups = state.settingsSchema;
-  if (nav) {
-    nav.innerHTML = groups.map(g =>
-      `<a href="#sg-${cssId(g.id)}" class="settings-nav-link">${g.name} <span>${g.fields.length}</span></a>`
-    ).join('');
-  }
-  body.innerHTML = groups.map(g => `
-    <details class="settings-group" id="sg-${cssId(g.id)}"
-             data-settings-group="${escapeHtml(g.id)}"
-             ${state.settingsGroupOpen.has(g.id) ? 'open' : ''}>
-      <summary><h3>${g.name}</h3><span class="settings-group-count">${g.fields.length} options</span></summary>
-      <div class="settings-fields">
-        ${g.fields.map(renderSettingField).join('')}
-      </div>
-    </details>
-  `).join('');
-  body.querySelectorAll('[data-setting]').forEach(el => {
-    el.addEventListener('change', onSettingChange);
-    el.addEventListener('input', onSettingChange);
-  });
-  // Which explanations are open survives a re-render, so opening one and then
-  // changing a gate elsewhere does not close it again.
-  body.querySelectorAll('[data-help]').forEach(el => {
-    el.addEventListener('toggle', () => {
-      if (el.open) state.settingsHelpOpen.add(el.dataset.help);
-      else state.settingsHelpOpen.delete(el.dataset.help);
-    });
-  });
-  body.querySelectorAll('[data-demo-for]').forEach(el => {
-    el.addEventListener('click', () => showSettingDemo(el.dataset.demoFor));
-  });
-  body.querySelectorAll('[data-settings-group]').forEach(el => {
-    el.addEventListener('toggle', () => {
-      const id = el.dataset.settingsGroup;
-      if (el.open) state.settingsGroupOpen.add(id);
-      else state.settingsGroupOpen.delete(id);
-      try {
-        localStorage.setItem('atlasStudio.openSettingsGroups',
-          JSON.stringify(Array.from(state.settingsGroupOpen)));
-      } catch (_error) { /* Persistence is optional. */ }
-    });
-  });
-  nav?.querySelectorAll('.settings-nav-link').forEach(link => {
-    link.addEventListener('click', () => {
-      const group = document.querySelector(link.getAttribute('href'));
-      if (group?.tagName === 'DETAILS') group.open = true;
-    });
-  });
-  updateOverrideCount();
+  return advancedSettingsDomain.renderSettings();
 }
 
-function cssId(s) {
-  return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+function cssId(value) {
+  return advancedSettingsDomain.cssId(value);
 }
 
 function renderSettingChoiceOptions(choices, selectedValue) {
-  return (choices || []).map(choice => {
-    const value = typeof choice === 'string' ? choice : choice.value;
-    const label = typeof choice === 'string' ? choice : (choice.label || choice.value);
-    const selected = String(value) === String(selectedValue) ? ' selected' : '';
-    return `<option value="${escapeHtml(value)}"${selected}>${escapeHtml(label)}</option>`;
-  }).join('');
+  return advancedSettingsDomain.renderSettingChoiceOptions(
+    choices, selectedValue);
 }
 
 function fallbackSettingLabel(name) {
-  const acronyms = { sst: 'SST', itcz: 'ITCZ', au: 'AU', json: 'JSON', koppen: 'Köppen' };
-  const words = String(name || '').split('_').filter(Boolean).map((word, index) => {
-    if (acronyms[word]) return acronyms[word];
-    if (word === 'n' && index === 0) return 'Number of';
-    if (word === 'w' && index === 0) return '';
-    if (word === 'min') return 'minimum';
-    if (word === 'max') return 'maximum';
-    return word;
-  }).filter(Boolean);
-  if (String(name || '').startsWith('w_')) words.push('weight');
-  const label = words.join(' ');
-  return label ? label[0].toUpperCase() + label.slice(1) : String(name || '');
+  return advancedSettingsDomain.fallbackSettingLabel(name);
 }
 
-function renderSettingField(f) {
-  const val = state.settingsValues[f.name];
-  const dirty = String(val) !== String(state.settingsBaseline[f.name]);
-  const hasRange = f.min !== null && f.min !== undefined;
-  const help = state.settingsHelp[f.name];
-  // The row used to be one <label>. It now also carries an explanation, and a
-  // <details> inside a label would toggle the control every time somebody
-  // opened it — so the label moved onto the text and points at the input by id.
-  const id = `set-${cssId(f.name)}`;
-  let control = '';
-  if (f.type === 'bool') {
-    control = `<input type="checkbox" id="${id}" data-setting="${f.name}" data-type="bool" ${val ? 'checked' : ''}>`;
-  } else if (f.type === 'int' || f.type === 'float') {
-    // Bounded where a value outside the range would break the world rather
-    // than merely make a strange one. Fields with no range are unbounded.
-    const range = hasRange ? ` min="${f.min}" max="${f.max}"` : '';
-    const step = help?.step ?? (f.type === 'int' ? '1' : 'any');
-    control = `<input type="number" id="${id}" data-setting="${f.name}" data-type="${f.type}"` +
-              ` value="${val}" step="${escapeHtml(step)}"${range}>`;
-  } else if (f.type === 'str' && f.choices?.length) {
-    control = `<select id="${id}" data-setting="${f.name}" data-type="str">` +
-              `${renderSettingChoiceOptions(f.choices, val)}</select>`;
-  } else {
-    control = `<input type="text" id="${id}" data-setting="${f.name}" data-type="${f.type}"` +
-              ` value="${val == null ? '' : escapeHtml(val)}">`;
-  }
-  const label = help?.label || fallbackSettingLabel(f.name);
-  const unit = help?.unit?.label;
-  const showUnit = unit && !['on/off', 'choice', 'text', 'dimensionless'].includes(unit);
-  const unitMarkup = showUnit
-    ? `<span class="setting-unit">${escapeHtml(unit)}</span>` : '';
-  const limit = hasRange
-    ? `<span class="setting-range">${escapeHtml(f.min)} – ${escapeHtml(f.max)}</span>` : '';
-  // The note stays where it always was when there is no help yet, so the
-  // sheet is never worse than it was before this loaded.
-  const summary = (help && help.definition) || f.note || '';
-  return `
-    <div class="setting-row ${dirty ? 'dirty' : ''} ${help ? `cost-${help.cost.id}` : ''}"
-         data-setting-row="${f.name}">
-      <label class="setting-meta" for="${id}">
-        <span class="setting-name" title="Setting ID: ${escapeHtml(f.name)}">${escapeHtml(label)}${unitMarkup}${limit}</span>
-        ${summary ? `<span class="setting-note">${escapeHtml(summary)}</span>` : ''}
-      </label>
-      ${control}
-      ${renderSettingHelp(f, help)}
-    </div>`;
+function renderSettingField(field) {
+  return advancedSettingsDomain.renderSettingField(field);
 }
 
-// The badge is the one-glance answer: an author scanning three hundred rows
-// wants to know which of them can move a mountain before they read a word.
 function renderSettingCostBadge(help) {
-  if (!help) return '';
-  return `<span class="setting-cost setting-cost-${help.cost.id}"
-                title="${escapeHtml(help.cost.detail)}">${escapeHtml(help.cost.label)}</span>`;
+  return advancedSettingsDomain.renderSettingCostBadge(help);
 }
 
 function renderSettingHelp(field, help) {
-  if (!help) return '';
-  const open = state.settingsHelpOpen.has(field.name);
-  const chips = help.affects.map(a =>
-    `<span class="affect-chip kind-${a.kind}" title="${escapeHtml(a.detail)}">${escapeHtml(a.name)}</span>`
-  ).join('');
-  const negative = help.does_not_affect.length
-    ? `<div class="help-line help-negative"><span class="help-label">Does not affect</span>
-         ${help.does_not_affect.map(a =>
-           `<span class="affect-chip chip-off">${escapeHtml(a.name)}</span>`).join('')}</div>`
-    : '';
-  const warnings = renderSettingWarnings(help);
-  const prov = renderSettingProvenance(help);
-  return `
-    <details class="setting-help" data-help="${field.name}" ${open ? 'open' : ''}>
-      <summary>
-        ${renderSettingCostBadge(help)}
-        <span class="setting-help-toggle">What does this change?</span>
-      </summary>
-      <div class="setting-help-body">
-        <p class="help-cost">${escapeHtml(help.cost.detail)}</p>
-        ${chips ? `<div class="help-line"><span class="help-label">Affects</span>${chips}</div>`
-                : `<div class="help-line"><span class="help-label">Affects</span>
-                     <span class="affect-chip chip-off">nothing</span></div>`}
-        ${negative}
-        <div class="setting-warnings" data-warnings="${field.name}">${warnings}</div>
-        ${prov}
-        ${renderSettingDemoSlot(field)}
-      </div>
-    </details>`;
+  return advancedSettingsDomain.renderSettingHelp(field, help);
 }
 
-// A demonstration is offered only where one can be computed by calling the
-// simulation's own code. Everywhere else the server explains why not and
-// points at Preview — which is what the item asked for instead of an
-// instant result that would have been made up.
 function renderSettingDemoSlot(field) {
-  const previewable = (state.settingsHelpMeta || {}).previewable || [];
-  if (!previewable.includes(field.name)) return '';
-  return `<div class="setting-demo" data-demo="${field.name}">
-            <button type="button" class="text-btn demo-btn"
-                    data-demo-for="${field.name}">Show me what this does</button>
-          </div>`;
+  return advancedSettingsDomain.renderSettingDemoSlot(field);
 }
 
 async function showSettingDemo(name) {
-  const slot = document.querySelector(`[data-demo="${name}"]`);
-  if (!slot) return;
-  slot.innerHTML = '<p class="help-prov">Working it out…</p>';
-  const value = state.settingsValues[name];
-  const params = new URLSearchParams({
-    field: name,
-    preset: state.settingsPreset || 'balanced',
-  });
-  if (value !== undefined && value !== null) params.set('value', String(value));
-  try {
-    const res = await fetch(`/api/setting-preview?${params}`);
-    const data = await res.json();
-    slot.innerHTML = data.available
-      ? renderSettingChart(data)
-      : `<p class="help-prov">${escapeHtml(data.why_not || '')}</p>`;
-  } catch (err) {
-    slot.innerHTML = `<p class="help-prov">Could not work that out: ${escapeHtml(String(err))}</p>`;
-  }
+  return advancedSettingsDomain.showSettingDemo(name);
 }
 
-// Drawn as an SVG rather than a bitmap so it stays crisp, and plotted on one
-// shared vertical scale so the two curves can actually be compared — two
-// separately-normalised lines would make every change look the same size.
 function renderSettingChart(data) {
-  const w = 300;
-  const h = 92;
-  const pad = 4;
-  const all = data.series.flatMap(s => s.y);
-  const lo = Math.min(...all);
-  const hi = Math.max(...all);
-  const span = (hi - lo) || 1;
-  const n = data.x.length;
-  const path = ys => ys.map((y, i) => {
-    const px = pad + (i / (n - 1)) * (w - 2 * pad);
-    const py = h - pad - ((y - lo) / span) * (h - 2 * pad);
-    return `${i ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`;
-  }).join('');
-  const lines = data.series.map(s =>
-    `<path d="${path(s.y)}" class="demo-line demo-${s.role}" fill="none"/>`).join('');
-  const legend = data.series.map(s =>
-    `<span class="demo-key demo-${s.role}">${escapeHtml(s.label)}</span>`).join('');
-  const axis = `${escapeHtml(data.x[0])} → ${escapeHtml(data.x[n - 1])} ${escapeHtml(data.x_label)}`;
-  return `
-    <figure class="setting-chart">
-      <figcaption>${escapeHtml(data.title)}</figcaption>
-      <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img"
-           aria-label="${escapeHtml(data.title)}">${lines}</svg>
-      <div class="demo-scale">
-        <span>top ${escapeHtml(hi.toFixed(1))} ${escapeHtml(data.y_label)}</span>
-        <span>${escapeHtml(axis)}</span>
-        <span>bottom ${escapeHtml(lo.toFixed(1))}</span>
-      </div>
-      <div class="demo-legend">${legend}</div>
-      <p class="demo-source">${escapeHtml(data.source || '')}</p>
-      ${data.caveat ? `<p class="demo-source demo-caveat">${escapeHtml(data.caveat)}</p>` : ''}
-    </figure>`;
+  return advancedSettingsDomain.renderSettingChart(data);
 }
 
 function renderSettingWarnings(help) {
-  if (!help || !help.warnings.length) return '';
-  return help.warnings.map(w =>
-    `<p class="help-warning warn-${w.kind}">${escapeHtml(w.text)}</p>`).join('');
+  return advancedSettingsDomain.renderSettingWarnings(help);
 }
 
-// Three-way, because "not the default" and "not what the preset asked for" are
-// different facts and only one of them is the author's own doing.
-//
-// The two reference values — the built-in default and what the preset asked
-// for — come from the server. Which of the three cases applies is decided here
-// against what is in the box right now, because the alternative is a sentence
-// that goes stale the moment somebody types: the panel said "this is the
-// built-in default" over a field the author had just changed to 45.
 function renderSettingProvenance(help) {
-  const p = help.provenance;
-  if (!p) return '';
-  return `<p class="help-prov" data-prov="${help.field}">${settingProvenanceText(help)}</p>`;
+  return advancedSettingsDomain.renderSettingProvenance(help);
 }
 
 function settingProvenanceText(help) {
-  const p = help.provenance;
-  const live = state.settingsValues[help.field];
-  const changed = live !== undefined
-    && String(live) !== String(p.preset);
-  if (changed) {
-    return `You changed this to <strong>${escapeHtml(String(live))}</strong>. `
-      + (p.from_preset
-        ? `The preset asked for ${escapeHtml(String(p.preset))}.`
-        : `The default is ${escapeHtml(String(p.default))}.`);
-  }
-  if (p.from_preset) {
-    return `The preset set this to <strong>${escapeHtml(String(p.preset))}</strong>; `
-      + `the built-in default is ${escapeHtml(String(p.default))}.`;
-  }
-  return 'This is the built-in default.';
+  return advancedSettingsDomain.settingProvenanceText(help);
 }
 
-// Updated in place rather than by re-rendering the sheet. Re-rendering while
-// somebody is typing in a number field takes the caret with it.
 function refreshSettingHelpBlocks() {
-  const body = document.getElementById('settings-body');
-  if (!body) return;
-  body.querySelectorAll('[data-warnings]').forEach(node => {
-    const help = state.settingsHelp[node.dataset.warnings];
-    node.innerHTML = renderSettingWarnings(help);
-  });
-  body.querySelectorAll('[data-setting-row]').forEach(node => {
-    const help = state.settingsHelp[node.dataset.settingRow];
-    if (!help) return;
-    node.className = node.className.replace(/\bcost-\S+/g, '').trim()
-      + ` cost-${help.cost.id}`;
-  });
+  return advancedSettingsDomain.refreshSettingHelpBlocks();
 }
 
-// Clamp as the author types, and say so, rather than accepting a number that
-// will be silently corrected somewhere behind the API.
 function clampSetting(input) {
-  if (input.type !== 'number') return null;
-  const lo = input.min === '' ? null : parseFloat(input.min);
-  const hi = input.max === '' ? null : parseFloat(input.max);
-  let v = parseFloat(input.value);
-  if (!isFinite(v)) return null;
-  let out = v;
-  if (lo !== null && v < lo) out = lo;
-  if (hi !== null && v > hi) out = hi;
-  if (out === v) { input.classList.remove('out-of-range'); return null; }
-  input.value = out;
-  input.classList.add('out-of-range');
-  setTimeout(() => input.classList.remove('out-of-range'), 900);
-  return out;
+  return advancedSettingsDomain.clampSetting(input);
 }
 
-function onSettingChange(e) {
-  const el = e.target;
-  const name = el.dataset.setting;
-  const typ = el.dataset.type;
-  if (e.type === 'change') clampSetting(el);
-  let val;
-  if (typ === 'bool') val = !!el.checked;
-  else if (typ === 'int') val = parseInt(el.value, 10);
-  else if (typ === 'float') val = parseFloat(el.value);
-  else val = el.value;
-  state.settingsValues[name] = val;
-  el.closest('.setting-row').classList.toggle('dirty',
-    String(val) !== String(state.settingsBaseline[name]));
-  refreshSettingRowHelp(name);
-  updateOverrideCount();
-  // A gate is the one change that alters what *other* rows say about
-  // themselves, so it is the only one worth asking the server about again.
-  if (state.settingsHelpMeta && isSettingsGate(name)) scheduleSettingsHelpRefresh();
+function onSettingChange(event) {
+  return advancedSettingsDomain.onSettingChange(event);
 }
 
-// Anything in one row's own panel that depends on that row's value. Kept to
-// the one row, and to text nodes only, so typing is never interrupted.
 function refreshSettingRowHelp(name) {
-  const help = state.settingsHelp[name];
-  if (!help) return;
-  const prov = document.querySelector(`[data-prov="${CSS.escape(name)}"]`);
-  if (prov) prov.innerHTML = settingProvenanceText(help);
-  // A chart drawn for the old value is no longer about what is in the box, so
-  // it goes back to being an offer rather than quietly describing a number the
-  // author has moved on from.
-  const demo = document.querySelector(`[data-demo="${CSS.escape(name)}"]`);
-  if (demo && demo.querySelector('svg')) {
-    demo.innerHTML = `<button type="button" class="text-btn demo-btn"
-                        data-demo-for="${name}">Show me what this does</button>`;
-    demo.querySelector('button').addEventListener(
-      'click', () => showSettingDemo(name));
-  }
+  return advancedSettingsDomain.refreshSettingRowHelp(name);
 }
 
 function isSettingsGate(name) {
-  const help = state.settingsHelp[name];
-  return !!(help && help.warnings.some(w => w.kind === 'gate'));
+  return advancedSettingsDomain.isSettingsGate(name);
 }
 
-let settingsHelpTimer = null;
 function scheduleSettingsHelpRefresh() {
-  clearTimeout(settingsHelpTimer);
-  settingsHelpTimer = setTimeout(() => loadSettingsHelp({ inPlace: true }), 200);
+  return advancedSettingsDomain.scheduleSettingsHelpRefresh();
 }
 
 function updateOverrideCount() {
-  const n = Object.keys(collectSettingsOverrides()).length;
-  const el = document.getElementById('settings-override-count');
-  if (el) {
-    el.textContent = state.terrainImportUpload
-      ? `Imported terrain${n ? ` plus ${n} setting override${n === 1 ? '' : 's'}` : ''} will apply to the next generate.`
-      : n
-      ? `${n} override${n === 1 ? '' : 's'} will apply to the next generate.`
-      : 'No overrides — using preset defaults.';
-  }
-  // A restored draft is otherwise invisible from Create, where the button
-  // into the sheet lives — and invisible state that changes what Generate
-  // does is the problem this feature would have introduced.
-  const badge = document.getElementById('advanced-settings-count');
-  if (badge) {
-    badge.textContent = n ? String(n) : '';
-    badge.hidden = !n;
-  }
-  queueSettingsDraft();
-  renderResolvedSettings();
-  renderCreateContractInputs();
+  return advancedSettingsDomain.updateOverrideCount();
 }
 
-// The resolved-setting summary: what the preset supplied, what you changed,
-// and — the part that decides whether this costs forty minutes — how deep the
-// changes reach. Counting is done over the server's own answer rather than
-// re-derived here, so the sidebar and the rows cannot disagree.
 function renderResolvedSettings() {
-  const el = document.getElementById('settings-resolved');
-  if (!el) return;
-  const help = state.settingsHelp || {};
-  if (!Object.keys(help).length) { el.innerHTML = ''; return; }
-  const overrides = collectSettingsOverrides();
-  const names = Object.keys(overrides);
-  const fromPreset = Object.values(help)
-    .filter(f => f.provenance && f.provenance.from_preset && !names.includes(f.field));
-  const costs = {};
-  names.forEach(name => {
-    const record = help[name];
-    if (!record) return;
-    costs[record.cost.id] = (costs[record.cost.id] || 0) + 1;
-  });
-  const inert = names.filter(name =>
-    (help[name] || {}).cost && help[name].cost.id === 'none');
-  const ignored = names.filter(name =>
-    (help[name] || {}).warnings && help[name].warnings.some(w => w.kind === 'ignored'));
-
-  const rows = [];
-  rows.push(`<li><strong>${fromPreset.length}</strong> set by the
-             ${escapeHtml(state.settingsPreset || 'balanced')} preset</li>`);
-  rows.push(`<li><strong>${names.length}</strong> changed by you</li>`);
-  if (costs.deep) {
-    rows.push(`<li class="resolved-deep"><strong>${costs.deep}</strong> of yours
-               reach the physical simulation — a full rebuild</li>`);
-  }
-  if (costs.late) {
-    rows.push(`<li><strong>${costs.late}</strong> move people and places only</li>`);
-  }
-  if (costs.presentation || costs.narrative) {
-    rows.push(`<li><strong>${(costs.presentation || 0) + (costs.narrative || 0)}</strong>
-               change only how the world is drawn or written</li>`);
-  }
-  if (ignored.length) {
-    rows.push(`<li class="resolved-warn"><strong>${ignored.length}</strong> of yours
-               ${ignored.length === 1 ? 'is' : 'are'} switched off by another
-               setting: ${ignored.map(escapeHtml).join(', ')}</li>`);
-  }
-  if (inert.length) {
-    rows.push(`<li class="resolved-warn"><strong>${inert.length}</strong> of yours
-               ${inert.length === 1 ? 'does' : 'do'} nothing at all:
-               ${inert.map(escapeHtml).join(', ')}</li>`);
-  }
-  el.innerHTML = `<h4>Resolved settings</h4><ul>${rows.join('')}</ul>`;
+  return advancedSettingsDomain.renderResolvedSettings();
 }
-
 document.addEventListener('DOMContentLoaded', () => {
   const btnReset = document.getElementById('btn-settings-reset');
   const btnSaveRecipe = document.getElementById('btn-settings-save-recipe');

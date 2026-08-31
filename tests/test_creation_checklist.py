@@ -119,10 +119,15 @@ def test_every_exposed_string_setting_is_a_bounded_choice():
 def test_both_setup_surfaces_render_choice_settings_as_selects():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(root, "web", "app.js"), encoding="utf-8") as handle:
-        source = handle.read()
-    for function_name, next_function in (
-        ("function renderSettingField", "function renderSettingCostBadge"),
-        ("function renderChecklistField", "function renderChecklistReview"),
+        app_source = handle.read()
+    with open(os.path.join(root, "web", "advanced-settings.js"),
+              encoding="utf-8") as handle:
+        settings_source = handle.read()
+    for source, function_name, next_function in (
+        (settings_source, "function renderSettingField",
+         "function renderSettingCostBadge"),
+        (app_source, "function renderChecklistField",
+         "function renderChecklistReview"),
     ):
         block = source[source.index(function_name):source.index(next_function)]
         assert ".choices?.length" in block

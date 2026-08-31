@@ -1,0 +1,168 @@
+"""Executable contracts for the extracted Advanced Settings controller."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "advanced-settings.js").as_posix()
+    source = textwrap.dedent(f"""
+      const settingsModule=require({json.dumps(module)});
+      function classList(initial=[]){{return {{values:new Set(initial),
+        add(name){{this.values.add(name);}},remove(name){{this.values.delete(name);}},
+        toggle(name,force){{if(force)this.values.add(name);else this.values.delete(name);}}}};}}
+      function node(id){{return {{id,innerHTML:'',textContent:'',hidden:false,
+        className:'setting-row',classList:classList(),dataset:{{}},listeners:{{}},
+        querySelectorAll:()=>[],querySelector:()=>null,
+        addEventListener(name,handler){{this.listeners[name]=handler;}},
+        getAttribute(name){{return this[name];}}}};}}
+      const body=node('settings-body');const nav=node('settings-group-nav');
+      const status=node('settings-override-count');const badge=node('advanced-settings-count');
+      const resolved=node('settings-resolved');const nodes=new Map([
+        [body.id,body],[nav.id,nav],[status.id,status],[badge.id,badge],
+        [resolved.id,resolved]]);
+      const document={{getElementById:id=>nodes.get(id)||null,querySelector:()=>null}};
+      const saved=new Map();const storage={{getItem:key=>saved.get(key)||null,
+        setItem:(key,value)=>saved.set(key,value)}};
+      const state={{activePreset:'balanced',terrainImportUpload:null}};
+      const select={{value:'balanced'}};const calls=[];let overrides={{}};
+      let timerId=0;const timers=new Map();
+      const escapeHtml=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;')
+        .replaceAll('>','&gt;').replaceAll('"','&quot;');
+      const base={{document,state,storage,elements:{{headerPresetSelect:select}},
+        escapeHtml,CSS:{{escape:value=>String(value)}},
+        fetch:async()=>({{ok:false,json:async()=>({{}})}}),
+        setTimeout:(callback,delay)=>{{const id=++timerId;timers.set(id,{{callback,delay}});return id;}},
+        clearTimeout:id=>timers.delete(id),collectSettingsOverrides:()=>overrides,
+        readRecipes:()=>[],queueSettingsDraft:()=>calls.push('draft'),
+        renderCreateContractInputs:()=>calls.push('contract')}};
+      (async()=>{{
+        {script}
+      }})().catch(error=>{{console.error(error);process.exitCode=1;}});
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True,
+                            text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_recipe_selection_resolves_to_real_preset_and_unknown_values_are_dropped():
+    result = _run("""
+      select.value='recipe-7';
+      const schema={groups:[{id:'shape',name:'Shape',fields:[
+        {name:'count',type:'int',value:4,min:1,max:9,note:'How many'},
+        {name:'mode',type:'str',value:'calm',min:null,max:null,
+          choices:[{value:'calm',label:'Calm'},{value:'wild',label:'Wild'}]}]}]};
+      const controller=settingsModule.create({...base,
+        readRecipes:()=>[{id:'recipe-7',preset:'islands'}],
+        fetch:async(url,options)=>{calls.push([url,options?.method||'GET']);
+          return url.startsWith('/api/config')
+            ? {ok:true,json:async()=>schema}:{ok:false,json:async()=>({})};}});
+      await controller.loadSettingsSchema({values:{count:7,retired:99}});
+      await Promise.resolve();
+      process.stdout.write(JSON.stringify({calls,state,html:body.innerHTML}));
+    """)
+    assert result["calls"][0] == ["/api/config?preset=islands", "GET"]
+    assert result["state"]["settingsPreset"] == "islands"
+    assert result["state"]["settingsValues"] == {"count": 7, "mode": "calm"}
+    assert 'data-type="str"' in result["html"]
+    assert 'value="calm" selected' in result["html"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_disclosure_state_is_restored_and_each_toggle_is_persisted():
+    result = _run("""
+      saved.set('atlasStudio.openSettingsGroups',JSON.stringify(['physical']));
+      const disclosure=node('physical');disclosure.dataset.settingsGroup='physical';
+      body.querySelectorAll=selector=>selector==='[data-settings-group]'?[disclosure]:[];
+      state.settingsSchema=[{id:'physical',name:'Physical',fields:[]}];
+      const controller=settingsModule.create(base);state.settingsSchema=[
+        {id:'physical',name:'Physical',fields:[]}];controller.renderSettings();
+      const opened=body.innerHTML.includes('data-settings-group="physical"')
+        && body.innerHTML.includes('open');
+      disclosure.open=false;disclosure.listeners.toggle();
+      process.stdout.write(JSON.stringify({opened,
+        stored:JSON.parse(saved.get('atlasStudio.openSettingsGroups'))}));
+    """)
+    assert result == {"opened": True, "stored": []}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_numeric_inputs_clamp_and_gate_help_refresh_is_debounced():
+    result = _run("""
+      const controller=settingsModule.create(base);
+      const range={type:'number',min:'2',max:'8',value:'1',classList:classList()};
+      const clamped=controller.clampSetting(range);
+      state.settingsBaseline={rain:4};state.settingsValues={rain:4};
+      state.settingsHelpMeta={};state.settingsHelp={rain:{field:'rain',
+        warnings:[{kind:'gate'}],cost:{id:'deep'}}};overrides={rain:7};
+      const row={classList:classList()};
+      const control={type:'number',value:'7',dataset:{setting:'rain',type:'int'},
+        classList:classList(),closest:()=>row};
+      controller.onSettingChange({type:'input',target:control});
+      const delays=[...timers.values()].map(timer=>timer.delay).sort();
+      controller.dispose();
+      process.stdout.write(JSON.stringify({clamped,value:range.value,delays,
+        dirty:row.classList.values.has('dirty'),status:status.textContent,
+        badge:badge.textContent,timers:timers.size,calls}));
+    """)
+    assert result["clamped"] == 2
+    assert result["value"] == 2
+    assert result["delays"] == [200, 900]
+    assert result["dirty"] is True
+    assert result["status"] == "1 override will apply to the next generate."
+    assert result["badge"] == "1"
+    assert result["timers"] == 1  # the transient clamp highlight remains
+    assert result["calls"] == ["draft", "contract"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_help_rendering_escapes_content_and_keeps_measured_provenance():
+    result = _run("""
+      const controller=settingsModule.create(base);
+      state.settingsValues={mode:'wild'};state.settingsBaseline={mode:'calm'};
+      state.settingsHelpOpen.add('mode');
+      const help={field:'mode',label:'Mode <unsafe>',definition:'Choose <one>',
+        unit:{label:'choice'},step:null,cost:{id:'late',label:'People only',detail:'Moves people'},
+        affects:[{kind:'society',name:'Settlements',detail:'Placement'}],
+        does_not_affect:[{name:'Terrain'}],warnings:[],
+        provenance:{preset:'calm',default:'calm',from_preset:false}};
+      state.settingsHelp={mode:help};
+      const html=controller.renderSettingField({name:'mode',type:'str',value:'calm',
+        min:null,max:null,choices:['calm','wild']});
+      process.stdout.write(JSON.stringify({html,
+        provenance:controller.settingProvenanceText(help)}));
+    """)
+    assert "Mode &lt;unsafe&gt;" in result["html"]
+    assert "Choose &lt;one&gt;" in result["html"]
+    assert 'data-help="mode" open' in result["html"]
+    assert "You changed this to <strong>wild</strong>" in result["provenance"]
+
+
+def test_module_loads_before_recipes_and_app_keeps_compatibility_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    source = (WEB / "advanced-settings.js").read_text(encoding="utf-8")
+    assert index.index('src="advanced-settings.js"') < index.index(
+        'src="generation-recipes.js"')
+    assert "const advancedSettingsDomain = window.AtlasAdvancedSettings.create({" in app
+    for name in (
+        "loadSettingsSchema", "loadSettingsHelp", "renderSettings",
+        "renderSettingField", "renderSettingChoiceOptions", "clampSetting",
+        "updateOverrideCount", "renderResolvedSettings",
+    ):
+        assert f"function {name}" in app or f"async function {name}" in app
+        assert f"advancedSettingsDomain.{name}" in app
+    assert "function dispose()" in source
