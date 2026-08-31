@@ -4123,7 +4123,8 @@ function renderMapLibraryEntry(entry) {
     const kind = mapViewKindLabel(view);
     const canCreate = Boolean(!view.available && view.create_action?.endpoint);
     const unavailable = (view.available || canCreate) ? '' : 'disabled';
-    const title = view.description || (view.available
+    const title = (!view.available && view.contract?.availability?.message)
+      || view.description || (view.available
       ? view.title
       : `${view.title} is not present in this saved world. Re-simulate it with the current version to create this view.`);
     return `<button type="button" class="layer-btn ${view.id === state.activeLayer ? 'active' : ''} ${canCreate ? 'can-create' : ''}"
@@ -4152,18 +4153,21 @@ function renderMapLibraryEntry(entry) {
     !primary.available && primary.create_action?.endpoint);
   const unavailable = (primary.available || canCreatePrimary)
     ? '' : 'disabled';
-  const title = primary.description || entry.title;
+  const title = (!primary.available && primary.contract?.availability?.message)
+    || primary.description || entry.title;
   const variants = entry.views.map(view => {
     const selected = view.id === state.activeLayer;
     const canCreate = Boolean(!view.available && view.create_action?.endpoint);
     const disabled = (view.available || canCreate) ? '' : 'disabled';
     const label = view.variant === 'unlabelled' ? 'No labels' : 'Labeled';
+    const variantTitle = (!view.available && view.contract?.availability?.message)
+      || view.description || view.title;
     return `<button type="button"
                     class="map-atlas-variant ${selected ? 'active' : ''} ${canCreate ? 'can-create' : ''}"
                     data-map-atlas-variant data-layer="${escapeHtml(view.id)}"
                     ${canCreate ? `data-create-map-view="${escapeHtml(view.id)}"` : ''}
                     aria-pressed="${selected}" ${disabled}
-                    title="${escapeHtml(view.description || view.title)}">
+                    title="${escapeHtml(variantTitle)}">
               ${escapeHtml(label)}${canCreate ? '<span>create</span>' : ''}
             </button>`;
   }).join('');
@@ -4683,7 +4687,8 @@ function updateMapViewDetails(view, activeUrl = mapViewUrl(view)) {
     scale: mapDetailOriginalScale(view),
     original: true,
   });
-  elements.activeMapImg.alt = `${view.title} for the active world`;
+  elements.activeMapImg.alt = view.contract?.visual_encoding?.accessibility?.alt_text
+    || `${view.title} map for the active world`;
   elements.mapMouseCoords.textContent = view.inspectable === false
     ? 'Composite or illustrated sheet · cell inspection is unavailable'
     : 'Hover for coordinates · click to inspect';

@@ -21,13 +21,16 @@ from .dynamic_maps import dynamic_map_spec
 from .manifest import read_json
 from .map_frame import plate_frame
 from .plates import WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME
-from .upsample import (SCALED_SOURCE_FILES, SUPPORTED_SCALES,
+from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
+                       SCALED_SOURCE_FILES, SCALED_VIEW_REGISTRY,
+                       SUPPORTED_SCALES,
                        dashboard_resolution_contract,
                        scaled_view_required_fields,
                        scaled_view_required_files)
 
 
-# Schema 16 adds labeled/no-label continent and region variants. Schema 15
+# Schema 17 adds a governed contract to every map entry. Schema 16 adds
+# labeled/no-label continent and region variants. Schema 15
 # adds crust age and igneous provinces. Schema 14 adds selectable
 # continuous soil properties. Schema 13 adds
 # groundwater bodies. Schema 12 adds annual sea ice and
@@ -40,7 +43,8 @@ from .upsample import (SCALED_SOURCE_FILES, SUPPORTED_SCALES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 16
+MAP_CATALOG_SCHEMA_VERSION = 17
+MAP_CONTRACT_SCHEMA_VERSION = 1
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
     "Vector linework stays sharp at any zoom, but the simulation did not "
@@ -300,6 +304,164 @@ STYLE_DESCRIPTIONS = {
     "realms": "Travel-cost territories grown from civilisation centres, with distinct realms, frontiers, and unclaimed wilderness.",
     "ink": "High-contrast monochrome artwork for printing or paint-over work.",
     "grimdark": "An obsidian-and-blood interpretation for a harsher setting.",
+}
+
+
+# ---------------------------------------------------------------------------
+# Governed map contracts
+# ---------------------------------------------------------------------------
+# Scalable/dynamic maps derive their source fields and files from
+# SCALED_VIEW_REGISTRY. Only products that are deliberately absent from that
+# registry need a source declaration here. This keeps the renderer allowlist,
+# availability checks, and public contract on the same dependency graph.
+
+STATIC_VIEW_SOURCE_FIELDS = {
+    "globes": ("elevation", "land", "is_river", "lake"),
+    "tectonics": (
+        "plate_id", "boundary_type", "boundary_intensity",
+        "plate_velocity_east", "plate_velocity_north", "land",
+    ),
+    "glacial": ("glacial_intensity", "land"),
+    "currents": ("current_u", "current_v", "sst_anomaly", "land"),
+    "tides": ("coastal_tidal_range_m", "land"),
+    "seasonal_temperature": tuple(
+        f"season_{season}_temperature"
+        for season in ("midwinter", "spring", "midsummer", "autumn")
+    ) + ("land",),
+    "seasonal_precipitation": tuple(
+        f"season_{season}_precip_raw"
+        for season in ("midwinter", "spring", "midsummer", "autumn")
+    ) + ("land",),
+    "wind_midwinter": (
+        "season_midwinter_pressure", "season_midwinter_wind_u",
+        "season_midwinter_wind_v", "land",
+    ),
+    "wind_spring": (
+        "season_spring_pressure", "season_spring_wind_u",
+        "season_spring_wind_v", "land",
+    ),
+    "wind_midsummer": (
+        "season_midsummer_pressure", "season_midsummer_wind_u",
+        "season_midsummer_wind_v", "land",
+    ),
+    "wind_autumn": (
+        "season_autumn_pressure", "season_autumn_wind_u",
+        "season_autumn_wind_v", "land",
+    ),
+    "biome_key": ("biome_id", "land"),
+    "civilization": ("suitability", "is_major_river", "land"),
+}
+
+STYLE_SOURCE_FIELDS = {
+    "political": ("elevation", "land", "is_river", "lake"),
+    "realms": ("elevation", "land", "is_river", "lake", "realm"),
+    "ink": ("elevation", "land", "is_river", "lake", "canopy"),
+    "grimdark": (
+        "elevation", "land", "is_river", "lake", "fantasy_id",
+        "fantasy_intensity",
+    ),
+}
+DEFAULT_STYLE_SOURCE_FIELDS = (
+    "elevation", "land", "biome_id", "canopy", "is_river", "lake",
+)
+ATLAS_SOURCE_FIELDS = (
+    "elevation", "land", "biome_id", "canopy", "is_river", "lake",
+    "realm", "fantasy_id", "fantasy_intensity",
+)
+VECTOR_SOURCE_FIELDS = (
+    "elevation", "land", "is_river", "lake", "realm",
+)
+
+MAP_FIELD_UNITS = {
+    "elevation": "m", "land": "boolean mask", "is_river": "boolean mask",
+    "is_major_river": "boolean mask", "lake": "boolean mask",
+    "plate_id": "plate ID", "boundary_type": "boundary class",
+    "boundary_intensity": "relative index",
+    "plate_velocity_east": "°/Myr", "plate_velocity_north": "°/Myr",
+    "glacial_intensity": "relative index", "current_u": "relative vector",
+    "current_v": "relative vector", "sst_anomaly": "°C",
+    "coastal_tidal_range_m": "m", "biome_id": "biome class",
+    "suitability": "relative index", "canopy": "fraction",
+    "realm": "realm ID", "fantasy_id": "feature class",
+    "fantasy_intensity": "relative index", "temp_annual": "°C",
+    "temp_warmest": "°C", "temp_coldest": "°C",
+    "precip_annual": "mm/year", "aridity": "× Köppen dry threshold",
+    "ice_fraction": "fraction", "drainage_km2": "km²",
+    "soil_id": "soil class",
+    "soil_fertility": "relative index", "soil_depth_m": "m",
+    "soil_drainage": "relative index", "soil_rockiness": "relative index",
+    "soil_organic_carbon": "relative index", "bedrock_id": "bedrock class",
+    "surface_crust_age_myr": "Myr",
+    "igneous_province_intensity": "relative index",
+    "physiographic_region": "region ID", "farming_potential": "relative index",
+    "farming_origin": "origin ID", "wild_crop_count": "count",
+    "aquifer_id": "aquifer ID", "depth_to_water_m": "m",
+    "aquifer_thickness_m": "m", "channel_regime_id": "regime class",
+    "stream_order": "Strahler order", "lake_regime_id": "regime class",
+    "drainage_basin_id": "basin ID",
+}
+
+for _season in ("midwinter", "spring", "midsummer", "autumn"):
+    MAP_FIELD_UNITS[f"season_{_season}_temperature"] = "°C"
+    MAP_FIELD_UNITS[f"season_{_season}_pressure"] = "hPa anomaly"
+    MAP_FIELD_UNITS[f"season_{_season}_wind_u"] = "m/s"
+    MAP_FIELD_UNITS[f"season_{_season}_wind_v"] = "m/s"
+    MAP_FIELD_UNITS[f"season_{_season}_precip_raw"] = "mm/year"
+
+
+VIEW_INVALIDATION_STAGES = {
+    "relief": ("hydrology", "render"),
+    "globes": ("hydrology", "render"),
+    "tectonics": ("tectonics", "render"),
+    "crust_history": ("tectonics", "surface", "render"),
+    "soils": ("surface", "render"),
+    "soil_properties": ("surface", "render"),
+    "bedrock": ("surface", "render"),
+    "glacial": ("glaciation", "render"),
+    "resources": ("resources", "render"),
+    "natural_regions": ("physiography", "render"),
+    "temperature": ("climate", "render"),
+    "precipitation": ("climate", "render"),
+    "seasonal_range": ("climate", "render"),
+    "aridity": ("climate", "render"),
+    "koppen": ("climate", "render"),
+    "sea_ice": ("climate", "render"),
+    "seasonal_temperature": ("climate", "render"),
+    "seasonal_precipitation": ("climate", "render"),
+    "drainage": ("hydrology", "render"),
+    "drainage_basins": ("hydrology", "render"),
+    "groundwater": ("aquifers", "render"),
+    "stream_order": ("hydrology", "render"),
+    "river_regimes": ("hydrology", "render"),
+    "lake_regimes": ("hydrology", "render"),
+    "currents": ("climate", "render"),
+    "tides": ("tides", "render"),
+    "wind_midwinter": ("climate", "render"),
+    "wind_spring": ("climate", "render"),
+    "wind_midsummer": ("climate", "render"),
+    "wind_autumn": ("climate", "render"),
+    "biomes": ("biomes", "render"),
+    "realms": ("settlement", "render"),
+    "biome_key": ("biomes", "render"),
+    "civilization": ("civilization", "render"),
+    "domestication": ("domestication", "render"),
+}
+
+UNAVAILABLE_REASON_MESSAGES = {
+    "numerical_archive_unreadable": (
+        "The saved numerical archive is unreadable; any durable rendered map "
+        "remains available, but Atlas cannot rebuild this view from fields."
+    ),
+    "no_saved_numerical_archive": (
+        "This world has no saved numerical archive for a field-based redraw."
+    ),
+    "required_saved_fields_missing": (
+        "The saved numerical archive predates one or more fields this map needs."
+    ),
+    "required_saved_reports_missing": (
+        "A saved sidecar report required by this map is missing."
+    ),
+    "not_generated": "This map product has not been generated for this world.",
 }
 
 
@@ -692,6 +854,391 @@ def _atlas_title(filename: str) -> tuple[str, str]:
     return title or "Atlas plate", kind
 
 
+def _map_type(view: dict) -> str:
+    view_id = str(view.get("id") or "")
+    if view_id == "globes":
+        return "globe"
+    if view_id == "vector_sheet":
+        return "vector"
+    if view_id.startswith("atlas_") or view.get("layout") == "atlas-plate":
+        return "atlas"
+    if view_id.startswith("projection_") or view.get("layout") == "projection":
+        return "projection"
+    if view.get("dynamic"):
+        return "dynamic"
+    return "static"
+
+
+def _source_field_names(view: dict) -> tuple[str, ...]:
+    view_id = str(view.get("id") or "")
+    if view_id in SCALED_VIEW_REGISTRY:
+        return tuple(sorted(scaled_view_required_fields(view_id)))
+    if view_id in STATIC_VIEW_SOURCE_FIELDS:
+        return tuple(STATIC_VIEW_SOURCE_FIELDS[view_id])
+    if view_id.startswith("style_"):
+        style = view_id.removeprefix("style_")
+        return tuple(STYLE_SOURCE_FIELDS.get(
+            style, DEFAULT_STYLE_SOURCE_FIELDS))
+    if view_id == "vector_sheet":
+        return VECTOR_SOURCE_FIELDS
+    if view_id.startswith("atlas_"):
+        return ATLAS_SOURCE_FIELDS
+    # A projection row is a durable output discovered from disk. Its filename
+    # does not encode which map was projected, so claiming source fields would
+    # be guesswork; the source artifact route below records the honest answer.
+    return ()
+
+
+def _field_unit(field: str) -> str:
+    if field in MAP_FIELD_UNITS:
+        return MAP_FIELD_UNITS[field]
+    if field.startswith("resource_"):
+        return "relative prospectivity"
+    raise KeyError(f"map source field has no declared unit: {field}")
+
+
+def _availability_routes(view: dict) -> list[dict]:
+    view_id = str(view.get("id") or "")
+    routes: list[dict] = []
+    definition = next(
+        (row for row in STATIC_MAP_VIEWS if row["id"] == view_id), None)
+    if definition:
+        candidates = definition.get("filenames") or (
+            definition.get("filename"),)
+        routes.append({
+            "id": "durable_product",
+            "any_files": [str(item) for item in candidates if item],
+            "all_files": [],
+            "all_fields": [],
+        })
+    if view_id in SCALED_VIEW_REGISTRY:
+        routes.append({
+            "id": "saved_field_render",
+            "any_files": [],
+            "all_files": [
+                "world_data.npz",
+                *sorted(scaled_view_required_files(view_id)),
+            ],
+            "all_fields": sorted(scaled_view_required_fields(view_id)),
+        })
+    elif view_id.startswith("style_"):
+        style = view_id.removeprefix("style_")
+        routes.append({
+            "id": "durable_product", "any_files": [
+                f"styles/style_{style}.png"],
+            "all_files": [], "all_fields": [],
+        })
+        if style in {"political", "realms", "ink", "grimdark"}:
+            routes.append({
+                "id": "saved_field_render", "any_files": [],
+                "all_files": ["world_data.npz"],
+                "all_fields": list(_source_field_names(view)),
+            })
+    elif view_id == "vector_sheet":
+        routes.extend([
+            {
+                "id": "durable_product",
+                "any_files": ["vectors/world_map.svg"],
+                "all_files": [], "all_fields": [],
+            },
+            {
+                "id": "saved_field_render", "any_files": [],
+                "all_files": ["world_data.npz"],
+                "all_fields": list(VECTOR_SOURCE_FIELDS),
+            },
+        ])
+    elif view_id.startswith("atlas_"):
+        source_file = view.get("_source_file") or (
+            os.path.join("plates", str(view.get("download_name") or ""))
+            if view.get("download_name") else None)
+        routes.append({
+            "id": "durable_product",
+            "any_files": [str(source_file)] if source_file else [],
+            "all_files": [], "all_fields": [],
+        })
+    elif view_id.startswith("projection_"):
+        source_file = view.get("_source_file") or view.get("download_name")
+        routes.append({
+            "id": "durable_product",
+            "any_files": [str(source_file)] if source_file else [],
+            "all_files": [], "all_fields": [],
+        })
+    return routes
+
+
+def _availability_contract(view: dict, routes: list[dict]) -> dict:
+    if view.get("available"):
+        return {
+            "status": "available", "reason": None,
+            "message": "Available for this saved world.",
+            "prerequisites": {"any_of": routes},
+        }
+    resolution_reason = str(
+        (view.get("resolution") or {}).get("reason") or "")
+    if view.get("create_action"):
+        reason = "not_rendered_but_creatable"
+        message = str(view.get("description") or
+                      "This map can be created from saved world data.")
+    else:
+        reason = (resolution_reason
+                  if resolution_reason in UNAVAILABLE_REASON_MESSAGES
+                  else "not_generated")
+        detail = str(view.get("description") or "").strip()
+        message = UNAVAILABLE_REASON_MESSAGES[reason]
+        if detail:
+            message = f"{message} {detail}"
+    return {
+        "status": "unavailable", "reason": reason, "message": message,
+        "prerequisites": {"any_of": routes},
+    }
+
+
+def _visual_contract(view: dict) -> dict:
+    view_id = str(view.get("id") or "")
+    dynamic = view.get("dynamic") or {}
+    mode = str(dynamic.get("mode") or "")
+    value_scale = view.get("value_scale") or dynamic.get("value_scale")
+    embedded_legend = view_id in {
+        "tectonics", "glacial", "currents", "tides", "wind_midwinter",
+        "wind_spring", "wind_midsummer", "wind_autumn", "biome_key",
+        "civilization", "seasonal_temperature", "seasonal_precipitation",
+    }
+    if value_scale:
+        legend = {"mode": "continuous", "available": True,
+                  "source": "value_scale"}
+    elif mode == "variants":
+        legend = {"mode": "variant", "available": True,
+                  "source": "dynamic.variants"}
+    elif mode == "categories":
+        legend = {"mode": "categorical", "available": True,
+                  "source": "dynamic.categories"}
+    elif view.get("legend"):
+        legend = {"mode": "categorical", "available": True,
+                  "source": str(view["legend"])}
+    elif embedded_legend or view.get("layout") == "legend-sheet":
+        legend = {"mode": "embedded", "available": True,
+                  "source": "rendered_product"}
+    else:
+        legend = {
+            "mode": "none", "available": False,
+            "source": None,
+            "reason": "This product communicates through its drawing and description.",
+        }
+
+    spec = SCALED_VIEW_REGISTRY.get(view_id) or {}
+    if value_scale and spec.get("scalar"):
+        palette_id = str(spec["scalar"].get("cmap") or view_id)
+    elif mode == "variants":
+        palette_id = "variant-selectable"
+    elif mode == "categories":
+        palette_id = "category-colours"
+    elif view_id == "relief":
+        palette_id = "hypsometric-relief"
+    elif view_id.startswith("style_"):
+        palette_id = view_id
+    else:
+        palette_id = "embedded-in-product"
+
+    title = str(view.get("title") or view_id)
+    description = str(view.get("description") or "")
+    return {
+        "palette": {"id": palette_id, "runtime_legend": legend["available"]},
+        "legend": legend,
+        "accessibility": {
+            "alt_text": f"{title} map for the active world",
+            "long_description": description,
+            "colour_dependency": (
+                "legend-supported" if legend["available"]
+                else "description-only"
+            ),
+        },
+    }
+
+
+def _invalidation_stages(view: dict) -> tuple[str, ...]:
+    view_id = str(view.get("id") or "")
+    if view_id in VIEW_INVALIDATION_STAGES:
+        return VIEW_INVALIDATION_STAGES[view_id]
+    if view_id == "style_realms":
+        return ("settlement", "render")
+    if view_id.startswith("style_") or view_id == "vector_sheet":
+        return ("render",)
+    if view_id.startswith("atlas_"):
+        return ("atlas",)
+    if view_id.startswith("projection_"):
+        return ("render",)
+    return ()
+
+
+def _cache_contract(view: dict, stages: tuple[str, ...]) -> dict:
+    view_id = str(view.get("id") or "")
+    dynamic = bool(view.get("dynamic"))
+    if view_id in SCALED_VIEW_REGISTRY:
+        spec = SCALED_VIEW_REGISTRY[view_id]
+        inputs = [
+            *SCALED_SOURCE_DEPENDENCIES,
+            *tuple(spec.get("cache_dependencies") or ()),
+            *sorted(scaled_view_required_files(view_id)),
+            "view_id", "scale", "variant", "dynamic_filters",
+            f"scaled_render_version:{SCALED_RENDER_VERSION}",
+        ]
+        mode = "content-addressed+parameterized" if dynamic else "content-addressed"
+        key = {
+            "algorithm": "sha256",
+            "function": "world.upsample.scaled_source_cache_key",
+            "inputs": list(dict.fromkeys(inputs)),
+        }
+    elif dynamic:
+        mode = "parameterized-memory"
+        key = {
+            "algorithm": "tuple",
+            "function": "world.dynamic_maps._render_cached",
+            "inputs": [
+                "world_data_path", "world_data_mtime_ns", "view_id",
+                "selected_categories", "selected_variant", "overlays",
+                "render_config",
+            ],
+        }
+    elif view_id.removeprefix("style_") in {
+            "political", "realms", "ink", "grimdark"}:
+        mode = "versioned-derived-product"
+        key = {
+            "algorithm": "integer-version-marker",
+            "function": "world.styles.saved_derived_style_needs_refresh",
+            "inputs": ["style_id", "DERIVED_STYLE_VERSIONS"],
+        }
+    else:
+        mode = "durable-product"
+        key = {
+            "algorithm": "saved-artifact",
+            "function": None,
+            "inputs": ["world_id", "download_name"],
+        }
+    return {
+        "mode": mode, "key": key,
+        "invalidation_stages": list(stages),
+    }
+
+
+def _map_contract(view: dict) -> dict:
+    view_id = str(view.get("id") or "")
+    field_names = _source_field_names(view)
+    routes = _availability_routes(view)
+    stages = _invalidation_stages(view)
+    map_type = _map_type(view)
+    download_name = str(view.get("download_name") or "")
+    file_format = "svg" if map_type == "vector" else (
+        os.path.splitext(download_name)[1].lstrip(".").lower() or "png")
+    resolution = view.get("resolution") or {}
+    groups = {group["id"]: group for group in MAP_GROUPS}
+    group_id = str(view.get("group") or "")
+    return {
+        "schema_version": MAP_CONTRACT_SCHEMA_VERSION,
+        "id": view_id,
+        "label": str(view.get("title") or view_id),
+        "group": {
+            "id": group_id,
+            "label": str((groups.get(group_id) or {}).get("title") or group_id),
+        },
+        "description": str(view.get("description") or ""),
+        "source": {
+            "fields": [
+                {"id": field, "unit": _field_unit(field)}
+                for field in field_names
+            ],
+            "artifacts": sorted({
+                filename
+                for route in routes
+                for filename in [
+                    *route.get("any_files", []), *route.get("all_files", [])]
+            }),
+            "field_provenance": (
+                "saved_numeric_fields" if field_names
+                else "durable_rendered_artifact"
+            ),
+        },
+        "delivery": {
+            "map_type": map_type,
+            "layout": str(view.get("layout") or "world-map"),
+            "inspectable": bool(view.get("inspectable")),
+        },
+        "resolution": {
+            "simulation": resolution.get("simulation_dimensions"),
+            "render": resolution.get("source_dimensions"),
+            "km_per_simulation_cell": resolution.get("km_per_cell"),
+            "drawing_density_mode": resolution.get("mode"),
+            "drawing_density_selectable": bool(resolution.get("selector")),
+            "simulation_resolution_unchanged": bool(
+                resolution.get("simulation_resolution_unchanged", True)),
+        },
+        "availability": _availability_contract(view, routes),
+        "visual_encoding": _visual_contract(view),
+        "cache": _cache_contract(view, stages),
+        "export": {
+            "direct_download": bool(view.get("available") and view.get("url")),
+            "formats": [file_format],
+            "high_density_png": bool(resolution.get("selector")),
+            "vector": map_type == "vector",
+        },
+        "test_reference": "tests/test_map_contract.py",
+    }
+
+
+def map_contract_report(views_or_catalog) -> dict:
+    """Deterministic governance findings for one resolved map catalogue."""
+    views = (views_or_catalog.get("views", [])
+             if isinstance(views_or_catalog, dict) else list(views_or_catalog))
+    ids: dict[str, int] = {}
+    for view in views:
+        ids[str(view.get("id") or "")] = ids.get(
+            str(view.get("id") or ""), 0) + 1
+    duplicate_ids = sorted(view_id for view_id, count in ids.items() if count > 1)
+    missing_source_units = sorted({
+        field.get("id")
+        for view in views
+        for field in ((view.get("contract") or {}).get("source") or {}).get(
+            "fields", [])
+        if not field.get("unit")
+    })
+    missing_invalidation = sorted(
+        str(view.get("id") or "") for view in views
+        if not ((view.get("contract") or {}).get("cache") or {}).get(
+            "invalidation_stages"))
+    unavailable_without_reason = sorted(
+        str(view.get("id") or "") for view in views
+        if not view.get("available") and not (
+            ((view.get("contract") or {}).get("availability") or {}).get(
+                "reason")
+            and ((view.get("contract") or {}).get("availability") or {}).get(
+                "message"))
+    )
+    missing_accessibility = sorted(
+        str(view.get("id") or "") for view in views
+        if not ((((view.get("contract") or {}).get("visual_encoding") or {}).get(
+            "accessibility") or {}).get("alt_text")))
+    return {
+        "contract_schema_version": MAP_CONTRACT_SCHEMA_VERSION,
+        "catalog_schema_version": MAP_CATALOG_SCHEMA_VERSION,
+        "summary": {
+            "views": len(views),
+            "available": sum(bool(view.get("available")) for view in views),
+            "unavailable": sum(not bool(view.get("available")) for view in views),
+            "duplicate_id": len(duplicate_ids),
+            "missing_source_unit": len(missing_source_units),
+            "missing_invalidation": len(missing_invalidation),
+            "unavailable_without_reason": len(unavailable_without_reason),
+            "missing_accessibility": len(missing_accessibility),
+        },
+        "findings": {
+            "duplicate_id": duplicate_ids,
+            "missing_source_unit": missing_source_units,
+            "missing_invalidation": missing_invalidation,
+            "unavailable_without_reason": unavailable_without_reason,
+            "missing_accessibility": missing_accessibility,
+        },
+    }
+
+
 def build_map_catalog(world_id: str, world_dir: str) -> dict:
     """Return the complete ordered dashboard catalogue for one saved world."""
     resolution_context = _saved_grid_context(world_dir)
@@ -907,15 +1454,18 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             # Availability changed after capability construction; its source
             # dimensions already describe the 1x result that route will draw.
         view["resolution"] = capability
+        view["contract"] = _map_contract(view)
         view.pop("_source_file", None)
         view.pop("_source_is_dynamic", None)
 
     available_count = sum(bool(view.get("available")) for view in views)
     return {
         "schema_version": MAP_CATALOG_SCHEMA_VERSION,
+        "contract_schema_version": MAP_CONTRACT_SCHEMA_VERSION,
         "resolution_contract": dashboard_resolution_contract(),
         "groups": [dict(group) for group in MAP_GROUPS],
         "views": views,
         "available_count": available_count,
         "total_count": len(views),
+        "contract_report": map_contract_report(views),
     }
