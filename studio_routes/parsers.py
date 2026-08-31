@@ -1,0 +1,77 @@
+"""Shared, transport-neutral request validation for local Studio routes."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, TypeAlias
+
+
+JsonObject: TypeAlias = dict[str, Any]
+QueryParams: TypeAlias = Mapping[str, Sequence[str]]
+
+
+@dataclass(frozen=True)
+class JsonResponse:
+    """A JSON payload plus the HTTP status the compatibility handler sends."""
+
+    body: JsonObject
+    status: int = 200
+
+
+class RequestValidationError(ValueError):
+    """A client-correctable request error with stable user-facing copy."""
+
+    def __init__(self, message: str, *, status: int = 400) -> None:
+        super().__init__(message)
+        self.status = status
+
+    def response(self) -> JsonResponse:
+        return JsonResponse({"error": str(self)}, self.status)
+
+
+def query_value(query: QueryParams, name: str,
+                default: str | None = None) -> str | None:
+    """Return the first query value, matching ``parse_qs`` route semantics."""
+
+    values = query.get(name) or ()
+    return str(values[0]) if values else default
+
+
+def query_flag(query: QueryParams, name: str,
+               default: bool = False) -> bool:
+    """Read the boolean spellings accepted by every Studio query route."""
+
+    raw = query_value(query, name)
+    if raw is None:
+        return default
+    normalized = raw.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    return True if normalized == "" else default
+
+
+def optional_object(body: Mapping[str, Any], name: str, *,
+                    label: str) -> JsonObject:
+    """Return an optional JSON object or raise a stable validation error."""
+
+    value = body.get(name)
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise RequestValidationError(f"{label} must be an object")
+    return value
+
+
+def optional_list(body: Mapping[str, Any], name: str, *,
+                  label: str) -> list[Any]:
+    """Return an optional JSON list or raise a stable validation error."""
+
+    value = body.get(name)
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise RequestValidationError(f"{label} must be a list")
+    return value

@@ -37,6 +37,12 @@ from typing import Dict, Any
 
 from PIL import Image
 
+from studio_routes.creation import (
+    get_creation_checklist,
+    post_creation_checklist,
+    studio_grid as creation_studio_grid,
+)
+from studio_routes.parsers import query_flag as parse_query_flag
 from world.config import CONFIG, config_schema, apply_dict_overrides
 from world.presets import list_presets, get_preset_config
 from world.preview import generate_preview, scan_batch
@@ -291,17 +297,7 @@ def _query_flag(query, name: str, default: bool = False) -> bool:
     for rather than the opposite, and an unrecognised value falls back to the
     endpoint's own default instead of quietly reading as false.
     """
-    values = query.get(name) or []
-    if not values:
-        return default
-    raw = str(values[0]).strip().lower()
-    if raw in ("1", "true", "yes", "on"):
-        return True
-    if raw in ("0", "false", "no", "off"):
-        return False
-    # An empty `?quick=` is the flag named with no argument, which every other
-    # CLI in this project reads as "on". Anything else is not a boolean at all.
-    return True if raw == "" else default
+    return parse_query_flag(query, name, default)
 
 
 DYNAMIC_MAP_OVERLAY_KEYS = (
@@ -379,8 +375,7 @@ def _studio_grid(cfg, quick: bool):
     every committed run at one of two sizes, which is also what keeps the
     project's own 180x90 test fixtures out of an author's estimate.
     """
-    resolved, _ = enforce_studio_quality(cfg, quick=quick)
-    return int(resolved.width), int(resolved.height)
+    return creation_studio_grid(cfg, quick)
 
 
 def _history_dir(history_id: str) -> str:
@@ -1125,24 +1120,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return self._send_json({"error": str(exc)}, 400)
 
         elif path == "/api/creation-checklist":
-            # The five steps of making a world, resolved against how far the
-            # author has got. GET answers with nothing chosen; POST adds their
-            # answers so the summaries and the estimate are about their run.
-            from world.build_history import load as load_build_history
-            from world.creation_checklist import plan as checklist_plan
-            preset = query.get("preset", [None])[0]
-            cfg = get_preset_config(preset) if preset else CONFIG
-            quick = _query_flag(query, "quick")
-            grid = _studio_grid(cfg, quick)
-            return self._send_json(checklist_plan(
-                path_id=query.get("path", [""])[0],
-                purpose_id=query.get("purpose", [""])[0],
-                preset_config=cfg,
-                quick=quick,
-                atlas=_query_flag(query, "atlas"),
-                history=load_build_history(),
-                width=grid[0], height=grid[1],
-                storage_path=worlds_dir()))
+            response = get_creation_checklist(query)
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/generate/active":
             # What the progress dock draws itself from, and how a reloaded
@@ -3053,39 +3032,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 quick=quick, atlas=bool(body.get("atlas"))))
 
         elif path == "/api/creation-checklist":
-            # The same five steps, plus what the author has actually answered:
-            # their settings, which steps they have opened, and the shape of
-            # the run — which is what the summaries and the estimate are about.
-            values = body.get("values")
-            if values is not None and not isinstance(values, dict):
-                return self._send_json(
-                    {"error": "Settings values must be an object"}, 400)
-            visited = body.get("visited")
-            if visited is not None and not isinstance(visited, list):
-                return self._send_json(
-                    {"error": "Visited steps must be a list"}, 400)
-            atlas_options = body.get("atlas_options")
-            if atlas_options is not None and not isinstance(atlas_options, dict):
-                return self._send_json(
-                    {"error": "Atlas options must be an object"}, 400)
-            preset = body.get("preset") or None
-            cfg = get_preset_config(preset) if preset else CONFIG
-            from world.build_history import load as load_build_history
-            from world.creation_checklist import plan as checklist_plan
-            quick = bool(body.get("quick"))
-            grid = _studio_grid(cfg, quick)
-            return self._send_json(checklist_plan(
-                path_id=str(body.get("path") or ""),
-                purpose_id=str(body.get("purpose") or ""),
-                values=values or {},
-                preset_config=cfg,
-                quick=quick,
-                atlas=bool(body.get("atlas")),
-                atlas_options=atlas_options or {},
-                history=load_build_history(),
-                visited=[str(v) for v in (visited or [])],
-                width=grid[0], height=grid[1],
-                storage_path=worlds_dir()))
+            response = post_creation_checklist(body)
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/settings-help":
             # The same description as the GET, plus the author's current sheet
