@@ -112,7 +112,8 @@ def test_one_click_fill_accepts_only_a_closed_ocean_region():
 
 def test_deep_time_markup_exposes_the_large_explicit_authoring_workflow():
     markup = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
-    script = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    script = (ROOT / "web" / "geologic-history.js").read_text(
+        encoding="utf-8")
     styles = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
     assert 'id="history-mask-canvas" width="1200" height="600"' in markup
     for control in (

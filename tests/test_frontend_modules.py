@@ -102,10 +102,11 @@ def test_existing_controller_names_are_compatibility_shims():
         "Formatting.escapeHtml(value)",
         "Formatting.value(v, suffix)",
         "Formatting.rounded(v, digits, suffix)",
-        "Formatting.fixed(value, digits, suffix)",
         "Formatting.duration(seconds)",
     ):
         assert call in app
+    assert "fixed: Formatting.fixed" in app
+    assert "geologicHistoryDomain.formatOrbitMetric(" in app
     assert "dateStamp: value => Formatting.dateStamp(value)" in app
     assert "return dateStamp(seconds)" in campaign
     for call in ("formatting.bytes(bytes)", "formatting.expiry(entry)"):

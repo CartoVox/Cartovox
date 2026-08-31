@@ -438,6 +438,24 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
   switchTab,
 });
 
+const geologicHistoryDomain = window.AtlasGeologicHistory.create({
+  document,
+  window,
+  state,
+  elements,
+  editor: window.AtlasDeepTimeEditor,
+  fetch: (...args) => window.fetch(...args),
+  displayUnit,
+  fixed: Formatting.fixed,
+  triggerFullGeneration,
+  Image: window.Image,
+  setInterval: (...args) => window.setInterval(...args),
+  clearInterval: timer => window.clearInterval(timer),
+  setTimeout: (...args) => window.setTimeout(...args),
+  clearTimeout: timer => window.clearTimeout(timer),
+  warn: (...args) => console.warn(...args),
+});
+
 const worldExplorationDomain = window.AtlasWorldExploration.create({
   document,
   state,
@@ -5713,600 +5731,52 @@ async function lockName(entityId, suggested) {
 // Deep-Time Geological Foundry
 // ==========================================================================
 function historySnapshot() {
-  const snapshots = state.activeGeologicHistory?.snapshots || [];
-  return snapshots[state.activeGeologicSnapshot] || null;
+  return geologicHistoryDomain.snapshot();
 }
 
 function formatHistoryMetric(value, kind) {
-  const numeric = Number(value || 0);
-  if (kind === 'percent') return `${Math.round(numeric * 100)}%`;
-  if (kind === 'temperature') return displayUnit('temperature-c', numeric, 1, {
-    fixed: true,
-  });
-  return String(Math.round(numeric));
+  return geologicHistoryDomain.formatMetric(value, kind);
 }
 
 function formatOrbitMetric(value, digits, suffix = '') {
-  return Formatting.fixed(value, digits, suffix);
+  return geologicHistoryDomain.formatOrbitMetric(value, digits, suffix);
 }
 
 function stopHistoryPlayback() {
-  if (state.historyPlaybackTimer) window.clearInterval(state.historyPlaybackTimer);
-  state.historyPlaybackTimer = null;
-  if (elements.historyPlayToggle) {
-    elements.historyPlayToggle.textContent = '▶ Play history';
-    elements.historyPlayToggle.setAttribute('aria-pressed', 'false');
-  }
+  return geologicHistoryDomain.stopPlayback();
 }
 
 function historyPlaybackStep() {
-  const snapshots = state.activeGeologicHistory?.snapshots || [];
-  if (!snapshots.length) return stopHistoryPlayback();
-  let next = state.activeGeologicSnapshot + 1;
-  if (next >= snapshots.length) {
-    if (!elements.historyPlayLoop?.checked) return stopHistoryPlayback();
-    next = 0;
-  }
-  renderGeologicSnapshot(next);
+  return geologicHistoryDomain.playbackStep();
 }
 
 function startHistoryPlayback() {
-  const snapshots = state.activeGeologicHistory?.snapshots || [];
-  if (snapshots.length < 2) return;
-  stopHistoryPlayback();
-  if (state.activeGeologicSnapshot >= snapshots.length - 1) renderGeologicSnapshot(0);
-  const interval = Math.max(160, Number(elements.historyPlaySpeed?.value || 900));
-  state.historyPlaybackTimer = window.setInterval(historyPlaybackStep, interval);
-  elements.historyPlayToggle.textContent = '❚❚ Pause history';
-  elements.historyPlayToggle.setAttribute('aria-pressed', 'true');
+  return geologicHistoryDomain.startPlayback();
 }
 
 function toggleHistoryPlayback() {
-  if (state.historyPlaybackTimer) stopHistoryPlayback();
-  else startHistoryPlayback();
+  return geologicHistoryDomain.togglePlayback();
 }
 
 function renderGeologicSnapshot(index) {
-  const history = state.activeGeologicHistory;
-  if (!history?.snapshots?.length) return;
-  state.activeGeologicSnapshot = Math.max(0, Math.min(history.snapshots.length - 1, Number(index) || 0));
-  const snapshot = history.snapshots[state.activeGeologicSnapshot];
-  const metrics = snapshot.metrics || {};
-  const orbit = metrics.orbital_state || {};
-  elements.historyTimeline.value = String(state.activeGeologicSnapshot);
-  elements.historyFrame.src = snapshot.frame_url || '';
-  document.getElementById('history-age').textContent = `${Math.round(snapshot.age_myr)} Myr`;
-  document.getElementById('history-phase').textContent = snapshot.phase || 'geological era';
-  document.getElementById('history-timeline-age').textContent = `${Math.round(snapshot.age_myr)} Myr`;
-  document.getElementById('history-metrics').innerHTML = [
-    ['Continental fragments', formatHistoryMetric(metrics.continental_components)],
-    ['Largest landmass', formatHistoryMetric(metrics.largest_continental_component_share, 'percent')],
-    ['Dry land', formatHistoryMetric(metrics.dry_land_fraction, 'percent')],
-    ['Mean land climate', formatHistoryMetric(metrics.mean_land_temperature_c, 'temperature')],
-    ['Axial tilt', formatOrbitMetric(orbit.obliquity_deg, 2, '°')],
-    ['Orbital eccentricity', formatOrbitMetric(orbit.eccentricity, 4)],
-  ].map(([label, value]) => `<div class="history-metric"><span>${label}</span><strong>${value}</strong></div>`).join('');
-
-  const events = snapshot.events_since_previous_snapshot || {};
-  const eventLabels = {
-    seafloor_spreading: 'Seafloor spreading',
-    continental_rifting: 'Continental rifting',
-    opened_rift: 'Opened rifts',
-    subduction: 'Subduction',
-    continental_collision: 'Continental collision',
-    terrane_suture: 'Terrane sutures',
-  };
-  document.getElementById('history-events').innerHTML = Object.entries(eventLabels).map(([key, label]) => {
-    const count = Number(events[key] || 0);
-    return `<span class="history-event ${count ? 'is-active' : ''}">${label} · ${count.toLocaleString()}</span>`;
-  }).join('');
-  if (elements.historyPlayPosition) {
-    elements.historyPlayPosition.textContent = `Era ${state.activeGeologicSnapshot + 1} of ${history.snapshots.length}`;
-  }
-  if (elements.historyPlayNarration) {
-    const activeEvents = Object.entries(eventLabels).map(([key, label]) => [label, Number(events[key] || 0)])
-      .filter(([, count]) => count > 0)
-      .sort((a, b) => b[1] - a[1]);
-    elements.historyPlayNarration.textContent = activeEvents.length
-      ? `${snapshot.phase || 'This era'}: ${activeEvents.slice(0, 3).map(([label, count]) => `${label.toLowerCase()} at ${count.toLocaleString()} cells`).join(', ')}.`
-      : `${snapshot.phase || 'This era'}: no major boundary event was recorded since the previous frame.`;
-  }
-
-  const chosen = Number(history.selected_foundation?.selected_age_myr);
-  const isSelected = Number.isFinite(chosen) && Math.abs(chosen - Number(snapshot.age_myr)) < 0.01;
-  document.getElementById('history-selected-badge').classList.toggle('hidden', !isSelected);
-  elements.btnSelectEra.textContent = isSelected ? 'This era is the foundation' : 'Keep this era as foundation';
-  elements.btnPromoteEra.disabled = !isSelected;
+  return geologicHistoryDomain.render(index);
 }
 
 function setHistoryStageMode(authoring) {
-  document.getElementById('history-stage-eyebrow').textContent = authoring
-    ? 'Crust workshop' : 'Time machine';
-  document.getElementById('history-stage-title').textContent = authoring
-    ? 'Shape the starting world' : 'Inspect the consequences';
-  document.getElementById('history-stage-copy').textContent = authoring
-    ? 'Begin from the exact generated outline or draw your own crust, then check its land share before committing to a long simulation.'
-    : 'Plate identity, crust age, terranes, climate proxies, and geological events persist from one frame to the next.';
+  return geologicHistoryDomain.setStageMode(authoring);
 }
 
 function showGeologicHistory(history) {
-  stopHistoryPlayback();
-  state.activeGeologicHistory = history;
-  setHistoryStageMode(false);
-  elements.historyEditorClosed.classList.add('hidden');
-  elements.historyEmpty.classList.add('hidden');
-  elements.historyResult.classList.remove('hidden');
-  const snapshots = history.snapshots || [];
-  elements.historyTimeline.max = String(Math.max(0, snapshots.length - 1));
-  const selectedAge = Number(history.selected_foundation?.selected_age_myr);
-  let selectedIndex = snapshots.length - 1;
-  if (Number.isFinite(selectedAge)) {
-    selectedIndex = snapshots.reduce((best, item, index) =>
-      Math.abs(Number(item.age_myr) - selectedAge) < Math.abs(Number(snapshots[best].age_myr) - selectedAge)
-        ? index : best, 0);
-  }
-  renderGeologicSnapshot(selectedIndex);
+  return geologicHistoryDomain.show(history);
 }
 
 async function restoreLatestGeologicHistory() {
-  if (!elements.historyResult) return;
-  try {
-    const listResponse = await fetch('/api/geologic-histories');
-    const list = await listResponse.json();
-    const latest = (list.histories || [])[0];
-    if (!latest) return;
-    const response = await fetch(`/api/geologic-history/${encodeURIComponent(latest.id)}`);
-    if (response.ok) showGeologicHistory(await response.json());
-  } catch (error) {
-    console.warn('Could not restore geological history:', error);
-  }
+  return geologicHistoryDomain.restore();
 }
 
 function setupGeologicHistory() {
-  const canvas = elements.historyMaskCanvas;
-  if (!canvas) return;
-  const editor = window.AtlasDeepTimeEditor;
-  const context = canvas.getContext('2d', { alpha: false });
-  const brushButton = document.getElementById('history-brush');
-  const outlineButton = document.getElementById('history-outline');
-  const fillButton = document.getElementById('history-fill');
-  const eraserButton = document.getElementById('history-eraser');
-  const brushSize = document.getElementById('history-brush-size');
-  const brushSizeValue = document.getElementById('history-brush-size-value');
-  const cursor = document.getElementById('history-brush-cursor');
-  const canvasShell = canvas.closest('.history-canvas-shell');
-  const undoButton = document.getElementById('history-undo');
-  const redoButton = document.getElementById('history-redo');
-  const startSummary = document.getElementById('history-start-summary');
-  const landShare = document.getElementById('history-land-share');
-  const landmasses = document.getElementById('history-landmasses');
-  const maskGuidance = document.getElementById('history-mask-guidance');
-  const closeEditorButton = document.getElementById('btn-close-history-editor');
-  const modeButtons = {
-    land: brushButton,
-    outline: outlineButton,
-    fill: fillButton,
-    ocean: eraserButton,
-  };
-  const undoStack = [];
-  const redoStack = [];
-  const maxUndoSteps = 12;
-  let drawing = false;
-  let mode = 'land';
-  let lastPoint = null;
-  let outlinePoints = [];
-  let maskSource = 'loading';
-  let maskValid = false;
-  let historyRunning = false;
-  let generatedRequest = 0;
-  let generatedReloadTimer = null;
-
-  const paintOcean = () => {
-    context.fillStyle = '#07111c';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-  };
-  paintOcean();
-
-  const setMaskStatus = (label, source = maskSource) => {
-    elements.historyMaskState.textContent = label;
-    if (startSummary) {
-      startSummary.textContent = source === 'generated'
-        ? 'Generated outline' : source === 'loading'
-          ? 'Preparing outline…' : 'Custom drawing';
-    }
-  };
-
-  const updateUndoButtons = () => {
-    undoButton.disabled = undoStack.length === 0;
-    redoButton.disabled = redoStack.length === 0;
-  };
-
-  const captureDrawing = () => ({
-    image: context.getImageData(0, 0, canvas.width, canvas.height),
-    dirty: state.historyMaskDirty,
-    source: maskSource,
-    label: elements.historyMaskState.textContent,
-  });
-
-  const pushUndo = () => {
-    undoStack.push(captureDrawing());
-    if (undoStack.length > maxUndoSteps) undoStack.shift();
-    redoStack.length = 0;
-    updateUndoButtons();
-  };
-
-  const currentBrushWidth = () => Math.max(6, Number(brushSize.value || 32));
-  const updateBrushReadout = () => {
-    const width = currentBrushWidth();
-    brushSizeValue.textContent = `${Math.round(width)} px`;
-    const box = canvas.getBoundingClientRect();
-    const shown = width * box.width / canvas.width;
-    canvasShell.style.setProperty('--history-brush-cursor-size', `${Math.max(5, shown)}px`);
-  };
-
-  const updateRunAvailability = () => {
-    elements.btnRunHistory.disabled = historyRunning || !maskValid || maskSource === 'loading';
-  };
-
-  const analyseDrawing = (message = '') => {
-    if (!editor) {
-      maskValid = true;
-      updateRunAvailability();
-      return;
-    }
-    const auditCanvas = document.createElement('canvas');
-    auditCanvas.width = 240;
-    auditCanvas.height = 120;
-    const auditContext = auditCanvas.getContext('2d', { alpha: false });
-    auditContext.imageSmoothingEnabled = false;
-    auditContext.drawImage(canvas, 0, 0, auditCanvas.width, auditCanvas.height);
-    const pixels = auditContext.getImageData(0, 0, auditCanvas.width, auditCanvas.height);
-    const mask = editor.maskFromRgba(pixels.data, auditCanvas.width, auditCanvas.height);
-    const audit = editor.analyseMask(mask, auditCanvas.width, auditCanvas.height);
-    const fraction = audit.landFraction;
-    const target = Number(document.getElementById('history-land-fraction').value || 0.36);
-    const custom = maskSource !== 'generated';
-    maskValid = fraction >= 0.03 && fraction <= 0.85;
-    landShare.textContent = `${Math.round(fraction * 100)}%`;
-    landmasses.textContent = audit.componentCount === 1
-      ? '1 connected' : `${audit.componentCount} separate`;
-    maskGuidance.classList.toggle('is-warning', !maskValid || audit.componentCount !== 1);
-    if (message) {
-      maskGuidance.textContent = message;
-    } else if (fraction < 0.03) {
-      maskGuidance.textContent = 'Add more continental crust before simulating; the history model needs at least 3% land.';
-    } else if (fraction > 0.85) {
-      maskGuidance.textContent = 'Erase some crust before simulating; the plate cycle needs a connected world ocean.';
-    } else if (custom && audit.componentCount > 1) {
-      maskGuidance.textContent = `This custom ${Math.round(fraction * 100)}% crust drawing overrides the ${Math.round(target * 100)}% generated target. ${audit.componentCount} separate landmasses will evolve independently.`;
-    } else if (custom) {
-      maskGuidance.textContent = `One connected custom landmass at ${Math.round(fraction * 100)}% crust; it overrides the ${Math.round(target * 100)}% generated target.`;
-    } else {
-      const arrangement = audit.componentCount === 1
-        ? 'one connected supercontinent'
-        : `${audit.componentCount} generated landmasses`;
-      maskGuidance.textContent = `Exact generated starting mask: ${arrangement} at ${Math.round(fraction * 100)}% crust. Change the seed or generated target for another outline.`;
-    }
-    updateRunAvailability();
-  };
-
-  const markCustom = (label, message = '') => {
-    state.historyMaskDirty = true;
-    maskSource = 'custom';
-    setMaskStatus(label, maskSource);
-    analyseDrawing(message);
-  };
-
-  const restoreDrawing = snapshot => {
-    context.putImageData(snapshot.image, 0, 0);
-    state.historyMaskDirty = snapshot.dirty;
-    maskSource = snapshot.source;
-    setMaskStatus(snapshot.label, maskSource);
-    analyseDrawing();
-  };
-
-  const setMode = next => {
-    mode = next;
-    Object.entries(modeButtons).forEach(([key, button]) => {
-      const active = key === mode;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-pressed', String(active));
-    });
-    canvasShell.classList.toggle('is-fill-mode', mode === 'fill');
-  };
-  brushButton.addEventListener('click', () => setMode('land'));
-  outlineButton.addEventListener('click', () => setMode('outline'));
-  fillButton.addEventListener('click', () => setMode('fill'));
-  eraserButton.addEventListener('click', () => setMode('ocean'));
-
-  const pointFromEvent = event => {
-    const box = canvas.getBoundingClientRect();
-    return {
-      x: (event.clientX - box.left) * canvas.width / box.width,
-      y: (event.clientY - box.top) * canvas.height / box.height,
-    };
-  };
-  const moveBrushCursor = event => {
-    const box = canvas.getBoundingClientRect();
-    cursor.style.left = `${event.clientX - box.left}px`;
-    cursor.style.top = `${event.clientY - box.top}px`;
-  };
-  const drawStroke = (from, to) => {
-    const size = currentBrushWidth();
-    context.strokeStyle = mode === 'ocean' ? '#07111c' : '#ffffff';
-    context.fillStyle = context.strokeStyle;
-    context.lineWidth = size;
-    context.lineCap = 'round';
-    context.lineJoin = 'round';
-    [-canvas.width, 0, canvas.width].forEach(offset => {
-      context.beginPath();
-      context.moveTo(from.x + offset, from.y);
-      context.lineTo(to.x + offset, to.y);
-      context.stroke();
-      context.beginPath();
-      context.arc(to.x + offset, to.y, size / 2, 0, Math.PI * 2);
-      context.fill();
-    });
-  };
-  const fillOutline = points => {
-    if (points.length < 3) return;
-    context.fillStyle = '#ffffff';
-    [-canvas.width, 0, canvas.width].forEach(offset => {
-      context.beginPath();
-      context.moveTo(points[0].x + offset, points[0].y);
-      points.slice(1).forEach(point => context.lineTo(point.x + offset, point.y));
-      context.closePath();
-      context.fill();
-    });
-  };
-  canvas.addEventListener('pointerdown', event => {
-    canvas.focus({ preventScroll: true });
-    moveBrushCursor(event);
-    const point = pointFromEvent(event);
-    if (mode === 'fill') {
-      const image = context.getImageData(0, 0, canvas.width, canvas.height);
-      const before = captureDrawing();
-      const result = editor?.fillEnclosedRgba(
-        image.data, canvas.width, canvas.height, point.x, point.y);
-      if (result?.filled) {
-        undoStack.push(before);
-        if (undoStack.length > maxUndoSteps) undoStack.shift();
-        redoStack.length = 0;
-        context.putImageData(image, 0, 0);
-        updateUndoButtons();
-        markCustom('Filled custom landmass');
-      } else {
-        analyseDrawing(result?.reason === 'land'
-          ? 'That point is already land. Click a dark area inside a closed boundary.'
-          : 'That ocean is open to a pole. Close the boundary first, then click inside it.');
-      }
-      return;
-    }
-    pushUndo();
-    drawing = true;
-    canvas.setPointerCapture(event.pointerId);
-    lastPoint = point;
-    outlinePoints = mode === 'outline' ? [point] : [];
-    drawStroke(lastPoint, lastPoint);
-  });
-  canvas.addEventListener('pointermove', event => {
-    moveBrushCursor(event);
-    if (!drawing) return;
-    const next = pointFromEvent(event);
-    drawStroke(lastPoint, next);
-    if (mode === 'outline') outlinePoints.push(next);
-    lastPoint = next;
-  });
-  const stopDrawing = () => {
-    if (!drawing) return;
-    if (mode === 'outline') fillOutline(outlinePoints);
-    const label = mode === 'outline' ? 'Custom outline filled'
-      : mode === 'ocean' ? 'Custom crust erased' : 'Custom land painted';
-    drawing = false;
-    lastPoint = null;
-    outlinePoints = [];
-    markCustom(label);
-  };
-  canvas.addEventListener('pointerup', stopDrawing);
-  canvas.addEventListener('pointercancel', stopDrawing);
-
-  brushSize.addEventListener('input', updateBrushReadout);
-  window.addEventListener('resize', updateBrushReadout);
-  undoButton.addEventListener('click', () => {
-    if (!undoStack.length) return;
-    redoStack.push(captureDrawing());
-    restoreDrawing(undoStack.pop());
-    updateUndoButtons();
-  });
-  redoButton.addEventListener('click', () => {
-    if (!redoStack.length) return;
-    undoStack.push(captureDrawing());
-    restoreDrawing(redoStack.pop());
-    updateUndoButtons();
-  });
-  canvas.addEventListener('keydown', event => {
-    if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
-    event.preventDefault();
-    (event.shiftKey ? redoButton : undoButton).click();
-  });
-
-  document.getElementById('history-clear').addEventListener('click', () => {
-    pushUndo();
-    paintOcean();
-    markCustom('Empty custom drawing');
-  });
-
-  const loadGeneratedMask = ({ recordUndo = false } = {}) => {
-    const request = ++generatedRequest;
-    if (recordUndo && maskSource !== 'loading') pushUndo();
-    maskSource = 'loading';
-    maskValid = false;
-    setMaskStatus('Loading generated outline…', maskSource);
-    updateRunAvailability();
-    const params = new URLSearchParams({
-      seed: document.getElementById('history-seed').value || '60613',
-      height: document.getElementById('history-resolution').value || '180',
-      continental_fraction: document.getElementById('history-land-fraction').value || '0.36',
-    });
-    const image = new Image();
-    image.onload = () => {
-      if (request !== generatedRequest) return;
-      context.imageSmoothingEnabled = false;
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      state.historyMaskDirty = false;
-      maskSource = 'generated';
-      setMaskStatus('Generated outline', maskSource);
-      analyseDrawing();
-      updateUndoButtons();
-    };
-    image.onerror = () => {
-      if (request !== generatedRequest) return;
-      paintOcean();
-      state.historyMaskDirty = false;
-      maskSource = 'error';
-      maskValid = false;
-      setMaskStatus('Could not load generated outline', maskSource);
-      analyseDrawing('Could not preview the generated continent. Check the local server and try again.');
-    };
-    image.src = `/api/geologic-history/initial-continent?${params}`;
-  };
-  document.getElementById('history-generated').addEventListener('click', () => {
-    loadGeneratedMask({ recordUndo: true });
-  });
-  for (const id of ['history-seed', 'history-resolution', 'history-land-fraction']) {
-    document.getElementById(id).addEventListener('change', () => {
-      if (maskSource === 'generated' || maskSource === 'loading') {
-        window.clearTimeout(generatedReloadTimer);
-        generatedReloadTimer = window.setTimeout(() => loadGeneratedMask(), 180);
-      } else {
-        analyseDrawing();
-      }
-    });
-  }
-
-  const openHistoryEditor = () => {
-    stopHistoryPlayback();
-    setHistoryStageMode(true);
-    elements.historyEditorClosed.classList.add('hidden');
-    elements.historyResult.classList.add('hidden');
-    elements.historyAuthoring.classList.remove('hidden');
-    closeEditorButton.textContent = state.activeGeologicHistory
-      ? 'Back to timeline' : 'Close editor';
-    updateBrushReadout();
-    elements.historyRunStatus.textContent = state.activeGeologicHistory
-      ? 'Adjust the starting crust or settings, then simulate a new cycle. The existing timeline is unchanged until then.'
-      : 'The drawing editor is open. Close it at any time to keep the generated outline without simulating.';
-    elements.historyAuthoring.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const closeHistoryEditor = () => {
-    elements.historyAuthoring.classList.add('hidden');
-    if (state.activeGeologicHistory) {
-      setHistoryStageMode(false);
-      elements.historyResult.classList.remove('hidden');
-      elements.historyRunStatus.textContent = 'Returned to the existing timeline. Unsimulated drawing changes remain available in the editor.';
-      elements.historyResult.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } else {
-      setHistoryStageMode(true);
-      elements.historyEditorClosed.classList.remove('hidden');
-      elements.historyRunStatus.textContent = state.historyMaskDirty
-        ? 'Drawing editor closed. Your custom crust is still ready to simulate.'
-        : 'Drawing editor closed. The generated outline is ready to simulate.';
-      elements.historyEditorClosed.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
-
-  document.getElementById('btn-open-history-editor')
-    .addEventListener('click', openHistoryEditor);
-  document.getElementById('btn-open-history-editor-stage')
-    .addEventListener('click', openHistoryEditor);
-  closeEditorButton.addEventListener('click', closeHistoryEditor);
-
-  elements.historyTimeline.addEventListener('input', event => {
-    stopHistoryPlayback();
-    renderGeologicSnapshot(event.target.value);
-  });
-  elements.historyPlayToggle?.addEventListener('click', toggleHistoryPlayback);
-  elements.historyPlaySpeed?.addEventListener('change', () => {
-    if (state.historyPlaybackTimer) startHistoryPlayback();
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stopHistoryPlayback();
-  });
-  elements.btnEditHistoryFoundation?.addEventListener('click', openHistoryEditor);
-  elements.btnRunHistory.addEventListener('click', async () => {
-    if (elements.btnRunHistory.disabled) return;
-    historyRunning = true;
-    updateRunAvailability();
-    elements.historyRunStatus.textContent = 'Evolving plates and persistent crust through deep time…';
-    const payload = {
-      seed: Number(document.getElementById('history-seed').value || 60613),
-      height: Number(document.getElementById('history-resolution').value || 180),
-      duration_myr: Number(document.getElementById('history-duration').value || 420),
-      step_myr: 5,
-      snapshot_interval_myr: 20,
-      n_plates: Number(document.getElementById('history-plates').value || 12),
-      continental_fraction: Number(document.getElementById('history-land-fraction').value || 0.36),
-      star_luminosity_solar: Number(document.getElementById('history-star-luminosity').value || 1),
-      orbital_distance_au: Number(document.getElementById('history-orbital-distance').value || 1),
-      milankovitch_enabled: document.getElementById('history-milankovitch').checked,
-      tectonic_tempo: document.getElementById('history-tectonic-tempo').value || 'measured',
-    };
-    if (state.historyMaskDirty) payload.initial_mask = canvas.toDataURL('image/png');
-    try {
-      const response = await fetch('/api/geologic-history/run', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const history = await response.json();
-      if (!response.ok) throw new Error(history.error || 'deep-time simulation failed');
-      showGeologicHistory(history);
-      elements.historyRunStatus.textContent = `Recorded ${history.snapshots.length} eras across ${Math.round(payload.duration_myr)} million years at ${payload.height * 2}×${payload.height} tectonic detail.`;
-    } catch (error) {
-      elements.historyRunStatus.textContent = `Could not run the cycle: ${error.message}`;
-    } finally {
-      historyRunning = false;
-      updateRunAvailability();
-    }
-  });
-
-  elements.btnSelectEra.addEventListener('click', async () => {
-    const snapshot = historySnapshot();
-    const history = state.activeGeologicHistory;
-    if (!snapshot || !history) return;
-    elements.btnSelectEra.disabled = true;
-    try {
-      const response = await fetch(`/api/geologic-history/${encodeURIComponent(history.id)}/select`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ age_myr: snapshot.age_myr }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'era selection failed');
-      showGeologicHistory(result.history);
-      elements.historyRunStatus.textContent = `${Math.round(result.foundation.selected_age_myr)} Myr is now the foundation for the finished world.`;
-    } catch (error) {
-      elements.historyRunStatus.textContent = `Could not select that era: ${error.message}`;
-    } finally {
-      elements.btnSelectEra.disabled = false;
-    }
-  });
-
-  elements.btnPromoteEra.addEventListener('click', () => {
-    const history = state.activeGeologicHistory;
-    if (!history) return;
-    const seed = Number(history.config?.seed || 60613);
-    elements.headerSeedInput.value = String(seed);
-    triggerFullGeneration(seed, elements.headerPresetSelect.value || 'balanced', {
-      foundationHistoryId: history.id,
-    });
-  });
-
-  setMode('land');
-  updateBrushReadout();
-  updateUndoButtons();
-  loadGeneratedMask();
+  return geologicHistoryDomain.init();
 }
-
 // ==========================================================================
 // Actions & Generation Controls
 // ==========================================================================

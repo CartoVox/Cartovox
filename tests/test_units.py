@@ -107,6 +107,8 @@ class UnitIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.index = (WEB / "index.html").read_text(encoding="utf-8")
         self.app = (WEB / "app.js").read_text(encoding="utf-8")
+        self.geologic = (
+            WEB / "geologic-history.js").read_text(encoding="utf-8")
         self.editor = (WEB / "editor.js").read_text(encoding="utf-8")
         self.travel = (WEB / "travel.js").read_text(encoding="utf-8")
 
@@ -128,7 +130,7 @@ class UnitIntegrationTests(unittest.TestCase):
     def test_high_value_surfaces_use_the_shared_formatter(self):
         for owner, helper, kind in (
                 (self.app, "displayUnit", "million-area-km2"),
-                (self.app, "displayUnit", "temperature-c"),
+                (self.geologic, "displayUnit", "temperature-c"),
                 (self.app, "displayUnit", "precipitation-mm"),
                 (self.app, "cellMeasurementRange", "flow-m3s"),
                 (self.travel, "displayUnit", "distance-km"),
