@@ -1,0 +1,160 @@
+"""Behavior-preserving persistent generation-job domain extraction."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run_module(script):
+    module = (WEB / "generation-jobs.js").as_posix()
+    source = textwrap.dedent(f"""
+        const jobs = require({json.dumps(module)});
+        const result = (() => {{ {script} }})();
+        Promise.resolve(result).then(value =>
+          process.stdout.write(JSON.stringify(value)));
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_generation_job_lifecycle_registers_once_and_disposes_every_listener():
+    result = _run_module("""
+        const changes = [];
+        const controls = {};
+        for (const id of ['btn-dock-details', 'btn-dock-open',
+                          'btn-dock-dismiss', 'btn-work-elsewhere']) {
+          controls[id] = {
+            addEventListener(type) { changes.push(['add', id, type]); },
+            removeEventListener(type) { changes.push(['remove', id, type]); },
+          };
+        }
+        const controller = jobs.create({
+          document: {getElementById: id => controls[id] || null},
+          state: {}, fetch: async () => ({ok: false}),
+        });
+        const first = controller.init();
+        const second = controller.init();
+        controller.dispose();
+        controller.dispose();
+        return {
+          same: first === controller && second === controller,
+          lifecycle: ['init', 'render', 'dispose'].every(
+            name => typeof controller[name] === 'function'),
+          changes,
+        };
+    """)
+    assert result == {
+        "same": True,
+        "lifecycle": True,
+        "changes": [
+            ["add", "btn-dock-details", "click"],
+            ["add", "btn-dock-open", "click"],
+            ["add", "btn-dock-dismiss", "click"],
+            ["add", "btn-work-elsewhere", "click"],
+            ["remove", "btn-dock-details", "click"],
+            ["remove", "btn-dock-open", "click"],
+            ["remove", "btn-dock-dismiss", "click"],
+            ["remove", "btn-work-elsewhere", "click"],
+        ],
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_running_job_render_preserves_progress_copy_and_narrow_conflicts():
+    result = _run_module("""
+        function classes() {
+          const values = new Set(['hidden']);
+          return {
+            add: value => values.add(value),
+            remove: value => values.delete(value),
+            toggle(value, force) { force ? values.add(value) : values.delete(value); },
+            values: () => [...values].sort(),
+          };
+        }
+        function node() {
+          return {classList: classes(), dataset: {}, style: {}, textContent: ''};
+        }
+        const ids = {};
+        for (const id of ['generation-dock', 'dock-title', 'dock-step',
+                          'dock-clock', 'dock-progress-bar', 'dock-spinner',
+                          'btn-dock-open', 'btn-dock-details',
+                          'btn-dock-dismiss', 'dock-reassurance',
+                          'btn-generate-full', 'btn-settings-generate',
+                          'btn-quick-preview']) ids[id] = node();
+        const body = node();
+        const disabled = [];
+        const controller = jobs.create({
+          document: {getElementById: id => ids[id] || null}, body,
+          state: {}, fetch: async () => ({ok: false}),
+          interactionState: {
+            estimateConfidence: () => 'medium',
+            setDisabled: (control, value) => disabled.push(value),
+          },
+        });
+        controller.render({
+          world_id: 'world_test', status: 'running', progress: 42,
+          current_step: 'Hydrology', elapsed: 125, eta: 60,
+        });
+        return {
+          title: ids['dock-title'].textContent,
+          step: ids['dock-step'].textContent,
+          clock: ids['dock-clock'].textContent,
+          width: ids['dock-progress-bar'].style.width,
+          state: ids['generation-dock'].dataset.interactionState,
+          body: body.classList.values(),
+          conflicts: disabled,
+        };
+    """)
+    assert result == {
+        "title": "Building world_test",
+        "step": "Hydrology",
+        "clock": "42% · 2m 05s · about 1m 00s left · medium-confidence estimate",
+        "width": "42%",
+        "state": "loading",
+        "body": ["has-generation-dock", "hidden"],
+        "conflicts": [True, True, True],
+    }
+
+
+def test_generation_jobs_load_before_app_and_keep_private_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    assert index.index('src="generation-jobs.js"') < index.index('src="app.js"')
+    assert "const generationJobsDomain = window.AtlasGenerationJobs.create({" in app
+    for name, owner in (
+        ("dockElements", "elements"),
+        ("hideDock", "hide"),
+        ("showDock", "render"),
+        ("updateGenerationConflicts", "updateConflicts"),
+        ("restoreGenerationState", "restore"),
+        ("setupGenerationDock", "init"),
+    ):
+        assert f"function {name}" in app
+        assert f"generationJobsDomain.{owner}" in app
+
+
+def test_generation_job_module_owns_reattachment_and_exact_conflicts():
+    source = (WEB / "generation-jobs.js").read_text(encoding="utf-8")
+    assert "request('/api/generate/active')" in source
+    assert "context.reattach(running.world_id, { reattached: true })" in source
+    block = source.split("const CONFLICTING_CONTROLS", 1)[1].split("]", 1)[0]
+    for allowed in (
+        "btn-generate-full", "btn-settings-generate", "btn-quick-preview",
+    ):
+        assert allowed in block
+    for forbidden in ("btn-export", "btn-open-world", "btn-atlas"):
+        assert forbidden not in block

@@ -291,6 +291,19 @@ const libraryDomain = window.AtlasLibrary.create({
   },
 });
 
+const generationJobsDomain = window.AtlasGenerationJobs.create({
+  document,
+  body: document.body,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  sessionStorage,
+  interactionState: InteractionState,
+  generationModal: elements.generationModal,
+  reattach: (worldId, options) => pollGenerationLogs(worldId, options),
+  openWorld: worldId => loadWorldIntoStudio(worldId),
+  switchTab,
+});
+
 function setWorldUIState(mode) {
   const next = ['empty', 'preview', 'saved'].includes(mode) ? mode : 'empty';
   document.body.dataset.worldState = next;
@@ -8029,174 +8042,32 @@ function appendLogLines(lines) {
 }
 
 // ---------------------------------------------------------------------------
-// The progress dock
-//
-// Generation was already asynchronous on the server, and closing the modal
-// already left the run going — but nothing said so. The author saw a dialog
-// with a close button, and closing it left no trace that a forty-minute build
-// was still in progress, so the safe thing to assume was "don't touch
-// anything". That is a modal lock made of doubt rather than of code.
-//
-// The dock is the missing half: one persistent strip, outside every workspace,
-// that says what is running, how far in it is, and that navigating away will
-// not stop it. It is also how a reloaded page finds a run it has forgotten.
+// Persistent generation dock — compatibility shims
 // ---------------------------------------------------------------------------
-
-const dock = {
-  worldId: null,
-  status: null,     // running | completed | failed | cancelled
-  dismissed: false,
-};
+const CONFLICTING_CONTROLS = window.AtlasGenerationJobs.CONFLICTING_CONTROLS;
 
 function dockElements() {
-  return {
-    root: document.getElementById('generation-dock'),
-    title: document.getElementById('dock-title'),
-    step: document.getElementById('dock-step'),
-    clock: document.getElementById('dock-clock'),
-    bar: document.getElementById('dock-progress-bar'),
-    spinner: document.getElementById('dock-spinner'),
-    open: document.getElementById('btn-dock-open'),
-    details: document.getElementById('btn-dock-details'),
-    dismiss: document.getElementById('btn-dock-dismiss'),
-    reassurance: document.getElementById('dock-reassurance'),
-  };
+  return generationJobsDomain.elements();
 }
 
 function hideDock() {
-  dock.worldId = null;
-  dock.status = null;
-  dockElements().root?.classList.add('hidden');
-  document.body.classList.remove('has-generation-dock');
-  updateGenerationConflicts(false);
+  return generationJobsDomain.hide();
 }
 
-// `job` is a card from /api/generate/active, or the shape the poller already
-// holds. Both carry the same keys, so the dock never learns two vocabularies.
 function showDock(job) {
-  const el = dockElements();
-  if (!el.root || !job) return;
-  if (dock.dismissed && dock.worldId === job.world_id
-      && job.status !== 'running') return;
-  dock.worldId = job.world_id;
-  dock.status = job.status;
-  const running = job.status === 'running';
-  el.root.dataset.interactionState = running ? 'loading'
-    : job.status === 'failed' ? 'failed'
-      : job.status === 'cancelled' ? 'deferred' : 'completed';
-
-  el.root.classList.remove('hidden');
-  el.root.classList.toggle('is-running', running);
-  el.root.classList.toggle('is-failed', job.status === 'failed');
-  el.root.classList.toggle('is-done', job.status === 'completed');
-  document.body.classList.add('has-generation-dock');
-
-  el.title.textContent = running
-    ? `Building ${job.world_id || 'a world'}`
-    : job.status === 'completed' ? 'World generated'
-    : job.status === 'cancelled' ? 'Run cancelled'
-    : 'Generation failed';
-  el.step.textContent = running
-    ? (job.current_step || 'Working…')
-    : (job.status === 'failed'
-        ? (job.error || 'Unknown error')
-        : (job.current_step || ''));
-
-  const pct = Number(job.progress || 0);
-  el.bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
-  el.spinner.classList.toggle('hidden', !running);
-
-  const elapsed = Number(job.elapsed || 0);
-  const confidence = InteractionState?.estimateConfidence(pct, Number(job.eta));
-  el.clock.textContent = running
-    ? `${Math.round(pct)}%` + (elapsed ? ` · ${formatDuration(elapsed)}` : '')
-      + (job.eta ? ` · about ${formatDuration(job.eta)} left` : '')
-      + (confidence ? ` · ${confidence}-confidence estimate` : '')
-    : (elapsed ? formatDuration(elapsed) : '');
-
-  // Only a finished world is worth an Open button, and only a finished run is
-  // worth a dismiss — dismissing a running build would hide the one thing
-  // telling the author it is running.
-  el.open.classList.toggle('hidden', job.status !== 'completed');
-  el.dismiss.classList.toggle('hidden', running);
-  el.reassurance.classList.toggle(
-    'hidden', !running && !['completed', 'failed', 'cancelled'].includes(job.status));
-  el.reassurance.textContent = running
-    ? 'This keeps running while you work elsewhere. Moving around Atlas will not stop it — only Cancel run does.'
-    : job.status === 'completed'
-      ? 'The generated project is saved. Open it now, or dismiss this message and return from the Library later.'
-      : job.status === 'failed'
-        ? 'No completed world replaced your work. Open details to review the failure; your remembered recipe remains available in Create.'
-        : 'The run stopped at a safe boundary. Open details to see whether a recoverable partial project was retained.';
-  updateGenerationConflicts(running);
+  return generationJobsDomain.render(job);
 }
-
-// What genuinely conflicts with a running build, and nothing else. Reading is
-// safe, every other world is safe, and the whole point of the item is that
-// they stay usable — so this disables the controls that would start a second
-// simulation and leaves the rest alone.
-const CONFLICTING_CONTROLS = [
-  'btn-generate-full', 'btn-settings-generate', 'btn-quick-preview',
-];
 
 function updateGenerationConflicts(running) {
-  CONFLICTING_CONTROLS.forEach(id => {
-    const control = document.getElementById(id);
-    if (!control) return;
-    InteractionState?.setDisabled(control, !!running,
-      'Atlas builds one world at a time. The run in progress has to finish or be cancelled first.');
-    control.classList.toggle('is-blocked-by-job', !!running);
-  });
+  return generationJobsDomain.updateConflicts(running);
 }
 
-// On load, ask what is already running. Without this a reload orphaned the
-// run: the server kept building, the page forgot, and `state.isGenerating`
-// came back false — so the author could start a second full simulation at the
-// exact moment they had most reason to think nothing was happening.
 async function restoreGenerationState() {
-  try {
-    const response = await fetch('/api/generate/active');
-    if (!response.ok) return;
-    const data = await response.json();
-    const running = (data.running || [])[0];
-    if (running) {
-      state.isGenerating = true;
-      state.activeJobId = running.world_id;
-      showDock(running);
-      // Reattach rather than restart: the transcript is redrawn from the
-      // server's own log, which the poller already handles.
-      pollGenerationLogs(running.world_id, { reattached: true });
-      return;
-    }
-    // Nothing running. Did the run this page started finish while it was gone?
-    const finished = (data.finished || [])[0];
-    if (finished && finished.status === 'completed'
-        && sessionStorage.getItem('atlas.lastJob') === finished.world_id) {
-      showDock(finished);
-    }
-  } catch (error) {
-    // No dock is the old behaviour, which is survivable.
-  }
+  return generationJobsDomain.restore();
 }
 
 function setupGenerationDock() {
-  const el = dockElements();
-  el.details?.addEventListener('click', () => {
-    elements.generationModal.classList.remove('hidden');
-  });
-  el.open?.addEventListener('click', () => {
-    if (dock.worldId) loadWorldIntoStudio(dock.worldId);
-    switchTab('studio');
-    hideDock();
-  });
-  el.dismiss?.addEventListener('click', () => {
-    dock.dismissed = true;
-    hideDock();
-  });
-  document.getElementById('btn-work-elsewhere')?.addEventListener('click', () => {
-    elements.generationModal.classList.add('hidden');
-  });
-  restoreGenerationState();
+  return generationJobsDomain.init();
 }
 
 // The bar carries a cosmetic minimum width so its sheen has somewhere to run
@@ -8340,7 +8211,7 @@ async function triggerFullGeneration(seed, preset, options) {
 async function pollGenerationLogs(worldId, opts) {
   opts = opts || {};
   state.activeJobId = worldId;
-  dock.dismissed = false;
+  generationJobsDomain.resetDismissal();
   // Remembered per tab, so a reload can tell "a build finished while I was
   // away" from "somebody else's finished build is still in the registry".
   try { sessionStorage.setItem('atlas.lastJob', String(worldId)); }

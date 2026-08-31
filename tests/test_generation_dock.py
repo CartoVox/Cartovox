@@ -200,9 +200,9 @@ def test_completion_offers_the_world_rather_than_taking_you_to_it():
 
 
 def test_the_client_reattaches_to_a_run_it_has_forgotten():
-    app = _web("app.js")
-    assert "/api/generate/active" in app
-    assert "restoreGenerationState" in app
+    jobs = _web("generation-jobs.js")
+    assert "/api/generate/active" in jobs
+    assert "async function restore()" in jobs
 
 
 def test_the_dock_clears_the_space_it_covers():
@@ -223,8 +223,8 @@ def test_the_dock_does_not_sit_on_the_mobile_workspace_nav():
 
 def test_only_the_controls_that_would_start_a_second_run_are_disabled():
     """Everything else has to stay usable — that is the item."""
-    app = _web("app.js")
-    block = app.split("const CONFLICTING_CONTROLS", 1)[1].split("]", 1)[0]
+    jobs = _web("generation-jobs.js")
+    block = jobs.split("const CONFLICTING_CONTROLS", 1)[1].split("]", 1)[0]
     for allowed in ("btn-generate-full", "btn-settings-generate",
                     "btn-quick-preview"):
         assert allowed in block

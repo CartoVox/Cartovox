@@ -1,0 +1,212 @@
+/*
+ * Atlas Studio persistent generation-job presentation.
+ *
+ * The simulation request and transcript poller remain in the Create domain.
+ * This controller owns the cross-workspace dock, reload reattachment, and the
+ * exact controls that conflict with starting another build.
+ */
+(function (root, factory) {
+  'use strict';
+  const formatting = typeof module !== 'undefined' && module.exports
+    ? require('./formatting.js') : root?.AtlasFormatting;
+  const api = Object.freeze(factory(formatting));
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasGenerationJobs = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting) {
+  'use strict';
+
+  const CONFLICTING_CONTROLS = Object.freeze([
+    'btn-generate-full', 'btn-settings-generate', 'btn-quick-preview',
+  ]);
+
+  function create(context = {}) {
+    const doc = context.document;
+    const body = context.body || doc?.body;
+    const state = context.state || {};
+    const request = context.fetch;
+    const storage = context.sessionStorage;
+    const interactionState = context.interactionState;
+    const dock = {
+      worldId: null,
+      status: null,
+      dismissed: false,
+    };
+    let initialized = false;
+    let restoreToken = 0;
+
+    function elements() {
+      return {
+        root: doc?.getElementById('generation-dock'),
+        title: doc?.getElementById('dock-title'),
+        step: doc?.getElementById('dock-step'),
+        clock: doc?.getElementById('dock-clock'),
+        bar: doc?.getElementById('dock-progress-bar'),
+        spinner: doc?.getElementById('dock-spinner'),
+        open: doc?.getElementById('btn-dock-open'),
+        details: doc?.getElementById('btn-dock-details'),
+        dismiss: doc?.getElementById('btn-dock-dismiss'),
+        reassurance: doc?.getElementById('dock-reassurance'),
+        workElsewhere: doc?.getElementById('btn-work-elsewhere'),
+      };
+    }
+
+    function updateConflicts(running) {
+      CONFLICTING_CONTROLS.forEach(id => {
+        const control = doc?.getElementById(id);
+        if (!control) return;
+        interactionState?.setDisabled(
+          control, Boolean(running),
+          'Atlas builds one world at a time. The run in progress has to finish or be cancelled first.');
+        control.classList.toggle('is-blocked-by-job', Boolean(running));
+      });
+    }
+
+    function hide() {
+      dock.worldId = null;
+      dock.status = null;
+      elements().root?.classList.add('hidden');
+      body?.classList.remove('has-generation-dock');
+      updateConflicts(false);
+    }
+
+    // A card from /api/generate/active and the live poller deliberately share
+    // this shape, so render never needs a second job vocabulary.
+    function render(job) {
+      const el = elements();
+      if (!el.root || !job) return;
+      if (dock.dismissed && dock.worldId === job.world_id
+          && job.status !== 'running') return;
+      dock.worldId = job.world_id;
+      dock.status = job.status;
+      const running = job.status === 'running';
+      el.root.dataset.interactionState = running ? 'loading'
+        : job.status === 'failed' ? 'failed'
+          : job.status === 'cancelled' ? 'deferred' : 'completed';
+
+      el.root.classList.remove('hidden');
+      el.root.classList.toggle('is-running', running);
+      el.root.classList.toggle('is-failed', job.status === 'failed');
+      el.root.classList.toggle('is-done', job.status === 'completed');
+      body?.classList.add('has-generation-dock');
+
+      el.title.textContent = running
+        ? `Building ${job.world_id || 'a world'}`
+        : job.status === 'completed' ? 'World generated'
+        : job.status === 'cancelled' ? 'Run cancelled'
+        : 'Generation failed';
+      el.step.textContent = running
+        ? (job.current_step || 'Working…')
+        : (job.status === 'failed'
+            ? (job.error || 'Unknown error')
+            : (job.current_step || ''));
+
+      const pct = Number(job.progress || 0);
+      el.bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      el.spinner.classList.toggle('hidden', !running);
+
+      const elapsed = Number(job.elapsed || 0);
+      const confidence = interactionState?.estimateConfidence(
+        pct, Number(job.eta));
+      el.clock.textContent = running
+        ? `${Math.round(pct)}%`
+          + (elapsed ? ` · ${formatting.duration(elapsed)}` : '')
+          + (job.eta ? ` · about ${formatting.duration(job.eta)} left` : '')
+          + (confidence ? ` · ${confidence}-confidence estimate` : '')
+        : (elapsed ? formatting.duration(elapsed) : '');
+
+      el.open.classList.toggle('hidden', job.status !== 'completed');
+      el.dismiss.classList.toggle('hidden', running);
+      el.reassurance.classList.toggle(
+        'hidden', !running
+          && !['completed', 'failed', 'cancelled'].includes(job.status));
+      el.reassurance.textContent = running
+        ? 'This keeps running while you work elsewhere. Moving around Atlas will not stop it — only Cancel run does.'
+        : job.status === 'completed'
+          ? 'The generated project is saved. Open it now, or dismiss this message and return from the Library later.'
+          : job.status === 'failed'
+            ? 'No completed world replaced your work. Open details to review the failure; your remembered recipe remains available in Create.'
+            : 'The run stopped at a safe boundary. Open details to see whether a recoverable partial project was retained.';
+      updateConflicts(running);
+    }
+
+    async function restore() {
+      const token = ++restoreToken;
+      try {
+        const response = await request('/api/generate/active');
+        if (!response.ok || token !== restoreToken) return;
+        const data = await response.json();
+        if (token !== restoreToken) return;
+        const running = (data.running || [])[0];
+        if (running) {
+          state.isGenerating = true;
+          state.activeJobId = running.world_id;
+          render(running);
+          context.reattach(running.world_id, { reattached: true });
+          return;
+        }
+        const finished = (data.finished || [])[0];
+        if (finished && finished.status === 'completed'
+            && storage?.getItem('atlas.lastJob') === finished.world_id) {
+          render(finished);
+        }
+      } catch (_error) {
+        // No dock is the historical fallback when the local server is absent.
+      }
+    }
+
+    const handlers = {
+      details: () => context.generationModal?.classList.remove('hidden'),
+      open: () => {
+        if (dock.worldId) context.openWorld(dock.worldId);
+        context.switchTab('studio');
+        hide();
+      },
+      dismiss: () => {
+        dock.dismissed = true;
+        hide();
+      },
+      workElsewhere: () => context.generationModal?.classList.add('hidden'),
+    };
+
+    function init() {
+      if (initialized) return controller;
+      const el = elements();
+      el.details?.addEventListener('click', handlers.details);
+      el.open?.addEventListener('click', handlers.open);
+      el.dismiss?.addEventListener('click', handlers.dismiss);
+      el.workElsewhere?.addEventListener('click', handlers.workElsewhere);
+      initialized = true;
+      restore();
+      return controller;
+    }
+
+    function dispose() {
+      if (!initialized) return;
+      restoreToken += 1;
+      const el = elements();
+      el.details?.removeEventListener('click', handlers.details);
+      el.open?.removeEventListener('click', handlers.open);
+      el.dismiss?.removeEventListener('click', handlers.dismiss);
+      el.workElsewhere?.removeEventListener('click', handlers.workElsewhere);
+      initialized = false;
+    }
+
+    function resetDismissal() {
+      dock.dismissed = false;
+    }
+
+    const controller = Object.freeze({
+      init,
+      render,
+      dispose,
+      hide,
+      restore,
+      elements,
+      updateConflicts,
+      resetDismissal,
+    });
+    return controller;
+  }
+
+  return { CONFLICTING_CONTROLS, create };
+}));
