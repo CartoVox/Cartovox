@@ -37,9 +37,12 @@ import re
 from dataclasses import fields as dataclass_fields
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from world.config import CONFIG, LIMITS, PlanetConfig, config_schema
+from world.config import (CONFIG, CONFIG_SCHEMA_VERSION, LIMITS,
+                          SETTING_CHOICES, PlanetConfig, _HIDDEN_IN_STUDIO,
+                          config_schema)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+OPTION_CONTRACT_SCHEMA_VERSION = 1
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
@@ -192,6 +195,17 @@ MODULE_SYSTEM: Dict[str, str] = {
     "resolution_upgrade": "generation_preflight",
 }
 
+# A few modules legitimately own more than one domain. ``plates.py`` builds
+# the tectonic plate field and also plans illustrated-atlas sheets; attributing
+# every read in that file to tectonics made output pixel widths look like
+# simulation inputs. Keep the exceptional field/module edge explicit while
+# the general case remains source-measured.
+MODULE_FIELD_SYSTEM: Dict[Tuple[str, str], str] = {
+    ("plates", "plate_width_world"): "atlas",
+    ("plates", "plate_width_continent"): "atlas",
+    ("plates", "plate_width_region"): "atlas",
+}
+
 #: Modules that read a setting only to hand it to somebody else. Attributing
 #: reach to them would say "magic_source affects the build script", which is
 #: true and useless. Where each field they read actually lands is declared
@@ -298,7 +312,7 @@ def systems_for(field: str) -> Tuple[str, ...]:
         return ()
     found = set()
     for module in record["modules"]:
-        system = MODULE_SYSTEM.get(module)
+        system = MODULE_FIELD_SYSTEM.get((module, field), MODULE_SYSTEM.get(module))
         if system:
             found.add(system)
     if record["drivers"]:
@@ -399,10 +413,10 @@ COSTS: Dict[str, Dict[str, str]] = {
     },
     "deep": {
         "id": "deep",
-        "label": "The whole world",
-        "detail": "Reaches the physical simulation, so terrain, climate, water "
-                  "and everything downstream of them would come out different. "
-                  "This needs a full rebuild.",
+        "label": "Physical simulation",
+        "detail": "Changes one or more simulated physical or biosphere "
+                  "artifacts. Atlas performs a full rebuild; the declared "
+                  "affected systems identify what is expected to differ.",
     },
     "tooling": {
         "id": "tooling",
@@ -741,6 +755,9 @@ def _plain(value: Any) -> Any:
 
 DEFINITIONS: Dict[str, str] = {
     # --- the planet ---
+    "gravity": "Surface gravitational acceleration. In the current model it "
+               "sets equilibrium tide height; no other simulation stage reads "
+               "this value yet.",
     "tides_enabled": "Whether the world has a tidal model at all. Off leaves "
                      "every coast with no tidal range.",
     "moon_distance_km": "How far the dominant moon orbits. Closer means a "
@@ -758,6 +775,9 @@ DEFINITIONS: Dict[str, str] = {
     "n_plates": "How many tectonic plates the lithosphere is broken into. Few "
                 "large plates give long simple margins; many give a busy, "
                 "crumpled world.",
+    "plate_speed_min": "The slowest a plate may drift, in degrees per million "
+                       "years. Together with the maximum it bounds boundary "
+                       "motion and tectonic intensity.",
     "plate_speed_max": "The fastest a plate may drift, in degrees per million "
                        "years. Together with the minimum it sets how violent "
                        "the margins are.",
@@ -1033,6 +1053,7 @@ def describe(preset_config: Optional[PlanetConfig] = None,
     values came from where.
     """
     cfg = preset_config or CONFIG
+    contracts = option_contract_index(cfg)
     groups = []
     for group in config_schema(cfg):
         entries = []
@@ -1042,6 +1063,7 @@ def describe(preset_config: Optional[PlanetConfig] = None,
             record["provenance"] = provenance(
                 name, field["value"],
                 None if values is None else values.get(name))
+            record.update(contracts[name])
             entries.append(record)
         groups.append({"id": group["id"], "name": group["name"],
                        "fields": entries})
@@ -1055,4 +1077,569 @@ def describe(preset_config: Optional[PlanetConfig] = None,
         "note": "Which systems a setting reaches is measured by reading the "
                 "source of every pipeline module, not written down by hand, "
                 "so it cannot drift away from the code.",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Governed option contracts
+# ---------------------------------------------------------------------------
+# These records extend the schema and measured help above. They deliberately
+# derive consumers and affected stages from ``measure_reads``/``systems_for``;
+# writing those relationships down a second time would make drift possible.
+
+SYSTEM_ARTIFACTS: Dict[str, Tuple[str, ...]] = {
+    "tectonics": ("plate fields", "crust fields", "elevation foundation"),
+    "terrain_import": ("imported elevation foundation",),
+    "seam": ("coordinate frame", "all georeferenced outputs"),
+    "orbit": ("orbital forcing", "seasonal insolation"),
+    "climate": ("temperature", "wind", "rainfall", "ocean climate"),
+    "tides": ("tidal range", "tidal provenance"),
+    "glaciation": ("ice history", "glacial erosion", "glacial deposits"),
+    "hydrology": ("rivers", "lakes", "discharge", "eroded elevation"),
+    "hydrography": ("shelf seas", "estuaries", "coastal water"),
+    "biomes": ("biome fields", "canopy", "reefs"),
+    "surface": ("bedrock", "soil", "fertility"),
+    "resources": ("resource provinces", "prospectivity"),
+    "domestication": ("wild crops", "farming suitability"),
+    "civilization": ("settlement suitability", "hearths", "cities"),
+    "fantasy": ("places of power", "leylines"),
+    "settlement": ("roads", "realms", "ports", "sea lanes"),
+    "physiography": ("natural regions",),
+    "aquifers": ("aquifer bodies", "recharge"),
+    "names": ("canonical names", "language families"),
+    "render": ("data maps", "map legends", "dynamic map fields"),
+    "atlas": ("illustrated atlas plates", "atlas labels"),
+    "lore": ("Codex", "handbooks", "lore exports"),
+    "preview": ("candidate previews",),
+    "health": ("simulation health report",),
+    "climate_lab": ("Climate Lab comparison",),
+    "erosion_lab": ("Erosion Lab preview",),
+    "render_studio": ("Render Studio export",),
+    "zoom": ("regional lens", "regional re-simulation"),
+    "nation_brief": ("nation brief reconciliation",),
+    "projection": ("coordinate and distance calculations",),
+    "generation_preflight": ("time estimate", "memory estimate", "disk estimate"),
+}
+
+UNIT_DEFINITIONS: Dict[str, Dict[str, str]] = {
+    "boolean": {"id": "boolean", "label": "on/off"},
+    "choice": {"id": "choice", "label": "choice"},
+    "text": {"id": "text", "label": "text"},
+    "count": {"id": "count", "label": "count"},
+    "ratio": {"id": "ratio", "label": "ratio"},
+    "dimensionless": {"id": "dimensionless", "label": "dimensionless"},
+    "degree": {"id": "degree", "label": "°"},
+    "degree_per_myr": {"id": "degree_per_myr", "label": "°/Myr"},
+    "kilometre": {"id": "kilometre", "label": "km"},
+    "metre": {"id": "metre", "label": "m"},
+    "square_kilometre": {"id": "square_kilometre", "label": "km²"},
+    "celsius": {"id": "celsius", "label": "°C"},
+    "day": {"id": "day", "label": "days"},
+    "hour": {"id": "hour", "label": "hours"},
+    "million_year": {"id": "million_year", "label": "Myr"},
+    "bar": {"id": "bar", "label": "bar"},
+    "ppt": {"id": "ppt", "label": "ppt"},
+    "watt_per_m2": {"id": "watt_per_m2", "label": "W/m²"},
+    "solar_mass": {"id": "solar_mass", "label": "solar masses"},
+    "solar_luminosity": {"id": "solar_luminosity", "label": "solar luminosities"},
+    "lunar_mass": {"id": "lunar_mass", "label": "lunar masses"},
+    "astronomical_unit": {"id": "astronomical_unit", "label": "AU"},
+    "metre_per_second": {"id": "metre_per_second", "label": "m/s"},
+    "metre_per_second_squared": {"id": "metre_per_second_squared", "label": "m/s²"},
+    "cubic_metre_per_second": {"id": "cubic_metre_per_second", "label": "m³/s"},
+    "millimetre": {"id": "millimetre", "label": "mm"},
+    "millimetre_per_year": {"id": "millimetre_per_year", "label": "mm/year"},
+    "millimetre_per_c_day": {"id": "millimetre_per_c_day", "label": "mm/°C/day"},
+    "metre_per_km": {"id": "metre_per_km", "label": "m/km"},
+    "metre_per_degree": {"id": "metre_per_degree", "label": "m/°"},
+    "pixel": {"id": "pixel", "label": "px"},
+    "cell": {"id": "cell", "label": "cells"},
+    "version": {"id": "version", "label": "version"},
+    "sample_per_year": {"id": "sample_per_year", "label": "samples/year"},
+    "sample_per_pixel": {"id": "sample_per_pixel", "label": "samples/px"},
+    "per_year": {"id": "per_year", "label": "1/year"},
+    "celsius_per_km": {"id": "celsius_per_km", "label": "°C/km"},
+    "syllable": {"id": "syllable", "label": "syllables"},
+    "family": {"id": "family", "label": "families"},
+}
+
+UNIT_OVERRIDES: Dict[str, str] = {
+    "gravity": "metre_per_second_squared",
+    "solar_constant": "watt_per_m2",
+    "star_luminosity_solar": "solar_luminosity",
+    "star_mass_solar": "solar_mass",
+    "orbital_distance_au": "astronomical_unit",
+    "moon_mass_lunar": "lunar_mass",
+    "plate_speed_min": "degree_per_myr",
+    "plate_speed_max": "degree_per_myr",
+    "max_wind_ms": "metre_per_second",
+    "storm_wander_ms": "metre_per_second",
+    "river_min_mean_discharge_m3s": "cubic_metre_per_second",
+    "river_min_peak_discharge_m3s": "cubic_metre_per_second",
+    "river_perennial_min_discharge_m3s": "cubic_metre_per_second",
+    "snowmelt_factor_mm_c_day": "millimetre_per_c_day",
+    "lapse_rate_c_per_km": "celsius_per_km",
+    "hotspot_chain_length": "count",
+    "climate_samples_per_year": "sample_per_year",
+    "hydrology_model_version": "version",
+    "hydro_breach_max_length_cells": "cell",
+    "groundwater_recession_per_year": "per_year",
+    "name_max_syllables": "syllable",
+    "name_family_min": "family",
+    "name_family_max": "family",
+    "atlas_supersample": "sample_per_pixel",
+    "plate_width_world": "pixel",
+    "plate_width_continent": "pixel",
+    "plate_width_region": "pixel",
+    "plate_max_dimension": "pixel",
+    "atlas_coast_hachures": "count",
+    "plate_max_continents": "count",
+    "plate_max_regions": "count",
+}
+
+UNIT_SUFFIXES: Tuple[Tuple[str, str], ...] = (
+    ("_mm_yr", "millimetre_per_year"),
+    ("_m_per_km", "metre_per_km"),
+    ("_m_per_deg", "metre_per_degree"),
+    ("_km2", "square_kilometre"),
+    ("_myr", "million_year"),
+    ("_hours", "hour"),
+    ("_days", "day"),
+    ("_deg", "degree"),
+    ("_km", "kilometre"),
+    ("_ppt", "ppt"),
+    ("_bar", "bar"),
+    ("_mm", "millimetre"),
+    ("_px", "pixel"),
+    ("_c", "celsius"),
+    ("_m", "metre"),
+)
+
+LABEL_UNIT_SUFFIXES = {
+    "solar_mass": "_solar",
+    "solar_luminosity": "_solar",
+    "lunar_mass": "_lunar",
+    "astronomical_unit": "_au",
+    "metre_per_second": "_ms",
+    "cubic_metre_per_second": "_m3s",
+    "millimetre_per_c_day": "_mm_c_day",
+    "celsius_per_km": "_c_per_km",
+    "sample_per_year": "_per_year",
+    "per_year": "_per_year",
+    "cell": "_cells",
+}
+
+ACRONYMS = {
+    "sst": "SST", "itcz": "ITCZ", "au": "AU", "npz": "NPZ",
+    "json": "JSON", "koppen": "Köppen", "dpr": "DPR",
+}
+
+LABEL_WORDS = {
+    "elev": "elevation", "precip": "precipitation", "temp": "temperature",
+    "hydro": "hydrology", "advect": "advection", "coast": "coastal",
+}
+
+LABEL_OVERRIDES = {
+    "name_family_min": "Minimum language families",
+    "name_family_max": "Maximum language families",
+    "name_family_relation": "Language-family relationship",
+    "name_allowed_families": "Allowed language families",
+    "name_forbidden_families": "Forbidden language families",
+    "n_secondary": "Number of secondary hearths",
+    "global_mean_precip_mm": "Global mean precipitation",
+    "plate_width_world": "World plate width",
+    "plate_width_continent": "Continent plate width",
+    "plate_width_region": "Region plate width",
+    "plate_max_dimension": "Maximum plate dimension",
+    "plate_max_continents": "Maximum continent plates",
+    "plate_max_regions": "Maximum region plates",
+}
+
+DEFAULT_RATIONALES: Dict[str, str] = {
+    "radius_km": "A slightly smaller-than-Earth baseline keeps distances "
+                 "familiar while leaving Atlas worlds distinct from Earth.",
+    "gravity": "Near-Earth gravity keeps the equilibrium tide baseline near "
+               "the range used to calibrate the coastal tide model.",
+    "axial_tilt_deg": "A near-Earth tilt produces recognizable seasons without "
+                      "making the balanced baseline an extreme-season world.",
+    "day_length_hours": "A 26-hour day keeps Coriolis circulation Earth-like "
+                        "while remaining visibly non-Earth.",
+    "solar_constant": "Chosen with the default orbit and greenhouse forcing "
+                      "to keep the balanced baseline broadly habitable.",
+    "target_land_fraction": "Thirty percent land leaves room for several "
+                            "continents, ocean circulation, and meaningful sea travel.",
+    "n_plates": "Fifteen plates give planetary-scale boundaries without "
+                "turning the map into a dense mosaic.",
+    "n_cratons": "Twelve continental nuclei give the continent solver enough "
+                 "structural variety for the balanced preset.",
+    "climate_samples_per_year": "The default seasonal sampling balances "
+                                "moving-rainfall fidelity against the climate "
+                                "phase's measured cost.",
+    "atlas_supersample": "The default balances line quality against the atlas "
+                         "renderer's quadratic memory growth.",
+    "data_map_detail_scale": "The default preserves native simulated detail; "
+                             "higher drawing density remains an explicit render choice.",
+    "atlas_label_profile": "Balanced lettering keeps major geography readable "
+                           "without turning every plate into a reference chart.",
+    "lake_display_profile": "Balanced display hides only minor unnamed water "
+                            "on general maps while preserving every solved lake in data.",
+}
+
+FIELD_INTRODUCED_VERSION: Dict[str, int] = {
+    "biome_model_version": 2,
+    "climate_samples_per_year": 2,
+    "n_igneous_provinces": 2,
+    "igneous_province_km": 2,
+    "igneous_province_height_m": 2,
+    "banded_iron_peak_age_myr": 2,
+    "banded_iron_window_myr": 2,
+    "tectonic_intent_path": 3,
+    "data_map_detail_scale": 4,
+    "data_map_coast_detail": 4,
+    "use_domestication_hearths": 5,
+    "extensions_enabled": 6,
+    "biome_vocabulary": 7,
+    "atlas_label_profile": 10,
+    "lake_display_profile": 11,
+    "name_family_min": 12,
+    "name_family_max": 12,
+    "name_family_relation": 12,
+    "name_allowed_families": 12,
+    "name_forbidden_families": 12,
+}
+
+RETIRED_FIELD_MIGRATIONS: Dict[str, Dict[str, Any]] = {
+    "lake_seasonal_storage_years": {
+        "status": "retired", "retired_in": 9, "replacement": None,
+        "reason": "The solved lake model already spans the field's entire effective range.",
+    },
+    "atlas_river_meander": {
+        "status": "retired", "retired_in": 9,
+        "replacement": "channel_meander_scale",
+        "reason": "Solved reach geometry replaced the decorative atlas-only sine.",
+    },
+}
+
+_LEGACY_FANTASY_FIELDS = {
+    "ash_radius_km", "blight_radius_km", "feywood_radius_km",
+    "fire_radius_km", "frost_radius_km", "fungal_radius_km",
+    "glass_radius_km", "maelstrom_radius_km", "n_ashlands",
+    "n_blightlands", "n_feywoods", "n_firelands", "n_frostbound",
+    "n_fungal_forests", "n_glasswastes", "n_maelstroms", "n_skylands",
+    "n_sunken", "skyland_radius_km", "sunken_radius_km",
+}
+
+# These fields stay in PlanetConfig so an old world_config.json remains
+# loadable. The current runtime does not read them, and the Studio must not
+# imply otherwise by exposing them. The metadata is tied to the current config
+# schema version rather than inventing a historical removal version that old
+# files did not record.
+COMPATIBILITY_FIELD_MIGRATIONS: Dict[str, Dict[str, Any]] = {
+    field: {
+        "status": "compatibility",
+        "readable_through": CONFIG_SCHEMA_VERSION,
+        "studio_visibility": "hidden",
+        "replacement": "theme weights and n_themes",
+        "reason": "Legacy discrete fantasy-region control; current worlds "
+                  "derive places of power from the theme model.",
+    }
+    for field in sorted(_LEGACY_FANTASY_FIELDS)
+}
+COMPATIBILITY_FIELD_MIGRATIONS.update({
+    "atlas_crop_to_land": {
+        "status": "compatibility", "readable_through": CONFIG_SCHEMA_VERSION,
+        "studio_visibility": "hidden", "replacement": "automatic plate framing",
+        "reason": "Current atlas plates choose framing from their plate specification.",
+    },
+    "globe_size": {
+        "status": "compatibility", "readable_through": CONFIG_SCHEMA_VERSION,
+        "studio_visibility": "hidden", "replacement": "responsive globe viewport",
+        "reason": "The Studio now sizes the globe from its viewport.",
+    },
+    "rift_reach_km": {
+        "status": "compatibility", "readable_through": CONFIG_SCHEMA_VERSION,
+        "studio_visibility": "hidden", "replacement": "rift segment controls",
+        "reason": "The segmented rift solver supersedes one global reach radius.",
+    },
+    "subduction_reach_km": {
+        "status": "compatibility", "readable_through": CONFIG_SCHEMA_VERSION,
+        "studio_visibility": "hidden", "replacement": "trench and arc reach controls",
+        "reason": "Trench and volcanic-arc reach are now governed separately.",
+    },
+})
+COMPATIBILITY_ONLY_FIELDS = frozenset(COMPATIBILITY_FIELD_MIGRATIONS)
+
+
+def unit_for(field: str, value: Any) -> Dict[str, str]:
+    """Return one explicit unit, including dimensionless and non-numeric types."""
+    if isinstance(value, bool):
+        key = "boolean"
+    elif field in SETTING_CHOICES:
+        key = "choice"
+    elif isinstance(value, tuple) or isinstance(value, str):
+        key = "text"
+    elif field in UNIT_OVERRIDES:
+        key = UNIT_OVERRIDES[field]
+    elif field.startswith("n_") or field.endswith((
+            "_count", "_passes", "_iterations", "_octaves", "_variants")):
+        key = "count"
+    elif field.endswith(("_fraction", "_share", "_chance", "_probability")):
+        key = "ratio"
+    else:
+        key = next((unit for suffix, unit in UNIT_SUFFIXES
+                    if field.endswith(suffix)), "dimensionless")
+    return dict(UNIT_DEFINITIONS[key])
+
+
+def option_label(field: str, unit: Mapping[str, str]) -> str:
+    """Human label kept separate from the stable machine id."""
+    if field in LABEL_OVERRIDES:
+        return LABEL_OVERRIDES[field]
+    stem = field
+    if unit.get("id") not in ("dimensionless", "count", "boolean", "choice", "text"):
+        explicit_suffix = LABEL_UNIT_SUFFIXES.get(unit.get("id"))
+        if explicit_suffix and stem.endswith(explicit_suffix):
+            stem = stem[:-len(explicit_suffix)]
+        for suffix, _unit in UNIT_SUFFIXES:
+            if stem.endswith(suffix):
+                stem = stem[:-len(suffix)]
+                break
+    leading_count = stem.startswith("n_")
+    leading_weight = stem.startswith("w_")
+    if leading_count or leading_weight:
+        stem = stem[2:]
+    trailing_qualifier = None
+    if stem.endswith("_min") or stem.endswith("_max"):
+        stem, trailing_qualifier = stem.rsplit("_", 1)
+    words = []
+    for token in stem.split("_"):
+        if token in ACRONYMS:
+            words.append(ACRONYMS[token])
+        elif token == "min":
+            words.append("minimum")
+        elif token == "max":
+            words.append("maximum")
+        else:
+            words.append(LABEL_WORDS.get(token, token))
+    if trailing_qualifier:
+        words.insert(0, "minimum" if trailing_qualifier == "min" else "maximum")
+    if leading_count:
+        words.insert(0, "number of")
+    if leading_weight:
+        words.append("weight")
+    label = " ".join(words)
+    return label[:1].upper() + label[1:]
+
+
+def step_for(value: Any, unit: Mapping[str, str]) -> Any:
+    if isinstance(value, bool) or isinstance(value, (str, tuple)):
+        return None
+    if isinstance(value, int):
+        return 1
+    if unit.get("id") == "ratio":
+        return 0.01
+    if unit.get("id") in ("degree", "celsius"):
+        return 0.1
+    return "any"
+
+
+def classification_for(field: str) -> str:
+    if field in COMPATIBILITY_ONLY_FIELDS:
+        return "compatibility"
+    systems = systems_for(field)
+    records = [_SYSTEM_BY_ID[item] for item in systems]
+    build_records = [item for item in records if item["stage"] is not None]
+    if not build_records:
+        return "author-state"
+    if all(item["kind"] == "presentation" for item in build_records):
+        return "render-only"
+    return "simulation"
+
+
+def _resource_effect(field: str, classification: str,
+                     cost: Mapping[str, str]) -> Dict[str, Dict[str, str]]:
+    measured = EXPENSIVE.get(field)
+    time_class = "none" if classification == "author-state" else cost["id"]
+    time_detail = measured or (
+        "No separately measured multiplier; work follows the declared invalidation scope."
+        if time_class != "none" else
+        "No committed-world rebuild is required.")
+    quadratic = field in {
+        "atlas_supersample", "plate_width_world", "plate_width_continent",
+        "plate_width_region", "plate_max_dimension", "data_map_detail_scale",
+    }
+    memory_class = "quadratic" if quadratic else (
+        "baseline" if classification in ("simulation", "render-only") else "none")
+    disk_class = "output-size" if quadratic else (
+        "replaced-artifacts" if classification in ("simulation", "render-only") else "none")
+    return {
+        "time": {"class": time_class, "estimate": time_detail},
+        "memory": {
+            "class": memory_class,
+            "estimate": ("Pixel count grows quadratically with this value."
+                         if quadratic else "No separately measured memory multiplier."),
+        },
+        "disk": {
+            "class": disk_class,
+            "estimate": ("Larger rendered artifacts increase saved output size."
+                         if quadratic else "No separately measured disk multiplier."),
+        },
+    }
+
+
+def _default_rationale(field: str, value: Any) -> Dict[str, str]:
+    authored = DEFAULT_RATIONALES.get(field)
+    if authored:
+        return {"source": "authored", "text": authored}
+    if field in SETTING_CHOICES:
+        label = next((label for choice, label in SETTING_CHOICES[field]
+                      if str(choice) == str(value)), str(value))
+        text = (f"{label} is the neutral built-in baseline; presets and author "
+                "overrides may replace it.")
+    else:
+        text = ("Balanced built-in baseline; presets and author overrides may "
+                "replace it, and the resolved value is saved with the world.")
+    return {"source": "baseline-policy", "text": text}
+
+
+def option_contracts(preset_config: Optional[PlanetConfig] = None
+                     ) -> List[Dict[str, Any]]:
+    """One deterministic contract for every Studio-exposed PlanetConfig field."""
+    cfg = preset_config or CONFIG
+    reads = measure_reads()
+    contracts: List[Dict[str, Any]] = []
+    for group in config_schema(cfg):
+        for field_record in group["fields"]:
+            field = field_record["name"]
+            value = getattr(cfg, field)
+            unit = unit_for(field, value)
+            systems = systems_for(field)
+            stages = []
+            artifacts = []
+            for system_id in systems:
+                system = _SYSTEM_BY_ID[system_id]
+                stage_artifacts = list(SYSTEM_ARTIFACTS[system_id])
+                artifacts.extend(stage_artifacts)
+                stages.append({
+                    "id": system_id,
+                    "name": system["name"],
+                    "stage": system["stage"],
+                    "kind": system["kind"],
+                    "artifacts": stage_artifacts,
+                })
+            build_stages = [stage for stage in stages if stage["stage"] is not None]
+            earliest = min(build_stages, key=lambda row: row["stage"]) \
+                if build_stages else None
+            classification = classification_for(field)
+            cost = cost_for(field)
+            bounds = {
+                "bounded": field_record["min"] is not None,
+                "min": field_record["min"],
+                "max": field_record["max"],
+                "rationale": ("Prevents broken or computationally unsafe values."
+                              if field_record["min"] is not None else
+                              "Unbounded by design; the developer report keeps "
+                              "this decision visible."),
+            }
+            definition = help_for(field, field_record.get("note", ""))["definition"]
+            contracts.append({
+                "id": field,
+                "contract_schema_version": OPTION_CONTRACT_SCHEMA_VERSION,
+                "config_schema_version": CONFIG_SCHEMA_VERSION,
+                "group": group["id"],
+                "label": option_label(field, unit),
+                "help": definition,
+                "unit": unit,
+                "type": field_record["type"],
+                "bounds": bounds,
+                "step": step_for(value, unit),
+                "default": _plain(getattr(CONFIG, field)),
+                "default_rationale": _default_rationale(
+                    field, getattr(CONFIG, field)),
+                "choices": list(field_record.get("choices") or []),
+                "runtime_consumers": {
+                    "modules": list(reads.get(field, {}).get("modules", ())),
+                    "drivers": list(reads.get(field, {}).get("drivers", ())),
+                },
+                "affected_stages": stages,
+                "classification": classification,
+                "resource_effect": _resource_effect(field, classification, cost),
+                "invalidation": {
+                    "mode": ("none" if classification == "author-state" else
+                             "render" if classification == "render-only" else
+                             "from-stage"),
+                    "from_stage": None if earliest is None else {
+                        "id": earliest["id"], "name": earliest["name"],
+                        "stage": earliest["stage"],
+                    },
+                    "artifacts": sorted(set(artifacts)),
+                },
+                "migration": {
+                    "status": "current",
+                    "introduced_in": FIELD_INTRODUCED_VERSION.get(field, 1),
+                    "deprecated_in": None,
+                    "replacement": None,
+                },
+                "test_reference": "tests/test_option_contract.py",
+            })
+    return contracts
+
+
+def option_contract_index(preset_config: Optional[PlanetConfig] = None
+                          ) -> Dict[str, Dict[str, Any]]:
+    return {contract["id"]: contract for contract in option_contracts(preset_config)}
+
+
+def option_contract_report(preset_config: Optional[PlanetConfig] = None
+                           ) -> Dict[str, Any]:
+    """Deterministic findings for CI and maintainers; informational is not hidden."""
+    contracts = option_contracts(preset_config)
+    labels: Dict[str, List[str]] = {}
+    for contract in contracts:
+        labels.setdefault(contract["label"].casefold(), []).append(contract["id"])
+    duplicate_labels = [
+        {"label": label, "fields": sorted(fields)}
+        for label, fields in sorted(labels.items()) if len(fields) > 1
+    ]
+    multi_owner = [
+        {"field": contract["id"],
+         "systems": [stage["id"] for stage in contract["affected_stages"]]}
+        for contract in contracts if len(contract["affected_stages"]) > 1
+    ]
+    unbounded = [contract["id"] for contract in contracts
+                 if contract["type"] in ("int", "float")
+                 and not contract["bounds"]["bounded"]]
+    zero_reader = [contract["id"] for contract in contracts
+                   if not any(contract["runtime_consumers"].values())]
+    exposed = {contract["id"] for contract in contracts}
+    return {
+        "contract_schema_version": OPTION_CONTRACT_SCHEMA_VERSION,
+        "config_schema_version": CONFIG_SCHEMA_VERSION,
+        "summary": {
+            "exposed": len(contracts),
+            "zero_reader": len(zero_reader),
+            "multi_owner": len(multi_owner),
+            "duplicate_label": len(duplicate_labels),
+            "unbounded_numeric": len(unbounded),
+        },
+        "findings": {
+            "zero_reader": sorted(zero_reader),
+            "multi_owner": multi_owner,
+            "duplicate_label": duplicate_labels,
+            "unbounded_numeric": sorted(unbounded),
+            "compatibility_only_exposed": sorted(
+                exposed & COMPATIBILITY_ONLY_FIELDS),
+        },
+        "compatibility": {
+            "readable_hidden_fields": sorted(COMPATIBILITY_ONLY_FIELDS),
+            "readable_field_metadata": [
+                {"field": field, **record}
+                for field, record in sorted(
+                    COMPATIBILITY_FIELD_MIGRATIONS.items())
+            ],
+            "retired_fields": [
+                {"field": field, **record}
+                for field, record in sorted(RETIRED_FIELD_MIGRATIONS.items())
+            ],
+        },
     }

@@ -12631,10 +12631,26 @@ function renderSettingChoiceOptions(choices, selectedValue) {
   }).join('');
 }
 
+function fallbackSettingLabel(name) {
+  const acronyms = { sst: 'SST', itcz: 'ITCZ', au: 'AU', json: 'JSON', koppen: 'Köppen' };
+  const words = String(name || '').split('_').filter(Boolean).map((word, index) => {
+    if (acronyms[word]) return acronyms[word];
+    if (word === 'n' && index === 0) return 'Number of';
+    if (word === 'w' && index === 0) return '';
+    if (word === 'min') return 'minimum';
+    if (word === 'max') return 'maximum';
+    return word;
+  }).filter(Boolean);
+  if (String(name || '').startsWith('w_')) words.push('weight');
+  const label = words.join(' ');
+  return label ? label[0].toUpperCase() + label.slice(1) : String(name || '');
+}
+
 function renderSettingField(f) {
   const val = state.settingsValues[f.name];
   const dirty = String(val) !== String(state.settingsBaseline[f.name]);
   const hasRange = f.min !== null && f.min !== undefined;
+  const help = state.settingsHelp[f.name];
   // The row used to be one <label>. It now also carries an explanation, and a
   // <details> inside a label would toggle the control every time somebody
   // opened it — so the label moved onto the text and points at the input by id.
@@ -12646,8 +12662,9 @@ function renderSettingField(f) {
     // Bounded where a value outside the range would break the world rather
     // than merely make a strange one. Fields with no range are unbounded.
     const range = hasRange ? ` min="${f.min}" max="${f.max}"` : '';
+    const step = help?.step ?? (f.type === 'int' ? '1' : 'any');
     control = `<input type="number" id="${id}" data-setting="${f.name}" data-type="${f.type}"` +
-              ` value="${val}" step="${f.type === 'int' ? '1' : 'any'}"${range}>`;
+              ` value="${val}" step="${escapeHtml(step)}"${range}>`;
   } else if (f.type === 'str' && f.choices?.length) {
     control = `<select id="${id}" data-setting="${f.name}" data-type="str">` +
               `${renderSettingChoiceOptions(f.choices, val)}</select>`;
@@ -12655,8 +12672,13 @@ function renderSettingField(f) {
     control = `<input type="text" id="${id}" data-setting="${f.name}" data-type="${f.type}"` +
               ` value="${val == null ? '' : escapeHtml(val)}">`;
   }
-  const limit = hasRange ? `<span class="setting-range">${f.min} – ${f.max}</span>` : '';
-  const help = state.settingsHelp[f.name];
+  const label = help?.label || fallbackSettingLabel(f.name);
+  const unit = help?.unit?.label;
+  const showUnit = unit && !['on/off', 'choice', 'text', 'dimensionless'].includes(unit);
+  const unitMarkup = showUnit
+    ? `<span class="setting-unit">${escapeHtml(unit)}</span>` : '';
+  const limit = hasRange
+    ? `<span class="setting-range">${escapeHtml(f.min)} – ${escapeHtml(f.max)}</span>` : '';
   // The note stays where it always was when there is no help yet, so the
   // sheet is never worse than it was before this loaded.
   const summary = (help && help.definition) || f.note || '';
@@ -12664,7 +12686,7 @@ function renderSettingField(f) {
     <div class="setting-row ${dirty ? 'dirty' : ''} ${help ? `cost-${help.cost.id}` : ''}"
          data-setting-row="${f.name}">
       <label class="setting-meta" for="${id}">
-        <span class="setting-name">${f.name}${limit}</span>
+        <span class="setting-name" title="Setting ID: ${escapeHtml(f.name)}">${escapeHtml(label)}${unitMarkup}${limit}</span>
         ${summary ? `<span class="setting-note">${escapeHtml(summary)}</span>` : ''}
       </label>
       ${control}

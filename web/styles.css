@@ -2996,10 +2996,21 @@ body.world-map-focused #tab-studio #measure-map-overlay { display: none; }
 .setting-row:hover { background: var(--bg-raised); }
 .setting-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .setting-name {
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-size: 0.78125rem;
+  font-weight: 600;
   color: var(--ink);
   display: flex; align-items: baseline; gap: 8px;
+}
+.setting-unit {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 0.625rem;
+  font-weight: 500;
+  color: var(--ink-3);
+  white-space: nowrap;
 }
 .setting-range {
   font-family: var(--sans);
