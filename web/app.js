@@ -498,6 +498,17 @@ const climateLabDomain = window.AtlasClimateLab.create({
   displayMetricUnit,
 });
 
+const erosionLabDomain = window.AtlasErosionLab.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  displayUnit,
+  URLSearchParams: window.URLSearchParams,
+  setInterval: (...args) => window.setInterval(...args),
+  clearInterval: timer => window.clearInterval(timer),
+});
+
 const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
   document,
   window,
@@ -608,6 +619,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupWorkspaceNavigation();
   setupPlanetClassification();
   setupClimateLab();
+  setupErosionLab();
   setupTravelLab();
   setupCampaignStudio();
   setupRegionalProjects();
@@ -1534,7 +1546,7 @@ function refreshDisplayUnits() {
   if (state.travelResult) renderTravelRoute(state.travelResult);
   if (state.campaignData) renderCampaignLinks(activeCampaign());
   if (climateLabDomain.hasFrames()) renderClimateLabSeason();
-  if (erosionLab.preview) renderErosionPreview(erosionLab.preview);
+  if (erosionLabDomain.hasPreview()) renderErosionPreview();
 }
 
 window.addEventListener('atlas:preferences-changed', event => {
@@ -10962,323 +10974,56 @@ document.addEventListener('DOMContentLoaded', () => {
    measured imbalance is harder to skim past than an adjective.
    --------------------------------------------------------------------------- */
 
-const erosionLab = {
-  catalog: null,
-  settings: null,
-  divisor: 4,
-  overlay: null,
-  polling: null,
-  preview: null,
-};
+function setupErosionLab() {
+  return erosionLabDomain.init();
+}
 
 async function loadErosionCatalog() {
-  if (erosionLab.catalog) return erosionLab.catalog;
-  const response = await fetch('/api/erosion-lab');
-  erosionLab.catalog = await response.json();
-  erosionLab.divisor = erosionLab.catalog.default_divisor;
-  if (!erosionLab.settings) {
-    erosionLab.settings = {};
-    erosionLab.catalog.controls.forEach((control) => {
-      erosionLab.settings[control.id] = control.default;
-    });
-  }
-  return erosionLab.catalog;
+  return erosionLabDomain.load();
 }
 
 function renderErosionControls() {
-  const host = document.getElementById('erosion-controls');
-  const catalog = erosionLab.catalog;
-  if (!host || !catalog) return;
-  host.innerHTML = '';
-  catalog.controls.forEach((control) => {
-    const block = document.createElement('div');
-    block.className = 'erosion-control'
-      + (control.preview === false ? ' erosion-control-deferred' : '');
-
-    const head = document.createElement('label');
-    head.className = 'erosion-control-head';
-    head.textContent = control.label;
-    const value = document.createElement('output');
-    value.className = 'erosion-value';
-    head.appendChild(value);
-
-    const slider = document.createElement('input');
-    slider.type = 'range';
-    slider.min = String(control.min);
-    slider.max = String(control.max);
-    slider.step = String(control.step);
-    slider.value = String(erosionLab.settings[control.id]);
-    const show = () => {
-      value.textContent = control.step === 1
-        ? String(Math.round(Number(slider.value)))
-        : `×${Number(slider.value).toFixed(2)}`;
-      if (control.id === 'age') value.textContent = `${Math.round(Number(slider.value))} Myr`;
-    };
-    slider.addEventListener('input', () => {
-      erosionLab.settings[control.id] = Number(slider.value);
-      show();
-    });
-    show();
-
-    const plain = document.createElement('p');
-    plain.className = 'side-note';
-    plain.textContent = control.plain;
-    const limit = document.createElement('p');
-    limit.className = 'erosion-limit';
-    limit.textContent = control.honest_limit;
-
-    block.append(head, slider, plain, limit);
-    if (control.preview === false) {
-      const badge = document.createElement('span');
-      badge.className = 'erosion-badge';
-      badge.textContent = 'not in this preview';
-      block.appendChild(badge);
-    }
-    host.appendChild(block);
-  });
-
-  const divisor = document.getElementById('erosion-divisor');
-  if (divisor && !divisor.options.length) {
-    catalog.divisors.forEach((value) => {
-      const option = document.createElement('option');
-      option.value = String(value);
-      option.textContent = value === 2 ? 'Finer (slower)'
-        : value === 4 ? 'Balanced' : 'Coarser (fastest)';
-      divisor.appendChild(option);
-    });
-    divisor.value = String(erosionLab.divisor);
-  }
-  const note = document.getElementById('erosion-note');
-  if (note) note.textContent = catalog.note;
+  return erosionLabDomain.renderControls();
 }
 
 function erosionFigure(label, before, after, unit, invert, displayKind = null) {
-  const delta = after - before;
-  const row = document.createElement('div');
-  row.className = 'erosion-figure';
-  const arrow = delta === 0 ? '—' : (delta > 0 ? '↑' : '↓');
-  const sense = delta === 0 ? '' : ((delta < 0) === !invert ? ' erosion-down' : ' erosion-up');
-  const digits = Math.abs(delta) < 1 ? 3 : 1;
-  const shown = value => displayKind
-    ? displayUnit(displayKind, value, digits)
-    : `${value}${unit}`;
-  const shownDelta = displayKind
-    ? displayUnit(displayKind, Math.abs(delta), digits)
-    : `${Math.abs(delta).toFixed(digits)}${unit}`;
-  row.innerHTML = `<span>${escapeHtml(label)}</span>`
-    + `<span>${escapeHtml(shown(before))} <em>${arrow}</em> ${escapeHtml(shown(after))}`
-    + `<b class="${sense.trim()}">${delta > 0 ? '+' : delta < 0 ? '−' : ''}${escapeHtml(shownDelta)}</b></span>`;
-  return row;
+  return erosionLabDomain.figure(
+    label, before, after, unit, invert, displayKind);
 }
 
 async function runErosionBench() {
-  const button = document.getElementById('btn-erosion-run');
-  const status = document.getElementById('erosion-status');
-  if (!state.activeWorldId) return;
-  button.disabled = true;
-  const previous = button.textContent;
-  button.textContent = 'Running…';
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/erosion-lab/preview`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ settings: erosionLab.settings,
-                               divisor: erosionLab.divisor }) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'the bench could not run');
-    renderErosionPreview(data);
-    status.textContent = 'Nothing has been changed. This is a preview.';
-  } catch (error) {
-    status.textContent = error.message;
-  } finally {
-    button.disabled = false;
-    button.textContent = previous;
-  }
+  return erosionLabDomain.run();
 }
 
 function renderErosionPreview(data) {
-  erosionLab.preview = data;
-  document.getElementById('erosion-resolution').textContent =
-    data.resolution.note;
-
-  const compare = document.getElementById('erosion-compare');
-  compare.innerHTML = '';
-  compare.append(
-    erosionFigure('Mean land height', data.before.mean_elevation_m,
-                  data.after.mean_elevation_m, '', false, 'length-m'),
-    erosionFigure('Local relief', data.before.local_relief_m,
-                  data.after.local_relief_m, '', false, 'length-m'),
-    erosionFigure('Land carrying a channel',
-                  +(data.before.channel_share * 100).toFixed(2),
-                  +(data.after.channel_share * 100).toFixed(2), '%', true));
-
-  const moved = document.getElementById('erosion-moved');
-  moved.innerHTML = '';
-  const labels = { incision: 'River incision', hillslope: 'Slope creep',
-                   deposition: 'Floodplain build-up' };
-  Object.entries(data.moved).forEach(([key, term]) => {
-    const row = document.createElement('div');
-    row.className = 'erosion-figure';
-    row.innerHTML = `<span>${labels[key] || key}</span>`
-      + `<span>${escapeHtml(displayUnit('length-m', term.mean_m, 2))} average · ${escapeHtml(displayUnit('length-m', term.max_m, 2))} at most</span>`;
-    moved.appendChild(row);
-  });
-
-  document.getElementById('erosion-balance').textContent =
-    `${data.mass_balance.statement} ${data.mass_balance.caveat}`;
-
-  const approximation = document.getElementById('erosion-approximation');
-  approximation.innerHTML = '';
-  const headline = document.createElement('strong');
-  headline.textContent = data.approximation.headline;
-  approximation.appendChild(headline);
-  const reasons = document.createElement('ul');
-  data.approximation.reasons.forEach((reason) => {
-    const item = document.createElement('li');
-    item.textContent = reason;
-    reasons.appendChild(item);
-  });
-  approximation.appendChild(reasons);
-  const fair = document.createElement('p');
-  fair.className = 'side-note';
-  fair.textContent = data.approximation.fair_use;
-  approximation.appendChild(fair);
+  return data === undefined
+    ? erosionLabDomain.render()
+    : erosionLabDomain.renderPreview(data);
 }
 
 function renderErosionOverlayButtons() {
-  const host = document.getElementById('erosion-overlays');
-  const catalog = erosionLab.catalog;
-  if (!host || !catalog) return;
-  host.innerHTML = '';
-  catalog.overlays.forEach((overlay) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'erosion-overlay-btn';
-    button.textContent = overlay.label;
-    button.title = overlay.note;
-    button.addEventListener('click', () => showErosionOverlay(overlay));
-    host.appendChild(button);
-  });
-  const off = document.createElement('button');
-  off.type = 'button';
-  off.className = 'erosion-overlay-btn';
-  off.textContent = 'None';
-  off.addEventListener('click', () => clearErosionOverlay());
-  host.appendChild(off);
+  return erosionLabDomain.renderOverlayButtons();
 }
 
 function erosionOverlayLayer() {
-  let layer = document.getElementById('erosion-overlay-img');
-  if (!layer) {
-    layer = document.createElement('img');
-    layer.id = 'erosion-overlay-img';
-    layer.className = 'erosion-overlay-img';
-    layer.alt = '';
-    document.getElementById('map-container')?.appendChild(layer);
-  }
-  return layer;
+  return erosionLabDomain.overlayLayer();
 }
 
 function clearErosionOverlay() {
-  erosionLab.overlay = null;
-  const layer = document.getElementById('erosion-overlay-img');
-  if (layer) layer.classList.add('hidden');
-  document.getElementById('erosion-overlay-scale').textContent = '';
-  document.querySelectorAll('.erosion-overlay-btn').forEach(
-    (button) => button.classList.remove('active'));
+  return erosionLabDomain.clearOverlay();
 }
 
 function showErosionOverlay(overlay) {
-  if (!state.activeWorldId) return;
-  erosionLab.overlay = overlay.id;
-  const parameters = new URLSearchParams({ key: overlay.id,
-                                           divisor: String(erosionLab.divisor) });
-  Object.entries(erosionLab.settings).forEach(([key, value]) => {
-    parameters.set(key, String(value));
-  });
-  const layer = erosionOverlayLayer();
-  layer.src = `/api/worlds/${encodeURIComponent(state.activeWorldId)}`
-    + `/erosion-lab/overlay?${parameters.toString()}`;
-  layer.classList.remove('hidden');
-  document.querySelectorAll('.erosion-overlay-btn').forEach((button) => {
-    button.classList.toggle('active', button.textContent === overlay.label);
-  });
-  document.getElementById('erosion-overlay-scale').textContent = overlay.note;
+  return erosionLabDomain.showOverlay(overlay);
 }
 
 async function acceptErosion() {
-  const status = document.getElementById('erosion-status');
-  if (!state.activeWorldId) return;
-  status.textContent = 'Starting the re-simulation…';
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/erosion-lab/accept`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ settings: erosionLab.settings }) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'the re-simulation could not start');
-    status.textContent = `Re-simulating: ${data.label}. `
-      + 'Everything downstream — climate, rivers, biomes, settlements, names — '
-      + 'is rebuilt from the new terrain.';
-    pollErosionJob();
-  } catch (error) {
-    status.textContent = error.message;
-  }
+  return erosionLabDomain.accept();
 }
 
 function pollErosionJob() {
-  const status = document.getElementById('erosion-status');
-  if (erosionLab.polling) clearInterval(erosionLab.polling);
-  erosionLab.polling = setInterval(async () => {
-    if (!state.activeWorldId) return;
-    try {
-      // The generation job registry, which the re-simulation shares — not a
-      // per-world status route, which does not exist.
-      const response = await fetch(
-        '/api/generate/status?world_id='
-        + encodeURIComponent(state.activeWorldId) + '&since=0');
-      const job = await response.json();
-      if (job.status === 'running') {
-        status.textContent = `${job.progress ?? 0}% — ${job.current_step || ''}`;
-        return;
-      }
-      clearInterval(erosionLab.polling);
-      erosionLab.polling = null;
-      status.textContent = job.status === 'completed'
-        ? `${job.current_step}. The revision is in this world's history.`
-        : (job.error || 'The re-simulation did not finish.');
-    } catch (error) {
-      clearInterval(erosionLab.polling);
-      erosionLab.polling = null;
-      status.textContent = error.message;
-    }
-  }, 1200);
+  return erosionLabDomain.poll();
 }
-
-document.addEventListener('DOMContentLoaded', () => {
-  const toggle = document.getElementById('btn-erosion-lab');
-  const panel = document.getElementById('erosion-lab-panel');
-  if (!toggle || !panel) return;
-  toggle.addEventListener('click', async () => {
-    const opening = panel.classList.contains('hidden');
-    panel.classList.toggle('hidden', !opening);
-    toggle.setAttribute('aria-pressed', String(opening));
-    if (!opening) { clearErosionOverlay(); return; }
-    await loadErosionCatalog();
-    renderErosionControls();
-    renderErosionOverlayButtons();
-  });
-  document.getElementById('btn-close-erosion-lab')?.addEventListener('click', () => {
-    panel.classList.add('hidden');
-    toggle.setAttribute('aria-pressed', 'false');
-    clearErosionOverlay();
-  });
-  document.getElementById('erosion-divisor')?.addEventListener('change', (event) => {
-    erosionLab.divisor = Number(event.target.value);
-  });
-  document.getElementById('btn-erosion-run')?.addEventListener('click', runErosionBench);
-  document.getElementById('btn-erosion-accept')?.addEventListener('click', acceptErosion);
-});
 
 /* ---------------------------------------------------------------------------
    Planet classification (PF1)
