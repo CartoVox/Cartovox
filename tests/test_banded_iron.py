@@ -159,16 +159,17 @@ class ReefLimestoneTests(unittest.TestCase):
 
 
 class LegendDriftTests(unittest.TestCase):
-    """The studio legend is a hand-written copy of the Python palette."""
+    """The browser legend is a hand-written copy of the Python palette."""
 
     def test_the_resource_legend_matches_the_simulation(self):
-        app = (REPO / "web" / "app.js").read_text(encoding="utf-8")
-        block = app.split("  resources: [")[1].split("\n  ],")[0]
+        legend = (REPO / "web" / "map-legend.js").read_text(encoding="utf-8")
+        block = legend.split("resources: Object.freeze([")[1].split(
+            "\n      ]),")[0]
         listed = re.findall(r"'(#[0-9a-fA-F]{6})'", block)
         expected = [f"#{r:02x}{g:02x}{b:02x}" for _k, _n, (r, g, b), _d
                     in RESOURCES[1:]]
         self.assertEqual([value.lower() for value in listed], expected,
-                         "web/app.js resource legend has drifted from "
+                         "web/map-legend.js resource legend has drifted from "
                          "world/resources.py")
 
 

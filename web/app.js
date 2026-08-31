@@ -728,6 +728,15 @@ const mapDetailDomain = window.AtlasMapDetail.create({
   clearTimeout: timer => window.clearTimeout(timer),
 });
 
+const mapLegendDomain = window.AtlasMapLegend.create({
+  element: elements.mapLayerLegend,
+  units: window.AtlasUnits,
+  displayUnitNumber,
+  escapeHtml,
+  dynamicMapFilter,
+  mapClassesAreCollapsed,
+});
+
 const mapCatalogDomain = window.AtlasMapCatalog.create({
   document,
   window,
@@ -2225,210 +2234,16 @@ function applyLayer(layerName) {
   selectMapView(layerName);
 }
 
-const MAP_LAYER_LEGENDS = {
-  soils: [
-    ['#898480', 'Rocky'], ['#855c39', 'Brown forest'],
-    ['#a79582', 'Podzol'], ['#433930', 'Black earth'],
-    ['#ae4c30', 'Tropical leached'], ['#d3ad69', 'Arid mineral'],
-    ['#675231', 'Alluvial'], ['#494340', 'Volcanic ash'],
-    ['#444a34', 'Peat'], ['#b9c4c6', 'Permafrost'],
-  ],
-  // Mirrors world/resources.py RESOURCES. tests/test_resources.py fails if the
-  // two drift, because a legend that disagrees with the map is worse than none.
-  resources: [
-    ['#4c453a', 'Hydrocarbons'], ['#6a5b48', 'Coal'],
-    ['#a54837', 'Iron'], ['#7a2e3e', 'Banded iron formation'],
-    ['#438f7d', 'Copper / base metals'],
-    ['#cda741', 'Precious metals'], ['#dfcdaa', 'Salt / evaporites'],
-    ['#755997', 'Strategic minerals'], ['#d2469d', 'Geothermal'],
-  ],
-};
-
-const PRECIPITATION_LEGEND = [
-  ['#eeeeee', 0, 24], ['#d1d1d1', 25, 74],
-  ['#a6a8aa', 75, 124], ['#c97878', 125, 224],
-  ['#d9a17d', 225, 274], ['#ffc66d', 275, 374],
-  ['#fff36a', 375, 474], ['#9af39b', 475, 724],
-  ['#32df43', 725, 974], ['#10b52d', 975, 1474],
-  ['#087d2c', 1475, 2474], ['#08736a', 2475, 4974],
-  ['#bc32ba', 4975, 7474], ['#74207c', 7475, 10004],
-  ['#1775d1', 10005, null],
-];
-
 function mapScaleDisplay(scale) {
-  const kind = window.AtlasUnits?.kindForMetricUnit(scale?.unit);
-  return {
-    unit: kind ? window.AtlasUnits.unit(kind) : String(scale?.unit || ''),
-    number(value, digits = 2) {
-      return kind
-        ? displayUnitNumber(kind, value, digits)
-        : Number(value).toLocaleString(undefined, { maximumFractionDigits: digits });
-    },
-    converted(value) {
-      return kind ? window.AtlasUnits.convert(kind, value) : Number(value);
-    },
-  };
+  return mapLegendDomain.scaleDisplay(scale);
 }
 
 function precipitationLegendEntries() {
-  const digits = window.AtlasUnits?.current() === 'imperial' ? 1 : 0;
-  const suffix = window.AtlasUnits?.unit('precipitation-mm') || 'mm';
-  return PRECIPITATION_LEGEND.map(([colour, low, high]) => {
-    const start = displayUnitNumber('precipitation-mm', low, digits);
-    const label = high == null
-      ? `${start}+ ${suffix}`
-      : `${start}–${displayUnitNumber('precipitation-mm', high, digits)} ${suffix}`;
-    return [colour, label];
-  });
+  return mapLegendDomain.precipitationEntries();
 }
 
 function renderMapLayerLegend(view) {
-  const target = elements.mapLayerLegend;
-  if (!target) return;
-  if (view?.dynamic?.mode === 'variants') {
-    const filter = dynamicMapFilter(view);
-    const variants = view.dynamic.variants || [];
-    const active = variants.find(row => row.key === filter.variant) || variants[0];
-    if (!active) {
-      target.classList.add('hidden');
-      target.innerHTML = '';
-      return;
-    }
-    const display = mapScaleDisplay(active);
-    const number = value => display.number(value, 2);
-    const range = `${number(active.minimum)}–${number(active.maximum)}`;
-    const gradient = `linear-gradient(90deg, ${(active.gradient || []).join(', ')})`;
-    target.innerHTML = `
-      <div class="map-property-head">
-        <strong>Property</strong>
-        <span>${escapeHtml(active.label)} · ${escapeHtml(range)} ${escapeHtml(display.unit)}</span>
-      </div>
-      <div class="map-property-options" role="radiogroup"
-           aria-label="${escapeHtml(view.title)} property shown">
-        ${variants.map(variant => `
-          <label class="map-filter-chip map-property-chip">
-            <input type="radio" name="map-property" data-map-variant="${escapeHtml(variant.key)}"
-                   ${variant.key === active.key ? 'checked' : ''}>
-            <span>${escapeHtml(variant.label)}</span>
-          </label>`).join('')}
-      </div>
-      <div class="map-property-scale" aria-label="${escapeHtml(active.label)} colour scale">
-        <span>${number(active.minimum)}</span>
-        <i style="--map-property-gradient:${escapeHtml(gradient)}"></i>
-        <span>${number(active.maximum)} ${escapeHtml(display.unit)}</span>
-      </div>`;
-    target.classList.add('is-interactive', 'is-variant');
-    target.classList.remove('hidden');
-    return;
-  }
-  // A continuous plate has no classes to toggle, but it still has to say
-  // what its colours mean. Without this the reader can see that one place is
-  // redder than another and cannot say by how much, in what unit, or which
-  // end is which — the complaint that started this.
-  // Continuous plates come in two shapes: a redrawn dynamic field, and the
-  // relief sheet, which is composited by hand and is the only durable plate
-  // that ships no colourbar of its own.
-  const continuousScale = view?.dynamic
-    ? (view.dynamic.mode === 'scalar' ? view.dynamic.value_scale : null)
-    : view?.value_scale;
-  if (continuousScale) {
-    const scale = continuousScale;
-    const display = mapScaleDisplay(scale);
-    // Significant digits, not fixed decimals: a log plate's low end is a
-    // small fraction, and rounding it to "0" states something a logarithmic
-    // scale cannot mean.
-    const number = (value) => {
-      const amount = Number(display.converted(value));
-      if (!Number.isFinite(amount)) return String(value);
-      if (amount === 0) return '0';
-      if (Math.abs(amount) < 1) {
-        return amount.toPrecision(2).replace(/0+$/, '').replace(/\.$/, '');
-      }
-      return amount.toLocaleString(undefined, {
-        maximumFractionDigits: Math.abs(amount) < 10 ? 1 : 0,
-      });
-    };
-    const gradient = `linear-gradient(90deg, ${(scale.gradient || []).join(', ')})`;
-    target.innerHTML = `
-      <div class="map-property-head">
-        <strong>Scale</strong>
-        <span>${escapeHtml(scale.label)}${scale.log ? ' · logarithmic' : ''}</span>
-      </div>
-      <div class="map-property-scale" aria-label="${escapeHtml(scale.label)} colour scale">
-        <span>${escapeHtml(number(scale.minimum))}</span>
-        <i style="--map-property-gradient:${escapeHtml(gradient)}"></i>
-        <span>${escapeHtml(number(scale.maximum))} ${escapeHtml(display.unit)}</span>
-      </div>`;
-    target.classList.add('is-interactive', 'is-variant');
-    target.classList.remove('hidden');
-    return;
-  }
-  if (view?.dynamic && view.dynamic.mode !== 'scalar') {
-    const filter = dynamicMapFilter(view);
-    const categories = view.dynamic.categories || [];
-    const overlays = view.dynamic.overlays || [];
-    const classesCollapsed = mapClassesAreCollapsed();
-    target.innerHTML = `
-      <div class="map-filter-head">
-        <div>
-          <strong>Visible classes</strong>
-          <span>${filter.selected.size} of ${categories.length} selected</span>
-        </div>
-        <div class="map-filter-actions">
-          ${classesCollapsed ? '' : `
-            <button type="button" data-map-filter-action="all">All</button>
-            <button type="button" data-map-filter-action="none">None</button>
-            ${categories.length > 12 ? `
-              <button type="button" data-map-filter-action="expand"
-                      aria-expanded="${filter.expanded}">
-                ${filter.expanded ? 'Less' : 'More'}
-              </button>` : ''}`}
-          <button type="button" data-map-filter-action="collapse"
-                  aria-controls="map-filter-class-options"
-                  aria-expanded="${!classesCollapsed}">
-            ${classesCollapsed ? 'Show classes' : 'Hide classes'}
-          </button>
-        </div>
-      </div>
-      <div id="map-filter-class-options"
-           class="map-filter-options ${filter.expanded ? 'is-expanded' : ''} ${classesCollapsed ? 'is-collapsed' : ''}"
-           role="group" aria-label="Visible ${escapeHtml(view.title)} classes">
-        ${categories.map(category => `
-          <label class="map-filter-chip">
-            <input type="checkbox" data-map-class="${escapeHtml(category.key)}"
-                   ${filter.selected.has(category.key) ? 'checked' : ''}>
-            <i style="--swatch:${escapeHtml(category.color)}"></i>
-            <span>${escapeHtml(category.label)}</span>
-          </label>`).join('')}
-      </div>
-      ${overlays.length ? `
-        <div class="map-filter-overlays" role="group" aria-label="Context overlays">
-          <strong>Context</strong>
-          ${overlays.map(overlay => `
-            <label>
-              <input type="checkbox" data-map-overlay="${escapeHtml(overlay.key)}"
-                     ${filter.overlays[overlay.key] ? 'checked' : ''}>
-              <span>${escapeHtml(overlay.label)}</span>
-            </label>`).join('')}
-        </div>` : ''}`;
-    target.classList.add('is-interactive');
-    target.classList.remove('is-variant');
-    target.classList.remove('hidden');
-    return;
-  }
-  target.classList.remove('is-interactive');
-  target.classList.remove('is-variant');
-  const legendKey = view?.legend || view?.id;
-  const entries = legendKey === 'precipitation'
-    ? precipitationLegendEntries() : MAP_LAYER_LEGENDS[legendKey];
-  if (!entries) {
-    target.classList.add('hidden');
-    target.innerHTML = '';
-    return;
-  }
-  target.innerHTML = entries.map(([colour, label]) =>
-    `<span><i style="--swatch:${colour}"></i>${escapeHtml(label)}</span>`).join('');
-  target.classList.remove('hidden');
+  return mapLegendDomain.render(view);
 }
 
 // =====================================================================

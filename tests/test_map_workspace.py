@@ -15,6 +15,7 @@ NODE = shutil.which("node")
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 MAP_DETAIL = (ROOT / "web" / "map-detail.js").read_text(encoding="utf-8")
+MAP_LEGEND = (ROOT / "web" / "map-legend.js").read_text(encoding="utf-8")
 MAP_CATALOG = (ROOT / "web" / "map-catalog.js").read_text(encoding="utf-8")
 MAP_INTERACTIONS = (ROOT / "web" / "map-interactions.js").read_text(
     encoding="utf-8")
@@ -296,15 +297,15 @@ def test_the_dashboard_draws_a_scale_for_a_continuous_plate():
     that had entries for three views, so annual temperature, seasonal range,
     aridity and drainage rendered with the legend element hidden entirely.
     """
-    app = _uncommented(APP)
-    branch = app[app.index("const continuousScale = view?.dynamic"):]
+    legend = _uncommented(MAP_LEGEND)
+    branch = legend[legend.index("const continuousScale = view?.dynamic"):]
     branch = branch[:branch.index("if (view?.dynamic && view.dynamic.mode !== 'scalar')")]
     assert "view.dynamic.value_scale" in branch
     # And the relief sheet, which is not a dynamic view at all.
     assert "view?.value_scale" in branch
     assert "map-property-scale" in branch
     assert "scale.gradient" in branch
-    assert "mapScaleDisplay(scale)" in branch
+    assert "scaleDisplay(scale)" in branch
     assert "display.unit" in branch
     assert "scale.log ?" in branch, "a logarithmic ramp must say so"
     # The colours come from the server, which sampled the painter's colormap.
@@ -313,8 +314,8 @@ def test_the_dashboard_draws_a_scale_for_a_continuous_plate():
 
 def test_the_scale_ends_are_not_rounded_into_a_lie():
     """0.001 km2 printed as "0" is a value a log scale cannot hold."""
-    app = _uncommented(APP)
-    branch = app[app.index("const continuousScale = view?.dynamic"):]
+    legend = _uncommented(MAP_LEGEND)
+    branch = legend[legend.index("const continuousScale = view?.dynamic"):]
     branch = branch[:branch.index("if (view?.dynamic && view.dynamic.mode !== 'scalar')")]
     assert "toPrecision(2)" in branch
     assert "Math.abs(amount) < 1" in branch
@@ -322,14 +323,14 @@ def test_the_scale_ends_are_not_rounded_into_a_lie():
 
 def test_the_class_and_property_legends_keep_their_controls():
     """Scalar legends must not erase class filtering or property variants."""
-    app = _uncommented(APP)
+    legend = _uncommented(MAP_LEGEND)
     # Variants still get their property radios and their own ramp.
-    variants = app[app.index("if (view?.dynamic?.mode === 'variants')"):]
+    variants = legend[legend.index("if (view?.dynamic?.mode === 'variants')"):]
     variants = variants[:variants.index("const continuousScale = view?.dynamic")]
     assert "data-map-variant" in variants
     assert "map-property-scale" in variants
     # Categories still get class checkboxes and context overlays.
-    classes = app[app.index("if (view?.dynamic && view.dynamic.mode !== 'scalar')"):]
+    classes = legend[legend.index("if (view?.dynamic && view.dynamic.mode !== 'scalar')"):]
     classes = classes[:classes.index("MAP_LAYER_LEGENDS[")]
     assert "data-map-class" in classes
     assert "data-map-overlay" in classes
@@ -337,8 +338,8 @@ def test_the_class_and_property_legends_keep_their_controls():
 
 
 def test_visible_classes_can_be_collapsed_and_the_preference_is_remembered():
-    app = _uncommented(APP)
-    classes = app[app.index("if (view?.dynamic && view.dynamic.mode !== 'scalar')"):]
+    legend = _uncommented(MAP_LEGEND)
+    classes = legend[legend.index("if (view?.dynamic && view.dynamic.mode !== 'scalar')"):]
     classes = classes[:classes.index("MAP_LAYER_LEGENDS[")]
     assert 'data-map-filter-action="collapse"' in classes
     assert 'aria-controls="map-filter-class-options"' in classes
