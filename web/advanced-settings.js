@@ -470,6 +470,7 @@
           String(value) !== String(state.settingsBaseline[name]));
         refreshSettingRowHelp(name);
         updateOverrideCount();
+        context.onSettingChange?.(name, value);
         if (state.settingsHelpMeta && isSettingsGate(name)) {
           scheduleSettingsHelpRefresh();
         }

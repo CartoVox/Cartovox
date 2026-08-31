@@ -42,6 +42,7 @@ from studio_routes.create import (
     get_planet_classes,
     get_presets as get_create_presets,
     get_workflows,
+    post_celestial_summary,
     post_planet_class_resolution,
 )
 from studio_routes.creation import (
@@ -2750,6 +2751,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                 expert_overrides=body.get("overrides") or {},
                 taste_profile=body.get("taste_profile") or {},
             ))
+
+        elif path == "/api/celestial-summary":
+            response = post_celestial_summary(body)
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/variations":
             parent_seed, ok = self._number_field(body, "parent_seed", 60613)

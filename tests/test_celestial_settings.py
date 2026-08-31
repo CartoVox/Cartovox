@@ -1,0 +1,246 @@
+"""Planetary rotation, orbit, star and dominant-moon authoring contracts."""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+import shutil
+import subprocess
+
+import pytest
+
+from studio_routes import create
+from studio_routes.parsers import JsonResponse
+from world.celestial import describe
+from world.config import CONFIG
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def test_earth_reference_reports_rotation_kepler_flux_and_tides():
+    summary = describe({
+        "radius_km": 6371.0,
+        "gravity": 9.80665,
+        "day_length_hours": 24.0,
+        "year_length_days": 365.2568983,
+        "solar_constant": 1395.0,
+        "star_luminosity_solar": 1.0,
+        "star_mass_solar": 1.0,
+        "orbital_distance_au": 1.0,
+        "orbital_eccentricity": 0.0,
+        "tides_enabled": True,
+        "moon_mass_lunar": 1.0,
+        "moon_distance_km": 384400.0,
+        "moon_orbital_period_days": 27.3217,
+        "moon_inclination_deg": 5.1,
+    })
+
+    assert summary["schema_version"] == 1
+    assert summary["rotation"]["equatorial_speed_m_s"] == pytest.approx(
+        463.31, abs=0.02)
+    assert summary["rotation"]["regime"] == "earthlike"
+    assert summary["orbit"]["kepler_year_earth_days"] == pytest.approx(
+        365.2569, abs=0.001)
+    assert summary["orbit"]["consistency"] == "aligned"
+    assert summary["star"]["flux_ratio_to_atlas_reference"] == 1.0
+    assert summary["satellite"]["lunar_tide_ratio_to_earth"] == pytest.approx(
+        1.0, abs=0.001)
+    assert summary["satellite"]["semidiurnal_period_hours"] == pytest.approx(
+        12.42, abs=0.05)
+
+
+def test_authored_day_and_year_remain_independent_but_mismatch_is_visible():
+    summary = describe({
+        "day_length_hours": 48.0,
+        "year_length_days": 100.0,
+        "star_mass_solar": 1.0,
+        "orbital_distance_au": 1.0,
+    })
+    assert summary["rotation"]["regime"] == "slow"
+    assert summary["orbit"]["authored_year_earth_days"] == 200.0
+    assert summary["orbit"]["consistency"] == "review"
+    assert summary["orbit"]["physical_year_local_days"] == pytest.approx(
+        182.6284, abs=0.001)
+    assert "preserves it" in summary["orbit"]["consistency_note"]
+
+
+def test_star_distance_and_moon_distance_have_the_expected_physical_scaling():
+    near_star = describe({
+        "star_mass_solar": 1.0,
+        "star_luminosity_solar": 1.0,
+        "orbital_distance_au": 1.0,
+    })
+    far_star = describe({
+        "star_mass_solar": 1.0,
+        "star_luminosity_solar": 1.0,
+        "orbital_distance_au": 2.0,
+    })
+    assert far_star["star"]["annual_mean_flux_w_m2"] == pytest.approx(
+        near_star["star"]["annual_mean_flux_w_m2"] / 4.0, abs=0.01)
+    assert far_star["orbit"]["kepler_year_earth_days"] == pytest.approx(
+        near_star["orbit"]["kepler_year_earth_days"] * math.sqrt(8.0),
+        abs=0.01)
+
+    near_moon = describe({"moon_mass_lunar": 1.0, "moon_distance_km": 200000.0})
+    far_moon = describe({"moon_mass_lunar": 1.0, "moon_distance_km": 400000.0})
+    assert near_moon["satellite"]["lunar_equilibrium_range_m"] == pytest.approx(
+        far_moon["satellite"]["lunar_equilibrium_range_m"] * 8.0,
+        rel=1e-5)
+
+
+def test_disabling_tides_keeps_moon_facts_but_removes_tidal_output():
+    summary = describe({
+        "tides_enabled": False,
+        "moon_mass_lunar": 4.0,
+        "moon_distance_km": 250000.0,
+    })
+    assert summary["satellite"]["enabled"] is False
+    assert summary["satellite"]["mass_lunar"] == 4.0
+    assert summary["satellite"]["combined_equilibrium_range_m"] == 0.0
+    assert "disabled" in summary["satellite"]["effect"].lower()
+    assert any("one dominant moon" in limit.lower()
+               for limit in summary["model_limits"])
+
+
+def test_route_adapter_validates_values_and_uses_the_config_contract(monkeypatch):
+    calls = []
+    resolved = object()
+    monkeypatch.setattr(
+        create, "apply_dict_overrides",
+        lambda base, values: calls.append((base, values)) or resolved)
+    monkeypatch.setattr(
+        create, "describe_celestial",
+        lambda config: calls.append(("describe", config)) or {"rotation": {}})
+
+    response = create.post_celestial_summary({
+        "values": {"day_length_hours": 30},
+    })
+    assert response == JsonResponse({"rotation": {}})
+    assert calls == [
+        (CONFIG, {"day_length_hours": 30}), ("describe", resolved),
+    ]
+    assert create.post_celestial_summary({
+        "values": ["wrong"],
+    }) == JsonResponse({
+        "error": "Celestial settings values must be an object",
+    }, 400)
+
+
+def test_studio_dispatcher_only_delegates_the_celestial_summary():
+    source = (ROOT / "studio.py").read_text(encoding="utf-8")
+    start = source.index('elif path == "/api/celestial-summary"')
+    end = source.index('elif path == "/api/variations"', start)
+    route = source[start:end]
+    assert "post_celestial_summary(body)" in route
+    assert "response.body, response.status" in route
+    assert "describe_celestial" not in route
+
+
+def _run_module(script):
+    module = (WEB / "celestial-settings.js").as_posix()
+    source = f"""
+      const celestial = require({json.dumps(module)});
+      const result = (() => {{ {script} }})();
+      Promise.resolve(result).then(value =>
+        process.stdout.write(JSON.stringify(value)));
+    """
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_browser_controller_owns_lifecycle_and_updates_shared_settings():
+    result = _run_module("""
+      function target() {
+        return {
+          innerHTML: '', adds: [], removes: [],
+          addEventListener(type) { this.adds.push(type); },
+          removeEventListener(type) { this.removes.push(type); },
+          querySelectorAll() { return []; },
+          querySelector() { return null; },
+          contains() { return true; },
+        };
+      }
+      const host = target();
+      const consequences = target();
+      const actions = target();
+      const chip = {textContent: ''};
+      const nodes = {
+        'celestial-controls': host,
+        'celestial-consequences': consequences,
+        'celestial-summary-chip': chip,
+        'celestial-actions': actions,
+      };
+      const fields = celestial.GROUPS.flatMap(group => group.fields).map(field => ({
+        name: field.name,
+        type: field.name === 'tides_enabled' ? 'bool' : 'float',
+        value: field.name === 'tides_enabled' ? true : 1,
+        min: 0,
+        max: 2000,
+      }));
+      const values = Object.fromEntries(fields.map(field => [field.name, field.value]));
+      const state = {
+        settingsSchema: [{id: 'planet', fields}],
+        settingsValues: {...values},
+        settingsBaseline: {...values},
+      };
+      const calls = [];
+      const controller = celestial.create({
+        document: {getElementById: id => nodes[id] || null, activeElement: null},
+        state,
+        fetch: async () => ({ok: true, json: async () => ({})}),
+        setTimeout: callback => { calls.push('scheduled'); return calls.length; },
+        clearTimeout: () => {},
+        renderAdvanced: () => calls.push('advanced'),
+        updateOverrideCount: () => calls.push('count'),
+      });
+      const first = controller.init();
+      const second = controller.init();
+      const changed = controller.applyControl({
+        dataset: {celestialSetting: 'day_length_hours', type: 'float'},
+        value: '30', min: '1', max: '2000',
+      });
+      controller.dispose();
+      return {
+        same: first === controller && second === controller,
+        changed,
+        value: state.settingsValues.day_length_hours,
+        listeners: host.adds.concat(consequences.adds, actions.adds),
+        removed: host.removes.concat(consequences.removes, actions.removes),
+        calls,
+        hasControls: host.innerHTML.includes('day_length_hours')
+          && host.innerHTML.includes('moon_distance_km'),
+      };
+    """)
+    assert result["same"] is True
+    assert result["changed"] is True
+    assert result["value"] == 30
+    assert result["listeners"] == ["change", "click", "click"]
+    assert result["removed"] == ["change", "click", "click"]
+    assert result["calls"].count("advanced") == 1
+    assert result["calls"].count("count") == 1
+    assert result["hasControls"] is True
+
+
+def test_create_and_advanced_surfaces_share_one_state_and_explain_limits():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    module = (WEB / "celestial-settings.js").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    advanced = (WEB / "advanced-settings.js").read_text(encoding="utf-8")
+    assert index.index('src="advanced-settings.js"') < index.index(
+        'src="celestial-settings.js"') < index.index('src="app.js"')
+    assert "state.settingsValues[name] = value" in advanced
+    assert "state.settingsValues[name] = value" in module
+    assert "context.onSettingChange?.(name, value)" in advanced
+    assert "celestialSettingsDomain?.syncFromState()" in app
+    assert "'/api/celestial-summary'" in module
+    for limit in ("stellar colour", "N-body", "one dominant moon", "tide tables"):
+        assert limit.lower() in (ROOT / "world" / "celestial.py").read_text(
+            encoding="utf-8").lower()

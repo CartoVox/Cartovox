@@ -489,6 +489,7 @@ const planetClassificationDomain = window.AtlasPlanetClassification.create({
   escapeHtml,
 });
 
+let celestialSettingsDomain = null;
 const advancedSettingsDomain = window.AtlasAdvancedSettings.create({
   document,
   state,
@@ -505,6 +506,19 @@ const advancedSettingsDomain = window.AtlasAdvancedSettings.create({
   readRecipes,
   queueSettingsDraft,
   renderCreateContractInputs,
+  onSettingChange: () => celestialSettingsDomain?.syncFromState(),
+});
+
+celestialSettingsDomain = window.AtlasCelestialSettings.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimeout: timer => window.clearTimeout(timer),
+  renderAdvanced: () => advancedSettingsDomain.renderSettings(),
+  updateOverrideCount: () => advancedSettingsDomain.updateOverrideCount(),
+  openAdvanced: () => document.getElementById('btn-advanced-settings')?.click(),
 });
 
 const importWorkshopDomain = window.AtlasImportWorkshop.create({
@@ -1214,6 +1228,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupCodexBrowser();
   setupTrash();
   setupCreatePresets();
+  setupCelestialSettings();
   setupGenerationRunner();
   setupWorldDashboard();
   setupActions();
@@ -3113,7 +3128,9 @@ function collectSettingsOverrides() {
 }
 
 async function loadSettingsSchema(options = {}) {
-  return advancedSettingsDomain.loadSettingsSchema(options);
+  const result = await advancedSettingsDomain.loadSettingsSchema(options);
+  celestialSettingsDomain?.syncFromState();
+  return result;
 }
 
 async function loadSettingsHelp(options = {}) {
@@ -3121,7 +3138,13 @@ async function loadSettingsHelp(options = {}) {
 }
 
 function renderSettings() {
-  return advancedSettingsDomain.renderSettings();
+  const result = advancedSettingsDomain.renderSettings();
+  celestialSettingsDomain?.syncFromState();
+  return result;
+}
+
+function setupCelestialSettings() {
+  return celestialSettingsDomain?.init();
 }
 
 function cssId(value) {

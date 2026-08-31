@@ -6,6 +6,8 @@ from collections.abc import Mapping
 from typing import Any
 
 from world.brief import list_starter_briefs
+from world.celestial import describe as describe_celestial
+from world.config import CONFIG, apply_dict_overrides
 from world.planet_classes import (
     catalog as planet_catalog,
     resolve as resolve_planet,
@@ -13,7 +15,13 @@ from world.planet_classes import (
 from world.presets import list_presets
 from world.workflows import catalog as workflow_catalog, resolve as resolve_workflow
 
-from studio_routes.parsers import JsonResponse, QueryParams, query_value
+from studio_routes.parsers import (
+    JsonResponse,
+    QueryParams,
+    RequestValidationError,
+    optional_object,
+    query_value,
+)
 
 
 def get_workflows(query: QueryParams) -> JsonResponse:
@@ -55,3 +63,15 @@ def post_planet_class_resolution(body: Mapping[str, Any]) -> JsonResponse:
         return JsonResponse(resolve_planet(profile, geography))
     except ValueError as error:
         return JsonResponse({"error": str(error)}, 400)
+
+
+def post_celestial_summary(body: Mapping[str, Any]) -> JsonResponse:
+    """Calculate immediate consequences for authored celestial settings."""
+
+    try:
+        values = optional_object(
+            body, "values", label="Celestial settings values")
+    except RequestValidationError as error:
+        return error.response()
+    resolved = apply_dict_overrides(CONFIG, values)
+    return JsonResponse(describe_celestial(resolved))

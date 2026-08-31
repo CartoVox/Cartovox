@@ -1054,6 +1054,24 @@
                 <div id="preset-pills" class="pill-group"></div>
               </div>
               <div id="planet-class-card" class="planet-class-card"></div>
+              <details id="celestial-designer" class="celestial-designer">
+                <summary>
+                  <strong>Star, orbit &amp; moon</strong>
+                  <span id="celestial-summary-chip" class="side-note"
+                        aria-live="polite">Loading consequences…</span>
+                </summary>
+                <p class="side-note celestial-intro">These are the same physical
+                  settings used by Advanced. Changes here alter the next generated
+                  world; they never rewrite an existing one.</p>
+                <div id="celestial-controls" class="celestial-controls"></div>
+                <div id="celestial-consequences" class="celestial-consequences"
+                     role="status" aria-live="polite"></div>
+                <div id="celestial-actions" class="celestial-actions">
+                  <button type="button" id="btn-open-celestial-advanced"
+                          class="text-btn"
+                          data-open-celestial-advanced>Open all Advanced controls</button>
+                </div>
+              </details>
             </div>
             <!-- Purpose-surfaced author canon. Writing and game routes open
                  this directly at the top of the brief; other routes keep it
@@ -3396,6 +3414,7 @@
   <script src="map-catalog.js"></script>
   <script src="map-exports.js"></script>
   <script src="advanced-settings.js"></script>
+  <script src="celestial-settings.js"></script>
   <script src="import-workshop.js"></script>
   <script src="generation-recipes.js"></script>
   <script src="create-workflow.js"></script>

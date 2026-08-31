@@ -245,6 +245,7 @@ SERVICE_OWNER_RULES = (
     ("/briefs", "world.brief"),
     ("/workflows", "world.workflows"),
     ("/planet-classes", "world.planet_classes"),
+    ("/celestial-summary", "world.celestial"),
     ("/app-", "studio.application"),
 )
 
@@ -296,7 +297,7 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
 
 
 READ_COMPUTE_POSTS = frozenset({
-    "/api/creation-checklist", "/api/edit-plan", "/api/scan",
+    "/api/celestial-summary", "/api/creation-checklist", "/api/edit-plan", "/api/scan",
     "/api/search", "/api/settings-help", "/api/tectonic-intent/check",
     "/api/tectonic-director/preflight", "/api/planet-classes/resolve",
     "/api/preview", "/api/variations", "/api/import-workshop/inspect",

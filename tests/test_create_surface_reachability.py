@@ -146,6 +146,8 @@ BRIEF = {
     "btn-open-checklist": PERSISTENT,
     "btn-checklist-mode": "MODE:checklist",
     "btn-expert-mode": "MODE:checklist",
+    "celestial-designer": PERSISTENT,
+    "btn-open-celestial-advanced": "NESTED:celestial-designer",
 
     # --- generation options, behind the composer's own disclosure ---------
     "header-quick": "NESTED:composer-options",
@@ -387,9 +389,10 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 112, (
+    assert controls <= 114, (
         f"Create now identifies {controls} controls; the plan was written "
-        "against 96, plus two deliberate contract disclosures. Re-measure "
+        "against 96, plus two contract disclosures and the two deliberate "
+        "celestial controls. Re-measure "
         "before continuing.")
 
 
