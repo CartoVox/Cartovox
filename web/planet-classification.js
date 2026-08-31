@@ -1,0 +1,225 @@
+/* Atlas Studio planet-profile and geography composition controller. */
+(function attachAtlasPlanetClassification(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasPlanetClassification = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function planetClassificationModule() {
+    'use strict';
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const state = context.state || {};
+      const request = context.fetch;
+      const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+      const taxonomy = {
+        catalog: null,
+        profile: 'earthlike',
+        resolved: null,
+      };
+      const ownedListeners = [];
+      let initialized = false;
+      let loadPromise = null;
+      let resolveVersion = 0;
+
+      function listen(target, type, handler, options) {
+        if (!target || typeof target.addEventListener !== 'function') return;
+        target.addEventListener(type, handler, options);
+        ownedListeners.push({ target, type, handler, options });
+      }
+
+      async function loadPlanetTaxonomy() {
+        if (taxonomy.catalog) return taxonomy.catalog;
+        if (loadPromise) return loadPromise;
+        loadPromise = (async () => {
+          const response = await request('/api/planet-classes');
+          taxonomy.catalog = await response.json();
+          return taxonomy.catalog;
+        })();
+        try {
+          return await loadPromise;
+        } finally {
+          loadPromise = null;
+        }
+      }
+
+      function planetProfileForPreset(presetId) {
+        const catalog = taxonomy.catalog;
+        if (!catalog) return null;
+        return catalog.planet_profiles.find(
+          profile => profile.preset === presetId) || null;
+      }
+
+      function geographyIds() {
+        return taxonomy.catalog
+          ? new Set(taxonomy.catalog.geographies.map(row => row.id)) : null;
+      }
+
+      function renderPlanetPills() {
+        const host = doc.getElementById('planet-pills');
+        const catalog = taxonomy.catalog;
+        if (!host || !catalog) return;
+        host.innerHTML = catalog.planet_profiles.map(profile =>
+          `<button class="pill-btn ${profile.profile_id === taxonomy.profile ? 'active' : ''}"`
+          + ` data-profile="${escapeHtml(profile.profile_id)}" title="${escapeHtml(profile.summary)}">`
+          + `${escapeHtml(profile.name)}</button>`).join('');
+      }
+
+      async function resolvePlanetComposition() {
+        const card = doc.getElementById('planet-class-card');
+        if (!card) return;
+        const requestVersion = ++resolveVersion;
+        try {
+          const response = await request('/api/planet-classes/resolve', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              planet_profile: taxonomy.profile,
+              geography: state.activePreset,
+            }),
+          });
+          const data = await response.json();
+          if (!response.ok) {
+            throw new Error(data.error || 'that combination is not buildable');
+          }
+          if (requestVersion !== resolveVersion) return;
+          taxonomy.resolved = data;
+          renderPlanetClassCard(data);
+        } catch (error) {
+          if (requestVersion !== resolveVersion) return;
+          taxonomy.resolved = null;
+          card.textContent = error.message;
+        }
+      }
+
+      function renderPlanetClassCard(data) {
+        const card = doc.getElementById('planet-class-card');
+        const entry = (taxonomy.catalog?.classes || [])
+          .find(row => row.class_id === data.class_id);
+        card.innerHTML = '';
+
+        const head = doc.createElement('div');
+        head.className = 'planet-class-head';
+        head.innerHTML =
+          `<span class="planet-code">${escapeHtml(data.code)}</span>`
+          + `<strong>${escapeHtml(entry ? entry.name : data.class_id)}</strong>`;
+        card.appendChild(head);
+
+        if (entry) {
+          const summary = doc.createElement('p');
+          summary.className = 'side-note';
+          summary.textContent = entry.summary;
+          card.appendChild(summary);
+        }
+
+        const disabled = data.capabilities.disabled || [];
+        if (disabled.length) {
+          const list = doc.createElement('ul');
+          list.className = 'planet-disabled';
+          data.capabilities.stages.filter(stage => stage.state === 'inapplicable')
+            .forEach(stage => {
+              const item = doc.createElement('li');
+              item.innerHTML =
+                `<strong>${escapeHtml(stage.label)} is off</strong> — `
+                + escapeHtml(stage.reason);
+              list.appendChild(item);
+            });
+          card.appendChild(list);
+        }
+
+        if (data.overridden.length) {
+          const clash = doc.createElement('ul');
+          clash.className = 'planet-overridden';
+          data.overridden.forEach(row => {
+            const item = doc.createElement('li');
+            item.textContent = row.note;
+            clash.appendChild(item);
+          });
+          card.appendChild(clash);
+        }
+
+        const limits = doc.createElement('details');
+        limits.className = 'planet-limits';
+        limits.innerHTML = '<summary>What this model does not do</summary>';
+        const list = doc.createElement('ul');
+        data.limits.forEach(limit => {
+          const item = doc.createElement('li');
+          item.textContent = limit;
+          list.appendChild(item);
+        });
+        limits.appendChild(list);
+        const ontology = doc.createElement('p');
+        ontology.className = 'side-note';
+        ontology.textContent = data.ontology_note;
+        limits.appendChild(ontology);
+        card.appendChild(limits);
+      }
+
+      function planetOverrides() {
+        return taxonomy.resolved
+          ? { ...(taxonomy.resolved.planet_config || {}) }
+          : {};
+      }
+
+      async function initializePlanetClassification() {
+        const host = doc.getElementById('planet-pills');
+        if (!host) return;
+        await loadPlanetTaxonomy();
+        if (!initialized) return;
+        // Legacy planetary presets map to the same profile + geography pair.
+        const legacy = planetProfileForPreset(state.activePreset);
+        if (legacy) {
+          taxonomy.profile = legacy.profile_id;
+          state.activePreset = 'balanced';
+        }
+        renderPlanetPills();
+        resolvePlanetComposition();
+      }
+
+      function init() {
+        if (initialized) return controller;
+        initialized = true;
+        const host = doc.getElementById('planet-pills');
+        listen(host, 'click', event => {
+          const pill = event.target.closest?.('.pill-btn');
+          if (!pill || !host.contains(pill)) return;
+          taxonomy.profile = pill.dataset.profile;
+          renderPlanetPills();
+          resolvePlanetComposition();
+        });
+        initializePlanetClassification().catch(error => {
+          const card = doc.getElementById('planet-class-card');
+          if (card && initialized) card.textContent = error.message;
+        });
+        return controller;
+      }
+
+      function dispose() {
+        if (!initialized) return;
+        initialized = false;
+        resolveVersion += 1;
+        while (ownedListeners.length) {
+          const listener = ownedListeners.pop();
+          listener.target.removeEventListener?.(
+            listener.type, listener.handler, listener.options);
+        }
+      }
+
+      const controller = Object.freeze({
+        init,
+        render: renderPlanetPills,
+        dispose,
+        load: loadPlanetTaxonomy,
+        profileForPreset: planetProfileForPreset,
+        geographyIds,
+        resolve: resolvePlanetComposition,
+        renderCard: renderPlanetClassCard,
+        overrides: planetOverrides,
+        currentProfile: () => taxonomy.profile,
+        isInitialized: () => initialized,
+      });
+      return controller;
+    }
+
+    return { create };
+  }));

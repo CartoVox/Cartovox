@@ -483,6 +483,13 @@ const workspaceNavigationDomain = window.AtlasWorkspaceNavigation.create({
   loadRegionalProjects,
 });
 
+const planetClassificationDomain = window.AtlasPlanetClassification.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+});
+
 const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
   document,
   window,
@@ -591,6 +598,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   restoreGenerationPreferences();
   setupDelegatedActions();
   setupWorkspaceNavigation();
+  setupPlanetClassification();
   setupTravelLab();
   setupCampaignStudio();
   setupRegionalProjects();
@@ -937,9 +945,7 @@ async function loadPresets() {
     // preset id that is a *planet* (from a saved world or a shared link) is
     // mapped onto the pair rather than dropped, which is what makes every
     // existing id a compatibility alias rather than a broken link.
-    const geographies = planetTaxonomy.catalog
-      ? new Set(planetTaxonomy.catalog.geographies.map(g => g.id))
-      : null;
+    const geographies = planetClassificationDomain.geographyIds();
     const shown = geographies
       ? state.presets.filter(p => geographies.has(p.id))
       : state.presets;
@@ -11386,150 +11392,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* ---------------------------------------------------------------------------
    Planet classification (PF1)
-
-   Two decisions the interface had merged into one growing preset name: what
-   kind of planet this is, and how its land is arranged. Splitting them is what
-   makes "thin air, cold desert" combinable with "shattered archipelago", which
-   is a perfectly coherent planet the flat list could not express.
-
-   The card below the rows states what Atlas will *not* simulate about the
-   class. That is the whole point of building the taxonomy before more presets.
    --------------------------------------------------------------------------- */
-
-const planetTaxonomy = {
-  catalog: null,
-  profile: 'earthlike',
-  resolved: null,
-};
+function setupPlanetClassification() {
+  return planetClassificationDomain.init();
+}
 
 async function loadPlanetTaxonomy() {
-  if (planetTaxonomy.catalog) return planetTaxonomy.catalog;
-  const response = await fetch('/api/planet-classes');
-  planetTaxonomy.catalog = await response.json();
-  return planetTaxonomy.catalog;
+  return planetClassificationDomain.load();
 }
 
 function planetProfileForPreset(presetId) {
-  const catalog = planetTaxonomy.catalog;
-  if (!catalog) return null;
-  return catalog.planet_profiles.find(p => p.preset === presetId) || null;
+  return planetClassificationDomain.profileForPreset(presetId);
 }
 
 function renderPlanetPills() {
-  const host = document.getElementById('planet-pills');
-  const catalog = planetTaxonomy.catalog;
-  if (!host || !catalog) return;
-  host.innerHTML = catalog.planet_profiles.map(profile =>
-    `<button class="pill-btn ${profile.profile_id === planetTaxonomy.profile ? 'active' : ''}"`
-    + ` data-profile="${profile.profile_id}" title="${escapeHtml(profile.summary)}">`
-    + `${escapeHtml(profile.name)}</button>`).join('');
-  host.querySelectorAll('.pill-btn').forEach((pill) => {
-    pill.addEventListener('click', () => {
-      planetTaxonomy.profile = pill.dataset.profile;
-      renderPlanetPills();
-      resolvePlanetComposition();
-    });
-  });
+  return planetClassificationDomain.render();
 }
 
 async function resolvePlanetComposition() {
-  const card = document.getElementById('planet-class-card');
-  if (!card) return;
-  try {
-    const response = await fetch('/api/planet-classes/resolve', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ planet_profile: planetTaxonomy.profile,
-                             geography: state.activePreset }) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'that combination is not buildable');
-    planetTaxonomy.resolved = data;
-    renderPlanetClassCard(data);
-  } catch (error) {
-    planetTaxonomy.resolved = null;
-    card.textContent = error.message;
-  }
+  return planetClassificationDomain.resolve();
 }
 
 function renderPlanetClassCard(data) {
-  const card = document.getElementById('planet-class-card');
-  const entry = (planetTaxonomy.catalog?.classes || [])
-    .find(row => row.class_id === data.class_id);
-  card.innerHTML = '';
-
-  const head = document.createElement('div');
-  head.className = 'planet-class-head';
-  head.innerHTML = `<span class="planet-code">${escapeHtml(data.code)}</span>`
-    + `<strong>${escapeHtml(entry ? entry.name : data.class_id)}</strong>`;
-  card.appendChild(head);
-
-  if (entry) {
-    const summary = document.createElement('p');
-    summary.className = 'side-note';
-    summary.textContent = entry.summary;
-    card.appendChild(summary);
-  }
-
-  const disabled = data.capabilities.disabled || [];
-  if (disabled.length) {
-    const list = document.createElement('ul');
-    list.className = 'planet-disabled';
-    data.capabilities.stages.filter(s => s.state === 'inapplicable')
-      .forEach((stage) => {
-        const item = document.createElement('li');
-        item.innerHTML = `<strong>${escapeHtml(stage.label)} is off</strong> — `
-          + escapeHtml(stage.reason);
-        list.appendChild(item);
-      });
-    card.appendChild(list);
-  }
-
-  if (data.overridden.length) {
-    const clash = document.createElement('ul');
-    clash.className = 'planet-overridden';
-    data.overridden.forEach((row) => {
-      const item = document.createElement('li');
-      item.textContent = row.note;
-      clash.appendChild(item);
-    });
-    card.appendChild(clash);
-  }
-
-  const limits = document.createElement('details');
-  limits.className = 'planet-limits';
-  limits.innerHTML = '<summary>What this model does not do</summary>';
-  const list = document.createElement('ul');
-  data.limits.forEach((limit) => {
-    const item = document.createElement('li');
-    item.textContent = limit;
-    list.appendChild(item);
-  });
-  limits.appendChild(list);
-  const ontology = document.createElement('p');
-  ontology.className = 'side-note';
-  ontology.textContent = data.ontology_note;
-  limits.appendChild(ontology);
-  card.appendChild(limits);
+  return planetClassificationDomain.renderCard(data);
 }
 
-/* The planet's own configuration, to ride alongside the geography preset. The
-   pipeline already composes a preset with overrides, so this needs no new
-   mechanism — only the two decisions kept apart. */
 function planetOverrides() {
-  return planetTaxonomy.resolved
-    ? { ...(planetTaxonomy.resolved.planet_config || {}) }
-    : {};
+  return planetClassificationDomain.overrides();
 }
-
-document.addEventListener('DOMContentLoaded', async () => {
-  if (!document.getElementById('planet-pills')) return;
-  await loadPlanetTaxonomy();
-  // A saved world or shared link may name a planetary preset. Map it onto the
-  // pair instead of leaving the geography row with nothing selected.
-  const legacy = planetProfileForPreset(state.activePreset);
-  if (legacy) {
-    planetTaxonomy.profile = legacy.profile_id;
-    state.activePreset = 'balanced';
-  }
-  renderPlanetPills();
-  resolvePlanetComposition();
-});
