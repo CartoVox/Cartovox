@@ -22,7 +22,7 @@ from world.travel import solve_travel_route
 
 class V020ReleaseBlockerTests(unittest.TestCase):
     def test_city_rename_uses_backend_cities_bucket(self):
-        script = open("web/app.js", encoding="utf-8").read()
+        script = open("web/lore-editor.js", encoding="utf-8").read()
         self.assertIn("city: 'cities'", script)
         self.assertNotIn("renames[kind + 's']", script)
 

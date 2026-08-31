@@ -25,6 +25,7 @@ CAMPAIGN = (ROOT / "web" / "campaign.js").read_text(encoding="utf-8")
 CHRONICLE = (ROOT / "web" / "chronicle.js").read_text(encoding="utf-8")
 REGIONAL = (ROOT / "web" / "regional-projects.js").read_text(
     encoding="utf-8")
+LORE_EDITOR = (ROOT / "web" / "lore-editor.js").read_text(encoding="utf-8")
 
 KEEP = "retained"
 CONFIRM = "confirmed before replacement"
@@ -189,7 +190,7 @@ MECHANISMS = {
         "reason": "the draft is scoped to its owner and restored after reload",
     },
     COMMIT: {
-        "source": APP + EDITOR,
+        "source": APP + EDITOR + LORE_EDITOR,
         "evidence": (
             "saveLoreOverrides();",
             "server has folded this batch into the world's stored overrides",
@@ -198,7 +199,7 @@ MECHANISMS = {
         "reason": "the in-memory copy is cleared only after its durable write",
     },
     SERVER: {
-        "source": APP + CAMPAIGN + CHRONICLE + REGIONAL,
+        "source": APP + CAMPAIGN + CHRONICLE + REGIONAL + LORE_EDITOR,
         "evidence": (
             "/lore_overrides",
             "/campaigns",
@@ -344,11 +345,11 @@ class SideEffectProtectionTests(unittest.TestCase):
         self.assertLess(success_at, clear_at)
 
     def test_lore_mutations_call_the_durable_writer(self):
-        setup = function_block(APP, "setupLoreEditor")
+        setup = function_block(LORE_EDITOR, "setupLoreEditor")
         # Each apply button mutates the override object and invokes the same
         # PATCH writer; the JSON editor is the eighth save path.
         self.assertGreaterEqual(setup.count("saveLoreOverrides();"), 8)
-        save = function_block(APP, "saveLoreOverrides")
+        save = function_block(LORE_EDITOR, "saveLoreOverrides")
         self.assertIn("method: 'PATCH'", save)
         self.assertIn("body: JSON.stringify({ overrides: state.loreOverrides })",
                       save)

@@ -175,7 +175,7 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     assert report["findings"]["frontend_without_endpoint"] == []
 
 
-def test_injected_fetch_aliases_keep_extracted_domains_visible_to_governance():
+def test_injected_transport_aliases_keep_extracted_domains_visible_to_governance():
     actions = extract_frontend_actions()
     library_actions = [
         action for action in actions
@@ -191,6 +191,14 @@ def test_injected_fetch_aliases_keep_extracted_domains_visible_to_governance():
         "PATCH /api/worlds/{world_id}",
         "DELETE /api/worlds/{world_id}",
     } <= {action["id"] for action in library_actions}
+    lore_actions = [
+        action for action in actions
+        if any(source.startswith("web/lore-editor.js:")
+               for source in action["sources"])
+    ]
+    assert "GET /api/worlds/{world_id}/handbooks/zip" in {
+        action["id"] for action in lore_actions
+    }
 
 
 def test_report_is_deterministic_and_flags_unreferenced_server_routes():

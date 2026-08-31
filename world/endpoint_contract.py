@@ -398,6 +398,9 @@ FETCH_RE = re.compile(
 FETCH_ALIAS_RE = re.compile(
     r"\b(?:const|let|var)\s+(?P<name>[a-zA-Z_$][\w$]*)\s*=\s*"
     r"(?:[a-zA-Z_$][\w$]*\.)*fetch\s*;")
+OPEN_ALIAS_RE = re.compile(
+    r"\b(?:const|let|var)\s+(?P<name>[a-zA-Z_$][\w$]*)\s*=\s*"
+    r"context\.(?:openExternal|open)\b")
 OPEN_RE = re.compile(
     r"\bwindow\.open\(\s*(?P<quote>[`\"'])(?P<url>.*?)(?P=quote)",
     re.DOTALL)
@@ -462,10 +465,20 @@ def extract_frontend_actions(web_dir: Path | None = None) -> list[dict[str, Any]
                 rf"\b{re.escape(alias)}\(\s*"
                 r"(?P<quote>[`\"'])(?P<url>.*?)(?P=quote)", re.DOTALL)
             alias_fetches.extend(pattern.finditer(source))
+        open_aliases = {
+            match.group("name") for match in OPEN_ALIAS_RE.finditer(source)
+        }
+        alias_opens = []
+        for alias in sorted(open_aliases):
+            pattern = re.compile(
+                rf"\b{re.escape(alias)}\(\s*"
+                r"(?P<quote>[`\"'])(?P<url>.*?)(?P=quote)", re.DOTALL)
+            alias_opens.extend(pattern.finditer(source))
         matches = [
             *( (match, "fetch") for match in FETCH_RE.finditer(source)),
             *( (match, "fetch") for match in alias_fetches),
             *( (match, "window.open") for match in OPEN_RE.finditer(source)),
+            *( (match, "window.open") for match in alias_opens),
             *( (match, "image.src") for match in SOURCE_RE.finditer(source)),
         ]
         for match, transport in matches:

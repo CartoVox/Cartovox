@@ -1,0 +1,106 @@
+"""Regeneration-safe Lore Editor frontend ownership contracts."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "lore-editor.js").as_posix()
+    source = textwrap.dedent(f"""
+        const lore = require({json.dumps(module)});
+        const result = (() => {{ {script} }})();
+        Promise.resolve(result).then(value =>
+          process.stdout.write(JSON.stringify(value)));
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True,
+                            text=True, timeout=60)
+    if result.returncode:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_lore_editor_lifecycle_is_idempotent_and_disposes_owned_listeners():
+    result = _run("""
+      const changes = [], controls = new Map();
+      const control = id => {
+        if (!controls.has(id)) controls.set(id, {
+          id, value: '', style: {}, classList: {toggle() {}},
+          addEventListener(type, handler) { changes.push(['add', id, type]); },
+          removeEventListener(type, handler) { changes.push(['remove', id, type]); },
+          querySelectorAll() { return []; },
+        });
+        return controls.get(id);
+      };
+      const state = {activeWorldId: null};
+      const controller = lore.create({
+        document: {getElementById: control}, state,
+      });
+      const first = controller.init(), second = controller.init();
+      const added = changes.slice();
+      controller.dispose(); controller.dispose();
+      return {same: first === controller && second === controller,
+        lifecycle: ['init','render','dispose'].every(
+          name => typeof controller[name] === 'function'),
+        added, removed: changes.slice(added.length),
+        overrides: state.loreOverrides};
+    """)
+    assert result["same"] is True
+    assert result["lifecycle"] is True
+    assert len(result["added"]) == 10
+    assert result["removed"] == [
+        ["remove", row[1], row[2]] for row in reversed(result["added"])
+    ]
+    assert result["overrides"]["timeline"] == {"append": [], "eras": {}}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_lore_rename_catalog_covers_social_and_geographic_identities():
+    result = _run("""
+      const state = {activeWorldData: {
+        lore: {realms: [{name:'Realm One',capital:'City One'}],
+          cultures:[{name:'Culture One'}], religions:[{name:'Faith One'}],
+          places_of_power:[{name:'Wonder One'}]},
+        summary: {names: {continents:{C1:'Northland'}, oceans:{O1:'Wide Sea'},
+          ranges:{R1:'High Teeth'}, rivers:{V1:'Silver Run'},
+          lakes:{L1:'Stillmere'}, waters:{W1:'Blue Gulf'}, deserts:{D1:'Ash'}}},
+      }};
+      const controller = lore.create({document:{},state});
+      return Object.fromEntries(['realm','city','power','culture','religion',
+        'continent','ocean','range','river','lake','water','desert']
+        .map(kind => [kind, controller.renameOptions(kind)]));
+    """)
+    assert result["realm"][0] == {"value": "Realm One", "label": "Realm One (C1)"}
+    assert result["city"][0]["value"] == "C1"
+    assert result["range"][0] == {"value": "R1", "label": "High Teeth (R1)"}
+    assert result["desert"][0]["label"] == "Ash (D1)"
+
+
+def test_lore_editor_loads_before_app_and_keeps_entrypoint_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    assert index.index('src="lore-editor.js"') < index.index('src="app.js"')
+    assert "const loreEditorDomain = window.AtlasLoreEditor.create({" in app
+    for name, owner in (("loadLoreOverrides", "load"),
+                        ("refreshWorldData", "refreshWorldData"),
+                        ("setupLoreEditor", "init")):
+        assert f"function {name}" in app
+        assert f"loreEditorDomain.{owner}" in app
+
+
+def test_lore_editor_owns_durable_override_routes_and_all_save_paths():
+    source = (WEB / "lore-editor.js").read_text(encoding="utf-8")
+    assert source.count("saveLoreOverrides();") >= 8
+    assert "/lore_overrides" in source
+    assert "method: 'PATCH'" in source
+    assert "body: JSON.stringify({ overrides: state.loreOverrides })" in source
+    assert "/handbooks/zip" in source

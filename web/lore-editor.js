@@ -1,0 +1,287 @@
+(function attachAtlasLoreEditor(root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AtlasLoreEditor = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function loreEditorModule() {
+  'use strict';
+
+  function create(context = {}) {
+    const document = context.document || {};
+    const state = context.state || {};
+    const elements = context.elements || {};
+    const request = context.fetch;
+    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const updateActiveWorldBadge = context.updateActiveWorldBadge || (() => {});
+    const renderActiveCodexView = context.renderActiveCodexView || (() => {});
+    const renderWorldDashboard = context.renderWorldDashboard || (() => {});
+    const announceInteraction = context.announceInteraction || (() => {});
+    const openExternal = context.openExternal || (() => {});
+    const schedule = context.setTimeout
+      || ((callback, delay) => globalThis.setTimeout(callback, delay));
+    let initialized = false;
+    const ownedListeners = [];
+
+    function listen(target, type, handler, options) {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      target.addEventListener(type, handler, options);
+      ownedListeners.push({ target, type, handler, options });
+    }
+
+function emptyOverrides() {
+  return { renames: {}, realms: {}, cultures: {}, religions: {},
+           trade: {}, places_of_power: {}, timeline: { append: [], eras: {} },
+           story_hooks: { append: [] }, presentation: { political_detail: null },
+           notes: {} };
+}
+
+async function loadLoreOverrides() {
+  if (!state.activeWorldId) { state.loreOverrides = emptyOverrides(); populateLoreEditor(); return; }
+  try {
+    const res = await request(`/api/worlds/${state.activeWorldId}/lore_overrides`);
+    const data = await res.json();
+    state.loreOverrides = data.overrides || emptyOverrides();
+  } catch (e) {
+    state.loreOverrides = emptyOverrides();
+  }
+  populateLoreEditor();
+}
+
+function leLore() {
+  return (state.activeWorldData && state.activeWorldData.lore) || null;
+}
+
+function leRenameOptions(kind) {
+  const lore = leLore();
+  const summary = state.activeWorldData && state.activeWorldData.summary;
+  const names = (summary && summary.names) || {};
+  if (!lore) return [];
+  if (kind === 'realm') return lore.realms.map((r, i) => ({ value: r.name, label: r.name + ' (C' + (i + 1) + ')' }));
+  if (kind === 'city') return lore.realms.map((r, i) => ({ value: 'C' + (i + 1), label: r.capital + ' (C' + (i + 1) + ')' }));
+  if (kind === 'power') return (lore.places_of_power || []).map((p, i) => ({ value: 'P' + (i + 1), label: p.name }));
+  if (kind === 'culture') return lore.cultures.map(c => ({ value: c.name, label: c.name }));
+  if (kind === 'religion') return lore.religions.map(r => ({ value: r.name, label: r.name }));
+  if (kind === 'continent') return Object.entries(names.continents || {}).map(([k, v]) => ({ value: k, label: v + ' (' + k + ')' }));
+  if (kind === 'ocean') return Object.entries(names.oceans || {}).map(([k, v]) => ({ value: k, label: v + ' (' + k + ')' }));
+  const geographicBucket = {
+    range: 'ranges', river: 'rivers', lake: 'lakes', water: 'waters',
+    desert: 'deserts',
+  }[kind];
+  if (geographicBucket) {
+    return Object.entries(names[geographicBucket] || {}).map(([key, value]) => ({
+      value: key, label: `${value} (${key})`,
+    }));
+  }
+  return [];
+}
+
+function populateLoreEditor() {
+  const lore = leLore();
+  const hasWorld = !!state.activeWorldId;
+  const body = document.getElementById('lore-editor-body');
+  const noWorld = document.getElementById('le-no-world');
+  if (!body) return;
+  if (noWorld) noWorld.style.display = hasWorld ? 'none' : 'block';
+  body.querySelectorAll('input, select, textarea, button').forEach(el => { el.disabled = !hasWorld; });
+  if (!hasWorld || !lore) return;
+
+  document.getElementById('le-world-name').value = lore.world_name || '';
+
+  // Realm, culture and era names are lore, and lore can arrive from an
+  // imported project backup. Every one of these option lists put that text
+  // straight into markup, so a realm name containing an image error handler
+  // ran as soon as
+  // the Lore Editor was populated — before the author touched anything.
+  const option = (value, label) =>
+    `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`;
+
+  const kind = document.getElementById('le-rename-kind').value;
+  const opts = leRenameOptions(kind);
+  document.getElementById('le-rename-target').innerHTML =
+    opts.map(o => option(o.value, o.label)).join('');
+
+  document.getElementById('le-realm-select').innerHTML =
+    lore.realms.map(r => option(r.id || r.name,
+      `${r.name} · ${r.presentation_tier === 'secondary' ? 'other polity' : 'full detail'}`)).join('');
+
+  const politicalDetail = document.getElementById('le-political-detail');
+  if (politicalDetail) {
+    politicalDetail.value = state.loreOverrides?.presentation?.political_detail || '';
+  }
+
+  document.getElementById('le-era-select').innerHTML =
+    lore.timeline.map(e => option(e.era, e.era)).join('')
+    + '<option value="__last__">(append to last era)</option>';
+
+  document.getElementById('le-json').value = JSON.stringify(state.loreOverrides, null, 2);
+}
+
+async function refreshWorldData() {
+  const res = await request(`/api/worlds/${state.activeWorldId}`);
+  const world = await res.json();
+  state.activeWorldData = world;
+  elements.activeWorldTitle.textContent = world.name;
+  updateActiveWorldBadge(world);
+  renderActiveCodexView();
+  renderWorldDashboard(world);
+  populateLoreEditor();
+}
+
+async function saveLoreOverrides() {
+  const status = document.getElementById('lore-editor-status');
+  try {
+    const res = await request(`/api/worlds/${state.activeWorldId}/lore_overrides`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ overrides: state.loreOverrides })
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error || 'The canon edit could not be saved');
+    await refreshWorldData();
+    status.textContent = 'saved & reapplied';
+    status.style.color = 'var(--accent-green)';
+    schedule(() => { status.textContent = 'survives regeneration'; status.style.color = ''; }, 2500);
+  } catch (e) {
+    status.textContent = 'error: ' + e.message;
+    status.style.color = 'var(--accent-red)';
+  }
+}
+
+function setupLoreEditor() {
+  if (initialized) return controller;
+  const el = id => document.getElementById(id);
+  if (!el('le-apply-world-name')) return controller;
+  initialized = true;
+
+  listen(el('le-rename-kind'), 'change', populateLoreEditor);
+
+  listen(el('le-apply-world-name'), 'click', () => {
+    const v = el('le-world-name').value.trim();
+    if (!v) return;
+    state.loreOverrides.renames = state.loreOverrides.renames || {};
+    state.loreOverrides.renames.world = v;
+    saveLoreOverrides();
+  });
+
+  listen(el('le-apply-rename'), 'click', () => {
+    const kind = el('le-rename-kind').value;
+    const target = el('le-rename-target').value;
+    const nv = el('le-rename-new').value.trim();
+    if (!target || !nv) return;
+    state.loreOverrides.renames = state.loreOverrides.renames || {};
+    const bucket = { city: 'cities', realm: 'realms', culture: 'cultures',
+      religion: 'religions', feature: 'features' }[kind] || `${kind}s`;
+    state.loreOverrides.renames[bucket] = state.loreOverrides.renames[bucket] || {};
+    state.loreOverrides.renames[bucket][target] = nv;
+    saveLoreOverrides();
+  });
+
+  listen(el('le-apply-realm'), 'click', () => {
+    const target = el('le-realm-select').value;
+    const presentationTier = el('le-realm-presentation').value;
+    const motto = el('le-realm-motto').value.trim();
+    const ruler = el('le-realm-ruler').value.trim();
+    if (!target || (!motto && !ruler && !presentationTier)) return;
+    state.loreOverrides.realms = state.loreOverrides.realms || {};
+    const cur = state.loreOverrides.realms[target] || {};
+    if (motto) cur.motto = motto;
+    if (ruler) cur.ruler = Object.assign({}, cur.ruler || {}, { name: ruler });
+    if (presentationTier) cur.presentation_tier = presentationTier;
+    state.loreOverrides.realms[target] = cur;
+    saveLoreOverrides();
+  });
+
+  listen(el('le-apply-political-detail'), 'click', () => {
+    const mode = el('le-political-detail').value;
+    if (!mode) return;
+    state.loreOverrides.presentation = state.loreOverrides.presentation || {};
+    state.loreOverrides.presentation.political_detail = mode;
+    saveLoreOverrides();
+  });
+
+  listen(el('le-apply-event'), 'click', () => {
+    const eraVal = el('le-era-select').value;
+    const year = el('le-event-year').value.trim();
+    const text = el('le-event-text').value.trim();
+    if (!year || !text) return;
+    state.loreOverrides.timeline = state.loreOverrides.timeline || { append: [], eras: {} };
+    state.loreOverrides.timeline.append = state.loreOverrides.timeline.append || [];
+    state.loreOverrides.timeline.append.push({ era: eraVal === '__last__' ? null : eraVal, year: year, event: text });
+    saveLoreOverrides();
+  });
+
+  listen(el('le-apply-hook'), 'click', () => {
+    const title = el('le-hook-title').value.trim();
+    if (!title) return;
+    state.loreOverrides.story_hooks = state.loreOverrides.story_hooks || { append: [] };
+    state.loreOverrides.story_hooks.append = state.loreOverrides.story_hooks.append || [];
+    state.loreOverrides.story_hooks.append.push({
+      title: title,
+      category: el('le-hook-category').value.trim() || 'Misc',
+      synopsis: el('le-hook-synopsis').value.trim(),
+      factions_involved: null,
+      key_location: null
+    });
+    saveLoreOverrides();
+  });
+
+  listen(el('le-apply-note'), 'click', () => {
+    const slug = el('le-note-slug').value.trim();
+    const text = el('le-note-text').value;
+    if (!slug) return;
+    state.loreOverrides.notes = state.loreOverrides.notes || {};
+    state.loreOverrides.notes[slug] = text;
+    saveLoreOverrides();
+  });
+
+  listen(el('le-apply-json'), 'click', () => {
+    try {
+      const parsed = JSON.parse(el('le-json').value);
+      state.loreOverrides = parsed;
+      saveLoreOverrides();
+    } catch (e) {
+      const status = el('lore-editor-status');
+      status.textContent = 'invalid JSON: ' + e.message;
+      status.style.color = 'var(--accent-red)';
+    }
+  });
+
+  const btnHb = document.getElementById('btn-export-handbooks-zip');
+  if (btnHb) {
+    listen(btnHb, 'click', () => {
+      if (!state.activeWorldId) return announceInteraction(
+        'unavailable', 'Atlas plates need a saved world',
+        'Open a committed world before viewing or creating its atlas plates.');
+      openExternal(`/api/worlds/${state.activeWorldId}/handbooks/zip`, '_blank');
+    });
+  }
+
+  loadLoreOverrides();
+  return controller;
+}
+
+// ==========================================================================
+
+    function dispose() {
+      while (ownedListeners.length) {
+        const listener = ownedListeners.pop();
+        listener.target.removeEventListener?.(
+          listener.type, listener.handler, listener.options);
+      }
+      initialized = false;
+    }
+
+    const controller = Object.freeze({
+      init: setupLoreEditor,
+      render: populateLoreEditor,
+      dispose,
+      load: loadLoreOverrides,
+      refreshWorldData,
+      save: saveLoreOverrides,
+      emptyOverrides,
+      renameOptions: leRenameOptions,
+    });
+    return controller;
+  }
+
+  return { create };
+}));

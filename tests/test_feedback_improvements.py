@@ -186,6 +186,8 @@ class FeedbackImprovementTests(unittest.TestCase):
             markup = handle.read()
         with open("web/app.js", "r", encoding="utf-8") as handle:
             script = handle.read()
+        with open("web/lore-editor.js", "r", encoding="utf-8") as handle:
+            script += handle.read()
         for kind in ("range", "river", "lake", "water", "desert"):
             self.assertIn(f'<option value="{kind}">', markup)
         for bucket in ("ranges", "rivers", "lakes", "waters", "deserts"):

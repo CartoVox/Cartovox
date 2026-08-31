@@ -150,6 +150,8 @@ class MarkdownRenderingTests(unittest.TestCase):
 
     def setUp(self):
         self.app = (REPO / "web" / "app.js").read_text(encoding="utf-8")
+        self.lore_editor = (
+            REPO / "web" / "lore-editor.js").read_text(encoding="utf-8")
         self.payload_matrix = json.loads(
             MARKDOWN_PAYLOAD_FIXTURE.read_text(encoding="utf-8")
         )
@@ -269,7 +271,7 @@ class MarkdownRenderingTests(unittest.TestCase):
     def test_lore_editor_option_lists_escape_their_names(self):
         # Realm, culture and era names reached <option> markup unescaped, so
         # the payload ran as soon as the Lore Editor was populated.
-        block = self.app.split("function populateLoreEditor")[1]
+        block = self.lore_editor.split("function populateLoreEditor")[1]
         block = block.split("\nfunction ")[0]
         for element in ("le-rename-target", "le-realm-select", "le-era-select"):
             self.assertIn(element, block)
