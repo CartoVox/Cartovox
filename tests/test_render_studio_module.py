@@ -1,0 +1,272 @@
+"""Behavior contracts for the extracted Render Studio frontend domain."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import textwrap
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "render-studio.js").as_posix()
+    source = textwrap.dedent(f"""
+        const renderStudio = require({json.dumps(module)});
+        const result = (() => {{ {script} }})();
+        Promise.resolve(result).then(value =>
+          process.stdout.write(JSON.stringify(value)));
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_render_studio_lifecycle_owns_delegated_listeners_and_timer():
+    result = _run("""
+      const changes = [], cleared = [];
+      const control = id => ({id, value:'0', open:false, textContent:'',
+        classList:{add(){},remove(){}}, focus(){},
+        addEventListener(type, handler, options) {
+          changes.push(['add', id, type]); this.handlers ??= {};
+          this.handlers[type] = handler;
+        },
+        removeEventListener(type, handler, options) {
+          changes.push(['remove', id, type, this.handlers?.[type] === handler]);
+        }});
+      const ids = ['render-studio', 'render-resolution', 'render-base',
+        'render-detail', 'btn-render-preview', 'btn-render-bundle',
+        'btn-render-map-detail', 'render-layers', 'render-textures',
+        'render-list', 'render-progress'];
+      const controls = Object.fromEntries(ids.map(id => [id, control(id)]));
+      const controller = renderStudio.create({
+        document:{getElementById:id => controls[id]}, state:{activeWorldId:'w1'},
+        fetch:async () => ({ok:true, async json(){return {};}}),
+        setInterval(handler, delay){return {handler, delay};},
+        clearInterval(timer){cleared.push(timer.delay);},
+      });
+      const first = controller.init(), second = controller.init();
+      controller.poll();
+      const added = changes.filter(row => row[0] === 'add');
+      controller.dispose(); controller.dispose();
+      return {same:first === controller && second === controller,
+        initialized:controller.isInitialized(), added,
+        removed:changes.filter(row => row[0] === 'remove'), cleared};
+    """)
+    assert result["same"] is True
+    assert result["initialized"] is False
+    assert len(result["added"]) == 12
+    assert len(result["removed"]) == 12
+    assert all(row[3] is True for row in result["removed"])
+    assert result["cleared"] == [700]
+    assert [row[2] for row in result["added"]].count("toggle") == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_open_loads_catalog_plan_and_render_list_without_html_injection():
+    result = _run("""
+      const calls = [];
+      const element = (tag, id='') => ({tag, id, type:'', value:'',
+        textContent:'', innerHTML:'', title:'', href:'', checked:false,
+        dataset:{}, children:[], options:[], classList:{add(){},remove(){}},
+        addEventListener(){}, removeEventListener(){}, focus(){},
+        append(...nodes){nodes.forEach(node => this.appendChild(node));},
+        appendChild(node){this.children.push(node);
+          if (node.tag === 'option') this.options.push(node); return node;},
+        querySelectorAll(selector){
+          const key = selector.includes('slot') ? 'renderTextureSlot'
+            : selector.includes('strength') ? 'renderTextureStrength'
+            : 'renderTextureReadout';
+          return this.children.flatMap(row => row.children || [])
+            .filter(node => node.dataset?.[key] !== undefined);
+        }});
+      const ids = ['render-studio', 'render-resolution', 'render-base',
+        'render-base-note', 'render-detail', 'render-detail-val',
+        'btn-render-preview', 'btn-render-bundle', 'btn-render-map-detail',
+        'render-layers', 'render-textures', 'render-list', 'render-progress',
+        'render-honesty', 'render-warnings', 'render-estimate',
+        'render-output-summary', 'render-studio-badge'];
+      const controls = Object.fromEntries(ids.map(id => [id, element('div', id)]));
+      controls['render-studio'].open = true;
+      const document = {getElementById:id => controls[id] || null,
+        createElement:tag => element(tag),
+        createTextNode:text => ({tag:'#text', textContent:text})};
+      const catalog = {resolutions:[{id:'4k',label:'4K'}],
+        bases:[{id:'full',label:'Full colour',note:'All measured fills.',
+          layers:['ocean','land']}],
+        layers:[{id:'ocean',label:'Ocean',note:'Measured.'},
+          {id:'land',label:'Land',note:'Measured.'}],
+        textures:[], texture_slots:['land'], textures_dir:'/local/textures'};
+      const plan = {honesty:{statement:'8192 drawing pixels; 1440 simulation cells.'},
+        uncompressed_bytes:12000000, tiles:2, writes_single_images:true,
+        resolution:{width:8192,height:4096}, single_image_note:'A composite is included.',
+        layers:[{id:'ocean',label:'Ocean',available:true,source:'saved ocean mask'},
+          {id:'land',label:'Land',available:true,source:'saved land mask'}]};
+      const renders = [{name:'<img src=x>', layers:['ocean','land'],
+        bytes:2400000,tiled:false,viewable:true,base:'full',
+        resolution:{width:4096,height:2048}}];
+      const controller = renderStudio.create({document,
+        state:{activeWorldId:'world 1',mapCatalog:[]},
+        async fetch(url, options={}) {
+          calls.push([url, options.method || 'GET',
+            options.body ? JSON.parse(options.body) : null]);
+          if (url === '/api/render-studio') return {ok:true,
+            async json(){return catalog;}};
+          if (url.endsWith('/plan')) return {ok:true,
+            async json(){return plan;}};
+          return {ok:true, async json(){return {renders};}};
+        }});
+      controller.init();
+      return controller.open().then(() => {
+        const firstRow = controls['render-list'].children[0];
+        const strong = firstRow.children[0].children[0];
+        const p = controller.payload(); p.layers.push('labels');
+        return {calls, payload:controller.payload(),
+          defaults:controller.baseDefaults('full'),
+          honesty:controls['render-honesty'].textContent,
+          summary:controls['render-output-summary'].textContent,
+          badge:controls['render-studio-badge'].textContent,
+          safeName:strong.textContent, safeInner:strong.innerHTML,
+          layers:controls['render-layers'].children.length,
+          textureNote:controls['render-textures'].children[0].textContent};
+      });
+    """)
+    assert result["calls"] == [
+        ["/api/render-studio", "GET", None],
+        ["/api/worlds/world%201/render-studio/plan", "POST", {
+            "resolution": "4k", "base": "full",
+            "layers": ["ocean", "land"], "detail": 0, "textures": {},
+        }],
+        ["/api/worlds/world%201/render-studio/renders", "GET", None],
+    ]
+    assert result["payload"]["layers"] == ["ocean", "land"]
+    assert result["defaults"] == ["ocean", "land"]
+    assert result["honesty"].startswith("8192 drawing pixels")
+    assert "one viewable 8192 × 4096" in result["summary"]
+    assert result["badge"] == "8192×4096"
+    assert result["safeName"] == "<img src=x>"
+    assert result["safeInner"] == ""
+    assert result["layers"] == 2
+    assert result["textureNote"].startswith("No textures yet")
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_preview_replaces_and_disposes_object_urls():
+    result = _run("""
+      const calls = [], revoked = [], urls = [];
+      const control = id => ({id, value:'', textContent:'Preview', disabled:false,
+        dataset:{}, src:'', classList:{remove(){}},
+        addEventListener(){}, removeEventListener(){}});
+      const ids = ['render-studio','render-resolution','render-base',
+        'render-detail','btn-render-preview','btn-render-bundle',
+        'btn-render-map-detail','render-layers','render-textures','render-list',
+        'render-progress','render-preview-img'];
+      const controls = Object.fromEntries(ids.map(id => [id, control(id)]));
+      const URL = {createObjectURL(blob){const value=`blob:${blob.id}`;
+          urls.push(value); return value;},
+        revokeObjectURL(value){revoked.push(value);}};
+      let blobId = 0;
+      const controller = renderStudio.create({URL,
+        document:{getElementById:id => controls[id]}, state:{activeWorldId:'w1'},
+        async fetch(url, options) {calls.push([url, JSON.parse(options.body)]);
+          const blob = {id:++blobId}; return {ok:true, async blob(){return blob;}};}});
+      controller.init();
+      return controller.preview().then(() => controller.preview()).then(() => {
+        const beforeDispose = {src:controls['render-preview-img'].src,
+          objectUrl:controls['render-preview-img'].dataset.objectUrl,
+          disabled:controls['btn-render-preview'].disabled};
+        controller.dispose();
+        return {calls, urls, revoked, beforeDispose};
+      });
+    """)
+    assert result["calls"] == [
+        ["/api/worlds/w1/render-studio/preview", {
+            "resolution": "4k", "base": "full", "layers": None,
+            "detail": 0, "textures": {},
+        }],
+        ["/api/worlds/w1/render-studio/preview", {
+            "resolution": "4k", "base": "full", "layers": None,
+            "detail": 0, "textures": {},
+        }],
+    ]
+    assert result["urls"] == ["blob:1", "blob:2"]
+    assert result["revoked"] == ["blob:1", "blob:2"]
+    assert result["beforeDispose"] == {
+        "src": "blob:2", "objectUrl": "blob:2", "disabled": False,
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_finished_render_becomes_a_map_catalog_view_without_losing_resolution_truth():
+    result = _run("""
+      const selected = [], workbench = [];
+      const state = {activeWorldId:'w/1', mapCatalog:[]};
+      const controller = renderStudio.create({state,
+        setWorkbenchOpen:(id,open) => workbench.push([id,open]),
+        selectMapView:id => selected.push(id)});
+      const entry = {name:'plate one', viewable:true, base:'full',
+        statement:'8192 drawing pixels from 1440 simulation cells.',
+        resolution:{width:8192,height:4096},
+        simulation:{columns:1440,rows:720,km_per_cell:26.6}};
+      controller.viewOutput(entry);
+      controller.viewOutput({...entry, statement:'Updated statement.'});
+      return {catalog:state.mapCatalog, selected, workbench,
+        title:controller.viewTitle(entry)};
+    """)
+    assert len(result["catalog"]) == 1
+    view = result["catalog"][0]
+    assert view["id"] == "render_studio:plate one"
+    assert view["url"] == (
+        "/api/worlds/w%2F1/render-studio/view?name=plate%20one"
+    )
+    assert view["description"] == "Updated statement."
+    assert view["resolution"]["simulation_dimensions"] == {
+        "width": 1440, "height": 720,
+    }
+    assert view["resolution"]["source_dimensions"] == {
+        "width": 8192, "height": 4096,
+    }
+    assert result["selected"] == ["render_studio:plate one"] * 2
+    assert result["workbench"] == [[None, False], [None, False]]
+    assert result["title"] == "Render Studio · full · 8K"
+
+
+def test_render_studio_module_loads_before_app_and_keeps_private_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    source = (WEB / "render-studio.js").read_text(encoding="utf-8")
+    assert index.index('src="render-studio.js"') < index.index('src="app.js"')
+    assert "const renderStudioDomain = window.AtlasRenderStudio.create({" in app
+    for name, owner in (
+        ("setupRenderStudio", "init"),
+        ("renderStudioPayload", "payload"),
+        ("loadRenderStudioCatalog", "load"),
+        ("renderStudioBaseDefaults", "baseDefaults"),
+        ("renderStudioControls", "renderControls"),
+        ("renderStudioTextures", "renderTextures"),
+        ("refreshRenderPlan", "refreshPlan"),
+        ("runRenderPreview", "preview"),
+        ("startRenderBundle", "start"),
+        ("pollRenderJob", "poll"),
+        ("loadRenderList", "loadList"),
+        ("renderStudioViewTitle", "viewTitle"),
+        ("viewRenderStudioOutput", "viewOutput"),
+        ("openRenderStudio", "open"),
+    ):
+        assert f"function {name}" in app
+        assert f"renderStudioDomain.{owner}" in app
+    assert "renderStudio." not in app
+    assert source.count("target.addEventListener(") == 1
+    assert "listener.target.removeEventListener?.(" in source
+    assert "stopInterval(studio.polling)" in source
+    assert ".innerHTML = `<strong>${entry.name}" not in source
+

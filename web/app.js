@@ -509,6 +509,18 @@ const erosionLabDomain = window.AtlasErosionLab.create({
   clearInterval: timer => window.clearInterval(timer),
 });
 
+const renderStudioDomain = window.AtlasRenderStudio.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  setWorkbenchOpen,
+  selectMapView,
+  mapDetailSelect: elements.mapDetailSelect,
+  URL: window.URL,
+  setInterval: (...args) => window.setInterval(...args),
+  clearInterval: timer => window.clearInterval(timer),
+});
+
 const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
   document,
   window,
@@ -620,6 +632,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupPlanetClassification();
   setupClimateLab();
   setupErosionLab();
+  setupRenderStudio();
   setupTravelLab();
   setupCampaignStudio();
   setupRegionalProjects();
@@ -9325,450 +9338,65 @@ async function writeClimateReview() {
    every change to the plan and sits above the controls, not below them.
    --------------------------------------------------------------------------- */
 
-const renderStudio = {
-  catalog: null,
-  base: 'full',
-  resolution: '4k',
-  layers: null,          // null until a base has chosen the default set
-  detail: 0,
-  textures: {},
-  polling: null,
-};
+function setupRenderStudio() {
+  return renderStudioDomain.init();
+}
 
 function renderStudioPayload() {
-  return {
-    resolution: renderStudio.resolution,
-    base: renderStudio.base,
-    layers: renderStudio.layers,
-    detail: renderStudio.detail,
-    textures: renderStudio.textures,
-  };
+  return renderStudioDomain.payload();
 }
 
 async function loadRenderStudioCatalog() {
-  if (renderStudio.catalog) return renderStudio.catalog;
-  const response = await fetch('/api/render-studio');
-  renderStudio.catalog = await response.json();
-  return renderStudio.catalog;
+  return renderStudioDomain.load();
 }
 
 function renderStudioBaseDefaults(baseId) {
-  const base = (renderStudio.catalog?.bases || []).find((b) => b.id === baseId);
-  return base ? [...base.layers] : [];
+  return renderStudioDomain.baseDefaults(baseId);
 }
 
 function renderStudioControls() {
-  const catalog = renderStudio.catalog;
-  if (!catalog) return;
-
-  const resolution = document.getElementById('render-resolution');
-  if (resolution && !resolution.options.length) {
-    catalog.resolutions.forEach((entry) => {
-      const option = document.createElement('option');
-      option.value = entry.id;
-      option.textContent = entry.label;
-      resolution.appendChild(option);
-    });
-    resolution.value = renderStudio.resolution;
-  }
-
-  const base = document.getElementById('render-base');
-  if (base && !base.options.length) {
-    catalog.bases.forEach((entry) => {
-      const option = document.createElement('option');
-      option.value = entry.id;
-      option.textContent = entry.label;
-      base.appendChild(option);
-    });
-    base.value = renderStudio.base;
-  }
-  const chosenBase = catalog.bases.find((b) => b.id === renderStudio.base);
-  const baseNote = document.getElementById('render-base-note');
-  if (baseNote) baseNote.textContent = chosenBase ? chosenBase.note : '';
-
-  if (renderStudio.layers === null) {
-    renderStudio.layers = renderStudioBaseDefaults(renderStudio.base);
-  }
-
-  const host = document.getElementById('render-layers');
-  if (host) {
-    host.innerHTML = '';
-    catalog.layers.forEach((layer) => {
-      const label = document.createElement('label');
-      label.className = 'render-layer';
-      label.title = layer.note;
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      box.value = layer.id;
-      box.checked = renderStudio.layers.includes(layer.id);
-      box.addEventListener('change', () => {
-        const set = new Set(renderStudio.layers);
-        if (box.checked) set.add(layer.id); else set.delete(layer.id);
-        renderStudio.layers = catalog.layers
-          .map((entry) => entry.id).filter((id) => set.has(id));
-        refreshRenderPlan();
-      });
-      label.appendChild(box);
-      label.appendChild(document.createTextNode(' ' + layer.label));
-      host.appendChild(label);
-    });
-  }
-
-  renderStudioTextures();
+  return renderStudioDomain.renderControls();
 }
 
 function renderStudioTextures() {
-  const host = document.getElementById('render-textures');
-  const catalog = renderStudio.catalog;
-  if (!host || !catalog) return;
-  host.innerHTML = '';
-  if (!catalog.textures.length) {
-    const note = document.createElement('p');
-    note.className = 'side-note';
-    note.textContent = 'No textures yet. Drop PNG or JPEG tiles into '
-      + catalog.textures_dir + ' and they appear here.';
-    host.appendChild(note);
-    return;
-  }
-  catalog.texture_slots.forEach((slot) => {
-    const row = document.createElement('div');
-    row.className = 'render-texture-row';
-    const label = document.createElement('label');
-    label.textContent = slot;
-    const choose = document.createElement('select');
-    const none = document.createElement('option');
-    none.value = '';
-    none.textContent = 'none';
-    choose.appendChild(none);
-    catalog.textures.forEach((texture) => {
-      const option = document.createElement('option');
-      option.value = texture.name;
-      option.textContent = `${texture.name} (${texture.width}×${texture.height})`;
-      choose.appendChild(option);
-    });
-    choose.value = renderStudio.textures[slot]?.name || '';
-    const strength = document.createElement('input');
-    strength.type = 'range';
-    strength.min = '0'; strength.max = '1'; strength.step = '0.05';
-    strength.value = String(renderStudio.textures[slot]?.strength ?? 0.5);
-    strength.title = 'How much of the texture replaces the fill colour';
-    // A bare slider says nothing about what it does or where it is set.
-    const readout = document.createElement('output');
-    readout.className = 'render-texture-strength';
-    const showStrength = () => {
-      readout.textContent = choose.value
-        ? `${Math.round(Number(strength.value) * 100)}% texture`
-        : '—';
-    };
-    const apply = () => {
-      if (!choose.value) delete renderStudio.textures[slot];
-      else renderStudio.textures[slot] = {
-        name: choose.value, strength: Number(strength.value), scale: 1,
-      };
-      showStrength();
-      refreshRenderPlan();
-    };
-    choose.addEventListener('change', apply);
-    strength.addEventListener('input', showStrength);
-    strength.addEventListener('change', apply);
-    showStrength();
-    row.append(label, choose, strength, readout);
-    host.appendChild(row);
-  });
+  return renderStudioDomain.renderTextures();
 }
 
 async function refreshRenderPlan() {
-  const honesty = document.getElementById('render-honesty');
-  const warnings = document.getElementById('render-warnings');
-  const estimate = document.getElementById('render-estimate');
-  const outputSummary = document.getElementById('render-output-summary');
-  if (!state.activeWorldId) {
-    if (honesty) honesty.textContent = 'Open a world to see what a render would know.';
-    if (outputSummary) {
-      outputSummary.textContent =
-        'Open a world and choose settings to see exactly what will be created.';
-    }
-    return;
-  }
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/render-studio/plan`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(renderStudioPayload()) });
-    const plan = await response.json();
-    if (!response.ok) {
-      // A refusal is about the combination, not the world, so it says which
-      // control to change rather than only that something is wrong.
-      throw new Error(`That combination is refused: ${plan.error
-        || 'this render is not possible'}.`);
-    }
-
-    if (honesty) honesty.textContent = plan.honesty.statement;
-    if (estimate) {
-      const megabytes = plan.uncompressed_bytes / 1e6;
-      const count = plan.layers.length;
-      estimate.textContent = `${count} layer${count === 1 ? '' : 's'}, ${plan.tiles} `
-        + `tile${plan.tiles === 1 ? '' : 's'}, up to ${megabytes.toFixed(0)} MB before compression`;
-    }
-    if (outputSummary) {
-      const width = plan.resolution.width;
-      const height = plan.resolution.height;
-      const count = plan.layers.length;
-      outputSummary.textContent = plan.writes_single_images
-        ? `Current output: one viewable ${width} × ${height} whole-world composition and ${count} separate full-size editable PNG layer${count === 1 ? '' : 's'}. Every checked layer uses those dimensions.`
-        : `Current output: ${count} editable ${width} × ${height} whole-world layer tile set${count === 1 ? '' : 's'}. This size has no single flattened PNG; compose or inspect the tiles from the downloaded bundle.`;
-    }
-    if (warnings) {
-      warnings.innerHTML = '';
-      if (plan.single_image_note) {
-        warnings.appendChild(renderNote(plan.single_image_note, 'info'));
-      }
-      plan.layers.forEach((layer) => {
-        if (!layer.available) {
-          warnings.appendChild(renderNote(
-            `${layer.label} will be blank — ${layer.reason}.`, 'warn'));
-        } else if (layer.source) {
-          warnings.appendChild(renderNote(`${layer.label}: ${layer.source}.`, 'info'));
-        }
-      });
-    }
-    const badge = document.getElementById('render-studio-badge');
-    if (badge) badge.textContent = `${plan.resolution.width}×${plan.resolution.height}`;
-  } catch (error) {
-    if (honesty) honesty.textContent = error.message;
-    if (warnings) warnings.innerHTML = '';
-    if (outputSummary) outputSummary.textContent =
-      'The current settings do not produce a render. Adjust the refused option above.';
-  }
+  return renderStudioDomain.refreshPlan();
 }
 
 function renderNote(text, kind) {
-  const line = document.createElement('p');
-  line.className = `render-note render-note-${kind}`;
-  line.textContent = text;
-  return line;
+  return renderStudioDomain.note(text, kind);
 }
 
 async function runRenderPreview() {
-  const button = document.getElementById('btn-render-preview');
-  const image = document.getElementById('render-preview-img');
-  if (!state.activeWorldId || !image) return;
-  button.disabled = true;
-  const previous = button.textContent;
-  button.textContent = 'Drawing…';
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/render-studio/preview`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(renderStudioPayload()) });
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      throw new Error(data.error || 'the preview could not be drawn');
-    }
-    const blob = await response.blob();
-    if (image.dataset.objectUrl) URL.revokeObjectURL(image.dataset.objectUrl);
-    const url = URL.createObjectURL(blob);
-    image.dataset.objectUrl = url;
-    image.src = url;
-    image.classList.remove('hidden');
-  } catch (error) {
-    document.getElementById('render-progress').textContent = error.message;
-  } finally {
-    button.disabled = false;
-    button.textContent = previous;
-  }
+  return renderStudioDomain.preview();
 }
 
 async function startRenderBundle() {
-  const progress = document.getElementById('render-progress');
-  if (!state.activeWorldId || !progress) return;
-  progress.textContent = 'Starting…';
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/render-studio/render`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(renderStudioPayload()) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'the render could not start');
-    pollRenderJob();
-  } catch (error) {
-    progress.textContent = error.message;
-  }
+  return renderStudioDomain.start();
 }
 
 function pollRenderJob() {
-  const progress = document.getElementById('render-progress');
-  if (renderStudio.polling) clearInterval(renderStudio.polling);
-  renderStudio.polling = setInterval(async () => {
-    if (!state.activeWorldId) return;
-    try {
-      const response = await fetch(
-        `/api/worlds/${encodeURIComponent(state.activeWorldId)}/render-studio/job`);
-      const job = await response.json();
-      if (job.status === 'running') {
-        progress.textContent = `${job.progress}% — ${job.current_step}`;
-        return;
-      }
-      clearInterval(renderStudio.polling);
-      renderStudio.polling = null;
-      progress.textContent = job.status === 'completed'
-        ? `${job.current_step}. Written to renders/${job.name} beside this world.`
-        : (job.error || 'The render failed.');
-      const renders = await loadRenderList();
-      if (job.status === 'completed') {
-        const finished = renders.find(entry => entry.name === job.name);
-        if (finished?.viewable) viewRenderStudioOutput(finished);
-      }
-    } catch (error) {
-      clearInterval(renderStudio.polling);
-      renderStudio.polling = null;
-      progress.textContent = error.message;
-    }
-  }, 700);
+  return renderStudioDomain.poll();
 }
 
 async function loadRenderList() {
-  const host = document.getElementById('render-list');
-  if (!host || !state.activeWorldId) return;
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/render-studio/renders`);
-    const data = await response.json();
-    host.innerHTML = '';
-    const renders = data.renders || [];
-    renders.forEach((entry) => {
-      const row = document.createElement('div');
-      row.className = 'render-list-row';
-      const label = document.createElement('div');
-      label.innerHTML = `<strong>${entry.name}</strong>`;
-      const note = document.createElement('small');
-      note.textContent = `${entry.layers.length} layers · `
-        + `${(entry.bytes / 1e6).toFixed(1)} MB`
-        + (entry.tiled ? ' · tiled' : '');
-      label.appendChild(document.createElement('br'));
-      label.appendChild(note);
-      const download = document.createElement('a');
-      download.className = 'btn btn-ghost btn-sm';
-      download.textContent = 'Download .zip';
-      download.href = `/api/worlds/${encodeURIComponent(state.activeWorldId)}`
-        + `/render-studio/download?name=${encodeURIComponent(entry.name)}`;
-      const actions = document.createElement('div');
-      actions.className = 'render-list-actions';
-      if (entry.viewable) {
-        const view = document.createElement('button');
-        view.type = 'button';
-        view.className = 'btn btn-primary btn-sm';
-        view.textContent = 'View';
-        view.addEventListener('click', () => viewRenderStudioOutput(entry));
-        actions.appendChild(view);
-      }
-      actions.appendChild(download);
-      row.append(label, actions);
-      host.appendChild(row);
-    });
-    return renders;
-  } catch (error) {
-    host.textContent = error.message;
-    return [];
-  }
+  return renderStudioDomain.loadList();
 }
 
 function renderStudioViewTitle(entry) {
-  const base = (renderStudio.catalog?.bases || [])
-    .find(item => item.id === entry.base)?.label || entry.base || 'Custom';
-  const width = Number(entry.resolution?.width || 0);
-  const size = width >= 1024 ? `${Math.round(width / 1024)}K` : `${width}px`;
-  return `Render Studio · ${base} · ${size}`;
+  return renderStudioDomain.viewTitle(entry);
 }
 
 function viewRenderStudioOutput(entry) {
-  if (!state.activeWorldId || !entry?.name || !entry.viewable) return;
-  const encodedWorld = encodeURIComponent(state.activeWorldId);
-  const encodedName = encodeURIComponent(entry.name);
-  const url = `/api/worlds/${encodedWorld}/render-studio/view?name=${encodedName}`;
-  const viewId = `render_studio:${entry.name}`;
-  const simulation = entry.simulation || {};
-  const view = {
-    id: viewId,
-    group: 'cartography',
-    title: renderStudioViewTitle(entry),
-    description: entry.statement || 'A finished Render Studio composition.',
-    kind: 'render',
-    layout: 'world-map',
-    inspectable: false,
-    available: true,
-    url,
-    original_url: url,
-    download_name: `${entry.name}.png`,
-    original_download_name: `${entry.name}.png`,
-    resolution: {
-      selector: false,
-      mode: 'render_studio_composite',
-      source_dimensions: entry.resolution || null,
-      simulation_dimensions: {
-        width: simulation.columns,
-        height: simulation.rows,
-      },
-      km_per_cell: simulation.km_per_cell,
-      note: 'This is already the finished Render Studio drawing.',
-      honesty: {
-        notice: entry.statement,
-        simulation,
-      },
-    },
-  };
-  const index = state.mapCatalog.findIndex(item => item.id === viewId);
-  if (index >= 0) state.mapCatalog[index] = view;
-  else state.mapCatalog.push(view);
-  setWorkbenchOpen(null, false);
-  selectMapView(viewId);
+  return renderStudioDomain.viewOutput(entry);
 }
 
 async function openRenderStudio() {
-  await loadRenderStudioCatalog();
-  renderStudioControls();
-  await refreshRenderPlan();
-  await loadRenderList();
+  return renderStudioDomain.open();
 }
-
-document.addEventListener('DOMContentLoaded', () => {
-  const panel = document.getElementById('render-studio');
-  if (!panel) return;
-
-  panel.addEventListener('toggle', () => {
-    if (panel.open) openRenderStudio();
-  });
-  document.getElementById('render-resolution')?.addEventListener('change', (event) => {
-    renderStudio.resolution = event.target.value;
-    refreshRenderPlan();
-  });
-  document.getElementById('render-base')?.addEventListener('change', (event) => {
-    renderStudio.base = event.target.value;
-    // A base decides what the fills mean, so switching one resets the layer
-    // set to that base's own. Keeping the old set would refuse the render and
-    // leave the author guessing which box to clear.
-    renderStudio.layers = renderStudioBaseDefaults(renderStudio.base);
-    renderStudioControls();
-    refreshRenderPlan();
-  });
-  const detail = document.getElementById('render-detail');
-  detail?.addEventListener('input', () => {
-    renderStudio.detail = Number(detail.value);
-    const output = document.getElementById('render-detail-val');
-    if (output) {
-      output.textContent = renderStudio.detail > 0
-        ? `${renderStudio.detail.toFixed(2)} — invented grain`
-        : 'off';
-    }
-  });
-  detail?.addEventListener('change', refreshRenderPlan);
-  document.getElementById('btn-render-preview')?.addEventListener('click', runRenderPreview);
-  document.getElementById('btn-render-bundle')?.addEventListener('click', startRenderBundle);
-  document.getElementById('btn-render-map-detail')?.addEventListener('click', () => {
-    setWorkbenchOpen(null, false);
-    elements.mapDetailSelect?.focus();
-  });
-});
 
 /* ---------------------------------------------------------------------------
    Tester reports

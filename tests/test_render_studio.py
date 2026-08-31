@@ -22,6 +22,7 @@ from world import render_studio as rs
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+RENDER_UI = (ROOT / "web" / "render-studio.js").read_text(encoding="utf-8")
 STUDIO = (ROOT / "studio.py").read_text(encoding="utf-8")
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 
@@ -422,15 +423,15 @@ def test_a_tiled_bundle_stays_tile_only_when_asked_for_a_view(world, tmp_path):
 
 def test_finished_render_ui_can_view_the_composite_on_the_map_stage():
     assert 'path.endswith("/render-studio/view")' in STUDIO
-    listing = APP[
-        APP.index("async function loadRenderList"):
-        APP.index("async function openRenderStudio")
+    listing = RENDER_UI[
+        RENDER_UI.index("async function loadList"):
+        RENDER_UI.index("function handleListClick")
     ]
     assert "view.textContent = 'View'" in listing
-    assert "viewRenderStudioOutput(entry)" in listing
-    viewer = APP[
-        APP.index("function viewRenderStudioOutput"):
-        APP.index("async function openRenderStudio")
+    assert "view.dataset.renderView = entry.name" in listing
+    viewer = RENDER_UI[
+        RENDER_UI.index("function viewOutput"):
+        RENDER_UI.index("async function open")
     ]
     assert "group: 'cartography'" in viewer
     assert "inspectable: false" in viewer
@@ -439,12 +440,12 @@ def test_finished_render_ui_can_view_the_composite_on_the_map_stage():
 
 
 def test_a_newly_completed_render_opens_automatically_when_viewable():
-    poller = APP[
-        APP.index("function pollRenderJob"):
-        APP.index("async function loadRenderList")
+    poller = RENDER_UI[
+        RENDER_UI.index("function pollJob"):
+        RENDER_UI.index("async function loadList")
     ]
     assert "job.status === 'completed'" in poller
-    assert "viewRenderStudioOutput(finished)" in poller
+    assert "viewOutput(finished)" in poller
 
 
 def test_render_studio_explains_its_scope_before_the_controls():
@@ -469,9 +470,9 @@ def test_render_studio_names_layers_as_export_ingredients_and_summarises_output(
     assert "Layers are ingredients in this one composition" in INDEX
     assert "selecting Biomes at 4K creates a 4096 × 2048 biome PNG layer" in INDEX
     assert 'id="render-output-summary"' in INDEX
-    planner = APP[
-        APP.index("async function refreshRenderPlan"):
-        APP.index("function renderNote")
+    planner = RENDER_UI[
+        RENDER_UI.index("async function refreshPlan"):
+        RENDER_UI.index("function note")
     ]
     assert "one viewable ${width} × ${height} whole-world composition" in planner
     assert "Every checked layer uses those dimensions" in planner
