@@ -1,0 +1,1065 @@
+/* Atlas Studio authored tectonic brief, map editor, preflight and audit controller. */
+(function attachAtlasTectonicDirector(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasTectonicDirector = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function tectonicDirectorModule() {
+    'use strict';
+
+    const APPLIED_STORE = 'atlas.tectonicIntent';
+    const DRAFT_STORE = 'atlas.tectonicIntentDraft';
+    const MAP_RECT = { left: 0, top: 0, width: 1000, height: 500 };
+    const MAP_TOOLS = new Set([
+      'select', 'plate', 'craton', 'motion', 'margin', 'delete',
+    ]);
+
+    function emptyDocument() {
+      return { name: '', plates: [], cratons: [], margins: [], hotspots: [] };
+    }
+
+    function cloneDocument(value) {
+      const source = value && typeof value === 'object' ? value : {};
+      const rows = key => Array.isArray(source[key])
+        ? JSON.parse(JSON.stringify(source[key])) : [];
+      return {
+        name: String(source.name || ''),
+        plates: rows('plates'),
+        cratons: rows('cratons'),
+        margins: rows('margins'),
+        hotspots: rows('hotspots'),
+      };
+    }
+
+    function finite(value) {
+      return value !== null && value !== undefined && value !== ''
+        && Number.isFinite(Number(value));
+    }
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const win = context.window || {};
+      const state = context.state || {};
+      const request = context.fetch;
+      const storage = context.storage || {
+        getItem: () => null,
+        setItem: () => {},
+      };
+      const geometry = context.mapGeometry || null;
+      const escapeHtml = context.escapeHtml || (value => String(value));
+      const renderNote = context.renderNote || ((text, kind) => {
+        const node = doc.createElement?.('p') || { textContent: '' };
+        node.className = `render-note render-note-${kind}`;
+        node.textContent = text;
+        return node;
+      });
+      const MouseEventCtor = context.MouseEvent || win.MouseEvent;
+      const now = context.now || (() => Date.now());
+      const random = context.random || (() => Math.random());
+      const ownedListeners = [];
+      const renderedListeners = [];
+      const director = {
+        catalog: null,
+        doc: emptyDocument(),
+        applied: emptyDocument(),
+        undo: [],
+        mapTool: 'select',
+        selected: null,
+        marginStart: null,
+        drag: null,
+        suppressMapClick: false,
+        preflight: null,
+      };
+      let initialized = false;
+      let catalogPromise = null;
+      let catalogVersion = 0;
+      let checkVersion = 0;
+      let auditVersion = 0;
+
+      function listen(target, type, handler, options) {
+        if (!target || typeof target.addEventListener !== 'function') return;
+        target.addEventListener(type, handler, options);
+        ownedListeners.push({ target, type, handler, options });
+      }
+
+      function listenRendered(target, type, handler, options) {
+        if (!target || typeof target.addEventListener !== 'function') return;
+        target.addEventListener(type, handler, options);
+        renderedListeners.push({ target, type, handler, options });
+      }
+
+      function clearRenderedListeners() {
+        while (renderedListeners.length) {
+          const listener = renderedListeners.pop();
+          listener.target.removeEventListener?.(
+            listener.type, listener.handler, listener.options);
+        }
+      }
+
+      function loadStoredDocument() {
+        try {
+          const saved = JSON.parse(storage.getItem(APPLIED_STORE) || 'null');
+          const draft = JSON.parse(storage.getItem(DRAFT_STORE) || 'null');
+          director.applied = cloneDocument(saved || emptyDocument());
+          director.doc = cloneDocument(draft || director.applied);
+        } catch (error) {
+          director.applied = emptyDocument();
+          director.doc = emptyDocument();
+        }
+        director.undo = [];
+      }
+
+      function documentsMatch() {
+        return JSON.stringify(director.doc) === JSON.stringify(director.applied);
+      }
+
+      function saveDraft() {
+        try {
+          storage.setItem(DRAFT_STORE, JSON.stringify(director.doc));
+        } catch (error) { /* private mode; this session still remains editable */ }
+      }
+
+      function saveApplied() {
+        try {
+          storage.setItem(APPLIED_STORE, JSON.stringify(director.applied));
+          storage.setItem(DRAFT_STORE, JSON.stringify(director.doc));
+        } catch (error) { /* private mode; this session still remains editable */ }
+      }
+
+      function documentForServer(source = director.doc) {
+        const placed = rows => rows.filter(
+          row => finite(row.lat) && finite(row.lon));
+        return {
+          name: source.name || '',
+          cratons: placed(source.cratons),
+          plates: placed(source.plates),
+          hotspots: placed(source.hotspots),
+          margins: source.margins
+            .filter(margin => margin.first && margin.second && margin.kind)
+            .map(margin => ({
+              id: margin.id,
+              name: margin.name || '',
+              between: [margin.first, margin.second],
+              kind: margin.kind,
+            })),
+        };
+      }
+
+      function payloadFor(source) {
+        const value = documentForServer(source);
+        return value.plates.length || value.cratons.length || value.hotspots.length
+          ? value : null;
+      }
+
+      function payload() {
+        return payloadFor(director.applied);
+      }
+
+      async function loadCatalog() {
+        if (director.catalog) return director.catalog;
+        if (catalogPromise) return catalogPromise;
+        const version = ++catalogVersion;
+        catalogPromise = (async () => {
+          const response = await request('/api/tectonic-director');
+          const data = await response.json();
+          if (!response.ok) {
+            throw new Error(data.error || 'Tectonic Director could not load');
+          }
+          if (version === catalogVersion) director.catalog = data;
+          return data;
+        })();
+        try {
+          return await catalogPromise;
+        } finally {
+          catalogPromise = null;
+        }
+      }
+
+      function snapshot() {
+        return cloneDocument(director.doc);
+      }
+
+      function invalidateCheck() {
+        checkVersion += 1;
+        director.preflight = null;
+        const problems = doc.getElementById?.('director-problems');
+        if (problems) problems.innerHTML = '';
+      }
+
+      function problemSubjects(kind) {
+        const ids = new Set();
+        (director.preflight?.problems || []).forEach(problem => {
+          (problem.subjects || []).forEach(subject => {
+            if (subject.kind === kind) ids.add(subject.id);
+          });
+        });
+        return ids;
+      }
+
+      function setMapStatus(message) {
+        const status = doc.getElementById?.('director-map-status');
+        if (status) status.textContent = message;
+      }
+
+      function updateDraftUI(message = '') {
+        const dirty = !documentsMatch();
+        doc.getElementById?.('director-panel')?.classList?.toggle('is-dirty', dirty);
+        const undo = doc.getElementById?.('btn-director-undo');
+        const reset = doc.getElementById?.('btn-director-reset');
+        const apply = doc.getElementById?.('btn-director-apply');
+        const clear = doc.getElementById?.('btn-director-clear');
+        if (undo) undo.disabled = !director.undo.length;
+        if (reset) reset.disabled = !dirty;
+        if (apply) apply.disabled = !dirty;
+        if (clear) clear.disabled = !payloadFor(director.doc);
+        const status = doc.getElementById?.('director-apply-state');
+        if (status) {
+          status.textContent = message || (dirty
+            ? 'Unapplied draft — generation still uses the last applied tectonic brief.'
+            : 'Draft matches the applied tectonic brief.');
+        }
+      }
+
+      function commit(before, options = {}) {
+        if (JSON.stringify(before) === JSON.stringify(director.doc)) return;
+        director.undo.push(cloneDocument(before));
+        if (director.undo.length > 50) director.undo.shift();
+        invalidateCheck();
+        saveDraft();
+        if (options.render !== false) render();
+        else {
+          count();
+          renderMap();
+        }
+        updateDraftUI(options.message
+          || 'Draft changed; run Check before building, then apply it.');
+      }
+
+      function undo() {
+        const prior = director.undo.pop();
+        if (!prior) return;
+        director.doc = cloneDocument(prior);
+        invalidateCheck();
+        saveDraft();
+        render();
+        updateDraftUI('Undid the last tectonic draft edit.');
+      }
+
+      function resetDraft() {
+        if (documentsMatch()) return;
+        director.undo.push(snapshot());
+        director.doc = cloneDocument(director.applied);
+        invalidateCheck();
+        director.selected = null;
+        director.marginStart = null;
+        saveDraft();
+        render();
+        updateDraftUI('Draft reset to the last applied tectonic brief.');
+      }
+
+      function clearDraft() {
+        const before = snapshot();
+        director.doc = emptyDocument();
+        director.selected = null;
+        director.marginStart = null;
+        commit(before, {
+          message: 'Cleared the draft; the last applied brief still controls generation.',
+        });
+        const problems = doc.getElementById?.('director-problems');
+        if (problems) problems.innerHTML = '';
+      }
+
+      function plateOptions() {
+        return [{ value: '', label: '—' }].concat(
+          director.doc.plates.map(plate => ({
+            value: plate.id,
+            label: plate.name || plate.id,
+          })));
+      }
+
+      const fields = {
+        cratons: [
+          { key: 'name', label: 'Shield name', placeholder: 'shield name' },
+          { key: 'lat', label: 'Latitude', type: 'number', min: -90, max: 90,
+            step: 0.1, placeholder: 'lat' },
+          { key: 'lon', label: 'Longitude', type: 'number', min: -180, max: 180,
+            step: 0.1, placeholder: 'lon' },
+          { key: 'radius_km', label: 'Relative radius', type: 'number', min: 150,
+            max: 6000, step: 50, placeholder: 'radius km' },
+        ],
+        plates: [
+          { key: 'name', label: 'Plate name', placeholder: 'plate name' },
+          { key: 'lat', label: 'Latitude', type: 'number', min: -90, max: 90,
+            step: 0.1, placeholder: 'lat' },
+          { key: 'lon', label: 'Longitude', type: 'number', min: -180, max: 180,
+            step: 0.1, placeholder: 'lon' },
+        ],
+        margins: [
+          { key: 'name', label: 'Margin name', placeholder: 'margin name' },
+          { key: 'first', label: 'First plate', options: plateOptions },
+          { key: 'second', label: 'Second plate', options: plateOptions },
+          { key: 'kind', label: 'Margin kind', options: () =>
+            (director.catalog?.margin_kinds || []).map(entry => ({
+              value: entry.id, label: entry.label,
+            })) },
+        ],
+        hotspots: [
+          { key: 'name', label: 'Plume name', placeholder: 'plume name' },
+          { key: 'lat', label: 'Latitude', type: 'number', min: -90, max: 90,
+            step: 0.1, placeholder: 'lat' },
+          { key: 'lon', label: 'Longitude', type: 'number', min: -180, max: 180,
+            step: 0.1, placeholder: 'lon' },
+          { key: 'chain_length', label: 'Track links', type: 'number', min: 1,
+            max: 24, placeholder: 'links' },
+        ],
+        motion: [
+          { key: 'name', label: 'Plate name', placeholder: 'plate name' },
+          { key: 'drift_bearing_deg', type: 'number', min: 0, max: 359,
+            label: 'Drift bearing in degrees', placeholder: 'bearing°' },
+          { key: 'speed_scale', type: 'number', step: 0.1, min: 0.1, max: 4,
+            label: 'Speed multiplier', placeholder: 'speed ×' },
+        ],
+      };
+
+      function row(kind, entry, index, rowFields) {
+        const card = doc.createElement('div');
+        card.className = 'director-row';
+        card.dataset.directorKind = kind;
+        card.dataset.directorId = entry.id;
+        card.classList.toggle('has-conflict', problemSubjects(kind).has(entry.id));
+        rowFields.forEach((field) => {
+          let control;
+          if (field.options) {
+            control = doc.createElement('select');
+            field.options().forEach((option) => {
+              const node = doc.createElement('option');
+              node.value = option.value;
+              node.textContent = option.label;
+              control.appendChild(node);
+            });
+            control.value = entry[field.key] ?? '';
+          } else {
+            control = doc.createElement('input');
+            control.type = field.type || 'text';
+            if (field.type === 'number') {
+              if (field.min !== undefined) control.min = String(field.min);
+              if (field.max !== undefined) control.max = String(field.max);
+              if (field.step !== undefined) control.step = String(field.step);
+            }
+            control.placeholder = field.placeholder || field.key;
+            control.value = entry[field.key] ?? '';
+          }
+          const fieldLabel = field.label || field.placeholder || field.key;
+          control.title = fieldLabel;
+          control.setAttribute(
+            'aria-label', `${entry.name || entry.id || kind} — ${fieldLabel}`);
+          listenRendered(control, 'change', () => {
+            const before = snapshot();
+            const raw = control.value;
+            if (raw === '') delete entry[field.key];
+            else entry[field.key] = field.type === 'number' ? Number(raw) : raw;
+            commit(before);
+          });
+          card.appendChild(control);
+        });
+        const remove = doc.createElement('button');
+        remove.type = 'button';
+        remove.className = 'icon-btn';
+        remove.textContent = '×';
+        remove.title = `Remove ${entry.name || entry.id}`;
+        remove.setAttribute('aria-label', remove.title);
+        listenRendered(remove, 'click', () => {
+          const before = snapshot();
+          director.doc[kind].splice(index, 1);
+          if (kind === 'plates') {
+            director.doc.margins = director.doc.margins.filter(
+              margin => margin.first !== entry.id && margin.second !== entry.id);
+          }
+          commit(before);
+        });
+        card.appendChild(remove);
+        return card;
+      }
+
+      function newId(kind) {
+        return `${kind.slice(0, -1)}-${now().toString(36)}-`
+          + Math.floor(random() * 1e4).toString(36);
+      }
+
+      function entry(kind, id) {
+        return (director.doc[kind] || []).find(item => item.id === id) || null;
+      }
+
+      function mapPoint(event) {
+        const svg = doc.getElementById?.('director-map');
+        if (!svg || !geometry) return null;
+        return geometry.pointToLatLon(
+          svg.getBoundingClientRect(), event.clientX, event.clientY,
+          { clamp: true });
+      }
+
+      function projected(point) {
+        return geometry.latLonToPoint(
+          MAP_RECT, Number(point.lat), Number(point.lon));
+      }
+
+      function geoLines(points, className, attributes = '') {
+        return geometry.greatCircleSegments(points).map(segment => {
+          const value = segment.map(point => {
+            const target = projected(point);
+            return `${target.x.toFixed(2)},${target.y.toFixed(2)}`;
+          }).join(' ');
+          return `<polyline class="${className}" ${attributes} points="${value}"></polyline>`;
+        }).join('');
+      }
+
+      function graticuleMarkup() {
+        const lines = [];
+        for (let longitude = -150; longitude <= 150; longitude += 30) {
+          const x = (longitude + 180) / 360 * 1000;
+          lines.push(`<line class="director-graticule" x1="${x}" y1="0" x2="${x}" y2="500"></line>`);
+        }
+        for (let latitude = -60; latitude <= 60; latitude += 30) {
+          const y = (90 - latitude) / 180 * 500;
+          const extra = latitude === 0 ? ' director-equator' : '';
+          lines.push(`<line class="director-graticule${extra}" x1="0" y1="${y}" x2="1000" y2="${y}"></line>`);
+        }
+        return lines.join('')
+          + '<text class="director-map-label" x="12" y="28">90°N</text>'
+          + '<text class="director-map-label" x="12" y="488">90°S</text>';
+      }
+
+      function marginMarkup() {
+        const conflicts = problemSubjects('margins');
+        return director.doc.margins.map(margin => {
+          const first = entry('plates', margin.first);
+          const second = entry('plates', margin.second);
+          if (!first || !second || !finite(first.lat) || !finite(first.lon)
+              || !finite(second.lat) || !finite(second.lon)) return '';
+          const id = escapeHtml(margin.id);
+          const kindClass = margin.kind === 'diverge' ? ' is-diverge'
+            : margin.kind === 'transform' ? ' is-transform' : '';
+          const conflictClass = conflicts.has(margin.id) ? ' has-conflict' : '';
+          const attributes = `data-director-kind="margins" data-director-id="${id}"`;
+          return geoLines([first, second], 'director-margin-hit', attributes)
+            + geoLines([first, second],
+              `director-margin-line${kindClass}${conflictClass}`, attributes);
+        }).join('');
+      }
+
+      function resolvedPlate(id) {
+        return (director.preflight?.intent?.plates || []).find(
+          plate => plate.id === id) || null;
+      }
+
+      function motionMarkup() {
+        if (director.mapTool !== 'motion'
+            || director.selected?.kind !== 'plates') return '';
+        const plate = entry('plates', director.selected.id);
+        if (!plate) return '';
+        const resolved = resolvedPlate(plate.id);
+        const bearing = finite(plate.drift_bearing_deg)
+          ? Number(plate.drift_bearing_deg)
+          : finite(resolved?.drift_bearing_deg)
+            ? Number(resolved.drift_bearing_deg) : 90;
+        const speed = Math.max(0.1, Math.min(4,
+          finite(plate.speed_scale) ? Number(plate.speed_scale) : 1));
+        const end = geometry.destinationPoint(plate, bearing, speed * 12);
+        const target = projected(end);
+        const line = geoLines([plate, end], 'director-motion-line');
+        return line
+          + `<circle class="director-motion-handle" data-director-handle="${escapeHtml(plate.id)}" `
+          + `cx="${target.x.toFixed(2)}" cy="${target.y.toFixed(2)}" r="11">`
+          + `<title>${bearing.toFixed(0)}° · ${speed.toFixed(1)}× speed</title></circle>`;
+      }
+
+      function seedMarkup(kind, item, index) {
+        if (!finite(item.lat) || !finite(item.lon)) return '';
+        const target = projected(item);
+        const selected = director.selected?.kind === kind
+          && director.selected.id === item.id;
+        const marginStart = kind === 'plates' && director.marginStart === item.id;
+        const conflict = problemSubjects(kind).has(item.id);
+        const classes = [
+          'director-seed', kind === 'cratons' ? 'is-craton' : 'is-plate',
+          selected ? 'is-selected' : '', marginStart ? 'is-margin-start' : '',
+          conflict ? 'has-conflict' : '',
+        ].filter(Boolean).join(' ');
+        const label = item.name
+          || (kind === 'plates' ? `Plate ${index + 1}` : `Shield ${index + 1}`);
+        const shape = kind === 'cratons'
+          ? '<path class="director-seed-shape" d="M0 -13 L13 0 L0 13 L-13 0 Z"></path>'
+          : '<circle class="director-seed-shape" r="13"></circle>';
+        return `<g class="${classes}" data-director-kind="${kind}" `
+          + `data-director-id="${escapeHtml(item.id)}" tabindex="0" role="button" `
+          + `aria-label="${escapeHtml(label)}, ${Number(item.lat).toFixed(1)} degrees latitude, `
+          + `${Number(item.lon).toFixed(1)} degrees longitude" `
+          + `transform="translate(${target.x.toFixed(2)} ${target.y.toFixed(2)})">`
+          + `${shape}<text x="18" y="-15">${escapeHtml(label)}</text></g>`;
+      }
+
+      function mapInstruction() {
+        if (director.mapTool === 'plate') return 'Click the canvas to add a plate seed.';
+        if (director.mapTool === 'craton') {
+          return 'Click the canvas to add an ancient shield nucleus.';
+        }
+        if (director.mapTool === 'motion') {
+          return director.selected?.kind === 'plates'
+            ? 'Drag the gold handle to set this plate’s bearing and relative speed.'
+            : 'Select a plate seed, then drag its bearing and speed handle.';
+        }
+        if (director.mapTool === 'margin') {
+          return director.marginStart
+            ? 'Choose the second plate for this margin.'
+            : 'Choose the first plate, then the second.';
+        }
+        if (director.mapTool === 'delete') {
+          return 'Choose a seed or margin to delete from the draft.';
+        }
+        return 'Select and drag a seed. Typed latitude and longitude remain available below.';
+      }
+
+      function renderMap() {
+        const svg = doc.getElementById?.('director-map');
+        if (!svg || !geometry) return;
+        const plates = director.doc.plates.map(
+          (item, index) => seedMarkup('plates', item, index)).join('');
+        const cratons = director.doc.cratons.map(
+          (item, index) => seedMarkup('cratons', item, index)).join('');
+        svg.innerHTML = graticuleMarkup() + marginMarkup() + motionMarkup()
+          + plates + cratons;
+        const conflictCount = (director.preflight?.problems || []).length;
+        svg.setAttribute('aria-label',
+          `Tectonic coordinate canvas with ${director.doc.plates.length} plate seeds, `
+          + `${director.doc.cratons.length} craton nuclei and ${director.doc.margins.length} margins`
+          + `${conflictCount ? `; ${conflictCount} checked conflicts` : ''}`);
+        Array.from(doc.querySelectorAll?.('[data-director-map-tool]') || [])
+          .forEach(button => button.setAttribute('aria-pressed', String(
+            button.dataset.directorMapTool === director.mapTool)));
+        setMapStatus(conflictCount
+          ? `${conflictCount} checked conflict${conflictCount === 1 ? '' : 's'} highlighted. ${mapInstruction()}`
+          : mapInstruction());
+      }
+
+      function selectMapTool(tool) {
+        if (!MAP_TOOLS.has(tool)) return;
+        director.mapTool = tool;
+        director.marginStart = null;
+        if (tool !== 'motion' && director.selected?.kind === 'margins') {
+          director.selected = null;
+        }
+        renderMap();
+      }
+
+      function removeMapEntry(kind, id) {
+        if (!['plates', 'cratons', 'margins'].includes(kind)) return;
+        const before = snapshot();
+        director.doc[kind] = director.doc[kind].filter(item => item.id !== id);
+        if (kind === 'plates') {
+          director.doc.margins = director.doc.margins.filter(
+            margin => margin.first !== id && margin.second !== id);
+        }
+        director.selected = null;
+        director.marginStart = null;
+        commit(before, { message: 'Removed the selected tectonic draft item.' });
+      }
+
+      function addMapSeed(kind, point) {
+        const before = snapshot();
+        const collection = kind === 'plate' ? 'plates' : 'cratons';
+        const number = director.doc[collection].length + 1;
+        const item = {
+          id: newId(collection),
+          name: `${kind === 'plate' ? 'Plate' : 'Shield'} ${number}`,
+          lat: Number(point.lat.toFixed(2)),
+          lon: Number(point.lon.toFixed(2)),
+        };
+        if (collection === 'cratons') item.radius_km = 1400;
+        director.doc[collection].push(item);
+        director.selected = { kind: collection, id: item.id };
+        commit(before, { message: `Added ${item.name} to the unapplied draft.` });
+      }
+
+      function addMapMargin(plateId) {
+        if (!director.marginStart) {
+          director.marginStart = plateId;
+          director.selected = { kind: 'plates', id: plateId };
+          renderMap();
+          return;
+        }
+        if (director.marginStart === plateId) {
+          setMapStatus('Choose a different second plate for the margin.');
+          return;
+        }
+        const kind = doc.getElementById?.('director-map-margin-kind')?.value
+          || 'converge';
+        const duplicate = director.doc.margins.find(margin => margin.kind === kind
+          && new Set([margin.first, margin.second]).size === 2
+          && [margin.first, margin.second].includes(director.marginStart)
+          && [margin.first, margin.second].includes(plateId));
+        if (duplicate) {
+          director.selected = { kind: 'margins', id: duplicate.id };
+          director.marginStart = null;
+          renderMap();
+          setMapStatus('That pair already has this margin kind.');
+          return;
+        }
+        const before = snapshot();
+        const first = entry('plates', director.marginStart);
+        const second = entry('plates', plateId);
+        const margin = {
+          id: newId('margins'),
+          name: `${first?.name || director.marginStart} — ${second?.name || plateId}`,
+          first: director.marginStart,
+          second: plateId,
+          kind,
+        };
+        director.doc.margins.push(margin);
+        director.marginStart = null;
+        director.selected = { kind: 'margins', id: margin.id };
+        commit(before, { message: 'Added a plate margin to the unapplied draft.' });
+      }
+
+      function handleMapClick(event) {
+        if (director.suppressMapClick) {
+          director.suppressMapClick = false;
+          return;
+        }
+        const target = event.target.closest?.('[data-director-kind]');
+        const kind = target?.dataset.directorKind;
+        const id = target?.dataset.directorId;
+        if (director.mapTool === 'plate' || director.mapTool === 'craton') {
+          const point = mapPoint(event);
+          if (point) addMapSeed(director.mapTool, point);
+          return;
+        }
+        if (director.mapTool === 'delete') {
+          if (kind && id) removeMapEntry(kind, id);
+          return;
+        }
+        if (director.mapTool === 'margin') {
+          if (kind === 'plates' && id) addMapMargin(id);
+          else setMapStatus(
+            'Margins connect two plate seeds; choose a plate marker.');
+          return;
+        }
+        if (['plates', 'cratons', 'margins'].includes(kind)) {
+          director.selected = { kind, id };
+        } else director.selected = null;
+        renderMap();
+      }
+
+      function handleMapPointerDown(event) {
+        const svg = doc.getElementById?.('director-map');
+        const handle = event.target.closest?.('[data-director-handle]');
+        const target = event.target.closest?.('[data-director-kind]');
+        if (handle && director.mapTool === 'motion') {
+          director.drag = {
+            type: 'motion', kind: 'plates', id: handle.dataset.directorHandle,
+            before: snapshot(), pointerId: event.pointerId, changed: false,
+          };
+        } else if (director.mapTool === 'select'
+            && ['plates', 'cratons'].includes(target?.dataset.directorKind)) {
+          director.selected = {
+            kind: target.dataset.directorKind,
+            id: target.dataset.directorId,
+          };
+          director.drag = {
+            type: 'seed', kind: target.dataset.directorKind,
+            id: target.dataset.directorId, before: snapshot(),
+            pointerId: event.pointerId, changed: false,
+          };
+        } else return;
+        svg?.setPointerCapture?.(event.pointerId);
+        event.preventDefault();
+      }
+
+      function handleMapPointerMove(event) {
+        const drag = director.drag;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        const point = mapPoint(event);
+        const item = entry(drag.kind, drag.id);
+        if (!point || !item) return;
+        if (drag.type === 'seed') {
+          item.lat = Number(point.lat.toFixed(2));
+          item.lon = Number(point.lon.toFixed(2));
+        } else {
+          const bearing = geometry.initialBearingDegrees(item, point);
+          const angleDegrees = geometry.centralAngleRadians(item, point)
+            * 180 / Math.PI;
+          item.drift_bearing_deg = Number(bearing.toFixed(1));
+          item.speed_scale = Number(Math.max(
+            0.1, Math.min(4, angleDegrees / 12)).toFixed(2));
+        }
+        drag.changed = true;
+        renderMap();
+      }
+
+      function handleMapPointerUp(event) {
+        const svg = doc.getElementById?.('director-map');
+        const drag = director.drag;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        try {
+          svg?.releasePointerCapture?.(event.pointerId);
+        } catch (error) { /* the browser may already have released it */ }
+        director.drag = null;
+        if (!drag.changed) return;
+        director.suppressMapClick = true;
+        commit(drag.before, {
+          message: drag.type === 'motion'
+            ? 'Updated plate bearing and speed in the unapplied draft.'
+            : 'Moved a tectonic seed in the unapplied draft.',
+        });
+      }
+
+      function handleMapPointerCancel(event) {
+        if (director.drag?.pointerId !== event.pointerId) return;
+        if (director.drag.changed) {
+          director.doc = cloneDocument(director.drag.before);
+        }
+        director.drag = null;
+        render();
+      }
+
+      function handleMapKeydown(event) {
+        const target = event.target.closest?.('[data-director-kind]');
+        if ((event.key === 'Enter' || event.key === ' ') && target) {
+          event.preventDefault();
+          if (MouseEventCtor) {
+            target.dispatchEvent(new MouseEventCtor('click', { bubbles: true }));
+          }
+          return;
+        }
+        if (event.key === 'Escape') {
+          director.selected = null;
+          director.marginStart = null;
+          renderMap();
+          return;
+        }
+        if ((event.key === 'Delete' || event.key === 'Backspace')
+            && director.selected) {
+          event.preventDefault();
+          removeMapEntry(director.selected.kind, director.selected.id);
+        }
+      }
+
+      function render() {
+        const host = doc.getElementById?.('director-stages');
+        const catalog = director.catalog;
+        if (!host || !catalog) return;
+        clearRenderedListeners();
+        host.innerHTML = '';
+        catalog.stages.forEach((stage) => {
+          const block = doc.createElement('section');
+          block.className = 'director-stage';
+          const head = doc.createElement('h5');
+          head.innerHTML = `<span class="director-step">${stage.step}</span> `
+            + escapeHtml(stage.label);
+          const what = doc.createElement('p');
+          what.className = 'side-note';
+          what.textContent = stage.what;
+          const limit = doc.createElement('p');
+          limit.className = 'director-limit';
+          limit.textContent = stage.honest_limit;
+          block.append(head, what, limit);
+
+          if (stage.id === 'audit') {
+            const note = doc.createElement('p');
+            note.className = 'side-note';
+            note.textContent = 'Build the world, then open Tectonics on the map.';
+            block.appendChild(note);
+            host.appendChild(block);
+            return;
+          }
+
+          const kind = stage.id === 'motion' ? 'plates' : stage.id;
+          const rows = doc.createElement('div');
+          rows.className = 'director-rows';
+          director.doc[kind].forEach((item, index) => {
+            rows.appendChild(row(
+              kind, item, index, fields[stage.id === 'motion' ? 'motion' : kind]));
+          });
+          block.appendChild(rows);
+
+          if (stage.id === 'motion') {
+            if (!director.doc.plates.length) {
+              const empty = doc.createElement('p');
+              empty.className = 'side-note';
+              empty.textContent = 'Place a plate seed first.';
+              block.appendChild(empty);
+            }
+          } else {
+            const add = doc.createElement('button');
+            add.type = 'button';
+            add.className = 'btn btn-ghost btn-sm';
+            add.textContent = `Add ${stage.label.toLowerCase().replace(/s$/, '')}`;
+            listenRendered(add, 'click', () => {
+              const before = snapshot();
+              director.doc[kind].push({ id: newId(kind) });
+              commit(before);
+            });
+            block.appendChild(add);
+          }
+          host.appendChild(block);
+        });
+
+        const note = doc.getElementById?.('director-note');
+        if (note) note.textContent = catalog.note;
+        count();
+        renderMap();
+        updateDraftUI();
+      }
+
+      function count() {
+        const label = doc.getElementById?.('director-count');
+        if (!label) return;
+        const parts = [];
+        const many = (number, one, more) =>
+          `${number} ${number === 1 ? one : more}`;
+        if (director.doc.cratons.length) {
+          parts.push(many(director.doc.cratons.length, 'shield', 'shields'));
+        }
+        if (director.doc.plates.length) {
+          parts.push(many(director.doc.plates.length, 'plate', 'plates'));
+        }
+        if (director.doc.margins.length) {
+          parts.push(many(director.doc.margins.length, 'margin', 'margins'));
+        }
+        if (director.doc.hotspots.length) {
+          parts.push(many(director.doc.hotspots.length, 'hotspot', 'hotspots'));
+        }
+        label.textContent = parts.length ? parts.join(' · ') : 'nothing pinned';
+      }
+
+      async function check(source = director.doc) {
+        const host = doc.getElementById?.('director-problems');
+        if (!host) return null;
+        const checkedDraft = cloneDocument(source);
+        const version = ++checkVersion;
+        host.textContent = 'Checking…';
+        try {
+          const response = await request('/api/tectonic-director/preflight', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              tectonic_intent: documentForServer(checkedDraft),
+              n_plates: Number(
+                doc.getElementById?.('cfg-n_plates')?.value) || 0,
+              n_cratons: Number(
+                doc.getElementById?.('cfg-n_cratons')?.value) || 0,
+              n_hotspots: Number(
+                doc.getElementById?.('cfg-n_hotspots')?.value) || 0,
+            }),
+          });
+          const data = await response.json();
+          if (!response.ok) {
+            throw new Error(data.error || 'that intent could not be read');
+          }
+          if (!initialized || version !== checkVersion) return null;
+          if (JSON.stringify(checkedDraft) !== JSON.stringify(director.doc)) {
+            invalidateCheck();
+            render();
+            host.textContent = 'The draft changed while it was being checked. '
+              + 'Check the current draft again.';
+            return null;
+          }
+          director.preflight = data;
+          render();
+          host.innerHTML = '';
+          if (data.empty) {
+            host.appendChild(renderNote(
+              'Nothing is pinned, so this world will be generated normally.',
+              'info'));
+            return data;
+          }
+          const skipped = data.intent?.skipped_records || 0;
+          if (skipped) {
+            host.appendChild(renderNote(
+              `${skipped} record${skipped === 1 ? '' : 's'} could not be read and `
+              + 'will be ignored.', 'warn'));
+          }
+          if (!data.problems.length) {
+            host.appendChild(renderNote(
+              'Nothing here contradicts anything else. Whether the world agrees '
+              + 'is checked after it is built.', 'info'));
+          }
+          data.problems.forEach((problem) => {
+            host.appendChild(renderNote(
+              problem.message + (problem.remedy ? ` ${problem.remedy}` : ''),
+              problem.severity === 'impossible' ? 'warn' : 'info'));
+          });
+          return data;
+        } catch (error) {
+          if (!initialized || version !== checkVersion) return null;
+          invalidateCheck();
+          render();
+          host.textContent = error.message;
+          return null;
+        }
+      }
+
+      async function apply() {
+        const candidate = snapshot();
+        const data = await check(candidate);
+        if (!data || JSON.stringify(candidate) !== JSON.stringify(director.doc)) {
+          return null;
+        }
+        director.applied = candidate;
+        director.undo = [];
+        saveApplied();
+        render();
+        const problemCount = data.problems.length;
+        updateDraftUI(problemCount
+          ? `Applied to the generation brief with ${problemCount} checked conflict${problemCount === 1 ? '' : 's'} highlighted.`
+          : 'Applied to the generation brief.');
+        return data;
+      }
+
+      async function loadAudit() {
+        const panel = doc.getElementById?.('director-audit-panel');
+        const toggle = doc.getElementById?.('btn-director-audit');
+        const summary = doc.getElementById?.('director-audit-summary');
+        const host = doc.getElementById?.('director-audit-findings');
+        const worldId = state.activeWorldId;
+        if (!panel || !worldId || !summary || !host) return null;
+        const version = ++auditVersion;
+        panel.classList.remove('hidden');
+        toggle?.setAttribute('aria-expanded', 'true');
+        summary.textContent = 'Reading the finished world…';
+        host.innerHTML = '';
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/tectonic-director/audit`);
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'the audit failed');
+          if (!initialized || version !== auditVersion
+              || state.activeWorldId !== worldId) return null;
+          summary.textContent = data.summary;
+          (data.findings || []).forEach((finding) => {
+            const item = doc.createElement('div');
+            item.className = `verdict verdict-${finding.verdict}`;
+            const tag = doc.createElement('span');
+            tag.className = 'verdict-tag';
+            tag.textContent = finding.verdict;
+            const body = doc.createElement('span');
+            body.innerHTML = `<strong>${escapeHtml(finding.subject)}</strong> — `
+              + escapeHtml(finding.message);
+            if (finding.remedy) {
+              const remedy = doc.createElement('em');
+              remedy.className = 'verdict-remedy';
+              remedy.textContent = finding.remedy;
+              body.appendChild(remedy);
+            }
+            item.append(tag, body);
+            host.appendChild(item);
+          });
+          return data;
+        } catch (error) {
+          if (initialized && version === auditVersion
+              && state.activeWorldId === worldId) {
+            summary.textContent = error.message;
+          }
+          return null;
+        }
+      }
+
+      function closeAudit() {
+        auditVersion += 1;
+        doc.getElementById?.('director-audit-panel')?.classList.add('hidden');
+        doc.getElementById?.('btn-director-audit')
+          ?.setAttribute('aria-expanded', 'false');
+      }
+
+      function init() {
+        if (initialized) return controller;
+        const panel = doc.getElementById?.('director-panel');
+        const auditButton = doc.getElementById?.('btn-director-audit');
+        if (!panel && !auditButton) return controller;
+        initialized = true;
+        loadStoredDocument();
+        if (panel) {
+          listen(panel, 'toggle', () => {
+            if (panel.open) {
+              loadCatalog().then(() => {
+                if (initialized) render();
+              }).catch(error => setMapStatus(error.message));
+            }
+          });
+          listen(doc.getElementById?.('btn-director-check'), 'click', () => check());
+          listen(doc.getElementById?.('btn-director-undo'), 'click', undo);
+          listen(doc.getElementById?.('btn-director-reset'), 'click', resetDraft);
+          listen(doc.getElementById?.('btn-director-clear'), 'click', clearDraft);
+          listen(doc.getElementById?.('btn-director-apply'), 'click', apply);
+          Array.from(doc.querySelectorAll?.('[data-director-map-tool]') || [])
+            .forEach(button => listen(button, 'click', () =>
+              selectMapTool(button.dataset.directorMapTool)));
+          listen(doc.getElementById?.('director-map-margin-kind'),
+            'change', renderMap);
+          const map = doc.getElementById?.('director-map');
+          listen(map, 'click', handleMapClick);
+          listen(map, 'pointerdown', handleMapPointerDown);
+          listen(map, 'pointermove', handleMapPointerMove);
+          listen(map, 'pointerup', handleMapPointerUp);
+          listen(map, 'pointercancel', handleMapPointerCancel);
+          listen(map, 'keydown', handleMapKeydown);
+          loadCatalog().then(() => {
+            if (initialized) render();
+          }).catch(error => setMapStatus(error.message));
+        }
+        listen(auditButton, 'click', loadAudit);
+        listen(doc.getElementById?.('btn-close-director-audit'),
+          'click', closeAudit);
+        return controller;
+      }
+
+      function dispose() {
+        if (!initialized) return;
+        initialized = false;
+        catalogVersion += 1;
+        checkVersion += 1;
+        auditVersion += 1;
+        catalogPromise = null;
+        director.drag = null;
+        director.suppressMapClick = false;
+        clearRenderedListeners();
+        while (ownedListeners.length) {
+          const listener = ownedListeners.pop();
+          listener.target.removeEventListener?.(
+            listener.type, listener.handler, listener.options);
+        }
+      }
+
+      const controller = Object.freeze({
+        init,
+        render,
+        dispose,
+        payload,
+        load: loadCatalog,
+        document: documentForServer,
+        check,
+        apply,
+        audit: loadAudit,
+        closeAudit,
+        undo,
+        reset: resetDraft,
+        clear: clearDraft,
+        renderMap,
+        selectMapTool,
+        removeMapEntry,
+        addMapSeed,
+        addMapMargin,
+        handleMapClick,
+        handleMapPointerDown,
+        handleMapPointerMove,
+        handleMapPointerUp,
+        snapshot,
+        state: () => cloneDocument(director.doc),
+        applied: () => cloneDocument(director.applied),
+        isInitialized: () => initialized,
+      });
+      return controller;
+    }
+
+    return { create, emptyDocument, cloneDocument };
+  }));

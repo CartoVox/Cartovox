@@ -104,9 +104,9 @@ STATE_OWNERSHIP = {
         "because someone reset their theme is exactly what this table exists "
         "to prevent"),
     "atlas.tectonicIntent": (
-        "app.js", RETAIN, "authored tectonic intent"),
+        "tectonic-director.js", RETAIN, "authored tectonic intent"),
     "atlas.tectonicIntentDraft": (
-        "app.js", RETAIN, "unsaved authored intent"),
+        "tectonic-director.js", RETAIN, "unsaved authored intent"),
     "fantasymap.worldBrief": (
         "app.js", RETAIN, "the author's brief text"),
     "fantasymap.activeWorldId": (
