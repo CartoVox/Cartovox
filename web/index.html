@@ -2187,22 +2187,30 @@
                         role="status" aria-live="polite"></span>
                 </div>
                 <div class="map-hud-tools">
+                  <button id="btn-focus-map" class="hud-action map-focus-action"
+                          type="button" aria-pressed="false"
+                          aria-controls="world-context-panel world-planet generated-map-library editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel director-audit-panel erosion-lab-panel map-measure-panel"
+                          title="Temporarily put panels away without losing their state">
+                    Focus map
+                  </button>
                   <button id="btn-map-measure" class="hud-action" type="button"
                           aria-pressed="false" title="Measure great-circle distances">Measure</button>
                   <button id="btn-lore-overlay" class="hud-action" type="button"
-                          aria-pressed="false">Lore</button>
+                          aria-pressed="false" aria-controls="lore-overlay-panel">Lore</button>
                   <button id="btn-climate-explain" class="hud-action" type="button"
                           aria-pressed="false"
                           title="Choose a map cell and explain its measured climate causes">Explain climate</button>
                   <button id="btn-region-lens" class="hud-action" type="button"
                           title="A temporary close view centred where you choose. For the regions the simulation found, open the Lands gazetteer; for a map you annotate, open it as a child map."
-                          aria-pressed="false">Regional lens</button>
+                          aria-pressed="false" aria-controls="region-explorer">Regional lens</button>
                   <button id="btn-climate-lab" class="hud-action" type="button"
-                          aria-pressed="false">Climate Lab</button>
+                          aria-pressed="false" aria-controls="climate-lab-panel">Climate Lab</button>
                   <button id="btn-director-audit" class="hud-action" type="button"
+                          aria-expanded="false" aria-controls="director-audit-panel"
                           title="Which tectonic constraints this world met">Tectonics</button>
                   <button id="btn-erosion-lab" class="hud-action" type="button"
                           aria-pressed="false"
+                          aria-controls="erosion-lab-panel"
                           title="See what erosion moved, and what it approximates">Erosion Lab</button>
                   <button id="btn-report-map" class="hud-action" type="button"
                           title="Report something wrong with this map">Report</button>

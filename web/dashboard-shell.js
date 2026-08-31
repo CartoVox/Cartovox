@@ -80,6 +80,26 @@
     catch (_error) { /* Storage is a convenience, not a requirement. */ }
   }
 
+  function readPanelArrangement(workspace) {
+    const arrangements = readPanelState().__arrangements;
+    const value = arrangements && arrangements[workspace];
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? { ...value } : null;
+  }
+
+  function writePanelArrangement(workspace, arrangement) {
+    const state = readPanelState();
+    state.__arrangements = state.__arrangements
+      && typeof state.__arrangements === 'object'
+      ? state.__arrangements : {};
+    if (arrangement && typeof arrangement === 'object') {
+      state.__arrangements[workspace] = { ...arrangement };
+    } else {
+      delete state.__arrangements[workspace];
+    }
+    writePanelState(state);
+  }
+
   function readLayoutState() {
     try {
       const saved = JSON.parse(localStorage.getItem(LAYOUT_STORE) || '{}');
@@ -1107,6 +1127,13 @@
       window.setTimeout(() => {
         const target = document.getElementById(targetId);
         if (!target || target.classList.contains('hidden')) return;
+        const claim = new CustomEvent('atlas:claim-world-panel', {
+          cancelable: true,
+          detail: { panelId: targetId },
+        });
+        if (!document.dispatchEvent(claim)) {
+          return;
+        }
         Object.entries(MAP_TOOL_PANELS).forEach(([buttonId, panelId]) => {
           if (panelId === targetId) return;
           document.getElementById(panelId)?.classList.add('hidden');
@@ -1229,6 +1256,19 @@
           const wanted = panel.dataset.collapseDefault === 'true';
           if (button) setPanelCollapsed(panel, button, wanted, { persist: false });
         });
+      },
+      setCollapsedPanel(panelId, collapsed, options = {}) {
+        const panel = document.getElementById(panelId);
+        const button = panel && collapseButtonForPanel(panel);
+        if (!panel || !button) return false;
+        setPanelCollapsed(panel, button, Boolean(collapsed), options);
+        return true;
+      },
+      panelArrangement(workspace) {
+        return readPanelArrangement(workspace);
+      },
+      rememberPanelArrangement(workspace, arrangement) {
+        writePanelArrangement(workspace, arrangement);
       },
       applyStartupDestination(choice) {
         // `library` is the current behaviour and the default, so an author who

@@ -2431,6 +2431,15 @@ input[type=range]::-moz-range-thumb {
   pointer-events: none;
 }
 .map-hud-tools { display: flex; align-items: center; gap: 7px; pointer-events: auto; }
+/* The library has an external toolbar handle, so its collapsed element does
+   not need to leave an empty panel shell behind in the compact stack. */
+#tab-studio #generated-map-library.is-panel-collapsed { display: none; }
+/* Focus is a temporary presentation state, not an editor reset. The panels
+   and overlays remain live underneath it, so restoring the workspace also
+   restores measurement points and every in-panel draft exactly as it was. */
+body.world-map-focused #tab-studio #world-planet,
+body.world-map-focused #tab-studio #map-measure-panel,
+body.world-map-focused #tab-studio #measure-map-overlay { display: none; }
 .hud-action {
   min-height: 30px;
   padding: 0 10px;
@@ -6443,7 +6452,6 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     overscroll-behavior: contain;
   }
   /* Collapsed means gone, not a stub bar: the toolbar button is its handle. */
-  #tab-studio #generated-map-library.is-panel-collapsed { display: none; }
   /* While the library is open the head steps aside rather than hiding beneath. */
   #tab-studio .studio-layout:has(#generated-map-library:not(.is-panel-collapsed))
     .map-panel > .map-head { right: min(404px, calc(82vw + 12px)); }

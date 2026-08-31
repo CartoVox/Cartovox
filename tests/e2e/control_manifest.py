@@ -40,6 +40,10 @@ CRITICAL_CONTROLS = (
         "active world", "shows or hides generated map choices",
         "per-panel layout"),
     ControlContract(
+        "#btn-focus-map", "map", "Focus map", "view_state",
+        "active world", "temporarily hides panels and restores their state",
+        "session only"),
+    ControlContract(
         "#btn-zoom-out", "map", "Zoom out", "view_state", "active map",
         "reduces map scale", "session only"),
     ControlContract(

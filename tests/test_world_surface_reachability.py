@@ -51,6 +51,7 @@ HOME = {
     # --- always on screen ------------------------------------------------
     "btn-toggle-world-panel": PERSISTENT,
     "btn-toggle-map-library": PERSISTENT,
+    "btn-focus-map": PERSISTENT,
     "btn-export-dropdown": PERSISTENT,
     "layer:relief": PERSISTENT,
     "map-resolution-toggle": PERSISTENT,
@@ -607,16 +608,20 @@ def test_showing_the_planet_again_tells_the_renderer_to_resize():
     assert "new Event('resize')" in apply_fn
 
 def test_the_right_edge_holds_one_panel_at_a_time():
-    """Library, Sculpt and Render Studio are all full-height at z-index 12.
+    """Every right-side tool follows one declared dock rule.
 
-    Opening a second while one was open put it behind the first, which reads
-    as the button doing nothing: Show map library with Render Studio open
-    left the library there, underneath, invisible.
+    Opening a second while one was open used to put it behind the first, which
+    read as the button doing nothing. Pairwise exclusions cannot keep up with
+    the full set of inspectors, labs and workbenches, so the zone owns it.
     """
     app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-    block = app[app.index("function setWorkbenchOpen"):]
+    block = app[app.index("const WORLD_PANEL_ZONES"):]
     block = block[:block.index("function setupWorkbenchToggles")]
-    assert "closeMapLibrary()" in block
+    assert "right: Object.freeze([" in block
+    assert "function claimWorldPanel(panelId, options = {})" in block
+    assert "WORLD_PANEL_ZONES[zone].forEach" in block
+    assert "if (otherId !== panelId) hideWorldPanel(otherId, options)" in block
+    assert "'atlas:claim-world-panel'" in block
 
 
 def test_the_exclusion_does_not_depend_on_listener_order():
@@ -736,7 +741,7 @@ def test_the_inspector_close_button_sits_in_the_corner():
     assert "display: flex" in actions
 
 
-def test_inspecting_a_cell_clears_the_right_edge():
+def test_inspecting_a_cell_claims_the_right_edge():
     """The inspector opens at z-index 6 against the library's 12.
 
     Clicking a cell with the library open drew the whole panel underneath
@@ -746,9 +751,9 @@ def test_inspecting_a_cell_clears_the_right_edge():
     app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
     body = app[app.index("async function inspectMapCell"):]
     body = body[:body.index("elements.cellInspector.classList.remove('hidden')")]
-    assert "clearRightEdge()" in body
+    assert "claimWorldPanel('cell-inspector')" in body
 
-    helper = app[app.index("function clearRightEdge"):]
+    helper = app[app.index("function claimWorldPanel"):]
     helper = helper[:helper.index("\n}")]
-    assert "setWorkbenchOpen(null, false)" in helper
-    assert "closeMapLibrary()" in helper
+    assert "WORLD_PANEL_ZONES[zone].forEach" in helper
+    assert "hideWorldPanel(otherId, options)" in helper

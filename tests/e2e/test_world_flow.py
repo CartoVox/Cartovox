@@ -99,6 +99,91 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
     assert "Eastmere" in page.locator("#travel-title").inner_text()
 
 
+def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+
+    map_stage = page.locator("#map-container")
+    page.get_by_role("button", name="Zoom in", exact=True).click()
+    focused_transform = map_stage.evaluate("element => element.style.transform")
+
+    # The library and workbenches all own the same right-side dock. Opening a
+    # new one makes the previous panel leave without destroying either tool.
+    library = page.locator("#generated-map-library")
+    library_toggle = page.locator("#btn-toggle-map-library")
+    if not library.is_visible():
+        library_toggle.click()
+    assert library.is_visible()
+
+    # Labs are owned by app.js but discovered by the dashboard shell. Their
+    # cancelable panel-claim event must cross that boundary without adding a
+    # new window global.
+    page.locator("#btn-climate-lab").click()
+    page.locator("#climate-lab-panel").wait_for(state="visible")
+    assert not library.is_visible()
+    page.locator("#btn-close-climate-lab").click()
+    library_toggle.click()
+    assert library.is_visible()
+
+    page.locator("#btn-open-render").click()
+    assert not library.is_visible()
+    assert page.locator("#render-studio").evaluate("element => element.open")
+    library_toggle.click()
+    assert library.is_visible()
+    assert not page.locator("#render-studio").evaluate("element => element.open")
+
+    # Measurement is deliberately active so the test proves Focus is a
+    # presentation mode, not a destructive reset of map-tool state.
+    measure = page.locator("#btn-map-measure")
+    measure.click()
+    assert measure.get_attribute("aria-pressed") == "true"
+    page.locator("#map-measure-panel").wait_for(state="visible")
+
+    focus = page.locator("#btn-focus-map")
+    focus.click()
+    assert focus.get_attribute("aria-pressed") == "true"
+    assert focus.inner_text() == "Restore workspace"
+    assert not page.locator("#world-context-panel").is_visible()
+    assert not page.locator("#world-planet").is_visible()
+    assert not library.is_visible()
+    assert not page.locator("#map-measure-panel").is_visible()
+    assert measure.get_attribute("aria-pressed") == "true"
+    assert map_stage.evaluate(
+        "element => element.style.transform") == focused_transform
+
+    focus.click()
+    assert focus.get_attribute("aria-pressed") == "false"
+    assert focus.inner_text() == "Focus map"
+    assert page.locator("#world-context-panel").is_visible()
+    assert page.locator("#world-planet").is_visible()
+    assert library.is_visible()
+    assert page.locator("#map-measure-panel").is_visible()
+    assert measure.get_attribute("aria-pressed") == "true"
+    assert map_stage.evaluate(
+        "element => element.style.transform") == focused_transform
+
+    # Tab navigation keeps map state. Compact mode puts advanced panels away
+    # because they consume the whole stack; desktop retains the safe dock.
+    atlas_page.open_tab("travel")
+    atlas_page.open_tab("studio")
+    assert map_stage.evaluate(
+        "element => element.style.transform") == focused_transform
+    if atlas_page.viewport["name"] == "compact":
+        assert not library.is_visible()
+    else:
+        assert library.is_visible()
+
+    # A safe, user-chosen workbench arrangement survives a reload through the
+    # same preferences record used by the existing collapse controls.
+    measure.click()
+    page.locator("#btn-open-render").click()
+    assert page.locator("#render-studio").evaluate("element => element.open")
+    atlas_page.reload()
+    atlas_page.open_workspace("world", "studio")
+    page.wait_for_function("document.querySelector('#render-studio').open")
+    assert not page.locator("#generated-map-library").is_visible()
+
+
 def test_campaign_and_chronicle_persist_across_reload(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()

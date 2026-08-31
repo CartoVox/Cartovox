@@ -1144,6 +1144,17 @@ body.has-map-surface-fallback { overflow: hidden; }
   .map-hud-tools > * {
     flex: 0 0 auto;
   }
+  /* The wrapped HUD is roughly three controls high at phone width. Measure
+     used the desktop 47px bottom offset and its panel covered Focus map and
+     Measure themselves. Give the active measuring surface enough vertical
+     room, and anchor its readout at the opposite edge from the HUD. */
+  #tab-studio .map-viewport:has(#map-measure-panel:not(.hidden)) {
+    min-height: 340px;
+  }
+  #tab-studio #map-measure-panel {
+    top: 8px;
+    bottom: auto;
+  }
   /* On a phone the tour was taking about two-fifths of the viewport on first
      load, over the content it is describing. Bounded and scrollable rather
      than shortened: every step keeps all of its words. */
