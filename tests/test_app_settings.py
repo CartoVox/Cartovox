@@ -87,7 +87,7 @@ STATE_OWNERSHIP = {
     "atlas.nationBrief": (
         "nation-brief.js", RETAIN, "an authored draft, not a preference"),
     "atlasStudio.worldPlanetVisible": (
-        "app.js", CLEAR,
+        "world-panel-manager.js", CLEAR,
         "whether the rotating globe is shown in the World workspace. A "
         "display preference in the plainest sense -- it holds no author work, "
         "and someone resetting the interface to defaults is asking for the "

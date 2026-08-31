@@ -463,9 +463,8 @@ def test_an_open_workbench_takes_the_edge_like_the_library():
 def test_only_one_workbench_is_open_at_a_time():
     """Both claim the same edge, so two open would hide one behind the other
     with nothing to say which is in front."""
-    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-    block = app[app.index("function setWorkbenchOpen"):]
-    block = block[:block.index("\n}")]
+    block = PANEL_JS[PANEL_JS.index("function setWorkbenchOpen"):]
+    block = block[:block.index("function setupRightEdgeExclusion")]
     assert "id === panelId" in block
     assert "panel.open = wanted" in block
 
@@ -556,6 +555,8 @@ def test_the_column_accounts_for_both_of_its_ends():
 
 GLOBE_JS = (ROOT / "web" / "globe.js").read_text(encoding="utf-8")
 APP_JS = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+PANEL_JS = (ROOT / "web" / "world-panel-manager.js").read_text(
+    encoding="utf-8")
 
 
 def test_the_planet_can_be_put_away():
@@ -591,21 +592,19 @@ def test_the_choice_survives_a_reload_and_a_reset_clears_it():
     brings the planet back -- which is why it is CLEAR rather than RETAIN in
     the storage-ownership table.
     """
-    assert "PLANET_VISIBLE_KEY = 'atlasStudio.worldPlanetVisible'" in APP_JS
-    setup = APP_JS[APP_JS.index("function setupPlanetToggle"):]
-    setup = setup[:setup.index("\n}")]
-    assert "localStorage.setItem(PLANET_VISIBLE_KEY" in setup
-    assert "catch (_error)" in APP_JS[
-        APP_JS.index("function planetIsVisible"):APP_JS.index("function applyPlanetVisibility")]
+    assert "PLANET_VISIBLE_KEY = 'atlasStudio.worldPlanetVisible'" in PANEL_JS
+    assert "storage.setItem(PLANET_VISIBLE_KEY" in PANEL_JS
+    assert "catch (_error)" in PANEL_JS[
+        PANEL_JS.index("function planetIsVisible"):PANEL_JS.index("function applyPlanetVisibility")]
     settings = (ROOT / "web" / "app-settings.js").read_text(encoding="utf-8")
     assert "'atlasStudio.worldPlanetVisible'," in settings
 
 
 def test_showing_the_planet_again_tells_the_renderer_to_resize():
     """A canvas sized while display:none comes back at zero."""
-    apply_fn = APP_JS[APP_JS.index("function applyPlanetVisibility"):]
-    apply_fn = apply_fn[:apply_fn.index("\n}")]
-    assert "new Event('resize')" in apply_fn
+    apply_fn = PANEL_JS[PANEL_JS.index("function applyPlanetVisibility"):]
+    apply_fn = apply_fn[:apply_fn.index("function setupPlanetToggle")]
+    assert "new context.Event('resize')" in apply_fn
 
 def test_the_right_edge_holds_one_panel_at_a_time():
     """Every right-side tool follows one declared dock rule.
@@ -614,8 +613,7 @@ def test_the_right_edge_holds_one_panel_at_a_time():
     read as the button doing nothing. Pairwise exclusions cannot keep up with
     the full set of inspectors, labs and workbenches, so the zone owns it.
     """
-    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-    block = app[app.index("const WORLD_PANEL_ZONES"):]
+    block = PANEL_JS[PANEL_JS.index("const WORLD_PANEL_ZONES"):]
     block = block[:block.index("function setupWorkbenchToggles")]
     assert "right: Object.freeze([" in block
     assert "function claimWorldPanel(panelId, options = {})" in block
@@ -630,11 +628,10 @@ def test_the_exclusion_does_not_depend_on_listener_order():
 
     The first attempt read it inline and therefore never fired.
     """
-    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-    block = app[app.index("function setupRightEdgeExclusion"):]
-    block = block[:block.index("\n}")]
-    assert "window.setTimeout(" in block
-    assert "!library.classList.contains('is-panel-collapsed')" in block
+    block = PANEL_JS[PANEL_JS.index("function setupRightEdgeExclusion"):]
+    block = block[:block.index("function captureWorldWorkspacePanels")]
+    assert "context.setTimeout?.(" in block
+    assert "!library.classList?.contains('is-panel-collapsed')" in block
     # And closing the library from here must not re-enter the exclusion.
     assert "closingRightEdge" in block
 
@@ -754,7 +751,7 @@ def test_inspecting_a_cell_claims_the_right_edge():
     body = body[:body.index("elements.cellInspector.classList?.remove('hidden')")]
     assert "context.claimWorldPanel?.('cell-inspector')" in body
 
-    helper = app[app.index("function claimWorldPanel"):]
-    helper = helper[:helper.index("\n}")]
+    helper = PANEL_JS[PANEL_JS.index("function claimWorldPanel"):]
+    helper = helper[:helper.index("function clearRightEdge")]
     assert "WORLD_PANEL_ZONES[zone].forEach" in helper
     assert "hideWorldPanel(otherId, options)" in helper

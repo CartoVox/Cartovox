@@ -962,6 +962,17 @@ const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
   logError: (...args) => console.error(...args),
 });
 
+const worldPanelDomain = window.AtlasWorldPanelManager.create({
+  document,
+  window,
+  state,
+  storage: localStorage,
+  Event: window.Event,
+  setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimeout: timer => window.clearTimeout(timer),
+  setWorldPanelCollapsed,
+});
+
 const worldExplorationDomain = window.AtlasWorldExploration.create({
   document,
   state,
@@ -1748,27 +1759,12 @@ function mapEventTargetsInterface(...args) {
    The globe turns in the corner whether or not anyone is using it, which is
    a moving object beside a map an author is trying to read. Hiding it also
    stops the render loop -- see globe.js -- so this is not only visual. */
-const PLANET_VISIBLE_KEY = 'atlasStudio.worldPlanetVisible';
-
 function planetIsVisible() {
-  try {
-    return localStorage.getItem(PLANET_VISIBLE_KEY) !== 'false';
-  } catch (_error) {
-    return true;
-  }
+  return worldPanelDomain.planetIsVisible();
 }
 
 function applyPlanetVisibility(visible) {
-  const planet = document.getElementById('world-planet');
-  const button = document.getElementById('btn-toggle-planet');
-  if (planet) planet.classList.toggle('is-put-away', !visible);
-  if (button) {
-    button.setAttribute('aria-pressed', String(visible));
-    button.title = visible ? 'Hide the rotating planet' : 'Show the planet';
-  }
-  // The renderer sizes itself from a container that was display:none, so it
-  // needs telling once the box is real again.
-  if (visible) window.dispatchEvent(new Event('resize'));
+  return worldPanelDomain.applyPlanetVisibility(visible);
 }
 
 /* The two workbenches open like the map library: a button in the head, a
@@ -1777,66 +1773,16 @@ function applyPlanetVisibility(visible) {
    They keep being <details> so their contents and handlers are untouched;
    the summary simply stops being the handle, because a disclosure that grows
    in place belongs to the stacked layout this replaced. */
-const WORKBENCHES = [
-  ['btn-open-sculptor', 'editor-toolbar'],
-  ['btn-open-render', 'render-studio'],
-];
-
-const MAP_LIBRARY_ID = 'generated-map-library';
-
-/* One map, three docking zones.
-
-   The left filter panel can coexist with one right-side inspector or
-   workbench. Measurement owns the lower band. The definition lives beside
-   the existing workbench controller so opening a new tool changes one shared
-   arrangement instead of relying on a growing set of pairwise exclusions. */
-const WORLD_PANEL_ZONES = Object.freeze({
-  left: Object.freeze(['lore-overlay-panel']),
-  right: Object.freeze([
-    MAP_LIBRARY_ID,
-    'editor-toolbar',
-    'render-studio',
-    'cell-inspector',
-    'lore-feature-card',
-    'region-explorer',
-    'climate-lab-panel',
-    'director-audit-panel',
-    'erosion-lab-panel',
-  ]),
-  bottom: Object.freeze(['map-measure-panel']),
-});
-const WORLD_PANEL_CONTROLS = Object.freeze({
-  'editor-toolbar': 'btn-open-sculptor',
-  'render-studio': 'btn-open-render',
-  'climate-lab-panel': 'btn-climate-lab',
-  'director-audit-panel': 'btn-director-audit',
-  'erosion-lab-panel': 'btn-erosion-lab',
-});
-const RESTORABLE_RIGHT_PANELS = new Set([
-  MAP_LIBRARY_ID, 'editor-toolbar', 'render-studio',
-]);
-let focusedWorldWorkspace = null;
-
 function worldPanelZone(panelId) {
-  return Object.entries(WORLD_PANEL_ZONES)
-    .find(([_zone, ids]) => ids.includes(panelId))?.[0] || null;
+  return worldPanelDomain.worldPanelZone(panelId);
 }
 
 function worldPanelIsOpen(panelId) {
-  const panel = document.getElementById(panelId);
-  if (!panel) return false;
-  if (panelId === MAP_LIBRARY_ID) {
-    return !panel.classList.contains('is-panel-collapsed');
-  }
-  if (panel.matches('details')) return panel.open;
-  return !panel.classList.contains('hidden');
+  return worldPanelDomain.worldPanelIsOpen(panelId);
 }
 
 function rememberWorldRightPanel(panelId) {
-  if (!window.atlasLayout?.rememberPanelArrangement) return;
-  window.atlasLayout.rememberPanelArrangement('world', {
-    right: RESTORABLE_RIGHT_PANELS.has(panelId) ? panelId : null,
-  });
+  return worldPanelDomain.rememberWorldRightPanel(panelId);
 }
 
 /* The right edge holds one panel at a time.
@@ -1846,31 +1792,16 @@ function rememberWorldRightPanel(panelId) {
    through the shell's own mechanism rather than through `details.open`, so
    it has to be asked in its own language -- and asked without re-entering
    this function, which is what the guard is for. */
-let closingRightEdge = false;
-
 function setMapLibraryOpen(open, options = {}) {
-  const library = document.getElementById(MAP_LIBRARY_ID);
-  const toggle = document.getElementById('btn-toggle-map-library');
-  if (!library || !toggle) return;
-  const currentlyOpen = !library.classList.contains('is-panel-collapsed');
-  if (currentlyOpen === Boolean(open)) return;
-  if (window.atlasLayout?.setCollapsedPanel) {
-    window.atlasLayout.setCollapsedPanel(
-      MAP_LIBRARY_ID, !open, { persist: options.persist !== false });
-    return;
-  }
-  closingRightEdge = true;
-  toggle.click();
-  closingRightEdge = false;
+  return worldPanelDomain.setMapLibraryOpen(open, options);
 }
 
 function closeMapLibrary(options = {}) {
-  setMapLibraryOpen(false, options);
+  return worldPanelDomain.closeMapLibrary(options);
 }
 
 function openMapLibrary(options = {}) {
-  claimWorldPanel(MAP_LIBRARY_ID, options);
-  setMapLibraryOpen(true, options);
+  return worldPanelDomain.openMapLibrary(options);
 }
 
 /* The cell inspector claims the same edge, and lost it silently.
@@ -1881,193 +1812,67 @@ function openMapLibrary(options = {}) {
    deliberate act, so it wins the edge -- the same rule the workbenches and
    the library already follow with each other. */
 function hideWorldPanel(panelId, options = {}) {
-  if (panelId === MAP_LIBRARY_ID) {
-    closeMapLibrary(options);
-    return;
-  }
-  const panel = document.getElementById(panelId);
-  if (!panel) return;
-  if (panel.matches('details')) panel.open = false;
-  else panel.classList.add('hidden');
-  const control = document.getElementById(WORLD_PANEL_CONTROLS[panelId]);
-  control?.setAttribute(
-    panelId === 'director-audit-panel' ? 'aria-expanded' : 'aria-pressed',
-    'false');
-  if (control?.matches('.workbench-toggle')) {
-    control.setAttribute('aria-expanded', 'false');
-  }
+  return worldPanelDomain.hideWorldPanel(panelId, options);
 }
 
 function showWorldPanel(panelId, options = {}) {
-  if (panelId === MAP_LIBRARY_ID) {
-    openMapLibrary(options);
-    return;
-  }
-  const panel = document.getElementById(panelId);
-  if (!panel) return;
-  claimWorldPanel(panelId, options);
-  if (panel.matches('details')) panel.open = true;
-  else panel.classList.remove('hidden');
-  const control = document.getElementById(WORLD_PANEL_CONTROLS[panelId]);
-  control?.setAttribute(
-    panelId === 'director-audit-panel' ? 'aria-expanded' : 'aria-pressed',
-    'true');
-  if (control?.matches('.workbench-toggle')) {
-    control.setAttribute('aria-expanded', 'true');
-  }
+  return worldPanelDomain.showWorldPanel(panelId, options);
 }
 
 function claimWorldPanel(panelId, options = {}) {
-  const zone = worldPanelZone(panelId);
-  if (!zone) return false;
-  WORLD_PANEL_ZONES[zone].forEach(otherId => {
-    if (otherId !== panelId) hideWorldPanel(otherId, options);
-  });
-  if (zone === 'right' && options.persist !== false) {
-    rememberWorldRightPanel(panelId);
-  }
-  return true;
+  return worldPanelDomain.claimWorldPanel(panelId, options);
 }
 
 function clearRightEdge(options = {}) {
-  WORLD_PANEL_ZONES.right.forEach(panelId => hideWorldPanel(panelId, options));
-  if (options.persist !== false) rememberWorldRightPanel(null);
+  return worldPanelDomain.clearRightEdge(options);
 }
 
 function setWorkbenchOpen(panelId, open, options = {}) {
-  if (open) claimWorldPanel(panelId, options);
-  for (const [buttonId, id] of WORKBENCHES) {
-    const panel = document.getElementById(id);
-    const button = document.getElementById(buttonId);
-    // One at a time: both claim the same edge, and two open panels would put
-    // one behind the other with no way to tell which is in front.
-    const wanted = open && id === panelId;
-    if (panel) panel.open = wanted;
-    if (button) button.setAttribute('aria-expanded', String(wanted));
-  }
-  if (!open && options.persist !== false) rememberWorldRightPanel(null);
+  return worldPanelDomain.setWorkbenchOpen(panelId, open, options);
 }
 
 function setupRightEdgeExclusion() {
-  const toggle = document.getElementById('btn-toggle-map-library');
-  if (!toggle) return;
-  toggle.addEventListener('click', () => {
-    if (closingRightEdge) return;
-    // Read the state after the click has been handled rather than guessing
-    // whether the shell's listener runs before this one. It registers during
-    // DOMContentLoaded and this during app setup, so it does -- which made
-    // the first attempt check a class that had already flipped and never
-    // fire.
-    window.setTimeout(() => {
-      const library = document.getElementById(MAP_LIBRARY_ID);
-      if (library && !library.classList.contains('is-panel-collapsed')) {
-        claimWorldPanel(MAP_LIBRARY_ID);
-      } else {
-        rememberWorldRightPanel(null);
-      }
-    }, 0);
-  });
+  return worldPanelDomain.setupRightEdgeExclusion();
 }
 
 function captureWorldWorkspacePanels() {
-  const openIn = zone => WORLD_PANEL_ZONES[zone]
-    .find(panelId => worldPanelIsOpen(panelId)) || null;
-  return {
-    worldPanelCollapsed: Boolean(state.worldPanelCollapsed),
-    left: openIn('left'),
-    right: openIn('right'),
-  };
+  return worldPanelDomain.captureWorldWorkspacePanels();
 }
 
 function updateMapFocusAction() {
-  const button = document.getElementById('btn-focus-map');
-  if (!button) return;
-  const focused = Boolean(focusedWorldWorkspace);
-  button.textContent = focused ? 'Restore workspace' : 'Focus map';
-  button.setAttribute('aria-pressed', String(focused));
-  button.title = focused
-    ? 'Restore the panels that were open before focusing the map'
-    : 'Temporarily put panels away without losing their state';
-  document.body.classList.toggle('world-map-focused', focused);
+  return worldPanelDomain.updateMapFocusAction();
 }
 
 function restoreFocusedWorldWorkspace() {
-  if (!focusedWorldWorkspace) return false;
-  const snapshot = focusedWorldWorkspace;
-  focusedWorldWorkspace = null;
-  setWorldPanelCollapsed(snapshot.worldPanelCollapsed, { persist: false });
-  WORLD_PANEL_ZONES.left.forEach(id => hideWorldPanel(id, { persist: false }));
-  clearRightEdge({ persist: false });
-  if (snapshot.left) showWorldPanel(snapshot.left, { persist: false });
-  if (snapshot.right) showWorldPanel(snapshot.right, { persist: false });
-  updateMapFocusAction();
-  return true;
+  return worldPanelDomain.restoreFocusedWorldWorkspace();
 }
 
 function discardWorldMapFocus() {
-  restoreFocusedWorldWorkspace();
+  return worldPanelDomain.discardWorldMapFocus();
 }
 
 function focusWorldMap() {
-  if (!state.activeWorldId) return;
-  if (focusedWorldWorkspace) {
-    restoreFocusedWorldWorkspace();
-    return;
-  }
-  focusedWorldWorkspace = captureWorldWorkspacePanels();
-  setWorldPanelCollapsed(true, { persist: false });
-  WORLD_PANEL_ZONES.left.forEach(id => hideWorldPanel(id, { persist: false }));
-  clearRightEdge({ persist: false });
-  updateMapFocusAction();
+  return worldPanelDomain.focusWorldMap();
 }
 
 function restoreWorldPanelArrangement() {
-  if (focusedWorldWorkspace) return;
-  const saved = window.atlasLayout?.panelArrangement?.('world');
-  if (!RESTORABLE_RIGHT_PANELS.has(saved?.right)) return;
-  showWorldPanel(saved.right, { persist: false });
+  return worldPanelDomain.restoreWorldPanelArrangement();
 }
 
 function setupWorldPanelManager() {
-  document.addEventListener('atlas:claim-world-panel', event => {
-    if (claimWorldPanel(event.detail?.panelId)) event.preventDefault();
-  });
-  document.getElementById('btn-focus-map')
-    ?.addEventListener('click', focusWorldMap);
-  updateMapFocusAction();
+  return worldPanelDomain.setupWorldPanelManager();
 }
 
 function closeCompactWorldPanelsAfterNavigation(nextTabId) {
-  if (nextTabId === 'studio'
-      || !window.matchMedia?.('(max-width: 899px)').matches) return;
-  restoreFocusedWorldWorkspace();
-  WORLD_PANEL_ZONES.left.forEach(
-    panelId => hideWorldPanel(panelId, { persist: false }));
-  clearRightEdge({ persist: false });
+  return worldPanelDomain.closeCompactWorldPanelsAfterNavigation(nextTabId);
 }
 
 function setupWorkbenchToggles() {
-  for (const [buttonId, panelId] of WORKBENCHES) {
-    const button = document.getElementById(buttonId);
-    const panel = document.getElementById(panelId);
-    if (!button || !panel) continue;
-    panel.open = false;
-    button.addEventListener('click', () => {
-      setWorkbenchOpen(panelId, !panel.open);
-    });
-  }
+  return worldPanelDomain.setupWorkbenchToggles();
 }
 
 function setupPlanetToggle() {
-  const button = document.getElementById('btn-toggle-planet');
-  if (!button) return;
-  applyPlanetVisibility(planetIsVisible());
-  button.addEventListener('click', () => {
-    const next = !planetIsVisible();
-    try { localStorage.setItem(PLANET_VISIBLE_KEY, String(next)); }
-    catch (_error) { /* private browsing: it works, it just will not last */ }
-    applyPlanetVisibility(next);
-  });
+  return worldPanelDomain.setupPlanetToggle();
 }
 
 function setupPanZoom() {
