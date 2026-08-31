@@ -73,8 +73,10 @@ STATE_OWNERSHIP = {
     "atlas.creationChecklist": ("app.js", CLEAR, ""),
     "atlas.createRoute": ("app.js", CLEAR, ""),
     "atlas.capabilityTourDismissed.v1": ("app.js", CLEAR, ""),
-    "atlasStudio.dismissedUpdateVersion": ("app.js", CLEAR, ""),
-    "atlasStudio.desktopWelcomeVersion": ("app.js", CLEAR, ""),
+    "atlasStudio.dismissedUpdateVersion": (
+        "desktop-integration.js", CLEAR, ""),
+    "atlasStudio.desktopWelcomeVersion": (
+        "desktop-integration.js", CLEAR, ""),
     "atlasStudio.localDiagnosticsEnabled.v1": (
         "diagnostics.js", CLEAR, "explicit opt-in for local diagnostics"),
     "atlasStudio.localDiagnostics.v1": (
@@ -695,12 +697,13 @@ class DataPrivacyAndSupportTests(unittest.TestCase):
         self.assertIn('data-open-app-settings-section="updates"', self.index)
 
     def test_turning_off_automatic_checks_gates_only_the_startup_request(self):
-        block = self.app[self.app.index("const automaticChecks ="):]
-        block = block[:block.index("\n  })();")]
+        desktop = (WEB / "desktop-integration.js").read_text(encoding="utf-8")
+        block = desktop[desktop.index("const automaticChecks ="):]
+        block = block[:block.index("\n        })();")]
         self.assertIn("if (automaticChecks !== false) checkDesktopUpdate(false, true)",
                       block)
         # Check now is a separate, always-available call.
-        self.assertIn("checkDesktopUpdate(true, false)", self.app)
+        self.assertIn("checkDesktopUpdate(true, false)", desktop)
 
     def test_browser_mode_explains_rather_than_showing_broken_controls(self):
         surface = self.module[self.module.index("function renderAbout"):]
