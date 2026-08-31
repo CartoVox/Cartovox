@@ -267,7 +267,8 @@ def test_the_checklist_endpoint_resolves_the_run_the_caller_asked_for():
 
 def test_the_visible_client_keeps_both_publication_escape_hatches():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "web", "app.js"), encoding="utf-8") as handle:
+    with open(os.path.join(root, "web", "creation-checklist.js"),
+              encoding="utf-8") as handle:
         source = handle.read()
     with open(os.path.join(root, "web", "generation-runner.js"),
               encoding="utf-8") as handle:

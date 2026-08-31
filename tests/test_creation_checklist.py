@@ -118,15 +118,16 @@ def test_every_exposed_string_setting_is_a_bounded_choice():
 
 def test_both_setup_surfaces_render_choice_settings_as_selects():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "web", "app.js"), encoding="utf-8") as handle:
-        app_source = handle.read()
+    with open(os.path.join(root, "web", "creation-checklist.js"),
+              encoding="utf-8") as handle:
+        checklist_source = handle.read()
     with open(os.path.join(root, "web", "advanced-settings.js"),
               encoding="utf-8") as handle:
         settings_source = handle.read()
     for source, function_name, next_function in (
         (settings_source, "function renderSettingField",
          "function renderSettingCostBadge"),
-        (app_source, "function renderChecklistField",
+        (checklist_source, "function renderChecklistField",
          "function renderChecklistReview"),
     ):
         block = source[source.index(function_name):source.index(next_function)]
@@ -136,15 +137,16 @@ def test_both_setup_surfaces_render_choice_settings_as_selects():
 
 def test_begin_action_reopens_the_route_chooser_instead_of_revealing_hidden_markup():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "web", "app.js"), encoding="utf-8") as handle:
+    with open(os.path.join(root, "web", "creation-checklist.js"),
+              encoding="utf-8") as handle:
         source = handle.read()
     body = source[source.index("function renderChecklistBody"):]
     body = body[:body.index("function renderChecklistSettings")]
     assert 'data-step-action="change-route"' in body
     wiring = source[source.index("function wireChecklistStep"):]
-    wiring = wiring[:wiring.index("let checklistTimer")]
+    wiring = wiring[:wiring.index("function scheduleChecklistRefresh")]
     assert "button.dataset.stepAction === 'change-route'" in wiring
-    assert "openCreateRouteChooser()" in wiring
+    assert "openCreateRouteChooser?.()" in wiring
 
 
 # ---------------------------------------------------------------------------
@@ -363,7 +365,8 @@ def test_the_optional_guide_has_a_persisted_compact_mode():
     with open(os.path.join(root, "web", "creation-checklist.css"),
               encoding="utf-8") as handle:
         css = handle.read()
-    with open(os.path.join(root, "web", "app.js"), encoding="utf-8") as handle:
+    with open(os.path.join(root, "web", "creation-checklist.js"),
+              encoding="utf-8") as handle:
         app = handle.read()
     assert ".creation-checklist.is-compact .checklist-steps" in css
     assert "compact: true" in app

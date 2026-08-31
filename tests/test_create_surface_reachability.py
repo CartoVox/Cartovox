@@ -32,6 +32,8 @@ INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 CREATE_ROUTING = (ROOT / "web" / "create-routing.js").read_text(
     encoding="utf-8")
+CREATION_CHECKLIST = (ROOT / "web" / "creation-checklist.js").read_text(
+    encoding="utf-8")
 CANDIDATE_RESULTS = (ROOT / "web" / "candidate-results.js").read_text(
     encoding="utf-8")
 LIBRARY = (ROOT / "web" / "library.js").read_text(encoding="utf-8")
@@ -745,10 +747,11 @@ def test_moving_the_query_did_not_strand_the_shortcut_into_it():
     `revealControl` finds by id and opens every disclosure on the way, so the
     move is safe -- but only while that is still how it is reached.
     """
-    shortcut = APP[APP.index("data-checklist-shortcut"):]
+    shortcut = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
+        "data-checklist-shortcut"):]
     shortcut = shortcut[:shortcut.index("});")]
     assert "'create-tuning'" in shortcut
-    assert "revealControl(" in shortcut
+    assert "revealControl?.(" in shortcut
 
 
 def test_the_world_option_sits_with_the_world_not_the_route():
@@ -857,8 +860,9 @@ def test_the_setup_guide_is_summoned_and_says_where_you_are():
     # The band no longer stands.
     assert 'role="region" aria-label="Creation checklist" hidden' in INDEX
 
-    body = APP[APP.index("function setChecklistOpen"):]
-    body = body[:body.index("\n}")]
+    body = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
+        "function setChecklistOpen"):]
+    body = body[:body.index("function syncChecklistChip")]
     assert "host.hidden = !open" in body
     assert "host.classList.toggle('hidden', !open)" in body
     assert "aria-expanded" in body
@@ -866,8 +870,9 @@ def test_the_setup_guide_is_summoned_and_says_where_you_are():
     # The route-bar control must reveal the guide itself in one click. A
     # compact header with another "Show guide" button is not a working setup
     # guide from the author's point of view.
-    setup = APP[APP.index("function setupCreationChecklist"):]
-    setup = setup[:setup.index("document.getElementById('btn-checklist-mode')")]
+    setup = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
+        "function setupCreationChecklist"):]
+    setup = setup[:setup.index("listen(node('btn-checklist-mode')")]
     assert "checklist.compact = false" in setup
     assert setup.index("renderCreationChecklist()") < setup.index(
         "setChecklistOpen(opening)")
@@ -875,21 +880,24 @@ def test_the_setup_guide_is_summoned_and_says_where_you_are():
     # A slow or failed native checklist request must not turn the inner mode
     # button into a no-op. Chrome state is rendered before plan availability
     # is checked, and the failure offers a visible recovery action.
-    render = APP[APP.index("function renderCreationChecklist"):]
-    render = render[:render.index("// Always visible beside Generate")]
-    assert render.index("host.classList.toggle('is-compact'") < render.index(
+    render = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
+        "function renderCreationChecklist"):]
+    render = render[:render.index("function dismissPreflightNotice")]
+    assert render.index("'is-compact'") < render.index(
         "if (!checklist.plan)")
     assert 'id="btn-retry-checklist"' in render
     assert "checklist.error" in render
-    loader = APP[APP.index("async function loadCreationChecklist"):]
+    loader = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
+        "async function loadCreationChecklist"):]
     loader = loader[:loader.index("function renderCreationChecklist")]
     assert "if (!response.ok)" in loader
     assert "renderCreationChecklist();" in loader
 
     # The count has to reach the chip, or retiring the band costs a glance.
-    planned = APP[APP.index("const steps = checklist.plan.steps || [];"):]
+    planned = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
+        "const steps = checklist.plan.steps || [];"):]
     render = planned[planned.index(
-        "const chip = document.getElementById('checklist-progress-chip')"):]
+        "const chip = node('checklist-progress-chip')"):]
     render = render[:render.index("\n  }")]
     # Both branches, ready and not: the count is the point of the label, and
     # an assertion that only reads one of them passes while half the states
@@ -902,8 +910,9 @@ def test_retiring_the_band_did_not_retire_the_cost_strip():
     """`renderGenerationPreflight` is called from the checklist render, so it
     has to run whether or not the guide is on screen. It was the one thing the
     band did that nothing else could."""
-    render = APP[APP.index("function renderCreationChecklist"):]
-    render = render[:render.index("\n}")]
+    render = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
+        "function renderCreationChecklist"):]
+    render = render[:render.index("function dismissPreflightNotice")]
     assert "renderGenerationPreflight(checklist.plan.preflight)" in render
     before = render.index("renderGenerationPreflight")
     assert "host.hidden" not in render[:before], (
@@ -918,14 +927,16 @@ def test_advice_leaves_and_conditions_stay():
     themselves on every option change. `low-disk` is not in the set: it says
     the run may not fit at all, which is a condition.
     """
-    body = APP[APP.index("const TRANSIENT_PREFLIGHT_WARNINGS"):]
-    line = body[:body.index("\n")]
-    assert "large-output" in line and "long-publication" in line
-    assert "low-disk" not in line
+    body = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
+        "const TRANSIENT_PREFLIGHT_WARNINGS"):]
+    declaration = body[:body.index("]);")]
+    assert "large-output" in declaration and "long-publication" in declaration
+    assert "low-disk" not in declaration
 
-    render = APP[APP.index("const all = preflight.warnings || []"):]
+    render = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
+        "const all = preflight.warnings || []"):]
     render = render[:render.index(".join('');")]
-    assert "!TRANSIENT_PREFLIGHT_WARNINGS.has(w.id)" in render, (
+    assert "!TRANSIENT_PREFLIGHT_WARNINGS.has(warning.id)" in render, (
         "anything not listed keeps its place inline")
     assert "showPreflightNotices(" in render
 
@@ -936,11 +947,12 @@ def test_reading_the_notice_is_not_a_race():
     The timer stops on hover and on focus, and the notice can be dismissed
     early rather than only waited out.
     """
-    body = APP[APP.index("function showPreflightNotices"):]
-    body = body[:body.index("\n}\n")]
+    body = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
+        "function showPreflightNotices"):]
+    body = body[:body.index("function renderGenerationPreflight")]
     for event in ("mouseenter", "mouseleave", "focusin", "focusout"):
         assert f"'{event}'" in body, f"the timer must respond to {event}"
-    assert "clearTimeout" in body
+    assert "cancelTimer" in body
     assert "preflight-notice-close" in body
     host = INDEX[INDEX.index('id="preflight-notices"') - 80:]
     assert 'role="status"' in host[:400]
@@ -950,8 +962,9 @@ def test_the_same_advice_is_not_announced_twice():
     """The preflight re-renders on every option change. Keyed by what it says,
     so the same warning with a new number is new advice and the same warning
     unchanged is not."""
-    body = APP[APP.index("function showPreflightNotices"):]
-    body = body[:body.index("\n}\n")]
+    body = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
+        "function showPreflightNotices"):]
+    body = body[:body.index("function renderGenerationPreflight")]
     assert "`${warning.id}|${warning.text}`" in body
     assert "shownPreflightNotices.has(key)" in body
 
@@ -970,10 +983,11 @@ def test_nothing_the_notice_carries_expires_with_it():
     assert 'id="header-atlas-quality"' in options
     assert 'value="draft"' in options
 
-    facts = APP[APP.index('class="preflight-facts"'):]
+    facts = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
+        'class="preflight-facts"'):]
     facts = facts[:facts.index("</div>")]
     assert "timing.range_text" in facts, "the time stays on screen"
-    assert "storage.range_text" in facts, "the size stays on screen"
+    assert "storageInfo.range_text" in facts, "the size stays on screen"
 
 
 def test_the_run_note_is_readable_at_the_size_it_matters_most():

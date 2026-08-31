@@ -1,0 +1,708 @@
+/* Atlas Studio guided creation checklist and generation preflight. */
+(function attachAtlasCreationChecklist(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasCreationChecklist = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function creationChecklistModule() {
+    'use strict';
+
+    const CHECKLIST_KEY = 'atlas.creationChecklist';
+    const TRANSIENT_PREFLIGHT_WARNINGS = new Set([
+      'large-output', 'long-publication',
+    ]);
+    const PREFLIGHT_NOTICE_MS = 5000;
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const state = context.state || {};
+      const storage = context.storage || {};
+      const fetch = context.fetch || (async () => ({
+        ok: false,
+        status: 503,
+        json: async () => ({ error: 'The setup guide is unavailable.' }),
+      }));
+      const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+      const cssId = context.cssId || (value => String(value));
+      const renderSettingChoiceOptions = context.renderSettingChoiceOptions
+        || (() => '');
+      const collectSettingsOverrides = context.collectSettingsOverrides
+        || (() => ({}));
+      const collectAtlasOptions = context.collectAtlasOptions || (() => ({}));
+      const route = context.route || {};
+      const skipped = context.skipped;
+      const schedule = context.setTimeout || setTimeout;
+      const cancel = context.clearTimeout || clearTimeout;
+      const EventClass = context.Event;
+      const removeListeners = [];
+      const pendingTimers = new Set();
+      const noticeTimers = new Map();
+      const shownPreflightNotices = new Set();
+      let initialized = false;
+      let disposed = false;
+      let loadVersion = 0;
+      let checklistTimer = null;
+
+      const checklist = {
+        plan: null,
+        error: '',
+        open: null,
+        visited: [],
+        expert: false,
+        compact: true,
+        pending: false,
+        refreshQueued: false,
+      };
+
+      function node(id) {
+        return doc.getElementById?.(id) || null;
+      }
+
+      function listen(target, name, handler) {
+        if (!target?.addEventListener) return;
+        target.addEventListener(name, handler);
+        removeListeners.push(() => target.removeEventListener?.(name, handler));
+      }
+
+      function defer(callback, delay) {
+        let timer = null;
+        timer = schedule(() => {
+          pendingTimers.delete(timer);
+          if (!disposed) callback();
+        }, delay);
+        pendingTimers.add(timer);
+        return timer;
+      }
+
+      function cancelTimer(timer) {
+        if (timer === null || timer === undefined) return;
+        cancel(timer);
+        pendingTimers.delete(timer);
+      }
+
+      function dispatchChange(control) {
+        if (!control?.dispatchEvent || !EventClass) return;
+        control.dispatchEvent(new EventClass('change', { bubbles: true }));
+      }
+
+      function readChecklistState() {
+        try {
+          const saved = JSON.parse(storage.getItem?.(CHECKLIST_KEY) || 'null');
+          if (!saved || typeof saved !== 'object') return;
+          checklist.open = saved.open || null;
+          checklist.visited = Array.isArray(saved.visited)
+            ? saved.visited.filter(value => typeof value === 'string') : [];
+          checklist.expert = !!saved.expert;
+          checklist.compact = Object.prototype.hasOwnProperty.call(
+            saved, 'compact') ? !!saved.compact : true;
+        } catch (_error) {
+          // Progress is a convenience when storage is unavailable.
+        }
+      }
+
+      function saveChecklistState() {
+        try {
+          storage.setItem?.(CHECKLIST_KEY, JSON.stringify({
+            open: checklist.open,
+            visited: checklist.visited,
+            expert: checklist.expert,
+            compact: checklist.compact,
+          }));
+        } catch (_error) {
+          // The guide still works for this session without persistence.
+        }
+      }
+
+      function checklistPayload() {
+        return {
+          path: route.path === skipped ? '' : (route.path || ''),
+          purpose: route.purpose === skipped ? '' : (route.purpose || ''),
+          preset: state.settingsPreset
+            || node('header-preset-select')?.value || 'balanced',
+          values: collectSettingsOverrides(),
+          quick: !!node('header-quick')?.checked,
+          atlas: !!node('header-atlas')?.checked,
+          atlas_options: collectAtlasOptions(),
+          visited: checklist.visited,
+        };
+      }
+
+      async function loadCreationChecklist() {
+        if (!node('creation-checklist') || disposed) return;
+        if (checklist.pending) {
+          checklist.refreshQueued = true;
+          return;
+        }
+        const version = ++loadVersion;
+        checklist.pending = true;
+        checklist.error = '';
+        try {
+          const response = await fetch('/api/creation-checklist', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(checklistPayload()),
+          });
+          let payload = {};
+          try {
+            payload = await response.json();
+          } catch (_error) {
+            if (response.ok) {
+              throw new Error('The setup guide returned unreadable data.');
+            }
+          }
+          if (!response.ok) {
+            throw new Error(payload.error
+              || `The setup guide request failed (${response.status}).`);
+          }
+          if (!payload || !Array.isArray(payload.steps)) {
+            throw new Error('The setup guide returned incomplete data.');
+          }
+          if (version === loadVersion && !disposed) checklist.plan = payload;
+        } catch (error) {
+          if (version === loadVersion && !disposed) {
+            checklist.error = error?.message
+              || 'The setup guide could not be loaded.';
+          }
+        } finally {
+          if (version !== loadVersion || disposed) return;
+          checklist.pending = false;
+          renderCreationChecklist();
+          if (checklist.refreshQueued) {
+            checklist.refreshQueued = false;
+            defer(loadCreationChecklist, 0);
+          }
+        }
+      }
+
+      function renderCreationChecklist() {
+        const host = node('creation-checklist');
+        const list = node('checklist-steps');
+        if (!host || !list) return;
+        host.classList.remove('hidden');
+        syncChecklistChip();
+        host.classList.toggle('is-expert', checklist.expert);
+        host.classList.toggle(
+          'is-compact', checklist.compact || checklist.expert);
+
+        const guideButton = node('btn-checklist-mode');
+        if (guideButton) {
+          const expanded = !checklist.compact && !checklist.expert;
+          guideButton.textContent = expanded ? 'Hide guide' : 'Show guide';
+          guideButton.setAttribute('aria-expanded', String(expanded));
+          guideButton.classList.toggle('active', expanded);
+        }
+        node('btn-expert-mode')?.setAttribute(
+          'aria-pressed', String(checklist.expert));
+
+        if (!checklist.plan) {
+          const failed = Boolean(checklist.error);
+          const progress = node('checklist-progress');
+          const chip = node('checklist-progress-chip');
+          if (progress) {
+            progress.textContent = failed
+              ? 'Guide unavailable' : 'Loading guide…';
+          }
+          if (chip) {
+            chip.textContent = failed
+              ? 'Setup guide · retry' : 'Setup guide · loading';
+          }
+          list.innerHTML = `
+            <li class="checklist-status ${failed ? 'is-error' : 'is-loading'}"
+                role="${failed ? 'alert' : 'status'}">
+              <strong>${failed
+                ? 'The setup guide could not be loaded.'
+                : 'Loading five setup steps…'}</strong>
+              <span>${failed
+                ? escapeHtml(checklist.error)
+                : 'You can keep configuring the world while Atlas prepares the guide.'}</span>
+              ${failed
+                ? '<button type="button" id="btn-retry-checklist" class="btn btn-ghost btn-sm">Try again</button>'
+                : ''}
+            </li>`;
+          wireChecklistStep(list);
+          return;
+        }
+
+        renderGenerationPreflight(checklist.plan.preflight);
+        const steps = checklist.plan.steps || [];
+        const done = (checklist.plan.answered || []).length;
+        const blocking = (checklist.plan.blocking || []).length;
+        const summary = checklist.plan.ready
+          ? `Ready to build — ${done} of ${steps.length} steps answered`
+          : blocking === 1
+          ? `${done} of ${steps.length} answered — one step still needed`
+          : `${done} of ${steps.length} answered — ${blocking} steps still needed`;
+        const progress = node('checklist-progress');
+        if (progress) progress.textContent = summary;
+        const chip = node('checklist-progress-chip');
+        if (chip) {
+          chip.textContent = checklist.plan.ready
+            ? `Setup guide · ${done} of ${steps.length}`
+            : `Setup guide · ${done} of ${steps.length}, ${blocking} needed`;
+        }
+        list.innerHTML = steps.map(step => renderChecklistStep(step)).join('');
+        wireChecklistStep(list);
+      }
+
+      function dismissPreflightNotice(notice) {
+        if (!notice) return;
+        const timer = noticeTimers.get(notice);
+        cancelTimer(timer);
+        noticeTimers.delete(notice);
+        if (notice.isConnected) notice.remove();
+      }
+
+      function armPreflightNotice(notice) {
+        if (!notice) return;
+        cancelTimer(noticeTimers.get(notice));
+        const timer = defer(
+          () => dismissPreflightNotice(notice), PREFLIGHT_NOTICE_MS);
+        noticeTimers.set(notice, timer);
+      }
+
+      function useDraftFinish(notice = null) {
+        const quality = node('header-atlas-quality');
+        if (quality) {
+          quality.value = 'draft';
+          dispatchChange(quality);
+        }
+        if (notice) dismissPreflightNotice(notice);
+      }
+
+      function showPreflightNotices(warnings) {
+        const host = node('preflight-notices');
+        if (!host) return;
+        for (const warning of warnings) {
+          const key = `${warning.id}|${warning.text}`;
+          if (shownPreflightNotices.has(key)) continue;
+          shownPreflightNotices.add(key);
+          const notice = doc.createElement?.('div');
+          if (!notice) continue;
+          notice.className = 'preflight-notice';
+          notice.dataset.warning = warning.id || '';
+          notice.innerHTML = `
+            <span><strong>${escapeHtml(
+              warning.title || 'Check this run')}</strong>
+              ${escapeHtml(warning.text || '')}</span>
+            ${warning.action === 'draft' ? `
+              <button type="button" class="btn btn-ghost btn-sm"
+                      data-preflight-draft>Use Draft finish</button>` : ''}
+            <button type="button" class="preflight-notice-close"
+                    aria-label="Dismiss">&times;</button>`;
+          host.appendChild(notice);
+          listen(notice.querySelector?.('.preflight-notice-close'), 'click',
+            () => dismissPreflightNotice(notice));
+          listen(notice.querySelector?.('[data-preflight-draft]'), 'click',
+            () => useDraftFinish(notice));
+          listen(notice, 'mouseenter',
+            () => cancelTimer(noticeTimers.get(notice)));
+          listen(notice, 'mouseleave', () => armPreflightNotice(notice));
+          listen(notice, 'focusin',
+            () => cancelTimer(noticeTimers.get(notice)));
+          listen(notice, 'focusout', () => armPreflightNotice(notice));
+          armPreflightNotice(notice);
+        }
+      }
+
+      function renderGenerationPreflight(preflight) {
+        const host = node('create-generation-preflight');
+        if (!host || !preflight) return;
+        const details = node('create-cost-details');
+        const summary = node('create-cost-summary');
+        const shape = preflight.shape || {};
+        const timing = preflight.time || {};
+        const storageInfo = preflight.storage || {};
+        const free = storageInfo.free || {};
+        const lettering = {
+          named: 'Labeled', unlabelled: 'No labels', both: 'Both versions',
+        }[shape.label_output] || '';
+        const atlasDetail = shape.atlas
+          ? `${shape.quality === 'draft' ? 'Draft' : 'Publication'} · ${
+            lettering} · ${shape.supersample}× edges · ${
+            shape.plate_count?.text || ''} · ${shape.output_count?.text || ''}`
+          : 'No illustrated plates in this run';
+        const all = preflight.warnings || [];
+        const standing = all.filter(
+          warning => !TRANSIENT_PREFLIGHT_WARNINGS.has(warning.id));
+        if (summary) {
+          summary.textContent = standing.length
+            ? `${standing[0].title || 'Check this run'} · ${
+              timing.range_text || 'time unknown'} · ${
+              storageInfo.range_text || 'output unknown'}`
+            : `${timing.range_text || 'Time unknown'} · ${
+              storageInfo.range_text || 'Output unknown'}`;
+          summary.classList.toggle('is-warning', Boolean(standing.length));
+        }
+        if (details) {
+          details.dataset.costState = standing.length ? 'warning' : 'ready';
+          if (standing.length) details.open = true;
+        }
+        showPreflightNotices(all.filter(
+          warning => TRANSIENT_PREFLIGHT_WARNINGS.has(warning.id)));
+        const warnings = standing.map(warning => `
+          <div class="preflight-warning"
+               data-warning="${escapeHtml(warning.id || '')}">
+            <span><strong>${escapeHtml(
+              warning.title || 'Check this run')}</strong>
+              ${escapeHtml(warning.text || '')}</span>
+            ${warning.action === 'draft' ? `
+              <button type="button" class="btn btn-ghost btn-sm"
+                      data-preflight-draft>Use Draft finish</button>` : ''}
+          </div>`).join('');
+        host.innerHTML = `
+          <div class="preflight-facts"
+               title="${escapeHtml(timing.text || '')}">
+            <span><em>Time</em><strong>${escapeHtml(
+              timing.range_text || 'Unknown')}</strong></span>
+            <span><em>Output</em><strong>${escapeHtml(
+              storageInfo.range_text || 'Unknown')}</strong></span>
+            <span><em>Free disk</em><strong>${escapeHtml(
+              free.available ? free.free_text : 'Unavailable')}</strong></span>
+            <span class="preflight-shape"><em>Run</em><strong>${escapeHtml(
+              shape.grid?.text || '')} · ${escapeHtml(atlasDetail)} · ${
+              escapeHtml(shape.bundle_text || '')}</strong></span>
+          </div>
+          <p class="preflight-source">${escapeHtml(timing.text || '')}
+            Storage: ${escapeHtml(storageInfo.source || '')}.</p>
+          ${warnings}`;
+        host.classList.remove('hidden');
+        const draft = host.querySelector?.('[data-preflight-draft]');
+        if (draft) {
+          draft.addEventListener('click', () => {
+            useDraftFinish();
+            context.saveGenerationPreferences?.();
+            scheduleChecklistRefresh();
+          }, { once: true });
+        }
+      }
+
+      function renderChecklistStep(step) {
+        const open = checklist.open === step.id;
+        return `
+          <li class="checklist-step is-${step.state} ${
+            open ? 'is-open' : ''}" data-step="${escapeHtml(step.id)}">
+            <button type="button" class="checklist-summary"
+                    data-step-toggle="${escapeHtml(step.id)}"
+                    aria-expanded="${open}">
+              <span class="checklist-mark" aria-hidden="true">${
+                step.state === 'done' ? '✓' : escapeHtml(step.number)}</span>
+              <span class="checklist-titles">
+                <strong>${escapeHtml(step.name)} ${step.required
+                  ? '<em class="checklist-need">required</em>'
+                  : '<em class="checklist-opt">optional</em>'}</strong>
+                <span>${escapeHtml(step.summary || '')}</span>
+              </span>
+            </button>
+            ${open ? `<div class="checklist-body">${
+              renderChecklistBody(step)}</div>` : ''}
+          </li>`;
+      }
+
+      function renderChecklistBody(step) {
+        const parts = [
+          `<p class="checklist-question">${escapeHtml(step.question)}</p>`,
+          `<p class="checklist-why">${escapeHtml(step.why)}</p>`,
+        ];
+        if (step.optional_note) {
+          parts.push(`<p class="checklist-optional">${
+            escapeHtml(step.optional_note)}</p>`);
+        }
+        if (step.id === 'begin' || step.id === 'goal') {
+          parts.push(`<div class="checklist-actions">
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-step-goto="${escapeHtml(step.tab)}"
+                    data-step-element="${escapeHtml(step.element)}"
+                    ${step.id === 'begin'
+                      ? 'data-step-action="change-route"' : ''}>
+              ${step.id === 'begin'
+                ? 'Choose how to begin' : 'Set the purpose and brief'}
+            </button></div>`);
+        }
+        if (step.settings) parts.push(renderChecklistSettings(step));
+        if (step.id === 'review') parts.push(renderChecklistReview());
+        return parts.join('');
+      }
+
+      function renderChecklistSettings(step) {
+        const settings = step.settings;
+        const fields = settings.headline.map(
+          field => renderChecklistField(field)).join('');
+        const rest = [];
+        if (settings.tuning_count) {
+          rest.push(`${settings.tuning_count} finer setting${
+            settings.tuning_count === 1 ? '' : 's'} are at their recommended default`);
+        }
+        const notApplicable = settings.not_applicable.length ? `
+          <div class="checklist-na">
+            <strong>${settings.not_applicable.length} setting${
+              settings.not_applicable.length === 1 ? '' : 's'}
+              do not apply to how you began</strong>
+            <ul>${settings.not_applicable.map(field => `
+              <li><code>${escapeHtml(field.name)}</code> — ${
+                escapeHtml(field.why_not)}</li>`).join('')}</ul>
+          </div>` : '';
+        return `
+          <div class="checklist-fields">${fields}</div>
+          ${rest.length ? `<p class="checklist-rest">${rest.join('. ')}.
+            <button type="button" class="text-btn" data-step-expert>
+              Open Expert view</button></p>` : ''}
+          ${notApplicable}`;
+      }
+
+      function renderChecklistField(field) {
+        const value = state.settingsValues?.[field.name];
+        const help = state.settingsHelp?.[field.name];
+        const id = `ck-${cssId(field.name)}`;
+        let control;
+        if (field.type === 'bool') {
+          control = `<input type="checkbox" id="${id}"
+                    data-setting="${escapeHtml(field.name)}"
+                    data-type="bool" ${value ? 'checked' : ''}>`;
+        } else if (field.type === 'int') {
+          control = `<input type="number" id="${id}"
+                    data-setting="${escapeHtml(field.name)}" data-type="int"
+                    value="${escapeHtml(value)}" step="1"
+                    ${field.min !== null
+                      ? `min="${field.min}" max="${field.max}"` : ''}>`;
+        } else if (field.type === 'str' && field.choices?.length) {
+          control = `<select id="${id}"
+                    data-setting="${escapeHtml(field.name)}" data-type="str">
+                    ${renderSettingChoiceOptions(field.choices, value)}
+                  </select>`;
+        } else {
+          control = `<input type="text" id="${id}"
+                    data-setting="${escapeHtml(field.name)}" data-type="str"
+                    value="${value == null ? '' : escapeHtml(String(value))}">`;
+        }
+        const dirty = String(value) !== String(
+          state.settingsBaseline?.[field.name]);
+        const note = (help && help.definition) || field.note || '';
+        return `
+          <label class="checklist-field ${dirty ? 'dirty' : ''}"
+                 for="${id}" title="${escapeHtml(note)}">
+            <span class="checklist-field-text">
+              <span class="checklist-field-name">${
+                escapeHtml(field.name)}</span>
+              <span class="checklist-field-note">${escapeHtml(note)}</span>
+            </span>
+            ${control}
+          </label>`;
+      }
+
+      function renderChecklistReview() {
+        const plan = checklist.plan || {};
+        const overrides = collectSettingsOverrides();
+        const names = Object.keys(overrides);
+        const deep = names.filter(name => state.settingsHelp?.[name]?.cost
+          && state.settingsHelp[name].cost.id === 'deep');
+        const estimate = plan.estimate || {};
+        return `
+          <div class="checklist-review">
+            <div class="review-block">
+              <h4>What you changed</h4>
+              <p>${names.length
+                ? `${names.length} setting${names.length === 1 ? '' : 's'}, `
+                  + `${deep.length} of which ${deep.length === 1
+                    ? 'reaches' : 'reach'} the physical simulation.`
+                : 'Nothing — this is the preset exactly as it ships.'}</p>
+              ${names.length ? `<p class="review-list">${
+                names.map(escapeHtml).join(', ')}</p>` : ''}
+            </div>
+            <div class="review-block">
+              <h4>How long it takes</h4>
+              <p class="${estimate.known
+                ? 'review-known' : 'review-unknown'}">${
+                escapeHtml(estimate.text || '')}</p>
+              <ul class="review-shape">${(estimate.shape || []).map(
+                line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>
+            </div>
+            <div class="review-block">
+              <h4>What comes out</h4>
+              <ul class="review-outputs">${(plan.outputs || []).map(output => `
+                <li class="${output.absent ? 'is-absent' : ''}">
+                  <strong>${escapeHtml(output.name)}</strong>
+                  <span>${escapeHtml(output.detail)}</span></li>`).join('')}</ul>
+            </div>
+            ${(plan.exclusions || []).length ? `
+              <div class="review-block review-conflicts">
+                <h4>Combinations Atlas refuses</h4>
+                <ul>${plan.exclusions.map(exclusion => `
+                  <li>${escapeHtml(exclusion.text)}</li>`).join('')}</ul>
+              </div>` : ''}
+            <div class="checklist-actions">
+              <button type="button" class="btn btn-ghost btn-sm"
+                      data-step-goto="explorer"
+                      data-step-element="btn-quick-preview">
+                Preview a few seeds first</button>
+              <button type="button" class="btn btn-primary btn-sm"
+                      data-step-goto="explorer"
+                      data-step-element="btn-generate-full">
+                Go to Generate</button>
+            </div>
+          </div>`;
+      }
+
+      function wireChecklistStep(list) {
+        list.querySelectorAll?.('[data-step-toggle]').forEach(button => {
+          button.addEventListener('click', () => {
+            const id = button.dataset.stepToggle;
+            checklist.open = checklist.open === id ? null : id;
+            if (checklist.open && !checklist.visited.includes(id)) {
+              checklist.visited.push(id);
+            }
+            saveChecklistState();
+            loadCreationChecklist();
+          });
+        });
+        list.querySelectorAll?.('[data-step-goto]').forEach(button => {
+          button.addEventListener('click', () => {
+            if (button.dataset.stepAction === 'change-route') {
+              context.openCreateRouteChooser?.();
+              return;
+            }
+            context.switchTab?.(button.dataset.stepGoto);
+            context.revealControl?.(button.dataset.stepElement);
+          });
+        });
+        list.querySelectorAll?.('[data-step-expert]').forEach(button => {
+          button.addEventListener('click', () => {
+            context.switchTab?.('settings');
+            context.revealControl?.('settings-body');
+          });
+        });
+        list.querySelectorAll?.('[data-setting]').forEach(input => {
+          input.addEventListener('change', event => {
+            context.onSettingChange?.(event);
+            context.renderSettings?.();
+            scheduleChecklistRefresh();
+          });
+        });
+        const retry = list.querySelector?.('#btn-retry-checklist');
+        if (retry) retry.addEventListener('click', loadCreationChecklist);
+      }
+
+      function scheduleChecklistRefresh() {
+        cancelTimer(checklistTimer);
+        checklistTimer = defer(loadCreationChecklist, 250);
+      }
+
+      function setChecklistOpen(open) {
+        const host = node('creation-checklist');
+        const button = node('btn-open-checklist');
+        if (!host || !button) return;
+        host.hidden = !open;
+        host.classList.toggle('hidden', !open);
+        button.setAttribute('aria-expanded', String(open));
+        button.classList.toggle('active', open);
+      }
+
+      function syncChecklistChip() {
+        const button = node('btn-open-checklist');
+        const host = node('creation-checklist');
+        if (!button || !host) return;
+        button.setAttribute('aria-expanded', String(!host.hidden));
+      }
+
+      function setupCreationChecklist() {
+        if (initialized) return true;
+        if (!node('creation-checklist')) return false;
+        initialized = true;
+        disposed = false;
+        readChecklistState();
+        listen(node('btn-open-checklist'), 'click', () => {
+          const host = node('creation-checklist');
+          const opening = Boolean(host?.hidden);
+          if (opening) {
+            checklist.expert = false;
+            checklist.compact = false;
+            checklist.open = null;
+            saveChecklistState();
+            renderCreationChecklist();
+          }
+          setChecklistOpen(opening);
+        });
+        listen(node('btn-checklist-mode'), 'click', () => {
+          checklist.expert = false;
+          checklist.compact = !checklist.compact;
+          checklist.open = null;
+          saveChecklistState();
+          renderCreationChecklist();
+        });
+        listen(node('btn-expert-mode'), 'click', () => {
+          checklist.expert = true;
+          checklist.compact = true;
+          checklist.open = null;
+          saveChecklistState();
+          renderCreationChecklist();
+          context.switchTab?.('settings');
+        });
+        doc.querySelectorAll?.('[data-checklist-shortcut]').forEach(button => {
+          listen(button, 'click', () => {
+            if (!node('create-start')?.classList.contains('hidden')) {
+              context.skipCreateRoute?.();
+            }
+            checklist.expert = false;
+            checklist.compact = true;
+            checklist.open = null;
+            saveChecklistState();
+            renderCreationChecklist();
+            context.revealControl?.(
+              button.dataset.checklistShortcut === 'shape'
+                ? 'create-tuning' : 'btn-roll-similar');
+          });
+        });
+        [
+          'header-quick', 'header-atlas', 'header-preset-select',
+          'header-atlas-quality', 'header-atlas-label-output',
+          'header-atlas-world', 'header-atlas-continents',
+          'header-atlas-regions',
+        ].forEach(id => listen(
+          node(id), 'change', scheduleChecklistRefresh));
+        loadCreationChecklist();
+        return true;
+      }
+
+      function dispose() {
+        disposed = true;
+        initialized = false;
+        loadVersion += 1;
+        checklist.pending = false;
+        checklist.refreshQueued = false;
+        removeListeners.splice(0).forEach(remove => remove());
+        pendingTimers.forEach(timer => cancel(timer));
+        pendingTimers.clear();
+        noticeTimers.clear();
+        checklistTimer = null;
+      }
+
+      return Object.freeze({
+        checklist,
+        checklistKey: CHECKLIST_KEY,
+        preflightNoticeMs: PREFLIGHT_NOTICE_MS,
+        transientPreflightWarnings: TRANSIENT_PREFLIGHT_WARNINGS,
+        readChecklistState,
+        saveChecklistState,
+        checklistPayload,
+        loadCreationChecklist,
+        renderCreationChecklist,
+        dismissPreflightNotice,
+        armPreflightNotice,
+        showPreflightNotices,
+        renderGenerationPreflight,
+        renderChecklistStep,
+        renderChecklistBody,
+        renderChecklistSettings,
+        renderChecklistField,
+        renderChecklistReview,
+        wireChecklistStep,
+        scheduleChecklistRefresh,
+        setChecklistOpen,
+        syncChecklistChip,
+        setupCreationChecklist,
+        dispose,
+      });
+    }
+
+    return { create };
+  }));

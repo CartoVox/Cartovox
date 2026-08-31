@@ -72,7 +72,7 @@ STATE_OWNERSHIP = {
     "atlasStudio.openSettingsGroups": ("advanced-settings.js", CLEAR, ""),
     "atlasStudio.generationOptions": (
         "create-generation-controls.js", CLEAR, ""),
-    "atlas.creationChecklist": ("app.js", CLEAR, ""),
+    "atlas.creationChecklist": ("creation-checklist.js", CLEAR, ""),
     "atlas.createRoute": ("create-routing.js", CLEAR, ""),
     "atlas.capabilityTourDismissed.v1": ("app.js", CLEAR, ""),
     "atlasStudio.dismissedUpdateVersion": (

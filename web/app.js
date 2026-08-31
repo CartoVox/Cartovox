@@ -539,6 +539,30 @@ const createRoutingDomain = window.AtlasCreateRouting.create({
   revealControl,
 });
 
+const creationChecklistDomain = window.AtlasCreationChecklist.create({
+  document,
+  state,
+  storage: localStorage,
+  route: createRoutingDomain.route,
+  skipped: createRoutingDomain.skipped,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  cssId,
+  Event: window.Event,
+  setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimeout: timer => window.clearTimeout(timer),
+  collectSettingsOverrides,
+  collectAtlasOptions,
+  renderSettingChoiceOptions,
+  saveGenerationPreferences,
+  onSettingChange,
+  renderSettings,
+  switchTab,
+  revealControl,
+  openCreateRouteChooser,
+  skipCreateRoute,
+});
+
 const generationRecipesDomain = window.AtlasGenerationRecipes.create({
   document,
   state,
@@ -3604,588 +3628,79 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ---------------------------------------------------------------------------
-// The creation checklist
-//
-// Create used to be a character sheet handed over before the author knew the
-// rules: a recipe, a seed, and 288 controls behind one button, with nothing
-// saying what order to do them in or when you were done.
-//
-// The steps, which settings belong to each, and what does not apply on a given
-// path all come from the server — the same measured reach the settings help
-// panel shows, so the checklist and the help can never disagree. This file
-// draws it and remembers where you were.
-// ---------------------------------------------------------------------------
-
-const CHECKLIST_KEY = 'atlas.creationChecklist';
-
-const checklist = {
-  plan: null,
-  error: '',
-  open: null,          // which step is expanded
-  visited: [],         // steps the author has actually opened
-  expert: false,       // Expert view shows the classic dense sheet instead
-  compact: true,       // The guide is optional; Create opens on the work itself
-  pending: false,
-  refreshQueued: false,
-};
-
+// The creation checklist is owned by creation-checklist.js. These private
+// shims preserve established cross-feature calls while keeping policy, state,
+// rendering, request serialization, timers, and listeners in one controller.
 function readChecklistState() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(CHECKLIST_KEY) || 'null');
-    if (!saved || typeof saved !== 'object') return;
-    checklist.open = saved.open || null;
-    checklist.visited = Array.isArray(saved.visited) ? saved.visited : [];
-    checklist.expert = !!saved.expert;
-    checklist.compact = Object.prototype.hasOwnProperty.call(saved, 'compact')
-      ? !!saved.compact : true;
-  } catch (error) { /* private browsing: progress is a convenience */ }
+  return creationChecklistDomain.readChecklistState();
 }
 
 function saveChecklistState() {
-  try {
-    localStorage.setItem(CHECKLIST_KEY, JSON.stringify({
-      open: checklist.open,
-      visited: checklist.visited,
-      expert: checklist.expert,
-      compact: checklist.compact,
-    }));
-  } catch (error) { /* as above */ }
+  return creationChecklistDomain.saveChecklistState();
 }
 
 async function loadCreationChecklist() {
-  const host = document.getElementById('creation-checklist');
-  if (!host) return;
-  if (checklist.pending) {
-    checklist.refreshQueued = true;
-    return;
-  }
-  checklist.pending = true;
-  checklist.error = '';
-  try {
-    const response = await fetch('/api/creation-checklist', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        path: createRoute.path === SKIPPED ? '' : (createRoute.path || ''),
-        purpose: createRoute.purpose === SKIPPED ? '' : (createRoute.purpose || ''),
-        preset: state.settingsPreset
-          || document.getElementById('header-preset-select')?.value || 'balanced',
-        values: collectSettingsOverrides(),
-        quick: !!document.getElementById('header-quick')?.checked,
-        atlas: !!document.getElementById('header-atlas')?.checked,
-        atlas_options: collectAtlasOptions(),
-        visited: checklist.visited,
-      }),
-    });
-    let payload = {};
-    try {
-      payload = await response.json();
-    } catch (error) {
-      if (response.ok) throw new Error('The setup guide returned unreadable data.');
-    }
-    if (!response.ok) {
-      throw new Error(payload.error || `The setup guide request failed (${response.status}).`);
-    }
-    if (!payload || !Array.isArray(payload.steps)) {
-      throw new Error('The setup guide returned incomplete data.');
-    }
-    checklist.plan = payload;
-  } catch (error) {
-    checklist.error = error?.message || 'The setup guide could not be loaded.';
-  } finally {
-    checklist.pending = false;
-    // Render the chrome even without a plan. Otherwise the compact-mode click
-    // changes state internally but appears dead in the desktop app whenever
-    // the first request is slow or fails.
-    renderCreationChecklist();
-    if (checklist.refreshQueued) {
-      checklist.refreshQueued = false;
-      window.setTimeout(loadCreationChecklist, 0);
-    }
-  }
+  return creationChecklistDomain.loadCreationChecklist();
 }
 
 function renderCreationChecklist() {
-  const host = document.getElementById('creation-checklist');
-  const list = document.getElementById('checklist-steps');
-  if (!host || !list) return;
-  host.classList.remove('hidden');
-  // Visibility now belongs to the control that opens it, not to a render.
-  syncChecklistChip();
-  host.classList.toggle('is-expert', checklist.expert);
-  host.classList.toggle('is-compact', checklist.compact || checklist.expert);
-
-  const guideButton = document.getElementById('btn-checklist-mode');
-  if (guideButton) {
-    const expanded = !checklist.compact && !checklist.expert;
-    guideButton.textContent = expanded ? 'Hide guide' : 'Show guide';
-    guideButton.setAttribute('aria-expanded', String(expanded));
-    guideButton.classList.toggle('active', expanded);
-  }
-  document.getElementById('btn-expert-mode')
-    ?.setAttribute('aria-pressed', String(checklist.expert));
-
-  if (!checklist.plan) {
-    const failed = Boolean(checklist.error);
-    const progress = document.getElementById('checklist-progress');
-    const chip = document.getElementById('checklist-progress-chip');
-    if (progress) progress.textContent = failed ? 'Guide unavailable' : 'Loading guide…';
-    if (chip) chip.textContent = failed ? 'Setup guide · retry' : 'Setup guide · loading';
-    list.innerHTML = `
-      <li class="checklist-status ${failed ? 'is-error' : 'is-loading'}"
-          role="${failed ? 'alert' : 'status'}">
-        <strong>${failed ? 'The setup guide could not be loaded.' : 'Loading five setup steps…'}</strong>
-        <span>${failed
-          ? escapeHtml(checklist.error)
-          : 'You can keep configuring the world while Atlas prepares the guide.'}</span>
-        ${failed ? '<button type="button" id="btn-retry-checklist" class="btn btn-ghost btn-sm">Try again</button>' : ''}
-      </li>`;
-    document.getElementById('btn-retry-checklist')
-      ?.addEventListener('click', loadCreationChecklist);
-    return;
-  }
-
-  // The preflight is rendered from the checklist plan, so this has to run
-  // whether or not the guide itself is on screen. It was the one thing the
-  // band was doing that nothing else could.
-  renderGenerationPreflight(checklist.plan.preflight);
-
-  const steps = checklist.plan.steps || [];
-  // Counts what the author actually did, not what is merely out of their way.
-  const done = (checklist.plan.answered || []).length;
-  const blocking = (checklist.plan.blocking || []).length;
-  const summary = checklist.plan.ready
-    ? `Ready to build — ${done} of ${steps.length} steps answered`
-    : blocking === 1
-    ? `${done} of ${steps.length} answered — one step still needed`
-    : `${done} of ${steps.length} answered — ${blocking} steps still needed`;
-  const progress = document.getElementById('checklist-progress');
-  if (progress) progress.textContent = summary;
-  // The band used to be the only place this count appeared. It is now the
-  // label of the control that opens the guide, so retiring the band costs
-  // the author nothing they could previously read at a glance.
-  const chip = document.getElementById('checklist-progress-chip');
-  if (chip) {
-    chip.textContent = checklist.plan.ready
-      ? `Setup guide · ${done} of ${steps.length}`
-      : `Setup guide · ${done} of ${steps.length}, ${blocking} needed`;
-  }
-  list.innerHTML = steps.map(step => renderChecklistStep(step)).join('');
-  wireChecklistStep(list);
+  return creationChecklistDomain.renderCreationChecklist();
 }
 
-// Always visible beside Generate, even when the optional five-step guide is
-// collapsed.  Cost is part of the decision, not a detail the author should
-// discover only by opening the review step.
-/* Run advice, shown briefly.
-
-   "Large local output" and "Long publication batch" are advice about a run,
-   not conditions that stop one. Standing in the cost strip they cost height
-   on every visit and repeated themselves on every option change. They appear
-   for five seconds now and go.
-
-   Two things this must not do. It must not re-announce the same advice every
-   time the preflight re-renders -- which is on every option change -- so a
-   notice is keyed by what it says. And it must not make reading a race: the
-   timer pauses on hover and on focus, and the notice can be dismissed early.
-
-   The Draft shortcut riding along is a shortcut, not the only way in:
-   `#header-atlas-quality` in the composer's options offers the same choice
-   and does not expire. */
-const TRANSIENT_PREFLIGHT_WARNINGS = new Set(['large-output', 'long-publication']);
-const PREFLIGHT_NOTICE_MS = 5000;
-const shownPreflightNotices = new Set();
-
 function dismissPreflightNotice(notice) {
-  if (!notice || !notice.isConnected) return;
-  window.clearTimeout(notice._timer);
-  notice.remove();
+  return creationChecklistDomain.dismissPreflightNotice(notice);
 }
 
 function armPreflightNotice(notice) {
-  window.clearTimeout(notice._timer);
-  notice._timer = window.setTimeout(() => dismissPreflightNotice(notice),
-                                    PREFLIGHT_NOTICE_MS);
+  return creationChecklistDomain.armPreflightNotice(notice);
 }
 
 function showPreflightNotices(warnings) {
-  const host = document.getElementById('preflight-notices');
-  if (!host) return;
-  for (const warning of warnings) {
-    // Keyed by what it says, not just by id: the same warning with a new
-    // number is new advice, and the same warning unchanged is not.
-    const key = `${warning.id}|${warning.text}`;
-    if (shownPreflightNotices.has(key)) continue;
-    shownPreflightNotices.add(key);
-
-    const notice = document.createElement('div');
-    notice.className = 'preflight-notice';
-    notice.dataset.warning = warning.id || '';
-    notice.innerHTML = `
-      <span><strong>${escapeHtml(warning.title || 'Check this run')}</strong>
-        ${escapeHtml(warning.text || '')}</span>
-      ${warning.action === 'draft' ? `
-        <button type="button" class="btn btn-ghost btn-sm" data-preflight-draft>
-          Use Draft finish</button>` : ''}
-      <button type="button" class="preflight-notice-close"
-              aria-label="Dismiss">&times;</button>`;
-    host.appendChild(notice);
-
-    notice.querySelector('.preflight-notice-close')
-      ?.addEventListener('click', () => dismissPreflightNotice(notice));
-    notice.querySelector('[data-preflight-draft]')?.addEventListener('click', () => {
-      const quality = document.getElementById('header-atlas-quality');
-      if (quality) {
-        quality.value = 'draft';
-        quality.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-      dismissPreflightNotice(notice);
-    });
-    // Reading it must not be a race.
-    notice.addEventListener('mouseenter', () => window.clearTimeout(notice._timer));
-    notice.addEventListener('mouseleave', () => armPreflightNotice(notice));
-    notice.addEventListener('focusin', () => window.clearTimeout(notice._timer));
-    notice.addEventListener('focusout', () => armPreflightNotice(notice));
-    armPreflightNotice(notice);
-  }
+  return creationChecklistDomain.showPreflightNotices(warnings);
 }
 
 function renderGenerationPreflight(preflight) {
-  const host = document.getElementById('create-generation-preflight');
-  if (!host || !preflight) return;
-  const details = document.getElementById('create-cost-details');
-  const summary = document.getElementById('create-cost-summary');
-  const shape = preflight.shape || {};
-  const timing = preflight.time || {};
-  const storage = preflight.storage || {};
-  const free = storage.free || {};
-  const lettering = { named: 'Labeled', unlabelled: 'No labels', both: 'Both versions' }[
-    shape.label_output] || '';
-  const atlasDetail = shape.atlas
-    ? `${shape.quality === 'draft' ? 'Draft' : 'Publication'} · ${lettering} · ${shape.supersample}× edges · ${shape.plate_count?.text || ''} · ${shape.output_count?.text || ''}`
-    : 'No illustrated plates in this run';
-  // Advice goes to a notice that leaves; conditions stay where they are.
-  // `low-disk` says the run may not fit at all, which is not advice.
-  const all = preflight.warnings || [];
-  const standing = all.filter(w => !TRANSIENT_PREFLIGHT_WARNINGS.has(w.id));
-  if (summary) {
-    summary.textContent = standing.length
-      ? `${standing[0].title || 'Check this run'} · ${timing.range_text || 'time unknown'} · ${storage.range_text || 'output unknown'}`
-      : `${timing.range_text || 'Time unknown'} · ${storage.range_text || 'Output unknown'}`;
-    summary.classList.toggle('is-warning', Boolean(standing.length));
-  }
-  if (details) {
-    details.dataset.costState = standing.length ? 'warning' : 'ready';
-    if (standing.length) details.open = true;
-  }
-  showPreflightNotices(all.filter(w => TRANSIENT_PREFLIGHT_WARNINGS.has(w.id)));
-  const warnings = standing.map(warning => `
-    <div class="preflight-warning" data-warning="${escapeHtml(warning.id || '')}">
-      <span><strong>${escapeHtml(warning.title || 'Check this run')}</strong>
-        ${escapeHtml(warning.text || '')}</span>
-      ${warning.action === 'draft' ? `
-        <button type="button" class="btn btn-ghost btn-sm" data-preflight-draft>
-          Use Draft finish</button>` : ''}
-    </div>`).join('');
-  host.innerHTML = `
-    <div class="preflight-facts" title="${escapeHtml(timing.text || '')}">
-      <span><em>Time</em><strong>${escapeHtml(timing.range_text || 'Unknown')}</strong></span>
-      <span><em>Output</em><strong>${escapeHtml(storage.range_text || 'Unknown')}</strong></span>
-      <span><em>Free disk</em><strong>${escapeHtml(free.available ? free.free_text : 'Unavailable')}</strong></span>
-      <span class="preflight-shape"><em>Run</em><strong>${escapeHtml(shape.grid?.text || '')} · ${escapeHtml(atlasDetail)} · ${escapeHtml(shape.bundle_text || '')}</strong></span>
-    </div>
-    <p class="preflight-source">${escapeHtml(timing.text || '')}
-      Storage: ${escapeHtml(storage.source || '')}.</p>
-    ${warnings}`;
-  host.classList.remove('hidden');
-  host.querySelector('[data-preflight-draft]')?.addEventListener('click', () => {
-    const quality = document.getElementById('header-atlas-quality');
-    if (!quality) return;
-    quality.value = 'draft';
-    quality.dispatchEvent(new Event('change', { bubbles: true }));
-    saveGenerationPreferences();
-    scheduleChecklistRefresh();
-  });
+  return creationChecklistDomain.renderGenerationPreflight(preflight);
 }
 
 function renderChecklistStep(step) {
-  const open = checklist.open === step.id;
-  return `
-    <li class="checklist-step is-${step.state} ${open ? 'is-open' : ''}"
-        data-step="${step.id}">
-      <button type="button" class="checklist-summary" data-step-toggle="${step.id}"
-              aria-expanded="${open}">
-        <span class="checklist-mark" aria-hidden="true">${step.state === 'done' ? '✓' : step.number}</span>
-        <span class="checklist-titles">
-          <strong>${escapeHtml(step.name)}
-            ${step.required
-              ? '<em class="checklist-need">required</em>'
-              : '<em class="checklist-opt">optional</em>'}</strong>
-          <span>${escapeHtml(step.summary || '')}</span>
-        </span>
-      </button>
-      ${open ? `<div class="checklist-body">${renderChecklistBody(step)}</div>` : ''}
-    </li>`;
+  return creationChecklistDomain.renderChecklistStep(step);
 }
 
 function renderChecklistBody(step) {
-  const parts = [`<p class="checklist-question">${escapeHtml(step.question)}</p>`,
-                 `<p class="checklist-why">${escapeHtml(step.why)}</p>`];
-  if (step.optional_note) {
-    parts.push(`<p class="checklist-optional">${escapeHtml(step.optional_note)}</p>`);
-  }
-  if (step.id === 'begin' || step.id === 'goal') {
-    parts.push(`<div class="checklist-actions">
-      <button type="button" class="btn btn-ghost btn-sm"
-              data-step-goto="${step.tab}" data-step-element="${step.element}"
-              ${step.id === 'begin' ? 'data-step-action="change-route"' : ''}>
-        ${step.id === 'begin' ? 'Choose how to begin' : 'Set the purpose and brief'}
-      </button></div>`);
-  }
-  if (step.settings) parts.push(renderChecklistSettings(step));
-  if (step.id === 'review') parts.push(renderChecklistReview());
-  return parts.join('');
+  return creationChecklistDomain.renderChecklistBody(step);
 }
 
-// The step's own decisions, inline. These are the settings whose type says
-// they are a choice rather than a calibration — a switch, a count or a named
-// option — which is what takes this step from 43 controls to 18.
 function renderChecklistSettings(step) {
-  const s = step.settings;
-  const fields = s.headline.map(f => renderChecklistField(f)).join('');
-  const rest = [];
-  if (s.tuning_count) {
-    rest.push(`${s.tuning_count} finer setting${s.tuning_count === 1 ? '' : 's'}
-               are at their recommended default`);
-  }
-  const notApplicable = s.not_applicable.length ? `
-    <div class="checklist-na">
-      <strong>${s.not_applicable.length} setting${s.not_applicable.length === 1 ? '' : 's'}
-        do not apply to how you began</strong>
-      <ul>${s.not_applicable.map(f => `
-        <li><code>${escapeHtml(f.name)}</code> — ${escapeHtml(f.why_not)}</li>`).join('')}</ul>
-    </div>` : '';
-  return `
-    <div class="checklist-fields">${fields}</div>
-    ${rest.length ? `<p class="checklist-rest">${rest.join('. ')}.
-      <button type="button" class="text-btn" data-step-expert>Open Expert view</button></p>` : ''}
-    ${notApplicable}`;
+  return creationChecklistDomain.renderChecklistSettings(step);
 }
 
 function renderChecklistField(field) {
-  const value = state.settingsValues[field.name];
-  const help = state.settingsHelp[field.name];
-  const id = `ck-${cssId(field.name)}`;
-  let control;
-  if (field.type === 'bool') {
-    control = `<input type="checkbox" id="${id}" data-setting="${field.name}"
-                 data-type="bool" ${value ? 'checked' : ''}>`;
-  } else if (field.type === 'int') {
-    control = `<input type="number" id="${id}" data-setting="${field.name}"
-                 data-type="int" value="${value}" step="1"
-                 ${field.min !== null ? `min="${field.min}" max="${field.max}"` : ''}>`;
-  } else if (field.type === 'str' && field.choices?.length) {
-    control = `<select id="${id}" data-setting="${field.name}" data-type="str">
-                 ${renderSettingChoiceOptions(field.choices, value)}
-               </select>`;
-  } else {
-    control = `<input type="text" id="${id}" data-setting="${field.name}"
-                 data-type="str" value="${value == null ? '' : escapeHtml(String(value))}">`;
-  }
-  const dirty = String(value) !== String(state.settingsBaseline[field.name]);
-  const note = (help && help.definition) || field.note || '';
-  return `
-    <label class="checklist-field ${dirty ? 'dirty' : ''}" for="${id}"
-           title="${escapeHtml(note)}">
-      <span class="checklist-field-text">
-        <span class="checklist-field-name">${escapeHtml(field.name)}</span>
-        <span class="checklist-field-note">${escapeHtml(note)}</span>
-      </span>
-      ${control}
-    </label>`;
+  return creationChecklistDomain.renderChecklistField(field);
 }
 
-// Step five: what you changed, what it conflicts with, what comes out, and
-// roughly how long. The counts come from the settings help so this panel and
-// the sheet can never quote different numbers.
 function renderChecklistReview() {
-  const plan = checklist.plan;
-  const overrides = collectSettingsOverrides();
-  const names = Object.keys(overrides);
-  const deep = names.filter(n => (state.settingsHelp[n] || {}).cost
-    && state.settingsHelp[n].cost.id === 'deep');
-  const estimate = plan.estimate || {};
-  return `
-    <div class="checklist-review">
-      <div class="review-block">
-        <h4>What you changed</h4>
-        <p>${names.length
-          ? `${names.length} setting${names.length === 1 ? '' : 's'}, `
-            + `${deep.length} of which `
-            + `${deep.length === 1 ? 'reaches' : 'reach'} the physical simulation.`
-          : 'Nothing — this is the preset exactly as it ships.'}</p>
-        ${names.length ? `<p class="review-list">${names.map(escapeHtml).join(', ')}</p>` : ''}
-      </div>
-      <div class="review-block">
-        <h4>How long it takes</h4>
-        <p class="${estimate.known ? 'review-known' : 'review-unknown'}">${escapeHtml(estimate.text || '')}</p>
-        <ul class="review-shape">${(estimate.shape || []).map(
-          line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>
-      </div>
-      <div class="review-block">
-        <h4>What comes out</h4>
-        <ul class="review-outputs">${(plan.outputs || []).map(o => `
-          <li class="${o.absent ? 'is-absent' : ''}">
-            <strong>${escapeHtml(o.name)}</strong>
-            <span>${escapeHtml(o.detail)}</span></li>`).join('')}</ul>
-      </div>
-      ${(plan.exclusions || []).length ? `
-      <div class="review-block review-conflicts">
-        <h4>Combinations Atlas refuses</h4>
-        <ul>${plan.exclusions.map(x => `<li>${escapeHtml(x.text)}</li>`).join('')}</ul>
-      </div>` : ''}
-      <div class="checklist-actions">
-        <button type="button" class="btn btn-ghost btn-sm"
-                data-step-goto="explorer" data-step-element="btn-quick-preview">
-          Preview a few seeds first</button>
-        <button type="button" class="btn btn-primary btn-sm"
-                data-step-goto="explorer" data-step-element="btn-generate-full">
-          Go to Generate</button>
-      </div>
-    </div>`;
+  return creationChecklistDomain.renderChecklistReview();
 }
 
 function wireChecklistStep(list) {
-  list.querySelectorAll('[data-step-toggle]').forEach(button => {
-    button.addEventListener('click', () => {
-      const id = button.dataset.stepToggle;
-      checklist.open = checklist.open === id ? null : id;
-      if (checklist.open && !checklist.visited.includes(id)) {
-        checklist.visited.push(id);
-      }
-      saveChecklistState();
-      loadCreationChecklist();
-    });
-  });
-  list.querySelectorAll('[data-step-goto]').forEach(button => {
-    button.addEventListener('click', () => {
-      if (button.dataset.stepAction === 'change-route') {
-        openCreateRouteChooser();
-        return;
-      }
-      switchTab(button.dataset.stepGoto);
-      revealControl(button.dataset.stepElement);
-    });
-  });
-  list.querySelectorAll('[data-step-expert]').forEach(button => {
-    button.addEventListener('click', () => {
-      switchTab('settings');
-      revealControl('settings-body');
-    });
-  });
-  // The inline controls are the same values the dense sheet edits, so they go
-  // through the same handler rather than a second copy of it.
-  list.querySelectorAll('[data-setting]').forEach(input => {
-    input.addEventListener('change', event => {
-      onSettingChange(event);
-      renderSettings();
-      scheduleChecklistRefresh();
-    });
-  });
+  return creationChecklistDomain.wireChecklistStep(list);
 }
 
-let checklistTimer = null;
 function scheduleChecklistRefresh() {
-  clearTimeout(checklistTimer);
-  checklistTimer = setTimeout(loadCreationChecklist, 250);
+  return creationChecklistDomain.scheduleChecklistRefresh();
 }
 
-/* The guide is a mode of the route bar rather than a band above the work.
-
-   `hidden` is the state and `aria-expanded` follows it, so the eye and a
-   screen reader cannot disagree -- the same shape as "Why this route". */
 function setChecklistOpen(open) {
-  const host = document.getElementById('creation-checklist');
-  const button = document.getElementById('btn-open-checklist');
-  if (!host || !button) return;
-  host.hidden = !open;
-  // The checklist starts with both hiding mechanisms because `.hidden` is
-  // also the app-wide pre-render guard. Keep them in lockstep here: otherwise
-  // a click that arrives before the checklist request finishes can set
-  // `aria-expanded=true` while the reusable class still makes the guide
-  // invisible.
-  host.classList.toggle('hidden', !open);
-  button.setAttribute('aria-expanded', String(open));
-  button.classList.toggle('active', open);
+  return creationChecklistDomain.setChecklistOpen(open);
 }
 
 function syncChecklistChip() {
-  const button = document.getElementById('btn-open-checklist');
-  const host = document.getElementById('creation-checklist');
-  if (!button || !host) return;
-  button.setAttribute('aria-expanded', String(!host.hidden));
+  return creationChecklistDomain.syncChecklistChip();
 }
 
 function setupCreationChecklist() {
-  readChecklistState();
-  document.getElementById('btn-open-checklist')?.addEventListener('click', () => {
-    const host = document.getElementById('creation-checklist');
-    const opening = Boolean(host?.hidden);
-    if (opening) {
-      // This top-level control promises the setup guide itself. Previously it
-      // opened only the compact header and made the author find a second
-      // "Show guide" control, which looked like a failed click in the desktop
-      // window. The in-guide control still lets them collapse it afterwards.
-      checklist.expert = false;
-      checklist.compact = false;
-      checklist.open = null;
-      saveChecklistState();
-      renderCreationChecklist();
-    }
-    setChecklistOpen(opening);
-  });
-  document.getElementById('btn-checklist-mode')?.addEventListener('click', () => {
-    checklist.expert = false;
-    checklist.compact = !checklist.compact;
-    // Reopening the optional guide starts as five concise rows instead of
-    // restoring a previously expanded review that can fill the whole screen.
-    checklist.open = null;
-    saveChecklistState();
-    renderCreationChecklist();
-  });
-  document.getElementById('btn-expert-mode')?.addEventListener('click', () => {
-    checklist.expert = true;
-    checklist.compact = true;
-    checklist.open = null;
-    saveChecklistState();
-    renderCreationChecklist();
-    switchTab('settings');
-  });
-  document.querySelectorAll('[data-checklist-shortcut]').forEach(button => {
-    button.addEventListener('click', () => {
-      if (!document.getElementById('create-start')?.classList.contains('hidden')) {
-        skipCreateRoute();
-      }
-      checklist.expert = false;
-      checklist.compact = true;
-      checklist.open = null;
-      saveChecklistState();
-      renderCreationChecklist();
-      revealControl(button.dataset.checklistShortcut === 'shape'
-        ? 'create-tuning' : 'btn-roll-similar');
-    });
-  });
-  // The shape of the run changes the estimate and what comes out, so the two
-  // controls that decide it refresh the review.
-  [
-    'header-quick', 'header-atlas', 'header-preset-select',
-    'header-atlas-quality', 'header-atlas-label-output', 'header-atlas-world',
-    'header-atlas-continents', 'header-atlas-regions',
-  ].forEach(id => {
-    document.getElementById(id)?.addEventListener(
-      'change', scheduleChecklistRefresh);
-  });
-  loadCreationChecklist();
+  return creationChecklistDomain.setupCreationChecklist();
 }
 
 // ---------------------------------------------------------------------------
