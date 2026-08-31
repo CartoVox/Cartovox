@@ -1,0 +1,234 @@
+/* Atlas Studio approximate candidate preview lifecycle. */
+(function attachAtlasCandidatePreview(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasCandidatePreview = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function candidatePreviewModule() {
+    'use strict';
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const win = context.window || {};
+      const state = context.state || {};
+      const elements = context.elements || {};
+      const request = context.fetch;
+      const ImageConstructor = context.Image;
+      const setWorldUIState = context.setWorldUIState || (() => {});
+      const resetTravelLab = context.resetTravelLab || (() => {});
+      const clearMapCatalog = context.clearMapCatalog || (() => {});
+      const closeLoreFeature = context.closeLoreFeature || (() => {});
+      const renderWorldDashboard = context.renderWorldDashboard || (() => {});
+      const renderStatsStrip = context.renderStatsStrip || (() => {});
+      const renderActiveCodexView = context.renderActiveCodexView || (() => {});
+      const collectBrief = context.collectBrief || (() => null);
+      const collectSettingsOverrides = context.collectSettingsOverrides
+        || (() => ({}));
+      const generationAction = context.generationAction
+        || (() => ({ label: 'Generate this world' }));
+      const syncPresetUI = context.syncPresetUI || (() => {});
+      const switchTab = context.switchTab || (() => {});
+      const announce = context.announce || (() => {});
+      const logError = context.logError || (() => {});
+      let initialized = false;
+      let previewVersion = 0;
+
+      function previewNode(id) {
+        return doc.getElementById?.(id) || null;
+      }
+
+      function setBusy(busy) {
+        elements.mapLoadingState?.classList?.toggle('hidden', !busy);
+        previewNode('map-viewport')?.setAttribute?.(
+          'aria-busy', String(Boolean(busy)));
+      }
+
+      function init() {
+        initialized = true;
+        return controller;
+      }
+
+      function cancel(options = {}) {
+        previewVersion += 1;
+        setBusy(false);
+        if (options.hide) {
+          previewNode('candidate-preview-context')?.classList?.add('hidden');
+        }
+        return previewVersion;
+      }
+
+      function dispose() {
+        if (!initialized) return;
+        initialized = false;
+        cancel({ hide: true });
+      }
+
+      function isCurrent(version) {
+        return initialized && version === previewVersion;
+      }
+
+      function inspect(seed) {
+        const numericSeed = Number(seed);
+        if (!Number.isFinite(numericSeed)) return null;
+        const candidate = (state.candidateWorlds || []).find(item =>
+          Number(item.seed) === numericSeed);
+        const preset = candidate?.preset || state.activePreset;
+        state.activeSeed = numericSeed;
+        if (elements.headerSeedInput) {
+          elements.headerSeedInput.value = String(numericSeed);
+        }
+        syncPresetUI(preset);
+        const result = preview(numericSeed, preset);
+        switchTab('studio');
+        return result;
+      }
+
+      async function decodeThumbnail(dataUrl) {
+        await new Promise((resolve, reject) => {
+          const preload = new ImageConstructor();
+          preload.onload = resolve;
+          preload.onerror = () => reject(
+            new Error('The preview map image could not be decoded.'));
+          preload.src = dataUrl;
+        });
+      }
+
+      async function preview(seed, preset) {
+        if (!initialized) return null;
+        const version = ++previewVersion;
+        setBusy(true);
+        if (elements.mapMouseCoords) {
+          elements.mapMouseCoords.textContent =
+            'Preview only · cell inspection requires a generated world';
+        }
+
+        try {
+          if (state.activeWorldId) {
+            state.previewReturnWorldId = state.activeWorldId;
+          }
+          state.activeWorldId = null;
+          // A temporary map must never expose the previous saved world's
+          // inspectable data while its own request is still in flight.
+          state.activeWorldData = null;
+          setWorldUIState('preview');
+          resetTravelLab();
+          clearMapCatalog('Fast preview');
+          win.mapEditor?.activateWorld?.(null);
+          closeLoreFeature();
+          elements.cellInspector?.classList?.add('hidden');
+          elements.regionExplorer?.classList?.add('hidden');
+          elements.loreOverlayPanel?.classList?.add('hidden');
+          previewNode('climate-lab-panel')?.classList?.add('hidden');
+          previewNode('director-audit-panel')?.classList?.add('hidden');
+          previewNode('erosion-lab-panel')?.classList?.add('hidden');
+          if (elements.activeWorldTitle) {
+            elements.activeWorldTitle.textContent = `World #${seed}`;
+          }
+          if (elements.activeWorldBadge) {
+            elements.activeWorldBadge.textContent = 'Approximate Preview';
+            elements.activeWorldBadge.style.color = 'var(--text-gold)';
+          }
+          renderWorldDashboard({
+            name: `Candidate #${seed}`, seed, preset,
+            summary: null, manifest: null, preview: {},
+          });
+
+          const previewContext = previewNode('candidate-preview-context');
+          const previewTitle = previewNode('candidate-preview-title');
+          const previewStatus = previewNode('candidate-preview-status');
+          const previewGenerate = previewNode('candidate-preview-generate');
+          if (previewTitle) {
+            previewTitle.textContent = `Candidate #${seed} · not saved`;
+          }
+          if (previewStatus) {
+            previewStatus.textContent = 'Building an approximate map. World '
+              + 'editing and saved-world tools remain unavailable.';
+          }
+          if (previewGenerate) {
+            previewGenerate.dataset.seed = String(seed);
+            previewGenerate.dataset.preset = String(preset);
+            previewGenerate.textContent = generationAction().label;
+          }
+          previewContext?.classList?.remove('hidden');
+
+          const response = await request('/api/preview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              seed,
+              preset,
+              width: 720,
+              height: 360,
+              brief: collectBrief(),
+              overrides: collectSettingsOverrides(),
+            }),
+          });
+          if (!isCurrent(version)) return null;
+          const data = await response.json();
+          if (!isCurrent(version)) return null;
+          if (!response.ok) {
+            throw new Error(
+              data.error || 'The preview service could not build this candidate.');
+          }
+          if (typeof data.thumbnail !== 'string'
+              || !data.thumbnail.startsWith('data:image/')) {
+            throw new Error(
+              'The preview completed without a usable map image.');
+          }
+
+          // Decode off-screen first. A malformed or truncated data URL must
+          // become a visible error, never a blank apparently-successful map.
+          await decodeThumbnail(data.thumbnail);
+          if (!isCurrent(version)) return null;
+          state.activeWorldData = data;
+          if (elements.activeMapImg) elements.activeMapImg.src = data.thumbnail;
+          win.planetGlobe?.updateTexture?.(data.thumbnail);
+          if (previewStatus) {
+            previewStatus.textContent = 'Approximate preview ready. Generate '
+              + 'this world to unlock editing, diagnostics and saved-world tools.';
+          }
+          renderStatsStrip(data.stats || {});
+          renderWorldDashboard({
+            name: `Candidate #${seed}`, seed, preset,
+            summary: null, manifest: null, preview: data,
+          });
+          renderActiveCodexView();
+          return data;
+        } catch (error) {
+          if (!isCurrent(version)) return null;
+          logError('Failed to preview seed:', error);
+          const previewStatus = previewNode('candidate-preview-status');
+          if (previewStatus) {
+            previewStatus.textContent = `Preview failed: ${error.message}`;
+          }
+          if (elements.mapMouseCoords) {
+            elements.mapMouseCoords.textContent =
+              `Preview failed: ${error.message}`;
+          }
+          announce(
+            'failed',
+            'Candidate preview could not be built',
+            error.message,
+            'The candidate remains in your shortlist. Return there to retry '
+              + 'or inspect another candidate.',
+          );
+          return null;
+        } finally {
+          if (isCurrent(version)) setBusy(false);
+        }
+      }
+
+      const controller = Object.freeze({
+        init,
+        dispose,
+        cancel,
+        inspect,
+        preview,
+        isInitialized: () => initialized,
+      });
+      return controller;
+    }
+
+    return { create };
+  }));

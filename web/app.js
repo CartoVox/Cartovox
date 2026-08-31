@@ -607,6 +607,39 @@ const candidateResultsDomain = window.AtlasCandidateResults.create({
   logError: (...args) => console.error(...args),
 });
 
+const candidatePreviewDomain = window.AtlasCandidatePreview.create({
+  document,
+  window,
+  Image: window.Image,
+  state,
+  elements: {
+    headerSeedInput: elements.headerSeedInput,
+    mapLoadingState: elements.mapLoadingState,
+    mapMouseCoords: elements.mapMouseCoords,
+    activeWorldTitle: elements.activeWorldTitle,
+    activeWorldBadge: elements.activeWorldBadge,
+    cellInspector: elements.cellInspector,
+    regionExplorer: elements.regionExplorer,
+    loreOverlayPanel: elements.loreOverlayPanel,
+    activeMapImg: elements.activeMapImg,
+  },
+  fetch: (...args) => window.fetch(...args),
+  setWorldUIState,
+  resetTravelLab,
+  clearMapCatalog,
+  closeLoreFeature,
+  renderWorldDashboard,
+  renderStatsStrip,
+  renderActiveCodexView,
+  collectBrief,
+  collectSettingsOverrides,
+  generationAction: currentGenerationActionModel,
+  syncPresetUI,
+  switchTab,
+  announce: announceInteraction,
+  logError: (...args) => console.error(...args),
+});
+
 const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
   document,
   window,
@@ -689,7 +722,7 @@ function setWorldUIState(mode) {
   elements.activeWorldTitle.textContent = 'World map';
   elements.activeWorldBadge.textContent = 'No world';
   elements.activeWorldBadge.style.color = 'var(--ink-3)';
-  document.getElementById('candidate-preview-context')?.classList.add('hidden');
+  cancelCandidatePreview({ hide: true });
   if (elements.worldDashboard) {
     elements.worldDashboard.innerHTML = `
       <span class="eyebrow">World workspace</span>
@@ -746,6 +779,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupBriefComposer();
   setupCandidateWorkspace();
   setupCandidateResults();
+  setupCandidatePreview();
   setupGeologicHistory();
   
   await loadPresets();
@@ -1316,113 +1350,23 @@ function resetCandidateFilter() {
   return candidateResultsDomain.resetFilter();
 }
 
+function setupCandidatePreview() {
+  return candidatePreviewDomain.init();
+}
+
 function selectAndInspectWorld(seed) {
-  const candidate = state.candidateWorlds.find(item => Number(item.seed) === Number(seed));
-  const preset = candidate?.preset || state.activePreset;
-  state.activeSeed = Number(seed);
-  elements.headerSeedInput.value = String(seed);
-  syncPresetUI(preset);
-  previewSeed(seed, preset);
-  switchTab('studio');
-};
+  return candidatePreviewDomain.inspect(seed);
+}
 
 // ==========================================================================
 // Preview Generation & Studio Inspection
 // ==========================================================================
-async function previewSeed(seed, preset) {
-  elements.mapLoadingState?.classList.remove('hidden');
-  document.getElementById('map-viewport')?.setAttribute('aria-busy', 'true');
-  if (elements.mapMouseCoords) {
-    elements.mapMouseCoords.textContent = 'Preview only · cell inspection requires a generated world';
-  }
-  try {
-    if (state.activeWorldId) state.previewReturnWorldId = state.activeWorldId;
-    state.activeWorldId = null;
-    setWorldUIState('preview');
-    resetTravelLab();
-    clearMapCatalog('Fast preview');
-    window.mapEditor?.activateWorld(null);
-    closeLoreFeature();
-    elements.cellInspector?.classList.add('hidden');
-    elements.regionExplorer?.classList.add('hidden');
-    elements.loreOverlayPanel?.classList.add('hidden');
-    document.getElementById('climate-lab-panel')?.classList.add('hidden');
-    document.getElementById('director-audit-panel')?.classList.add('hidden');
-    document.getElementById('erosion-lab-panel')?.classList.add('hidden');
-    elements.activeWorldTitle.textContent = `World #${seed}`;
-    elements.activeWorldBadge.textContent = 'Approximate Preview';
-    elements.activeWorldBadge.style.color = 'var(--text-gold)';
-    renderWorldDashboard({ name: `Candidate #${seed}`, seed, preset,
-      summary: null, manifest: null, preview: {} });
-    const previewContext = document.getElementById('candidate-preview-context');
-    const previewTitle = document.getElementById('candidate-preview-title');
-    const previewStatus = document.getElementById('candidate-preview-status');
-    const previewGenerate = document.getElementById('candidate-preview-generate');
-    if (previewTitle) previewTitle.textContent = `Candidate #${seed} · not saved`;
-    if (previewStatus) {
-      previewStatus.textContent = 'Building an approximate map. World editing and saved-world tools remain unavailable.';
-    }
-    if (previewGenerate) {
-      previewGenerate.dataset.seed = String(seed);
-      previewGenerate.dataset.preset = String(preset);
-      previewGenerate.textContent = currentGenerationActionModel().label;
-    }
-    previewContext?.classList.remove('hidden');
-    
-    const res = await fetch('/api/preview', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        seed: seed,
-        preset: preset,
-        width: 720,
-        height: 360,
-        brief: collectBrief(),
-        overrides: collectSettingsOverrides()
-      })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'The preview service could not build this candidate.');
-    if (typeof data.thumbnail !== 'string' || !data.thumbnail.startsWith('data:image/')) {
-      throw new Error('The preview completed without a usable map image.');
-    }
-    state.activeWorldData = data;
+function previewSeed(seed, preset) {
+  return candidatePreviewDomain.preview(seed, preset);
+}
 
-    // Decode off-screen first. A malformed or truncated data URL must become
-    // a visible error, not a blank map with an apparently successful preview.
-    await new Promise((resolve, reject) => {
-      const preload = new Image();
-      preload.onload = resolve;
-      preload.onerror = () => reject(new Error('The preview map image could not be decoded.'));
-      preload.src = data.thumbnail;
-    });
-    elements.activeMapImg.src = data.thumbnail;
-    if (window.planetGlobe && window.planetGlobe.updateTexture) {
-      window.planetGlobe.updateTexture(data.thumbnail);
-    }
-    if (previewStatus) {
-      previewStatus.textContent = 'Approximate preview ready. Generate this world to unlock editing, diagnostics and saved-world tools.';
-    }
-    
-    renderStatsStrip(data.stats || {});
-    renderWorldDashboard({ name: `Candidate #${seed}`, seed, preset,
-      summary: null, manifest: null, preview: data });
-    renderActiveCodexView();
-  } catch (err) {
-    console.error('Failed to preview seed:', err);
-    const previewStatus = document.getElementById('candidate-preview-status');
-    if (previewStatus) previewStatus.textContent = `Preview failed: ${err.message}`;
-    if (elements.mapMouseCoords) elements.mapMouseCoords.textContent = `Preview failed: ${err.message}`;
-    announceInteraction(
-      'failed',
-      'Candidate preview could not be built',
-      err.message,
-      'The candidate remains in your shortlist. Return there to retry or inspect another candidate.',
-    );
-  } finally {
-    elements.mapLoadingState?.classList.add('hidden');
-    document.getElementById('map-viewport')?.setAttribute('aria-busy', 'false');
-  }
+function cancelCandidatePreview(options = {}) {
+  return candidatePreviewDomain.cancel(options);
 }
 
 function renderStatsStrip(stats) {
@@ -5621,6 +5565,7 @@ async function loadWorldIntoStudio(worldId, options = {}) {
         ? 'This world is still generating. It can be opened after its first revision is committed.'
         : 'This world has no committed revision and cannot be opened safely.');
     }
+    cancelCandidatePreview({ hide: true });
     const changedWorld = state.activeWorldId !== world.id;
     if (changedWorld) discardWorldMapFocus();
     state.activeWorldId = world.id;
@@ -5631,7 +5576,6 @@ async function loadWorldIntoStudio(worldId, options = {}) {
     if (changedWorld) setMapMeasureEnabled(false);
     else refreshMapMeasurementVisibility();
     state.previewReturnWorldId = null;
-    document.getElementById('candidate-preview-context')?.classList.add('hidden');
     localStorage.setItem('fantasymap.activeWorldId', world.id);
     window.mapEditor?.activateWorld(world.id);
     

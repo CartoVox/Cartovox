@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+CANDIDATE_PREVIEW = (ROOT / "web" / "candidate-preview.js").read_text(
+    encoding="utf-8")
 ATLAS_BROWSER = (ROOT / "web" / "atlas-browser.js").read_text(
     encoding="utf-8")
 STUDIO = (ROOT / "studio.py").read_text(encoding="utf-8")
@@ -184,7 +186,7 @@ def test_create_surface_and_candidate_commits_share_the_action_policy():
     assert INDEX.index('src="create-workflow.js"') < INDEX.index('src="app.js"')
     assert "function syncGenerationAction" in APP
     assert ".candidate-generate, #candidate-preview-generate" in APP
-    assert "currentGenerationActionModel().label" in APP
+    assert "generationAction().label" in CANDIDATE_PREVIEW
 
 
 def test_app_delegates_first_run_decisions_to_the_workflow_module():
