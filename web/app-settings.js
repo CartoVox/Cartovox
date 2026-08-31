@@ -527,6 +527,8 @@
       'atlas.capabilityTourDismissed.v1',
       'atlasStudio.dismissedUpdateVersion',
       'atlasStudio.desktopWelcomeVersion',
+      'atlasStudio.localDiagnosticsEnabled.v1',
+      'atlasStudio.localDiagnostics.v1',
     ];
 
     const controller = {
@@ -1017,12 +1019,17 @@
           ? await atlasConfirm({
               eyebrow: 'Reset app preferences',
               title: 'Reset every app setting on this computer?',
-              description: 'This restores the theme, display units, text size, density, motion, layout, collapsed panels, remembered tabs, and generation defaults. Your worlds, maps, lore, revisions and project backups will not be deleted.',
+              description: 'This restores the theme, display units, text size, '
+                + 'density, motion, layout, collapsed panels, remembered tabs, '
+                + 'generation defaults, and the optional diagnostics choice. '
+                + 'Any recorded local diagnostics are deleted. Your '
+                + 'worlds, maps, lore, revisions and project backups will not be deleted.',
               confirmLabel: 'Reset app settings',
             })
           : typeof context.confirm !== 'function' || context.confirm(
               'Reset every app setting on this computer?\n\n'
-              + 'Your worlds, maps, lore, revisions and project backups will not be deleted.');
+              + 'Any recorded local diagnostics are deleted. Your '
+              + 'worlds, maps, lore, revisions and project backups will not be deleted.');
         if (!ok) return;
         controller.resetAll();
         syncControls();

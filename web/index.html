@@ -638,10 +638,10 @@
                    aria-labelledby="settings-heading-data" hidden>
             <h3 id="settings-heading-data">Data &amp; privacy</h3>
             <p class="settings-hint app-settings-callout">
-              <strong>Everything stays on this computer.</strong> Atlas collects
-              no telemetry and sends nothing anywhere. The only network request
-              it makes on its own is the update check below, and that can be
-              turned off.
+              <strong>Everything stays on this computer.</strong> Atlas sends no telemetry.
+              Worlds and authored content stay here. The
+              only network request it makes on its own is the update check
+              below, and that can be turned off.
             </p>
             <div id="settings-data-paths" class="settings-paths"></div>
             <p class="settings-hint" id="settings-data-browser-note" hidden>
@@ -652,6 +652,43 @@
             <p class="settings-hint">Preferences on this page are stored by this
               browser or installation alone. There is no account and no
               synchronisation, so they do not follow you to another computer.</p>
+
+            <fieldset class="settings-field">
+              <legend>Optional local diagnostics</legend>
+              <p class="settings-hint"><strong>Off by default.</strong> When on,
+                Atlas keeps up to 500 events for 14 days in this browser profile:
+                stable control IDs, time to first preview, completed/cancelled/
+                failed job states, safe pipeline-stage categories, failed API
+                route shapes and status codes, and JavaScript error types.</p>
+              <p class="settings-hint">It never records world names or IDs,
+                seeds, prose, file paths, map pixels, request/response bodies, or
+                environment values. Nothing is sent anywhere automatically.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="local-diagnostics" value="off">
+                  <span>Off</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="local-diagnostics" value="on">
+                  <span>On</span>
+                </label>
+              </div>
+              <p class="settings-hint"><strong>Location:</strong> browser storage
+                for this local Atlas address on this computer, under
+                <code>atlasStudio.localDiagnostics.v1</code>.</p>
+              <div class="settings-options">
+                <button type="button" class="btn btn-primary btn-sm"
+                        data-diagnostics-action="export">
+                  Export local support bundle
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-diagnostics-action="delete">
+                  Delete recorded diagnostics
+                </button>
+              </div>
+              <p id="settings-diagnostics-summary" class="settings-hint"
+                 role="status" aria-live="polite"></p>
+            </fieldset>
           </section>
 
           <section id="settings-panel-updates" class="app-settings-panel"
@@ -715,10 +752,11 @@
         </section>
 
             <p class="settings-hint" id="settings-updates-browser-note" hidden>
-              Update installation, folder shortcuts and diagnostics are part of
-              the installed app. In a browser tab Atlas cannot reach the file
-              system or run an installer, so those actions are not shown rather
-              than shown broken.
+              Update installation, folder shortcuts and the redacted app-log
+              archive are part of the installed app. In a browser tab Atlas
+              cannot reach the file system or run an installer, so those actions
+              are not shown rather than shown broken. The optional browser-local
+              journal remains under Data &amp; privacy.
             </p>
 
             <fieldset class="settings-field">
@@ -3310,6 +3348,7 @@
 
   <!-- One shared answer to "where is the world on screen", used by the lore
        overlay, the cell inspector and the terrain editor alike. -->
+  <script src="diagnostics.js"></script>
   <script src="app-settings.js"></script>
   <script src="units.js"></script>
   <script src="map-geometry.js"></script>

@@ -75,6 +75,10 @@ STATE_OWNERSHIP = {
     "atlas.capabilityTourDismissed.v1": ("app.js", CLEAR, ""),
     "atlasStudio.dismissedUpdateVersion": ("app.js", CLEAR, ""),
     "atlasStudio.desktopWelcomeVersion": ("app.js", CLEAR, ""),
+    "atlasStudio.localDiagnosticsEnabled.v1": (
+        "diagnostics.js", CLEAR, "explicit opt-in for local diagnostics"),
+    "atlasStudio.localDiagnostics.v1": (
+        "diagnostics.js", CLEAR, "bounded local diagnostic events"),
     # --- authored work and live selection: never cleared by a preference reset
     "atlas.nationBrief": (
         "app.js", RETAIN, "an authored draft, not a preference"),
