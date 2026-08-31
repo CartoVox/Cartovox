@@ -19,6 +19,7 @@
   const PANEL_STORE = 'atlasStudio.collapsedPanels.v1';
   const LAYOUT_STORE = 'atlasStudio.layoutPreferences.v1';
   const WORKSPACE_TAB_STORE = 'atlasStudio.workspaceTabs.v1';
+  const LayoutPresets = window.AtlasLayoutPresets;
   const LAYOUT_GROUP_LABELS = Object.freeze({
     app: 'App chrome',
     home: 'Library',
@@ -27,33 +28,33 @@
     write: 'Write',
   });
   const LAYOUT_REGION_CATALOG = Object.freeze([
-    { key: 'home.welcome', selector: '#tab-archive .home-hero', label: 'Welcome and shortcuts' },
-    { key: 'home.library-heading', selector: '#tab-archive .page-head', label: 'World Library heading' },
-    { key: 'home.library', selector: '#archive-grid', label: 'World library' },
-    { key: 'home.trash', selector: '#tab-archive .trash-section', label: 'Trash' },
-    { key: 'create.start', selector: '#create-start', label: 'How to begin' },
-    { key: 'create.route', selector: '#create-route', label: 'Creation path' },
-    { key: 'create.checklist', selector: '#creation-checklist', label: 'Creation checklist' },
-    { key: 'create.generation', selector: '#tab-explorer .create-toolbar', label: 'Generation setup' },
-    { key: 'create.candidates', selector: '#seed-grid', label: 'Candidate results' },
-    { key: 'create.history-results', selector: '#history-result', label: 'Deep Time results' },
-    { key: 'create.comparison', selector: '#compare-grid', label: 'Candidate comparison' },
-    { key: 'world.empty-state', selector: '#world-empty-state', label: 'Empty-world guidance' },
-    { key: 'world.preview-note', selector: '#candidate-preview-context', label: 'Candidate preview notice' },
-    { key: 'world.map-legend', selector: '#map-layer-legend', label: 'Map legend' },
+    { key: 'home.welcome', selector: '#tab-archive .home-hero', label: 'Welcome and start shortcuts', note: 'Starting points for a new or imported world' },
+    { key: 'home.library-heading', selector: '#tab-archive .page-head', label: 'World Library heading', note: 'Library title and project import action' },
+    { key: 'home.library', selector: '#archive-grid', label: 'Saved world library', note: 'Committed worlds and project actions' },
+    { key: 'home.trash', selector: '#tab-archive .trash-section', label: 'Recoverable trash', note: 'Recently removed worlds and recovery actions' },
+    { key: 'create.start', selector: '#create-start', label: 'Starting route chooser', note: 'Generate, import, or begin with Deep Time' },
+    { key: 'create.route', selector: '#create-route', label: 'Purpose and creation path', note: 'The selected workflow and its next steps' },
+    { key: 'create.checklist', selector: '#creation-checklist', label: 'Optional setup guide', note: 'Guided creation steps and expert-mode entry' },
+    { key: 'create.generation', selector: '#tab-explorer .create-toolbar', label: 'Generation contract', note: 'Seed, shape, output, and measured run cost' },
+    { key: 'create.candidates', selector: '#seed-grid', label: 'Candidate world results', note: 'Scored previews, curation, and commit actions' },
+    { key: 'create.history-results', selector: '#history-result', label: 'Deep Time results', note: 'Generated eras and promotion controls' },
+    { key: 'create.comparison', selector: '#compare-grid', label: 'Candidate comparison', note: 'Side-by-side shortlisted world evidence' },
+    { key: 'world.empty-state', selector: '#world-empty-state', label: 'Empty-world guidance', note: 'Recovery path when no committed world is open' },
+    { key: 'world.preview-note', selector: '#candidate-preview-context', label: 'Candidate preview notice', note: 'Makes disposable preview state explicit' },
+    { key: 'world.map-legend', selector: '#map-layer-legend', label: 'Map legend', note: 'Units, palette, and current-layer explanation' },
     /* Tool bars carry no id and match none of the structural selectors below,
        so they could only ever be hidden one button at a time. They are named
        here because a bar is the unit an author actually wants gone. */
-    { key: 'world.map-tools', selector: '#tab-studio .map-hud-tools', label: 'Map tool bar' },
-    { key: 'world.map-toolbar', selector: '#tab-studio .map-head .btn-row', label: 'Map style and export bar' },
-    { key: 'world.atlas-zoom', selector: '#tab-atlas .panel-head .btn-row', label: 'Atlas zoom bar' },
-    { key: 'create.settings-return', selector: '#tab-settings .settings-return-bar', label: 'Settings return bar' },
-    { key: 'create.settings-groups', selector: '#settings-body', label: 'Advanced setting groups' },
-    { key: 'write.codex-content', selector: '#dossier-content', label: 'Codex content' },
-    { key: 'write.chronicle-timeline', selector: '#tab-chronicle .chronicle-timeline-panel', label: 'Chronicle timeline' },
-    { key: 'write.chronicle-details', selector: '#tab-chronicle .chronicle-lower', label: 'Chronicle details' },
-    { key: 'play.travel-results', selector: '#travel-results', label: 'Journey results' },
-    { key: 'play.campaign-footer', selector: '#tab-campaign .campaign-player-footer', label: 'Campaign knowledge lists' },
+    { key: 'world.map-tools', selector: '#tab-studio .map-hud-tools', label: 'Map inspection tools', note: 'Measure, inspect, and analysis-tool launchers' },
+    { key: 'world.map-toolbar', selector: '#tab-studio .map-head .btn-row', label: 'Map style and export tools', note: 'Presentation style, export, and display controls' },
+    { key: 'world.atlas-zoom', selector: '#tab-atlas .panel-head .btn-row', label: 'Atlas viewing tools', note: 'Plate zoom, fit, and viewing controls' },
+    { key: 'create.settings-return', selector: '#tab-settings .settings-return-bar', label: 'Return-to-Create bar', note: 'Preset context and generation return action' },
+    { key: 'create.settings-groups', selector: '#settings-body', label: 'All advanced setting groups', note: 'Expert simulation and rendering controls', kind: 'expert' },
+    { key: 'write.codex-content', selector: '#dossier-content', label: 'Codex writing content', note: 'Generated and authored world reference material' },
+    { key: 'write.chronicle-timeline', selector: '#tab-chronicle .chronicle-timeline-panel', label: 'Chronicle timeline', note: 'Era sequence and timeline navigation' },
+    { key: 'write.chronicle-details', selector: '#tab-chronicle .chronicle-lower', label: 'Chronicle detail editors', note: 'Events, relationships, and era metadata' },
+    { key: 'play.travel-results', selector: '#travel-results', label: 'Journey analysis results', note: 'Solved routes, time, risk, and alternatives' },
+    { key: 'play.campaign-footer', selector: '#tab-campaign .campaign-player-footer', label: 'Campaign knowledge lists', note: 'Player-safe known and hidden information' },
   ]);
   const MAP_TOOL_PANELS = Object.freeze({
     'btn-lore-overlay': 'lore-overlay-panel',
@@ -64,11 +65,14 @@
   });
   let fallbackSurface = null;
   let fullscreenRequestToken = 0;
-  let layoutHidden = readLayoutState();
+  let layoutPreferences = readLayoutState();
+  let layoutHidden = new Set(layoutPreferences.hidden);
+  let layoutPreviewPreset = null;
   const workspaceTabs = readWorkspaceTabState();
   const layoutZones = new Map();
   let layoutDiscoveryTimer = null;
   let layoutLastLauncher = null;
+  let layoutGroupsSignature = '';
 
   function readPanelState() {
     try { return JSON.parse(localStorage.getItem(PANEL_STORE) || '{}'); }
@@ -101,26 +105,25 @@
   }
 
   function readLayoutState() {
+    let saved = null;
     try {
-      const saved = JSON.parse(localStorage.getItem(LAYOUT_STORE) || '{}');
-      const hidden = new Set(Array.isArray(saved.hidden)
-        ? saved.hidden.filter(key => typeof key === 'string') : []);
-      // Phase 7 folds Travel and Campaign into World. A hidden shortcut for
-      // the retired Play destination has no element to restore and must not
-      // remain as an unexplained item in the hidden-count badge. Preferences
-      // for the Travel and Campaign regions themselves keep their old stable
-      // keys and remain intact.
-      hidden.delete('navigation:workspace:play');
-      return hidden;
-    } catch (_error) { return new Set(); }
+      saved = localStorage.getItem(LAYOUT_STORE);
+    } catch (_error) { /* Layout still works for this session. */ }
+    const state = LayoutPresets.normalizeState(saved);
+    // Phase 7 folds Travel and Campaign into World. A hidden shortcut for the
+    // retired Play destination has no element to restore and must not remain
+    // as an unexplained item in the hidden-count badge. Preferences for the
+    // Travel and Campaign regions themselves keep their old stable keys.
+    state.hidden = state.hidden.filter(
+      key => key !== 'navigation:workspace:play');
+    return state;
   }
 
   function writeLayoutState() {
     try {
-      localStorage.setItem(LAYOUT_STORE, JSON.stringify({
-        version: 1,
-        hidden: Array.from(layoutHidden).sort(),
-      }));
+      layoutPreferences.hidden = Array.from(layoutHidden).sort();
+      localStorage.setItem(LAYOUT_STORE, JSON.stringify(
+        LayoutPresets.serializeState(layoutPreferences)));
     } catch (_error) { /* A custom layout is optional in private browsing. */ }
   }
 
@@ -611,11 +614,14 @@
     ).forEach(element => {
       const tab = element.closest('.tab-view')?.id?.replace(/^tab-/, '') || 'workspace';
       const label = regionLabel(element);
+      const expert = element.matches('#settings-body > .settings-group');
       registerLayoutZone({
         key: element.id ? `region:${element.id}`
           : derivedLayoutKey('region', [tab, layoutSlug(label)], seen),
         label,
         group: layoutGroupForElement(element),
+        kind: expert ? 'expert' : 'region',
+        note: expert ? 'Advanced setting group' : '',
         element,
       });
     });
@@ -691,9 +697,47 @@
     registerLayoutRegions();
     registerLayoutNavigation();
     registerLayoutControls();
+    syncCuratedLayoutDefaults();
+  }
+
+  function layoutZoneSnapshot() {
+    return visibleLayoutZones().map(zone => ({
+      key: zone.key,
+      label: zone.label,
+      group: zone.group,
+      kind: zone.kind,
+    }));
+  }
+
+  function sameHiddenKeys(left, right) {
+    const a = Array.from(left).sort();
+    const b = Array.from(right).sort();
+    return a.length === b.length && a.every((key, index) => key === b[index]);
+  }
+
+  /* A curated preset is a default policy, not a one-off batch of toggles.
+     When a dynamic panel is discovered later it receives that preset's
+     visibility too. Unknown saved keys are retained by the pure preset
+     module, so opening an older Atlas never discards preferences it cannot
+     currently render. */
+  function syncCuratedLayoutDefaults() {
+    if (layoutPreferences.preset === LayoutPresets.CUSTOM_ID) return;
+    const next = LayoutPresets.applyPreset(
+      layoutPreferences, layoutPreferences.preset, layoutZoneSnapshot());
+    const hidden = new Set(next.hidden);
+    if (sameHiddenKeys(layoutHidden, hidden)) return;
+    layoutPreferences = next;
+    layoutHidden = hidden;
+    writeLayoutState();
+  }
+
+  function markLayoutCustom() {
+    layoutPreferences.hidden = Array.from(layoutHidden);
+    layoutPreferences = LayoutPresets.markCustom(layoutPreferences);
   }
 
   function setLayoutHidden(key, hidden) {
+    markLayoutCustom();
     if (hidden) layoutHidden.add(key);
     else layoutHidden.delete(key);
     writeLayoutState();
@@ -710,15 +754,23 @@
   }
 
   function updateLayoutLauncher() {
-    const count = layoutHidden.size;
+    // Keep unknown saved keys for future/plugin zones without presenting them
+    // as mysterious hidden items the author cannot currently recover.
+    const available = new Set(visibleLayoutZones().map(zone => zone.key));
+    const count = Array.from(layoutHidden).filter(key => available.has(key)).length;
+    const activePreset = LayoutPresets.preset(layoutPreferences.preset);
+    const baseline = layoutPreferences.baseline
+      ? LayoutPresets.preset(layoutPreferences.baseline) : null;
+    const layoutName = activePreset.id === LayoutPresets.CUSTOM_ID && baseline
+      ? `Custom, based on ${baseline.label}` : activePreset.label;
     const summary = document.getElementById('layout-summary');
     document.querySelectorAll('[data-layout-launcher]').forEach(launcher => {
       launcher.setAttribute('aria-label', count
-        ? `Layout, ${count} ${count === 1 ? 'item' : 'items'} hidden`
-        : 'Customize layout');
+        ? `Layout: ${layoutName}, ${count} ${count === 1 ? 'item' : 'items'} hidden`
+        : `Layout: ${layoutName}, everything visible`);
       launcher.title = count
-        ? `Customize layout · ${count} hidden`
-        : 'Customize layout';
+        ? `${layoutName} layout · ${count} hidden`
+        : `${layoutName} layout · everything visible`;
     });
     document.querySelectorAll('[data-layout-hidden-count]').forEach(badge => {
       badge.textContent = String(count);
@@ -726,9 +778,10 @@
     });
     if (summary) {
       summary.textContent = count
-        ? `${count} ${count === 1 ? 'item is' : 'items are'} hidden. Layout always stays available here.`
-        : 'Everything is visible. Hide only what you do not need.';
+        ? `${layoutName} · ${count} ${count === 1 ? 'item is' : 'items are'} hidden. Layout always stays available here.`
+        : `${layoutName} · everything is visible.`;
     }
+    renderLayoutPresetPicker();
   }
 
   function updateLayoutGroupCounts() {
@@ -759,7 +812,9 @@
     strong.textContent = zone.label;
     const note = document.createElement('small');
     note.textContent = zone.note || (zone.kind === 'control'
-      ? 'Individual control' : zone.kind === 'chrome' ? 'App chrome' : 'Workspace area');
+      ? 'Individual control' : zone.kind === 'expert'
+        ? 'Advanced setting group' : zone.kind === 'chrome'
+          ? 'App chrome' : 'Workspace area');
     copy.append(strong, note);
     row.append(track, copy);
     return row;
@@ -772,24 +827,50 @@
     const detailed = document.getElementById('layout-show-controls')?.checked || !!query;
     const active = document.body.dataset.activeWorkspace || 'home';
     const order = ['app', active, ...Object.keys(WORKSPACES).filter(key => key !== active)];
-    host.replaceChildren();
-
-    order.forEach(group => {
-      const zones = visibleLayoutZones().filter(zone => {
+    const available = visibleLayoutZones();
+    const zonesByGroup = new Map(order.map(group => [group,
+      available.filter(zone => {
         if (zone.group !== group) return false;
-        if (zone.kind === 'control' && !detailed) return false;
+        if (['control', 'expert'].includes(zone.kind) && !detailed) return false;
         if (!query) return true;
         return `${zone.label} ${zone.note} ${LAYOUT_GROUP_LABELS[group] || group}`
           .toLowerCase().includes(query);
       }).sort((a, b) => {
-        const kindOrder = { chrome: 0, region: 1, control: 2 };
+        const kindOrder = { chrome: 0, region: 1, expert: 2, control: 3 };
         return (kindOrder[a.kind] - kindOrder[b.kind]) || a.label.localeCompare(b.label);
+      })]));
+    const signature = JSON.stringify({ query, detailed, active,
+      groups: order.map(group => [group, ...(zonesByGroup.get(group) || []).map(
+        zone => [zone.key, zone.label, zone.note, zone.kind])]) });
+
+    /* The main workspace streams in maps and diagnostics after a world opens.
+       Mutation-driven rediscovery must not detach a switch between pointer
+       down and click, or reset the author's scroll/focus when the catalog did
+       not actually change. Hidden state is updated in place; only a real
+       catalog/filter change rebuilds the list. */
+    if (signature === layoutGroupsSignature && host.children.length) {
+      host.querySelectorAll('[data-layout-row-key]').forEach(row => {
+        const hidden = layoutHidden.has(row.dataset.layoutRowKey);
+        row.classList.toggle('is-hidden-choice', hidden);
+        row.setAttribute('aria-checked', String(!hidden));
       });
+      updateLayoutGroupCounts();
+      return;
+    }
+    const openGroups = new Set(Array.from(
+      host.querySelectorAll('details[open][data-layout-group]'),
+      section => section.dataset.layoutGroup));
+    layoutGroupsSignature = signature;
+    host.replaceChildren();
+
+    order.forEach(group => {
+      const zones = zonesByGroup.get(group) || [];
       if (!zones.length) return;
       const section = document.createElement('details');
       section.className = 'layout-group';
       section.dataset.layoutGroup = group;
-      section.open = !!query || group === 'app' || group === active;
+      section.open = !!query || openGroups.has(group)
+        || group === 'app' || group === active;
       const summary = document.createElement('summary');
       const title = document.createElement('strong');
       title.textContent = LAYOUT_GROUP_LABELS[group] || group;
@@ -800,10 +881,11 @@
       list.className = 'layout-option-list';
       let previousKind = '';
       zones.forEach(zone => {
-        if (zone.kind === 'control' && previousKind !== 'control') {
+        if (['expert', 'control'].includes(zone.kind)
+            && !['expert', 'control'].includes(previousKind)) {
           const divider = document.createElement('span');
           divider.className = 'layout-option-divider';
-          divider.textContent = 'Individual controls';
+          divider.textContent = 'Expert customization';
           list.appendChild(divider);
         }
         list.appendChild(makeLayoutRow(zone));
@@ -819,6 +901,95 @@
       host.appendChild(empty);
     }
     updateLayoutGroupCounts();
+  }
+
+  function renderLayoutPresetPicker() {
+    const host = document.getElementById('layout-preset-picker');
+    if (!host) return;
+    const current = LayoutPresets.preset(layoutPreferences.preset);
+    const baseline = layoutPreferences.baseline
+      ? LayoutPresets.preset(layoutPreferences.baseline) : null;
+    const selected = layoutPreviewPreset
+      ? LayoutPresets.preset(layoutPreviewPreset) : current;
+
+    host.querySelectorAll('[data-layout-preset]').forEach(button => {
+      const id = button.dataset.layoutPreset;
+      button.setAttribute('aria-pressed', String(id === current.id));
+      button.classList.toggle('is-current', id === current.id);
+      button.classList.toggle('is-preview', id === layoutPreviewPreset);
+    });
+    const currentLabel = document.getElementById('layout-preset-current');
+    if (currentLabel) {
+      currentLabel.textContent = current.id === LayoutPresets.CUSTOM_ID && baseline
+        ? `Current: Custom · based on ${baseline.label}`
+        : `Current: ${current.label}`;
+    }
+    const description = document.getElementById('layout-preset-description');
+    if (description) description.textContent = selected.description;
+
+    const baselineButton = host.querySelector('[data-layout-baseline-preview]');
+    if (baselineButton) {
+      const available = current.id === LayoutPresets.CUSTOM_ID && baseline;
+      baselineButton.hidden = !available;
+      if (available) {
+        baselineButton.dataset.layoutBaselinePreview = baseline.id;
+        baselineButton.textContent = `Preview ${baseline.label} baseline`;
+      }
+    }
+
+    const preview = document.getElementById('layout-preset-preview');
+    if (!preview) return;
+    preview.hidden = !layoutPreviewPreset;
+    if (!layoutPreviewPreset) return;
+    const result = LayoutPresets.preview(
+      layoutPreviewPreset, layoutZoneSnapshot(), Array.from(layoutHidden));
+    const summary = preview.querySelector('[data-layout-preview-summary]');
+    if (summary) {
+      const changed = result.showCount + result.hideCount;
+      summary.textContent = changed
+        ? `${selected.label} will show ${result.showCount} and hide ${result.hideCount} currently available ${changed === 1 ? 'item' : 'items'}.`
+        : `${selected.label} already matches every currently available layout item.`;
+    }
+    const list = preview.querySelector('[data-layout-preview-list]');
+    if (list) {
+      list.replaceChildren();
+      result.changes.slice(0, 5).forEach(change => {
+        const item = document.createElement('li');
+        item.textContent = `${change.action === 'hide' ? 'Hide' : 'Show'} ${change.label}`;
+        list.appendChild(item);
+      });
+      if (result.changes.length > 5) {
+        const more = document.createElement('li');
+        more.textContent = `Plus ${result.changes.length - 5} more changes`;
+        list.appendChild(more);
+      }
+    }
+    const apply = preview.querySelector('[data-layout-preset-apply]');
+    if (apply) {
+      apply.dataset.layoutPresetApply = selected.id;
+      apply.textContent = `Apply ${selected.label}`;
+    }
+  }
+
+  function previewLayoutPreset(id) {
+    const selected = LayoutPresets.preset(id);
+    layoutPreviewPreset = selected.id === LayoutPresets.CUSTOM_ID
+      || selected.id === layoutPreferences.preset ? null : selected.id;
+    renderLayoutPresetPicker();
+  }
+
+  function applyLayoutPreset(id) {
+    const selected = LayoutPresets.preset(id);
+    if (selected.id === LayoutPresets.CUSTOM_ID) return;
+    discoverLayoutZones();
+    layoutPreferences.hidden = Array.from(layoutHidden);
+    layoutPreferences = LayoutPresets.applyPreset(
+      layoutPreferences, selected.id, layoutZoneSnapshot());
+    layoutHidden = new Set(layoutPreferences.hidden);
+    layoutPreviewPreset = null;
+    writeLayoutState();
+    applyLayoutState();
+    renderLayoutGroups();
   }
 
   function openLayoutDrawer() {
@@ -876,11 +1047,40 @@
     drawer.setAttribute('aria-modal', 'false');
     drawer.setAttribute('aria-hidden', 'true');
     drawer.setAttribute('aria-labelledby', 'layout-title');
+    const presetButtons = LayoutPresets.PRESETS.map(preset => `
+      <button type="button" class="layout-preset-choice"
+              data-layout-preset="${preset.id}" aria-pressed="false">
+        ${preset.label}
+      </button>`).join('');
     drawer.innerHTML = `
       <header class="layout-drawer-head">
         <div><span class="eyebrow">Your workspace</span><h2 id="layout-title">Customize layout</h2></div>
         <button type="button" class="icon-btn" data-layout-close aria-label="Close layout controls">&times;</button>
       </header>
+      <section id="layout-preset-picker" class="layout-preset-picker"
+               aria-labelledby="layout-preset-title">
+        <div class="layout-preset-head">
+          <div><span class="eyebrow">Curated starting views</span>
+            <strong id="layout-preset-title">Choose what stays prominent</strong></div>
+          <small id="layout-preset-current">Current: Custom</small>
+        </div>
+        <div class="layout-preset-options" role="group" aria-label="Layout presets">
+          ${presetButtons}
+        </div>
+        <p id="layout-preset-description" class="layout-preset-description"></p>
+        <button type="button" class="text-btn layout-baseline-preview"
+                data-layout-baseline-preview hidden></button>
+        <div id="layout-preset-preview" class="layout-preset-preview" hidden>
+          <p data-layout-preview-summary></p>
+          <ul data-layout-preview-list></ul>
+          <div class="layout-preset-actions">
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-layout-preset-cancel>Keep current</button>
+            <button type="button" class="btn btn-primary btn-sm"
+                    data-layout-preset-apply>Apply preset</button>
+          </div>
+        </div>
+      </section>
       <div class="layout-drawer-intro">
         <p id="layout-summary">Everything is visible. Hide only what you do not need.</p>
         <button type="button" class="btn btn-ghost btn-sm" data-layout-reset>Show everything</button>
@@ -891,7 +1091,7 @@
       </label>
       <label class="layout-detail-toggle">
         <input id="layout-show-controls" type="checkbox">
-        <span><strong>Include individual controls</strong><small>Buttons and fields stay out of this list until you need them.</small></span>
+        <span><strong>Expert customization</strong><small>Include individual buttons, fields, and Advanced Settings groups.</small></span>
       </label>
       <div id="layout-groups" class="layout-groups"></div>
       <footer class="layout-drawer-foot">
@@ -908,6 +1108,10 @@
   function setupLayoutCustomizer() {
     buildLayoutCustomizer();
     discoverLayoutZones();
+    if (layoutPreferences.migrated) {
+      layoutPreferences.migrated = false;
+      writeLayoutState();
+    }
     applyLayoutState();
 
     document.querySelectorAll('[data-layout-launcher]').forEach(launcher => {
@@ -919,6 +1123,26 @@
     });
     document.querySelector('.layout-drawer-backdrop')?.addEventListener('click', () => closeLayoutDrawer());
     document.getElementById('layout-drawer')?.addEventListener('click', event => {
+      const preset = event.target.closest('[data-layout-preset]');
+      if (preset) {
+        previewLayoutPreset(preset.dataset.layoutPreset);
+        return;
+      }
+      const baseline = event.target.closest('[data-layout-baseline-preview]');
+      if (baseline) {
+        previewLayoutPreset(baseline.dataset.layoutBaselinePreview);
+        return;
+      }
+      const applyPreset = event.target.closest('[data-layout-preset-apply]');
+      if (applyPreset) {
+        applyLayoutPreset(applyPreset.dataset.layoutPresetApply);
+        return;
+      }
+      if (event.target.closest('[data-layout-preset-cancel]')) {
+        layoutPreviewPreset = null;
+        renderLayoutPresetPicker();
+        return;
+      }
       const toggle = event.target.closest('[data-layout-toggle]');
       if (toggle) {
         setLayoutHidden(toggle.dataset.layoutToggle,
@@ -934,6 +1158,7 @@
       }
       if (event.target.closest('[data-layout-close]')) closeLayoutDrawer();
       if (event.target.closest('[data-layout-reset]')) {
+        markLayoutCustom();
         layoutHidden.clear();
         writeLayoutState();
         applyLayoutState();
@@ -1242,6 +1467,7 @@
       open() { openLayoutDrawer(); },
       hiddenCount() { return layoutHidden.size; },
       showEverything() {
+        markLayoutCustom();
         layoutHidden.clear();
         writeLayoutState();
         applyLayoutState();

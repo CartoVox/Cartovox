@@ -214,7 +214,7 @@ body.layout-drawer-open .layout-recovery-launcher { display: none !important; }
   width: min(390px, calc(100vw - 24px));
   min-width: 0;
   overflow: hidden;
-  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
   background: var(--bg-raised);
@@ -232,6 +232,78 @@ body.layout-drawer-open .layout-drawer-backdrop { display: block; }
   border-bottom: 1px solid var(--line);
 }
 .layout-drawer-head h2 { margin-top: 2px; font-size: 1.1875rem; }
+.layout-preset-picker {
+  display: grid;
+  gap: 8px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg-panel) 78%, transparent);
+}
+.layout-preset-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.layout-preset-head > div { display: grid; gap: 2px; }
+.layout-preset-head strong { color: var(--ink-2); font-size: 0.75rem; }
+.layout-preset-head small {
+  color: var(--ink-3);
+  font-size: 0.625rem;
+  text-align: right;
+}
+.layout-preset-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.layout-preset-choice {
+  flex: 1 1 92px;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--bg-sunken);
+  color: var(--ink-3);
+  font: 650 0.65625rem/1.2 var(--sans);
+  cursor: pointer;
+}
+.layout-preset-choice:hover,
+.layout-preset-choice.is-preview { border-color: var(--accent-line); color: var(--ink-2); }
+.layout-preset-choice.is-current {
+  border-color: var(--accent-line);
+  background: var(--accent-dim);
+  color: var(--accent-hi);
+}
+.layout-preset-description {
+  min-height: 30px;
+  color: var(--ink-3);
+  font-size: 0.65625rem;
+  line-height: 1.4;
+}
+.layout-baseline-preview { justify-self: start; font-size: 0.65625rem; }
+.layout-preset-preview {
+  display: grid;
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-sm);
+  background: var(--accent-dim);
+  color: var(--ink-2);
+  font-size: 0.65625rem;
+  line-height: 1.35;
+}
+.layout-preset-preview[hidden],
+.layout-baseline-preview[hidden] { display: none; }
+.layout-preset-preview ul {
+  display: grid;
+  gap: 2px;
+  max-height: 74px;
+  padding-left: 18px;
+  overflow-y: auto;
+  color: var(--ink-3);
+}
+.layout-preset-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .layout-drawer-intro {
   display: flex;
   align-items: center;

@@ -21,6 +21,7 @@ SESSION_TOKEN_RE = re.compile(
 )
 RUNTIME_ASSETS = {
     "dashboard-shell.js": "application/javascript; charset=utf-8",
+    "layout-presets.js": "application/javascript; charset=utf-8",
     "vendor/marked.min.js": "application/javascript; charset=utf-8",
     "vendor/three.min.js": "application/javascript; charset=utf-8",
     "vendor/fonts/Inter-Variable.ttf": "font/ttf",
