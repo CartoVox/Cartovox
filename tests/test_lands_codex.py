@@ -14,6 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+LANDS = (ROOT / "web" / "lands-browser.js").read_text(encoding="utf-8")
 STYLES = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
 NODE = shutil.which("node")
 
@@ -23,11 +24,11 @@ def _between(source: str, start: str, end: str) -> str:
 
 
 def _run_grouping(script: str):
-    policy = "const LAND_FORM_ORDER" + _between(
-        APP, "const LAND_FORM_ORDER", "function createLandElement")
+    module = (ROOT / "web" / "lands-browser.js").as_posix()
     result = subprocess.run(
         [NODE, "-e", textwrap.dedent(f"""
-            {policy}
+            const lands = require({json.dumps(module)});
+            const groupLandRegions = lands.create().groupRegions;
             {script}
         """)],
         capture_output=True, text=True, timeout=60,
@@ -73,7 +74,8 @@ def test_regions_group_by_landform_and_sort_by_area_before_name():
 
 
 def test_lands_fetches_collection_and_detail_without_unescaped_path_parts():
-    block = _between(APP, "async function loadLandGazetteer", "function renderActiveCodexView")
+    block = _between(
+        LANDS, "async function loadLandGazetteer", "function retryLandGazetteer")
     assert "/physiography`" in block
     assert "/physiography/${encodeURIComponent(regionId)}`" in block
     assert "response.ok" in block
@@ -81,7 +83,8 @@ def test_lands_fetches_collection_and_detail_without_unescaped_path_parts():
 
 
 def test_lands_renderer_uses_text_nodes_for_every_saved_region_string():
-    block = _between(APP, "function createLandElement", "function renderActiveCodexView")
+    block = _between(
+        LANDS, "function createLandElement", "async function loadLandGazetteer")
     assert "textContent" in block
     assert "replaceChildren" in block
     assert "innerHTML" not in block
@@ -89,7 +92,8 @@ def test_lands_renderer_uses_text_nodes_for_every_saved_region_string():
 
 
 def test_region_page_labels_every_planned_measurement_and_its_unit():
-    block = _between(APP, "function renderLandRegionDetail", "async function loadLandGazetteer")
+    block = _between(
+        LANDS, "function renderLandRegionDetail", "async function loadLandGazetteer")
     assert "What it is made of" in block
     assert "What happens there" in block
     for label in (
@@ -112,7 +116,8 @@ def test_region_page_labels_every_planned_measurement_and_its_unit():
 
 
 def test_missing_land_measurements_are_not_rendered_as_zero():
-    block = _between(APP, "function formatLandNumber", "function formatLandCoordinate")
+    block = _between(
+        LANDS, "function formatLandNumber", "function formatLandCoordinate")
     assert "value === null || value === undefined || value === ''" in block
 
 

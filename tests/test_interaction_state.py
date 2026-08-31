@@ -13,6 +13,7 @@ INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 GENERATION_JOBS = (ROOT / "web" / "generation-jobs.js").read_text(
     encoding="utf-8")
+LANDS = (ROOT / "web" / "lands-browser.js").read_text(encoding="utf-8")
 EDITOR = (ROOT / "web" / "editor.js").read_text(encoding="utf-8")
 SETTINGS = (ROOT / "web" / "app-settings.js").read_text(encoding="utf-8")
 SMOKE = (ROOT / "desktop" / "build" / "smoke_frozen_app.py").read_text(
@@ -182,9 +183,11 @@ class InteractionStateIntegrationTests(unittest.TestCase):
             "Candidate search did not finish",
             "No candidate met every must-have",
             "No candidates selected for comparison",
-            "Lands could not be opened",
         ):
             self.assertIn(title, APP)
+        self.assertIn("Lands could not be opened", LANDS)
+        self.assertIn("renderProductState(elements.dossierContent", LANDS)
+        self.assertIn("renderProductState,", APP)
         self.assertIn('data-interaction-state="loading"', INDEX)
 
     def test_disabled_actions_have_runtime_prerequisites_without_clicking(self):

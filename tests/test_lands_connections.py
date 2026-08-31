@@ -11,6 +11,7 @@ from world import search_index
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+LANDS = (ROOT / "web" / "lands-browser.js").read_text(encoding="utf-8")
 
 
 def _between(source: str, start: str, end: str) -> str:
@@ -42,7 +43,7 @@ def test_cell_inspector_region_name_is_an_in_app_link():
 
 def test_region_page_links_to_map_and_regional_lens_as_distinct_actions():
     detail = _between(
-        APP, "function renderLandRegionDetail", "async function loadLandGazetteer")
+        LANDS, "function renderLandRegionDetail", "async function loadLandGazetteer")
     assert "land-show-map" in detail
     assert "land-open-lens" in detail
     assert "detail.centroid?.latitude_deg" in detail
@@ -56,7 +57,8 @@ def test_region_page_links_to_map_and_regional_lens_as_distinct_actions():
 
 
 def test_external_land_navigation_opens_the_codex_before_the_region():
-    navigation = _between(APP, "function showLandRegionPage", "function renderLandsView")
+    navigation = _between(
+        LANDS, "function showLandRegionPage", "function renderLandsView")
     assert "switchTab('dossier')" in navigation
     assert "openLandRegion(regionId)" in navigation
 
