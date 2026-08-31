@@ -118,6 +118,54 @@ def test_wiki_targets_are_escaped_out_of_band_and_search_keeps_context():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_only_out_of_band_codex_actions_become_live_buttons():
+    result = _run("""
+      const makeLink = (href, className = '') => {
+        const attrs = {href, class:className};
+        return {
+          attrs, childNodes:[{text:'Choose'}], replacement:null,
+          getAttribute(name){return this.attrs[name] || '';},
+          removeAttribute(name){delete this.attrs[name];},
+          replaceWith(node){this.replacement = node;},
+        };
+      };
+      const makeFragment = links => ({querySelectorAll(){return links;}});
+      const document = {createElement(tag) {
+        return {tag, attrs:{}, children:[], type:'', className:'',
+          setAttribute(name, value){this.attrs[name] = value;},
+          append(...children){this.children.push(...children);}};
+      }};
+      const controller = codex.create({document});
+      const trusted = makeLink('#atlas-action-0', 'btn btn-sm');
+      const imported = makeLink('#atlas-action-0');
+      controller.restoreActions(makeFragment([trusted]), [{
+        uiAction:'lock-name', entityId:'realm "7',
+        nameSuggestion:'<Copper Crown>',
+      }]);
+      controller.restoreActions(makeFragment([imported]), []);
+      return {
+        trusted:{tag:trusted.replacement.tag, type:trusted.replacement.type,
+          className:trusted.replacement.className,
+          attrs:trusted.replacement.attrs,
+          children:trusted.replacement.children},
+        imported:{attrs:imported.attrs, replaced:Boolean(imported.replacement)},
+      };
+    """)
+    assert result == {
+        "trusted": {
+            "tag": "button", "type": "button", "className": "btn btn-sm",
+            "attrs": {
+                "data-ui-action": "lock-name",
+                "data-entity-id": 'realm "7',
+                "data-name-suggestion": "<Copper Crown>",
+            },
+            "children": [{"text": "Choose"}],
+        },
+        "imported": {"attrs": {"class": ""}, "replaced": False},
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_markdown_link_allowlist_rejects_active_and_control_obfuscated_urls():
     result = _run("""
       return {

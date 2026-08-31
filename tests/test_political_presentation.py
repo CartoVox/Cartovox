@@ -258,11 +258,11 @@ def test_government_alternatives_cite_all_five_measured_dimensions():
 
 
 def test_dashboard_and_lore_editor_share_the_presentation_contract():
-    app = Path("web/app.js").read_text(encoding="utf-8")
+    content = Path("web/codex-content.js").read_text(encoding="utf-8")
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert "function politicalPresentation(lore)" in app
-    assert "function governmentAlternativesMarkdown(realm)" in app
-    assert "Other polities" in app
+    assert "function politicalPresentation(lore)" in content
+    assert "function governmentAlternativesMarkdown(realm)" in content
+    assert "Other polities" in content
     assert "le-realm-presentation" in html
     assert "le-political-detail" in html

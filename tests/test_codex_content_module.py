@@ -1,0 +1,180 @@
+"""Behavior-preserving Codex content and author-action extraction."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import textwrap
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "codex-content.js").as_posix()
+    source = textwrap.dedent(f"""
+        const content = require({json.dumps(module)});
+        const result = (() => {{ {script} }})();
+        Promise.resolve(result).then(value =>
+          process.stdout.write(JSON.stringify(value)));
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_codex_content_lifecycle_is_idempotent_and_explicit():
+    result = _run("""
+      const controller = content.create({document:{}});
+      const before = controller.isInitialized();
+      const first = controller.init(), second = controller.init();
+      const during = controller.isInitialized();
+      controller.dispose(); controller.dispose();
+      return {before, during, after:controller.isInitialized(),
+        same:first === controller && second === controller,
+        lifecycle:['init','render','dispose'].every(
+          name => typeof controller[name] === 'function')};
+    """)
+    assert result == {
+        "before": False, "during": True, "after": False,
+        "same": True, "lifecycle": True,
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_sparse_fields_stay_unset_and_trade_page_uses_an_author_prompt():
+    result = _run("""
+      const controller = content.create({document:{}});
+      const record = {currency_system:'Not generated — author decides',
+        field_status:{currency_system:'unset'}};
+      return {
+        value:controller.loreFieldValue(record, 'currency_system'),
+        page:controller.trade({trade:record}),
+      };
+    """)
+    assert result["value"] is None
+    assert "Author prompt" in result["page"]
+    assert "Not generated" not in result["page"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_author_question_map_handoff_uses_saved_focus_and_feature_identity():
+    result = _run("""
+      const calls = [];
+      const state = {activeWorldData:{lore:{author_questions:[{
+        id:'question_1', map_focus:{lat:12.5, lon:-7.25,
+          feature_id:'feature_9'},
+      }]}}, loreMapData:{features:[{id:'feature_9'}]}};
+      const controller = content.create({document:{}, state,
+        async loadWorldExploration(){calls.push('load');},
+        setLoreOverlayEnabled(value){calls.push(['overlay', value]);},
+        focusWorldMapCoordinate(lat, lon, view, open){
+          calls.push(['focus', lat, lon, view, open]);
+        },
+        openLoreFeature(id){calls.push(['feature', id]);},
+        requestAnimationFrame(callback){calls.push('frame'); callback();},
+      });
+      return controller.showQuestionOnMap('question_1').then(() => calls);
+    """)
+    assert result == [
+        "load", ["overlay", True], ["focus", 12.5, -7.25, "relief", False],
+        "frame", ["feature", "feature_9"],
+    ]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_lock_name_persists_stable_identity_then_refreshes_both_surfaces():
+    result = _run("""
+      const calls = [], state = {activeWorldId:'world one',
+        activeWorldData:{name:'World'}};
+      const controller = content.create({document:{}, state,
+        async fetch(url, options) {
+          calls.push(['request', url, options.method, JSON.parse(options.body)]);
+          return {ok:true, async json(){return {};}};
+        },
+        async refreshWorldData(){calls.push('refresh');},
+        renderActiveCodexView(){calls.push('codex');},
+        renderWorldDashboard(world){calls.push(['dashboard', world.name]);},
+      });
+      return controller.lockName('realm_7', 'The Copper Crown').then(() => ({
+        calls, view:state.activeCodexView,
+      }));
+    """)
+    assert result == {
+        "calls": [
+            ["request", "/api/worlds/world one/names", "PATCH", {
+                "entity_id": "realm_7", "selected": "The Copper Crown",
+                "locked": True,
+            }],
+            "refresh", "codex", ["dashboard", "World"],
+        ],
+        "view": "names",
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_naming_page_escapes_choices_and_builds_only_unlocked_high_batch():
+    result = _run("""
+      const state = {nameBatchSuggestions:[]};
+      const controller = content.create({document:{}, state,
+        escapeHtml:value => String(value).replaceAll('<', '&lt;')});
+      const document = controller.namesDocument({summary:{name_registry:{records:[{
+        id:'realm_1', type:'realms', scope:'major', feature_id:'C1',
+        canonical:'Unsafe <name>', status:'generated', gloss:'A & B',
+        conflicts:[{severity:'high', name:'Other'}],
+        alternatives:[{name:'Safe <choice>', gloss:'Clear'}],
+      }], audit:{total:1, high_conflicts:1}}}});
+      return {document, batch:state.nameBatchSuggestions};
+    """)
+    markdown = result["document"]["markdown"]
+    actions = result["document"]["actions"]
+    assert "Unsafe &lt;name>" in markdown
+    assert "Safe &lt;choice>" in markdown
+    assert "Unsafe <name>" not in markdown
+    assert 'href="#atlas-action-' in markdown
+    assert "data-ui-action" not in markdown
+    assert "data-name-suggestion" not in markdown
+    assert "\n    <details" not in markdown
+    assert {
+        "uiAction": "lock-name", "entityId": "realm_1",
+        "nameSuggestion": "Safe <choice>",
+    } in actions
+    assert {"uiAction": "apply-name-batch"} in actions
+    assert result["batch"] == [{
+        "entity_id": "realm_1", "selected": "Safe <choice>",
+        "current": "Unsafe <name>", "scope": "major",
+    }]
+
+
+def test_codex_content_loads_before_browser_and_keeps_action_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    assert index.index('src="codex-content.js"') < index.index(
+        'src="codex-browser.js"')
+    assert index.index('src="codex-content.js"') < index.index('src="app.js"')
+    assert "const codexContentDomain = window.AtlasCodexContent.create({" in app
+    for name, owner in (
+        ("setupCodexContent", "init"),
+        ("showAuthorQuestionOnMap", "showQuestionOnMap"),
+        ("openAuthorQuestionEditor", "openQuestionEditor"),
+        ("applySuggestedNameBatch", "applySuggestedNameBatch"),
+        ("lockName", "lockName"),
+    ):
+        assert f"function {name}" in app
+        assert f"codexContentDomain.{owner}" in app
+
+
+def test_codex_content_owns_name_routes_and_no_browser_listener():
+    source = (WEB / "codex-content.js").read_text(encoding="utf-8")
+    assert "/names/batch" in source
+    assert "/names`" in source
+    assert "const request = context.fetch" in source
+    assert ".addEventListener(" not in source

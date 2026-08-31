@@ -13,13 +13,13 @@
   'use strict';
 
   const MARKDOWN_ALLOWED_TAGS = new Set([
-    'A', 'B', 'BLOCKQUOTE', 'BR', 'CODE', 'DD', 'DEL', 'DIV', 'DL', 'DT', 'EM',
-    'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'I', 'LI', 'OL', 'P', 'PRE', 'S',
-    'SPAN', 'STRONG', 'SUP', 'SUB', 'TABLE', 'TBODY', 'TD', 'TH', 'THEAD', 'TR',
-    'UL',
+    'A', 'ARTICLE', 'B', 'BLOCKQUOTE', 'BR', 'CODE', 'DD', 'DEL', 'DETAILS',
+    'DIV', 'DL', 'DT', 'EM', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'I',
+    'LI', 'OL', 'P', 'PRE', 'S', 'SECTION', 'SPAN', 'STRONG', 'SUB', 'SUMMARY',
+    'SUP', 'TABLE', 'TBODY', 'TD', 'TH', 'THEAD', 'TR', 'UL',
   ]);
   const MARKDOWN_ALLOWED_ATTRS = new Set([
-    'href', 'title', 'class', 'align', 'colspan', 'rowspan',
+    'href', 'title', 'class', 'align', 'colspan', 'rowspan', 'open',
   ]);
   const MARKDOWN_DROP_CONTENT_TAGS = new Set([
     'EMBED', 'IFRAME', 'MATH', 'NOSCRIPT', 'OBJECT', 'SCRIPT', 'STYLE', 'SVG',
@@ -27,6 +27,8 @@
   ]);
   const SAFE_URL_SCHEME = /^(https?:|mailto:|#)/i;
   const MARKDOWN_WIKI_LINK_PREFIX = '#atlas-wikilink-';
+  const MARKDOWN_ACTION_LINK_PREFIX = '#atlas-action-';
+  const TRUSTED_CODEX_ACTIONS = new Set(['apply-name-batch', 'lock-name']);
 
   function isSafeMarkdownHref(value) {
     const href = String(value || '').trim();
@@ -108,6 +110,9 @@
               && !['TD', 'TH'].includes(tag)) {
             node.removeAttribute(attribute.name);
           }
+          if (name === 'open' && tag !== 'DETAILS') {
+            node.removeAttribute(attribute.name);
+          }
         });
       });
       return inert.body;
@@ -131,6 +136,38 @@
       });
     }
 
+    function restoreTrustedActions(fragment, actionTargets = []) {
+      fragment.querySelectorAll(
+        `a[href^="${MARKDOWN_ACTION_LINK_PREFIX}"]`).forEach(link => {
+        const href = link.getAttribute('href') || '';
+        const match = href.match(/^#atlas-action-(\d+)$/);
+        const action = match ? actionTargets[Number(match[1])] : undefined;
+        const uiAction = String(action?.uiAction || '');
+        const entityId = action?.entityId;
+        const validEntity = uiAction !== 'lock-name'
+          || (entityId !== undefined && String(entityId).trim());
+        if (!TRUSTED_CODEX_ACTIONS.has(uiAction) || !validEntity) {
+          // A placeholder present in imported Markdown is inert unless this
+          // exact render supplied the corresponding trusted action record.
+          link.removeAttribute('href');
+          return;
+        }
+        const button = doc.createElement('button');
+        button.type = 'button';
+        button.className = link.getAttribute('class') || '';
+        button.setAttribute('data-ui-action', uiAction);
+        if (entityId !== undefined) {
+          button.setAttribute('data-entity-id', String(entityId));
+        }
+        if (action.nameSuggestion !== undefined) {
+          button.setAttribute(
+            'data-name-suggestion', String(action.nameSuggestion));
+        }
+        button.append(...link.childNodes);
+        link.replaceWith(button);
+      });
+    }
+
     function parseWikiLinks(markdownText, wikiTargets = []) {
       if (!markdownText) return '';
       return markdownText.replace(/\[\[(.*?)\]\]/g, (match, title) => {
@@ -140,7 +177,7 @@
       });
     }
 
-    function renderMarkdownInto(target, markdownText) {
+    function renderMarkdownInto(target, markdownText, trustedActions = []) {
       if (!target) return;
       target.replaceChildren();
       if (!markdownParser || typeof markdownParser.parse !== 'function') {
@@ -153,6 +190,7 @@
         parseWikiLinks(markdownText, wikiTargets));
       const fragment = sanitizeMarkdownFragment(rendered);
       restoreTrustedWikiLinks(fragment, wikiTargets);
+      restoreTrustedActions(fragment, trustedActions);
       target.append(...fragment.childNodes);
     }
 
@@ -204,19 +242,26 @@
       }
 
       let markdown = '';
+      let trustedActions = [];
       if (view === 'raw_dossier' || !lore) {
         markdown = dossier
           || '# World Physical Dossier\n\nNo physical dossier available.';
       } else {
         const renderer = renderers[view];
-        markdown = typeof renderer === 'function'
+        const result = typeof renderer === 'function'
           ? renderer(lore, world) : '';
+        if (result && typeof result === 'object') {
+          markdown = String(result.markdown || '');
+          trustedActions = Array.isArray(result.actions) ? result.actions : [];
+        } else {
+          markdown = String(result || '');
+        }
       }
       if (state.codexSearchQuery) {
         markdown = `# Search results for "${state.codexSearchQuery}"\n\n`
           + searchMarkdownSnippets(markdown, state.codexSearchQuery);
       }
-      renderMarkdownInto(elements.dossierContent, markdown);
+      renderMarkdownInto(elements.dossierContent, markdown, trustedActions);
     }
 
     function openCodexArticle(title) {
@@ -332,6 +377,7 @@
       openView: openCodexView,
       renderMarkdown: renderMarkdownInto,
       parseWikiLinks,
+      restoreActions: restoreTrustedActions,
       searchSnippets: searchMarkdownSnippets,
       sanitize: sanitizeMarkdownFragment,
     });

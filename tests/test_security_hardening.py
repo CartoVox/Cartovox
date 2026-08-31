@@ -152,6 +152,8 @@ class MarkdownRenderingTests(unittest.TestCase):
         self.app = (REPO / "web" / "app.js").read_text(encoding="utf-8")
         self.codex = (
             REPO / "web" / "codex-browser.js").read_text(encoding="utf-8")
+        self.codex_content = (
+            REPO / "web" / "codex-content.js").read_text(encoding="utf-8")
         self.lore_editor = (
             REPO / "web" / "lore-editor.js").read_text(encoding="utf-8")
         self.payload_matrix = json.loads(
@@ -288,9 +290,13 @@ class InlineHandlerEscapingTests(unittest.TestCase):
     def setUp(self):
         self.app = (REPO / "web" / "app.js").read_text(encoding="utf-8")
         self.library = (REPO / "web" / "library.js").read_text(encoding="utf-8")
+        self.codex_content = (
+            REPO / "web" / "codex-content.js").read_text(encoding="utf-8")
+        self.codex = (
+            REPO / "web" / "codex-browser.js").read_text(encoding="utf-8")
 
     def test_generated_markup_contains_no_inline_event_handlers(self):
-        generated = self.app + "\n" + self.library
+        generated = "\n".join((self.app, self.library, self.codex_content))
         self.assertNotRegex(
             generated,
             r"<[^>\n]*\bon(?:click|error|load|change|input|submit|keydown|keyup)\s*=",
@@ -300,11 +306,16 @@ class InlineHandlerEscapingTests(unittest.TestCase):
         for action in (
             "candidate-inspect", "candidate-generate", "candidate-compare",
             "candidate-curate", "restore-revision", "health-focus",
-            "health-repair", "open-codex-view", "lock-name", "apply-name-batch",
+            "health-repair", "open-codex-view",
             "create-checkpoint", "open-world",
             "favorite-world", "migrate-world", "delete-world",
         ):
             self.assertIn(f'data-ui-action="{action}"', generated)
+        # Codex actions cross the untrusted Markdown boundary out of band and
+        # are promoted to these delegated attributes only after sanitization.
+        self.assertIn("uiAction: 'lock-name'", self.codex_content)
+        self.assertIn("uiAction: 'apply-name-batch'", self.codex_content)
+        self.assertIn("button.setAttribute('data-ui-action'", self.codex)
 
     def test_candidate_values_are_escaped_for_html_data_and_text_contexts(self):
         candidate = self.app.split("function candidateCardMarkup")[1]
@@ -334,9 +345,12 @@ class InlineHandlerEscapingTests(unittest.TestCase):
         self.assertIn("escapeHtml(value)", figure)
 
     def test_name_suggestions_use_data_not_javascript_string_escaping(self):
-        naming = self.app.split("function generateNamingStudio")[1]
+        naming = self.codex_content.split("function generateNamingStudio")[1]
         naming = naming.split("\nasync function applySuggestedNameBatch")[0]
-        self.assertIn('data-name-suggestion="${escapeHtml(a.name)}"', naming)
+        self.assertIn("nameSuggestion: a.name", naming)
+        self.assertIn('href="#atlas-action-${index}"', self.codex_content)
+        self.assertNotIn("data-name-suggestion", naming)
+        self.assertNotIn("data-ui-action", naming)
         self.assertNotIn("replaceAll('&#039;', \"\\'\")", naming)
 
 

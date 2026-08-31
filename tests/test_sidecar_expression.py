@@ -176,7 +176,7 @@ PRODUCT_EVIDENCE = {
     },
     "name_registry.json": {
         "api:names": ("studio.py", "name_registry.json"),
-        "naming studio": ("web/app.js", "generateNamingStudio"),
+        "naming studio": ("web/codex-content.js", "generateNamingStudio"),
     },
 }
 

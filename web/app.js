@@ -389,6 +389,24 @@ const landsBrowserDomain = window.AtlasLandsBrowser.create({
   switchTab,
 });
 
+const codexContentDomain = window.AtlasCodexContent.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  displayUnit,
+  loadWorldExploration,
+  setLoreOverlayEnabled,
+  focusWorldMapCoordinate,
+  openLoreFeature,
+  refreshWorldData,
+  renderActiveCodexView,
+  renderWorldDashboard,
+  announceInteraction,
+  requestTextInput,
+  requestAnimationFrame: callback => window.requestAnimationFrame(callback),
+});
+
 const codexBrowserDomain = window.AtlasCodexBrowser.create({
   document,
   state,
@@ -401,20 +419,20 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
   DOMParser: window.DOMParser,
   escapeHtml,
   renderers: {
-    overview: generateOverviewMarkdown,
-    questions: generateAuthorQuestionsMarkdown,
-    realms: generateRealmsMarkdown,
-    cultures: generateCulturesMarkdown,
-    timeline: generateTimelineMarkdown,
-    religions: generateReligionsMarkdown,
-    trade: generateTradeMarkdown,
-    places_of_power: generatePlacesMarkdown,
-    story_hooks: generateHooksMarkdown,
-    names: (_lore, world) => generateNamingStudio(world),
+    overview: codexContentDomain.overview,
+    questions: codexContentDomain.questions,
+    realms: codexContentDomain.realms,
+    cultures: codexContentDomain.cultures,
+    timeline: codexContentDomain.timeline,
+    religions: codexContentDomain.religions,
+    trade: codexContentDomain.trade,
+    places_of_power: codexContentDomain.places,
+    story_hooks: codexContentDomain.hooks,
+    names: (_lore, world) => codexContentDomain.namesDocument(world),
   },
   renderLands: renderLandsView,
-  showAuthorQuestionOnMap,
-  openAuthorQuestionEditor,
+  showAuthorQuestionOnMap: codexContentDomain.showQuestionOnMap,
+  openAuthorQuestionEditor: codexContentDomain.openQuestionEditor,
   announce: announceInteraction,
   openExternal: (url, target) => window.open(url, target),
   switchTab,
@@ -533,6 +551,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupWorldPanelManager();
   setupLayerSwitcher();
   setupLandsBrowser();
+  setupCodexContent();
   setupCodexBrowser();
   setupTrash();
   setupActions();
@@ -5627,618 +5646,68 @@ function renderLandsView() {
   return landsBrowserDomain.render();
 }
 
-
-// Markdown Generator Helpers for Views
-// --------------------------------------------------------------------------
-// Codex documents
-//
-// These emit markdown that `marked` renders. Two rules, both broken by the
-// version this replaces: no emoji in headings -- a heading is ranked by its
-// type, not by a picture glued to the front of it -- and no backtick code
-// spans around prose. Monospace means "this is an identifier"; wrapping
-// "Hydraulic Empire" in it just makes the sentence stutter.
-//
-// Structured facts go through kv(), which lays them out as a real definition
-// grid instead of a run-on line separated by pipes.
-// --------------------------------------------------------------------------
-
-// A signpost to another section of the codex. These used to be [[wikilinks]]
-// pointing at names no article had -- "Trade_and_Economy" -- so clicking one
-// ran a search for a literal underscore string and blanked the page.
-function viewLink(view, label) {
-  return `<a href="#atlas-view-${encodeURIComponent(view)}" data-ui-action="open-codex-view" data-view="${escapeHtml(view)}">${escapeHtml(label)}</a>`;
+// ==========================================================================
+// Codex content — compatibility shims
+// ==========================================================================
+function setupCodexContent() {
+  return codexContentDomain.init();
 }
 
-function kv(pairs) {
-  const rows = pairs
-    .filter(([, v]) => v !== undefined && v !== null && v !== '')
-    .map(([k, v]) => `<div class="kv-key">${k}</div><div class="kv-val">${v}</div>`)
-    .join('');
-  return `<div class="kv">${rows}</div>`;
-}
-
-function isUnsetLoreValue(value) {
-  if (value === null || value === undefined) return true;
-  if (typeof value !== 'string') return false;
-  const normalized = value.trim().toLowerCase().replace(/\s+/g, ' ');
-  return ['', '—', '-', 'unspecified', 'unresolved', 'unresolved by author']
-    .includes(normalized)
-    || ['not generated —', 'not generated -', 'unspecified —',
-      'unspecified -', 'unresolved —', 'unresolved -']
-      .some(prefix => normalized.startsWith(prefix));
-}
-
-function loreFieldValue(record, field) {
-  if (!record || typeof record !== 'object') return null;
-  const status = record.field_status && record.field_status[field];
-  const value = record[field];
-  if (['unset', 'missing'].includes(status) || isUnsetLoreValue(value)) return null;
-  return value;
-}
-
-function authorPrompt(question) {
-  return `> **Author prompt:** ${question}`;
-}
-
-function politicalPresentation(lore) {
-  const realms = lore.realms || [];
-  const explicitMode = lore.presentation?.political_detail;
-  const savedMode = state.activeWorldData?.summary?.lore_presentation?.mode;
-  const mode = explicitMode || savedMode
-    || (realms.some(realm => realm.presentation_tier === undefined)
-      ? 'all_realms' : 'promoted_only');
-  if (mode === 'all_realms') {
-    return { mode, detailed: realms, compact: [] };
-  }
-  return {
-    mode,
-    detailed: realms.filter(realm => realm.presentation_tier !== 'secondary'),
-    compact: realms.filter(realm => realm.presentation_tier === 'secondary'),
-  };
-}
-
-function governmentAlternativesMarkdown(realm) {
-  const alternatives = (realm.government_alternatives || [])
-    .filter(option => option && typeof option === 'object' && option.type);
-  if (!alternatives.length) return '';
-  return `**Government alternatives · suggestions, not destiny**
-
-${alternatives.map(option => {
-    const evidence = (option.evidence || [])
-      .filter(item => item && typeof item === 'object' && item.fact)
-      .map(item => item.fact).join('; ');
-    return `- **${option.type}** — ${option.description || ''}${evidence ? `\n  - Evidence: ${evidence}` : ''}`;
-  }).join('\n')}`;
-}
-
-function authorQuestionActionLink(action, questionId, label) {
-  return `<a class="author-question-action" href="#atlas-question-${action}-${encodeURIComponent(questionId)}">${escapeHtml(label)}</a>`;
-}
-
-function authorQuestionRealm(question, lore) {
-  if (question.realm_name) return question.realm_name;
-  const related = new Set(question.related_entities || []);
-  return (lore.realms || []).find(realm => related.has(realm.id))?.name
-    || 'World-wide decisions';
-}
-
-function authorQuestionCard(question, options = {}) {
-  const evidence = (question.measured_evidence || []).filter(item =>
-    item && typeof item === 'object' && item.value);
-  const canMap = Number.isFinite(Number(question.map_focus?.lat))
-    && Number.isFinite(Number(question.map_focus?.lon));
-  const actions = [
-    canMap ? authorQuestionActionLink('map', question.id, 'Show on map') : '',
-    authorQuestionActionLink('edit', question.id, 'Write answer'),
-  ].filter(Boolean).join('');
-  return `<div class="author-question-card${options.compact ? ' is-compact' : ''}">
-<h3>${escapeHtml(question.question || 'What remains undecided?')}</h3>
-${question.why_now ? `<p>${escapeHtml(question.why_now)}</p>` : ''}
-${!options.compact && evidence.length ? `<div class="author-question-evidence">${evidence.map(item =>
-    `<span><strong>${escapeHtml(item.label || 'Evidence')}</strong>${escapeHtml(item.value)}</span>`).join('')}</div>` : ''}
-<div class="author-question-actions">${actions}</div>
-</div>`;
+function generateOverviewMarkdown(lore) {
+  return codexContentDomain.overview(lore);
 }
 
 function generateAuthorQuestionsMarkdown(lore) {
-  const questions = lore.author_questions || [];
-  if (!questions.length) return `
-# Questions this world raises
-
-> This legacy world has no measured author questions yet. Its existing lore remains unchanged.
-  `;
-  const grouped = new Map();
-  questions.forEach(question => {
-    const realm = authorQuestionRealm(question, lore);
-    if (!grouped.has(realm)) grouped.set(realm, []);
-    grouped.get(realm).push(question);
-  });
-  return `
-# Questions this world raises
-
-> These are decisions for you, not generated answers. Each question is tied to saved map evidence; answering one changes canon only when you save it in the override layer.
-
-${[...grouped.entries()].map(([realm, rows]) => `## [[${realm}]]
-
-${rows.map(row => authorQuestionCard(row)).join('\n\n')}`).join('\n\n')}
-  `;
-}
-
-function authorQuestionById(questionId) {
-  return (state.activeWorldData?.lore?.author_questions || [])
-    .find(question => String(question.id) === String(questionId));
-}
-
-async function showAuthorQuestionOnMap(questionId) {
-  const question = authorQuestionById(questionId);
-  const focus = question?.map_focus || {};
-  if (!question || !Number.isFinite(Number(focus.lat))
-      || !Number.isFinite(Number(focus.lon))) return;
-  await loadWorldExploration();
-  setLoreOverlayEnabled(true);
-  focusWorldMapCoordinate(Number(focus.lat), Number(focus.lon), 'relief', false);
-  const feature = (state.loreMapData?.features || []).find(row =>
-    (focus.feature_id && String(row.id) === String(focus.feature_id))
-    || (focus.name && String(row.name).toLowerCase() === String(focus.name).toLowerCase()));
-  if (feature) requestAnimationFrame(() => openLoreFeature(feature.id));
-};
-
-function openAuthorQuestionEditor(questionId) {
-  const question = authorQuestionById(questionId);
-  if (!question) return;
-  const target = question.override_target || {};
-  const realm = (state.activeWorldData?.lore?.realms || []).find(row =>
-    String(row.id) === String(target.id || question.realm_id)
-    || String(row.name) === String(target.name || question.realm_name));
-  const editor = document.getElementById('lore-editor');
-  const realmSelect = document.getElementById('le-realm-select');
-  const slug = target.note_slug || String(question.id || 'author-question');
-  const slugInput = document.getElementById('le-note-slug');
-  const noteInput = document.getElementById('le-note-text');
-  if (!editor || !slugInput || !noteInput) return;
-  editor.open = true;
-  if (realm && realmSelect) realmSelect.value = realm.id || realm.name;
-  slugInput.value = slug;
-  noteInput.value = state.loreOverrides?.notes?.[slug]
-    || `## ${question.question || 'Author decision'}\n\n`;
-  requestAnimationFrame(() => {
-    editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    noteInput.focus();
-    noteInput.setSelectionRange(noteInput.value.length, noteInput.value.length);
-  });
-};
-
-function generateOverviewMarkdown(lore) {
-  const questions = lore.author_questions || [];
-  const presentation = politicalPresentation(lore);
-  const detailedNames = new Set(presentation.detailed.map(realm => realm.name));
-  const interpretations = (lore.interpretation_alternatives || [])
-    .filter(item => detailedNames.has(item.subject));
-  const seenRealms = new Set();
-  const questionPreview = questions.filter(question => {
-    const realm = authorQuestionRealm(question, lore);
-    if (seenRealms.has(realm)) return false;
-    seenRealms.add(realm);
-    return true;
-  }).slice(0, 3);
-  return `
-# ${lore.world_name}
-
-> An interconnected atlas, geopolitical matrix and narrative setting — every
-> claim in it traceable to something the simulation measured.
-
-${questions.length ? `## Questions this world raises
-
-${questionPreview.map(question => authorQuestionCard(question, { compact: true })).join('\n\n')}
-
-${viewLink('questions', `Open all ${questions.length} measured author questions`)}` : ''}
-
-## ${presentation.compact.length ? 'Promoted realms' : 'Sovereign realms'}
-${presentation.detailed.map(r => kv([
-  [`[[${r.name}]]`, `${r.government_type} · capital [[${r.capital}]] · [[${r.culture_name}]]`],
-])).join('')}
-
-${presentation.compact.length ? `## Other polities
-
-${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type}`).join('\n')}
-
-${presentation.compact.length} secondary political regions remain available in political maps and structured world data.` : ''}
-
-## Cultures
-${lore.cultures.map(c => kv([
-  [`[[${c.name}]]`, `${c.archetype} — ${c.environment}`],
-])).join('')}
-
-${interpretations.length ? `## Interpretations, not destiny
-${interpretations.map(item => `- **${item.subject}:** suggested ${item.current_suggestion}; alternatives include ${(item.alternatives || []).map(option => option.type || option).join(', ')}.`).join('\n')}` : ''}
-
-## Elsewhere in the codex
-${kv([
-  [viewLink('timeline', 'History'), `${(lore.timeline || []).length} eras, from deep time to the present day.`],
-  [viewLink('religions', 'Faith questions'),
-    `${(lore.religions || []).length} evidence-backed decisions; none asserts doctrine.`],
-  [viewLink('trade', 'Trade'), 'Strategic resources, caravan roads and sea lanes.'],
-  [viewLink('places_of_power', 'Places of power'), `${lore.places_of_power ? lore.places_of_power.length : 0} places where the world stops behaving.`],
-  [viewLink('story_hooks', 'Story hooks'), `${lore.story_hooks.length} plot seeds, ready to write.`],
-])}
-  `;
+  return codexContentDomain.questions(lore);
 }
 
 function generateRealmsMarkdown(lore) {
-  const presentation = politicalPresentation(lore);
-  return `
-# Realms and geopolitics
-
-${presentation.detailed.map(r => {
-    const motto = loreFieldValue(r, 'motto');
-    const ruler = r.ruler || {};
-    const rulerName = loreFieldValue(ruler, 'name');
-    const personality = loreFieldValue(ruler, 'personality');
-    const motive = loreFieldValue(ruler, 'secret_motive');
-    const rulerSummary = [rulerName, personality].filter(Boolean).join(' — ');
-    const rulerPrompt = personality === null && motive === null
-      ? authorPrompt('What demeanor and private aim should this ruler carry?') : '';
-    return `
-## [[${r.name}]]
-
-${motto ? `*${motto}*` : ''}
-
-${kv([
-  ['Government', loreFieldValue(r, 'government_type')],
-  ['Capital', `[[${r.capital}]]`],
-  ['Culture', `[[${r.culture_name}]]`],
-  ['Ruler', rulerSummary],
-  ['Ambition', motive ? `<em>${motive}</em>` : null],
-  ['Strength', r.strategic_strength],
-  ['Weakness', r.strategic_vulnerability],
-  ['Allies', (r.allies || []).length ? r.allies.map(a => `[[${a}]]`).join(', ') : 'none — isolated'],
-  ['Rivals', (r.rivals || []).length ? r.rivals.map(rv => `[[${rv}]]`).join(', ') : 'none'],
-])}
-
-${rulerPrompt}
-
-${governmentAlternativesMarkdown(r)}
-
-${r.disputes && r.disputes.length ? '**Border disputes**\n' + r.disputes.map(d => `- ${d}`).join('\n') : ''}
-`;
-  }).join('\n')}
-
-${presentation.compact.length ? `## Other polities
-
-> These secondary political regions remain on political maps and in structured world data. Promote one in the Lore editor to give it a full Codex section and handbook.
-
-${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type} · ${Number(r.territory_share_pct || 0).toFixed(1)}% of land\n  - ${r.strategic_vulnerability || r.strategic_strength || 'Measured frontier'}`).join('\n')}` : ''}
-  `;
+  return codexContentDomain.realms(lore);
 }
 
 function generateCulturesMarkdown(lore) {
-  return `
-# Cultures
-
-${(lore.cultures || []).map(c => {
-    const societyFields = [
-      ['Architecture', 'architecture'], ['Dress', 'attire'],
-      ['Diet', 'diet'], ['Taboos', 'taboos'], ['War', 'military'],
-      ['Burial', 'burial'],
-    ];
-    const society = societyFields.map(([label, field]) =>
-      [label, loreFieldValue(c, field)]).filter(([, value]) => value !== null);
-    const societyBlock = society.length
-      ? kv(society)
-      : authorPrompt('How do this culture\'s measured climate and terrain shape daily life, warfare, and burial?');
-    return `
-## [[${c.name}]]
-
-> ${c.philosophy}
-
-${kv([
-  ['Archetype', c.archetype],
-  ['Hearth', `[[${c.primary_hearth}]]`],
-  ['Environment', c.environment],
-])}
-
-${societyBlock}
-`;
-  }).join('\n')}
-  `;
+  return codexContentDomain.cultures(lore);
 }
 
 function generateTimelineMarkdown(lore) {
-  const statusLabel = status => ({
-    generated_proposal: 'Proposal · awaiting author acceptance',
-    generated_suggestion: 'Suggestion · not canon',
-    measured_foundation: 'Measured foundation',
-    author_canon: 'Author canon',
-  }[status] || (status ? status.replaceAll('_', ' ') : 'Legacy entry'));
-  return `
-# History
-
-> Measured foundations are facts. Proposals remain outside canon until you accept, revise, or replace them.
-
-${(lore.timeline || []).map(era => `
-## ${era.era}
-
-*${era.summary}*
-
-${(era.events || []).map(ev => {
-    const year = loreFieldValue(ev, 'year');
-    const details = [
-      ['Status', statusLabel(ev.canon_status)],
-      ['Participants', (ev.participants || []).join(', ') || null],
-      ['Location', loreFieldValue(ev, 'location')],
-      ['Cause', loreFieldValue(ev, 'cause')],
-      ['Result', loreFieldValue(ev, 'result')],
-      ['Persistent consequence', loreFieldValue(ev, 'persistent_consequence')],
-    ].filter(([, value]) => value !== null && value !== '');
-    const evidence = (ev.measured_evidence || [])
-      .filter(row => row && typeof row === 'object' && row.value)
-      .map(row => `  - ${row.label || 'Evidence'}: ${row.value}`);
-    const decision = ev.author_question
-      ? [`  - Author decision: ${ev.author_question}`] : [];
-    const detailLines = [
-      ...details.map(([label, value]) => `  - ${label}: ${value}`),
-      ...evidence,
-      ...decision,
-    ].join('\n');
-    return `- ${year ? `**${year}** — ` : ''}${ev.event}${detailLines ? `\n${detailLines}` : ''}`;
-  }).join('\n')}
-`).join('\n')}
-  `;
+  return codexContentDomain.timeline(lore);
 }
 
 function generateReligionsMarkdown(lore) {
-  return `
-# Faith questions and constrained suggestions
-
-> Nothing here asserts a religion, clergy, doctrine, character, or sacred law. These are decisions constrained by the saved World Brief and map.
-
-${(lore.religions || []).map(r => {
-    const commandment = loreFieldValue(r, 'commandment');
-    const symbol = loreFieldValue(r, 'holy_symbol');
-    const suggestions = (r.symbol_suggestions || [])
-      .filter(row => row && typeof row === 'object' && row.suggestion);
-    const evidence = (r.measured_basis || [])
-      .filter(row => row && typeof row === 'object' && row.value);
-    const faithPrompt = r.author_question
-      ? `> **Author decision · awaiting acceptance:** ${r.author_question}`
-      : commandment === null && symbol === null
-      ? authorPrompt('What symbol and binding practice make this faith recognisable?') : '';
-    return `
-## ${r.name}
-
-${commandment ? `> “${commandment}”` : ''}
-
-${faithPrompt}
-
-${r.focus_suggestion ? `**Constrained focus suggestion · not canon**\n\n${r.focus_suggestion}` : ''}
-
-${evidence.length ? `**Brief and map evidence**\n${evidence.map(row => `- **${row.label || 'Evidence'}:** ${row.value}`).join('\n')}` : ''}
-
-${kv([
-  ['Domain', loreFieldValue(r, 'domain')],
-  ['Symbol', symbol],
-  ['Priesthood', loreFieldValue(r, 'clergy_title')],
-  ['Creed', loreFieldValue(r, 'primary_doctrine')],
-])}
-
-${symbol === null && suggestions.length ? `**Symbol suggestions · not canon**\n${suggestions.map(row => `- ${row.suggestion} — ${row.basis || ''}`).join('\n')}` : ''}
-`;
-  }).join('\n')}
-  `;
+  return codexContentDomain.religions(lore);
 }
 
 function generateTradeMarkdown(lore) {
-  const t = lore.trade || {};
-  const currency = loreFieldValue(t, 'currency_system');
-  const resources = t.resources || [];
-  const routes = t.routes || [];
-  return `
-# Trade and economy
-
-${currency
-    ? kv([['Currency', currency]])
-    : authorPrompt('What medium of exchange fits these measured routes and resources?')}
-
-${resources.length ? `## Strategic resources
-
-| Resource | Category | Where | What it is for |
-|---|---|---|---|
-${resources.map(r => `| **${r.name}** | ${r.category} | ${r.location} | ${r.use} |`).join('\n')}` : ''}
-
-${routes.length ? `## Trade routes
-
-| Route | From | To | Cargo | Hazard |
-|---|---|---|---|---|
-${routes.map(rt => `| **${rt.name}** | [[${rt.origin}]] | [[${rt.destination}]] | ${rt.goods_traded} | ${rt.major_hazard} |`).join('\n')}` : ''}
-  `;
+  return codexContentDomain.trade(lore);
 }
 
 function generatePlacesMarkdown(lore) {
-  return `
-# Places of power
-
-${(lore.places_of_power || []).map(p => {
-    const relic = loreFieldValue(p, 'rumored_relic');
-    return `
-## [[${p.name}]]
-
-> ${p.origin_legend}
-
-${kv([
-  ['Phenomenon', p.kind],
-  ['Position', p.location],
-  ['Extent', displayUnit('area-km2', p.extent_km2, 0)],
-  ['Manifestation', p.supernatural_phenomenon],
-  ['Rumoured relic', relic],
-])}
-
-${relic === null
-    ? authorPrompt('What, if anything, can be recovered from this place?') : ''}
-`;
-  }).join('\n')}
-  `;
+  return codexContentDomain.places(lore);
 }
 
 function generateHooksMarkdown(lore) {
-  return `
-# Story hooks
-
-${(lore.story_hooks || []).map((h, i) => `
-## ${i + 1}. ${h.title}
-
-> ${h.synopsis}
-
-${Array.isArray(h.causal_chain) && h.causal_chain.length ? `**Measured causal chain**
-
-${h.causal_chain.map((step, index) =>
-    `${index + 1}. **${step.label || `Step ${index + 1}`}** — ${step.detail || ''}`
-  ).join('\n')}
-` : ''}
-${h.author_question ? `**Author question:** ${h.author_question}
-` : ''}
-
-${kv([
-  ['Category', loreFieldValue(h, 'category')],
-  ['Factions', loreFieldValue(h, 'factions_involved')],
-  ['Location', loreFieldValue(h, 'key_location')
-    ? `[[${loreFieldValue(h, 'key_location')}]]` : null],
-])}
-`).join('\n')}
-  `;
+  return codexContentDomain.hooks(lore);
 }
 
 function generateNamingStudio(world) {
-  const registry = world?.summary?.name_registry || world?.name_registry || {};
-  const records = registry.records || [];
-  if (!records.length) return '# Naming studio\n\nGenerate or re-simulate this world once to build its stable name registry.';
-  const audit = registry.audit || {};
-  const important = records.filter(r => r.scope === 'major' ||
-    ['continents', 'realms', 'oceans', 'powers'].includes(r.type));
-  const hasSeverity = (record, severity) =>
-    (record.conflicts || []).some(conflict => conflict.severity === severity);
-  const groups = [
-    { id: 'famous-review', title: 'Author review · famous-name matches',
-      records: records.filter(record => (record.review_warnings || []).length) },
-    { id: 'major-high', title: 'High priority · major names',
-      records: records.filter(record => record.scope === 'major' && hasSeverity(record, 'high')) },
-    { id: 'local-high', title: 'High priority · local names',
-      records: records.filter(record => record.scope === 'local' && hasSeverity(record, 'high')) },
-    { id: 'major-medium', title: 'Review · major names',
-      records: records.filter(record => record.scope === 'major' && !hasSeverity(record, 'high') && hasSeverity(record, 'medium')) },
-    { id: 'local-medium', title: 'Review · local names',
-      records: records.filter(record => record.scope === 'local' && !hasSeverity(record, 'high') && hasSeverity(record, 'medium')) },
-  ];
-  const usedNames = new Set(records.map(record => String(record.canonical || '').toLowerCase()));
-  // Famous-name matches need an explicit keep/replace decision; they should
-  // never be swept into the automatic reader-confusion batch.
-  state.nameBatchSuggestions = groups.filter(group =>
-    ['major-high', 'local-high'].includes(group.id)).flatMap(group => group.records)
-    .filter(record => record.status !== 'locked')
-    .map(record => {
-      const alternative = (record.alternatives || []).find(item =>
-        item.name && !usedNames.has(String(item.name).toLowerCase()));
-      if (!alternative) return null;
-      usedNames.add(String(alternative.name).toLowerCase());
-      return { entity_id: record.id, selected: alternative.name,
-               current: record.canonical, scope: record.scope };
-    }).filter(Boolean);
-  const recordCard = record => `
-    <article class="name-record ${(record.conflicts?.length || record.review_warnings?.length) ? 'has-conflict' : ''}">
-      <span class="eyebrow">${escapeHtml(record.type)} · ${escapeHtml(record.scope)} · ${escapeHtml(record.feature_id)}</span>
-      <h3>${escapeHtml(record.canonical)}</h3>
-      <p>${escapeHtml(record.gloss || 'Meaning not yet recorded')} ${record.language ? `· ${escapeHtml(record.language)}` : ''}</p>
-      ${record.conflicts?.length ? `<div class="name-warning">${record.conflicts.map(c => `<span class="severity-${escapeHtml(c.severity)}">${escapeHtml(c.severity)} · ${escapeHtml(c.name)}</span>`).join('')}</div>` : ''}
-      ${record.review_warnings?.length ? `<div class="name-warning">${record.review_warnings.map(w => `<span class="severity-medium">review · ${escapeHtml(w.message || 'Famous-name match requires author review.')}</span>`).join('')}</div>` : ''}
-      <div class="name-alternatives">${(record.alternatives || []).slice(0, 4).map(a =>
-        `<button type="button" data-ui-action="lock-name" data-entity-id="${escapeHtml(record.id)}" data-name-suggestion="${escapeHtml(a.name)}"><strong>${escapeHtml(a.name)}</strong><span>${escapeHtml(a.gloss || '')}</span></button>`
-      ).join('')}</div>
-      ${record.review_warnings?.length ? `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="lock-name" data-entity-id="${escapeHtml(record.id)}" data-name-suggestion="${escapeHtml(record.canonical)}">Keep this name & mark reviewed</button>` : ''}
-      <button type="button" class="btn btn-ghost btn-sm" data-ui-action="lock-name" data-entity-id="${escapeHtml(record.id)}">Write my own & lock</button>
-    </article>`;
-  const groupedReview = groups.filter(group => group.records.length).map((group, index) => `
-    <details class="name-review-group" ${index === 0 ? 'open' : ''}>
-      <summary><strong>${escapeHtml(group.title)}</strong><span>${group.records.length}</span></summary>
-      <div class="name-studio-grid">${group.records.slice(0, 40).map(recordCard).join('')}</div>
-      ${group.records.length > 40 ? `<p class="name-review-overflow">Showing the first 40 of ${group.records.length}; resolve these and the next group will surface automatically.</p>` : ''}
-    </details>`).join('');
-  return `
-# Naming studio
+  return codexContentDomain.names(world);
+}
 
-> Names are decisions independent of terrain. Locking one records it by stable
-> feature identity, so later regeneration cannot silently replace it.
+async function showAuthorQuestionOnMap(questionId) {
+  return codexContentDomain.showQuestionOnMap(questionId);
+}
 
-${kv([
-  ['Tracked names', audit.total || records.length],
-  ['Locked', audit.locked || 0],
-  ['Locked conflicts', audit.locked_conflicts || 0],
-  ['Exact collisions', audit.exact_collisions || 0],
-  ['Author review', audit.review_required || 0],
-  ['High · major', audit.high_conflicts || 0],
-  ['High · local', audit.local_high_conflicts || 0],
-])}
-
-${groupedReview ? `<section class="name-review-dashboard">
-  <div class="name-review-heading">
-    <div><span class="eyebrow">Reader-confusion review</span><h2>Resolve the important collisions first</h2></div>
-    ${state.nameBatchSuggestions.length ? `<button type="button" class="btn btn-primary btn-sm" data-ui-action="apply-name-batch">Apply ${state.nameBatchSuggestions.length} high-priority alternatives</button>` : ''}
-  </div>
-  <p>Names are grouped by severity and narrative scope. Batch suggestions never replace an already locked choice and remain recoverable through revision history.</p>
-  ${groupedReview}
-</section>` : '<div class="world-health good"><span>No reader-confusion groups need review.</span></div>'}
-
-## Major-name catalogue
-
-<div class="name-studio-grid">
-${important.slice(0, 60).map(recordCard).join('')}
-</div>`;
+function openAuthorQuestionEditor(questionId) {
+  return codexContentDomain.openQuestionEditor(questionId);
 }
 
 async function applySuggestedNameBatch() {
-  if (!state.activeWorldId || !state.nameBatchSuggestions.length) return;
-  const selections = state.nameBatchSuggestions.map(({ entity_id, selected }) =>
-    ({ entity_id, selected }));
-  try {
-    const response = await fetch(`/api/worlds/${state.activeWorldId}/names/batch`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ selections }),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'batch name save failed');
-    await refreshWorldData();
-    state.activeCodexView = 'names';
-    renderActiveCodexView();
-    renderWorldDashboard(state.activeWorldData);
-  } catch (error) {
-    announceInteraction(
-      'failed', 'Suggested names were not applied', error.message,
-      'Existing names and your review decisions are unchanged.');
-  }
-};
+  return codexContentDomain.applySuggestedNameBatch();
+}
 
 async function lockName(entityId, suggested) {
-  if (!state.activeWorldId) return;
-  const selected = suggested || await requestTextInput({
-    title: 'Lock a canonical name',
-    description: 'Choose the name that every lore and text export should use.',
-    confirmLabel: 'Lock name',
-  });
-  if (!selected) return;
-  try {
-    const response = await fetch(`/api/worlds/${state.activeWorldId}/names`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ entity_id: entityId, selected, locked: true })
-    });
-    if (!response.ok) throw new Error((await response.json()).error || 'name save failed');
-    await refreshWorldData();
-    state.activeCodexView = 'names';
-    renderActiveCodexView();
-    renderWorldDashboard(state.activeWorldData);
-  } catch (error) {
-    announceInteraction(
-      'failed', 'Name was not locked', error.message,
-      'The current canonical name remains unchanged.');
-  }
-};
+  return codexContentDomain.lockName(entityId, suggested);
+}
 
 // ==========================================================================
 // Deep-Time Geological Foundry

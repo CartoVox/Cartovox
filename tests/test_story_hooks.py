@@ -121,10 +121,10 @@ def test_codex_and_dashboard_expose_chain_and_author_question(tmp_path: Path):
     _write_story_hooks(str(tmp_path), "Testworld", hooks)
 
     document = (tmp_path / "Story_Hooks.md").read_text(encoding="utf-8")
-    app = Path("web/app.js").read_text(encoding="utf-8")
+    codex_content = Path("web/codex-content.js").read_text(encoding="utf-8")
     assert "**Measured causal chain**" in document
     assert "**Author question:**" in document
     assert "ash fall carried downwind off the burning chain" in document
-    assert "h.causal_chain" in app
-    assert "h.author_question" in app
-    assert "Measured causal chain" in app
+    assert "h.causal_chain" in codex_content
+    assert "h.author_question" in codex_content
+    assert "Measured causal chain" in codex_content

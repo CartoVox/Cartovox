@@ -218,8 +218,11 @@ def test_legacy_duplicate_culture_names_get_distinct_codex_targets(tmp_path):
 
 
 def test_locked_culture_conflicts_are_visible_on_the_world_dashboard():
-    script = (Path(__file__).parents[1] / "web" / "app.js").read_text(
-        encoding="utf-8")
+    web = Path(__file__).parents[1] / "web"
+    script = "\n".join((
+        (web / "app.js").read_text(encoding="utf-8"),
+        (web / "codex-content.js").read_text(encoding="utf-8"),
+    ))
 
     assert "lore.culture_name_conflicts" in script
     assert "Locked culture names conflict" in script

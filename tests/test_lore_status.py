@@ -201,16 +201,16 @@ def test_reapply_preserves_author_status_and_is_idempotent(tmp_path: Path):
 
 
 def test_dashboard_uses_status_aware_sparse_lore_helpers():
-    app = Path("web/app.js").read_text(encoding="utf-8")
-    assert "function loreFieldValue" in app
-    assert "function authorPrompt" in app
+    content = Path("web/codex-content.js").read_text(encoding="utf-8")
+    assert "function loreFieldValue" in content
+    assert "function authorPrompt" in content
     for old_direct_render in (
         "['Architecture', c.architecture]",
         "['Symbol', r.holy_symbol]",
         "['Rumoured relic', p.rumored_relic]",
         "['Factions', h.factions_involved || '—']",
     ):
-        assert old_direct_render not in app
+        assert old_direct_render not in content
 
 
 def test_lore_reapply_refreshes_the_map_header_revision_badge():
