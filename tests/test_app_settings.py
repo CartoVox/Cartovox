@@ -119,7 +119,8 @@ STATE_OWNERSHIP = {
 #: Keys built per world at runtime. Same rules, but the scanner cannot see a
 #: literal, so they are matched by the template that produces them.
 PREFIXED_STATE_OWNERSHIP = {
-    "atlasStudio.loreOverlay.": ("app.js", CLEAR, "per-world overlay choices"),
+    "atlasStudio.loreOverlay.": (
+        "world-exploration.js", CLEAR, "per-world overlay choices"),
     "atlasStudio.campaignDraft.": (
         "campaign.js", RETAIN,
         "unsaved campaign profile text and visibility choices"),

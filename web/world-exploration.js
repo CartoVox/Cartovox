@@ -1,0 +1,527 @@
+/*
+ * Atlas Studio world-exploration controller.
+ *
+ * Saved Lore coordinates and regional summaries remain server-owned. This
+ * module owns the map overlays, regional lens presentation, persistence, and
+ * their browser listeners.
+ */
+(function attachAtlasWorldExploration(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasWorldExploration = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function worldExplorationModule() {
+  'use strict';
+
+  function create(context = {}) {
+    const doc = context.document || {};
+    const state = context.state || {};
+    const elements = context.elements || {};
+    const storage = context.storage;
+    const request = context.fetch;
+    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const displayUnit = context.displayUnit || (() => '—');
+    const currentUnits = context.currentUnits || (() => 'metric');
+    const currentMapView = context.currentMapView || (() => null);
+    const currentGeoFrame = context.currentGeoFrame || (() => null);
+    const mapGeometry = context.mapGeometry || {};
+    const syncMapMeasurementOverlay =
+      context.syncMapMeasurementOverlay || (() => {});
+    const syncEditorOverlay = context.syncEditorOverlay || (() => {});
+    const claimWorldPanel = context.claimWorldPanel || (() => {});
+    const selectMapView = context.selectMapView || (() => {});
+    const setMapMeasureEnabled = context.setMapMeasureEnabled || (() => {});
+    const switchTab = context.switchTab || (() => {});
+    const renderActiveCodexView = context.renderActiveCodexView || (() => {});
+    const saveActiveRegionToCampaign =
+      context.saveActiveRegionToCampaign || (() => {});
+    const createRegionalProjectFromLens =
+      context.createRegionalProjectFromLens || (() => {});
+    const createOption = context.createOption
+      || ((text, value) => ({ text, value }));
+    const logWarn = context.logWarn || (() => {});
+    const ownedListeners = [];
+    let initialized = false;
+    let loadVersion = 0;
+
+    function listen(target, type, handler, options) {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      target.addEventListener(type, handler, options);
+      ownedListeners.push({ target, type, handler, options });
+    }
+
+    function loreOverlayStorageKey() {
+      return `atlasStudio.loreOverlay.${state.activeWorldId || 'none'}`;
+    }
+
+    function saveLoreOverlayChoices() {
+      if (!state.activeWorldId) return;
+      try {
+        storage?.setItem(loreOverlayStorageKey(), JSON.stringify({
+          enabled: state.loreOverlayEnabled,
+          categories: Array.from(state.loreOverlayCategories),
+        }));
+      } catch (_) { /* local persistence may be unavailable */ }
+    }
+
+    function restoreLoreOverlayChoices(data) {
+      let saved = null;
+      try {
+        saved = JSON.parse(storage?.getItem(loreOverlayStorageKey()) || 'null');
+      } catch (_) { saved = null; }
+      const valid = new Set((data.categories || []).map(row => row.id));
+      const selected = Array.isArray(saved?.categories)
+        ? saved.categories.filter(value => valid.has(value))
+        : (data.categories || []).filter(
+          row => row.default !== false).map(row => row.id);
+      state.loreOverlayCategories = new Set(selected);
+      state.loreOverlayEnabled = Boolean(saved?.enabled);
+    }
+
+    function refreshLoreOverlayVisibility() {
+      const view = currentMapView();
+      syncLoreOverlay();
+      const canPlace = Boolean(
+        view && view.layout === 'world-map' && view.inspectable !== false);
+      const visible = state.loreOverlayEnabled && canPlace && state.loreMapData;
+      elements.loreMapOverlay?.classList.toggle('hidden', !visible);
+      elements.loreOverlayPanel?.classList.toggle(
+        'hidden', !state.loreOverlayEnabled);
+      const button = doc.getElementById('btn-lore-overlay');
+      button?.setAttribute('aria-pressed', String(state.loreOverlayEnabled));
+      if (button) {
+        button.textContent = state.loreOverlayEnabled ? 'Lore on' : 'Lore';
+      }
+      if (state.loreOverlayEnabled && !canPlace) {
+        const note = doc.getElementById('lore-overlay-note');
+        if (note) {
+          note.textContent =
+            'Choose an inspectable whole-world map to place these coordinates.';
+        }
+      }
+    }
+
+    function renderLoreOverlay() {
+      const data = state.loreMapData;
+      const svg = elements.loreMapOverlay;
+      const choices = elements.loreOverlayCategories;
+      if (!data || !svg || !choices) return;
+      const colour = new Map(
+        (data.categories || []).map(row => [row.id, row.colour]));
+      choices.innerHTML = (data.categories || []).map(category => `
+        <label>
+          <input type="checkbox" data-lore-category="${escapeHtml(category.id)}"
+                 ${state.loreOverlayCategories.has(category.id) ? 'checked' : ''}
+                 ${category.count ? '' : `disabled data-disabled-reason="No ${escapeHtml(category.label).toLowerCase()} are available in this world."`}>
+          <i style="--marker-colour:${escapeHtml(category.colour)}"></i>
+          <span>${escapeHtml(category.label)}</span>
+          <em>${Number(category.count || 0).toLocaleString()}</em>
+        </label>`).join('');
+      const visible = (data.features || []).filter(feature =>
+        state.loreOverlayCategories.has(feature.category));
+      svg.innerHTML = visible.map(feature => {
+        const radius = feature.category === 'capitals'
+          || feature.category === 'wonders' ? 6.2 : 4.6;
+        return `<g class="lore-marker" tabindex="0" role="button"
+                   aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
+                   data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}"
+                   style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#e4b85f')}">
+                  <circle class="lore-marker-ring" r="${radius}"></circle>
+                  <circle class="lore-marker-core" r="1.65"></circle>
+                  <title>${escapeHtml(feature.name)}</title>
+                </g>`;
+      }).join('');
+      syncLoreOverlay();
+      const note = doc.getElementById('lore-overlay-note');
+      if (note) note.textContent = data.note || '';
+      refreshLoreOverlayVisibility();
+    }
+
+    function syncLoreOverlay() {
+      const svg = elements.loreMapOverlay;
+      const image = elements.activeMapImg;
+      if (!svg || !image) return;
+      const plate = mapGeometry.geoRectInLayout?.(
+        image, currentGeoFrame());
+      if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
+      svg.style.left = `${plate.left}px`;
+      svg.style.top = `${plate.top}px`;
+      svg.style.width = `${plate.width}px`;
+      svg.style.height = `${plate.height}px`;
+      svg.setAttribute(
+        'viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
+      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.querySelectorAll('.lore-marker').forEach(marker => {
+        const fraction = mapGeometry.latLonToFraction?.(
+          Number(marker.dataset.lat), Number(marker.dataset.lon));
+        if (!fraction) return;
+        marker.setAttribute(
+          'transform', `translate(${(fraction.x * plate.width).toFixed(3)} `
+            + `${(fraction.y * plate.height).toFixed(3)})`);
+      });
+    }
+
+    function syncMapOverlays() {
+      syncLoreOverlay();
+      syncMapMeasurementOverlay();
+      syncEditorOverlay();
+    }
+
+    function closeLoreFeature() {
+      state.activeLoreFeatureId = null;
+      elements.loreFeatureCard?.classList.add('hidden');
+    }
+
+    function openLoreFeature(featureId) {
+      const feature = state.loreMapData?.features?.find(
+        row => row.id === featureId);
+      if (!feature || !elements.loreFeatureCard) return;
+      state.activeLoreFeatureId = feature.id;
+      doc.getElementById('lore-feature-kind').textContent =
+        feature.kind || 'Mapped lore';
+      doc.getElementById('lore-feature-name').textContent = feature.name;
+      const meta = [
+        feature.realm, feature.culture, feature.canon_status,
+        `${Math.abs(feature.lat).toFixed(1)}°${feature.lat >= 0 ? 'N' : 'S'} · ${Math.abs(feature.lon).toFixed(1)}°${feature.lon >= 0 ? 'E' : 'W'}`,
+      ].filter(Boolean);
+      const hooks = feature.story_hooks?.length
+        ? `<p><strong>Story hooks:</strong> ${feature.story_hooks.map(
+          escapeHtml).join(' · ')}</p>` : '';
+      doc.getElementById('lore-feature-body').innerHTML = `
+        <div class="lore-feature-meta">${meta.map(
+          value => `<span>${escapeHtml(value)}</span>`).join('')}</div>
+        <p>${escapeHtml(feature.summary
+          || 'A mapped place awaiting the author’s interpretation.')}</p>
+        ${hooks}
+        <div class="lore-feature-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-lore-action="region">Explore region</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-lore-action="codex">Open in Lore</button>
+        </div>`;
+      claimWorldPanel('lore-feature-card');
+      elements.cellInspector?.classList.add('hidden');
+      elements.loreFeatureCard.classList.remove('hidden');
+    }
+
+    function setLoreOverlayEnabled(enabled) {
+      state.loreOverlayEnabled = Boolean(enabled && state.activeWorldId);
+      if (state.loreOverlayEnabled && !state.loreMapData) {
+        loadWorldExploration().then(renderLoreOverlay);
+      }
+      renderLoreOverlay();
+      saveLoreOverlayChoices();
+    }
+
+    function setRegionLensArmed(armed) {
+      if (armed && state.climateExplainArmed) setClimateExplainArmed(false);
+      if (armed && state.mapMeasureEnabled) setMapMeasureEnabled(false);
+      state.regionLensArmed = Boolean(armed && state.activeWorldId);
+      const button = doc.getElementById('btn-region-lens');
+      button?.setAttribute('aria-pressed', String(state.regionLensArmed));
+      if (button) {
+        button.textContent = state.regionLensArmed
+          ? 'Choose centre…' : 'Regional lens';
+      }
+      if (state.regionLensArmed) {
+        const view = currentMapView();
+        if (!view || view.layout !== 'world-map'
+            || view.inspectable === false) selectMapView('relief');
+        if (elements.mapMouseCoords) {
+          elements.mapMouseCoords.textContent =
+            'Choose the centre of the regional lens';
+        }
+      }
+    }
+
+    function setClimateExplainArmed(armed) {
+      if (armed && state.regionLensArmed) setRegionLensArmed(false);
+      if (armed && state.mapMeasureEnabled) setMapMeasureEnabled(false);
+      state.climateExplainArmed = Boolean(armed && state.activeWorldId);
+      const button = doc.getElementById('btn-climate-explain');
+      button?.setAttribute('aria-pressed', String(state.climateExplainArmed));
+      if (button) {
+        button.textContent = state.climateExplainArmed
+          ? 'Choose climate cell…' : 'Explain climate';
+      }
+      if (state.climateExplainArmed) {
+        const view = currentMapView();
+        if (!view || view.layout !== 'world-map'
+            || view.inspectable === false) selectMapView('relief');
+        if (elements.mapMouseCoords) {
+          elements.mapMouseCoords.textContent =
+            'Choose a map cell to explain its climate';
+        }
+      }
+    }
+
+    function regionImageUrl(region, view = null) {
+      if (!state.activeWorldId || !region) return '';
+      const params = new URLSearchParams({
+        lat: region.center.lat,
+        lon: region.center.lon,
+        radius_km: region.radius_km,
+        view: view || doc.getElementById('region-view')?.value || 'relief',
+      });
+      return `/api/worlds/${encodeURIComponent(state.activeWorldId)}/region/image?${params}`;
+    }
+
+    function renderRegionalBrief(region) {
+      if (!region) return;
+      state.activeRegion = region;
+      doc.getElementById('region-title').textContent =
+        region.title || 'Regional lens';
+      const image = doc.getElementById('region-map-image');
+      if (image) image.src = regionImageUrl(region);
+      const stats = region.stats || {};
+      const percent = value => value == null
+        ? '—' : `${Math.round(Number(value) * 100)}%`;
+      const entries = [
+        ['Land', percent(stats.land_share)],
+        ['Mean elevation', displayUnit(
+          'length-m', stats.mean_land_elevation_m, 0)],
+        ['Highest point', displayUnit(
+          'length-m', stats.highest_elevation_m, 0)],
+        ['Ecology', stats.dominant_biome || '—'],
+        ['Mean climate', stats.mean_temperature_c == null ? '—'
+          : `${displayUnit('temperature-c', stats.mean_temperature_c, 1)} · ${displayUnit('precipitation-mm', stats.mean_rainfall_mm || 0, currentUnits() === 'imperial' ? 1 : 0)}`],
+        ['Largest realm', stats.dominant_realm || 'Unclaimed / mixed'],
+      ];
+      doc.getElementById('region-summary').innerHTML = entries.map(
+        ([label, value]) =>
+          `<div class="region-stat"><span>${escapeHtml(label)}</span><strong title="${escapeHtml(value)}">${escapeHtml(value)}</strong></div>`
+      ).join('') + `<p class="region-narrative">${
+        (region.narrative || []).map(escapeHtml).join('. ')}${
+        region.narrative?.length ? '.' : ''}</p>`;
+      const nearby = region.nearby_features || [];
+      doc.getElementById('region-nearby').innerHTML = nearby.length
+        ? `<strong>Nearby named features</strong><div class="region-nearby-list">${nearby.slice(0, 18).map(feature =>
+          `<button type="button" data-region-feature="${escapeHtml(feature.id)}">${escapeHtml(feature.name)} · ${escapeHtml(displayUnit('distance-km', feature.distance_km, 0))}</button>`
+        ).join('')}</div>`
+        : '<strong>No named feature lies inside this lens yet</strong>';
+      claimWorldPanel('region-explorer');
+      elements.regionExplorer?.classList.remove('hidden');
+      elements.cellInspector?.classList.add('hidden');
+      closeLoreFeature();
+    }
+
+    async function loadRegionAt(lat, lon, radius = null, title = null) {
+      if (!state.activeWorldId) return;
+      const radiusControl = doc.getElementById('region-radius');
+      const radiusKm = Number(radius || radiusControl?.value || 1400);
+      claimWorldPanel('region-explorer');
+      elements.regionExplorer?.classList.remove('hidden');
+      doc.getElementById('region-title').textContent =
+        title || 'Reading saved region…';
+      doc.getElementById('region-summary').innerHTML =
+        '<p class="region-narrative">Summarising terrain, climate, water, society, and nearby lore…</p>';
+      try {
+        const worldId = state.activeWorldId;
+        const params = new URLSearchParams({
+          lat, lon, radius_km: radiusKm,
+        });
+        const response = await request(
+          `/api/worlds/${encodeURIComponent(worldId)}/region?${params}`);
+        const region = await response.json();
+        if (!response.ok) {
+          throw new Error(region.error || 'Could not read this region');
+        }
+        if (state.activeWorldId !== worldId) return;
+        if (title) region.title = title;
+        if (radiusControl) {
+          const exact = String(region.radius_km);
+          if (![...radiusControl.options].some(
+            option => option.value === exact)) {
+            radiusControl.add(createOption(
+              displayUnit('distance-km', region.radius_km, 0), exact));
+          }
+          radiusControl.value = exact;
+        }
+        renderRegionalBrief(region);
+      } catch (error) {
+        doc.getElementById('region-summary').innerHTML =
+          `<p class="region-narrative">${escapeHtml(error.message)}</p>`;
+      }
+    }
+
+    function renderRegionCatalog() {
+      const data = state.regionCatalog;
+      if (!data) return;
+      const preset = doc.getElementById('region-preset');
+      const radius = doc.getElementById('region-radius');
+      const view = doc.getElementById('region-view');
+      if (!preset || !radius || !view) return;
+      preset.innerHTML = '<option value="">Choose on map…</option>'
+        + (data.regions || []).map((row, index) =>
+          `<option value="${index}">${escapeHtml(row.title)}</option>`).join('');
+      const selectedRadius = Number(radius.value || 1400);
+      radius.innerHTML = (
+        data.radius_options_km || [500, 900, 1400, 2200, 3500]
+      ).map(value =>
+        `<option value="${value}" ${value === selectedRadius ? 'selected' : ''}>${escapeHtml(displayUnit('distance-km', value, 0))}</option>`
+      ).join('');
+      view.innerHTML = (data.views || []).map(row =>
+        `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`
+      ).join('');
+    }
+
+    async function loadWorldExploration(options = {}) {
+      if (!state.activeWorldId) return;
+      if (state.loreMapData?.worldId === state.activeWorldId
+          && !options.force) return;
+      const version = ++loadVersion;
+      const worldId = state.activeWorldId;
+      const base = `/api/worlds/${encodeURIComponent(worldId)}`;
+      try {
+        const [loreResponse, regionResponse] = await Promise.all([
+          request(`${base}/lore-map`), request(`${base}/regions`),
+        ]);
+        const lore = await loreResponse.json();
+        const regions = await regionResponse.json();
+        if (!loreResponse.ok) {
+          throw new Error(lore.error || 'Could not load map lore');
+        }
+        if (!regionResponse.ok) {
+          throw new Error(regions.error || 'Could not load regions');
+        }
+        if (version !== loadVersion || state.activeWorldId !== worldId) return;
+        lore.worldId = worldId;
+        regions.worldId = worldId;
+        state.loreMapData = lore;
+        state.regionCatalog = regions;
+        restoreLoreOverlayChoices(lore);
+        renderLoreOverlay();
+        renderRegionCatalog();
+      } catch (error) {
+        if (version === loadVersion && state.activeWorldId === worldId) {
+          logWarn('Could not load world exploration tools:', error);
+        }
+      }
+    }
+
+    function setupWorldExploration() {
+      if (initialized) return controller;
+      const loreButton = doc.getElementById('btn-lore-overlay');
+      const regionButton = doc.getElementById('btn-region-lens');
+      if (!loreButton && !regionButton && !elements.loreMapOverlay) {
+        return controller;
+      }
+      initialized = true;
+      listen(loreButton, 'click', () =>
+        setLoreOverlayEnabled(!state.loreOverlayEnabled));
+      listen(doc.getElementById('btn-close-lore-overlay'), 'click', () =>
+        setLoreOverlayEnabled(false));
+      listen(regionButton, 'click', () =>
+        setRegionLensArmed(!state.regionLensArmed));
+      listen(doc.getElementById('btn-climate-explain'), 'click', () =>
+        setClimateExplainArmed(!state.climateExplainArmed));
+      listen(doc.getElementById('btn-close-region'), 'click', () =>
+        elements.regionExplorer?.classList.add('hidden'));
+      listen(doc.getElementById('btn-close-lore-feature'),
+        'click', closeLoreFeature);
+      listen(elements.loreOverlayCategories, 'change', event => {
+        const input = event.target.closest('[data-lore-category]');
+        if (!input) return;
+        if (input.checked) {
+          state.loreOverlayCategories.add(input.dataset.loreCategory);
+        } else {
+          state.loreOverlayCategories.delete(input.dataset.loreCategory);
+        }
+        renderLoreOverlay();
+        saveLoreOverlayChoices();
+      });
+      listen(elements.loreMapOverlay, 'pointerdown',
+        event => event.stopPropagation());
+      const activateMarker = event => {
+        const marker = event.target.closest('[data-lore-feature]');
+        if (marker) openLoreFeature(marker.dataset.loreFeature);
+      };
+      listen(elements.loreMapOverlay, 'click', activateMarker);
+      listen(elements.loreMapOverlay, 'keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          activateMarker(event);
+        }
+      });
+      listen(elements.loreFeatureCard, 'click', event => {
+        const action = event.target.closest(
+          '[data-lore-action]')?.dataset.loreAction;
+        const feature = state.loreMapData?.features?.find(
+          row => row.id === state.activeLoreFeatureId);
+        if (!action || !feature) return;
+        if (action === 'region') {
+          loadRegionAt(feature.lat, feature.lon, 900, feature.name);
+        }
+        if (action === 'codex') {
+          state.activeCodexView = feature.codex_view || 'overview';
+          state.codexSearchQuery = feature.name;
+          if (elements.codexSearchInput) {
+            elements.codexSearchInput.value = feature.name;
+          }
+          switchTab('dossier');
+          renderActiveCodexView();
+        }
+      });
+      listen(doc.getElementById('region-preset'), 'change', event => {
+        const row = state.regionCatalog?.regions?.[Number(event.target.value)];
+        if (row) loadRegionAt(row.lat, row.lon, row.radius_km, row.title);
+      });
+      listen(doc.getElementById('region-radius'), 'change', event => {
+        if (state.activeRegion) {
+          loadRegionAt(
+            state.activeRegion.center.lat, state.activeRegion.center.lon,
+            Number(event.target.value), state.activeRegion.title);
+        }
+      });
+      listen(doc.getElementById('region-view'), 'change', () => {
+        if (state.activeRegion) {
+          doc.getElementById('region-map-image').src =
+            regionImageUrl(state.activeRegion);
+        }
+      });
+      listen(doc.getElementById('btn-save-region-campaign'),
+        'click', saveActiveRegionToCampaign);
+      listen(doc.getElementById('btn-promote-region-project'),
+        'click', createRegionalProjectFromLens);
+      listen(doc.getElementById('region-nearby'), 'click', event => {
+        const button = event.target.closest('[data-region-feature]');
+        if (!button) return;
+        elements.regionExplorer?.classList.add('hidden');
+        openLoreFeature(button.dataset.regionFeature);
+      });
+      return controller;
+    }
+
+    function dispose() {
+      loadVersion += 1;
+      while (ownedListeners.length) {
+        const listener = ownedListeners.pop();
+        listener.target.removeEventListener?.(
+          listener.type, listener.handler, listener.options);
+      }
+      initialized = false;
+    }
+
+    const controller = Object.freeze({
+      init: setupWorldExploration,
+      render: renderLoreOverlay,
+      dispose,
+      load: loadWorldExploration,
+      saveChoices: saveLoreOverlayChoices,
+      restoreChoices: restoreLoreOverlayChoices,
+      refreshVisibility: refreshLoreOverlayVisibility,
+      syncLore: syncLoreOverlay,
+      syncAll: syncMapOverlays,
+      closeFeature: closeLoreFeature,
+      openFeature: openLoreFeature,
+      setLoreEnabled: setLoreOverlayEnabled,
+      setRegionArmed: setRegionLensArmed,
+      setClimateArmed: setClimateExplainArmed,
+      regionImageUrl,
+      renderRegion: renderRegionalBrief,
+      loadRegion: loadRegionAt,
+      renderRegionCatalog,
+    });
+    return controller;
+  }
+
+  return { create };
+}));

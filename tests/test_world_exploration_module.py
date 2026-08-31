@@ -1,0 +1,176 @@
+"""Behavior-preserving World Exploration frontend extraction."""
+
+import json
+import re
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "world-exploration.js").as_posix()
+    source = textwrap.dedent(f"""
+        const exploration = require({json.dumps(module)});
+        const result = (() => {{ {script} }})();
+        Promise.resolve(result).then(value =>
+          process.stdout.write(JSON.stringify(value)));
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_world_exploration_lifecycle_owns_all_seventeen_listeners_once():
+    result = _run("""
+      const changes = [], controls = new Map();
+      const control = id => {
+        if (!controls.has(id)) controls.set(id, {
+          addEventListener(type) { changes.push(['add', id, type]); },
+          removeEventListener(type) { changes.push(['remove', id, type]); },
+        });
+        return controls.get(id);
+      };
+      const controller = exploration.create({
+        document: {getElementById: control}, state: {},
+        elements: {
+          loreOverlayCategories: control('lore-overlay-categories'),
+          loreMapOverlay: control('lore-map-overlay'),
+          loreFeatureCard: control('lore-feature-card'),
+        },
+      });
+      const first = controller.init(), second = controller.init();
+      const added = changes.slice();
+      controller.dispose(); controller.dispose();
+      return {
+        same: first === controller && second === controller,
+        lifecycle: ['init', 'render', 'dispose'].every(
+          name => typeof controller[name] === 'function'),
+        added, removed: changes.slice(added.length),
+      };
+    """)
+    assert result["same"] is True
+    assert result["lifecycle"] is True
+    assert result["added"] == [
+        *[["add", id_, event] for id_, event in (
+            ("btn-lore-overlay", "click"),
+            ("btn-close-lore-overlay", "click"),
+            ("btn-region-lens", "click"),
+            ("btn-climate-explain", "click"),
+            ("btn-close-region", "click"),
+            ("btn-close-lore-feature", "click"),
+            ("lore-overlay-categories", "change"),
+            ("lore-map-overlay", "pointerdown"),
+            ("lore-map-overlay", "click"),
+            ("lore-map-overlay", "keydown"),
+            ("lore-feature-card", "click"),
+            ("region-preset", "change"),
+            ("region-radius", "change"),
+            ("region-view", "change"),
+            ("btn-save-region-campaign", "click"),
+            ("btn-promote-region-project", "click"),
+            ("region-nearby", "click"),
+        )],
+    ]
+    assert result["removed"] == [
+        ["remove", row[1], row[2]] for row in reversed(result["added"])
+    ]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_overlay_preferences_are_world_scoped_and_drop_unknown_categories():
+    result = _run("""
+      const writes = [];
+      const storage = {
+        getItem(key) { return JSON.stringify({
+          enabled: true, categories: ['capitals', 'removed-category'],
+        }); },
+        setItem(key, value) { writes.push([key, JSON.parse(value)]); },
+      };
+      const state = {activeWorldId:'world_7', loreOverlayEnabled:false,
+        loreOverlayCategories:new Set()};
+      const controller = exploration.create({document:{}, state, storage});
+      controller.restoreChoices({categories:[
+        {id:'capitals', default:true}, {id:'wonders', default:true},
+      ]});
+      controller.saveChoices();
+      return {enabled:state.loreOverlayEnabled,
+        categories:[...state.loreOverlayCategories], writes};
+    """)
+    assert result == {
+        "enabled": True,
+        "categories": ["capitals"],
+        "writes": [["atlasStudio.loreOverlay.world_7", {
+            "enabled": True, "categories": ["capitals"],
+        }]],
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_regional_image_url_preserves_saved_world_identity_and_view():
+    result = _run("""
+      const controller = exploration.create({
+        document:{}, state:{activeWorldId:'world one'},
+      });
+      return controller.regionImageUrl({
+        center:{lat:12.5, lon:-8}, radius_km:900,
+      }, 'biomes');
+    """)
+    assert result == (
+        "/api/worlds/world%20one/region/image?"
+        "lat=12.5&lon=-8&radius_km=900&view=biomes"
+    )
+
+
+def test_world_exploration_loads_before_consumers_and_keeps_private_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    assert index.index('src="world-exploration.js"') < index.index(
+        'src="atlas-browser.js"')
+    assert index.index('src="world-exploration.js"') < index.index(
+        'src="app.js"')
+    assert "const worldExplorationDomain = window.AtlasWorldExploration.create({" in app
+    for name, owner in (
+        ("saveLoreOverlayChoices", "saveChoices"),
+        ("refreshLoreOverlayVisibility", "refreshVisibility"),
+        ("renderLoreOverlay", "render"),
+        ("syncLoreOverlay", "syncLore"),
+        ("syncMapOverlays", "syncAll"),
+        ("closeLoreFeature", "closeFeature"),
+        ("openLoreFeature", "openFeature"),
+        ("setLoreOverlayEnabled", "setLoreEnabled"),
+        ("setRegionLensArmed", "setRegionArmed"),
+        ("setClimateExplainArmed", "setClimateArmed"),
+        ("regionImageUrl", "regionImageUrl"),
+        ("renderRegionalBrief", "renderRegion"),
+        ("loadRegionAt", "loadRegion"),
+        ("renderRegionCatalog", "renderRegionCatalog"),
+        ("loadWorldExploration", "load"),
+        ("setupWorldExploration", "init"),
+    ):
+        assert f"function {name}" in app
+        assert f"worldExplorationDomain.{owner}" in app
+
+
+def test_world_exploration_owns_routes_escaping_and_stale_load_guard():
+    source = (WEB / "world-exploration.js").read_text(encoding="utf-8")
+    for route in ("/lore-map", "/regions", "/region?", "/region/image?"):
+        assert route in source
+    for value in (
+        "category.id", "category.label", "feature.name", "feature.id",
+        "row.title", "error.message",
+    ):
+        assert f"escapeHtml({value})" in source
+    assert re.search(r"escapeHtml\(feature\.summary\s*\|\|", source)
+    assert "version !== loadVersion || state.activeWorldId !== worldId" in source

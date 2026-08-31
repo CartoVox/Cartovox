@@ -376,6 +376,31 @@ const loreEditorDomain = window.AtlasLoreEditor.create({
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
 });
 
+const worldExplorationDomain = window.AtlasWorldExploration.create({
+  document,
+  state,
+  elements,
+  storage: localStorage,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  displayUnit,
+  currentUnits: () => window.AtlasUnits?.current() || 'metric',
+  currentMapView,
+  currentGeoFrame,
+  mapGeometry: window.AtlasMapGeometry,
+  syncMapMeasurementOverlay,
+  syncEditorOverlay: () => window.mapEditor?.syncPreviewOverlay(),
+  claimWorldPanel,
+  selectMapView,
+  setMapMeasureEnabled,
+  switchTab,
+  renderActiveCodexView,
+  saveActiveRegionToCampaign,
+  createRegionalProjectFromLens,
+  createOption: (text, value) => new Option(text, value),
+  logWarn: (...args) => console.warn(...args),
+});
+
 const atlasPlateBrowserDomain = window.AtlasPlateBrowser.create({
   document,
   window,
@@ -5442,362 +5467,70 @@ function renderMapLayerLegend(view) {
 }
 
 // =====================================================================
-// Interactive lore overlays and regional lenses
+// World Exploration — compatibility shims
 // =====================================================================
-function loreOverlayStorageKey() {
-  return `atlasStudio.loreOverlay.${state.activeWorldId || 'none'}`;
-}
-
 function saveLoreOverlayChoices() {
-  if (!state.activeWorldId) return;
-  try {
-    localStorage.setItem(loreOverlayStorageKey(), JSON.stringify({
-      enabled: state.loreOverlayEnabled,
-      categories: Array.from(state.loreOverlayCategories),
-    }));
-  } catch (_) { /* local persistence may be unavailable */ }
-}
-
-function restoreLoreOverlayChoices(data) {
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(loreOverlayStorageKey()) || 'null'); }
-  catch (_) { saved = null; }
-  const valid = new Set((data.categories || []).map(row => row.id));
-  const selected = Array.isArray(saved?.categories)
-    ? saved.categories.filter(value => valid.has(value))
-    : (data.categories || []).filter(row => row.default !== false).map(row => row.id);
-  state.loreOverlayCategories = new Set(selected);
-  state.loreOverlayEnabled = Boolean(saved?.enabled);
+  return worldExplorationDomain.saveChoices();
 }
 
 function refreshLoreOverlayVisibility() {
-  const view = currentMapView();
-  // Re-selecting the layer that is already shown fires neither a load event
-  // nor a resize, so register the plate here as well.
-  syncLoreOverlay();
-  const canPlace = Boolean(view && view.layout === 'world-map' && view.inspectable !== false);
-  const visible = state.loreOverlayEnabled && canPlace && state.loreMapData;
-  elements.loreMapOverlay?.classList.toggle('hidden', !visible);
-  elements.loreOverlayPanel?.classList.toggle('hidden', !state.loreOverlayEnabled);
-  const button = document.getElementById('btn-lore-overlay');
-  button?.setAttribute('aria-pressed', String(state.loreOverlayEnabled));
-  if (button) button.textContent = state.loreOverlayEnabled ? 'Lore on' : 'Lore';
-  if (state.loreOverlayEnabled && !canPlace) {
-    const note = document.getElementById('lore-overlay-note');
-    if (note) note.textContent = 'Choose an inspectable whole-world map to place these coordinates.';
-  }
+  return worldExplorationDomain.refreshVisibility();
 }
 
 function renderLoreOverlay() {
-  const data = state.loreMapData;
-  const svg = elements.loreMapOverlay;
-  const choices = elements.loreOverlayCategories;
-  if (!data || !svg || !choices) return;
-  const colour = new Map((data.categories || []).map(row => [row.id, row.colour]));
-  choices.innerHTML = (data.categories || []).map(category => `
-    <label>
-      <input type="checkbox" data-lore-category="${escapeHtml(category.id)}"
-             ${state.loreOverlayCategories.has(category.id) ? 'checked' : ''}
-             ${category.count ? '' : `disabled data-disabled-reason="No ${escapeHtml(category.label).toLowerCase()} are available in this world."`}>
-      <i style="--marker-colour:${escapeHtml(category.colour)}"></i>
-      <span>${escapeHtml(category.label)}</span>
-      <em>${Number(category.count || 0).toLocaleString()}</em>
-    </label>`).join('');
-  const visible = (data.features || []).filter(feature =>
-    state.loreOverlayCategories.has(feature.category));
-  // Each marker carries its own coordinates and is placed by syncLoreOverlay,
-  // which is the only code that knows where the plate is. The saved lore
-  // coordinates are used exactly as stored — nothing here migrates them.
-  svg.innerHTML = visible.map(feature => {
-    const radius = feature.category === 'capitals' || feature.category === 'wonders' ? 6.2 : 4.6;
-    return `<g class="lore-marker" tabindex="0" role="button"
-               aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
-               data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}"
-               style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#e4b85f')}">
-              <circle class="lore-marker-ring" r="${radius}"></circle>
-              <circle class="lore-marker-core" r="1.65"></circle>
-              <title>${escapeHtml(feature.name)}</title>
-            </g>`;
-  }).join('');
-  syncLoreOverlay();
-  const note = document.getElementById('lore-overlay-note');
-  if (note) note.textContent = data.note || '';
-  refreshLoreOverlayVisibility();
+  return worldExplorationDomain.render();
 }
 
-// Lay the marker plane exactly over the plate.
-//
-// The overlay used to be stretched across the whole stage and left to fit
-// itself with preserveAspectRatio, which only agreed with the image when the
-// sheet happened to be exactly 2:1 and carried no margins. Sizing the SVG to
-// the measured plate instead makes one marker unit one CSS pixel, and pan and
-// zoom then come free from the shared stage transform.
 function syncLoreOverlay() {
-  const svg = elements.loreMapOverlay;
-  const img = elements.activeMapImg;
-  if (!svg || !img) return;
-  const plate = window.AtlasMapGeometry.geoRectInLayout(img, currentGeoFrame());
-  if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
-  svg.style.left = `${plate.left}px`;
-  svg.style.top = `${plate.top}px`;
-  svg.style.width = `${plate.width}px`;
-  svg.style.height = `${plate.height}px`;
-  svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
-  svg.setAttribute('preserveAspectRatio', 'none');
-  svg.querySelectorAll('.lore-marker').forEach(marker => {
-    const fraction = window.AtlasMapGeometry.latLonToFraction(
-      Number(marker.dataset.lat), Number(marker.dataset.lon));
-    marker.setAttribute('transform', `translate(${(fraction.x * plate.width).toFixed(3)} `
-      + `${(fraction.y * plate.height).toFixed(3)})`);
-  });
+  return worldExplorationDomain.syncLore();
 }
 
 function syncMapOverlays() {
-  syncLoreOverlay();
-  syncMapMeasurementOverlay();
-  window.mapEditor?.syncPreviewOverlay();
+  return worldExplorationDomain.syncAll();
 }
 
 function closeLoreFeature() {
-  state.activeLoreFeatureId = null;
-  elements.loreFeatureCard?.classList.add('hidden');
+  return worldExplorationDomain.closeFeature();
 }
 
 function openLoreFeature(featureId) {
-  const feature = state.loreMapData?.features?.find(row => row.id === featureId);
-  if (!feature || !elements.loreFeatureCard) return;
-  state.activeLoreFeatureId = feature.id;
-  document.getElementById('lore-feature-kind').textContent = feature.kind || 'Mapped lore';
-  document.getElementById('lore-feature-name').textContent = feature.name;
-  const meta = [feature.realm, feature.culture, feature.canon_status,
-    `${Math.abs(feature.lat).toFixed(1)}°${feature.lat >= 0 ? 'N' : 'S'} · ${Math.abs(feature.lon).toFixed(1)}°${feature.lon >= 0 ? 'E' : 'W'}`]
-    .filter(Boolean);
-  const hooks = feature.story_hooks?.length
-    ? `<p><strong>Story hooks:</strong> ${feature.story_hooks.map(escapeHtml).join(' · ')}</p>` : '';
-  document.getElementById('lore-feature-body').innerHTML = `
-    <div class="lore-feature-meta">${meta.map(value => `<span>${escapeHtml(value)}</span>`).join('')}</div>
-    <p>${escapeHtml(feature.summary || 'A mapped place awaiting the author’s interpretation.')}</p>
-    ${hooks}
-    <div class="lore-feature-actions">
-      <button type="button" class="btn btn-primary btn-sm" data-lore-action="region">Explore region</button>
-      <button type="button" class="btn btn-ghost btn-sm" data-lore-action="codex">Open in Lore</button>
-    </div>`;
-  claimWorldPanel('lore-feature-card');
-  elements.cellInspector?.classList.add('hidden');
-  elements.loreFeatureCard.classList.remove('hidden');
+  return worldExplorationDomain.openFeature(featureId);
 }
 
 function setLoreOverlayEnabled(enabled) {
-  state.loreOverlayEnabled = Boolean(enabled && state.activeWorldId);
-  if (state.loreOverlayEnabled && !state.loreMapData) {
-    loadWorldExploration().then(renderLoreOverlay);
-  }
-  renderLoreOverlay();
-  saveLoreOverlayChoices();
+  return worldExplorationDomain.setLoreEnabled(enabled);
 }
 
 function setRegionLensArmed(armed) {
-  if (armed && state.climateExplainArmed) setClimateExplainArmed(false);
-  if (armed && state.mapMeasureEnabled) setMapMeasureEnabled(false);
-  state.regionLensArmed = Boolean(armed && state.activeWorldId);
-  const button = document.getElementById('btn-region-lens');
-  button?.setAttribute('aria-pressed', String(state.regionLensArmed));
-  if (button) button.textContent = state.regionLensArmed ? 'Choose centre…' : 'Regional lens';
-  if (state.regionLensArmed) {
-    const view = currentMapView();
-    if (!view || view.layout !== 'world-map' || view.inspectable === false) selectMapView('relief');
-    elements.mapMouseCoords.textContent = 'Choose the centre of the regional lens';
-  }
+  return worldExplorationDomain.setRegionArmed(armed);
 }
 
 function setClimateExplainArmed(armed) {
-  if (armed && state.regionLensArmed) setRegionLensArmed(false);
-  if (armed && state.mapMeasureEnabled) setMapMeasureEnabled(false);
-  state.climateExplainArmed = Boolean(armed && state.activeWorldId);
-  const button = document.getElementById('btn-climate-explain');
-  button?.setAttribute('aria-pressed', String(state.climateExplainArmed));
-  if (button) {
-    button.textContent = state.climateExplainArmed
-      ? 'Choose climate cell…' : 'Explain climate';
-  }
-  if (state.climateExplainArmed) {
-    const view = currentMapView();
-    if (!view || view.layout !== 'world-map' || view.inspectable === false) {
-      selectMapView('relief');
-    }
-    elements.mapMouseCoords.textContent = 'Choose a map cell to explain its climate';
-  }
+  return worldExplorationDomain.setClimateArmed(armed);
 }
 
 function regionImageUrl(region, view = null) {
-  if (!state.activeWorldId || !region) return '';
-  const params = new URLSearchParams({
-    lat: region.center.lat,
-    lon: region.center.lon,
-    radius_km: region.radius_km,
-    view: view || document.getElementById('region-view')?.value || 'relief',
-  });
-  return `/api/worlds/${encodeURIComponent(state.activeWorldId)}/region/image?${params}`;
+  return worldExplorationDomain.regionImageUrl(region, view);
 }
 
 function renderRegionalBrief(region) {
-  if (!region) return;
-  state.activeRegion = region;
-  document.getElementById('region-title').textContent = region.title || 'Regional lens';
-  const image = document.getElementById('region-map-image');
-  if (image) image.src = regionImageUrl(region);
-  const stats = region.stats || {};
-  const percent = value => value == null ? '—' : `${Math.round(Number(value) * 100)}%`;
-  const entries = [
-    ['Land', percent(stats.land_share)],
-    ['Mean elevation', displayUnit('length-m', stats.mean_land_elevation_m, 0)],
-    ['Highest point', displayUnit('length-m', stats.highest_elevation_m, 0)],
-    ['Ecology', stats.dominant_biome || '—'],
-    ['Mean climate', stats.mean_temperature_c == null ? '—' : `${displayUnit('temperature-c', stats.mean_temperature_c, 1)} · ${displayUnit('precipitation-mm', stats.mean_rainfall_mm || 0, window.AtlasUnits?.current() === 'imperial' ? 1 : 0)}`],
-    ['Largest realm', stats.dominant_realm || 'Unclaimed / mixed'],
-  ];
-  document.getElementById('region-summary').innerHTML = entries.map(([label, value]) =>
-    `<div class="region-stat"><span>${escapeHtml(label)}</span><strong title="${escapeHtml(value)}">${escapeHtml(value)}</strong></div>`
-  ).join('') + `<p class="region-narrative">${(region.narrative || []).map(escapeHtml).join('. ')}${region.narrative?.length ? '.' : ''}</p>`;
-  const nearby = region.nearby_features || [];
-  document.getElementById('region-nearby').innerHTML = nearby.length
-    ? `<strong>Nearby named features</strong><div class="region-nearby-list">${nearby.slice(0, 18).map(feature =>
-        `<button type="button" data-region-feature="${escapeHtml(feature.id)}">${escapeHtml(feature.name)} · ${escapeHtml(displayUnit('distance-km', feature.distance_km, 0))}</button>`
-      ).join('')}</div>`
-    : '<strong>No named feature lies inside this lens yet</strong>';
-  claimWorldPanel('region-explorer');
-  elements.regionExplorer?.classList.remove('hidden');
-  elements.cellInspector?.classList.add('hidden');
-  closeLoreFeature();
+  return worldExplorationDomain.renderRegion(region);
 }
 
 async function loadRegionAt(lat, lon, radius = null, title = null) {
-  if (!state.activeWorldId) return;
-  const radiusControl = document.getElementById('region-radius');
-  const radiusKm = Number(radius || radiusControl?.value || 1400);
-  claimWorldPanel('region-explorer');
-  elements.regionExplorer?.classList.remove('hidden');
-  document.getElementById('region-title').textContent = title || 'Reading saved region…';
-  document.getElementById('region-summary').innerHTML = '<p class="region-narrative">Summarising terrain, climate, water, society, and nearby lore…</p>';
-  try {
-    const params = new URLSearchParams({ lat, lon, radius_km: radiusKm });
-    const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/region?${params}`);
-    const region = await response.json();
-    if (!response.ok) throw new Error(region.error || 'Could not read this region');
-    if (title) region.title = title;
-    if (radiusControl) {
-      const exact = String(region.radius_km);
-      if (![...radiusControl.options].some(option => option.value === exact)) {
-        radiusControl.add(new Option(displayUnit('distance-km', region.radius_km, 0), exact));
-      }
-      radiusControl.value = exact;
-    }
-    renderRegionalBrief(region);
-  } catch (error) {
-    document.getElementById('region-summary').innerHTML = `<p class="region-narrative">${escapeHtml(error.message)}</p>`;
-  }
+  return worldExplorationDomain.loadRegion(lat, lon, radius, title);
 }
 
 function renderRegionCatalog() {
-  const data = state.regionCatalog;
-  if (!data) return;
-  const preset = document.getElementById('region-preset');
-  const radius = document.getElementById('region-radius');
-  const view = document.getElementById('region-view');
-  preset.innerHTML = '<option value="">Choose on map…</option>' + (data.regions || []).map((row, index) =>
-    `<option value="${index}">${escapeHtml(row.title)}</option>`).join('');
-  const selectedRadius = Number(radius.value || 1400);
-  radius.innerHTML = (data.radius_options_km || [500, 900, 1400, 2200, 3500]).map(value =>
-    `<option value="${value}" ${value === selectedRadius ? 'selected' : ''}>${escapeHtml(displayUnit('distance-km', value, 0))}</option>`).join('');
-  view.innerHTML = (data.views || []).map(row =>
-    `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
+  return worldExplorationDomain.renderRegionCatalog();
 }
 
 async function loadWorldExploration(options = {}) {
-  if (!state.activeWorldId) return;
-  if (state.loreMapData?.worldId === state.activeWorldId && !options.force) return;
-  const base = `/api/worlds/${encodeURIComponent(state.activeWorldId)}`;
-  try {
-    const [loreResponse, regionResponse] = await Promise.all([
-      fetch(`${base}/lore-map`), fetch(`${base}/regions`),
-    ]);
-    const lore = await loreResponse.json();
-    const regions = await regionResponse.json();
-    if (!loreResponse.ok) throw new Error(lore.error || 'Could not load map lore');
-    if (!regionResponse.ok) throw new Error(regions.error || 'Could not load regions');
-    lore.worldId = state.activeWorldId;
-    regions.worldId = state.activeWorldId;
-    state.loreMapData = lore;
-    state.regionCatalog = regions;
-    restoreLoreOverlayChoices(lore);
-    renderLoreOverlay();
-    renderRegionCatalog();
-  } catch (error) {
-    console.warn('Could not load world exploration tools:', error);
-  }
+  return worldExplorationDomain.load(options);
 }
 
 function setupWorldExploration() {
-  document.getElementById('btn-lore-overlay')?.addEventListener('click', () =>
-    setLoreOverlayEnabled(!state.loreOverlayEnabled));
-  document.getElementById('btn-close-lore-overlay')?.addEventListener('click', () =>
-    setLoreOverlayEnabled(false));
-  document.getElementById('btn-region-lens')?.addEventListener('click', () =>
-    setRegionLensArmed(!state.regionLensArmed));
-  document.getElementById('btn-climate-explain')?.addEventListener('click', () =>
-    setClimateExplainArmed(!state.climateExplainArmed));
-  document.getElementById('btn-close-region')?.addEventListener('click', () =>
-    elements.regionExplorer?.classList.add('hidden'));
-  document.getElementById('btn-close-lore-feature')?.addEventListener('click', closeLoreFeature);
-  elements.loreOverlayCategories?.addEventListener('change', event => {
-    const input = event.target.closest('[data-lore-category]');
-    if (!input) return;
-    if (input.checked) state.loreOverlayCategories.add(input.dataset.loreCategory);
-    else state.loreOverlayCategories.delete(input.dataset.loreCategory);
-    renderLoreOverlay();
-    saveLoreOverlayChoices();
-  });
-  elements.loreMapOverlay?.addEventListener('pointerdown', event => event.stopPropagation());
-  const activateMarker = event => {
-    const marker = event.target.closest('[data-lore-feature]');
-    if (marker) openLoreFeature(marker.dataset.loreFeature);
-  };
-  elements.loreMapOverlay?.addEventListener('click', activateMarker);
-  elements.loreMapOverlay?.addEventListener('keydown', event => {
-    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activateMarker(event); }
-  });
-  elements.loreFeatureCard?.addEventListener('click', event => {
-    const action = event.target.closest('[data-lore-action]')?.dataset.loreAction;
-    const feature = state.loreMapData?.features?.find(row => row.id === state.activeLoreFeatureId);
-    if (!action || !feature) return;
-    if (action === 'region') loadRegionAt(feature.lat, feature.lon, 900, feature.name);
-    if (action === 'codex') {
-      state.activeCodexView = feature.codex_view || 'overview';
-      state.codexSearchQuery = feature.name;
-      if (elements.codexSearchInput) elements.codexSearchInput.value = feature.name;
-      switchTab('dossier');
-      renderActiveCodexView();
-    }
-  });
-  document.getElementById('region-preset')?.addEventListener('change', event => {
-    const row = state.regionCatalog?.regions?.[Number(event.target.value)];
-    if (row) loadRegionAt(row.lat, row.lon, row.radius_km, row.title);
-  });
-  document.getElementById('region-radius')?.addEventListener('change', event => {
-    if (state.activeRegion) loadRegionAt(state.activeRegion.center.lat,
-      state.activeRegion.center.lon, Number(event.target.value), state.activeRegion.title);
-  });
-  document.getElementById('region-view')?.addEventListener('change', () => {
-    if (state.activeRegion) document.getElementById('region-map-image').src = regionImageUrl(state.activeRegion);
-  });
-  document.getElementById('btn-save-region-campaign')?.addEventListener('click', saveActiveRegionToCampaign);
-  document.getElementById('btn-promote-region-project')?.addEventListener('click', createRegionalProjectFromLens);
-  document.getElementById('region-nearby')?.addEventListener('click', event => {
-    const button = event.target.closest('[data-region-feature]');
-    if (!button) return;
-    elements.regionExplorer?.classList.add('hidden');
-    openLoreFeature(button.dataset.regionFeature);
-  });
+  return worldExplorationDomain.init();
 }
 
 // ==========================================================================
