@@ -50,6 +50,17 @@ from studio_routes.creation import (
     studio_grid as creation_studio_grid,
 )
 from studio_routes.parsers import query_flag as parse_query_flag
+from studio_routes.read import (
+    get_app_info,
+    get_app_state,
+    get_build_history,
+    get_erosion_lab_catalog,
+    get_generation_activity,
+    get_health,
+    get_render_studio_catalog,
+    get_tectonic_director_catalog,
+    get_tester_report_catalog,
+)
 from studio_routes.settings import (
     get_config as get_settings_config,
     get_setting_preview,
@@ -895,14 +906,12 @@ class StudioHandler(BaseHTTPRequestHandler):
         # API Routes
         # -------------------------------------------------------------
         if path == "/api/health":
-            return self._send_json({"status": "ok", "app": "Atlas Studio"})
+            response = get_health()
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/app-state":
-            active_jobs = active_jobs_snapshot()
-            return self._send_json({
-                "active_jobs": active_jobs,
-                "safe_to_close": not active_jobs,
-            })
+            response = get_app_state(active_jobs_snapshot())
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/search":
             # One index over the whole library, rebuilt on demand when it is
@@ -1046,32 +1055,28 @@ class StudioHandler(BaseHTTPRequestHandler):
             # and update state stay behind the native bridge, where the shell
             # can decide what is safe to show; this route exists so that the
             # version is not a desktop-only fact.
-            from desktop.version import APP_DISPLAY_NAME, APP_VERSION
-            return self._send_json({
-                "name": APP_DISPLAY_NAME,
-                "version": APP_VERSION,
-                "mode": "browser",
-            })
+            response = get_app_info()
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/workflows":
             response = get_workflows(query)
             return self._send_json(response.body, response.status)
 
         elif path == "/api/render-studio":
-            from world.render_studio import catalog as render_catalog
-            return self._send_json(render_catalog())
+            response = get_render_studio_catalog()
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/tester-report":
-            from world.tester_report import catalog as report_catalog
-            return self._send_json(report_catalog())
+            response = get_tester_report_catalog()
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/tectonic-director":
-            from world.tectonic_director import catalog as director_catalog
-            return self._send_json(director_catalog())
+            response = get_tectonic_director_catalog()
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/erosion-lab":
-            from world.erosion_lab import catalog as erosion_catalog
-            return self._send_json(erosion_catalog())
+            response = get_erosion_lab_catalog()
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/planet-classes":
             response = get_planet_classes()
@@ -1104,11 +1109,12 @@ class StudioHandler(BaseHTTPRequestHandler):
         elif path == "/api/generate/active":
             # What the progress dock draws itself from, and how a reloaded
             # page finds the run it started before it was reloaded.
-            return self._send_json(generation_jobs_snapshot())
+            response = get_generation_activity(generation_jobs_snapshot())
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/build-history":
-            from world.build_history import summary as build_history
-            return self._send_json(build_history())
+            response = get_build_history()
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/worlds":
             _reconcile_interrupted_generations()

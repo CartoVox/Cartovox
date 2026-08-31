@@ -93,19 +93,19 @@ def test_planet_resolution_preserves_value_error_as_a_400(monkeypatch):
 
 def test_compatibility_dispatchers_only_delegate_and_serialize_this_family():
     source = (ROOT / "studio.py").read_text(encoding="utf-8")
-    get_start = source.index('elif path == "/api/workflows"')
-    get_end = source.index('elif path == "/api/config"', get_start)
-    family = source[get_start:get_end]
-    for call in (
-        "get_workflows(query)",
-        "get_planet_classes()",
-        "get_create_presets()",
-        "get_create_briefs()",
+    for marker, call in (
+        ('elif path == "/api/workflows"', "get_workflows(query)"),
+        ('elif path == "/api/planet-classes"', "get_planet_classes()"),
+        ('elif path == "/api/presets"', "get_create_presets()"),
+        ('elif path == "/api/briefs"', "get_create_briefs()"),
     ):
-        assert call in family
-    assert family.count("response.body, response.status") == 4
-    assert "workflow_catalog" not in family
-    assert "list_presets" not in family
+        start = source.index(marker)
+        next_route = source.index("elif path ==", start + len(marker))
+        route = source[start:next_route]
+        assert call in route
+        assert route.count("response.body, response.status") == 1
+        assert "workflow_catalog" not in route
+        assert "list_presets" not in route
 
     post_start = source.index(
         'elif path == "/api/planet-classes/resolve"',

@@ -1,0 +1,77 @@
+"""Read-only application status and tool-catalog HTTP adapters."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from typing import Any
+
+from desktop.version import APP_DISPLAY_NAME, APP_VERSION
+from world.build_history import summary as build_history_summary
+from world.erosion_lab import catalog as erosion_catalog
+from world.render_studio import catalog as render_catalog
+from world.tectonic_director import catalog as director_catalog
+from world.tester_report import catalog as report_catalog
+
+from studio_routes.parsers import JsonResponse
+
+
+def get_health() -> JsonResponse:
+    """Return the minimal local-server liveness contract."""
+
+    return JsonResponse({"status": "ok", "app": "Atlas Studio"})
+
+
+def get_app_state(active_jobs: Iterable[Mapping[str, Any]]) -> JsonResponse:
+    """Describe whether closing Atlas would interrupt a running build."""
+
+    jobs = [dict(job) for job in active_jobs]
+    return JsonResponse({
+        "active_jobs": jobs,
+        "safe_to_close": not jobs,
+    })
+
+
+def get_app_info() -> JsonResponse:
+    """Publish only browser-safe identity fields from the version source."""
+
+    return JsonResponse({
+        "name": APP_DISPLAY_NAME,
+        "version": APP_VERSION,
+        "mode": "browser",
+    })
+
+
+def get_generation_activity(snapshot: Mapping[str, Any]) -> JsonResponse:
+    """Serialize the generation registry's already-redacted public view."""
+
+    return JsonResponse(dict(snapshot))
+
+
+def get_build_history() -> JsonResponse:
+    """Return this machine's bounded, privacy-local build measurements."""
+
+    return JsonResponse(build_history_summary())
+
+
+def get_render_studio_catalog() -> JsonResponse:
+    """Return the complete Render Studio capability catalog."""
+
+    return JsonResponse(render_catalog())
+
+
+def get_tester_report_catalog() -> JsonResponse:
+    """Return the complete tester-report capability catalog."""
+
+    return JsonResponse(report_catalog())
+
+
+def get_tectonic_director_catalog() -> JsonResponse:
+    """Return the complete Tectonic Director capability catalog."""
+
+    return JsonResponse(director_catalog())
+
+
+def get_erosion_lab_catalog() -> JsonResponse:
+    """Return the complete Erosion Lab capability catalog."""
+
+    return JsonResponse(erosion_catalog())

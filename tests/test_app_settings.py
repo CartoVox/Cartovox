@@ -678,14 +678,19 @@ class DataPrivacyAndSupportTests(unittest.TestCase):
         self.assertIn('elif path == "/api/app-info":', self.studio)
         route = self.studio[self.studio.index('elif path == "/api/app-info":'):]
         route = route[:route.index("elif path ==", 20)]
-        self.assertIn("from desktop.version import", route)
-        self.assertIn("APP_VERSION", route)
+        self.assertIn("get_app_info()", route)
+        adapter = (ROOT / "studio_routes" / "read.py").read_text(
+            encoding="utf-8")
+        self.assertIn("from desktop.version import", adapter)
+        self.assertIn("APP_VERSION", adapter)
         # One source of truth: the route must not restate the number.
-        self.assertNotRegex(route, r'"version":\s*"\d')
+        self.assertNotRegex(adapter, r'"version":\s*"\d')
 
     def test_the_version_route_answers_with_only_what_it_should(self):
-        route = self.studio[self.studio.index('elif path == "/api/app-info":'):]
-        route = route[:route.index("elif path ==", 20)]
+        adapter = (ROOT / "studio_routes" / "read.py").read_text(
+            encoding="utf-8")
+        route = adapter[adapter.index("def get_app_info"):]
+        route = route[:route.index("\n\ndef ", 20)]
         for leaked in ("path", "environ", "logs", "worlds_path", "tester"):
             self.assertNotIn(f'"{leaked}"', route)
 
