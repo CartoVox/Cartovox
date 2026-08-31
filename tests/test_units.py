@@ -109,6 +109,8 @@ class UnitIntegrationTests(unittest.TestCase):
         self.app = (WEB / "app.js").read_text(encoding="utf-8")
         self.world_dashboard = (
             WEB / "world-dashboard.js").read_text(encoding="utf-8")
+        self.cell_inspector = (
+            WEB / "cell-inspector.js").read_text(encoding="utf-8")
         self.geologic = (
             WEB / "geologic-history.js").read_text(encoding="utf-8")
         self.editor = (WEB / "editor.js").read_text(encoding="utf-8")
@@ -133,8 +135,8 @@ class UnitIntegrationTests(unittest.TestCase):
         for owner, helper, kind in (
                 (self.world_dashboard, "displayUnit", "million-area-km2"),
                 (self.geologic, "displayUnit", "temperature-c"),
-                (self.app, "displayUnit", "precipitation-mm"),
-                (self.app, "cellMeasurementRange", "flow-m3s"),
+                (self.cell_inspector, "cellMeasurement", "precipitation-mm"),
+                (self.cell_inspector, "cellMeasurementRange", "flow-m3s"),
                 (self.travel, "displayUnit", "distance-km"),
                 (self.travel, "displayUnit", "mass-kg"),
                 (self.travel, "displayUnit", "volume-l")):

@@ -12,6 +12,7 @@ from world import search_index
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 INTERACTIONS = (ROOT / "web" / "map-interactions.js").read_text(encoding="utf-8")
+INSPECTOR = (ROOT / "web" / "cell-inspector.js").read_text(encoding="utf-8")
 LANDS = (ROOT / "web" / "lands-browser.js").read_text(encoding="utf-8")
 CODEX = (ROOT / "web" / "codex-browser.js").read_text(encoding="utf-8")
 
@@ -26,14 +27,14 @@ def test_natural_region_map_click_requests_the_lands_page():
     assert "state.activeLayer === 'natural_regions'" in click
     assert "openNaturalRegion: true" in click
 
-    inspector = _between(APP, "async function inspectMapCell", "function renderClimateWhy")
+    inspector = _between(INSPECTOR, "async function inspect", "function renderCell")
     assert "options.openNaturalRegion" in inspector
     assert "data.natural_region?.id" in inspector
     assert "showLandRegionPage" in inspector
 
 
 def test_cell_inspector_region_name_is_an_in_app_link():
-    inspector = _between(APP, "async function inspectMapCell", "function renderClimateWhy")
+    inspector = _between(INSPECTOR, "function renderCell", "function renderClimateWhy")
     assert 'data-ui-action="open-land-region"' in inspector
     assert 'data-land-region="${escapeHtml(nr.id)}"' in inspector
     assert "escapeHtml(nr.name || nr.label)" in inspector

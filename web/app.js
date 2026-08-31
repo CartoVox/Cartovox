@@ -819,6 +819,25 @@ const mapMeasurementDomain = window.AtlasMapMeasurement.create({
   mapEditor: () => window.mapEditor,
 });
 
+const cellInspectorDomain = window.AtlasCellInspector.create({
+  document,
+  state,
+  elements: {
+    cellInspector: elements.cellInspector,
+    cellInspectorTitle: elements.cellInspectorTitle,
+    cellInspectorBody: elements.cellInspectorBody,
+  },
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  displayUnit,
+  displayUnitRange,
+  displayMetricUnit,
+  currentUnits: () => window.AtlasUnits?.current() || 'metric',
+  cellResponseSchemaVersion: CELL_RESPONSE_SCHEMA_VERSION,
+  claimWorldPanel,
+  showLandRegionPage,
+});
+
 const mapInteractionsDomain = window.AtlasMapInteractions.create({
   document,
   window,
@@ -960,6 +979,7 @@ const worldExplorationDomain = window.AtlasWorldExploration.create({
   claimWorldPanel,
   selectMapView,
   setMapMeasureEnabled,
+  defaultMapMouseHint,
   switchTab,
   renderActiveCodexView,
   saveActiveRegionToCampaign,
@@ -1052,6 +1072,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupChronicle();
   setupWorldExploration();
   setupMapMeasurement();
+  setupCellInspector();
   setupTextInputModal();
   setupDesktopIntegration();
   setupPanZoom();
@@ -2053,190 +2074,28 @@ function setupPanZoom() {
   return mapInteractionsDomain.init();
 }
 
+function setupCellInspector() {
+  return cellInspectorDomain.init();
+}
+
 function cellValue(value, suffix = '', digits = null) {
-  if (value == null || value === '') return '<span class="cell-empty">not recorded</span>';
-  const shown = typeof value === 'number' && digits != null ? value.toFixed(digits) : value;
-  return `${escapeHtml(shown)}${escapeHtml(suffix)}`;
+  return cellInspectorDomain.cellValue(value, suffix, digits);
 }
 
 function cellMeasurement(kind, value, digits = null) {
-  if (value == null || value === '') {
-    return '<span class="cell-empty">not recorded</span>';
-  }
-  return escapeHtml(displayUnit(kind, value, digits, { fixed: digits != null }));
+  return cellInspectorDomain.cellMeasurement(kind, value, digits);
 }
 
 function cellMeasurementRange(kind, values, digits = null) {
-  if (!Array.isArray(values) || values.some(value => value == null || value === '')) {
-    return '<span class="cell-empty">not recorded</span>';
-  }
-  return escapeHtml(displayUnitRange(kind, values, digits, {
-    fixed: digits != null,
-    separator: ' / ',
-  }));
+  return cellInspectorDomain.cellMeasurementRange(kind, values, digits);
 }
 
 function cellRows(rows) {
-  return rows.map(([label, value]) =>
-    `<div class="cell-reading"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`
-  ).join('');
+  return cellInspectorDomain.cellRows(rows);
 }
 
 async function inspectMapCell(lat, lon, options = {}) {
-  if (!state.activeWorldId || !elements.cellInspector) return;
-  const worldId = state.activeWorldId;
-  // Remembered so "Report this place" reports the cell being looked at,
-  // rather than asking the tester to type the coordinates back in.
-  state.reportPlace = { latitude: lat, longitude: lon,
-                        layer: state.activeLayer || 'relief' };
-  claimWorldPanel('cell-inspector');
-  elements.cellInspector.classList.remove('hidden');
-  elements.cellInspectorTitle.textContent = `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'} · ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
-  elements.cellInspectorBody.innerHTML = '<p class="cell-loading">Reading saved simulation fields…</p>';
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(worldId)}/cell?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
-    const data = await response.json();
-    if (state.activeWorldId !== worldId) return;
-    if (!response.ok) throw new Error(data.error || 'cell query failed');
-    if (!data || Number(data.schema_version || 0) < 1
-        || Number(data.schema_version || 0) > CELL_RESPONSE_SCHEMA_VERSION
-        || !data.coordinates || !data.surface) {
-      throw new Error(
-        'Atlas components are out of sync. Fully close Atlas Studio, reopen it, and try again.'
-      );
-    }
-    if (options.openNaturalRegion && data.natural_region?.id) {
-      elements.cellInspector.classList.add('hidden');
-      showLandRegionPage(data.natural_region.id);
-      return;
-    }
-    const s = data.surface || {};
-    const nr = data.natural_region || {};
-    const c = data.climate || {};
-    const h = data.hydrology || {};
-    const sg = data.surface_geology || {};
-    const gh = data.glacial_history || {};
-    const gr = data.geological_resources || {};
-    const e = data.ecology || {};
-    const civ = data.civilization || {};
-    const d = data.domestication || null;
-    const f = data.fantasy || {};
-    const naturalRegionName = nr.name || nr.label;
-    const naturalRegionValue = nr.id && naturalRegionName
-      ? `<a href="#" class="cell-region-link" data-ui-action="open-land-region" data-land-region="${escapeHtml(nr.id)}">${escapeHtml(nr.name || nr.label)}</a>`
-      : cellValue(naturalRegionName);
-    elements.cellInspectorTitle.textContent = `${nr.name || e.biome || 'Unclassified'} · ${s.kind || 'unknown'}`;
-    elements.cellInspectorBody.innerHTML = `
-      <section><h4>Ground &amp; plate</h4>${cellRows([
-        ...(nr.name || nr.label ? [
-          ['Natural region', naturalRegionValue],
-          ['Region type', cellValue(nr.label)],
-          ['Region area', cellMeasurement('area-km2', nr.area_km2, 0)],
-          ['Regional relief', cellMeasurement('length-m', nr.relief_m, 0)],
-        ] : []),
-        ['Elevation', cellMeasurement('length-m', s.elevation_m, 0)],
-        ['Plate', cellValue(s.plate_id == null ? null : `#${s.plate_id + 1}`)],
-        ['Boundary', cellValue(s.boundary?.name)],
-        ['Crust', s.continental_crust ? 'Continental' : 'Oceanic'],
-      ])}</section>
-      <section><h4>Climate &amp; ecology</h4>${cellRows([
-        ['Biome', cellValue(e.biome)],
-        ['Köppen climate', cellValue(c.koppen?.code ? `${c.koppen.code} · ${c.koppen.name}` : null)],
-        ['Sea ice', cellValue(c.sea_ice?.name)],
-        ['Annual temperature', cellMeasurement('temperature-c', c.temperature_annual_c, 1)],
-        ['Warmest / coldest', cellMeasurementRange('temperature-c', [c.temperature_warmest_c, c.temperature_coldest_c], 1)],
-        ['Annual rain', cellMeasurement('precipitation-mm', c.precipitation_annual_mm, window.AtlasUnits?.current() === 'imperial' ? 1 : 0)],
-        ['Ice cover', cellValue(c.ice_fraction == null ? null : c.ice_fraction * 100, '%', 1)],
-        ['Canopy', cellValue(e.canopy_fraction == null ? null : e.canopy_fraction * 100, '%', 0)],
-      ])}</section>
-      <section><h4>Soil &amp; substrate</h4>${cellRows([
-        ['Soil', cellValue(sg.soil)],
-        ['Bedrock', cellValue(sg.bedrock)],
-        ['Profile depth', cellMeasurement('length-m', sg.soil_depth_m, 2)],
-        ['Fertility', cellValue(sg.fertility == null ? null : sg.fertility * 100, '%', 0)],
-        ['Rockiness', cellValue(sg.rockiness == null ? null : sg.rockiness * 100, '%', 0)],
-        ['Free drainage', cellValue(sg.drainage == null ? null : sg.drainage * 100, '%', 0)],
-        ['Organic carbon', cellValue(sg.organic_carbon == null ? null : sg.organic_carbon * 100, '%', 0)],
-        ['Surface-parent crust age', cellValue(sg.surface_crust_age_myr, ' Myr', 0)],
-        ['Flood-basalt intensity', cellValue(sg.flood_basalt_intensity, '', 3)],
-      ])}</section>
-      <section><h4>Glacial history</h4>${cellRows([
-        ['Legacy strength', cellValue(gh.legacy_intensity == null ? null : gh.legacy_intensity * 100, '%', 0)],
-        ['Maximum ice', cellMeasurement('length-m', gh.maximum_ice_thickness_m, 0)],
-        ['Terrain scoured', cellMeasurement('length-m', gh.erosion_m, 1)],
-        ['Till deposited', cellMeasurement('length-m', gh.deposition_m, 1)],
-        ['Small-lake density', cellMeasurement('density-per-10000-km2', gh.subgrid_lakes_per_10000_km2, 1)],
-      ])}</section>
-      <section><h4>Geological resources</h4>${cellRows([
-        ['Primary province', cellValue(gr.primary)],
-        ['Prospectivity', cellValue(gr.prospectivity == null ? null : gr.prospectivity * 100, '%', 0)],
-        ['Hydrocarbons', cellValue(gr.potentials?.hydrocarbons == null ? null : gr.potentials.hydrocarbons * 100, '%', 0)],
-        ['Iron', cellValue(gr.potentials?.iron == null ? null : gr.potentials.iron * 100, '%', 0)],
-        ['Copper / base metals', cellValue(gr.potentials?.copper == null ? null : gr.potentials.copper * 100, '%', 0)],
-        ['Precious metals', cellValue(gr.potentials?.precious_metals == null ? null : gr.potentials.precious_metals * 100, '%', 0)],
-        ['Salt / evaporites', cellValue(gr.potentials?.evaporites == null ? null : gr.potentials.evaporites * 100, '%', 0)],
-      ])}<p class="cell-grid-note">Prospectivity estimates favourable geology; it is not a proven reserve.</p></section>
-      <section><h4>Water</h4>${cellRows([
-        ['Drainage area', cellMeasurement('area-km2', h.drainage_km2, 0)],
-        ['Watershed', cellValue(h.drainage_basin_id == null ? null : `#${h.drainage_basin_id}`)],
-        ['Feature', cellValue([h.river && 'River', h.lake && 'Lake', h.salt_pan && 'Salt pan'].filter(Boolean).join(', ') || 'None')],
-        ['River regime', cellValue(h.river ? h.river_regime : null)],
-        ['Stream order', cellValue(h.river && h.stream_order ? h.stream_order : null)],
-        ['Channel form', cellValue(h.river ? h.channel_morphology : null)],
-        ['Mean / low / peak flow', cellMeasurementRange('flow-m3s', [h.mean_discharge_m3s, h.minimum_discharge_m3s, h.peak_discharge_m3s], 2)],
-        ['Bankfull width / depth', !h.river ? cellValue(null) : cellMeasurementRange('length-m', [h.bankfull_width_m, h.bankfull_depth_m], 1)],
-        ['Floodplain width', h.river ? cellMeasurement('distance-km', h.floodplain_width_km, 2) : cellValue(null)],
-        ['Lake regime', (h.lake || h.salt_pan) ? cellValue(h.lake_regime) : cellValue(null)],
-        ['Lake depth', (h.lake || h.salt_pan) ? cellMeasurement('length-m', h.lake_depth_m, 1) : cellValue(null)],
-        ['Solved outlet', (h.lake || h.salt_pan) ? (h.lake_outlet ? 'This cell' : 'Elsewhere or closed') : cellValue(null)],
-        ['Tidal range', cellMeasurement('length-m', h.coastal_tidal_range_m ?? h.tidal_range_m, 2)],
-      ])}</section>
-      <section><h4>Runoff &amp; storage</h4>${cellRows([
-        ['Aquifer', cellValue(h.aquifer?.id ? h.aquifer.id.toUpperCase().replace('_', '-') : null)],
-        ['Recharge status', cellValue(h.aquifer ? (h.aquifer.renewable === true ? 'Renewable' : h.aquifer.renewable === false ? 'Fossil' : 'Unknown') : null)],
-        ['Water-table depth', cellMeasurement('length-m', h.depth_to_water_m, 1)],
-        ['Saturated thickness', cellMeasurement('length-m', h.aquifer_thickness_m, 1)],
-        ['Stored water', cellMeasurement('volume-km3', h.aquifer?.stored_water_km3, 2)],
-        ['Estimated well yield', cellMeasurement('volume-m3-day', h.aquifer?.estimated_well_yield_m3_day, 1)],
-        ['Arid settlement support', h.aquifer?.supports_arid_settlement ? 'Yes' : cellValue(h.aquifer ? 'No' : null)],
-        ['Annual runoff', cellMeasurement('precipitation-mm', h.runoff_annual_mm, window.AtlasUnits?.current() === 'imperial' ? 1 : 0)],
-        ['Seasonal runoff', cellMeasurementRange('precipitation-mm', [h.seasonal_runoff_mm?.midwinter, h.seasonal_runoff_mm?.spring, h.seasonal_runoff_mm?.midsummer, h.seasonal_runoff_mm?.autumn], window.AtlasUnits?.current() === 'imperial' ? 1 : 0)],
-        ['Seasonal discharge', cellMeasurementRange('flow-m3s', [h.seasonal_discharge_m3s?.midwinter, h.seasonal_discharge_m3s?.spring, h.seasonal_discharge_m3s?.midsummer, h.seasonal_discharge_m3s?.autumn], 2)],
-        ['Snowpack', cellMeasurement('precipitation-mm', h.snowpack_mm, window.AtlasUnits?.current() === 'imperial' ? 1 : 0)],
-        ['Snowmelt share', cellValue(h.snowmelt_fraction == null ? null : h.snowmelt_fraction * 100, '%', 0)],
-        ['Groundwater storage', cellMeasurement('precipitation-mm', h.groundwater_storage_mm, window.AtlasUnits?.current() === 'imperial' ? 1 : 0)],
-        ['Substrate permeability', cellValue(h.substrate_permeability == null ? null : h.substrate_permeability * 100, '%', 0)],
-        ['Permafrost', cellValue(h.permafrost_fraction == null ? null : h.permafrost_fraction * 100, '%', 0)],
-      ])}<p class="cell-grid-note">Seasonal values are midwinter / spring / midsummer / autumn.</p></section>
-      <section><h4>Story layer</h4>${cellRows([
-        ['Realm', cellValue(civ.realm)],
-        ['Settlement fit', cellValue(civ.settlement_suitability == null ? null : civ.settlement_suitability * 100, '%', 0)],
-        ...(d ? [
-          ['Wild crop ancestors', cellValue(d.wild_crop_count)],
-          ['Farming package strength', cellValue(d.farming_potential == null ? null : d.farming_potential * 100, '%', 0)],
-          ['Settlement influence', d.influenced_settlement ? 'Used for this world' : 'Reference only'],
-          ['First farming source', cellValue(d.first_origin?.number ? `Cradle #${d.first_origin.number}` : 'Outside modelled spread')],
-          ...(d.local_cradle?.number ? [
-            ['This cell', `Agricultural cradle #${d.local_cradle.number}`],
-          ] : []),
-          ['Founder crops', cellValue((d.local_cradle || d.first_origin)?.founder_crops?.join(', '))],
-        ] : []),
-        ['Fantasy intensity', cellValue(f.intensity == null ? null : f.intensity * 100, '%', 0)],
-      ])}${d ? '<p class="cell-grid-note">First farming source is spread ancestry; numbered cradle cells are the modelled origins.</p>' : ''}</section>
-      <section id="cell-why" class="cell-why">
-        <h4>Why is the climate here?</h4>
-        <button type="button" id="cell-why-run" class="btn btn-ghost btn-sm">Explain this cell</button>
-      </section>
-      <p class="cell-grid-note">Grid cell ${data.coordinates.row + 1}, ${data.coordinates.column + 1} · centre ${Math.abs(data.coordinates.cell_center_latitude).toFixed(2)}°${data.coordinates.cell_center_latitude >= 0 ? 'N' : 'S'}, ${Math.abs(data.coordinates.cell_center_longitude).toFixed(2)}°${data.coordinates.cell_center_longitude >= 0 ? 'E' : 'W'}</p>`;
-    // Asked on demand: fitting the world's climate response reads the whole
-    // planet, which is not worth doing for every idle click on the map.
-    document.getElementById('cell-why-run')?.addEventListener(
-      'click', () => explainCellClimate(lat, lon));
-    if (options.explainClimate) await explainCellClimate(lat, lon);
-  } catch (error) {
-    elements.cellInspectorBody.innerHTML = `<p class="cell-error">Could not inspect this cell: ${escapeHtml(error.message)}</p>`;
-  }
+  return cellInspectorDomain.inspect(lat, lon, options);
 }
 
 // "Why is the climate here?" — the decomposition, rendered.
@@ -2247,106 +2106,18 @@ async function inspectMapCell(lat, lon, options = {}) {
 // an attribution that hid its residual would be a story rather than a
 // measurement.
 function renderClimateWhy(target, data) {
-  const block = key => {
-    const b = data[key];
-    if (!b) return '';
-    const valueIsDelta = key === 'seasonality';
-    const reading = (value, delta = false, sign = false) => displayMetricUnit(
-      value, b.unit, 2, { delta: delta || valueIsDelta, sign });
-    const terms = (b.attribution || []).map(term => `
-      <div class="cell-reading" title="${escapeHtml(term.note || '')}">
-        <span>${escapeHtml(term.cause)}</span>
-        <strong>${escapeHtml(reading(term.effect, true, true))}</strong>
-      </div>`).join('');
-    const fit = b.fit || {};
-    const percent = Math.round((fit.r_squared || 0) * 100);
-    return `
-      <div class="cell-why-block">
-        <div class="cell-reading cell-why-head">
-          <span>${escapeHtml(b.label)}</span>
-          <strong>${escapeHtml(reading(b.value))}</strong>
-        </div>
-        <div class="cell-reading cell-why-base">
-          <span>average for this latitude</span>
-          <strong>${escapeHtml(reading(b.latitude_average))}</strong>
-        </div>
-        ${terms}
-        <div class="cell-reading cell-why-residual">
-          <span>unexplained</span>
-          <strong>${escapeHtml(reading(b.unexplained, true, true))}</strong>
-        </div>
-        <p class="cell-grid-note">These causes account for ${percent}% of the
-          variation across this world's land.${percent < 40
-            ? ' Most of it lies elsewhere — treat the figures above as partial.'
-            : ''}</p>
-      </div>`;
-  };
-  target.innerHTML = `<h4>Why is the climate here?</h4>`
-    + block('temperature') + block('precipitation') + block('seasonality')
-    + `<div id="cell-why-extra"></div>`
-    + `<p class="cell-grid-note">${escapeHtml(data.method || '')}</p>`;
+  return cellInspectorDomain.renderClimateWhy(target, data);
 }
 
 // Where the air came from, and what this band's own terrain says the lapse
 // rate is. Both are per-cell, so they belong beside the attribution rather
 // than in a separate surface.
 function renderClimateContext(target, path, profile) {
-  if (!target) return;
-  const rows = [];
-  if (path && path.available) {
-    rows.push(`<div class="cell-reading"><span>air arrives from</span>
-      <strong>${Math.round(path.from_bearing_deg)}° at ${escapeHtml(displayUnit('wind-ms', path.wind_speed_ms, 1))}</strong></div>`);
-    rows.push(`<div class="cell-reading"><span>crossed water</span>
-      <strong>${Math.round((path.ocean_fetch_share || 0) * 100)}% of the way</strong></div>`);
-    if (path.shortfall_mm != null && path.shortfall_mm > 1) {
-      rows.push(`<div class="cell-reading"><span>rain it gave up on the way</span>
-        <strong>${escapeHtml(displayUnit('precipitation-mm', path.shortfall_mm, window.AtlasUnits?.current() === 'imperial' ? 1 : 0))}</strong></div>`);
-    }
-    if (path.barrier_above_m > 1) {
-      rows.push(`<div class="cell-reading"><span>highest ground crossed</span>
-        <strong>${escapeHtml(displayUnit('length-m', path.barrier_above_m, 0))} above here</strong></div>`);
-    }
-  }
-  const byHeight = profile && profile.by_elevation;
-  if (byHeight && byHeight.measured_lapse_c_per_km != null) {
-    rows.push(`<div class="cell-reading"
-      title="${escapeHtml(byHeight.lapse_method || '')}">
-      <span>lapse rate measured here</span>
-      <strong>${escapeHtml(displayUnit('lapse-c-km', byHeight.measured_lapse_c_per_km, 2))}</strong></div>`);
-    rows.push(`<div class="cell-reading"><span>lapse rate configured</span>
-      <strong>${escapeHtml(displayUnit('lapse-c-km', byHeight.configured_lapse_c_per_km, 2))}</strong></div>`);
-  }
-  if (!rows.length) return;
-  target.innerHTML = `<div class="cell-why-block">
-    <div class="cell-reading cell-why-head"><span>Where the air came from</span></div>
-    ${rows.join('')}
-  </div>`;
+  return cellInspectorDomain.renderClimateContext(target, path, profile);
 }
 
 async function explainCellClimate(lat, lon) {
-  const target = document.getElementById('cell-why');
-  if (!target || !state.activeWorldId) return;
-  target.innerHTML = '<h4>Why is the climate here?</h4>'
-    + '<p class="cell-loading">Fitting this world\'s climate response…</p>';
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/climate-why`
-      + `?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'could not explain this cell');
-    renderClimateWhy(target, data);
-    // Fetched after the attribution so the main answer appears at once.
-    const base = `/api/worlds/${encodeURIComponent(state.activeWorldId)}`;
-    const query = `?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`;
-    const [path, profile] = await Promise.all([
-      fetch(`${base}/climate-moisture-path${query}`).then(r => r.json()).catch(() => null),
-      fetch(`${base}/climate-profiles${query}`).then(r => r.json()).catch(() => null),
-    ]);
-    renderClimateContext(document.getElementById('cell-why-extra'), path, profile);
-  } catch (error) {
-    target.innerHTML = '<h4>Why is the climate here?</h4>'
-      + `<p class="cell-error">${escapeHtml(error.message)}</p>`;
-  }
+  return cellInspectorDomain.explainClimate(lat, lon);
 }
 
 function clampPan(...args) {

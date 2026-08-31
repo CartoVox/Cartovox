@@ -133,6 +133,36 @@ def test_regional_image_url_preserves_saved_world_identity_and_view():
     )
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_map_tools_restore_the_default_pointer_hint_when_disarmed():
+    result = _run("""
+      const coords={textContent:''};
+      const buttons=new Map([
+        ['btn-region-lens',{setAttribute(){}}],
+        ['btn-climate-explain',{setAttribute(){}}],
+      ]);
+      const state={activeWorldId:'world-a',regionLensArmed:false,
+        climateExplainArmed:false,mapMeasureEnabled:false};
+      const controller=exploration.create({
+        document:{getElementById:id=>buttons.get(id)||null},state,
+        elements:{mapMouseCoords:coords},
+        currentMapView:()=>({layout:'world-map',inspectable:true}),
+        defaultMapMouseHint:()=> 'Hover for coordinates · click to inspect',
+      });
+      controller.setClimateArmed(true);const climate=coords.textContent;
+      controller.setClimateArmed(false);const climateReset=coords.textContent;
+      controller.setRegionArmed(true);const region=coords.textContent;
+      controller.setRegionArmed(false);const regionReset=coords.textContent;
+      return {climate,climateReset,region,regionReset};
+    """)
+    assert result == {
+        "climate": "Choose a map cell to explain its climate",
+        "climateReset": "Hover for coordinates · click to inspect",
+        "region": "Choose the centre of the regional lens",
+        "regionReset": "Hover for coordinates · click to inspect",
+    }
+
+
 def test_world_exploration_loads_before_consumers_and_keeps_private_shims():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     app = (WEB / "app.js").read_text(encoding="utf-8")

@@ -127,7 +127,10 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
         encoding="utf-8")
     map_catalog_client = (root / "web" / "map-catalog.js").read_text(
         encoding="utf-8")
-    js = "\n".join((app, desktop, navigation, map_catalog_client))
+    cell_inspector = (root / "web" / "cell-inspector.js").read_text(
+        encoding="utf-8")
+    js = "\n".join((
+        app, desktop, navigation, map_catalog_client, cell_inspector))
     map_catalog = (root / "world" / "map_catalog.py").read_text(
         encoding="utf-8")
 

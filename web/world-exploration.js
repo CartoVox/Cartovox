@@ -31,6 +31,8 @@
     const claimWorldPanel = context.claimWorldPanel || (() => {});
     const selectMapView = context.selectMapView || (() => {});
     const setMapMeasureEnabled = context.setMapMeasureEnabled || (() => {});
+    const defaultMapMouseHint = context.defaultMapMouseHint
+      || (() => 'Hover for coordinates · click to inspect');
     const switchTab = context.switchTab || (() => {});
     const renderActiveCodexView = context.renderActiveCodexView || (() => {});
     const saveActiveRegionToCampaign =
@@ -229,6 +231,8 @@
           elements.mapMouseCoords.textContent =
             'Choose the centre of the regional lens';
         }
+      } else if (elements.mapMouseCoords && !state.climateExplainArmed) {
+        elements.mapMouseCoords.textContent = defaultMapMouseHint();
       }
     }
 
@@ -250,6 +254,8 @@
           elements.mapMouseCoords.textContent =
             'Choose a map cell to explain its climate';
         }
+      } else if (elements.mapMouseCoords && !state.regionLensArmed) {
+        elements.mapMouseCoords.textContent = defaultMapMouseHint();
       }
     }
 

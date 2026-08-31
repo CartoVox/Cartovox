@@ -36,13 +36,17 @@ class FeedbackFeatureTests(unittest.TestCase):
     def test_cell_inspector_client_accepts_the_server_schema(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "web" / "app.js").read_text(encoding="utf-8")
+        inspector = (root / "web" / "cell-inspector.js").read_text(
+            encoding="utf-8")
         match = re.search(
             r"const CELL_RESPONSE_SCHEMA_VERSION = (\d+);", source)
         self.assertIsNotNone(match)
         self.assertEqual(int(match.group(1)), CELL_RESPONSE_SCHEMA_VERSION)
         self.assertIn(
-            "Number(data.schema_version || 0) > CELL_RESPONSE_SCHEMA_VERSION",
-            source,
+            "cellResponseSchemaVersion: CELL_RESPONSE_SCHEMA_VERSION", source)
+        self.assertIn(
+            "Number(data.schema_version || 0) > schemaVersion",
+            inspector,
         )
 
     def test_studio_routes_return_cell_contract_and_banded_rainfall(self):

@@ -749,9 +749,10 @@ def test_inspecting_a_cell_claims_the_right_edge():
     Inspecting is a deliberate act, so it takes the edge.
     """
     app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-    body = app[app.index("async function inspectMapCell"):]
-    body = body[:body.index("elements.cellInspector.classList.remove('hidden')")]
-    assert "claimWorldPanel('cell-inspector')" in body
+    inspector = (ROOT / "web" / "cell-inspector.js").read_text(encoding="utf-8")
+    body = inspector[inspector.index("async function inspect"):]
+    body = body[:body.index("elements.cellInspector.classList?.remove('hidden')")]
+    assert "context.claimWorldPanel?.('cell-inspector')" in body
 
     helper = app[app.index("function claimWorldPanel"):]
     helper = helper[:helper.index("\n}")]

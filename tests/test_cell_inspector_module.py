@@ -1,0 +1,200 @@
+"""Executable ownership contracts for saved-cell inspection and explanation."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "cell-inspector.js").as_posix()
+    source = textwrap.dedent(f"""
+        const cellInspector = require({json.dumps(module)});
+        function control(id) {{
+          const listeners=new Map(),classes=new Set();
+          return {{id,listeners,classes,textContent:'',innerHTML:'',
+            classList:{{add:name=>classes.add(name),remove:name=>classes.delete(name),
+              contains:name=>classes.has(name)}},
+            addEventListener(name,handler){{
+              if(!listeners.has(name)) listeners.set(name,new Set());
+              listeners.get(name).add(handler);
+            }},
+            removeEventListener(name,handler){{listeners.get(name)?.delete(handler);}},
+          }};
+        }}
+        const document=control('document');
+        const inspector=control('cell-inspector'),title=control('title');
+        const body=control('body'),why=control('cell-why');
+        const extra=control('cell-why-extra');
+        document.getElementById=id=>id==='cell-why'?why:
+          id==='cell-why-extra'?extra:null;
+        const elements={{cellInspector:inspector,cellInspectorTitle:title,
+          cellInspectorBody:body}};
+        const state={{activeWorldId:'world-a',activeLayer:'relief'}};
+        const baseContext={{document,state,elements,cellResponseSchemaVersion:13,
+          escapeHtml:value=>String(value).replaceAll('<','&lt;'),
+          displayUnit:(kind,value)=>`${{kind}}:${{value}}`,
+          displayUnitRange:(kind,values)=>`${{kind}}:${{values.join('/')}}`,
+          displayMetricUnit:(value,unit)=>`${{value}} ${{unit}}`,
+          currentUnits:()=> 'metric'}};
+        (async()=>{{{script}}})().catch(error=>{{console.error(error);process.exit(1);}});
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+def _cell(region_name="Second Vale"):
+    return {
+        "schema_version": 13,
+        "coordinates": {
+            "row": 2,
+            "column": 3,
+            "cell_center_latitude": 4.5,
+            "cell_center_longitude": -6.5,
+        },
+        "surface": {"kind": "land", "elevation_m": 120},
+        "natural_region": {
+            "id": "phys_2",
+            "name": region_name,
+            "label": "temperate hills",
+        },
+        "climate": {},
+        "hydrology": {},
+        "surface_geology": {},
+        "glacial_history": {},
+        "geological_resources": {},
+        "ecology": {"biome": "Woodland"},
+        "civilization": {},
+        "fantasy": {},
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_init_is_idempotent_and_dispose_removes_the_delegated_listener():
+    result = _run("""
+      const controller=cellInspector.create(baseContext);
+      controller.init();controller.init();
+      const before=document.listeners.get('click').size;
+      controller.dispose();controller.dispose();
+      process.stdout.write(JSON.stringify({before,
+        after:document.listeners.get('click').size,
+        initialized:controller.isInitialized()}));
+    """)
+    assert result == {"before": 1, "after": 0, "initialized": False}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_latest_cell_request_wins_and_preserves_report_context():
+    first = json.dumps(_cell("First Reach"))
+    second = json.dumps(_cell("Second Vale"))
+    result = _run(f"""
+      const pending=[];
+      const fetch=url=>new Promise(resolve=>pending.push({{url,resolve}}));
+      const claims=[];
+      const controller=cellInspector.create({{...baseContext,fetch,
+        claimWorldPanel:zone=>claims.push(zone)}});
+      const older=controller.inspect(1,2);
+      const newer=controller.inspect(7,8);
+      pending[1].resolve({{ok:true,json:async()=>({second})}});await newer;
+      pending[0].resolve({{ok:true,json:async()=>({first})}});await older;
+      process.stdout.write(JSON.stringify({{title:title.textContent,
+        claims,report:state.reportPlace,body:body.innerHTML}}));
+    """)
+    assert result["title"] == "Second Vale · land"
+    assert result["claims"] == ["cell-inspector", "cell-inspector"]
+    assert result["report"] == {
+        "latitude": 7, "longitude": 8, "layer": "relief"}
+    assert "Second Vale" in result["body"]
+    assert "First Reach" not in result["body"]
+    assert 'data-land-region="phys_2"' in result["body"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_natural_region_route_uses_the_same_validated_cell_response():
+    cell = json.dumps(_cell())
+    result = _run(f"""
+      const routes=[];
+      const fetch=async()=>({{ok:true,json:async()=>({cell})}});
+      const controller=cellInspector.create({{...baseContext,fetch,
+        showLandRegionPage:id=>routes.push(id)}});
+      await controller.inspect(4,5,{{openNaturalRegion:true}});
+      process.stdout.write(JSON.stringify({{routes,
+        hidden:inspector.classes.has('hidden')}}));
+    """)
+    assert result == {"routes": ["phys_2"], "hidden": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_explain_action_owns_one_listener_and_renders_cause_residual_and_context():
+    cell = json.dumps(_cell())
+    result = _run(f"""
+      const urls=[];
+      const fetch=async url=>{{
+        urls.push(url);
+        if(url.includes('/cell?')) return {{ok:true,json:async()=>({cell})}};
+        if(url.includes('/climate-why')) return {{ok:true,json:async()=>({{
+          method:'Saved-field attribution',temperature:{{label:'Temperature',
+            unit:'c',value:10,latitude_average:8,unexplained:0.5,
+            attribution:[{{cause:'Elevation',effect:-2,note:'measured'}}],
+            fit:{{r_squared:0.8}}}}
+        }})}};
+        if(url.includes('/climate-moisture-path')) return {{ok:true,json:async()=>({{
+          available:true,from_bearing_deg:90,wind_speed_ms:7,
+          ocean_fetch_share:0.5,shortfall_mm:4,barrier_above_m:200}})}};
+        return {{ok:true,json:async()=>({{by_elevation:{{
+          measured_lapse_c_per_km:-5.5,configured_lapse_c_per_km:-6.5,
+          lapse_method:'regional fit'}}}})}};
+      }};
+      const controller=cellInspector.create({{...baseContext,fetch}});
+      controller.init();await controller.inspect(7,8);
+      const click=[...document.listeners.get('click')][0];
+      click({{target:{{closest:selector=>selector==='#cell-why-run'?{{id:'cell-why-run'}}:null}}}});
+      await new Promise(resolve=>setTimeout(resolve,0));
+      process.stdout.write(JSON.stringify({{urls,why:why.innerHTML,
+        extra:extra.innerHTML,listeners:document.listeners.get('click').size}}));
+    """)
+    assert result["listeners"] == 1
+    assert any("/climate-why?lat=7&lon=8" in url for url in result["urls"])
+    assert any("/climate-moisture-path?lat=7&lon=8" in url for url in result["urls"])
+    assert any("/climate-profiles?lat=7&lon=8" in url for url in result["urls"])
+    assert "Elevation" in result["why"]
+    assert "unexplained" in result["why"]
+    assert "account for 80%" in result["why"]
+    assert "Where the air came from" in result["extra"]
+    assert "lapse rate measured here" in result["extra"]
+
+
+def test_module_loads_before_app_and_keeps_private_compatibility_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    source = (WEB / "cell-inspector.js").read_text(encoding="utf-8")
+    assert index.index('src="cell-inspector.js"') < index.index('src="app.js"')
+    assert "const cellInspectorDomain = window.AtlasCellInspector.create({" in app
+    for name, owner in (
+        ("setupCellInspector", "init"),
+        ("cellValue", "cellValue"),
+        ("cellMeasurement", "cellMeasurement"),
+        ("cellMeasurementRange", "cellMeasurementRange"),
+        ("cellRows", "cellRows"),
+        ("inspectMapCell", "inspect"),
+        ("renderClimateWhy", "renderClimateWhy"),
+        ("renderClimateContext", "renderClimateContext"),
+        ("explainCellClimate", "explainClimate"),
+    ):
+        assert f"function {name}" in app
+        assert f"cellInspectorDomain.{owner}" in app
+    assert "removeEventListener?.(" in source
+    assert "version !== inspectVersion" in source
+    assert "version !== explanationVersion" in source
+    assert "document.getElementById('cell-why-run')?.addEventListener" not in app
