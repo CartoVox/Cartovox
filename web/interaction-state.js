@@ -8,10 +8,12 @@
  */
 (function (root, factory) {
   'use strict';
-  const api = factory();
+  const formatting = typeof module !== 'undefined' && module.exports
+    ? require('./formatting.js') : root?.AtlasFormatting;
+  const api = factory(formatting);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.AtlasInteractionState = api;
-}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting) {
   'use strict';
 
   const KINDS = Object.freeze({
@@ -87,7 +89,7 @@
   });
 
   function escapeHtml(value) {
-    return String(value == null ? '' : value)
+    return formatting?.escapeHtml(value) ?? String(value == null ? '' : value)
       .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
       .replaceAll('"', '&quot;').replaceAll("'", '&#039;');
   }

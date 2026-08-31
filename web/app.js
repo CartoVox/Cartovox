@@ -10,6 +10,7 @@ const CELL_RESPONSE_SCHEMA_VERSION = 13;
 const WORLD_PANEL_COLLAPSE_KEY = 'atlasStudio.worldPanelCollapsed';
 const MAP_CLASSES_COLLAPSE_KEY = 'atlasStudio.mapClassesCollapsed';
 const BEST_MAP_DRAWING_KEY_PREFIX = 'atlasStudio.bestMapDrawing.';
+const Formatting = window.AtlasFormatting;
 const ATLAS_SESSION_TOKEN = document
   .querySelector('meta[name="atlas-session-token"]')
   ?.getAttribute('content') || '';
@@ -822,9 +823,7 @@ function setupDesktopIntegration() {
 }
 
 function escapeHtml(value) {
-  return String(value == null ? '' : value)
-    .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;').replaceAll("'", '&#039;');
+  return Formatting.escapeHtml(value);
 }
 
 function renderProductState(host, config) {
@@ -1647,12 +1646,11 @@ async function rollBatch(count = 6, baseSeed = null) {
 // value for them, and printing "0%" makes a missing number look like a
 // measured one -- which is the one thing nothing in this project should do.
 function num(v, suffix = '') {
-  return (v === null || v === undefined || v === '') ? '—' : `${v}${suffix}`;
+  return Formatting.value(v, suffix);
 }
 
 function rounded(v, digits = 1, suffix = '') {
-  if (v === null || v === undefined || v === '') return '—';
-  return `${Number(v).toFixed(digits).replace(/\.0+$/, '')}${suffix}`;
+  return Formatting.rounded(v, digits, suffix);
 }
 
 function displayUnit(kind, value, digits = null, options = {}) {
@@ -7154,10 +7152,7 @@ function formatHistoryMetric(value, kind) {
 }
 
 function formatOrbitMetric(value, digits, suffix = '') {
-  if (value === undefined || value === null || !Number.isFinite(Number(value))) {
-    return '—';
-  }
-  return `${Number(value).toFixed(digits)}${suffix}`;
+  return Formatting.fixed(value, digits, suffix);
 }
 
 function stopHistoryPlayback() {
@@ -7984,11 +7979,7 @@ function setupActions() {
 // the modal has to keep proving it is alive: a clock that ticks locally
 // between polls, an ETA, and the phase the pipeline says it is in.
 function formatDuration(seconds) {
-  const s = Math.max(0, Math.round(seconds));
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ${String(s % 60).padStart(2, '0')}s`;
-  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+  return Formatting.duration(seconds);
 }
 
 function appendLogLines(lines) {
@@ -8507,20 +8498,11 @@ function trashElements() {
 }
 
 function formatBytes(bytes) {
-  const value = Number(bytes) || 0;
-  if (value >= 1e9) return `${(value / 1e9).toFixed(1)} GB`;
-  if (value >= 1e6) return `${Math.round(value / 1e6)} MB`;
-  if (value >= 1e3) return `${Math.round(value / 1e3)} KB`;
-  return `${value} B`;
+  return Formatting.bytes(bytes);
 }
 
 function formatExpiry(entry) {
-  const days = Number(entry.expires_in_days);
-  if (!Number.isFinite(days)) return 'expiry unknown';
-  if (days <= 0) return 'expires today';
-  if (days === 1) return 'expires tomorrow';
-  const on = new Date(Number(entry.expires_at) * 1000);
-  return `expires in ${days} days · ${on.toLocaleDateString()}`;
+  return Formatting.expiry(entry);
 }
 
 function renderTrash(data) {
@@ -9997,10 +9979,7 @@ function campaignElements() {
 // the whole reveal state, so restoring one is exact rather than a
 // reconstruction from memory.
 function snapshotStamp(seconds) {
-  const value = Number(seconds || 0);
-  if (!value) return 'Unknown date';
-  return new Date(value * 1000).toLocaleDateString(undefined,
-    { year: 'numeric', month: 'short', day: 'numeric' });
+  return Formatting.dateStamp(seconds);
 }
 
 function renderCampaignSnapshots(campaign) {
