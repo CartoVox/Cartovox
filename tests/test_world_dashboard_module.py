@@ -1,0 +1,159 @@
+"""Executable ownership and stale-response contracts for the World dashboard."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "world-dashboard.js").as_posix()
+    source = textwrap.dedent(f"""
+        const worldDashboard = require({json.dumps(module)});
+        function element(id) {{
+          const classes = new Set();
+          return {{id,innerHTML:'',textContent:'',dataset:{{}},style:{{}},value:'',
+            classList:{{add:name=>classes.add(name),remove:name=>classes.delete(name),
+              contains:name=>classes.has(name),
+              toggle(name,on){{if(on)classes.add(name);else classes.delete(name);}}}},
+          }};
+        }}
+        const host=element('world-build-record');
+        const dashboard=element('world-dashboard');
+        const controls={{'world-build-record':host,'world-dashboard':dashboard}};
+        const listeners=new Map();
+        const document={{
+          getElementById:id=>controls[id]||null,
+          addEventListener(name,handler){{
+            if(!listeners.has(name)) listeners.set(name,new Set());
+            listeners.get(name).add(handler);
+          }},
+          removeEventListener(name,handler){{listeners.get(name)?.delete(handler);}},
+        }};
+        const escapeHtml=value=>String(value??'').replaceAll('&','&amp;')
+          .replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+        {script}
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_disclosure_listener_is_single_owned_lazy_and_disposable():
+    result = _run("""
+      const state={activeWorldId:'world one'};
+      const requests=[];
+      const controller=worldDashboard.create({document,state,escapeHtml,
+        fetch:async url=>{requests.push(url);return {ok:true,
+          async json(){return {recorded:false,note:'Older world'};}};}});
+      controller.init();controller.init();
+      const panel={open:false};
+      const summary={closest:selector=>selector==='.build-record-panel'?panel:null};
+      const target={closest:selector=>selector==='.build-record-panel > summary'
+        ?summary:null};
+      const handler=[...listeners.get('click')][0];
+      handler({target});
+      setTimeout(()=>{
+        const beforeDispose=listeners.get('click').size;
+        controller.dispose();
+        process.stdout.write(JSON.stringify({requests,html:host.innerHTML,
+          loadedFor:host.dataset.loadedFor,beforeDispose,
+          afterDispose:listeners.get('click').size,
+          initialized:controller.isInitialized()}));
+      },0);
+    """)
+    assert result["requests"] == ["/api/worlds/world%20one/build-record"]
+    assert result["loadedFor"] == "world one"
+    assert "Older world" in result["html"]
+    assert result["beforeDispose"] == 1
+    assert result["afterDispose"] == 0
+    assert result["initialized"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_late_build_record_cannot_overwrite_a_new_world_panel():
+    result = _run("""
+      let resolveFetch;
+      const state={activeWorldId:'old'};
+      const controller=worldDashboard.create({document,state,escapeHtml,
+        fetch:()=>new Promise(resolve=>{resolveFetch=resolve;})});
+      controller.init();
+      const pending=controller.loadBuildRecord('old');
+      state.activeWorldId='new';
+      resolveFetch({ok:true,async json(){return {recorded:false,note:'Stale'};}});
+      pending.then(()=>process.stdout.write(JSON.stringify({
+        html:host.innerHTML,loadedFor:host.dataset.loadedFor})));
+    """)
+    assert "Reading the saved configuration" in result["html"]
+    assert "Stale" not in result["html"]
+    assert result["loadedFor"] == "old"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_checkpoint_is_encoded_and_updates_only_the_current_world():
+    result = _run("""
+      const state={activeWorldId:'world one',activeWorldData:{name:'Before'},
+        isGenerating:false};
+      const calls={requests:[],badges:[],archives:0,announced:[]};
+      const controller=worldDashboard.create({document,state,escapeHtml,
+        requestTextInput:async()=> 'Before roads',
+        fetch:async (url,options)=>{calls.requests.push([url,JSON.parse(options.body)]);
+          return {ok:true,async json(){return {world:{id:'world one',name:'After',
+            manifest:{},summary:{},preview:{},stats:{}}};}};},
+        updateActiveWorldBadge:world=>calls.badges.push(world.name),
+        loadArchive:async()=>{calls.archives+=1;},
+        announce:(...args)=>calls.announced.push(args),value:value=>String(value??'—')});
+      controller.init();
+      controller.createCheckpoint().then(()=>process.stdout.write(JSON.stringify({
+        calls,name:state.activeWorldData.name,html:dashboard.innerHTML})));
+    """)
+    assert result["calls"]["requests"] == [[
+        "/api/worlds/world%20one/checkpoint", {"label": "Before roads"}]]
+    assert result["calls"]["badges"] == ["After"]
+    assert result["calls"]["archives"] == 1
+    assert result["calls"]["announced"] == []
+    assert result["name"] == "After"
+    assert "After" in result["html"]
+
+
+def test_module_loads_before_app_and_keeps_private_compatibility_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    source = (WEB / "world-dashboard.js").read_text(encoding="utf-8")
+    assert index.index('src="world-dashboard.js"') < index.index('src="app.js"')
+    assert "const worldDashboardDomain = window.AtlasWorldDashboard.create({" in app
+    for name, owner in (
+        ("setupWorldDashboard", "init"),
+        ("renderStatsStrip", "renderStats"),
+        ("renderWorldDashboard", "render"),
+        ("upgradeSimulationResolution", "upgradeResolution"),
+        ("loadWorldBuildRecord", "loadBuildRecord"),
+        ("renderWorldBuildRecord", "renderBuildRecord"),
+        ("reuseWorldRecipe", "reuseRecipe"),
+        ("renderProjectFinding", "renderFinding"),
+        ("renderProjectFindings", "renderFindings"),
+        ("renderSimulationHealth", "renderHealth"),
+        ("loadSimulationHealth", "loadHealth"),
+        ("createCheckpoint", "createCheckpoint"),
+        ("restoreRevision", "restoreRevision"),
+    ):
+        assert f"function {name}" in app
+        assert f"worldDashboardDomain.{owner}" in app
+    assert "/api/worlds/${encodeURIComponent" in source
+    shims = app[app.index("function setupWorldDashboard"):]
+    shims = shims[:shims.index("// Pan & Zoom Map Controls")]
+    assert "/api/worlds/" not in shims
+    assert "doc.addEventListener?.('click', handleBuildRecordDisclosure)" in source
+    assert "doc.removeEventListener?.('click', handleBuildRecordDisclosure)" in source
+    assert "state.activeWorldId !== worldId" in source

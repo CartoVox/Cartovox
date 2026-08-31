@@ -360,7 +360,7 @@ class ClientTests(unittest.TestCase):
         self.assertIn("AtlasCreateWorkflow.changeRoute", changer)
         self.assertIn("renderCreateRoute()", changer)
         setup = self.source[self.source.index("function setupCreateRoute"):]
-        setup = setup[:setup.index("document.addEventListener('click'")]
+        setup = setup[:setup.index("document.addEventListener('DOMContentLoaded'")]
         self.assertIn(
             "el.change?.addEventListener('click', openCreateRouteChooser)",
             setup)

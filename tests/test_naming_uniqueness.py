@@ -222,6 +222,7 @@ def test_locked_culture_conflicts_are_visible_on_the_world_dashboard():
     script = "\n".join((
         (web / "app.js").read_text(encoding="utf-8"),
         (web / "codex-content.js").read_text(encoding="utf-8"),
+        (web / "world-dashboard.js").read_text(encoding="utf-8"),
     ))
 
     assert "lore.culture_name_conflicts" in script

@@ -19,6 +19,8 @@ CANDIDATE_PREVIEW = (ROOT / "web" / "candidate-preview.js").read_text(
     encoding="utf-8")
 CREATE_CONTROLS = (
     ROOT / "web" / "create-generation-controls.js").read_text(encoding="utf-8")
+WORLD_DASHBOARD = (ROOT / "web" / "world-dashboard.js").read_text(
+    encoding="utf-8")
 ATLAS_BROWSER = (ROOT / "web" / "atlas-browser.js").read_text(
     encoding="utf-8")
 STUDIO = (ROOT / "studio.py").read_text(encoding="utf-8")
@@ -209,8 +211,8 @@ def test_app_delegates_first_run_decisions_to_the_workflow_module():
 
 
 def test_quick_world_surfaces_a_saved_world_atlas_action():
-    assert 'data-ui-action="create-publication-atlas"' in APP
-    assert "does not re-run terrain, climate, rivers, settlements" in APP
+    assert 'data-ui-action="create-publication-atlas"' in WORLD_DASHBOARD
+    assert "does not re-run terrain, climate, rivers, settlements" in WORLD_DASHBOARD
     assert "case 'create-publication-atlas'" in APP
     assert "switchTab('atlas')" in APP
     assert 'id="deferred-atlas-label-output"' in ATLAS_BROWSER

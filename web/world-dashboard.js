@@ -1,0 +1,759 @@
+/* Atlas Studio active-world summary, provenance, and revision ownership. */
+(function attachAtlasWorldDashboard(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasWorldDashboard = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function worldDashboardModule() {
+    'use strict';
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const state = context.state || {};
+      const elements = context.elements || {};
+      const request = context.fetch;
+      const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+      const value = context.value || (input => String(input ?? '—'));
+      const displayUnit = context.displayUnit || ((_kind, input) => value(input));
+      const logWarn = context.logWarn || (() => {});
+      let initialized = false;
+      let buildRecordVersion = 0;
+      let healthVersion = 0;
+      let commandVersion = 0;
+
+      function node(id) {
+        return doc.getElementById?.(id) || null;
+      }
+
+      function init() {
+        if (initialized) return controller;
+        initialized = true;
+        doc.addEventListener?.('click', handleBuildRecordDisclosure);
+        return controller;
+      }
+
+      function dispose() {
+        if (!initialized) return;
+        initialized = false;
+        buildRecordVersion += 1;
+        healthVersion += 1;
+        commandVersion += 1;
+        doc.removeEventListener?.('click', handleBuildRecordDisclosure);
+      }
+
+      function handleBuildRecordDisclosure(event) {
+        const summary = event.target?.closest?.('.build-record-panel > summary');
+        if (!summary) return;
+        const panel = summary.closest('.build-record-panel');
+        if (panel.open) return;
+        loadBuildRecord(state.activeWorldId);
+      }
+
+      function renderStats(stats = {}) {
+        const chips = [
+          { label: 'Continents', val: value(stats.continent_count) },
+          { label: 'Largest landmass', val: displayUnit('million-area-km2', stats.largest_continent_mkm2, 2) },
+          { label: 'Total land', val: value(stats.land_fraction_pct, '%') },
+          { label: 'Usable belt', val: value(stats.usable_land_pct, '%') },
+          { label: 'Polar land', val: value(stats.polar_land_pct, '%') },
+          { label: 'North / south', val: value(stats.northern_hemisphere_pct, '% N') },
+          { label: 'Tallest peak', val: displayUnit('length-m', stats.highest_peak_m, 0) },
+          { label: 'Deepest trench', val: displayUnit('length-m', stats.deepest_trench_m, 0) },
+        ];
+        if (!elements.worldStatsStrip) return;
+        elements.worldStatsStrip.innerHTML = chips.map(chip =>
+          `<div class="stat-cell">
+             <span class="figure-label">${chip.label}</span>
+             <span class="figure-value">${chip.val}</span>
+           </div>`
+        ).join('');
+      }
+
+      function render(world = {}) {
+        const panel = node('world-dashboard');
+        if (!panel) return;
+        const manifest = world.manifest || {};
+        const summary = world.summary || {};
+        const preview = world.preview || {};
+        const lore = world.lore || summary.lore || {};
+        const registry = summary.name_registry || {};
+        const audit = registry.audit || {};
+        const projectHealth = manifest.health || {};
+        const simulationHealth = world.simulation_health
+          || summary.simulation_health || null;
+        const thesis = (world.brief || manifest.brief
+          || state.activeBrief || {}).thesis;
+        const facts = preview.story_affordances || [
+          `${value((world.stats || {}).continent_count)} major ${Number((world.stats || {}).continent_count) === 1 ? 'continent shapes' : 'continents shape'} the known world.`,
+          lore.realms?.length
+            ? `${lore.realms.length} named polities occupy the simulated frontiers.`
+            : null,
+          audit.total
+            ? `${audit.total} important names are tracked by stable identity.`
+            : null,
+        ].filter(Boolean);
+        const warnings = [];
+        const revisions = (manifest.revisions || []).slice().reverse().slice(0, 5);
+        const atlasRender = summary.atlas_render || {};
+        const atlasLater = Boolean(
+          state.activeWorldId && atlasRender.available_later
+          && (atlasRender.deferred || []).length);
+        const savedResolution = world.resolution || {};
+        const bestDrawingAvailable = Boolean(
+          state.activeWorldId && savedResolution.reduced
+          && world.has_numerical_archive);
+        const simulationUpgradeAvailable = Boolean(
+          state.activeWorldId && savedResolution.reduced && !world.legacy
+          && world.seed != null);
+        const bestDrawingEnabled = bestDrawingAvailable
+          && context.bestMapDrawingsPreferred?.();
+        const bestDrawingWidth = Number(savedResolution.width || 0) * 4;
+        const bestDrawingHeight = Number(savedResolution.height || 0) * 4;
+        if (world.legacy) {
+          warnings.push({
+            title: 'Legacy project', detail: 'No revision manifest yet.',
+          });
+        }
+        if (projectHealth.maps_stale) {
+          const canRefreshAtlas = (summary.atlas_plates || []).some(
+            plate => String(plate.variant || 'named') !== 'unlabelled'
+              && String(plate.label_mode || 'full') !== 'none');
+          warnings.push({
+            title: 'Derived maps are stale',
+            detail: projectHealth.reason || 'Some derived maps are stale.',
+            action: canRefreshAtlas
+              ? { id: 'refresh-atlas-labels', label: 'Refresh atlas labels' }
+              : null,
+          });
+        }
+        if (world.config_migration && !world.config_migration.is_current
+            && world.config_migration.summary) {
+          warnings.push({
+            title: 'Saved with an older settings schema',
+            detail: `${world.config_migration.summary} Re-simulating would use them.`,
+          });
+        }
+        const briefReport = state.nationBriefReport;
+        if (briefReport && !briefReport.settled) {
+          const impossible = [
+            ...(briefReport.realms || []).flatMap(realm =>
+              (realm.findings || [])
+                .filter(finding => finding.verdict === 'impossible')
+                .map(finding => ({ ...finding, realm: realm.realm }))),
+            ...(briefReport.brief_findings || [])
+              .filter(finding => finding.verdict === 'impossible'),
+          ];
+          for (const finding of impossible.slice(0, 4)) {
+            warnings.push({
+              title: `Nation brief${finding.realm ? ` — ${finding.realm}` : ''}`,
+              detail: `${finding.detail}${finding.remedy ? ` ${finding.remedy}` : ''}`,
+            });
+          }
+        }
+        for (const check of state.climatePlausibility?.checks || []) {
+          if (check.status === 'pass' || !check.locations?.length) continue;
+          const place = check.locations[0];
+          warnings.push({
+            title: check.title,
+            detail: check.summary,
+            category: check.category || (check.status === 'error'
+              ? 'health_failure' : 'plausibility_warning'),
+            severity: check.severity || check.status || 'note',
+            confidence: check.confidence || 'unknown',
+            scoreEffect: Number(check.score_effect || 0),
+            affectedCount: Number(check.affected_count ?? check.count ?? 0),
+            affectedShare: Number(check.affected_share
+              ?? check.share_of_land ?? 0),
+            units: check.units || place.unit || null,
+            evidence: check.evidence || {},
+            caveat: check.caveat || check.note || '',
+            recommendedAction: check.recommended_action || '',
+            location: {
+              latitude: Number(place.latitude_deg),
+              longitude: Number(place.longitude_deg),
+              layer: check.layer || 'relief',
+            },
+          });
+        }
+        for (const conflict of lore.culture_name_conflicts || []) {
+          warnings.push({
+            title: 'Locked culture names conflict',
+            detail: `${conflict.left_name || 'one culture'} and `
+              + `${conflict.right_name || 'another culture'} need distinct author names.`,
+          });
+        }
+        if (audit.high_conflicts || audit.local_high_conflicts) {
+          warnings.push({
+            title: 'Name review',
+            detail: `${audit.high_conflicts || 0} major and `
+              + `${audit.local_high_conflicts || 0} local high-conflict names.`,
+          });
+        }
+        if (audit.review_required) {
+          warnings.push({
+            title: 'Name review',
+            detail: `${audit.review_required} generated `
+              + `${audit.review_required === 1 ? 'name matches' : 'names match'} `
+              + 'a famous real or fictional place. Keep or replace each in the '
+              + 'Naming Studio.',
+          });
+        }
+        panel.innerHTML = `
+          <span class="eyebrow">${world.active_revision ? `Active ${escapeHtml(world.active_revision)}` : 'Active world'}</span>
+          <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
+          <p>${escapeHtml(thesis || 'No author thesis yet. Add one in Create to guide future variations.')}</p>
+          <ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+          ${renderFindings(warnings)}
+          ${renderHealth(simulationHealth, Boolean(state.activeWorldId), warnings)}
+          <div class="dashboard-meta">
+            <span>Seed ${value(world.seed)}</span>
+            <span>${world.revision_count ? `${world.revision_count} revision${world.revision_count === 1 ? '' : 's'}` : 'preview only'}</span>
+          </div>
+          ${simulationUpgradeAvailable || bestDrawingAvailable || atlasLater ? `<div class="dashboard-atlas-action dashboard-output-action">
+            <strong>${simulationUpgradeAvailable
+              ? 'Quick world · choose drawing quality or simulation detail'
+              : 'Quick world complete · publication plates are optional'}</strong>
+            ${bestDrawingAvailable ? `<span><b>Best-quality drawings</b> redraw eligible maps at 4×${bestDrawingWidth && bestDrawingHeight
+              ? ` (${value(bestDrawingWidth)} × ${value(bestDrawingHeight)})` : ''} from this exact saved world. The simulation remains ${value(savedResolution.width)} × ${value(savedResolution.height)}; no geography or lore is changed.</span>` : ''}
+            ${simulationUpgradeAvailable ? `<span><b>Full simulation rebuild</b> uses the same seed and saved recipe in a separate ${value(savedResolution.full_width)} × ${value(savedResolution.full_height)} project, then rebuilds the complete Map Library. Broad geography should remain familiar, but finer coastlines, rivers, climate boundaries, settlements, names, and generated lore can change. This Quick project stays untouched.</span>` : ''}
+            ${atlasLater ? '<span>The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.</span>' : ''}
+            <div class="dashboard-output-actions">
+              ${simulationUpgradeAvailable ? '<button type="button" class="btn btn-primary btn-sm" data-ui-action="upgrade-simulation-resolution">Rebuild at full simulation resolution</button>' : ''}
+              ${bestDrawingAvailable ? `<button type="button" class="btn ${simulationUpgradeAvailable ? 'btn-ghost' : 'btn-primary'} btn-sm" data-ui-action="use-best-quality-maps">${bestDrawingEnabled ? 'Use automatic map detail' : 'Use best-quality drawings'}</button>` : ''}
+              ${atlasLater ? `<button type="button" class="btn ${simulationUpgradeAvailable || bestDrawingAvailable ? 'btn-ghost' : 'btn-primary'} btn-sm" data-ui-action="create-publication-atlas">Create publication atlas</button>` : ''}
+            </div>
+            ${bestDrawingAvailable ? `<span id="best-map-quality-status" class="dashboard-output-status" role="status" aria-live="polite">${bestDrawingEnabled
+              ? 'Best-quality mode is on. Eligible maps draw at 4× when opened.'
+              : 'Higher-detail maps are generated and cached when you open them.'}</span>` : ''}
+          </div>` : ''}
+          ${state.activeWorldId ? '<details class="build-record-panel"><summary>How this world was built</summary><div id="world-build-record"></div></details>' : ''}
+          ${state.activeWorldId && !world.legacy ? '<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" data-ui-action="create-checkpoint">Create named checkpoint</button>' : ''}
+          ${revisions.length ? `<details class="revision-picker">
+            <summary>Revision history</summary>
+            <div>${revisions.map(revision => {
+              const health = revision.metadata?.simulation_health;
+              const delta = Number(health?.score_delta);
+              const deltaLabel = Number.isFinite(delta) && delta !== 0
+                ? `${delta > 0 ? '+' : ''}${delta}` : '';
+              return `<button type="button" data-ui-action="restore-revision" data-revision-id="${escapeHtml(revision.id)}" ${revision.id === world.active_revision ? 'disabled data-disabled-reason="This revision is already active."' : ''}>
+                <strong>${escapeHtml(revision.id)}</strong><span>${escapeHtml(revision.label || revision.kind)}</span>
+                ${health ? `<span class="revision-health health-${escapeHtml(health.status || 'unknown')}">${value(health.score)}/100${deltaLabel ? ` · ${deltaLabel}` : ''}</span>` : ''}
+              </button>`;
+            }).join('')}</div>
+          </details>` : ''}`;
+      }
+
+      function prepareGenerationModal(step, subtitle, cancellable) {
+        elements.generationModal?.classList?.remove('hidden');
+        if (elements.generationProgressBar) {
+          elements.generationProgressBar.style.width = '0%';
+          elements.generationProgressBar.classList.add('working');
+          elements.generationProgressBar.classList.remove('failed');
+        }
+        if (elements.generationStepText) elements.generationStepText.textContent = step;
+        if (elements.generationSubtitle) elements.generationSubtitle.textContent = subtitle;
+        if (elements.generationClock) {
+          elements.generationClock.textContent = '0%  ·  elapsed 0s';
+        }
+        if (elements.generationLogTerminal) {
+          elements.generationLogTerminal.innerHTML = '';
+        }
+        elements.btnViewGeneratedWorld?.classList?.add('hidden');
+        context.setGenerationCancellationAvailable?.(cancellable);
+      }
+
+      function showGenerationFailure(message) {
+        state.isGenerating = false;
+        state.activeJobId = null;
+        context.setGenerationCancellationAvailable?.(false);
+        elements.generationProgressBar?.classList?.remove('working');
+        elements.generationProgressBar?.classList?.add('failed');
+        if (elements.generationModal) {
+          elements.generationModal.dataset.interactionState = 'failed';
+        }
+        if (elements.generationStepText) {
+          elements.generationStepText.textContent = message;
+        }
+      }
+
+      async function upgradeResolution() {
+        if (!initialized || !state.activeWorldId || state.isGenerating) return;
+        const sourceWorldId = state.activeWorldId;
+        const world = state.activeWorldData || {};
+        const resolution = world.resolution || {};
+        const source = `${value(resolution.width)} × ${value(resolution.height)}`;
+        const target = `${value(resolution.full_width)} × ${value(resolution.full_height)}`;
+        if (!await context.requestConfirmation?.({
+          eyebrow: 'Full simulation rebuild',
+          title: `Rebuild ${world.name || sourceWorldId} at ${target}?`,
+          description: 'Atlas will create a separate full-resolution project from '
+            + 'the same seed and saved recipe, then re-run tectonics, climate, rivers, '
+            + 'biomes, settlements, names, lore, and the complete Map Library. '
+            + `Moving from ${source} to ${target} adds real simulated detail, so broad `
+            + 'geography should remain familiar but exact coastlines and downstream '
+            + 'canon can change. The Quick project remains untouched.',
+          confirmLabel: 'Start full rebuild',
+        })) return;
+
+        const version = ++commandVersion;
+        state.isGenerating = true;
+        prepareGenerationModal(
+          'Copying the saved world recipe…',
+          `${world.name || sourceWorldId} · ${source} to ${target} simulation`,
+          true,
+        );
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(sourceWorldId)}/upgrade-resolution`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: '{}',
+            });
+          const result = await response.json();
+          if (!initialized || version !== commandVersion
+              || state.activeWorldId !== sourceWorldId) return;
+          if (!response.ok) {
+            throw new Error(
+              result.error || 'Could not start the full-resolution rebuild');
+          }
+          state.activeJobId = result.world_id;
+          context.pollGenerationLogs?.(result.world_id, {
+            doneText: 'Full-resolution simulation ready — the complete Map Library was rebuilt in a separate project.',
+          });
+        } catch (error) {
+          if (!initialized || version !== commandVersion
+              || state.activeWorldId !== sourceWorldId) return;
+          showGenerationFailure(
+            `Could not start the full-resolution rebuild: ${error.message}. The Quick project remains untouched.`);
+        }
+      }
+
+      async function loadBuildRecord(worldId) {
+        const host = node('world-build-record');
+        if (!initialized || !host || !worldId) return;
+        if (host.dataset.loadedFor === worldId) return;
+        const version = ++buildRecordVersion;
+        host.dataset.loadedFor = worldId;
+        host.innerHTML = '<p class="side-note">Reading the saved configuration…</p>';
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/build-record`);
+          const data = await response.json();
+          if (!initialized || version !== buildRecordVersion
+              || state.activeWorldId !== worldId
+              || host !== node('world-build-record')) return;
+          if (!response.ok) throw new Error(data.error || 'Could not read it');
+          host.innerHTML = renderBuildRecord(data);
+        } catch (error) {
+          if (!initialized || version !== buildRecordVersion
+              || state.activeWorldId !== worldId
+              || host !== node('world-build-record')) return;
+          host.innerHTML = `<p class="side-note">${escapeHtml(error.message)}</p>`;
+        }
+      }
+
+      function renderBuildRecord(data) {
+        if (!data.recorded) {
+          return `<p class="side-note">${escapeHtml(data.note
+            || 'This world did not save the configuration it was built with.')}</p>`;
+        }
+        const resolution = data.resolution || {};
+        const grid = resolution.width && resolution.height
+          ? `${resolution.width} × ${resolution.height}${resolution.reduced
+            && resolution.full_width
+            ? ` · reduced from ${resolution.full_width} × ${resolution.full_height}`
+            : ''}`
+          : 'not recorded';
+        const changed = (data.changed || []).filter(row => row.field !== 'seed');
+        const sources = Object.entries(data.sources || {})
+          .filter(([, used]) => used)
+          .map(([name]) => ({
+            terrain_import: 'Built on an imported heightfield',
+            tectonic_intent: 'Built with a Tectonic Director intent',
+            geologic_foundation: 'Built on a saved geological history',
+          }[name] || name));
+
+        return `
+          <dl class="build-record">
+            <dt>Seed</dt><dd>${escapeHtml(String(data.seed ?? 'not recorded'))}</dd>
+            <dt>Preset</dt><dd>${escapeHtml(String(data.preset || 'balanced'))}</dd>
+            <dt>Grid</dt><dd>${escapeHtml(grid)}</dd>
+          </dl>
+          ${sources.length ? `<ul class="build-record-sources">${sources.map(source =>
+            `<li>${escapeHtml(source)}</li>`).join('')}</ul>` : ''}
+          ${changed.length ? `
+            <p class="side-note">${changed.length} setting${changed.length === 1
+              ? '' : 's'} differ${changed.length === 1 ? 's' : ''} from the
+              ${escapeHtml(String(data.preset || 'balanced'))} preset, out of
+              ${escapeHtml(String(data.field_count))}.</p>
+            <dl class="build-record build-record-changed">${changed.slice(0, 24).map(row => `
+              <dt>${escapeHtml(row.field)}</dt>
+              <dd>${escapeHtml(String(row.value))}
+                <span>was ${escapeHtml(String(row.preset))}</span></dd>`).join('')}
+            </dl>
+            ${changed.length > 24 ? `<p class="side-note">and ${changed.length - 24} more.</p>` : ''}`
+            : `<p class="side-note">Nothing was changed from the
+               ${escapeHtml(String(data.preset || 'balanced'))} preset apart from the
+               seed. All ${escapeHtml(String(data.field_count))} other settings are as
+               that preset left them.</p>`}
+          ${renderBuildRecordAtlas(data.atlas || {})}
+          <button type="button" class="btn btn-ghost btn-sm"
+                  data-ui-action="reuse-world-recipe">Build another like this</button>`;
+      }
+
+      function renderBuildRecordAtlas(atlas) {
+        if (atlas.plate_count) {
+          return `<p class="side-note">Illustrated atlas: ${atlas.plate_count}
+            plate${atlas.plate_count === 1 ? '' : 's'} already drawn.</p>`;
+        }
+        if (atlas.source_available) {
+          return `<p class="side-note">No illustrated plates yet. They can still be
+            drawn from the saved fields — see <strong>Create publication atlas</strong>
+            above, or the Atlas tab.</p>`;
+        }
+        return `<p class="side-note">No illustrated plates, and this world did not
+          save the atlas source needed to add them later. Re-simulating it once
+          with the illustrated atlas enabled creates them.</p>`;
+      }
+
+      async function reuseRecipe() {
+        if (!initialized) return;
+        const host = node('world-build-record');
+        const worldId = host?.dataset.loadedFor;
+        if (!worldId) return;
+        let data;
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/build-record`);
+          data = await response.json();
+          if (state.activeWorldId !== worldId) return;
+          if (!response.ok || !data.recorded) {
+            throw new Error(
+              data.note || 'This world did not save what it was built with.');
+          }
+        } catch (error) {
+          if (state.activeWorldId !== worldId) return;
+          context.setRecipeStatus?.(error.message);
+          context.announce?.(
+            'failed', 'Saved recipe could not be opened', error.message,
+            'The source world and your current Create settings are unchanged.');
+          return;
+        }
+        const overrides = {};
+        (data.changed || []).forEach(row => {
+          if (row.field !== 'seed') overrides[row.field] = row.value;
+        });
+        const count = Object.keys(overrides).length;
+        const name = state.activeWorldData?.name || worldId;
+        if (!await context.requestConfirmation?.({
+          eyebrow: 'Build another like this',
+          title: `Use ${name}'s settings in Create?`,
+          description: count
+            ? `Its ${data.preset} preset and the ${count} setting${count === 1 ? '' : 's'} it changed are loaded onto the Create sheet. The seed is not copied, so you get a different world built the same way. Nothing generates until you ask.`
+            : `It used the ${data.preset} preset unchanged. That preset is selected in Create; the seed is not copied.`,
+          confirmLabel: 'Load into Create',
+        })) return;
+        if (state.activeWorldId !== worldId) return;
+
+        const recipes = context.readRecipes?.() || [];
+        const record = {
+          schemaVersion: context.recipeSchema?.(),
+          id: context.newRecipeId?.(recipes),
+          name: context.cleanRecipeName?.(`Like ${name}`),
+          preset: data.preset || 'balanced',
+          overrides,
+        };
+        context.switchTab?.('explorer');
+        if (count && (context.authoredRecipes?.() || []).length
+            < Number(context.maxRecipes?.())) {
+          context.writeRecipes?.(recipes.concat([record]));
+          context.renderPresetOptions?.();
+          await context.applyRecipe?.(record.id);
+          context.setRecipeStatus?.(`Loaded ${name}'s settings and saved them as "${record.name}".`);
+        } else {
+          context.syncPresetUI?.(record.preset);
+          if (elements.headerPresetSelect) {
+            elements.headerPresetSelect.value = record.preset;
+          }
+          await context.loadSettingsSchema?.({ reset: true, values: overrides });
+          context.syncRecipeControls?.();
+          context.setRecipeStatus?.(count
+            ? `Loaded ${name}'s settings. Your recipe list is full, so they were not saved as a recipe.`
+            : `Selected the ${record.preset} preset, which is what ${name} used.`);
+        }
+      }
+
+      function renderFinding(finding) {
+        const category = finding.category || 'project_warning';
+        const severity = finding.severity || 'warning';
+        const kindLabel = category === 'question_to_inspect'
+          || severity === 'question'
+          ? 'Question to inspect'
+          : category === 'health_failure' ? 'Health failure'
+            : category === 'plausibility_warning' ? 'Plausibility warning'
+              : 'Project warning';
+        const affectedShare = Number(finding.affectedShare);
+        const affected = Number.isFinite(affectedShare) && affectedShare > 0
+          ? `${value(affectedShare * 100, '%')} of land` : '';
+        const confidence = finding.confidence
+          && finding.confidence !== 'unknown'
+          ? `${finding.confidence} confidence` : '';
+        const metadata = [affected, confidence].filter(Boolean).join(' · ');
+        const place = finding.location;
+        const locationAction = place && Number.isFinite(place.latitude)
+          && Number.isFinite(place.longitude)
+          ? `<button type="button" class="health-action" data-ui-action="health-focus" data-latitude="${place.latitude}" data-longitude="${place.longitude}" data-layer="${escapeHtml(place.layer || 'relief')}">Show me where</button>`
+          : '';
+        const namedAction = finding.action?.id
+          ? `<button type="button" class="health-action" data-ui-action="${escapeHtml(finding.action.id)}">${escapeHtml(finding.action.label || 'Resolve')}</button>`
+          : '';
+        return `<div class="project-finding">
+          <span class="project-finding-kind finding-${escapeHtml(category)}">${escapeHtml(kindLabel)}</span>
+          <strong>${escapeHtml(finding.title || 'Worth a look')}</strong>
+          <p>${escapeHtml(finding.detail || '')}</p>
+          ${metadata ? `<span class="project-finding-meta">${escapeHtml(metadata)}</span>` : ''}
+          ${finding.caveat ? `<p class="project-finding-caveat"><strong>Why this may be legitimate</strong>${escapeHtml(finding.caveat)}</p>` : ''}
+          ${finding.recommendedAction ? `<p class="project-finding-action"><strong>Next check</strong>${escapeHtml(finding.recommendedAction)}</p>` : ''}
+          ${locationAction || namedAction}
+        </div>`;
+      }
+
+      function renderFindings(findings) {
+        if (!findings.length) {
+          return '<div class="world-health good"><span>Project files current</span></div>';
+        }
+        const [first, ...rest] = findings;
+        const questions = findings.filter(finding =>
+          finding.category === 'question_to_inspect'
+            || finding.severity === 'question').length;
+        const warnings = findings.length - questions;
+        const heading = questions === findings.length
+          ? 'Questions to inspect' : 'Project findings';
+        const findingSummary = [
+          questions ? `${questions} question${questions === 1 ? '' : 's'}` : '',
+          warnings ? `${warnings} warning${warnings === 1 ? '' : 's'}` : '',
+        ].filter(Boolean).join(' · ');
+        return `<div class="project-findings">
+          <div class="project-findings-head">
+            <span class="health-kicker">${heading}</span>
+            <span>${findings.length} total · ${findingSummary}</span>
+          </div>
+          ${renderFinding(first)}
+          ${rest.length ? `<details class="project-findings-more">
+            <summary>${rest.length} more</summary>
+            ${rest.map(renderFinding).join('')}
+          </details>` : ''}
+        </div>`;
+      }
+
+      function renderHealth(report, canLoad, reviewFindings = []) {
+        if (!report) {
+          return canLoad
+            ? '<div class="simulation-health is-loading"><span class="health-kicker">Simulation health</span><p>Reading saved numerical fields…</p></div>'
+            : '';
+        }
+        const counts = report.counts || {};
+        const checks = Array.isArray(report.checks) ? report.checks : [];
+        const findings = checks.filter(check =>
+          ['error', 'warning'].includes(check.status));
+        const informational = checks.filter(check =>
+          ['info', 'not_applicable'].includes(check.status));
+        const passed = checks.filter(check => check.status === 'pass');
+        const comparison = report.comparison || null;
+        const independentQuestions = reviewFindings.filter(finding =>
+          finding.category === 'question_to_inspect'
+            || finding.severity === 'question').length;
+        const statusLabel = report.status === 'attention' ? 'Needs attention'
+          : report.status === 'review' ? 'Review suggested'
+            : independentQuestions ? 'Healthy · questions remain' : 'Healthy';
+
+        const checkButton = check => {
+          const location = check.location || null;
+          const actions = [];
+          if (location) {
+            actions.push(`<button type="button" class="health-action" data-ui-action="health-focus" data-latitude="${Number(location.latitude)}" data-longitude="${Number(location.longitude)}" data-layer="${escapeHtml(location.layer || 'relief')}">View</button>`);
+          }
+          if (location && check.repair) {
+            actions.push(`<button type="button" class="health-action health-action-repair" data-ui-action="health-repair" data-check-id="${escapeHtml(check.id)}">Prepare repair</button>`);
+          }
+          return `<div class="health-check health-${escapeHtml(check.status)}">
+            <span class="health-check-icon">${check.status === 'error' ? '!' : check.status === 'warning' ? '△' : check.status === 'pass' ? '✓' : 'i'}</span>
+            <span><strong>${escapeHtml(check.title || check.id)}</strong><small>${escapeHtml(check.message || '')}</small></span>
+            ${actions.length ? `<span class="health-check-actions">${actions.join('')}</span>` : ''}
+          </div>`;
+        };
+
+        return `<details class="simulation-health health-${escapeHtml(report.status || 'healthy')}" ${findings.length ? 'open' : ''}>
+          <summary>
+            <span><span class="health-kicker">Simulation health</span><strong>${escapeHtml(statusLabel)}</strong></span>
+            <span class="health-score">${value(report.score)}<small>/100</small></span>
+          </summary>
+          <p>${escapeHtml(report.summary || '')}</p>
+          <div class="health-counts">
+            <span>${value(counts.errors || 0)} errors</span>
+            <span>${value(counts.warnings || 0)} warnings</span>
+            <span>${value(counts.passed || 0)} passed</span>
+          </div>
+          ${comparison ? `<div class="health-comparison">
+            <div class="health-comparison-heading">
+              <span>Since previous revision</span>
+              <strong class="${Number(comparison.score_delta) > 0 ? 'is-positive' : Number(comparison.score_delta) < 0 ? 'is-negative' : ''}">${Number(comparison.score_delta) > 0 ? '+' : ''}${value(comparison.score_delta || 0)} points</strong>
+            </div>
+            <div class="health-comparison-counts">
+              <span><strong>${value(comparison.resolved?.length || 0)}</strong> resolved</span>
+              <span><strong>${value(comparison.persistent?.length || 0)}</strong> persistent</span>
+              <span><strong>${value(comparison.introduced?.length || 0)}</strong> new</span>
+            </div>
+            ${comparison.resolved?.length ? `<small class="health-comparison-detail is-positive">Resolved: ${comparison.resolved.map(item => escapeHtml(item.title || item.id)).join(', ')}</small>` : ''}
+            ${comparison.introduced?.length ? `<small class="health-comparison-detail is-negative">New: ${comparison.introduced.map(item => escapeHtml(item.title || item.id)).join(', ')}</small>` : ''}
+            ${comparison.attempted_repairs?.length ? `<div class="health-repair-outcomes">${comparison.attempted_repairs.map(item => `<span class="is-${escapeHtml(item.outcome || 'unchanged')}"><strong>${escapeHtml(item.title || item.check_id)}</strong> ${escapeHtml(item.outcome || 'unchanged')}</span>`).join('')}</div>` : ''}
+          </div>` : ''}
+          ${findings.length ? `<div class="health-checks">${findings.map(checkButton).join('')}</div>`
+            : `<p class="health-clear">No blocking or review-level anomalies detected.${independentQuestions
+              ? ` ${independentQuestions} independent plausibility question${independentQuestions === 1 ? '' : 's'} ${independentQuestions === 1 ? 'remains' : 'remain'}; ${independentQuestions === 1 ? 'it does' : 'they do'} not affect this score.`
+              : ''}</p>`}
+          ${informational.length ? `<details class="health-more"><summary>Model limits &amp; unavailable checks (${informational.length})</summary><div>${informational.map(checkButton).join('')}</div></details>` : ''}
+          ${passed.length ? `<details class="health-more"><summary>Passed checks (${passed.length})</summary><div>${passed.map(checkButton).join('')}</div></details>` : ''}
+        </details>`;
+      }
+
+      async function loadHealth(world) {
+        if (!initialized || !world?.id) return;
+        const worldId = world.id;
+        const version = ++healthVersion;
+        Promise.all([
+          context.loadClimatePlausibility?.(worldId),
+          context.loadNationBriefReport?.(worldId),
+        ]).then(() => {
+          if (initialized && version === healthVersion
+              && state.activeWorldId === worldId) render(world);
+        }).catch(error => logWarn('World review findings unavailable:', error));
+        const embedded = world.simulation_health
+          || world.summary?.simulation_health;
+        if (Number(embedded?.schema_version || 0)
+            >= Number(context.healthSchemaVersion?.())) return;
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/health`);
+          const report = await response.json();
+          if (!initialized || version !== healthVersion
+              || state.activeWorldId !== worldId) return;
+          if (!response.ok) {
+            throw new Error(report.error || 'health assessment failed');
+          }
+          world.simulation_health = report;
+          state.activeWorldData = world;
+          render(world);
+        } catch (error) {
+          if (!initialized || version !== healthVersion
+              || state.activeWorldId !== worldId) return;
+          logWarn('Simulation health unavailable:', error);
+          world.simulation_health = {
+            status: 'attention',
+            score: 0,
+            summary: `Health assessment unavailable: ${error.message}`,
+            counts: { errors: 1, warnings: 0, passed: 0 },
+            checks: [],
+          };
+          render(world);
+        }
+      }
+
+      async function createCheckpoint() {
+        if (!initialized || !state.activeWorldId || state.isGenerating) return;
+        const worldId = state.activeWorldId;
+        const label = await context.requestTextInput?.({
+          title: 'Create named checkpoint',
+          description: 'Give this recoverable revision a short, memorable label.',
+          initial: 'Before the next major lore pass',
+          confirmLabel: 'Create checkpoint',
+        });
+        if (!label || state.activeWorldId !== worldId) return;
+        const version = ++commandVersion;
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/checkpoint`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ label }),
+            });
+          const result = await response.json();
+          if (!initialized || version !== commandVersion
+              || state.activeWorldId !== worldId) return;
+          if (!response.ok) throw new Error(result.error || 'checkpoint failed');
+          state.activeWorldData = result.world;
+          context.updateActiveWorldBadge?.(result.world);
+          render(result.world);
+          await context.loadArchive?.();
+        } catch (error) {
+          if (!initialized || version !== commandVersion
+              || state.activeWorldId !== worldId) return;
+          context.announce?.(
+            'failed', 'Checkpoint was not created', error.message,
+            'The active revision is unchanged. Try again after checking the Studio connection.');
+        }
+      }
+
+      async function restoreRevision(revisionId) {
+        if (!initialized || !state.activeWorldId || state.isGenerating) return;
+        const worldId = state.activeWorldId;
+        if (!await context.requestConfirmation?.({
+          title: `Restore ${revisionId}?`,
+          description: 'The current canon is checkpointed first, then all dependent '
+            + 'maps and lore are rebuilt from that revision.',
+          confirmLabel: 'Restore revision',
+        })) return;
+        if (state.activeWorldId !== worldId) return;
+        const version = ++commandVersion;
+        state.isGenerating = true;
+        prepareGenerationModal(
+          `Preparing to restore ${revisionId}…`,
+          `${worldId} · non-destructive revision restore`,
+          false,
+        );
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/revisions/${encodeURIComponent(revisionId)}/restore`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: '{}',
+            });
+          const result = await response.json();
+          if (!initialized || version !== commandVersion
+              || state.activeWorldId !== worldId) return;
+          if (!response.ok) throw new Error(result.error || 'restore failed');
+          context.pollGenerationLogs?.(worldId, {
+            doneText: `${revisionId} restored and rebuilt.`,
+          });
+        } catch (error) {
+          if (!initialized || version !== commandVersion
+              || state.activeWorldId !== worldId) return;
+          showGenerationFailure(
+            `Could not restore ${revisionId}: ${error.message}. The active revision remains unchanged.`);
+        }
+      }
+
+      const controller = Object.freeze({
+        init,
+        dispose,
+        renderStats,
+        render,
+        upgradeResolution,
+        loadBuildRecord,
+        renderBuildRecord,
+        renderBuildRecordAtlas,
+        reuseRecipe,
+        renderFinding,
+        renderFindings,
+        renderHealth,
+        loadHealth,
+        createCheckpoint,
+        restoreRevision,
+        isInitialized: () => initialized,
+      });
+      return controller;
+    }
+
+    return { create };
+  }));

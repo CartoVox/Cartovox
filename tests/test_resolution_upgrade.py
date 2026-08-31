@@ -25,6 +25,8 @@ from world.resolution_upgrade import (prepare_resolution_upgrade,
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+WORLD_DASHBOARD = (ROOT / "web" / "world-dashboard.js").read_text(
+    encoding="utf-8")
 GENERATION_RUNNER = (ROOT / "web" / "generation-runner.js").read_text(
     encoding="utf-8")
 SERVER = (ROOT / "studio.py").read_text(encoding="utf-8")
@@ -97,9 +99,9 @@ def test_preparation_creates_a_separate_project_and_copies_author_state(
 
 
 def test_dashboard_distinguishes_drawing_quality_from_simulation_upgrade():
-    dashboard = APP[
-        APP.index("function renderWorldDashboard"):
-        APP.index("async function loadWorldBuildRecord")]
+    dashboard = WORLD_DASHBOARD[
+        WORLD_DASHBOARD.index("function render(world"):
+        WORLD_DASHBOARD.index("function prepareGenerationModal")]
     assert 'data-ui-action="upgrade-simulation-resolution"' in dashboard
     assert "Rebuild at full simulation resolution" in dashboard
     assert "same seed and saved recipe" in dashboard
@@ -116,9 +118,9 @@ def test_dashboard_distinguishes_drawing_quality_from_simulation_upgrade():
 
 
 def test_client_confirmation_and_server_route_preserve_the_quick_project():
-    client = APP[
-        APP.index("async function upgradeSimulationResolution"):
-        APP.index("async function loadWorldBuildRecord")]
+    client = WORLD_DASHBOARD[
+        WORLD_DASHBOARD.index("async function upgradeResolution"):
+        WORLD_DASHBOARD.index("async function loadBuildRecord")]
     assert "/upgrade-resolution" in client
     assert "complete Map Library" in client
     assert "The Quick project remains untouched" in client

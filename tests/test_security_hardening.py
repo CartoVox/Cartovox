@@ -294,12 +294,15 @@ class InlineHandlerEscapingTests(unittest.TestCase):
         self.library = (REPO / "web" / "library.js").read_text(encoding="utf-8")
         self.codex_content = (
             REPO / "web" / "codex-content.js").read_text(encoding="utf-8")
+        self.world_dashboard = (
+            REPO / "web" / "world-dashboard.js").read_text(encoding="utf-8")
         self.codex = (
             REPO / "web" / "codex-browser.js").read_text(encoding="utf-8")
 
     def test_generated_markup_contains_no_inline_event_handlers(self):
         generated = "\n".join((self.app, self.candidate_results,
-                                self.library, self.codex_content))
+                                self.library, self.codex_content,
+                                self.world_dashboard))
         self.assertNotRegex(
             generated,
             r"<[^>\n]*\bon(?:click|error|load|change|input|submit|keydown|keyup)\s*=",

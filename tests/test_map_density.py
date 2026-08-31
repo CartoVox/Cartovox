@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+WORLD_DASHBOARD = (ROOT / "web" / "world-dashboard.js").read_text(
+    encoding="utf-8")
 SHELL = (ROOT / "web" / "dashboard-shell.js").read_text(encoding="utf-8")
 STYLES = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
 WORKSPACE = (ROOT / "web" / "map-workspace.js").read_text(encoding="utf-8")
@@ -146,9 +148,9 @@ class MapDensityPolicyTests(unittest.TestCase):
 
 class MapDensityDashboardContractTests(unittest.TestCase):
     def test_quick_world_exposes_an_honest_best_quality_action(self):
-        dashboard = APP[
-            APP.index("function renderWorldDashboard"):
-            APP.index("async function loadWorldBuildRecord")
+        dashboard = WORLD_DASHBOARD[
+            WORLD_DASHBOARD.index("function render(world"):
+            WORLD_DASHBOARD.index("function prepareGenerationModal")
         ]
         self.assertIn('data-ui-action="use-best-quality-maps"', dashboard)
         self.assertIn("Use best-quality drawings", dashboard)

@@ -20,6 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+WORLD_DASHBOARD = (ROOT / "web" / "world-dashboard.js").read_text(
+    encoding="utf-8")
 CREATE_PRESETS = (ROOT / "web" / "create-presets.js").read_text(
     encoding="utf-8")
 GENERATION_RUNNER = (ROOT / "web" / "generation-runner.js").read_text(
@@ -239,27 +241,35 @@ class RecipeTransferTests(unittest.TestCase):
 
 class ReuseWorldRecipeTests(unittest.TestCase):
     def test_the_world_panel_offers_it(self):
-        self.assertIn('data-ui-action="reuse-world-recipe"', APP)
+        self.assertIn(
+            'data-ui-action="reuse-world-recipe"', WORLD_DASHBOARD)
         self.assertIn("case 'reuse-world-recipe':", APP)
 
     def test_the_seed_is_not_carried_over(self):
         # "Another world like this one" means the same recipe, not the same
         # world. Copying the seed would rebuild the one they already have.
-        block = _fn("reuseWorldRecipe", "\n}")
+        block = WORLD_DASHBOARD[
+            WORLD_DASHBOARD.index("async function reuseRecipe"):]
+        block = block[:block.index("function renderFinding")]
         self.assertIn("row.field !== 'seed'", block)
         self.assertIn("seed is not copied", block)
 
     def test_it_goes_through_the_same_path_as_a_saved_recipe(self):
-        block = _fn("reuseWorldRecipe", "\n}")
-        self.assertIn("applyRecipe(record.id)", block)
-        self.assertIn("switchTab('explorer')", block)
+        block = WORLD_DASHBOARD[
+            WORLD_DASHBOARD.index("async function reuseRecipe"):]
+        block = block[:block.index("function renderFinding")]
+        self.assertIn("context.applyRecipe?.(record.id)", block)
+        self.assertIn("context.switchTab?.('explorer')", block)
         self.assertIn("requestConfirmation", block)
 
     def test_a_full_recipe_list_still_loads_the_settings(self):
         # Running out of saved slots must not mean the action does nothing.
-        block = _fn("reuseWorldRecipe", "\n}")
-        self.assertIn("authoredRecipes().length < MAX_RECIPES", block)
-        self.assertIn("loadSettingsSchema({ reset: true, values: overrides })",
+        block = WORLD_DASHBOARD[
+            WORLD_DASHBOARD.index("async function reuseRecipe"):]
+        block = block[:block.index("function renderFinding")]
+        self.assertIn("context.authoredRecipes?.()", block)
+        self.assertIn("context.maxRecipes?.()", block)
+        self.assertIn("context.loadSettingsSchema?.({ reset: true, values: overrides })",
                       block)
         # The message is split across a template/string concatenation.
         joined = re.sub(r"[`']\s*\n\s*\+\s*[`']", "", block)

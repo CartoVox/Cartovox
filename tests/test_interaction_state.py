@@ -17,6 +17,8 @@ GENERATION_JOBS = (ROOT / "web" / "generation-jobs.js").read_text(
     encoding="utf-8")
 GENERATION_RUNNER = (ROOT / "web" / "generation-runner.js").read_text(
     encoding="utf-8")
+WORLD_DASHBOARD = (ROOT / "web" / "world-dashboard.js").read_text(
+    encoding="utf-8")
 LANDS = (ROOT / "web" / "lands-browser.js").read_text(encoding="utf-8")
 EDITOR = (ROOT / "web" / "editor.js").read_text(encoding="utf-8")
 SETTINGS = (ROOT / "web" / "app-settings.js").read_text(encoding="utf-8")
@@ -211,7 +213,7 @@ class InteractionStateIntegrationTests(unittest.TestCase):
             self.assertIn(f"'{control_id}'", MODULE.read_text(encoding="utf-8"))
         self.assertIn("AtlasInteractionState.setDisabled", (
             ROOT / "web" / "dashboard-shell.js").read_text(encoding="utf-8"))
-        self.assertIn("This revision is already active.", APP)
+        self.assertIn("This revision is already active.", WORLD_DASHBOARD)
 
     def test_destructive_editor_actions_name_target_and_recovery(self):
         self.assertNotRegex(EDITOR, r"\b(?:alert|confirm)\s*\(")
@@ -226,7 +228,7 @@ class InteractionStateIntegrationTests(unittest.TestCase):
         self.assertNotRegex(APP, r"\balert\s*\(")
         self.assertIn("function announceInteraction", APP)
         self.assertIn("Project backup was not imported", APP)
-        self.assertIn("Checkpoint was not created", APP)
+        self.assertIn("Checkpoint was not created", WORLD_DASHBOARD)
 
     def test_generation_reports_stage_confidence_boundary_output_and_recovery(self):
         self.assertIn("current_step", GENERATION_RUNNER)
