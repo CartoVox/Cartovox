@@ -217,9 +217,12 @@ class CorruptAuthorDataTests(unittest.TestCase):
         app = (REPO / "web" / "app.js").read_text(encoding="utf-8")
         campaign = (REPO / "web" / "campaign.js").read_text(encoding="utf-8")
         chronicle = (REPO / "web" / "chronicle.js").read_text(encoding="utf-8")
+        regional = (REPO / "web" / "regional-projects.js").read_text(
+            encoding="utf-8")
         self.assertIn("function skippedRecordNote", campaign)
         self.assertIn("${skippedRecordNote(state.campaignData)}", campaign)
-        self.assertIn("${skippedRecordNote(state.regionalProjectData)}", app)
+        self.assertIn("${skippedRecordNote(state.regionalProjectData)}",
+                      regional)
         self.assertIn("${skippedRecordNote(data)}", chronicle)
 
 

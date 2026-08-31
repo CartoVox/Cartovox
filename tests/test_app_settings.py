@@ -124,10 +124,10 @@ PREFIXED_STATE_OWNERSHIP = {
         "campaign.js", RETAIN,
         "unsaved campaign profile text and visibility choices"),
     "atlasStudio.regionalProjectDraft.": (
-        "app.js", RETAIN,
+        "regional-projects.js", RETAIN,
         "unsaved regional child-map title, description, notes, and view"),
     "atlasStudio.regionalRouteDraft.": (
-        "app.js", RETAIN,
+        "regional-projects.js", RETAIN,
         "an unfinished authored route, scoped to its world and project"),
     "fantasymap.pendingEdits.": (
         "editor.js", RETAIN, "unsaved sculpt edits — authored work"),

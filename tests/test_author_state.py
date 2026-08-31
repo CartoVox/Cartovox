@@ -23,6 +23,8 @@ APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 EDITOR = (ROOT / "web" / "editor.js").read_text(encoding="utf-8")
 CAMPAIGN = (ROOT / "web" / "campaign.js").read_text(encoding="utf-8")
 CHRONICLE = (ROOT / "web" / "chronicle.js").read_text(encoding="utf-8")
+REGIONAL = (ROOT / "web" / "regional-projects.js").read_text(
+    encoding="utf-8")
 
 KEEP = "retained"
 CONFIRM = "confirmed before replacement"
@@ -173,7 +175,7 @@ MECHANISMS = {
         "reason": "a preset replaces every value on the settings sheet",
     },
     RECOVER: {
-        "source": APP + EDITOR + CAMPAIGN,
+        "source": APP + EDITOR + CAMPAIGN + REGIONAL,
         "evidence": (
             "atlasStudio.settingsDraft.v1",
             "fantasymap.worldBrief",
@@ -196,7 +198,7 @@ MECHANISMS = {
         "reason": "the in-memory copy is cleared only after its durable write",
     },
     SERVER: {
-        "source": APP + CAMPAIGN + CHRONICLE,
+        "source": APP + CAMPAIGN + CHRONICLE + REGIONAL,
         "evidence": (
             "/lore_overrides",
             "/campaigns",
@@ -290,10 +292,10 @@ class SideEffectProtectionTests(unittest.TestCase):
     def test_regional_route_drafts_are_scoped_restored_and_only_cancelled_out_loud(self):
         for function in ("regionalProjectCommand", "loadRegionalProjects"):
             self.assertIn("restoreRegionalRouteDraft();",
-                          function_block(APP, function))
-        tool = function_block(APP, "setRegionalProjectTool")
+                          function_block(REGIONAL, function))
+        tool = function_block(REGIONAL, "setRegionalProjectTool")
         self.assertNotIn("regionalRouteDraft = []", tool)
-        setup = function_block(APP, "setupRegionalProjects")
+        setup = function_block(REGIONAL, "setupRegionalProjects")
         self.assertIn("saveRegionalRouteDraft();", setup)
         self.assertIn("Discarded the unsaved ${count}-point", setup)
         self.assertIn("clearRegionalRouteDraft();", setup)
@@ -308,12 +310,12 @@ class SideEffectProtectionTests(unittest.TestCase):
         self.assertLess(campaign_save.index("await campaignCommand"),
                         campaign_save.index("clearCampaignDraft(campaign)"))
 
-        regional_setup = function_block(APP, "setupRegionalProjects")
-        self.assertIn("addEventListener('input', saveRegionalProjectDraft)",
+        regional_setup = function_block(REGIONAL, "setupRegionalProjects")
+        self.assertIn("listen(el.editor, 'input', saveRegionalProjectDraft)",
                       regional_setup)
-        self.assertIn("addEventListener('change', saveRegionalProjectDraft)",
+        self.assertIn("listen(el.editor, 'change', saveRegionalProjectDraft)",
                       regional_setup)
-        regional_save = function_block(APP, "saveRegionalProject")
+        regional_save = function_block(REGIONAL, "saveRegionalProject")
         self.assertLess(regional_save.index("await regionalProjectCommand"),
                         regional_save.index("clearRegionalProjectDraft(project)"))
 
@@ -322,7 +324,7 @@ class SideEffectProtectionTests(unittest.TestCase):
         self.assertIn("campaignDraftMatches(activeCampaign(), draft)", campaign)
         self.assertLess(campaign.index("campaignDraftMatches"),
                         campaign.index("localStorage.setItem"))
-        regional = function_block(APP, "saveRegionalProjectDraft")
+        regional = function_block(REGIONAL, "saveRegionalProjectDraft")
         self.assertIn(
             "regionalProjectDraftMatches(activeRegionalProject(), draft)",
             regional)
@@ -357,9 +359,9 @@ class SideEffectProtectionTests(unittest.TestCase):
                 "atlasStudio.regionalProjectDraft.",
                 "atlasStudio.regionalRouteDraft.",
                 "fantasymap.pendingEdits."):
-            self.assertIn(prefix, APP + EDITOR + CAMPAIGN)
+            self.assertIn(prefix, APP + EDITOR + CAMPAIGN + REGIONAL)
         self.assertIn("${state.activeWorldId}.${campaign.id}", CAMPAIGN)
-        self.assertIn("${state.activeWorldId}.${project.id}", APP)
+        self.assertIn("${state.activeWorldId}.${project.id}", REGIONAL)
 
 
 if __name__ == "__main__":
