@@ -518,6 +518,27 @@ const importWorkshopDomain = window.AtlasImportWorkshop.create({
   clearTimeout: timer => window.clearTimeout(timer),
 });
 
+const createRoutingDomain = window.AtlasCreateRouting.create({
+  document,
+  state,
+  storage: localStorage,
+  workflow: window.AtlasCreateWorkflow,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  Event: window.Event,
+  setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimeout: timer => window.clearTimeout(timer),
+  collectBrief,
+  updateOverrideCount,
+  renderCapabilityTour,
+  syncGenerationAction,
+  loadSettingsSchema,
+  renderCreateContractInputs,
+  loadCreationChecklist,
+  switchTab,
+  revealControl,
+});
+
 const generationRecipesDomain = window.AtlasGenerationRecipes.create({
   document,
   state,
@@ -3281,109 +3302,31 @@ function clearTerrainImport() {
 // can still be changed.
 // ---------------------------------------------------------------------------
 
-const CREATE_ROUTE_KEY = 'atlas.createRoute';
-
-//: Stored when the author declines the questions. Not a purpose — nothing is
-//: configured and nothing is claimed on their behalf.
-const SKIPPED = window.AtlasCreateWorkflow.SKIPPED;
-const createRoute = window.AtlasCreateWorkflow.initialRouteState();
+const SKIPPED = createRoutingDomain.skipped;
+const createRoute = createRoutingDomain.route;
 
 function createRouteElements() {
-  return {
-    tab: document.getElementById('tab-explorer'),
-    start: document.getElementById('create-start'),
-    question: document.getElementById('create-start-question'),
-    note: document.getElementById('create-start-note'),
-    choices: document.getElementById('create-start-choices'),
-    back: document.getElementById('create-start-back'),
-    skip: document.getElementById('create-start-skip'),
-    route: document.getElementById('create-route'),
-    title: document.getElementById('create-route-title'),
-    detail: document.getElementById('create-route-detail'),
-    steps: document.getElementById('create-route-steps'),
-    change: document.getElementById('create-route-change'),
-    checklist: document.getElementById('creation-checklist'),
-    workspace: document.getElementById('create-workspace'),
-    foundry: document.getElementById('create-foundry'),
-    nationBrief: document.getElementById('nation-brief-panel'),
-    domesticationIntent: document.getElementById('domestication-intent'),
-  };
+  return createRoutingDomain.createRouteElements();
 }
 
 function clearDomesticationIntent() {
-  const control = document.getElementById('brief-domestication-hearths');
-  if (!control?.checked) return;
-  control.checked = false;
-  if (state.activeBrief) collectBrief();
-  updateOverrideCount();
+  return createRoutingDomain.clearDomesticationIntent();
 }
 
 function reconcileDomesticationIntent() {
-  const surface = window.AtlasCreateWorkflow.surfaceModel(
-    createRoute.surfaceMode, createRoute.resolved);
-  if (surface.domestication.clear) {
-    clearDomesticationIntent();
-  }
+  return createRoutingDomain.reconcileDomesticationIntent();
 }
 
 function setCreateRouteSurface(mode, resolved = null) {
-  const el = createRouteElements();
-  if (!el.tab) return;
-  const surface = window.AtlasCreateWorkflow.surfaceModel(mode, resolved);
-  createRoute.surfaceMode = surface.mode;
-  createRoute.resolved = surface.resolved;
-  const flags = surface.flags;
-
-  el.tab.dataset.createRouteState = surface.mode;
-  el.tab.dataset.createPath = surface.pathId;
-  el.tab.dataset.createPurpose = surface.purposeId;
-  el.tab.dataset.createShowToolbar = String(!!flags.show_generation_toolbar);
-  el.tab.dataset.createShowFoundry = String(!!flags.show_candidate_search);
-  el.tab.dataset.createShowChecklist = String(!!flags.show_checklist);
-
-  const setUnavailable = (node, unavailable) => {
-    if (!node) return;
-    node.inert = !!unavailable;
-    node.setAttribute('aria-hidden', unavailable ? 'true' : 'false');
-  };
-  setUnavailable(el.start, surface.unavailable.start);
-  setUnavailable(el.route, surface.unavailable.route);
-  setUnavailable(el.checklist, surface.unavailable.checklist);
-  setUnavailable(el.workspace, surface.unavailable.workspace);
-  setUnavailable(el.foundry, surface.unavailable.foundry);
-
-  if (el.nationBrief) {
-    // Writing and game routes meet this editor open, near the top of the
-    // brief—not behind a disclosure below advanced physical constraints.
-    el.nationBrief.hidden = !surface.nationBrief.visible;
-    el.nationBrief.open = surface.nationBrief.surfaced;
-    el.nationBrief.classList.toggle(
-      'is-purpose-surfaced', surface.nationBrief.surfaced);
-  }
-  if (el.domesticationIntent) {
-    el.domesticationIntent.hidden = !surface.domestication.visible;
-    // A hidden dedicated control must never keep applying a stale override.
-    // Asking a new question is temporary, so preserve it until a different
-    // purpose is actually resolved; manual setup and ineligible purposes
-    // explicitly return to the backwards-compatible default.
-    reconcileDomesticationIntent();
-  }
-  window.setTimeout(renderCapabilityTour, 0);
+  return createRoutingDomain.setCreateRouteSurface(mode, resolved);
 }
 
 function readSavedRoute() {
-  try {
-    const raw = localStorage.getItem(CREATE_ROUTE_KEY);
-    const saved = raw ? JSON.parse(raw) : null;
-    return saved && saved.path ? saved : null;
-  } catch (error) { return null; }
+  return createRoutingDomain.readSavedRoute();
 }
 
 function saveRoute(value) {
-  try {
-    if (value) localStorage.setItem(CREATE_ROUTE_KEY, JSON.stringify(value));
-    else localStorage.removeItem(CREATE_ROUTE_KEY);
-  } catch (error) { /* private browsing: the route is a convenience */ }
+  return createRoutingDomain.saveRoute(value);
 }
 
 // Climate plausibility for the open world. Unlike the health score, every
@@ -3417,168 +3360,16 @@ async function loadClimatePlausibility(worldId) {
 //: How long Create may render nothing while the catalogue loads. Locally this
 //: is milliseconds; the ceiling exists because the alternative to answering
 //: late is an empty tab with no way out of it.
-const CREATE_ROUTE_TIMEOUT_MS = 4000;
-
 async function loadCreateRoute() {
-  const el = createRouteElements();
-  if (!el.start) return;
-  setCreateRouteSurface('loading');
-  // The `loading` surface hides the whole dense workspace and shows no wizard
-  // yet, so a request that never settles left Create blank permanently. Give
-  // the author the full manual surface instead, and let a late answer be too
-  // late rather than reopening a question they have moved past.
-  let abandoned = false;
-  const giveUp = window.setTimeout(() => {
-    abandoned = true;
-    el.start.classList.add('hidden');
-    setCreateRouteSurface('manual');
-  }, CREATE_ROUTE_TIMEOUT_MS);
-  try {
-    const response = await fetch('/api/workflows');
-    createRoute.catalog = await response.json();
-    renderCapabilityTour();
-  } catch (error) {
-    // The routing layer is a convenience; Create still works without it.
-    window.clearTimeout(giveUp);
-    if (abandoned) return;
-    el.start.classList.add('hidden');
-    setCreateRouteSurface('manual');
-    return;
-  }
-  window.clearTimeout(giveUp);
-  if (abandoned) return;
-  const saved = readSavedRoute();
-  const restoration = window.AtlasCreateWorkflow.restoreRoute(saved);
-  Object.assign(createRoute, restoration.state);
-  if (restoration.action === 'skip') {
-    // Declining to answer is an answer. Resolving it anyway fell back to the
-    // default purpose, so an author who skipped came back to a bar telling
-    // them they had chosen "Running a game" — and to an atlas toggle that
-    // had been flipped without them.
-    renderSkippedRoute();
-  } else if (restoration.action === 'resolve') {
-    await applyCreateRoute({ silent: true });
-  } else {
-    renderCreateRoute();
-  }
+  return createRoutingDomain.loadCreateRoute();
 }
 
 function renderCreateRoute() {
-  const el = createRouteElements();
-  if (!el.start || !createRoute.catalog) return;
-  const question = window.AtlasCreateWorkflow.questionModel(
-    createRoute, createRoute.catalog);
-
-  setCreateRouteSurface('asking');
-  el.start.classList.remove('hidden');
-  el.route?.classList.add('hidden');
-  el.question.textContent = question.question;
-  el.note.textContent = question.note;
-  el.back.classList.toggle('hidden', !question.backVisible);
-
-  el.choices.innerHTML = question.rows.map(row => `
-    <button type="button" class="create-choice" data-route-choice="${escapeHtml(row.id)}">
-      <strong>${escapeHtml(row.name)}</strong>
-      <span>${escapeHtml(row.summary)}</span>
-      <em>${escapeHtml(row.detail)}</em>
-    </button>`).join('');
+  return createRoutingDomain.renderCreateRoute();
 }
 
 async function applyCreateRoute(options = {}) {
-  const el = createRouteElements();
-  const params = new URLSearchParams({
-    path: createRoute.path || '',
-    purpose: createRoute.purpose || '',
-  });
-  let resolved = null;
-  try {
-    const response = await fetch(`/api/workflows?${params}`);
-    resolved = (await response.json()).resolved;
-  } catch (error) { resolved = null; }
-  if (!resolved) {
-    // Failing silently here had two costs. Restoring a saved route left Create
-    // in `loading` forever — a blank tab from one failed request. And on a
-    // fresh answer it absorbed the click: the author pressed a purpose and the
-    // wizard simply sat there, with nothing said and nothing to do next.
-    if (options.silent) {
-      el.start?.classList.add('hidden');
-      setCreateRouteSurface('manual');
-      return;
-    }
-    if (el.note) {
-      el.note.textContent = 'That answer could not be applied — Atlas Studio '
-        + 'did not respond. Try again, or skip and set Create up by hand.';
-    }
-    return;
-  }
-
-  saveRoute({ path: createRoute.path, purpose: createRoute.purpose });
-
-  // The illustrated atlas is the slowest stage by far, so the purpose owns
-  // that switch — visibly, in the control that always held it.
-  const controls = window.AtlasCreateWorkflow.resolvedControls(
-    resolved, { silent: options.silent });
-  const atlasToggle = document.getElementById('header-atlas');
-  if (atlasToggle && atlasToggle.checked !== controls.atlas) {
-    atlasToggle.checked = controls.atlas;
-    atlasToggle.dispatchEvent(new Event('change', { bubbles: true }));
-  }
-  // A newly chosen purpose lands on the workflow its promise names: atlas
-  // purposes are publication batches; every other purpose starts with the
-  // one-minute-class committed-world loop. Reopening a saved route is only
-  // descriptive and must not overwrite a later manual Quick/Full choice.
-  if (!options.silent) {
-    const quickToggle = document.getElementById('header-quick');
-    if (quickToggle && quickToggle.checked !== controls.quick) {
-      quickToggle.checked = controls.quick;
-      quickToggle.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-  }
-  syncGenerationAction();
-  // Everything else lands in Advanced Settings, where it can be seen.
-  if (Object.keys(resolved.overrides || {}).length) {
-    await loadSettingsSchema({ values: resolved.overrides });
-  }
-
-  el.start?.classList.add('hidden');
-  el.route?.classList.remove('hidden');
-  setCreateRouteSurface('resolved', resolved);
-  el.title.textContent = `${resolved.path.name} · ${resolved.purpose.name}`;
-  el.detail.textContent = resolved.explanation.join(' ');
-  renderCreateContractInputs();
-  // A signpost, dressed as a signpost. These carry an `element` and do
-  // nothing but scroll to it and highlight it -- yet they were `btn-ghost`
-  // buttons wearing their destination's exact label, so "Create Quick world"
-  // appeared twice on one screen and only the lower one created anything.
-  // Three actions were reachable through six identical-looking buttons.
-  // The label still names where it goes, because that is what a signpost is
-  // for; the shape and the accessible name now say that it goes there.
-  el.steps.innerHTML = (resolved.steps || []).map(step => `
-    <button type="button" class="route-step"
-            data-route-step="${escapeHtml(step.tab)}"
-            data-route-element="${escapeHtml(step.element || '')}"
-            aria-label="Go to ${escapeHtml(step.label)}"
-            title="${escapeHtml(step.detail || '')}"
-            ><span aria-hidden="true">→</span>${escapeHtml(step.label)}</button>`
-  ).join('');
-  // The route summary is itself the confirmation; there is no global status
-  // line in this client, and `setStatus?.()` would have thrown on an
-  // undeclared name rather than doing nothing.
-  el.route?.setAttribute('data-just-set', options.silent ? 'false' : 'true');
-  // The path decides which settings apply at all, so the sequence has to be
-  // re-resolved rather than left describing the previous answer.
-  if (typeof loadCreationChecklist === 'function') loadCreationChecklist();
-
-  // The last wizard choice lands on the real next control. Generate routes
-  // finish on candidate search; Import and Deep Time move to their live input
-  // or run control. A route that ends on explanatory copy is not routing.
-  if (!options.silent && resolved.next_action) {
-    const next = resolved.next_action;
-    window.setTimeout(() => {
-      switchTab(next.tab);
-      revealControl(next.element);
-    }, 0);
-  }
+  return createRoutingDomain.applyCreateRoute(options);
 }
 
 // Take the author to a control, not to the tab that contains it.
@@ -3788,86 +3579,19 @@ function setupCapabilityTour() {
 // The author declined the questions. Say only that, configure nothing, and
 // keep a way back — hiding the bar entirely would leave no route to it.
 function renderSkippedRoute() {
-  const el = createRouteElements();
-  el.start?.classList.add('hidden');
-  el.route?.classList.remove('hidden');
-  if (el.title) el.title.textContent = 'Set up by hand';
-  if (el.detail) {
-    el.detail.textContent = 'No defaults were applied. Review Generation setup, '
-      + 'Advanced Settings, and the current illustrated-atlas option before building.';
-  }
-  if (el.steps) el.steps.innerHTML = '';
-  setCreateRouteSurface('manual');
-  renderCreateContractInputs();
+  return createRoutingDomain.renderSkippedRoute();
 }
 
 function openCreateRouteChooser() {
-  saveRoute(null);
-  Object.assign(
-    createRoute, window.AtlasCreateWorkflow.changeRoute(createRoute));
-  renderCreateRoute();
+  return createRoutingDomain.openCreateRouteChooser();
 }
 
 function skipCreateRoute() {
-  Object.assign(createRoute, window.AtlasCreateWorkflow.skipRoute());
-  saveRoute({ path: createRoute.path, purpose: createRoute.purpose });
-  renderSkippedRoute();
-  if (typeof loadCreationChecklist === 'function') loadCreationChecklist();
+  return createRoutingDomain.skipCreateRoute();
 }
 
 function setupCreateRoute() {
-  const el = createRouteElements();
-  if (!el.start) return;
-
-  el.choices?.addEventListener('click', async event => {
-    const button = event.target.closest('[data-route-choice]');
-    if (!button) return;
-    const choice = button.dataset.routeChoice;
-    const transition = window.AtlasCreateWorkflow.chooseRoute(
-      createRoute, choice);
-    Object.assign(createRoute, transition.state);
-    if (!transition.resolve) {
-      renderCreateRoute();
-      return;
-    }
-    await applyCreateRoute();
-  });
-
-  el.back?.addEventListener('click', () => {
-    Object.assign(createRoute, window.AtlasCreateWorkflow.backRoute(createRoute));
-    renderCreateRoute();
-  });
-
-  el.skip?.addEventListener('click', () => {
-    // Skipping is remembered like any other answer, so Create does not ask
-    // again every time it opens — but nothing is configured by it.
-    skipCreateRoute();
-  });
-
-  el.change?.addEventListener('click', openCreateRouteChooser);
-
-  // Bound to the tab rather than to the route bar, because the empty
-  // candidate grid points at the search with the same kind of signpost and
-  // one handler for one behaviour beats two that can drift apart.
-  el.tab?.addEventListener('click', event => {
-    const button = event.target.closest('[data-route-step]');
-    if (!button) return;
-    switchTab(button.dataset.routeStep);
-    revealControl(button.dataset.routeElement);
-  });
-
-  // The route's explanation, on request rather than in perpetuity. `hidden`
-  // is the state and `aria-expanded` follows it, so the eye and a screen
-  // reader cannot disagree about whether the prose is there.
-  const why = document.getElementById('create-route-why');
-  why?.addEventListener('click', () => {
-    const detail = document.getElementById('create-route-detail');
-    if (!detail) return;
-    const showing = detail.hidden;
-    detail.hidden = !showing;
-    why.setAttribute('aria-expanded', String(showing));
-    why.textContent = showing ? 'Hide explanation' : 'Why this route';
-  });
+  return createRoutingDomain.setupCreateRoute();
 }
 
 document.addEventListener('DOMContentLoaded', () => {

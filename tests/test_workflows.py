@@ -278,6 +278,8 @@ class ClientTests(unittest.TestCase):
 
     def setUp(self):
         self.source = (WEB / "app.js").read_text(encoding="utf-8")
+        self.route_source = (WEB / "create-routing.js").read_text(
+            encoding="utf-8")
         self.brief_source = (WEB / "world-brief.js").read_text(
             encoding="utf-8")
 
@@ -287,8 +289,13 @@ class ClientTests(unittest.TestCase):
         Asserting on the raw text matched the word `requestAnimationFrame`
         inside the comment explaining why it is *not* used.
         """
-        body = self.source[self.source.index(f"function {name}"):]
-        body = body[:body.index("function setupCreateRoute")]
+        source = (self.route_source if f"function {name}" in self.route_source
+                  else self.source)
+        body = source[source.index(f"function {name}"):]
+        following = re.search(r"\n\s*(?:async\s+)?function\s+\w+\(",
+                              body[1:])
+        if following:
+            body = body[:following.start() + 1]
         return "\n".join(line for line in body.splitlines()
                           if not line.strip().startswith("//"))
 
@@ -296,9 +303,9 @@ class ClientTests(unittest.TestCase):
         # Resolving a skip fell back to the default purpose, so an author who
         # declined came back to a bar telling them they had chosen "Running a
         # game" — and to an atlas toggle flipped without them.
-        self.assertIn("renderSkippedRoute", self.source)
-        self.assertIn("SKIPPED", self.source)
-        self.assertIn("No defaults were applied", self.source)
+        self.assertIn("renderSkippedRoute", self.route_source)
+        self.assertIn("workflow.SKIPPED", self.route_source)
+        self.assertIn("No defaults were applied", self.route_source)
 
     def test_a_route_step_waits_for_layout_without_needing_a_visible_window(self):
         # requestAnimationFrame does not run while the window is hidden, so a
@@ -319,26 +326,25 @@ class ClientTests(unittest.TestCase):
         # path that leaves Create in that state strands the author on an empty
         # tab. Both the hung request and the failed saved-route restore have to
         # land on the full manual surface instead.
-        loading = self.source[self.source.index("async function loadCreateRoute"):]
+        loading = self.route_source[self.route_source.index(
+            "async function loadCreateRoute"):]
         loading = loading[:loading.index("function renderCreateRoute")]
-        self.assertIn("CREATE_ROUTE_TIMEOUT_MS", loading)
+        self.assertIn("ROUTE_TIMEOUT_MS", loading)
         self.assertIn("abandoned = true", loading)
         self.assertIn("setCreateRouteSurface('manual')", loading)
 
-        applying = self.source[self.source.index("async function applyCreateRoute"):]
-        applying = applying[:applying.index("function revealControl")]
+        applying = self._code_of("applyCreateRoute")
         self.assertIn("if (options.silent)", applying)
         self.assertIn("setCreateRouteSurface('manual')", applying)
 
     def test_an_unresolved_answer_says_so_instead_of_absorbing_the_click(self):
-        applying = self.source[self.source.index("async function applyCreateRoute"):]
-        applying = applying[:applying.index("function revealControl")]
+        applying = self._code_of("applyCreateRoute")
         self.assertIn("could not be applied", applying)
         self.assertNotIn("catch (error) { return; }", applying)
 
     def test_the_purpose_pre_fills_advanced_settings_rather_than_bypassing_it(self):
-        self.assertIn("loadSettingsSchema({ values: resolved.overrides })",
-                      self.source)
+        self.assertIn("loadSettingsSchema?.({ values: resolved.overrides })",
+                      self.route_source)
 
     def test_the_first_screen_hides_and_inerts_every_dense_surface(self):
         markup = (WEB / "index.html").read_text(encoding="utf-8")
@@ -347,22 +353,21 @@ class ClientTests(unittest.TestCase):
         self.assertIn('data-create-route-state="asking"', css)
         self.assertIn('> #creation-checklist', css)
         self.assertIn('> .create-workspace', css)
-        self.assertIn("node.inert = !!unavailable", self.source)
+        self.assertIn("element.inert = !!unavailable", self.route_source)
 
     def test_the_wizard_finishes_on_the_resolved_live_control(self):
         code = self._code_of("applyCreateRoute")
         self.assertIn("resolved.next_action", code)
-        self.assertIn("switchTab(next.tab)", code)
-        self.assertIn("revealControl(next.element)", code)
+        self.assertIn("switchTab?.(next.tab)", code)
+        self.assertIn("revealControl?.(next.element)", code)
 
     def test_the_route_bar_and_setup_guide_share_one_change_transition(self):
         changer = self._code_of("openCreateRouteChooser")
-        self.assertIn("AtlasCreateWorkflow.changeRoute", changer)
+        self.assertIn("workflow.changeRoute", changer)
         self.assertIn("renderCreateRoute()", changer)
-        setup = self.source[self.source.index("function setupCreateRoute"):]
-        setup = setup[:setup.index("document.addEventListener('DOMContentLoaded'")]
+        setup = self._code_of("setupCreateRoute")
         self.assertIn(
-            "el.change?.addEventListener('click', openCreateRouteChooser)",
+            "listen(elements.change, 'click', openCreateRouteChooser)",
             setup)
 
     def test_writing_and_game_surface_nation_brief_near_the_top(self):
@@ -370,7 +375,8 @@ class ClientTests(unittest.TestCase):
         self.assertLess(markup.index('id="nation-brief-panel"'),
                         markup.index('class="brief-grid"'))
         self.assertIn(
-            "el.nationBrief.open = surface.nationBrief.surfaced", self.source)
+            "elements.nationBrief.open = surface.nationBrief.surfaced",
+            self.route_source)
 
     def test_writing_and_game_offer_the_causal_domestication_choice(self):
         markup = (WEB / "index.html").read_text(encoding="utf-8")
@@ -380,7 +386,7 @@ class ClientTests(unittest.TestCase):
         for consequence in ("hearths", "realms", "roads", "names"):
             self.assertIn(consequence, markup)
         self.assertIn("show_domestication_intent", workflow)
-        self.assertIn("surface.domestication.visible", self.source)
+        self.assertIn("surface.domestication.visible", self.route_source)
 
     def test_domestication_choice_is_explicit_persistent_and_clearable(self):
         collect = self.source[self.source.index(
@@ -392,7 +398,7 @@ class ClientTests(unittest.TestCase):
             "brief.civilisation?.use_domestication_hearths === true",
             self.brief_source)
         self.assertIn("reconcileDomestication();", self.brief_source)
-        clear = self.source[self.source.index(
+        clear = self.route_source[self.route_source.index(
             "function clearDomesticationIntent"):]
         clear = clear[:clear.index("function setCreateRouteSurface")]
         self.assertIn("control.checked = false", clear)

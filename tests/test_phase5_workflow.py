@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+CREATE_ROUTING = (ROOT / "web" / "create-routing.js").read_text(
+    encoding="utf-8")
 CANDIDATE_PREVIEW = (ROOT / "web" / "candidate-preview.js").read_text(
     encoding="utf-8")
 CREATE_CONTROLS = (
@@ -197,17 +199,18 @@ def test_create_surface_and_candidate_commits_share_the_action_policy():
 
 def test_app_delegates_first_run_decisions_to_the_workflow_module():
     for call in (
-        "AtlasCreateWorkflow.initialRouteState",
-        "AtlasCreateWorkflow.surfaceModel",
-        "AtlasCreateWorkflow.restoreRoute",
-        "AtlasCreateWorkflow.questionModel",
-        "AtlasCreateWorkflow.resolvedControls",
-        "AtlasCreateWorkflow.chooseRoute",
-        "AtlasCreateWorkflow.backRoute",
-        "AtlasCreateWorkflow.changeRoute",
-        "AtlasCreateWorkflow.skipRoute",
+        "workflow.initialRouteState",
+        "workflow.surfaceModel",
+        "workflow.restoreRoute",
+        "workflow.questionModel",
+        "workflow.resolvedControls",
+        "workflow.chooseRoute",
+        "workflow.backRoute",
+        "workflow.changeRoute",
+        "workflow.skipRoute",
     ):
-        assert call in APP
+        assert call in CREATE_ROUTING
+    assert "AtlasCreateRouting.create" in APP
 
 
 def test_quick_world_surfaces_a_saved_world_atlas_action():

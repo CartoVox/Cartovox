@@ -1,0 +1,391 @@
+/* Atlas Studio entry-path and author-purpose routing controller. */
+(function attachAtlasCreateRouting(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasCreateRouting = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function createRoutingModule() {
+    'use strict';
+
+    const ROUTE_KEY = 'atlas.createRoute';
+    const ROUTE_TIMEOUT_MS = 4000;
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const state = context.state || {};
+      const storage = context.storage || {};
+      const workflow = context.workflow || {};
+      const fetch = context.fetch || (async () => ({
+        json: async () => ({}),
+      }));
+      const escapeHtml = context.escapeHtml || (value => String(value));
+      const schedule = context.setTimeout || setTimeout;
+      const cancel = context.clearTimeout || clearTimeout;
+      const EventClass = context.Event;
+      const route = workflow.initialRouteState?.() || {
+        stage: 'path', path: null, purpose: null, catalog: null,
+        resolved: null, surfaceMode: 'loading',
+      };
+      const removeListeners = [];
+      const pendingTimers = new Set();
+      let initialized = false;
+      let loadVersion = 0;
+      let loadTimer = null;
+
+      function node(id) {
+        return doc.getElementById?.(id) || null;
+      }
+
+      function listen(target, name, handler) {
+        if (!target?.addEventListener) return;
+        target.addEventListener(name, handler);
+        removeListeners.push(() => target.removeEventListener?.(name, handler));
+      }
+
+      function defer(callback, delay) {
+        let timer = null;
+        timer = schedule(() => {
+          pendingTimers.delete(timer);
+          callback();
+        }, delay);
+        pendingTimers.add(timer);
+        return timer;
+      }
+
+      function cancelTimer(timer) {
+        if (timer === null) return;
+        cancel(timer);
+        pendingTimers.delete(timer);
+      }
+
+      function createRouteElements() {
+        return {
+          tab: node('tab-explorer'),
+          start: node('create-start'),
+          question: node('create-start-question'),
+          note: node('create-start-note'),
+          choices: node('create-start-choices'),
+          back: node('create-start-back'),
+          skip: node('create-start-skip'),
+          route: node('create-route'),
+          title: node('create-route-title'),
+          detail: node('create-route-detail'),
+          steps: node('create-route-steps'),
+          change: node('create-route-change'),
+          checklist: node('creation-checklist'),
+          workspace: node('create-workspace'),
+          foundry: node('create-foundry'),
+          nationBrief: node('nation-brief-panel'),
+          domesticationIntent: node('domestication-intent'),
+        };
+      }
+
+      function clearDomesticationIntent() {
+        const control = node('brief-domestication-hearths');
+        if (!control?.checked) return;
+        control.checked = false;
+        if (state.activeBrief) context.collectBrief?.();
+        context.updateOverrideCount?.();
+      }
+
+      function reconcileDomesticationIntent() {
+        const surface = workflow.surfaceModel?.(
+          route.surfaceMode, route.resolved);
+        if (surface?.domestication.clear) clearDomesticationIntent();
+      }
+
+      function setCreateRouteSurface(mode, resolved = null) {
+        const elements = createRouteElements();
+        if (!elements.tab) return;
+        const surface = workflow.surfaceModel(mode, resolved);
+        route.surfaceMode = surface.mode;
+        route.resolved = surface.resolved;
+        const flags = surface.flags;
+        elements.tab.dataset.createRouteState = surface.mode;
+        elements.tab.dataset.createPath = surface.pathId;
+        elements.tab.dataset.createPurpose = surface.purposeId;
+        elements.tab.dataset.createShowToolbar = String(
+          !!flags.show_generation_toolbar);
+        elements.tab.dataset.createShowFoundry = String(
+          !!flags.show_candidate_search);
+        elements.tab.dataset.createShowChecklist = String(
+          !!flags.show_checklist);
+
+        const setUnavailable = (element, unavailable) => {
+          if (!element) return;
+          element.inert = !!unavailable;
+          element.setAttribute('aria-hidden', unavailable ? 'true' : 'false');
+        };
+        setUnavailable(elements.start, surface.unavailable.start);
+        setUnavailable(elements.route, surface.unavailable.route);
+        setUnavailable(elements.checklist, surface.unavailable.checklist);
+        setUnavailable(elements.workspace, surface.unavailable.workspace);
+        setUnavailable(elements.foundry, surface.unavailable.foundry);
+
+        if (elements.nationBrief) {
+          elements.nationBrief.hidden = !surface.nationBrief.visible;
+          elements.nationBrief.open = surface.nationBrief.surfaced;
+          elements.nationBrief.classList.toggle(
+            'is-purpose-surfaced', surface.nationBrief.surfaced);
+        }
+        if (elements.domesticationIntent) {
+          elements.domesticationIntent.hidden = !surface.domestication.visible;
+          reconcileDomesticationIntent();
+        }
+        defer(() => context.renderCapabilityTour?.(), 0);
+      }
+
+      function readSavedRoute() {
+        try {
+          const raw = storage.getItem?.(ROUTE_KEY);
+          const saved = raw ? JSON.parse(raw) : null;
+          return saved && saved.path ? saved : null;
+        } catch (_error) {
+          return null;
+        }
+      }
+
+      function saveRoute(value) {
+        try {
+          if (value) storage.setItem?.(ROUTE_KEY, JSON.stringify(value));
+          else storage.removeItem?.(ROUTE_KEY);
+        } catch (_error) {
+          // The route is a convenience when storage is unavailable.
+        }
+      }
+
+      async function loadCreateRoute() {
+        const elements = createRouteElements();
+        if (!elements.start) return;
+        const version = ++loadVersion;
+        setCreateRouteSurface('loading');
+        let abandoned = false;
+        loadTimer = defer(() => {
+          if (version !== loadVersion) return;
+          abandoned = true;
+          elements.start.classList.add('hidden');
+          setCreateRouteSurface('manual');
+        }, ROUTE_TIMEOUT_MS);
+        try {
+          const response = await fetch('/api/workflows');
+          route.catalog = await response.json();
+          context.renderCapabilityTour?.();
+        } catch (_error) {
+          cancelTimer(loadTimer);
+          loadTimer = null;
+          if (abandoned || version !== loadVersion) return;
+          elements.start.classList.add('hidden');
+          setCreateRouteSurface('manual');
+          return;
+        }
+        cancelTimer(loadTimer);
+        loadTimer = null;
+        if (abandoned || version !== loadVersion) return;
+        const saved = readSavedRoute();
+        const restoration = workflow.restoreRoute(saved);
+        Object.assign(route, restoration.state);
+        if (restoration.action === 'skip') {
+          renderSkippedRoute();
+        } else if (restoration.action === 'resolve') {
+          await applyCreateRoute({ silent: true });
+        } else {
+          renderCreateRoute();
+        }
+      }
+
+      function renderCreateRoute() {
+        const elements = createRouteElements();
+        if (!elements.start || !route.catalog) return;
+        const question = workflow.questionModel(route, route.catalog);
+        setCreateRouteSurface('asking');
+        elements.start.classList.remove('hidden');
+        elements.route?.classList.add('hidden');
+        elements.question.textContent = question.question;
+        elements.note.textContent = question.note;
+        elements.back.classList.toggle('hidden', !question.backVisible);
+        elements.choices.innerHTML = question.rows.map(row => `
+          <button type="button" class="create-choice" data-route-choice="${
+            escapeHtml(row.id)}">
+            <strong>${escapeHtml(row.name)}</strong>
+            <span>${escapeHtml(row.summary)}</span>
+            <em>${escapeHtml(row.detail)}</em>
+          </button>`).join('');
+      }
+
+      async function applyCreateRoute(options = {}) {
+        const elements = createRouteElements();
+        const params = new URLSearchParams({
+          path: route.path || '',
+          purpose: route.purpose || '',
+        });
+        let resolved = null;
+        try {
+          const response = await fetch(`/api/workflows?${params}`);
+          resolved = (await response.json()).resolved;
+        } catch (_error) {
+          resolved = null;
+        }
+        if (!resolved) {
+          if (options.silent) {
+            elements.start?.classList.add('hidden');
+            setCreateRouteSurface('manual');
+            return null;
+          }
+          if (elements.note) {
+            elements.note.textContent = 'That answer could not be applied — Atlas Studio '
+              + 'did not respond. Try again, or skip and set Create up by hand.';
+          }
+          return null;
+        }
+
+        saveRoute({ path: route.path, purpose: route.purpose });
+        const controls = workflow.resolvedControls(
+          resolved, { silent: options.silent });
+        const atlasToggle = node('header-atlas');
+        if (atlasToggle && atlasToggle.checked !== controls.atlas) {
+          atlasToggle.checked = controls.atlas;
+          atlasToggle.dispatchEvent(new EventClass(
+            'change', { bubbles: true }));
+        }
+        if (!options.silent) {
+          const quickToggle = node('header-quick');
+          if (quickToggle && quickToggle.checked !== controls.quick) {
+            quickToggle.checked = controls.quick;
+            quickToggle.dispatchEvent(new EventClass(
+              'change', { bubbles: true }));
+          }
+        }
+        context.syncGenerationAction?.();
+        if (Object.keys(resolved.overrides || {}).length) {
+          await context.loadSettingsSchema?.({ values: resolved.overrides });
+        }
+
+        elements.start?.classList.add('hidden');
+        elements.route?.classList.remove('hidden');
+        setCreateRouteSurface('resolved', resolved);
+        elements.title.textContent =
+          `${resolved.path.name} · ${resolved.purpose.name}`;
+        elements.detail.textContent = resolved.explanation.join(' ');
+        context.renderCreateContractInputs?.();
+        elements.steps.innerHTML = (resolved.steps || []).map(step => `
+          <button type="button" class="route-step"
+                  data-route-step="${escapeHtml(step.tab)}"
+                  data-route-element="${escapeHtml(step.element || '')}"
+                  aria-label="Go to ${escapeHtml(step.label)}"
+                  title="${escapeHtml(step.detail || '')}"
+                  ><span aria-hidden="true">→</span>${
+                    escapeHtml(step.label)}</button>`).join('');
+        elements.route?.setAttribute(
+          'data-just-set', options.silent ? 'false' : 'true');
+        context.loadCreationChecklist?.();
+        if (!options.silent && resolved.next_action) {
+          const next = resolved.next_action;
+          defer(() => {
+            context.switchTab?.(next.tab);
+            context.revealControl?.(next.element);
+          }, 0);
+        }
+        return resolved;
+      }
+
+      function renderSkippedRoute() {
+        const elements = createRouteElements();
+        elements.start?.classList.add('hidden');
+        elements.route?.classList.remove('hidden');
+        if (elements.title) elements.title.textContent = 'Set up by hand';
+        if (elements.detail) {
+          elements.detail.textContent = 'No defaults were applied. Review Generation setup, '
+            + 'Advanced Settings, and the current illustrated-atlas option before building.';
+        }
+        if (elements.steps) elements.steps.innerHTML = '';
+        setCreateRouteSurface('manual');
+        context.renderCreateContractInputs?.();
+      }
+
+      function openCreateRouteChooser() {
+        saveRoute(null);
+        Object.assign(route, workflow.changeRoute(route));
+        renderCreateRoute();
+      }
+
+      function skipCreateRoute() {
+        Object.assign(route, workflow.skipRoute());
+        saveRoute({ path: route.path, purpose: route.purpose });
+        renderSkippedRoute();
+        context.loadCreationChecklist?.();
+      }
+
+      function setupCreateRoute() {
+        if (initialized) return true;
+        const elements = createRouteElements();
+        if (!elements.start) return false;
+        initialized = true;
+        listen(elements.choices, 'click', async event => {
+          const button = event.target.closest?.('[data-route-choice]');
+          if (!button) return;
+          const transition = workflow.chooseRoute(
+            route, button.dataset.routeChoice);
+          Object.assign(route, transition.state);
+          if (!transition.resolve) {
+            renderCreateRoute();
+            return;
+          }
+          await applyCreateRoute();
+        });
+        listen(elements.back, 'click', () => {
+          Object.assign(route, workflow.backRoute(route));
+          renderCreateRoute();
+        });
+        listen(elements.skip, 'click', skipCreateRoute);
+        listen(elements.change, 'click', openCreateRouteChooser);
+        listen(elements.tab, 'click', event => {
+          const button = event.target.closest?.('[data-route-step]');
+          if (!button) return;
+          context.switchTab?.(button.dataset.routeStep);
+          context.revealControl?.(button.dataset.routeElement);
+        });
+        const why = node('create-route-why');
+        listen(why, 'click', () => {
+          const detail = node('create-route-detail');
+          if (!detail) return;
+          const showing = detail.hidden;
+          detail.hidden = !showing;
+          why.setAttribute('aria-expanded', String(showing));
+          why.textContent = showing ? 'Hide explanation' : 'Why this route';
+        });
+        return true;
+      }
+
+      function dispose() {
+        removeListeners.splice(0).forEach(remove => remove());
+        loadVersion += 1;
+        pendingTimers.forEach(timer => cancel(timer));
+        pendingTimers.clear();
+        loadTimer = null;
+        initialized = false;
+      }
+
+      return Object.freeze({
+        route,
+        skipped: workflow.SKIPPED,
+        routeTimeoutMs: ROUTE_TIMEOUT_MS,
+        createRouteElements,
+        clearDomesticationIntent,
+        reconcileDomesticationIntent,
+        setCreateRouteSurface,
+        readSavedRoute,
+        saveRoute,
+        loadCreateRoute,
+        renderCreateRoute,
+        applyCreateRoute,
+        renderSkippedRoute,
+        openCreateRouteChooser,
+        skipCreateRoute,
+        setupCreateRoute,
+        dispose,
+      });
+    }
+
+    return { create };
+  }));

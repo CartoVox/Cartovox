@@ -30,6 +30,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+CREATE_ROUTING = (ROOT / "web" / "create-routing.js").read_text(
+    encoding="utf-8")
 CANDIDATE_RESULTS = (ROOT / "web" / "candidate-results.js").read_text(
     encoding="utf-8")
 LIBRARY = (ROOT / "web" / "library.js").read_text(encoding="utf-8")
@@ -366,10 +368,11 @@ def test_the_route_choices_come_from_the_catalog_not_the_markup():
     Naming them here would be a copy that rots; what has to be true is that
     each rendered choice carries an id the rest of the app can dispatch on.
     """
-    renderer = APP[APP.index("function renderCreateRoute"):]
-    renderer = renderer[:renderer.index("\n}")]
+    renderer = CREATE_ROUTING[CREATE_ROUTING.index("function renderCreateRoute"):]
+    renderer = renderer[:renderer.index("async function applyCreateRoute")]
     assert 'class="create-choice"' in renderer
-    assert 'data-route-choice="${escapeHtml(row.id)}"' in renderer
+    assert 'data-route-choice=' in renderer
+    assert "escapeHtml(row.id)" in renderer
     assert "question.rows.map" in renderer, (
         "every catalog row must render, so a new path cannot go missing")
 
@@ -396,7 +399,7 @@ def test_a_signpost_is_not_shaped_like_the_action_it_points_at():
     appeared twice on one screen and only the lower one did anything. Three
     actions were reachable through six identical-looking buttons.
     """
-    renderer = APP[APP.index("el.steps.innerHTML"):]
+    renderer = CREATE_ROUTING[CREATE_ROUTING.index("elements.steps.innerHTML"):]
     renderer = renderer[:renderer.index(").join('');")]
     assert 'class="route-step"' in renderer
     assert "btn-ghost" not in renderer, (
@@ -468,7 +471,8 @@ def test_the_route_explanation_is_offered_rather_than_standing():
     """
     assert 'id="create-route-why"' in INDEX
     assert 'id="create-route-detail" class="side-note" hidden' in INDEX
-    body = APP[APP.index("const why = document.getElementById('create-route-why')"):]
+    body = CREATE_ROUTING[CREATE_ROUTING.index(
+        "const why = node('create-route-why')"):]
     body = body[:body.index("\n      }")]
     assert "detail.hidden = !showing" in body
     assert "why.setAttribute('aria-expanded', String(showing))" in body
@@ -652,10 +656,11 @@ def test_the_empty_state_points_at_the_search_instead_of_repeating_it():
     assert "routeElement: 'btn-roll-batch'" in boot
     # One handler for one behaviour: bound to the tab, not to the route bar,
     # or this signpost would be inert.
-    handler = APP[APP.index("el.tab?.addEventListener('click'"):]
+    handler = CREATE_ROUTING[CREATE_ROUTING.index(
+        "listen(elements.tab, 'click'"):]
     handler = handler[:handler.index("});")]
-    assert "closest('[data-route-step]')" in handler
-    assert "revealControl(button.dataset.routeElement)" in handler
+    assert "closest?.('[data-route-step]')" in handler
+    assert "revealControl?.(button.dataset.routeElement)" in handler
 
 
 def test_a_finished_search_shows_what_it_found():
@@ -763,8 +768,10 @@ def test_the_world_option_sits_with_the_world_not_the_route():
     assert 'id="domestication-intent"' in rail
     assert 'id="domestication-intent"' not in route
     # The route still decides whether it is shown at all.
-    surface = APP[APP.index("if (el.domesticationIntent)"):]
-    assert "el.domesticationIntent.hidden = !surface.domestication.visible" in surface[:200]
+    surface = CREATE_ROUTING[CREATE_ROUTING.index(
+        "if (elements.domesticationIntent)"):]
+    assert ("elements.domesticationIntent.hidden = "
+            "!surface.domestication.visible") in surface[:240]
 
 
 def test_the_import_link_stays_on_the_route_bar():
