@@ -246,7 +246,7 @@ class V020ReleaseBlockerTests(unittest.TestCase):
             self.assertIsNotNone(route["wind_advantage"])
 
     def test_alternative_selection_recalculates_active_route(self):
-        script = open("web/app.js", encoding="utf-8").read()
+        script = open("web/travel.js", encoding="utf-8").read()
         self.assertRegex(script, r"el\.profile\.value = choice\.profile;[\s\S]{0,200}await solveTravelRoute\(\)")
 
 
