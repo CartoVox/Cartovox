@@ -193,10 +193,11 @@ def test_leaving_the_modal_is_an_action_that_says_what_it_does():
 
 
 def test_completion_offers_the_world_rather_than_taking_you_to_it():
-    app = _web("app.js")
+    runner = _web("generation-runner.js")
     assert 'id="btn-dock-open"' in _web("index.html")
     # The poller only navigates when the author was actually watching.
-    assert "if (!elements.generationModal.classList.contains('hidden')) {" in app
+    assert "if (!elements.generationModal?.classList?.contains('hidden')) {" \
+        in runner
 
 
 def test_the_client_reattaches_to_a_run_it_has_forgotten():

@@ -1,0 +1,465 @@
+/* Atlas Studio generation start, progress, logs, and terminal-state ownership. */
+(function attachAtlasGenerationRunner(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasGenerationRunner = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function createGenerationRunnerModule() {
+    'use strict';
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const state = context.state || {};
+      const elements = context.elements || {};
+      const request = context.fetch;
+      const sessionStorage = context.sessionStorage;
+      const interactionState = context.interactionState;
+      const duration = context.formatDuration || (seconds => `${seconds}s`);
+      const setIntervalFn = context.setInterval || setInterval;
+      const clearIntervalFn = context.clearInterval || clearInterval;
+      const logError = context.logError || (() => {});
+      let initialized = false;
+      let operationVersion = 0;
+      let pollVersion = 0;
+      let activeTimers = { tick: null, poll: null };
+
+      function node(id) {
+        return doc.getElementById?.(id) || null;
+      }
+
+      function formatDuration(seconds) {
+        return duration(seconds);
+      }
+
+      function appendLogLines(lines) {
+        if (!lines?.length || !elements.generationLogTerminal) return;
+        const term = elements.generationLogTerminal;
+        const pinned = term.scrollTop + term.clientHeight
+          >= term.scrollHeight - 24;
+        const fragment = doc.createDocumentFragment();
+        lines.forEach(line => {
+          const row = doc.createElement('div');
+          row.className = 'log-line';
+          row.textContent = line;
+          fragment.appendChild(row);
+        });
+        term.appendChild(fragment);
+        if (pinned) term.scrollTop = term.scrollHeight;
+      }
+
+      function setClock(percent, elapsed, eta) {
+        const parts = [
+          `${Math.round(percent)}%`,
+          `elapsed ${formatDuration(elapsed)}`,
+        ];
+        if (eta !== null && eta !== undefined && eta > 0) {
+          parts.push(`about ${formatDuration(eta)} left`);
+          const confidence = interactionState?.estimateConfidence?.(percent, eta);
+          if (confidence) parts.push(`${confidence}-confidence estimate`);
+        }
+        if (elements.generationClock) {
+          elements.generationClock.textContent = parts.join('  ·  ');
+        }
+      }
+
+      function setCancellationAvailable(available, atlasPhase = false) {
+        const button = elements.btnCancelGeneration;
+        if (available && elements.generationModal) {
+          elements.generationModal.dataset.interactionState = 'loading';
+        }
+        node('btn-work-elsewhere')?.classList?.toggle('hidden', !available);
+        const note = node('generation-operation-note');
+        if (note) {
+          note.textContent = available
+            ? atlasPhase
+              ? 'Stop finishes the current atlas plate, saves completed sheets, and defers the remaining plates for later.'
+              : 'Cancel waits for the current safe simulation unit to finish before stopping; the status will identify any recoverable output.'
+            : 'The run is not currently cancellable. Its terminal status and saved output state appear above.';
+        }
+        if (!button) return;
+        button.classList?.toggle('hidden', !available);
+        button.hidden = !available;
+        interactionState?.setDisabled?.(
+          button, !available,
+          'Cancellation becomes available after a run starts.');
+        button.setAttribute?.('aria-hidden', available ? 'false' : 'true');
+        button.textContent = atlasPhase ? 'Stop after this plate' : 'Cancel run';
+      }
+
+      function clearTimers(timers = activeTimers) {
+        if (timers.tick !== null) clearIntervalFn(timers.tick);
+        if (timers.poll !== null) clearIntervalFn(timers.poll);
+        if (timers === activeTimers) {
+          activeTimers = { tick: null, poll: null };
+        }
+      }
+
+      function invalidatePoll() {
+        pollVersion += 1;
+        clearTimers();
+      }
+
+      function resetStartFailure(error) {
+        state.isGenerating = false;
+        state.activeJobId = null;
+        setCancellationAvailable(false);
+        elements.generationProgressBar?.classList?.remove('working');
+        elements.generationProgressBar?.classList?.add('failed');
+        if (elements.generationModal) {
+          elements.generationModal.dataset.interactionState = 'failed';
+        }
+        if (elements.generationStepText) {
+          elements.generationStepText.textContent =
+            `Could not start the run: ${error.message}. No world was replaced; your recipe remains available.`;
+        }
+        context.setGenerationRecipeNote?.(state.rememberedRecipe);
+      }
+
+      async function refreshArchive() {
+        try {
+          await context.loadArchive?.();
+        } catch (error) {
+          // A finished run stays finished even if the Library refresh needs a
+          // later retry. Do not turn a terminal job back into a spinning one.
+          logError('Failed to refresh Library after generation:', error);
+        }
+      }
+
+      function invokeHook(hook, data, label) {
+        try {
+          hook?.(data);
+        } catch (error) {
+          logError(`Generation ${label} hook failed:`, error);
+        }
+      }
+
+      async function start(seed, preset, options = {}) {
+        if (!initialized) return false;
+        if (state.isGenerating) {
+          elements.generationModal?.classList?.remove('hidden');
+          return false;
+        }
+        if (state.terrainImportUpload
+            && !state.terrainImportUpload.interpretation?.confirmed) {
+          context.switchTab?.('settings');
+          node('import-workshop')?.scrollIntoView?.({
+            behavior: 'smooth', block: 'center',
+          });
+          const status = node('terrain-heightfield-status');
+          if (status) {
+            status.textContent = 'Check the coastline preview and choose “Use this coastline” before generating.';
+          }
+          return false;
+        }
+
+        const version = ++operationVersion;
+        state.isGenerating = true;
+        const normalizedSeed = context.seedValue?.(seed);
+        seed = normalizedSeed === null || normalizedSeed === undefined
+          ? 60613 : normalizedSeed;
+        preset = String(preset || state.activePreset || 'balanced');
+        state.activeSeed = seed;
+        if (elements.headerSeedInput) {
+          elements.headerSeedInput.value = String(seed);
+        }
+        context.syncPresetUI?.(preset);
+
+        const overrides = {
+          ...(context.planetOverrides?.() || {}),
+          ...(context.collectSettingsOverrides?.() || {}),
+        };
+        const overrideCount = Object.keys(overrides).length;
+        state.rememberedRecipe = context.rememberGenerationRecipe?.(preset)
+          || null;
+        context.setGenerationRecipeNote?.(null);
+        const atlasNode = node('header-atlas');
+        const atlas = atlasNode ? Boolean(atlasNode.checked) : true;
+        const atlasOptions = context.collectAtlasOptions?.() || {};
+        const quick = Boolean(node('header-quick')?.checked);
+        const brief = context.collectBrief?.() || {};
+
+        elements.generationModal?.classList?.remove('hidden');
+        if (elements.generationModal) {
+          elements.generationModal.dataset.interactionState = 'loading';
+        }
+        if (elements.generationProgressBar) {
+          elements.generationProgressBar.style.width = '0%';
+          elements.generationProgressBar.classList.add('working');
+          elements.generationProgressBar.classList.remove('failed');
+        }
+        if (elements.generationStepText) {
+          elements.generationStepText.textContent = 'Starting the simulation…';
+        }
+        if (elements.generationSubtitle) {
+          elements.generationSubtitle.textContent =
+            `Seed ${seed} · ${preset}`
+            + (options.foundationHistoryId ? ' · selected deep-time era' : '')
+            + (overrideCount
+              ? ` · ${overrideCount} custom setting${overrideCount === 1 ? '' : 's'}`
+              : ' · preset defaults')
+            + (quick ? ' · quick' : '')
+            + (atlas ? ` · ${atlasOptions.quality} atlas` : '');
+        }
+        if (elements.generationClock) {
+          elements.generationClock.textContent = '0%  ·  elapsed 0s';
+        }
+        if (elements.generationLogTerminal) {
+          elements.generationLogTerminal.innerHTML = '';
+        }
+        elements.btnViewGeneratedWorld?.classList?.add('hidden');
+        setCancellationAvailable(true);
+
+        try {
+          const response = await request('/api/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              seed,
+              preset,
+              atlas,
+              atlas_options: atlasOptions,
+              quick,
+              overrides,
+              brief,
+              foundation_history_id: options.foundationHistoryId || null,
+              terrain_import: state.terrainImportUpload,
+              nation_brief: context.nationBriefPayload?.(),
+              tectonic_intent: context.directorPayload?.(),
+            }),
+          });
+          const data = await response.json();
+          if (!initialized || version !== operationVersion) return false;
+          if (!response.ok) {
+            throw new Error(data.error || 'generation request failed');
+          }
+          state.activeJobId = data.world_id || null;
+          poll(data.world_id || seed, {
+            doneText: atlas
+              ? 'World generated — maps, illustrated atlas, dossier, and lore vault are ready.'
+              : 'Quick world ready — maps, dossier, and lore vault are saved. Create the publication atlas later without re-running the simulation.',
+          });
+          return data;
+        } catch (error) {
+          if (!initialized || version !== operationVersion) return false;
+          logError('Failed to start generation:', error);
+          resetStartFailure(error);
+          return false;
+        }
+      }
+
+      function poll(worldId, options = {}) {
+        if (!initialized) return false;
+        invalidatePoll();
+        const token = pollVersion;
+        state.activeJobId = worldId;
+        context.resetDockDismissal?.();
+        try {
+          if (sessionStorage?.setItem) {
+            sessionStorage.setItem('atlas.lastJob', String(worldId));
+          }
+        } catch (_) {
+          // The notice is a convenience; private browsing may reject storage.
+        }
+        let seen = 0;
+        let elapsed = 0;
+        let eta = null;
+        let percent = 0;
+        let inFlight = false;
+        const timers = { tick: null, poll: null };
+
+        const current = () => initialized && token === pollVersion;
+        const stop = () => {
+          clearTimers(timers);
+          if (activeTimers === timers) {
+            activeTimers = { tick: null, poll: null };
+          }
+        };
+
+        timers.tick = setIntervalFn(() => {
+          if (!current()) return;
+          elapsed += 1;
+          if (eta !== null && eta > 0) eta = Math.max(0, eta - 1);
+          setClock(percent, elapsed, eta);
+        }, 1000);
+
+        timers.poll = setIntervalFn(async () => {
+          if (!current() || inFlight) return;
+          inFlight = true;
+          try {
+            const response = await request(
+              `/api/generate/status?world_id=${encodeURIComponent(worldId)}`
+                + `&since=${seen}`);
+            const data = await response.json();
+            if (!current()) return;
+
+            setCancellationAvailable(
+              Boolean(data.cancellable && data.status === 'running'),
+              Boolean(data.atlas_phase));
+            state.generationAtlasPhase = Boolean(data.atlas_phase);
+
+            if (data.log_from === seen && data.logs) {
+              appendLogLines(data.logs);
+              seen = data.log_total;
+            } else if (data.logs && data.log_total !== undefined) {
+              if (elements.generationLogTerminal) {
+                elements.generationLogTerminal.innerHTML = '';
+              }
+              appendLogLines(data.logs);
+              seen = data.log_total;
+            }
+
+            if (typeof data.progress === 'number') {
+              percent = data.progress;
+              if (elements.generationProgressBar) {
+                elements.generationProgressBar.style.width = `${percent}%`;
+              }
+            }
+            if (data.current_step && elements.generationStepText) {
+              elements.generationStepText.textContent = data.current_step;
+            }
+            if (typeof data.elapsed === 'number') elapsed = data.elapsed;
+            eta = typeof data.eta === 'number' ? data.eta : null;
+            setClock(percent, elapsed, eta);
+            context.showDock?.({
+              world_id: worldId,
+              status: data.status,
+              progress: percent,
+              current_step: data.current_step,
+              elapsed,
+              eta,
+              error: data.error,
+            });
+
+            if (data.status === 'completed') {
+              stop();
+              state.isGenerating = false;
+              state.activeJobId = null;
+              setCancellationAvailable(false);
+              state.generationAtlasPhase = false;
+              if (elements.generationProgressBar) {
+                elements.generationProgressBar.style.width = '100%';
+                elements.generationProgressBar.classList.remove('working');
+              }
+              if (elements.generationModal) {
+                elements.generationModal.dataset.interactionState = 'completed';
+              }
+              const atlasRender = data.outputs?.atlas_render || {};
+              const resolutionUpgrade = data.outputs?.resolution_upgrade || null;
+              const deferred = Number(atlasRender.deferred?.length || 0);
+              if (elements.generationStepText) {
+                elements.generationStepText.textContent = resolutionUpgrade
+                  ? (options.doneText || 'Full-resolution simulation ready.')
+                  : atlasRender.available_later
+                    ? 'Quick world ready — publication plates can be created later from this saved world.'
+                    : deferred
+                      ? `World generated — ${deferred} atlas plate${deferred === 1 ? '' : 's'} deferred for later.`
+                      : (options.doneText
+                        || 'Simulation completed — requested outputs are ready.');
+              }
+              if (elements.generationClock) {
+                elements.generationClock.textContent =
+                  `finished in ${formatDuration(elapsed)}`;
+              }
+              elements.btnViewGeneratedWorld?.classList?.remove('hidden');
+              context.setGenerationRecipeNote?.(state.rememberedRecipe);
+
+              await refreshArchive();
+              if (!current()) return;
+              invokeHook(options.onComplete, data, 'completion');
+              if (!elements.generationModal?.classList?.contains('hidden')) {
+                invokeHook(
+                  context.loadWorldIntoStudio,
+                  data.world_id || worldId,
+                  'world-open');
+              }
+            } else if (data.status === 'failed') {
+              stop();
+              state.isGenerating = false;
+              state.activeJobId = null;
+              setCancellationAvailable(false);
+              state.generationAtlasPhase = false;
+              elements.generationProgressBar?.classList?.remove('working');
+              elements.generationProgressBar?.classList?.add('failed');
+              if (elements.generationModal) {
+                elements.generationModal.dataset.interactionState = 'failed';
+              }
+              if (elements.generationStepText) {
+                elements.generationStepText.textContent =
+                  `Generation failed: ${data.error || 'Unknown error'}. No completed world replaced your work; your recipe is still available.`;
+              }
+              if (elements.generationClock) {
+                elements.generationClock.textContent =
+                  `stopped after ${formatDuration(elapsed)}`;
+              }
+              context.setGenerationRecipeNote?.(state.rememberedRecipe);
+              invokeHook(options.onFailure, data, 'failure');
+            } else if (data.status === 'cancelled') {
+              stop();
+              state.isGenerating = false;
+              state.activeJobId = null;
+              setCancellationAvailable(false);
+              state.generationAtlasPhase = false;
+              elements.generationProgressBar?.classList?.remove('working');
+              if (elements.generationModal) {
+                elements.generationModal.dataset.interactionState = 'deferred';
+              }
+              if (elements.generationStepText) {
+                elements.generationStepText.textContent =
+                  data.current_step || 'Run cancelled safely.';
+              }
+              if (elements.generationClock) {
+                elements.generationClock.textContent =
+                  `cancelled after ${formatDuration(elapsed)}`;
+              }
+              context.setGenerationRecipeNote?.(state.rememberedRecipe);
+              await refreshArchive();
+              if (!current()) return;
+              invokeHook(options.onCancel, data, 'cancellation');
+            }
+          } catch (error) {
+            if (!current()) return;
+            logError('Poll error:', error);
+            if (elements.generationModal) {
+              elements.generationModal.dataset.interactionState = 'retrying';
+            }
+            if (elements.generationStepText) {
+              elements.generationStepText.textContent =
+                'Lost contact with the studio server — the run may still be going. Retrying…';
+            }
+          } finally {
+            inFlight = false;
+          }
+        }, 1000);
+        activeTimers = timers;
+        return true;
+      }
+
+      function init() {
+        initialized = true;
+        return controller;
+      }
+
+      function dispose() {
+        if (!initialized) return;
+        initialized = false;
+        operationVersion += 1;
+        invalidatePoll();
+      }
+
+      const controller = Object.freeze({
+        init,
+        dispose,
+        formatDuration,
+        appendLogLines,
+        setClock,
+        setCancellationAvailable,
+        start,
+        poll,
+        isInitialized: () => initialized,
+      });
+      return controller;
+    }
+
+    return { create };
+  }));

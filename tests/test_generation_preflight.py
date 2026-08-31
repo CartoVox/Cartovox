@@ -269,12 +269,16 @@ def test_the_visible_client_keeps_both_publication_escape_hatches():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(root, "web", "app.js"), encoding="utf-8") as handle:
         source = handle.read()
+    with open(os.path.join(root, "web", "generation-runner.js"),
+              encoding="utf-8") as handle:
+        runner = handle.read()
     with open(os.path.join(root, "web", "index.html"), encoding="utf-8") as handle:
         markup = handle.read()
     assert 'id="create-generation-preflight"' in markup
     assert "Use Draft finish" in source
-    assert "Stop after this plate" in source
-    assert "atlas_options: collectAtlasOptions()" in source
+    assert "Stop after this plate" in runner
+    assert "collectAtlasOptions?.()" in runner
+    assert "atlas_options: atlasOptions" in runner
 
 
 def _preflight_with_free_bytes(monkeypatch, tmp_path, free_bytes, **kwargs):

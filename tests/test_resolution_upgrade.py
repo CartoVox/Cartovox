@@ -25,6 +25,8 @@ from world.resolution_upgrade import (prepare_resolution_upgrade,
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+GENERATION_RUNNER = (ROOT / "web" / "generation-runner.js").read_text(
+    encoding="utf-8")
 SERVER = (ROOT / "studio.py").read_text(encoding="utf-8")
 
 
@@ -105,9 +107,9 @@ def test_dashboard_distinguishes_drawing_quality_from_simulation_upgrade():
     assert "This Quick project stays untouched" in dashboard
     assert "The simulation remains" in dashboard
 
-    poller = APP[
-        APP.index("async function pollGenerationLogs"):
-        APP.index("window.AtlasEditorBridge")]
+    poller = GENERATION_RUNNER[
+        GENERATION_RUNNER.index("function poll"):
+        GENERATION_RUNNER.index("function init")]
     assert "const resolutionUpgrade = data.outputs?.resolution_upgrade" in poller
     assert poller.index("elements.generationStepText.textContent = resolutionUpgrade") \
         < poller.index("atlasRender.available_later")

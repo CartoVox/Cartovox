@@ -592,6 +592,44 @@ const createGenerationControlsDomain =
     openExternal: (url, target) => window.open(url, target),
   });
 
+const generationRunnerDomain = window.AtlasGenerationRunner.create({
+  document,
+  state,
+  sessionStorage,
+  interactionState: InteractionState,
+  elements: {
+    headerSeedInput: elements.headerSeedInput,
+    generationModal: elements.generationModal,
+    generationProgressBar: elements.generationProgressBar,
+    generationStepText: elements.generationStepText,
+    generationLogTerminal: elements.generationLogTerminal,
+    generationSubtitle: elements.generationSubtitle,
+    generationClock: elements.generationClock,
+    btnViewGeneratedWorld: elements.btnViewGeneratedWorld,
+    btnCancelGeneration: elements.btnCancelGeneration,
+  },
+  fetch: (...args) => window.fetch(...args),
+  formatDuration: seconds => Formatting.duration(seconds),
+  seedValue: value => window.AtlasCreateWorkflow.seedValue(value),
+  switchTab,
+  syncPresetUI,
+  planetOverrides,
+  collectSettingsOverrides,
+  rememberGenerationRecipe,
+  setGenerationRecipeNote,
+  collectAtlasOptions,
+  collectBrief,
+  nationBriefPayload,
+  directorPayload,
+  resetDockDismissal: () => generationJobsDomain.resetDismissal(),
+  showDock: job => generationJobsDomain.render(job),
+  loadArchive,
+  loadWorldIntoStudio,
+  setInterval: (...args) => window.setInterval(...args),
+  clearInterval: timer => window.clearInterval(timer),
+  logError: (...args) => console.error(...args),
+});
+
 const candidateWorkspaceDomain = window.AtlasCandidateWorkspace.create({
   document,
   state,
@@ -802,6 +840,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupCodexContent();
   setupCodexBrowser();
   setupTrash();
+  setupGenerationRunner();
   setupActions();
   setupLoreEditor();
   setupAtlasViewer();
@@ -4993,27 +5032,19 @@ function setupActions() {
   return createGenerationControlsDomain.init();
 }
 
-// A full atlas run is ten to twenty minutes and most of it is one phase, so
-// the modal has to keep proving it is alive: a clock that ticks locally
-// between polls, an ETA, and the phase the pipeline says it is in.
+// ==========================================================================
+// Generation runner — compatibility shims
+// ==========================================================================
+function setupGenerationRunner() {
+  return generationRunnerDomain.init();
+}
+
 function formatDuration(seconds) {
-  return Formatting.duration(seconds);
+  return generationRunnerDomain.formatDuration(seconds);
 }
 
 function appendLogLines(lines) {
-  if (!lines || !lines.length) return;
-  const term = elements.generationLogTerminal;
-  const pinned = term.scrollTop + term.clientHeight >= term.scrollHeight - 24;
-  const frag = document.createDocumentFragment();
-  lines.forEach(l => {
-    const div = document.createElement('div');
-    div.className = 'log-line';
-    div.textContent = l;
-    frag.appendChild(div);
-  });
-  term.appendChild(frag);
-  // Only chase the tail if the author had not scrolled up to read something.
-  if (pinned) term.scrollTop = term.scrollHeight;
+  return generationRunnerDomain.appendLogLines(lines);
 }
 
 // ---------------------------------------------------------------------------
@@ -5045,276 +5076,21 @@ function setupGenerationDock() {
   return generationJobsDomain.init();
 }
 
-// The bar carries a cosmetic minimum width so its sheen has somewhere to run
-// during the first phase; the number here is the real one.
 function setGenerationClock(pct, elapsed, eta) {
-  const parts = [`${Math.round(pct)}%`, `elapsed ${formatDuration(elapsed)}`];
-  if (eta !== null && eta !== undefined && eta > 0) {
-    parts.push(`about ${formatDuration(eta)} left`);
-    const confidence = InteractionState?.estimateConfidence(pct, eta);
-    if (confidence) parts.push(`${confidence}-confidence estimate`);
-  }
-  elements.generationClock.textContent = parts.join('  ·  ');
+  return generationRunnerDomain.setClock(pct, elapsed, eta);
 }
 
 function setGenerationCancellationAvailable(available, atlasPhase = false) {
-  const button = elements.btnCancelGeneration;
-  if (available && elements.generationModal) {
-    elements.generationModal.dataset.interactionState = 'loading';
-  }
-  // "Work elsewhere" belongs beside Cancel and only while there is something
-  // to walk away from, so the two appear and disappear together.
-  document.getElementById('btn-work-elsewhere')
-    ?.classList.toggle('hidden', !available);
-  const note = document.getElementById('generation-operation-note');
-  if (note) {
-    note.textContent = available
-      ? atlasPhase
-        ? 'Stop finishes the current atlas plate, saves completed sheets, and defers the remaining plates for later.'
-        : 'Cancel waits for the current safe simulation unit to finish before stopping; the status will identify any recoverable output.'
-      : 'The run is not currently cancellable. Its terminal status and saved output state appear above.';
-  }
-  if (!button) return;
-  button.classList.toggle('hidden', !available);
-  button.hidden = !available;
-  InteractionState?.setDisabled(
-    button, !available, 'Cancellation becomes available after a run starts.');
-  button.setAttribute('aria-hidden', available ? 'false' : 'true');
-  button.textContent = atlasPhase ? 'Stop after this plate' : 'Cancel run';
+  return generationRunnerDomain.setCancellationAvailable(
+    available, atlasPhase);
 }
 
 async function triggerFullGeneration(seed, preset, options) {
-  options = options || {};
-  if (state.isGenerating) {
-    // Silently ignoring the click reads as a dead button.
-    elements.generationModal.classList.remove('hidden');
-    return;
-  }
-  if (state.terrainImportUpload
-      && !state.terrainImportUpload.interpretation?.confirmed) {
-    switchTab('settings');
-    document.getElementById('import-workshop')?.scrollIntoView({
-      behavior: 'smooth', block: 'center',
-    });
-    const status = document.getElementById('terrain-heightfield-status');
-    if (status) {
-      status.textContent = 'Check the coastline preview and choose “Use this coastline” before generating.';
-    }
-    return;
-  }
-  state.isGenerating = true;
-
-  // Candidate cards are valid generation entry points. Synchronize the
-  // composer immediately so the visible recipe, the brief compiler, and the
-  // request payload all refer to the candidate being built.
-  seed = parseInt(seed, 10) || 60613;
-  preset = String(preset || state.activePreset || 'balanced');
-  state.activeSeed = seed;
-  elements.headerSeedInput.value = String(seed);
-  syncPresetUI(preset);
-
-  // The planet's conditions ride as overrides on top of the geography preset,
-  // which is the composition the pipeline already performs. An explicit
-  // setting the author typed still wins over the planet profile.
-  const overrides = { ...planetOverrides(), ...collectSettingsOverrides() };
-  const nOver = Object.keys(overrides).length;
-  // Before the request, not after it: a run that fails or is cancelled cost
-  // the author exactly the same tuning as one that finished.
-  state.rememberedRecipe = rememberGenerationRecipe(preset);
-  setGenerationRecipeNote(null);
-  const atlas = !!(document.getElementById('header-atlas') || { checked: true }).checked;
-  const atlasOptions = collectAtlasOptions();
-  const quick = !!(document.getElementById('header-quick') || {}).checked;
-  const brief = collectBrief();
-
-  elements.generationModal.classList.remove('hidden');
-  elements.generationModal.dataset.interactionState = 'loading';
-  elements.generationProgressBar.style.width = '0%';
-  elements.generationProgressBar.classList.add('working');
-  elements.generationProgressBar.classList.remove('failed');
-  elements.generationStepText.textContent = 'Starting the simulation…';
-  elements.generationSubtitle.textContent =
-    `Seed ${seed} · ${preset}` +
-    (options.foundationHistoryId ? ' · selected deep-time era' : '') +
-    (nOver ? ` · ${nOver} custom setting${nOver === 1 ? '' : 's'}` : ' · preset defaults') +
-    (quick ? ' · quick' : '') + (atlas ? ` · ${atlasOptions.quality} atlas` : '');
-  elements.generationClock.textContent = '0%  ·  elapsed 0s';
-  elements.generationLogTerminal.innerHTML = '';
-  elements.btnViewGeneratedWorld.classList.add('hidden');
-  setGenerationCancellationAvailable(true);
-
-  try {
-    const res = await fetch('/api/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        seed, preset, atlas, atlas_options: atlasOptions, quick, overrides, brief,
-        foundation_history_id: options.foundationHistoryId || null,
-        terrain_import: state.terrainImportUpload,
-        // Author canon, written into the new world before the run.
-        nation_brief: nationBriefPayload(),
-        // Tectonic constraints, which have to reach the solver rather than
-        // the finished world: they are what it starts from.
-        tectonic_intent: directorPayload(),
-      })
-    });
-
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'generation request failed');
-    state.activeJobId = data.world_id || null;
-    pollGenerationLogs(data.world_id || seed, {
-      doneText: atlas
-        ? 'World generated — maps, illustrated atlas, dossier, and lore vault are ready.'
-        : 'Quick world ready — maps, dossier, and lore vault are saved. Create the publication atlas later without re-running the simulation.',
-    });
-  } catch (err) {
-    console.error('Failed to start generation:', err);
-    state.isGenerating = false;
-    state.activeJobId = null;
-    setGenerationCancellationAvailable(false);
-    elements.generationProgressBar.classList.remove('working');
-    elements.generationProgressBar.classList.add('failed');
-    elements.generationModal.dataset.interactionState = 'failed';
-    elements.generationStepText.textContent =
-      `Could not start the run: ${err.message}. No world was replaced; your recipe remains available.`;
-    setGenerationRecipeNote(state.rememberedRecipe);
-  }
+  return generationRunnerDomain.start(seed, preset, options);
 };
 
-// `opts.doneText` / `opts.onComplete` let the sculpt re-simulation share this
-// poller rather than keep a second, staler copy of it.
 async function pollGenerationLogs(worldId, opts) {
-  opts = opts || {};
-  state.activeJobId = worldId;
-  generationJobsDomain.resetDismissal();
-  // Remembered per tab, so a reload can tell "a build finished while I was
-  // away" from "somebody else's finished build is still in the registry".
-  try { sessionStorage.setItem('atlas.lastJob', String(worldId)); }
-  catch (error) { /* private browsing: the notice is a convenience */ }
-  let seen = 0;              // log lines already on screen
-  let elapsed = 0;           // server's elapsed, advanced locally between polls
-  let eta = null;
-  let pct = 0;
-  let inFlight = false;
-
-  // The clock runs on its own beat so it keeps counting even while a phase
-  // takes minutes without reporting anything.
-  const tick = setInterval(() => {
-    elapsed += 1;
-    if (eta !== null && eta > 0) eta = Math.max(0, eta - 1);
-    setGenerationClock(pct, elapsed, eta);
-  }, 1000);
-
-  const stop = () => { clearInterval(tick); clearInterval(pollInterval); };
-
-  const pollInterval = setInterval(async () => {
-    if (inFlight) return;    // never stack polls behind a slow response
-    inFlight = true;
-    try {
-      const res = await fetch(
-        `/api/generate/status?world_id=${encodeURIComponent(worldId)}&since=${seen}`);
-      const data = await res.json();
-      setGenerationCancellationAvailable(
-        Boolean(data.cancellable && data.status === 'running'),
-        Boolean(data.atlas_phase));
-      state.generationAtlasPhase = Boolean(data.atlas_phase);
-
-      if (data.log_from === seen && data.logs) {
-        appendLogLines(data.logs);
-        seen = data.log_total;
-      } else if (data.logs && data.log_total !== undefined) {
-        // Server restarted or the job was replaced: redraw from scratch.
-        elements.generationLogTerminal.innerHTML = '';
-        appendLogLines(data.logs);
-        seen = data.log_total;
-      }
-
-      if (typeof data.progress === 'number') {
-        pct = data.progress;
-        elements.generationProgressBar.style.width = `${pct}%`;
-      }
-      if (data.current_step) {
-        elements.generationStepText.textContent = data.current_step;
-      }
-      if (typeof data.elapsed === 'number') elapsed = data.elapsed;
-      eta = (typeof data.eta === 'number') ? data.eta : null;
-      setGenerationClock(pct, elapsed, eta);
-      // The dock is fed from the same poll, so it can never drift from the
-      // modal or keep spinning after a run has ended.
-      showDock({ world_id: worldId, status: data.status, progress: pct,
-                 current_step: data.current_step, elapsed, eta,
-                 error: data.error });
-
-      if (data.status === 'completed') {
-        stop();
-        state.isGenerating = false;
-        state.activeJobId = null;
-        setGenerationCancellationAvailable(false);
-        state.generationAtlasPhase = false;
-        elements.generationProgressBar.style.width = '100%';
-        elements.generationProgressBar.classList.remove('working');
-        elements.generationModal.dataset.interactionState = 'completed';
-        const atlasRender = data.outputs?.atlas_render || {};
-        const resolutionUpgrade = data.outputs?.resolution_upgrade || null;
-        const deferred = Number(atlasRender.deferred?.length || 0);
-        elements.generationStepText.textContent = resolutionUpgrade
-          ? (opts.doneText || 'Full-resolution simulation ready.')
-          : atlasRender.available_later
-          ? 'Quick world ready — publication plates can be created later from this saved world.'
-          : deferred
-          ? `World generated — ${deferred} atlas plate${deferred === 1 ? '' : 's'} deferred for later.`
-          : (opts.doneText || 'Simulation completed — requested outputs are ready.');
-        elements.generationClock.textContent = `finished in ${formatDuration(elapsed)}`;
-        elements.btnViewGeneratedWorld.classList.remove('hidden');
-        setGenerationRecipeNote(state.rememberedRecipe);
-
-        await loadArchive();
-        if (opts.onComplete) opts.onComplete(data);
-        // Only take the author to the new world if they were watching it
-        // being made. If they walked away — which this whole item exists to
-        // let them do — arriving back in a different world than the one they
-        // were reading is the modal lock reappearing as a surprise. The dock
-        // offers it instead.
-        if (!elements.generationModal.classList.contains('hidden')) {
-          loadWorldIntoStudio(data.world_id || worldId);
-        }
-      } else if (data.status === 'failed') {
-        stop();
-        state.isGenerating = false;
-        state.activeJobId = null;
-        setGenerationCancellationAvailable(false);
-        state.generationAtlasPhase = false;
-        elements.generationProgressBar.classList.remove('working');
-        elements.generationProgressBar.classList.add('failed');
-        elements.generationModal.dataset.interactionState = 'failed';
-        elements.generationStepText.textContent =
-          `Generation failed: ${data.error || 'Unknown error'}. No completed world replaced your work; your recipe is still available.`;
-        elements.generationClock.textContent = `stopped after ${formatDuration(elapsed)}`;
-        setGenerationRecipeNote(state.rememberedRecipe);
-        if (opts.onFailure) opts.onFailure(data);
-      } else if (data.status === 'cancelled') {
-        stop();
-        state.isGenerating = false;
-        state.activeJobId = null;
-        setGenerationCancellationAvailable(false);
-        state.generationAtlasPhase = false;
-        elements.generationProgressBar.classList.remove('working');
-        elements.generationModal.dataset.interactionState = 'deferred';
-        elements.generationStepText.textContent = data.current_step || 'Run cancelled safely.';
-        elements.generationClock.textContent = `cancelled after ${formatDuration(elapsed)}`;
-        setGenerationRecipeNote(state.rememberedRecipe);
-        await loadArchive();
-        if (opts.onCancel) opts.onCancel(data);
-      }
-    } catch (err) {
-      console.error('Poll error:', err);
-      elements.generationModal.dataset.interactionState = 'retrying';
-      elements.generationStepText.textContent =
-        'Lost contact with the studio server — the run may still be going. Retrying…';
-    } finally {
-      inFlight = false;
-    }
-  }, 1000);
+  return generationRunnerDomain.poll(worldId, opts);
 }
 // editor.js is loaded before this file, so its app dependencies are resolved
 // lazily through one explicit bridge rather than a collection of ad-hoc

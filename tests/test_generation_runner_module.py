@@ -1,0 +1,273 @@
+"""Executable contracts for generation start, progress, and terminal states."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "generation-runner.js").as_posix()
+    source = textwrap.dedent(f"""
+        const generationRunner = require({json.dumps(module)});
+        function node(id) {{
+          const classes=new Set();const attributes=new Map();
+          return {{id,value:'',checked:false,disabled:false,hidden:false,
+            textContent:'',innerHTML:'',dataset:{{}},style:{{}},children:[],
+            scrollTop:0,clientHeight:100,scrollHeight:100,
+            classList:{{add:name=>classes.add(name),remove:name=>classes.delete(name),
+              toggle(name,on){{if(on)classes.add(name);else classes.delete(name);}},
+              contains:name=>classes.has(name)}},
+            setAttribute(name,value){{attributes.set(name,String(value));}},
+            getAttribute(name){{return attributes.get(name)||null;}},
+            scrollIntoView(options){{this.scrolled=options;}},
+            appendChild(child){{const rows=child.isFragment?child.children:[child];
+              this.children.push(...rows);this.scrollHeight+=rows.length*10;}},
+          }};
+        }}
+        const ids=['header-atlas','header-quick','btn-work-elsewhere',
+          'generation-operation-note','import-workshop','terrain-heightfield-status'];
+        const nodes=Object.fromEntries(ids.map(id=>[id,node(id)]));
+        nodes['header-atlas'].checked=true;
+        const document={{getElementById:id=>nodes[id]||null,
+          createDocumentFragment(){{return {{isFragment:true,children:[],
+            appendChild(child){{this.children.push(child);}}}};}},
+          createElement:tag=>node(tag)}};
+        const elements={{headerSeedInput:node('seed'),generationModal:node('modal'),
+          generationProgressBar:node('progress'),generationStepText:node('step'),
+          generationLogTerminal:node('log'),generationSubtitle:node('subtitle'),
+          generationClock:node('clock'),btnViewGeneratedWorld:node('view'),
+          btnCancelGeneration:node('cancel')}};
+        elements.generationModal.classList.add('hidden');
+        elements.btnViewGeneratedWorld.classList.add('hidden');
+        const timerCallbacks=new Map();const cleared=[];let nextTimer=1;
+        const setInterval=(callback)=>{{const id=nextTimer++;
+          timerCallbacks.set(id,callback);return id;}};
+        const clearInterval=id=>{{cleared.push(id);timerCallbacks.delete(id);}};
+        {script}
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_start_preserves_recipe_before_exact_request_and_hands_off_to_poller():
+    result = _run("""
+      const order=[];const requests=[];const notes=[];
+      const state={activePreset:'balanced',isGenerating:false,terrainImportUpload:null};
+      const fetch=async(url,options)=>{order.push('request');requests.push({url,
+        method:options.method,headers:options.headers,body:JSON.parse(options.body)});
+        return {ok:true,async json(){return {world_id:'world-18'};}};};
+      const controller=generationRunner.create({document,state,elements,fetch,
+        sessionStorage:{setItem:(key,value)=>order.push(`store:${key}:${value}`)},
+        interactionState:{setDisabled:(button,disabled)=>button.disabled=disabled},
+        formatDuration:value=>`${value}s`,setInterval,clearInterval,
+        seedValue:value=>/^\\d+$/.test(String(value))?Number(value):null,
+        syncPresetUI:value=>order.push(`preset:${value}`),
+        planetOverrides:()=>({rain:1,orbit:3}),
+        collectSettingsOverrides:()=>({rain:2}),
+        rememberGenerationRecipe:preset=>{order.push(`remember:${preset}`);
+          return {id:'auto'};},setGenerationRecipeNote:value=>notes.push(value),
+        collectAtlasOptions:()=>({quality:'publication',include_world:true}),
+        collectBrief:()=>({thesis:'A divided sea'}),
+        nationBriefPayload:()=>({realms:[{name:'North'}]}),
+        directorPayload:()=>({mode:'guided'}),
+        resetDockDismissal:()=>order.push('reset-dock')});
+      controller.init();
+      controller.start('0','archipelago',{foundationHistoryId:'era-2'}).then(value=>{
+        process.stdout.write(JSON.stringify({value,requests,order,notes,state,
+          seed:elements.headerSeedInput.value,subtitle:elements.generationSubtitle.textContent,
+          modal:elements.generationModal.dataset.interactionState,
+          cancelHidden:elements.btnCancelGeneration.hidden,timerCount:timerCallbacks.size}));
+      });
+    """)
+    assert result["value"] == {"world_id": "world-18"}
+    request = result["requests"][0]
+    assert request["url"] == "/api/generate"
+    assert request["method"] == "POST"
+    assert request["headers"] == {"Content-Type": "application/json"}
+    assert request["body"] == {
+        "seed": 0, "preset": "archipelago", "atlas": True,
+        "atlas_options": {"quality": "publication", "include_world": True},
+        "quick": False, "overrides": {"rain": 2, "orbit": 3},
+        "brief": {"thesis": "A divided sea"},
+        "foundation_history_id": "era-2", "terrain_import": None,
+        "nation_brief": {"realms": [{"name": "North"}]},
+        "tectonic_intent": {"mode": "guided"},
+    }
+    assert result["order"].index("remember:archipelago") < \
+        result["order"].index("request")
+    assert "store:atlas.lastJob:world-18" in result["order"]
+    assert result["notes"][0] is None
+    assert result["state"]["activeJobId"] == "world-18"
+    assert result["state"]["rememberedRecipe"] == {"id": "auto"}
+    assert result["seed"] == "0"
+    assert "selected deep-time era" in result["subtitle"]
+    assert "2 custom settings" in result["subtitle"]
+    assert result["modal"] == "loading"
+    assert result["cancelHidden"] is False
+    assert result["timerCount"] == 2
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_completion_owns_logs_clock_dock_archive_and_resolution_copy():
+    result = _run("""
+      const calls={dock:[],archive:0,open:[],complete:[],disabled:[],errors:[]};
+      const state={isGenerating:true,activeJobId:'world-18',
+        rememberedRecipe:{id:'auto'},generationAtlasPhase:true};
+      const payload={status:'completed',world_id:'world-full',cancellable:false,
+        atlas_phase:false,log_from:0,logs:['<unsafe log>'],log_total:1,
+        progress:87,current_step:'Finalizing',elapsed:125,eta:0,
+        outputs:{resolution_upgrade:{source_world_id:'world-quick'},
+          atlas_render:{available_later:true}}};
+      const controller=generationRunner.create({document,state,elements,
+        fetch:async()=>({ok:true,async json(){return payload;}}),
+        sessionStorage:{setItem(){}},formatDuration:value=>value===125?'2m 05s':`${value}s`,
+        interactionState:{setDisabled:(button,disabled)=>calls.disabled.push(disabled)},
+        setInterval,clearInterval,showDock:value=>calls.dock.push(value),
+        loadArchive:async()=>{calls.archive+=1;throw new Error('library offline');},
+        loadWorldIntoStudio:id=>calls.open.push(id),
+        setGenerationRecipeNote:value=>calls.recipe=value,
+        logError:(...args)=>calls.errors.push(args.map(String).join(' '))});
+      elements.generationModal.classList.remove('hidden');
+      controller.init();controller.poll('world-18',{doneText:'Derivative ready.',
+        onComplete:data=>calls.complete.push(data.world_id)});
+      timerCallbacks.get(2)().then(()=>process.stdout.write(JSON.stringify({calls,state,
+        step:elements.generationStepText.textContent,
+        clock:elements.generationClock.textContent,
+        width:elements.generationProgressBar.style.width,
+        modal:elements.generationModal.dataset.interactionState,
+        viewHidden:elements.btnViewGeneratedWorld.classList.contains('hidden'),
+        logs:elements.generationLogTerminal.children.map(row=>row.textContent),
+        logHtml:elements.generationLogTerminal.children.map(row=>row.innerHTML),
+        cleared,timerCount:timerCallbacks.size})));
+    """)
+    assert result["calls"]["archive"] == 1
+    assert "library offline" in result["calls"]["errors"][0]
+    assert result["calls"]["open"] == ["world-full"]
+    assert result["calls"]["complete"] == ["world-full"]
+    assert result["calls"]["dock"][0]["status"] == "completed"
+    assert result["calls"]["recipe"] == {"id": "auto"}
+    assert result["state"]["isGenerating"] is False
+    assert result["state"]["activeJobId"] is None
+    assert result["state"]["generationAtlasPhase"] is False
+    assert result["step"] == "Derivative ready."
+    assert result["clock"] == "finished in 2m 05s"
+    assert result["width"] == "100%"
+    assert result["modal"] == "completed"
+    assert result["viewHidden"] is False
+    assert result["logs"] == ["<unsafe log>"]
+    assert result["logHtml"] == [""]
+    assert result["cleared"] == [1, 2]
+    assert result["timerCount"] == 0
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_failed_and_cancelled_terminals_have_distinct_recovery_contracts():
+    result = _run("""
+      async function exercise(status){
+        const local={...elements,generationModal:node(`modal-${status}`),
+          generationProgressBar:node(`progress-${status}`),
+          generationStepText:node(`step-${status}`),generationLogTerminal:node(`log-${status}`),
+          generationSubtitle:node(`subtitle-${status}`),generationClock:node(`clock-${status}`),
+          btnViewGeneratedWorld:node(`view-${status}`),
+          btnCancelGeneration:node(`cancel-${status}`)};
+        const state={isGenerating:true,activeJobId:'world-1',rememberedRecipe:{id:'auto'}};
+        const calls={archive:0,failure:0,cancel:0};const timers=new Map();let next=1;
+        const add=callback=>{const id=next++;timers.set(id,callback);return id;};
+        const data={status,error:status==='failed'?'solver stopped':undefined,
+          current_step:status==='cancelled'?'Cancelled after hydrology':undefined,
+          log_from:0,logs:[],log_total:0,progress:44,elapsed:19};
+        const controller=generationRunner.create({document,state,elements:local,
+          fetch:async()=>({async json(){return data;}}),sessionStorage:{setItem(){}},
+          formatDuration:value=>`${value}s`,setInterval:add,
+          clearInterval:id=>timers.delete(id),loadArchive:async()=>{calls.archive+=1;}});
+        controller.init();controller.poll('world-1',{
+          onFailure:()=>calls.failure+=1,onCancel:()=>calls.cancel+=1});
+        await timers.get(2)();
+        return {calls,state,step:local.generationStepText.textContent,
+          clock:local.generationClock.textContent,
+          modal:local.generationModal.dataset.interactionState,
+          failed:local.generationProgressBar.classList.contains('failed')};
+      }
+      Promise.all([exercise('failed'),exercise('cancelled')]).then(values=>
+        process.stdout.write(JSON.stringify(values)));
+    """)
+    failed, cancelled = result
+    assert failed["calls"] == {"archive": 0, "failure": 1, "cancel": 0}
+    assert failed["modal"] == "failed"
+    assert failed["failed"] is True
+    assert "solver stopped" in failed["step"]
+    assert failed["clock"] == "stopped after 19s"
+    assert cancelled["calls"] == {"archive": 1, "failure": 0, "cancel": 1}
+    assert cancelled["modal"] == "deferred"
+    assert cancelled["failed"] is False
+    assert cancelled["step"] == "Cancelled after hydrology"
+    assert cancelled["clock"] == "cancelled after 19s"
+    for terminal in result:
+        assert terminal["state"]["isGenerating"] is False
+        assert terminal["state"]["activeJobId"] is None
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_slow_polls_never_stack_and_late_results_cannot_cross_disposal():
+    result = _run("""
+      let resolveRequest;let requests=0;
+      const pending=new Promise(resolve=>{resolveRequest=resolve;});
+      const state={isGenerating:true,activeJobId:'world-late'};
+      elements.generationStepText.textContent='untouched';
+      const controller=generationRunner.create({document,state,elements,
+        fetch:()=>{requests+=1;return pending;},sessionStorage:{setItem(){}},
+        setInterval,clearInterval});
+      controller.init();controller.poll('world-late');
+      const callback=timerCallbacks.get(2);
+      const first=callback();const second=callback();controller.dispose();
+      resolveRequest({async json(){return {status:'completed',progress:100,
+        elapsed:5,logs:[],log_from:0,log_total:0};}});
+      Promise.all([first,second]).then(()=>process.stdout.write(JSON.stringify({
+        requests,step:elements.generationStepText.textContent,state,
+        initialized:controller.isInitialized(),cleared,timerCount:timerCallbacks.size})));
+    """)
+    assert result["requests"] == 1
+    assert result["step"] == "untouched"
+    assert result["state"]["isGenerating"] is True
+    assert result["state"]["activeJobId"] == "world-late"
+    assert result["initialized"] is False
+    assert result["cleared"] == [1, 2]
+    assert result["timerCount"] == 0
+
+
+def test_module_loads_before_app_and_app_keeps_private_compatibility_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    source = (WEB / "generation-runner.js").read_text(encoding="utf-8")
+    assert index.index('src="generation-runner.js"') < index.index('src="app.js"')
+    assert "window.AtlasGenerationRunner.create({" in app
+    assert "seedValue: value => window.AtlasCreateWorkflow.seedValue(value)" in app
+    for name, owner in (
+        ("setupGenerationRunner", "init"),
+        ("formatDuration", "formatDuration"),
+        ("appendLogLines", "appendLogLines"),
+        ("setGenerationClock", "setClock"),
+        ("setGenerationCancellationAvailable", "setCancellationAvailable"),
+        ("triggerFullGeneration", "start"),
+        ("pollGenerationLogs", "poll"),
+    ):
+        assert f"function {name}" in app
+        assert f"generationRunnerDomain.{owner}" in app
+    assert "fetch('/api/generate'" not in app
+    assert "request('/api/generate'" in source
+    assert "/api/generate/status?world_id=" in source
+    assert "version !== operationVersion" in source
+    assert "token === pollVersion" in source

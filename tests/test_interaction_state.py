@@ -15,6 +15,8 @@ CANDIDATE_RESULTS = (ROOT / "web" / "candidate-results.js").read_text(
     encoding="utf-8")
 GENERATION_JOBS = (ROOT / "web" / "generation-jobs.js").read_text(
     encoding="utf-8")
+GENERATION_RUNNER = (ROOT / "web" / "generation-runner.js").read_text(
+    encoding="utf-8")
 LANDS = (ROOT / "web" / "lands-browser.js").read_text(encoding="utf-8")
 EDITOR = (ROOT / "web" / "editor.js").read_text(encoding="utf-8")
 SETTINGS = (ROOT / "web" / "app-settings.js").read_text(encoding="utf-8")
@@ -227,15 +229,15 @@ class InteractionStateIntegrationTests(unittest.TestCase):
         self.assertIn("Checkpoint was not created", APP)
 
     def test_generation_reports_stage_confidence_boundary_output_and_recovery(self):
-        self.assertIn("current_step", APP)
-        self.assertIn("elapsed", APP)
-        self.assertIn("estimateConfidence", APP)
-        self.assertIn("${confidence}-confidence estimate", APP)
-        self.assertIn("current safe simulation unit", APP)
+        self.assertIn("current_step", GENERATION_RUNNER)
+        self.assertIn("elapsed", GENERATION_RUNNER)
+        self.assertIn("estimateConfidence", GENERATION_RUNNER)
+        self.assertIn("${confidence}-confidence estimate", GENERATION_RUNNER)
+        self.assertIn("current safe simulation unit", GENERATION_RUNNER)
         self.assertIn("saved output state", INDEX)
         self.assertIn("generated project is saved", GENERATION_JOBS)
-        self.assertIn("recipe is still available", APP)
-        self.assertIn("dataset.interactionState = 'retrying'", APP)
+        self.assertIn("recipe is still available", GENERATION_RUNNER)
+        self.assertIn("dataset.interactionState = 'retrying'", GENERATION_RUNNER)
 
     def test_settings_reset_uses_atlas_confirmation_when_available(self):
         self.assertIn("context.AtlasEditorBridge?.requestConfirmation", SETTINGS)

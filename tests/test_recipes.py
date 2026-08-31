@@ -20,6 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+GENERATION_RUNNER = (ROOT / "web" / "generation-runner.js").read_text(
+    encoding="utf-8")
 WORLD_BRIEF = (ROOT / "web" / "world-brief.js").read_text(encoding="utf-8")
 
 
@@ -31,6 +33,14 @@ def _fn(name, end="\n}"):
     """
     start = APP.index(f"function {name}")
     body = APP[start:APP.index(end, start)]
+    body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
+    return re.sub(r"//[^\n]*", "", body)
+
+
+def _generation_start():
+    body = GENERATION_RUNNER[
+        GENERATION_RUNNER.index("async function start"):
+        GENERATION_RUNNER.index("function poll")]
     body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
     return re.sub(r"//[^\n]*", "", body)
 
@@ -258,15 +268,15 @@ class GenerationMemoryTests(unittest.TestCase):
     """
 
     def test_every_run_keeps_its_settings(self):
-        block = _fn("triggerFullGeneration", "\n}")
-        self.assertIn("rememberGenerationRecipe(preset)", block)
+        block = _generation_start()
+        self.assertIn("rememberGenerationRecipe?.(preset)", block)
 
     def test_it_is_kept_before_the_request_not_after_it(self):
         # A cancelled or failed run cost exactly the same tuning as one that
         # finished, so waiting for success would miss the worst cases.
-        block = _fn("triggerFullGeneration", "\n}")
-        self.assertLess(block.index("rememberGenerationRecipe(preset)"),
-                        block.index("fetch('/api/generate'"))
+        block = _generation_start()
+        self.assertLess(block.index("rememberGenerationRecipe?.(preset)"),
+                        block.index("request('/api/generate'"))
 
     def test_a_run_on_preset_defaults_is_not_remembered(self):
         # There is nothing to recover: the sheet already comes back as it was.
@@ -437,8 +447,8 @@ class GenerationFinishNoteTests(unittest.TestCase):
         self.assertIn("return null", _fn("rememberGenerationRecipe", "\n}"))
 
     def test_a_new_run_clears_the_previous_note(self):
-        block = _fn("triggerFullGeneration", "\n}")
-        self.assertIn("setGenerationRecipeNote(null)", block)
+        block = _generation_start()
+        self.assertIn("setGenerationRecipeNote?.(null)", block)
 
     def test_the_way_back_goes_through_the_recipe_path(self):
         block = _fn("adjustGeneratedRecipe", "\n}")

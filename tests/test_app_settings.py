@@ -141,7 +141,7 @@ PREFIXED_STATE_OWNERSHIP = {
 
 #: Deliberately session-scoped: gone on restart, so a reset need not touch it.
 SESSION_STATE_OWNERSHIP = {
-    "atlas.lastJob": ("app.js", "session only", ""),
+    "atlas.lastJob": ("generation-runner.js", "session only", ""),
 }
 
 

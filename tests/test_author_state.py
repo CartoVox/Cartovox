@@ -20,6 +20,8 @@ from conftest import strip_comments
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+GENERATION_RUNNER = (ROOT / "web" / "generation-runner.js").read_text(
+    encoding="utf-8")
 DIRECTOR = (ROOT / "web" / "tectonic-director.js").read_text(
     encoding="utf-8")
 NATION_BRIEF = (ROOT / "web" / "nation-brief.js").read_text(
@@ -295,10 +297,12 @@ class SideEffectProtectionTests(unittest.TestCase):
                         opened.index("syncPresetUI(world.preset)"))
 
     def test_generation_reserves_the_settings_before_the_request(self):
-        generate = function_block(APP, "triggerFullGeneration")
-        self.assertIn("rememberGenerationRecipe(preset)", generate)
-        self.assertLess(generate.index("rememberGenerationRecipe(preset)"),
-                        generate.index("fetch('/api/generate'"))
+        generate = strip_comments(GENERATION_RUNNER[
+            GENERATION_RUNNER.index("async function start"):
+            GENERATION_RUNNER.index("function poll")])
+        self.assertIn("rememberGenerationRecipe?.(preset)", generate)
+        self.assertLess(generate.index("rememberGenerationRecipe?.(preset)"),
+                        generate.index("request('/api/generate'"))
 
     def test_regional_route_drafts_are_scoped_restored_and_only_cancelled_out_loud(self):
         for function in ("regionalProjectCommand", "loadRegionalProjects"):
