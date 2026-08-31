@@ -1,0 +1,57 @@
+"""Create-workspace catalog and classification HTTP adapters."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from world.brief import list_starter_briefs
+from world.planet_classes import (
+    catalog as planet_catalog,
+    resolve as resolve_planet,
+)
+from world.presets import list_presets
+from world.workflows import catalog as workflow_catalog, resolve as resolve_workflow
+
+from studio_routes.parsers import JsonResponse, QueryParams, query_value
+
+
+def get_workflows(query: QueryParams) -> JsonResponse:
+    """Return the route catalog and optionally one resolved author path."""
+
+    chosen_path = query_value(query, "path", "") or ""
+    chosen_purpose = query_value(query, "purpose", "") or ""
+    payload = workflow_catalog()
+    if chosen_path or chosen_purpose:
+        payload["resolved"] = resolve_workflow(
+            chosen_path, chosen_purpose)
+    return JsonResponse(payload)
+
+
+def get_planet_classes() -> JsonResponse:
+    """Return supported and documented planet classes and capabilities."""
+
+    return JsonResponse(planet_catalog())
+
+
+def get_presets() -> JsonResponse:
+    """Return every stable generation preset without changing its envelope."""
+
+    return JsonResponse({"presets": list_presets()})
+
+
+def get_briefs() -> JsonResponse:
+    """Return every starter brief without changing its response envelope."""
+
+    return JsonResponse({"briefs": list_starter_briefs()})
+
+
+def post_planet_class_resolution(body: Mapping[str, Any]) -> JsonResponse:
+    """Compose the selected planet profile and geography preset."""
+
+    profile = str(body.get("planet_profile") or "earthlike")
+    geography = str(body.get("geography") or "balanced")
+    try:
+        return JsonResponse(resolve_planet(profile, geography))
+    except ValueError as error:
+        return JsonResponse({"error": str(error)}, 400)

@@ -37,6 +37,13 @@ from typing import Dict, Any
 
 from PIL import Image
 
+from studio_routes.create import (
+    get_briefs as get_create_briefs,
+    get_planet_classes,
+    get_presets as get_create_presets,
+    get_workflows,
+    post_planet_class_resolution,
+)
 from studio_routes.creation import (
     get_creation_checklist,
     post_creation_checklist,
@@ -50,9 +57,9 @@ from studio_routes.settings import (
     post_settings_help,
 )
 from world.config import CONFIG, apply_dict_overrides
-from world.presets import list_presets, get_preset_config
+from world.presets import get_preset_config
 from world.preview import generate_preview, scan_batch
-from world.brief import compile_brief, list_starter_briefs, normalize_brief
+from world.brief import compile_brief, normalize_brief
 from world.search import search_candidates, controlled_variations
 from world.metrics import evaluate_brief_contract, story_affordances
 from world.manager import (list_worlds, get_world, register_world,
@@ -1047,13 +1054,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             })
 
         elif path == "/api/workflows":
-            from world.workflows import catalog, resolve
-            chosen_path = (query.get("path") or [""])[0]
-            chosen_purpose = (query.get("purpose") or [""])[0]
-            payload = catalog()
-            if chosen_path or chosen_purpose:
-                payload["resolved"] = resolve(chosen_path, chosen_purpose)
-            return self._send_json(payload)
+            response = get_workflows(query)
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/render-studio":
             from world.render_studio import catalog as render_catalog
@@ -1072,14 +1074,16 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_json(erosion_catalog())
 
         elif path == "/api/planet-classes":
-            from world.planet_classes import catalog as planet_catalog
-            return self._send_json(planet_catalog())
+            response = get_planet_classes()
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/presets":
-            return self._send_json({"presets": list_presets()})
+            response = get_create_presets()
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/briefs":
-            return self._send_json({"briefs": list_starter_briefs()})
+            response = get_create_briefs()
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/config":
             response = get_settings_config(query)
@@ -3039,15 +3043,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_json(json_safe(result))
 
         elif path == "/api/planet-classes/resolve":
-            # Compose the two decisions an author actually makes, and report
-            # where a geography's request lost to the planet's.
-            from world.planet_classes import resolve as resolve_planet
-            try:
-                return self._send_json(resolve_planet(
-                    str(body.get("planet_profile") or "earthlike"),
-                    str(body.get("geography") or "balanced")))
-            except ValueError as exc:
-                return self._send_json({"error": str(exc)}, 400)
+            response = post_planet_class_resolution(body)
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/tectonic-director/preflight":
             # What this intent would do, and what it already cannot do, before
