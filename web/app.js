@@ -389,6 +389,37 @@ const landsBrowserDomain = window.AtlasLandsBrowser.create({
   switchTab,
 });
 
+const codexBrowserDomain = window.AtlasCodexBrowser.create({
+  document,
+  state,
+  elements: {
+    dossierContent: elements.dossierContent,
+    codexSearchInput: elements.codexSearchInput,
+    btnExportObsidianZip: elements.btnExportObsidianZip,
+  },
+  marked: window.marked,
+  DOMParser: window.DOMParser,
+  escapeHtml,
+  renderers: {
+    overview: generateOverviewMarkdown,
+    questions: generateAuthorQuestionsMarkdown,
+    realms: generateRealmsMarkdown,
+    cultures: generateCulturesMarkdown,
+    timeline: generateTimelineMarkdown,
+    religions: generateReligionsMarkdown,
+    trade: generateTradeMarkdown,
+    places_of_power: generatePlacesMarkdown,
+    story_hooks: generateHooksMarkdown,
+    names: (_lore, world) => generateNamingStudio(world),
+  },
+  renderLands: renderLandsView,
+  showAuthorQuestionOnMap,
+  openAuthorQuestionEditor,
+  announce: announceInteraction,
+  openExternal: (url, target) => window.open(url, target),
+  switchTab,
+});
+
 const worldExplorationDomain = window.AtlasWorldExploration.create({
   document,
   state,
@@ -5547,221 +5578,27 @@ function setupWorldExploration() {
 }
 
 // ==========================================================================
-// Codex & Lore Browser with WikiLinks
+// Codex browser — compatibility shims
 // ==========================================================================
 function setupCodexBrowser() {
-  document.querySelectorAll('.codex-nav-link').forEach(link => {
-    link.addEventListener('click', (e) => {
-      e.preventDefault();
-      document.querySelectorAll('.codex-nav-link').forEach(l => l.classList.remove('active'));
-      link.classList.add('active');
-      state.activeCodexView = link.dataset.view;
-      if (state.activeCodexView === 'lands') state.activeLandRegionId = null;
-      renderActiveCodexView();
-    });
-  });
-
-  if (elements.codexSearchInput) {
-    elements.codexSearchInput.addEventListener('input', (e) => {
-      state.codexSearchQuery = e.target.value.toLowerCase().trim();
-      if (state.activeCodexView === 'lands') state.activeLandRegionId = null;
-      renderActiveCodexView();
-    });
-  }
-
-  // Wiki links carry their target in a data attribute rather than an inline
-  // handler built from lore text, so one delegated listener replaces the
-  // per-link onclick that used to be generated from untrusted input.
-  if (elements.dossierContent) {
-    elements.dossierContent.addEventListener('click', (event) => {
-      const internal = event.target.closest('a[href^="#atlas-"]');
-      if (internal && elements.dossierContent.contains(internal)) {
-        event.preventDefault();
-        const href = internal.getAttribute('href') || '';
-        try {
-          if (href.startsWith('#atlas-view-')) {
-            openCodexView(
-              decodeURIComponent(href.slice('#atlas-view-'.length)));
-            return;
-          }
-          if (href.startsWith('#atlas-question-map-')) {
-            showAuthorQuestionOnMap(
-              decodeURIComponent(href.slice('#atlas-question-map-'.length)));
-            return;
-          }
-          if (href.startsWith('#atlas-question-edit-')) {
-            openAuthorQuestionEditor(
-              decodeURIComponent(href.slice('#atlas-question-edit-'.length)));
-            return;
-          }
-        } catch (_) { return; }
-      }
-      const link = event.target.closest('[data-wikilink]');
-      if (!link || !elements.dossierContent.contains(link)) return;
-      event.preventDefault();
-      openCodexArticle(link.getAttribute('data-wikilink'));
-    });
-  }
-
-  if (elements.btnExportObsidianZip) {
-    elements.btnExportObsidianZip.addEventListener('click', () => {
-      if (!state.activeWorldId) {
-        announceInteraction(
-          'unavailable', 'Obsidian export needs a saved world',
-          'Generate or open a committed world before downloading its vault.');
-        return;
-      }
-      window.open(`/api/worlds/${state.activeWorldId}/codex/zip`, '_blank');
-    });
-  }
+  return codexBrowserDomain.init();
 }
 
-// Lore is untrusted input.
-//
-// It is author prose, but it also arrives from an imported .atlas project
-// backup, which means it can come from someone else entirely. It used to be
-// handed to `marked` and written straight to innerHTML, and marked has not
-// sanitised anything since v5 — so a realm name containing an image error
-// handler
-// executed with the session token in reach.
-//
-// The markup is therefore parsed into an *inert* document first. A document
-// from DOMParser loads no images and runs no scripts, so the dangerous nodes
-// can be removed before anything is ever connected to the live page. This is
-// the only order that is safe: stripping attributes after assigning innerHTML
-// races the browser's own loading, and winning that race by inspection is not
-// something worth betting the session token on.
-const MARKDOWN_ALLOWED_TAGS = new Set([
-  'A', 'B', 'BLOCKQUOTE', 'BR', 'CODE', 'DD', 'DEL', 'DIV', 'DL', 'DT', 'EM',
-  'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'I', 'LI', 'OL', 'P', 'PRE', 'S',
-  'SPAN', 'STRONG', 'SUP', 'SUB', 'TABLE', 'TBODY', 'TD', 'TH', 'THEAD', 'TR',
-  'UL',
-]);
-const MARKDOWN_ALLOWED_ATTRS = new Set([
-  'href', 'title', 'class', 'align', 'colspan', 'rowspan',
-]);
-const MARKDOWN_DROP_CONTENT_TAGS = new Set([
-  'EMBED', 'IFRAME', 'MATH', 'NOSCRIPT', 'OBJECT', 'SCRIPT', 'STYLE', 'SVG',
-  'TEMPLATE',
-]);
-const SAFE_URL_SCHEME = /^(https?:|mailto:|#)/i;
-const MARKDOWN_WIKI_LINK_PREFIX = '#atlas-wikilink-';
-
-function isSafeMarkdownHref(value) {
-  const href = String(value || '').trim();
-  // Reject embedded ASCII controls before checking the scheme. Browsers have
-  // historically disagreed about whether tabs/newlines inside a scheme are
-  // ignored, so an allowlist should never depend on their URL normalisation.
-  return !/[\u0000-\u001f\u007f]/.test(href) && SAFE_URL_SCHEME.test(href);
+function renderActiveCodexView() {
+  return codexBrowserDomain.render();
 }
 
-function sanitizeMarkdownFragment(html) {
-  const inert = new DOMParser().parseFromString(String(html), 'text/html');
-  inert.body.querySelectorAll('*').forEach(node => {
-    const tag = String(node.localName || node.tagName).toUpperCase();
-    const isHtmlElement = node.namespaceURI === 'http://www.w3.org/1999/xhtml';
-    if (!isHtmlElement || !MARKDOWN_ALLOWED_TAGS.has(tag)) {
-      if (MARKDOWN_DROP_CONTENT_TAGS.has(tag)) {
-        node.remove();
-        return;
-      }
-      // Keep the readable text; drop the element and everything it could do.
-      node.replaceWith(...node.childNodes);
-      return;
-    }
-    [...node.attributes].forEach(attribute => {
-      const name = attribute.name.toLowerCase();
-      if (!MARKDOWN_ALLOWED_ATTRS.has(name)) {
-        node.removeAttribute(attribute.name);
-        return;
-      }
-      if (name === 'href' && (tag !== 'A' || !isSafeMarkdownHref(attribute.value))) {
-        node.removeAttribute(attribute.name);
-        return;
-      }
-      if (['align', 'colspan', 'rowspan'].includes(name)
-          && !['TD', 'TH'].includes(tag)) {
-        node.removeAttribute(attribute.name);
-      }
-    });
-  });
-  return inert.body;
+function openCodexArticle(title) {
+  return codexBrowserDomain.openArticle(title);
 }
 
-function restoreTrustedWikiLinks(fragment, wikiTargets) {
-  fragment.querySelectorAll(`a[href^="${MARKDOWN_WIKI_LINK_PREFIX}"]`).forEach(link => {
-    const href = link.getAttribute('href') || '';
-    const match = href.match(/^#atlas-wikilink-(\d+)$/);
-    const title = match ? wikiTargets[Number(match[1])] : undefined;
-    if (title === undefined) {
-      // Imported raw HTML can imitate the reserved fragment, but it cannot
-      // mint an app action. Only targets collected from [[wiki syntax]] in
-      // this render are promoted to delegated Lore navigation.
-      link.removeAttribute('href');
-      return;
-    }
-    link.setAttribute('href', '#');
-    link.classList.add('wikilink');
-    link.setAttribute('data-wikilink', title);
-  });
+function openCodexView(view) {
+  return codexBrowserDomain.openView(view);
 }
 
-function renderMarkdownInto(target, markdownText) {
-  if (!target) return;
-  target.replaceChildren();
-  if (typeof marked === 'undefined') {
-    // No vendored parser: show the source rather than pretending to render it.
-    target.textContent = String(markdownText || '');
-    return;
-  }
-  const wikiTargets = [];
-  const rendered = marked.parse(parseWikiLinks(markdownText, wikiTargets));
-  const fragment = sanitizeMarkdownFragment(rendered);
-  restoreTrustedWikiLinks(fragment, wikiTargets);
-  target.append(...fragment.childNodes);
-}
-
-function parseWikiLinks(markdownText, wikiTargets = []) {
-  if (!markdownText) return '';
-  // The title is escaped as text and recorded outside the rendered HTML. A
-  // reserved fragment survives the generic sanitizer; only then is it turned
-  // into the data attribute consumed by Atlas's delegated listener.
-  return markdownText.replace(/\[\[(.*?)\]\]/g, (match, title) => {
-    const index = wikiTargets.push(String(title)) - 1;
-    const safe = escapeHtml(title);
-    return `<a href="${MARKDOWN_WIKI_LINK_PREFIX}${index}">${safe}</a>`;
-  });
-}
-
-function searchMarkdownSnippets(markdownText, query) {
-  const lines = String(markdownText || '').split('\n');
-  const needle = String(query || '').toLowerCase();
-  const indexes = lines.map((line, index) => line.toLowerCase().includes(needle) ? index : -1)
-    .filter(index => index >= 0).slice(0, 24);
-  if (!indexes.length) return `No matches in this Lore section.`;
-  const selected = new Set();
-  for (const index of indexes) {
-    let section = index;
-    while (section >= 0 && !/^##?\s/.test(lines[section])) section -= 1;
-    if (section >= 0) selected.add(section);
-    for (let row = Math.max(0, index - 1); row <= Math.min(lines.length - 1, index + 2); row += 1) {
-      selected.add(row);
-    }
-  }
-  const ordered = [...selected].sort((a, b) => a - b);
-  const output = [];
-  let previous = -2;
-  ordered.forEach(index => {
-    if (index > previous + 1 && output.length) output.push('', '---', '');
-    output.push(lines[index]);
-    previous = index;
-  });
-  return output.join('\n');
-}
-
-// =====================================================================
+// ==========================================================================
 // Lands browser — compatibility shims
-// =====================================================================
+// ==========================================================================
 function setupLandsBrowser() {
   return landsBrowserDomain.init();
 }
@@ -5790,97 +5627,6 @@ function renderLandsView() {
   return landsBrowserDomain.render();
 }
 
-function renderActiveCodexView() {
-  const view = state.activeCodexView;
-  const lore = (state.activeWorldData && state.activeWorldData.lore) || null;
-  const dossier = (state.activeWorldData && state.activeWorldData.dossier_markdown) || null;
-
-  if (view === 'lands') {
-    renderLandsView();
-    return;
-  }
-
-  if (!lore && !dossier) {
-    elements.dossierContent.innerHTML = `
-      <div class="empty-state">
-        <p>Open a world from Home, or build one in Create, to begin writing its codex.</p>
-      </div>
-    `;
-    return;
-  }
-
-  let mdContent = '';
-  if (view === 'raw_dossier' || !lore) {
-    mdContent = dossier || '# World Physical Dossier\n\nNo physical dossier available.';
-  } else if (view === 'overview') {
-    mdContent = generateOverviewMarkdown(lore);
-  } else if (view === 'questions') {
-    mdContent = generateAuthorQuestionsMarkdown(lore);
-  } else if (view === 'realms') {
-    mdContent = generateRealmsMarkdown(lore);
-  } else if (view === 'cultures') {
-    mdContent = generateCulturesMarkdown(lore);
-  } else if (view === 'timeline') {
-    mdContent = generateTimelineMarkdown(lore);
-  } else if (view === 'religions') {
-    mdContent = generateReligionsMarkdown(lore);
-  } else if (view === 'trade') {
-    mdContent = generateTradeMarkdown(lore);
-  } else if (view === 'places_of_power') {
-    mdContent = generatePlacesMarkdown(lore);
-  } else if (view === 'story_hooks') {
-    mdContent = generateHooksMarkdown(lore);
-  } else if (view === 'names') {
-    mdContent = generateNamingStudio(state.activeWorldData);
-  }
-
-  // Filter if search query active
-  if (state.codexSearchQuery) {
-    mdContent = `# Search results for "${state.codexSearchQuery}"\n\n`
-      + searchMarkdownSnippets(mdContent, state.codexSearchQuery);
-  }
-
-  renderMarkdownInto(elements.dossierContent, mdContent);
-}
-
-function openCodexArticle(title) {
-  const lore = state.activeWorldData && state.activeWorldData.lore;
-  if (!lore) return;
-
-  // Search in realms
-  const realm = lore.realms.find(r => r.name.toLowerCase() === title.toLowerCase() || r.capital.toLowerCase() === title.toLowerCase());
-  if (realm) {
-    state.activeCodexView = 'realms';
-    document.querySelectorAll('.codex-nav-link').forEach(l => l.classList.toggle('active', l.dataset.view === 'realms'));
-    renderActiveCodexView();
-    return;
-  }
-
-  // Search in cultures
-  const culture = lore.cultures.find(c => c.name.toLowerCase() === title.toLowerCase() || c.primary_hearth.toLowerCase() === title.toLowerCase());
-  if (culture) {
-    state.activeCodexView = 'cultures';
-    document.querySelectorAll('.codex-nav-link').forEach(l => l.classList.toggle('active', l.dataset.view === 'cultures'));
-    renderActiveCodexView();
-    return;
-  }
-
-  // Search in places of power
-  const poi = (lore.places_of_power || []).find(p => p.name.toLowerCase() === title.toLowerCase());
-  if (poi) {
-    state.activeCodexView = 'places_of_power';
-    document.querySelectorAll('.codex-nav-link').forEach(l => l.classList.toggle('active', l.dataset.view === 'places_of_power'));
-    renderActiveCodexView();
-    return;
-  }
-
-  // Default fallback search
-  if (elements.codexSearchInput) {
-    elements.codexSearchInput.value = title;
-    state.codexSearchQuery = title.toLowerCase();
-    renderActiveCodexView();
-  }
-};
 
 // Markdown Generator Helpers for Views
 // --------------------------------------------------------------------------
@@ -5902,16 +5648,6 @@ function openCodexArticle(title) {
 function viewLink(view, label) {
   return `<a href="#atlas-view-${encodeURIComponent(view)}" data-ui-action="open-codex-view" data-view="${escapeHtml(view)}">${escapeHtml(label)}</a>`;
 }
-
-function openCodexView(view) {
-  state.activeCodexView = view;
-  if (view === 'lands') state.activeLandRegionId = null;
-  document.querySelectorAll('.codex-nav-link')
-    .forEach(l => l.classList.toggle('active', l.dataset.view === view));
-  // Codex links also appear outside Write. Route to that workspace before its
-  // tab handler renders the selected page, rather than updating hidden content.
-  switchTab('dossier');
-};
 
 function kv(pairs) {
   const rows = pairs

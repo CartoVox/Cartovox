@@ -178,11 +178,12 @@ def test_codex_writes_and_prominently_links_author_questions(tmp_path: Path):
 
 def test_dashboard_exposes_question_navigation_map_and_editor_actions():
     app = Path("web/app.js").read_text(encoding="utf-8")
+    browser = Path("web/codex-browser.js").read_text(encoding="utf-8")
     markup = Path("web/index.html").read_text(encoding="utf-8")
     assert 'data-view="questions"' in markup
     assert "function generateAuthorQuestionsMarkdown" in app
-    assert "#atlas-question-map-" in app
-    assert "#atlas-question-edit-" in app
+    assert "#atlas-question-map-" in browser
+    assert "#atlas-question-edit-" in browser
     assert "async function showAuthorQuestionOnMap" in app
     assert "function openAuthorQuestionEditor" in app
     assert "Author decision queue" not in app

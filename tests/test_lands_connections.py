@@ -12,6 +12,7 @@ from world import search_index
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 LANDS = (ROOT / "web" / "lands-browser.js").read_text(encoding="utf-8")
+CODEX = (ROOT / "web" / "codex-browser.js").read_text(encoding="utf-8")
 
 
 def _between(source: str, start: str, end: str) -> str:
@@ -64,9 +65,10 @@ def test_external_land_navigation_opens_the_codex_before_the_region():
 
 
 def test_generic_codex_links_open_the_write_workspace():
-    navigation = _between(APP, "function openCodexView", "function kv")
+    navigation = _between(
+        CODEX, "function openCodexView", "function setupCodexBrowser")
     assert "switchTab('dossier')" in navigation
-    assert navigation.index("state.activeCodexView = view") < navigation.index(
+    assert navigation.index("selectView(view)") < navigation.index(
         "switchTab('dossier')")
 
 

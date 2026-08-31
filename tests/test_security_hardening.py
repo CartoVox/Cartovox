@@ -150,6 +150,8 @@ class MarkdownRenderingTests(unittest.TestCase):
 
     def setUp(self):
         self.app = (REPO / "web" / "app.js").read_text(encoding="utf-8")
+        self.codex = (
+            REPO / "web" / "codex-browser.js").read_text(encoding="utf-8")
         self.lore_editor = (
             REPO / "web" / "lore-editor.js").read_text(encoding="utf-8")
         self.payload_matrix = json.loads(
@@ -220,13 +222,13 @@ class MarkdownRenderingTests(unittest.TestCase):
     def test_markup_is_sanitised_in_an_inert_document(self):
         # Stripping attributes after innerHTML races the browser's own
         # loading. DOMParser gives a document that never loads or executes.
-        self.assertIn("function sanitizeMarkdownFragment", self.app)
-        self.assertIn("new DOMParser().parseFromString", self.app)
-        self.assertIn("node.namespaceURI", self.app)
-        self.assertIn("MARKDOWN_DROP_CONTENT_TAGS", self.app)
+        self.assertIn("function sanitizeMarkdownFragment", self.codex)
+        self.assertIn("new DOMParserClass().parseFromString", self.codex)
+        self.assertIn("node.namespaceURI", self.codex)
+        self.assertIn("MARKDOWN_DROP_CONTENT_TAGS", self.codex)
 
     def test_the_element_and_attribute_allowlists_exclude_the_dangerous_ones(self):
-        allowed_tags = self.app.split("MARKDOWN_ALLOWED_TAGS = new Set([")[1]
+        allowed_tags = self.codex.split("MARKDOWN_ALLOWED_TAGS = new Set([")[1]
         allowed_tags = allowed_tags.split("])")[0]
         for tag in ("SCRIPT", "IFRAME", "IMG", "OBJECT", "EMBED", "STYLE",
                     "LINK", "BASE", "FORM", "SVG"):
@@ -234,39 +236,39 @@ class MarkdownRenderingTests(unittest.TestCase):
         for tag in ("P", "TABLE", "UL", "CODE", "H1"):
             self.assertIn(f"'{tag}'", allowed_tags, f"{tag} should render")
 
-        allowed_attrs = self.app.split("MARKDOWN_ALLOWED_ATTRS = new Set([")[1]
+        allowed_attrs = self.codex.split("MARKDOWN_ALLOWED_ATTRS = new Set([")[1]
         allowed_attrs = allowed_attrs.split("])")[0]
         for attribute in ("onerror", "onload", "onclick", "src", "style",
                           "formaction", "data-wikilink"):
             self.assertNotIn(f"'{attribute}'", allowed_attrs)
 
     def test_link_targets_are_restricted_to_safe_schemes(self):
-        pattern = self.app.split("const SAFE_URL_SCHEME = ")[1].split("\n")[0]
+        pattern = self.codex.split("const SAFE_URL_SCHEME = ")[1].split("\n")[0]
         self.assertIn("https?:", pattern)
         for scheme in ("javascript", "data", "vbscript", "file"):
             self.assertNotIn(scheme, pattern)
-        self.assertIn("isSafeMarkdownHref", self.app)
-        self.assertIn(r"\u0000-\u001f\u007f", self.app)
+        self.assertIn("isSafeMarkdownHref", self.codex)
+        self.assertIn(r"\u0000-\u001f\u007f", self.codex)
 
     def test_the_only_markdown_sink_goes_through_the_safe_renderer(self):
         # marked has not sanitised anything since v5, so every call has to sit
         # behind the sanitising wrapper. One call site, inside it.
-        self.assertIn("function renderMarkdownInto", self.app)
+        self.assertIn("function renderMarkdownInto", self.codex)
         self.assertEqual(
-            len(re.findall(r"marked\.parse", self.app)), 1,
-            "marked.parse must only be called from renderMarkdownInto",
+            len(re.findall(r"markdownParser\.parse\(", self.codex)), 1,
+            "the Markdown parser must only be called from renderMarkdownInto",
         )
-        wrapper = self.app.split("function renderMarkdownInto")[1]
-        wrapper = wrapper.split("\nfunction ")[0]
-        self.assertIn("marked.parse", wrapper)
+        wrapper = self.codex.split("function renderMarkdownInto")[1]
+        wrapper = wrapper.split("\n    function ")[0]
+        self.assertIn("markdownParser.parse", wrapper)
         self.assertIn("sanitizeMarkdownFragment", wrapper)
         self.assertNotIn("innerHTML", wrapper)
 
     def test_wiki_links_carry_no_inline_handler_built_from_lore(self):
-        self.assertNotIn("onclick=\"openCodexArticle(", self.app)
-        self.assertIn("function restoreTrustedWikiLinks", self.app)
-        self.assertIn("link.setAttribute('data-wikilink', title)", self.app)
-        self.assertIn("Only targets collected from [[wiki syntax]]", self.app)
+        self.assertNotIn("onclick=\"openCodexArticle(", self.codex)
+        self.assertIn("function restoreTrustedWikiLinks", self.codex)
+        self.assertIn("link.setAttribute('data-wikilink', title)", self.codex)
+        self.assertIn("Only targets collected", self.codex)
 
     def test_lore_editor_option_lists_escape_their_names(self):
         # Realm, culture and era names reached <option> markup unescaped, so

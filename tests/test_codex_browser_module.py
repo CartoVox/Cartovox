@@ -1,0 +1,159 @@
+"""Behavior and security contracts for the extracted Codex browser."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import textwrap
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "codex-browser.js").as_posix()
+    source = textwrap.dedent(f"""
+        const codex = require({json.dumps(module)});
+        const result = (() => {{ {script} }})();
+        Promise.resolve(result).then(value =>
+          process.stdout.write(JSON.stringify(value)));
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_codex_lifecycle_owns_each_navigation_and_surface_listener_once():
+    result = _run("""
+      const changes = [];
+      const control = id => ({
+        id, dataset:{view:id}, classList:{toggle(){}},
+        addEventListener(type, handler) {
+          changes.push(['add', id, type]); this.handler = handler;
+        },
+        removeEventListener(type, handler) {
+          changes.push(['remove', id, type, handler === this.handler]);
+        },
+      });
+      const nav = [control('overview'), control('lands')];
+      const search = control('search'), content = control('content');
+      const exportButton = control('export');
+      const controller = codex.create({
+        document:{querySelectorAll(){return nav;}}, state:{},
+        elements:{codexSearchInput:search, dossierContent:content,
+          btnExportObsidianZip:exportButton},
+      });
+      const first = controller.init(), second = controller.init();
+      const added = changes.slice();
+      controller.dispose(); controller.dispose();
+      return {same:first === controller && second === controller,
+        lifecycle:['init','render','dispose'].every(
+          name => typeof controller[name] === 'function'),
+        added, removed:changes.slice(added.length)};
+    """)
+    assert result["same"] is True
+    assert result["lifecycle"] is True
+    assert result["added"] == [
+        ["add", "overview", "click"],
+        ["add", "lands", "click"],
+        ["add", "search", "input"],
+        ["add", "content", "click"],
+        ["add", "export", "click"],
+    ]
+    assert result["removed"] == [
+        ["remove", row[1], row[2], True]
+        for row in reversed(result["added"])
+    ]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_lands_render_precedes_lore_availability_and_pages_are_injected():
+    result = _run("""
+      const calls = [], target = {
+        replaceChildren(){calls.push('clear');},
+        set textContent(value){calls.push(['text', value]);},
+      };
+      const state = {activeCodexView:'lands', activeWorldData:null,
+        codexSearchQuery:''};
+      const controller = codex.create({document:{}, state,
+        elements:{dossierContent:target}, renderLands(){calls.push('lands');},
+        renderers:{overview(){calls.push('overview'); return '# Overview';}}});
+      controller.render();
+      state.activeCodexView = 'overview';
+      state.activeWorldData = {lore:{world_name:'Test'}};
+      controller.render();
+      return calls;
+    """)
+    assert result == [
+        "lands", "overview", "clear", ["text", "# Overview"],
+    ]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_wiki_targets_are_escaped_out_of_band_and_search_keeps_context():
+    result = _run("""
+      const controller = codex.create({document:{},
+        escapeHtml:value => String(value).replaceAll('<', '&lt;')});
+      const targets = [];
+      return {
+        markdown:controller.parseWikiLinks('See [[<Realm>]]', targets),
+        targets,
+        snippets:controller.searchSnippets(
+          '# North\\nquiet\\nneedle here\\nafter\\n# South\\nother', 'needle'),
+      };
+    """)
+    assert result == {
+        "markdown": 'See <a href="#atlas-wikilink-0">&lt;Realm></a>',
+        "targets": ["<Realm>"],
+        "snippets": "# North\nquiet\nneedle here\nafter\n# South",
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_markdown_link_allowlist_rejects_active_and_control_obfuscated_urls():
+    result = _run("""
+      return {
+        https:codex.isSafeMarkdownHref('https://example.test'),
+        anchor:codex.isSafeMarkdownHref('#atlas-view-realms'),
+        javascript:codex.isSafeMarkdownHref('javascript:alert(1)'),
+        data:codex.isSafeMarkdownHref('data:text/html,unsafe'),
+        control:codex.isSafeMarkdownHref('java\\tscript:alert(1)'),
+      };
+    """)
+    assert result == {
+        "https": True, "anchor": True, "javascript": False,
+        "data": False, "control": False,
+    }
+
+
+def test_codex_module_loads_before_app_and_keeps_private_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    assert index.index('src="codex-browser.js"') < index.index('src="app.js"')
+    assert "const codexBrowserDomain = window.AtlasCodexBrowser.create({" in app
+    for name, owner in (
+        ("setupCodexBrowser", "init"),
+        ("renderActiveCodexView", "render"),
+        ("openCodexArticle", "openArticle"),
+        ("openCodexView", "openView"),
+    ):
+        assert f"function {name}" in app
+        assert f"codexBrowserDomain.{owner}" in app
+
+
+def test_codex_module_owns_the_inert_sanitizer_export_and_view_routing():
+    source = (WEB / "codex-browser.js").read_text(encoding="utf-8")
+    assert "new DOMParserClass().parseFromString" in source
+    assert "node.namespaceURI" in source
+    assert "MARKDOWN_DROP_CONTENT_TAGS" in source
+    assert "markdownParser.parse" in source
+    assert "/codex/zip" in source
+    assert "switchTab('dossier')" in source

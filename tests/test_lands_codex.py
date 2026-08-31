@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 LANDS = (ROOT / "web" / "lands-browser.js").read_text(encoding="utf-8")
+CODEX = (ROOT / "web" / "codex-browser.js").read_text(encoding="utf-8")
 STYLES = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
 NODE = shutil.which("node")
 
@@ -122,7 +123,8 @@ def test_missing_land_measurements_are_not_rendered_as_zero():
 
 
 def test_lands_is_available_without_lore_and_resets_on_world_switch():
-    renderer = _between(APP, "function renderActiveCodexView", "function openCodexArticle")
+    renderer = _between(
+        CODEX, "function renderActiveCodexView", "function openCodexArticle")
     assert renderer.index("view === 'lands'") < renderer.index("!lore && !dossier")
     loader = _between(APP, "async function loadWorldIntoStudio", "async function toggleFavorite")
     for reset in (
