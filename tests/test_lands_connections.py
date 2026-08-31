@@ -11,6 +11,7 @@ from world import search_index
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+INTERACTIONS = (ROOT / "web" / "map-interactions.js").read_text(encoding="utf-8")
 LANDS = (ROOT / "web" / "lands-browser.js").read_text(encoding="utf-8")
 CODEX = (ROOT / "web" / "codex-browser.js").read_text(encoding="utf-8")
 
@@ -21,7 +22,7 @@ def _between(source: str, start: str, end: str) -> str:
 
 def test_natural_region_map_click_requests_the_lands_page():
     click = _between(
-        APP, "img.addEventListener('click'", "elements.btnCloseCellInspector")
+        INTERACTIONS, "function handleImageClick", "function closeCellInspector")
     assert "state.activeLayer === 'natural_regions'" in click
     assert "openNaturalRegion: true" in click
 

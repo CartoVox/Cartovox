@@ -819,6 +819,41 @@ const mapMeasurementDomain = window.AtlasMapMeasurement.create({
   mapEditor: () => window.mapEditor,
 });
 
+const mapInteractionsDomain = window.AtlasMapInteractions.create({
+  document,
+  window,
+  state,
+  elements: {
+    mapContainer: elements.mapContainer,
+    activeMapImg: elements.activeMapImg,
+    mapMouseCoords: elements.mapMouseCoords,
+    btnZoomIn: elements.btnZoomIn,
+    btnZoomOut: elements.btnZoomOut,
+    btnZoomReset: elements.btnZoomReset,
+    btnCloseCellInspector: elements.btnCloseCellInspector,
+    cellInspector: elements.cellInspector,
+    measureMapOverlay: elements.measureMapOverlay,
+    loreMapOverlay: elements.loreMapOverlay,
+  },
+  mapGeometry: window.AtlasMapGeometry,
+  mapWorkspace: window.AtlasMapWorkspace,
+  ResizeObserver: window.ResizeObserver,
+  requestAnimationFrame: callback => window.requestAnimationFrame(callback),
+  currentMapCanMeasure,
+  setMapMeasureHover,
+  addMapMeasurePoint,
+  setRegionLensArmed,
+  setClimateExplainArmed,
+  loadRegionAt,
+  inspectMapCell,
+  syncMapOverlays,
+  updateMapResolutionBadge,
+  scheduleAutoMapDetail,
+  switchTab,
+  selectMapView,
+  mapEditor: () => window.mapEditor,
+});
+
 const candidateWorkspaceDomain = window.AtlasCandidateWorkspace.create({
   document,
   state,
@@ -1610,27 +1645,20 @@ function restoreRevision(revisionId) {
 // ==========================================================================
 // Pan & Zoom Map Controls
 // ==========================================================================
-function currentMapView() {
-  return state.mapCatalog.find(view => view.id === state.activeLayer) || null;
+function currentMapView(...args) {
+  return mapInteractionsDomain.currentMapView(...args);
 }
 
-function currentMapIsInspectable() {
-  const view = currentMapView();
-  return Boolean(state.activeWorldId && view && view.inspectable !== false);
+function currentMapIsInspectable(...args) {
+  return mapInteractionsDomain.currentMapIsInspectable(...args);
 }
 
-// Where -180..180 by 90..-90 actually sits inside the sheet on screen. A bare
-// plate has no frame and fills its letterboxed pixels; an analytical sheet
-// reports the axes box the server measured in the raster.
-function currentGeoFrame() {
-  return currentMapView()?.geo_frame || null;
+function currentGeoFrame(...args) {
+  return mapInteractionsDomain.currentGeoFrame(...args);
 }
 
-// In client coordinates, so it already carries the pan and zoom transform.
-function currentGeoRect() {
-  return window.AtlasMapGeometry
-    ? window.AtlasMapGeometry.geoRectForImage(elements.activeMapImg, currentGeoFrame())
-    : null;
+function currentGeoRect(...args) {
+  return mapInteractionsDomain.currentGeoRect(...args);
 }
 
 function currentMapCanMeasure(...args) {
@@ -1689,25 +1717,9 @@ function setupMapMeasurement() {
   return mapMeasurementDomain.init();
 }
 
-// Controls floating over the map own their pointer and wheel gestures. Keep
-// this list in one place so adding a new lab cannot accidentally make its
-// selects, sliders, or scroll area pan and zoom the map underneath it.
-const MAP_INTERFACE_SELECTOR = [
-  '.map-fullscreen-toggle',
-  '.cell-inspector',
-  '.lore-marker',
-  '.lore-overlay-panel',
-  '.lore-feature-card',
-  '.region-explorer',
-  '.climate-lab-panel',
-  '.director-audit-panel',
-  '.erosion-lab-panel',
-  '.map-measure-panel',
-  '.map-hud',
-].join(', ');
-
-function mapEventTargetsInterface(event) {
-  return Boolean(event.target.closest?.(MAP_INTERFACE_SELECTOR));
+// Floating map controls own their pointer and wheel gestures.
+function mapEventTargetsInterface(...args) {
+  return mapInteractionsDomain.mapEventTargetsInterface(...args);
 }
 
 /* Put the planet away, and remember that.
@@ -2038,214 +2050,7 @@ function setupPlanetToggle() {
 }
 
 function setupPanZoom() {
-  const container = elements.mapContainer;
-  const viewport = document.getElementById('map-viewport') || container;
-  const img = elements.activeMapImg;
-
-  // An <img> is draggable by default, so pressing on the map started a native
-  // HTML5 drag: the browser lifted a translucent copy of the whole map and
-  // swallowed the mousemove events the pan needs. That is the "it picks up a
-  // smaller version of the map" behaviour.
-  img.draggable = false;
-  img.addEventListener('dragstart', (e) => e.preventDefault());
-  const syncMobileMapAspect = () => {
-    if (window.matchMedia('(max-width: 760px)').matches
-        && img.naturalWidth && img.naturalHeight) {
-      viewport.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
-    } else {
-      viewport.style.removeProperty('aspect-ratio');
-    }
-  };
-  img.addEventListener('load', syncMobileMapAspect);
-  img.addEventListener('load', () => updateMapResolutionBadge());
-  window.addEventListener('resize', syncMobileMapAspect, { passive: true });
-  window.addEventListener('resize', scheduleAutoMapDetail, { passive: true });
-
-  // Keep the marker plane registered on the plate. Pan and zoom do not need a
-  // resync — they are one transform on the shared stage — but a new sheet, a
-  // collapsed side panel or a resized window all move the plate itself.
-  //
-  // Both triggers, not one: the observer is what catches a panel collapsing or
-  // a layout change the window knows nothing about, and the resize listener is
-  // what still fires when the observer is throttled because the window was in
-  // the background while it was resized.
-  img.addEventListener('load', syncMapOverlays);
-  window.addEventListener('resize', syncMapOverlays, { passive: true });
-  document.addEventListener('visibilitychange', syncMapOverlays);
-  if (typeof ResizeObserver !== 'undefined') {
-    new ResizeObserver(() => syncMapOverlays()).observe(img);
-  }
-
-  viewport.addEventListener('mousedown', (e) => {
-    if (e.button !== 0) return;
-    if (mapEventTargetsInterface(e)) return;
-    e.preventDefault();                 // and no text/image selection either
-    state.isPanning = true;
-    state.mapWasDragged = false;
-    state.panPointerStart = { x: e.clientX, y: e.clientY };
-    state.panStart = { x: e.clientX - state.mapPan.x, y: e.clientY - state.mapPan.y };
-    viewport.classList.add('is-panning');
-  });
-
-  window.addEventListener('mouseup', () => {
-    state.isPanning = false;
-    viewport.classList.remove('is-panning');
-  });
-
-  window.addEventListener('mousemove', (e) => {
-    if (!state.isPanning) return;
-    if (Math.hypot(e.clientX - state.panPointerStart.x,
-                   e.clientY - state.panPointerStart.y) > 5) {
-      state.mapWasDragged = true;
-    }
-    state.mapPan.x = e.clientX - state.panStart.x;
-    state.mapPan.y = e.clientY - state.panStart.y;
-    clampPan();
-    updateMapTransform();
-  });
-
-  // Zoom about the pointer, not the centre: zooming at the centre slides
-  // whatever you were looking at out from under the cursor, which is what
-  // makes it feel like it is not tracking.
-  viewport.addEventListener('wheel', (e) => {
-    // Floating explorer surfaces belong to the interface, not the map. Let
-    // their own overflow containers consume the wheel gesture instead of
-    // preventing it here and turning it into map zoom.
-    if (mapEventTargetsInterface(e)) return;
-    e.preventDefault();
-    const rect = viewport.getBoundingClientRect();
-    const cx = e.clientX - rect.left - rect.width / 2;
-    const cy = e.clientY - rect.top - rect.height / 2;
-    const factor = e.deltaY < 0 ? 1.15 : 0.87;
-    const next = window.AtlasMapWorkspace.zoomAround({
-      zoom: state.mapZoom,
-      pan: state.mapPan,
-      point: { x: cx, y: cy },
-      factor,
-    });
-    state.mapZoom = next.zoom;
-    state.mapPan = next.pan;
-    clampPan();
-    updateMapTransform();
-  }, { passive: false });
-
-  elements.btnZoomIn.addEventListener('click', () => {
-    const next = window.AtlasMapWorkspace.zoomBy({
-      zoom: state.mapZoom, pan: state.mapPan, factor: 1.25,
-    });
-    state.mapZoom = next.zoom;
-    state.mapPan = next.pan;
-    updateMapTransform();
-  });
-
-  elements.btnZoomOut.addEventListener('click', () => {
-    const next = window.AtlasMapWorkspace.zoomBy({
-      zoom: state.mapZoom, pan: state.mapPan, factor: 0.8,
-    });
-    state.mapZoom = next.zoom;
-    state.mapPan = next.pan;
-    updateMapTransform();
-  });
-
-  elements.btnZoomReset.addEventListener('click', () => {
-    const next = window.AtlasMapWorkspace.resetView();
-    state.mapZoom = next.zoom;
-    state.mapPan = next.pan;
-    updateMapTransform();
-  });
-
-  // Coordinate HUD and saved-cell query, read from the one shared rectangle:
-  // object-fit letterboxing inside the element, then the axes box inside the
-  // raster. On an analytical sheet the second step is worth up to forty
-  // degrees of longitude, which is how far a reported cell used to be from
-  // the one under the cursor.
-  const mapPoint = (event) => {
-    const rect = currentGeoRect();
-    return window.AtlasMapGeometry.pointToLatLon(
-      rect, event.clientX, event.clientY, { slack: 1 });
-  };
-
-  img.addEventListener('mousemove', (e) => {
-    if (state.mapMeasureEnabled) {
-      const point = currentMapCanMeasure() ? mapPoint(e) : null;
-      setMapMeasureHover(point);
-      if (!point) {
-        elements.mapMouseCoords.textContent = currentMapCanMeasure()
-          ? 'Move onto the map · click to add a measurement point'
-          : 'Choose a whole-world map to continue measuring';
-        return;
-      }
-      const lon = point.lon.toFixed(1);
-      const lat = point.lat.toFixed(1);
-      const ns = Number(lat) >= 0 ? 'N' : 'S';
-      const ew = Number(lon) >= 0 ? 'E' : 'W';
-      elements.mapMouseCoords.textContent = `${Math.abs(lat)}°${ns} ${Math.abs(lon)}°${ew} · click to add point`;
-      return;
-    }
-    if (state.climateExplainArmed) {
-      elements.mapMouseCoords.textContent = 'Choose a map cell to explain its climate';
-      return;
-    }
-    if (state.regionLensArmed) {
-      elements.mapMouseCoords.textContent = 'Choose the centre of the regional lens';
-      return;
-    }
-    if (!currentMapIsInspectable()) {
-      elements.mapMouseCoords.textContent = state.activeWorldId
-        ? 'Composite or illustrated sheet · cell inspection is unavailable'
-        : 'Preview only · generate this world for cell inspection';
-      return;
-    }
-    const point = mapPoint(e);
-    if (!point) {
-      elements.mapMouseCoords.textContent = 'Move onto the map · click to inspect';
-      return;
-    }
-    const lon = point.lon.toFixed(1);
-    const lat = point.lat.toFixed(1);
-    const ns = lat >= 0 ? 'N' : 'S';
-    const ew = lon >= 0 ? 'E' : 'W';
-    elements.mapMouseCoords.textContent = `${Math.abs(lat)}°${ns} ${Math.abs(lon)}°${ew} · click to inspect`;
-  });
-
-  img.addEventListener('mouseleave', () => {
-    if (!state.mapMeasureEnabled) return;
-    setMapMeasureHover(null);
-    elements.mapMouseCoords.textContent = currentMapCanMeasure()
-      ? 'Move onto the map · click to add a measurement point'
-      : 'Choose a whole-world map to continue measuring';
-  });
-
-  img.addEventListener('click', (e) => {
-    if (state.mapWasDragged || !state.activeWorldId) return;
-    if (window.mapEditor && window.mapEditor.activeTool !== 'view') return;
-    const point = mapPoint(e);
-    if (state.mapMeasureEnabled) {
-      if (currentMapCanMeasure() && point) addMapMeasurePoint(point);
-      return;
-    }
-    if (!currentMapIsInspectable()) return;
-    if (!point) return;
-    if (state.regionLensArmed) {
-      setRegionLensArmed(false);
-      loadRegionAt(point.lat, point.lon);
-      return;
-    }
-    if (state.climateExplainArmed) {
-      setClimateExplainArmed(false);
-      inspectMapCell(point.lat, point.lon, { explainClimate: true });
-      return;
-    }
-    if (state.activeLayer === 'natural_regions') {
-      inspectMapCell(point.lat, point.lon, { openNaturalRegion: true });
-      return;
-    }
-    inspectMapCell(point.lat, point.lon);
-  });
-
-  elements.btnCloseCellInspector?.addEventListener('click', () => {
-    elements.cellInspector?.classList.add('hidden');
-  });
+  return mapInteractionsDomain.init();
 }
 
 function cellValue(value, suffix = '', digits = null) {
@@ -2544,75 +2349,16 @@ async function explainCellClimate(lat, lon) {
   }
 }
 
-function clampPan() {
-  const viewport = document.getElementById('map-viewport');
-  const img = elements.activeMapImg;
-  if (!viewport || !img || !img.naturalWidth) return;
-  const vr = viewport.getBoundingClientRect();
-  // Measured on the plate rather than on the sheet, so the rule keeps the
-  // mapped world in view instead of the page it is printed on.
-  const plate = window.AtlasMapGeometry.geoRectInLayout(img, currentGeoFrame());
-  if (!plate) return;
-  state.mapPan = window.AtlasMapWorkspace.clampPan({
-    pan: state.mapPan,
-    zoom: state.mapZoom,
-    plateWidth: plate.width,
-    plateHeight: plate.height,
-    viewportWidth: vr.width,
-    viewportHeight: vr.height,
-  });
+function clampPan(...args) {
+  return mapInteractionsDomain.clampPan(...args);
 }
 
-// Pan and zoom move the stage, not the image and the overlay separately.
-// Transformed apart, each one span about its own centre — and once the overlay
-// is sized to the plate rather than to the whole element those centres are no
-// longer the same point, so the markers slid off the map as it was zoomed.
-function updateMapTransform() {
-  const transform = `translate(${state.mapPan.x}px, ${state.mapPan.y}px) scale(${state.mapZoom})`;
-  const stage = elements.mapContainer || document.getElementById('map-container');
-  if (stage) stage.style.transform = transform;
-  elements.activeMapImg.style.transform = '';
-  if (elements.measureMapOverlay) elements.measureMapOverlay.style.transform = '';
-  if (elements.loreMapOverlay) elements.loreMapOverlay.style.transform = '';
-  scheduleAutoMapDetail();
+function updateMapTransform(...args) {
+  return mapInteractionsDomain.updateTransform(...args);
 }
 
-function focusWorldMapCoordinate(latitude, longitude, layer = 'relief',
-                                 inspectCell = true) {
-  if (!state.activeWorldId) return;
-  const requestedView = state.mapCatalog.find(view =>
-    view.id === layer && view.available && view.inspectable !== false);
-  const targetLayer = requestedView?.id || 'relief';
-  switchTab('studio');
-  selectMapView(targetLayer);
-
-  const focus = () => {
-    const stage = elements.mapContainer || document.getElementById('map-container');
-    const img = elements.activeMapImg;
-    if (!stage || !img.naturalWidth || !img.naturalHeight) return;
-    // The stage is transformed about its own centre, so the pan that brings a
-    // place to the middle of the viewport is however far that place sits from
-    // the centre, scaled and negated.
-    const plate = window.AtlasMapGeometry.geoRectInLayout(img, currentGeoFrame());
-    const point = window.AtlasMapGeometry.latLonToPoint(plate, latitude, longitude);
-    if (!point) return;
-    const next = window.AtlasMapWorkspace.focusPoint({
-      zoom: state.mapZoom,
-      point,
-      stageWidth: stage.clientWidth,
-      stageHeight: stage.clientHeight,
-    });
-    state.mapZoom = next.zoom;
-    state.mapPan = next.pan;
-    clampPan();
-    updateMapTransform();
-    if (inspectCell) inspectMapCell(Number(latitude), Number(longitude));
-  };
-  if (elements.activeMapImg.complete && elements.activeMapImg.naturalWidth) {
-    requestAnimationFrame(focus);
-  } else {
-    elements.activeMapImg.addEventListener('load', focus, { once: true });
-  }
+function focusWorldMapCoordinate(...args) {
+  return mapInteractionsDomain.focusCoordinate(...args);
 }
 
 function focusHealthFinding(latitude, longitude, layer = 'relief') {

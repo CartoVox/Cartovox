@@ -444,9 +444,10 @@ class ClientTests(unittest.TestCase):
 
     def test_climate_explanation_has_a_real_armed_map_action(self):
         markup = (WEB / "index.html").read_text(encoding="utf-8")
+        interactions = (WEB / "map-interactions.js").read_text(encoding="utf-8")
         self.assertIn('id="btn-climate-explain"', markup)
         self.assertIn("setClimateExplainArmed", self.source)
-        self.assertIn("{ explainClimate: true }", self.source)
+        self.assertIn("{ explainClimate: true }", interactions)
         self.assertIn("if (options.explainClimate) await explainCellClimate",
                       self.source)
 

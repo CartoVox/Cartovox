@@ -14,6 +14,8 @@ INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 MAP_DETAIL = (ROOT / "web" / "map-detail.js").read_text(encoding="utf-8")
 MAP_CATALOG = (ROOT / "web" / "map-catalog.js").read_text(encoding="utf-8")
+MAP_INTERACTIONS = (ROOT / "web" / "map-interactions.js").read_text(
+    encoding="utf-8")
 WORLD_DASHBOARD = (ROOT / "web" / "world-dashboard.js").read_text(
     encoding="utf-8")
 SHELL = (ROOT / "web" / "dashboard-shell.js").read_text(encoding="utf-8")
@@ -321,9 +323,10 @@ class MapDensityDashboardContractTests(unittest.TestCase):
 
     def test_badge_updates_on_every_image_load_and_density_swap(self):
         self.assertIn(
-            "img.addEventListener('load', () => updateMapResolutionBadge())",
-            APP,
+            "listen(image, 'load', handleResolutionRefresh)",
+            MAP_INTERACTIONS,
         )
+        self.assertIn("context.updateMapResolutionBadge?.()", MAP_INTERACTIONS)
         finish_body = MAP_DETAIL[
             MAP_DETAIL.index("function finishSwap"):
             MAP_DETAIL.index("function swapToPreloadedSource")

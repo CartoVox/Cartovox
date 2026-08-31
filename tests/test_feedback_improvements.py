@@ -83,7 +83,7 @@ class FeedbackImprovementTests(unittest.TestCase):
     def test_campaign_ui_exposes_player_mode_and_journey_links(self):
         with open("web/index.html", "r", encoding="utf-8") as handle:
             markup = handle.read()
-        with open("web/app.js", "r", encoding="utf-8") as handle:
+        with open("web/map-interactions.js", "r", encoding="utf-8") as handle:
             script = handle.read()
         with open("web/campaign.js", "r", encoding="utf-8") as handle:
             script += handle.read()
@@ -95,19 +95,19 @@ class FeedbackImprovementTests(unittest.TestCase):
         self.assertIn("data-campaign-track", script)
 
     def test_regional_lens_scroll_is_not_intercepted_by_map_zoom(self):
-        with open("web/app.js", "r", encoding="utf-8") as handle:
+        with open("web/map-interactions.js", "r", encoding="utf-8") as handle:
             script = handle.read()
         with open("web/styles.css", "r", encoding="utf-8") as handle:
             styles = handle.read()
 
         selector = script.split("const MAP_INTERFACE_SELECTOR", 1)[1]
         selector = selector.split("].join(', ');", 1)[0]
-        wheel_handler = script.split("viewport.addEventListener('wheel'", 1)[1]
-        wheel_handler = wheel_handler.split("}, { passive: false });", 1)[0]
+        wheel_handler = script.split("function handleWheel", 1)[1]
+        wheel_handler = wheel_handler.split("function zoomIn", 1)[0]
         self.assertIn(".region-explorer", selector)
-        self.assertIn("mapEventTargetsInterface(e)", wheel_handler)
-        self.assertLess(wheel_handler.index("mapEventTargetsInterface(e)"),
-                        wheel_handler.index("e.preventDefault()"))
+        self.assertIn("mapEventTargetsInterface(event)", wheel_handler)
+        self.assertLess(wheel_handler.index("mapEventTargetsInterface(event)"),
+                        wheel_handler.index("event.preventDefault()"))
         region_rule = re.search(
             r"\.region-explorer\s*\{\s*z-index:\s*9;(?P<body>.*?)\}",
             styles,
@@ -121,7 +121,7 @@ class FeedbackImprovementTests(unittest.TestCase):
         self.assertIn(".region-explorer .explorer-panel-head", styles)
 
     def test_floating_map_windows_own_mouse_and_wheel_interactions(self):
-        with open("web/app.js", "r", encoding="utf-8") as handle:
+        with open("web/map-interactions.js", "r", encoding="utf-8") as handle:
             script = handle.read()
 
         selector = script.split("const MAP_INTERFACE_SELECTOR", 1)[1]
@@ -138,17 +138,17 @@ class FeedbackImprovementTests(unittest.TestCase):
         ):
             self.assertIn(panel, selector)
 
-        mousedown_handler = script.split("viewport.addEventListener('mousedown'", 1)[1]
-        mousedown_handler = mousedown_handler.split("});", 1)[0]
-        self.assertIn("if (mapEventTargetsInterface(e)) return;", mousedown_handler)
-        self.assertLess(mousedown_handler.index("mapEventTargetsInterface(e)"),
-                        mousedown_handler.index("e.preventDefault()"))
+        mousedown_handler = script.split("function handleMouseDown", 1)[1]
+        mousedown_handler = mousedown_handler.split("function handleMouseUp", 1)[0]
+        self.assertIn("mapEventTargetsInterface(event)", mousedown_handler)
+        self.assertLess(mousedown_handler.index("mapEventTargetsInterface(event)"),
+                        mousedown_handler.index("event.preventDefault()"))
 
-        wheel_handler = script.split("viewport.addEventListener('wheel'", 1)[1]
-        wheel_handler = wheel_handler.split("}, { passive: false });", 1)[0]
-        self.assertIn("if (mapEventTargetsInterface(e)) return;", wheel_handler)
-        self.assertLess(wheel_handler.index("mapEventTargetsInterface(e)"),
-                        wheel_handler.index("e.preventDefault()"))
+        wheel_handler = script.split("function handleWheel", 1)[1]
+        wheel_handler = wheel_handler.split("function zoomIn", 1)[0]
+        self.assertIn("if (mapEventTargetsInterface(event)) return;", wheel_handler)
+        self.assertLess(wheel_handler.index("mapEventTargetsInterface(event)"),
+                        wheel_handler.index("event.preventDefault()"))
 
     def test_embedded_browser_inputs_use_application_modal(self):
         with open("web/app.js", "r", encoding="utf-8") as handle:

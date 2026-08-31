@@ -1,0 +1,270 @@
+"""Executable lifecycle and routing contracts for the flat-map viewport."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "map-interactions.js").as_posix()
+    source = textwrap.dedent(f"""
+        const mapInteractions = require({json.dumps(module)});
+        function control(id) {{
+          const listeners=new Map(),classes=new Set(),attrs=new Map();
+          return {{id,listeners,classes,attrs,style:{{
+              removeProperty(name){{delete this[name];}}}},dataset:{{}},
+            naturalWidth:100,naturalHeight:50,complete:true,clientWidth:800,
+            clientHeight:400,draggable:true,
+            classList:{{add:name=>classes.add(name),remove:name=>classes.delete(name),
+              contains:name=>classes.has(name)}},
+            addEventListener(name,handler){{
+              if(!listeners.has(name)) listeners.set(name,new Set());
+              listeners.get(name).add(handler);
+            }},
+            removeEventListener(name,handler){{listeners.get(name)?.delete(handler);}},
+            getBoundingClientRect(){{return {{left:10,top:20,width:800,height:400}};}},
+          }};
+        }}
+        const image=control('active-map-img'),stage=control('map-container');
+        const viewport=control('map-viewport'),coords=control('map-mouse-coords');
+        const zoomIn=control('btn-zoom-in'),zoomOut=control('btn-zoom-out');
+        const zoomReset=control('btn-zoom-reset'),close=control('close');
+        const inspector=control('cell-inspector'),measure=control('measure');
+        const lore=control('lore');
+        const elements={{activeMapImg:image,mapContainer:stage,mapMouseCoords:coords,
+          btnZoomIn:zoomIn,btnZoomOut:zoomOut,btnZoomReset:zoomReset,
+          btnCloseCellInspector:close,cellInspector:inspector,
+          measureMapOverlay:measure,loreMapOverlay:lore}};
+        const document=control('document');
+        document.getElementById=id=>id==='map-viewport'?viewport:
+          id==='map-container'?stage:null;
+        const windowTarget=control('window');
+        windowTarget.matchMedia=()=>({{matches:false}});
+        const state={{activeWorldId:'world-a',activeLayer:'relief',
+          mapCatalog:[{{id:'relief',available:true,layout:'world-map'}}],
+          mapZoom:1,mapPan:{{x:0,y:0}},isPanning:false,mapWasDragged:false,
+          panPointerStart:{{x:0,y:0}},panStart:{{x:0,y:0}},
+          mapMeasureEnabled:false,regionLensArmed:false,
+          climateExplainArmed:false}};
+        {script}
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_init_is_idempotent_and_dispose_removes_every_listener_and_observer():
+    result = _run("""
+      const observers=[];
+      class ResizeObserver {constructor(handler){this.handler=handler;observers.push(this);}
+        observe(target){this.target=target;}disconnect(){this.disconnected=true;}}
+      const controller=mapInteractions.create({document,window:windowTarget,state,
+        elements,ResizeObserver});
+      controller.init();controller.init();
+      const before={image:[...image.listeners].map(([name,set])=>[name,set.size]),
+        viewport:[...viewport.listeners].map(([name,set])=>[name,set.size]),
+        window:[...windowTarget.listeners].map(([name,set])=>[name,set.size]),
+        document:[...document.listeners].map(([name,set])=>[name,set.size]),
+        buttons:[zoomIn,zoomOut,zoomReset,close].map(node=>
+          [...node.listeners.values()].reduce((n,set)=>n+set.size,0)),
+        observers:observers.length,observed:observers[0].target.id,
+        draggable:image.draggable};
+      state.isPanning=true;viewport.classes.add('is-panning');
+      controller.dispose();controller.dispose();
+      const owned=[image,viewport,windowTarget,document,zoomIn,zoomOut,zoomReset,close];
+      process.stdout.write(JSON.stringify({before,after:owned.map(node=>
+        [...node.listeners.values()].reduce((n,set)=>n+set.size,0)),
+        disconnected:observers[0].disconnected,panning:state.isPanning,
+        classStillThere:viewport.classes.has('is-panning'),
+        initialized:controller.isInitialized()}));
+    """)
+    assert result["before"] == {
+        "image": [["dragstart", 1], ["load", 3], ["mousemove", 1],
+                  ["mouseleave", 1], ["click", 1]],
+        "viewport": [["mousedown", 1], ["wheel", 1]],
+        "window": [["resize", 3], ["mouseup", 1], ["mousemove", 1]],
+        "document": [["visibilitychange", 1]],
+        "buttons": [1, 1, 1, 1],
+        "observers": 1,
+        "observed": "active-map-img",
+        "draggable": False,
+    }
+    assert set(result["after"]) == {0}
+    assert result["disconnected"] is True
+    assert result["panning"] is False
+    assert result["classStillThere"] is False
+    assert result["initialized"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_wheel_ignores_interface_panels_then_zooms_about_the_pointer():
+    result = _run("""
+      const calls=[],workspace={
+        zoomAround:options=>{calls.push(['zoom',options]);return {zoom:2,pan:{x:30,y:40}};},
+        clampPan:options=>{calls.push(['clamp',options]);return {x:25,y:35};}};
+      const geometry={geoRectInLayout:()=>({width:700,height:350})};
+      let scheduled=0,prevented=0;
+      const controller=mapInteractions.create({document,window:windowTarget,state,
+        elements,mapWorkspace:workspace,mapGeometry:geometry,
+        scheduleAutoMapDetail:()=>scheduled++});
+      controller.init();const wheel=[...viewport.listeners.get('wheel')][0];
+      wheel({target:{closest:()=>({})},preventDefault(){prevented++;},
+        clientX:410,clientY:220,deltaY:-1});
+      const ignored={calls:calls.length,prevented};
+      wheel({target:{closest:()=>null},preventDefault(){prevented++;},
+        clientX:510,clientY:270,deltaY:-1});
+      process.stdout.write(JSON.stringify({ignored,after:{calls,prevented,
+        zoom:state.mapZoom,pan:state.mapPan,transform:stage.style.transform,
+        scheduled}}));
+    """)
+    assert result["ignored"] == {"calls": 0, "prevented": 0}
+    zoom = result["after"]["calls"][0]
+    assert zoom[0] == "zoom"
+    assert zoom[1]["point"] == {"x": 100, "y": 50}
+    assert zoom[1]["factor"] == 1.15
+    assert result["after"]["calls"][1][0] == "clamp"
+    assert result["after"]["prevented"] == 1
+    assert result["after"]["zoom"] == 2
+    assert result["after"]["pan"] == {"x": 25, "y": 35}
+    assert result["after"]["transform"] == "translate(25px, 35px) scale(2)"
+    assert result["after"]["scheduled"] == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_drag_threshold_clamps_and_updates_one_shared_stage_transform():
+    result = _run("""
+      const workspace={clampPan:()=>({x:7,y:9})};
+      const geometry={geoRectInLayout:()=>({width:700,height:350})};
+      const controller=mapInteractions.create({document,window:windowTarget,state,
+        elements,mapWorkspace:workspace,mapGeometry:geometry});controller.init();
+      const down=[...viewport.listeners.get('mousedown')][0];
+      down({button:0,target:{closest:()=>({})},preventDefault(){}});
+      const ignored=state.isPanning;
+      let prevented=0;
+      down({button:0,target:{closest:()=>null},clientX:100,clientY:100,
+        preventDefault(){prevented++;}});
+      [...windowTarget.listeners.get('mousemove')][0]({clientX:108,clientY:106});
+      const moved={dragged:state.mapWasDragged,pan:state.mapPan,
+        transform:stage.style.transform,classOn:viewport.classes.has('is-panning')};
+      [...windowTarget.listeners.get('mouseup')][0]();
+      process.stdout.write(JSON.stringify({ignored,prevented,moved,
+        stopped:state.isPanning,classOff:!viewport.classes.has('is-panning')}));
+    """)
+    assert result == {
+        "ignored": False,
+        "prevented": 1,
+        "moved": {
+            "dragged": True,
+            "pan": {"x": 7, "y": 9},
+            "transform": "translate(7px, 9px) scale(1)",
+            "classOn": True,
+        },
+        "stopped": False,
+        "classOff": True,
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_map_click_routes_measurement_before_inspection_and_preserves_tools():
+    result = _run("""
+      const calls=[];
+      const geometry={geoRectForImage:()=>({}),
+        pointToLatLon:()=>({lat:12,lon:-34})};
+      const controller=mapInteractions.create({document,window:windowTarget,state,
+        elements,mapGeometry:geometry,currentMapCanMeasure:()=>true,
+        addMapMeasurePoint:point=>calls.push(['measure',point]),
+        setRegionLensArmed:value=>calls.push(['region-arm',value]),
+        setClimateExplainArmed:value=>calls.push(['climate-arm',value]),
+        loadRegionAt:(lat,lon)=>calls.push(['region',lat,lon]),
+        inspectMapCell:(...args)=>calls.push(['inspect',...args]),
+        mapEditor:()=>({activeTool:'view'})});controller.init();
+      const click=[...image.listeners.get('click')][0],event={clientX:1,clientY:2};
+      state.mapMeasureEnabled=true;click(event);
+      state.mapMeasureEnabled=false;state.regionLensArmed=true;click(event);
+      state.regionLensArmed=false;state.climateExplainArmed=true;click(event);
+      state.climateExplainArmed=false;state.activeLayer='natural_regions';
+      state.mapCatalog.push({id:'natural_regions',available:true,layout:'world-map'});
+      click(event);
+      state.activeLayer='relief';click(event);
+      state.mapWasDragged=true;click(event);
+      process.stdout.write(JSON.stringify(calls));
+    """)
+    assert result == [
+        ["measure", {"lat": 12, "lon": -34}],
+        ["region-arm", False], ["region", 12, -34],
+        ["climate-arm", False],
+        ["inspect", 12, -34, {"explainClimate": True}],
+        ["inspect", 12, -34, {"openNaturalRegion": True}],
+        ["inspect", 12, -34],
+    ]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_new_focus_request_cancels_the_old_image_callback():
+    result = _run("""
+      image.complete=false;image.naturalWidth=0;image.naturalHeight=0;
+      const calls=[];
+      const geometry={geoRectInLayout:()=>({width:800,height:400}),
+        latLonToPoint:(_plate,lat,lon)=>({x:lon,y:lat})};
+      const workspace={focusPoint:options=>{calls.push(['focus',options.point]);
+        return {zoom:3,pan:{x:4,y:5}};},clampPan:()=>({x:4,y:5})};
+      const controller=mapInteractions.create({document,window:windowTarget,state,
+        elements,mapGeometry:geometry,mapWorkspace:workspace,
+        switchTab:tab=>calls.push(['tab',tab]),
+        selectMapView:layer=>{calls.push(['layer',layer]);state.activeLayer=layer;},
+        inspectMapCell:(lat,lon)=>calls.push(['inspect',lat,lon])});
+      controller.focusCoordinate(1,2,'relief');
+      const stale=[...image.listeners.get('load')][0];
+      controller.focusCoordinate(7,8,'relief');
+      const current=[...image.listeners.get('load')][0];
+      image.naturalWidth=100;image.naturalHeight=50;
+      stale();current();
+      process.stdout.write(JSON.stringify({calls,zoom:state.mapZoom,
+        pan:state.mapPan,loadListeners:image.listeners.get('load').size}));
+    """)
+    assert ["focus", {"x": 2, "y": 1}] not in result["calls"]
+    assert ["focus", {"x": 8, "y": 7}] in result["calls"]
+    assert ["inspect", 7, 8] in result["calls"]
+    assert result["zoom"] == 3
+    assert result["pan"] == {"x": 4, "y": 5}
+    assert result["loadListeners"] == 1
+
+
+def test_module_loads_before_app_and_keeps_private_compatibility_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    source = (WEB / "map-interactions.js").read_text(encoding="utf-8")
+    assert index.index('src="map-interactions.js"') < index.index('src="app.js"')
+    assert "const mapInteractionsDomain = window.AtlasMapInteractions.create({" in app
+    for name, owner in (
+        ("currentMapView", "currentMapView"),
+        ("currentMapIsInspectable", "currentMapIsInspectable"),
+        ("currentGeoFrame", "currentGeoFrame"),
+        ("currentGeoRect", "currentGeoRect"),
+        ("mapEventTargetsInterface", "mapEventTargetsInterface"),
+        ("setupPanZoom", "init"),
+        ("clampPan", "clampPan"),
+        ("updateMapTransform", "updateTransform"),
+        ("focusWorldMapCoordinate", "focusCoordinate"),
+    ):
+        assert f"function {name}" in app
+        assert f"mapInteractionsDomain.{owner}" in app
+    assert "workspace.zoomAround?." in source
+    assert "workspace.zoomBy?." in source
+    assert "workspace.clampPan?." in source
+    assert "workspace.focusPoint?." in source
+    assert "removeEventListener?." in source
+    assert "resizeObserver?.disconnect?.()" in source
+    assert "version !== focusVersion" in source

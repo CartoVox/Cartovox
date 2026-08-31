@@ -16,6 +16,8 @@ INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 MAP_DETAIL = (ROOT / "web" / "map-detail.js").read_text(encoding="utf-8")
 MAP_CATALOG = (ROOT / "web" / "map-catalog.js").read_text(encoding="utf-8")
+MAP_INTERACTIONS = (ROOT / "web" / "map-interactions.js").read_text(
+    encoding="utf-8")
 WORKSPACE = (ROOT / "web" / "map-workspace.js").read_text(encoding="utf-8")
 
 
@@ -211,10 +213,10 @@ def test_dashboard_loads_the_module_and_delegates_controller_decisions():
     assert INDEX.index('src="map-density.js"') < INDEX.index('src="map-workspace.js"')
     assert INDEX.index('src="map-workspace.js"') < INDEX.index('src="app.js"')
     for call in (
-        "AtlasMapWorkspace.zoomAround", "AtlasMapWorkspace.zoomBy",
-        "AtlasMapWorkspace.clampPan", "AtlasMapWorkspace.focusPoint",
+        "workspace.zoomAround?.", "workspace.zoomBy?.",
+        "workspace.clampPan?.", "workspace.focusPoint?.",
     ):
-        assert call in APP
+        assert call in MAP_INTERACTIONS
     assert "mapWorkspace: window.AtlasMapWorkspace" in APP
     assert "workspace?.catalogueSelection?." in MAP_CATALOG
     assert "workspace?.catalogueEntries?." in MAP_CATALOG

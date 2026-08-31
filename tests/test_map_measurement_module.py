@@ -195,7 +195,7 @@ def test_module_loads_before_app_and_keeps_private_compatibility_shims():
         assert f"function {name}" in app
         assert f"mapMeasurementDomain.{owner}" in app
     shims = app[app.index("function currentMapCanMeasure"):]
-    shims = shims[:shims.index("// Controls floating over the map")]
+    shims = shims[:shims.index("// Floating map controls")]
     assert "addEventListener" not in shims
     assert "localStorage" not in source
     assert "fetch(" not in source
