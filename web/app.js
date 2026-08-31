@@ -261,6 +261,12 @@ const elements = {
   btnPromoteEra: document.getElementById('btn-promote-era'),
 };
 
+const dialogsDomain = window.AtlasDialogs.create({
+  document,
+  elements,
+  requestAnimationFrame: callback => window.requestAnimationFrame(callback),
+});
+
 // Library owns its rendering, recoverable deletion commands, and listeners.
 // Cross-domain transitions stay injected here so the extracted controller
 // cannot reach back into app.js through an expanding set of globals.
@@ -1050,131 +1056,24 @@ function setupDelegatedActions() {
   });
 }
 
-let textInputResolver = null;
-let textInputReturnFocus = null;
-let textInputUnderlay = null;
-let textInputUnderlayState = null;
-// 'text' resolves the typed value or null; 'confirm' resolves true or false.
-// One dialog serves both so confirmation gets the focus handling, Escape,
-// backdrop dismissal and aria wiring this modal already had — which the
-// native confirm() it replaces could not be given at all.
-let textInputMode = 'text';
-
 function closeTextInputModal(value = null) {
-  if (!elements.textInputModal || !textInputResolver) return;
-  const resolve = textInputResolver;
-  textInputResolver = null;
-  elements.textInputModal.classList.add('hidden');
-  elements.textInputModal.setAttribute('aria-hidden', 'true');
-  resolve(textInputMode === 'confirm' ? value === true : value);
-  if (textInputUnderlay) {
-    textInputUnderlay.inert = textInputUnderlayState?.inert || false;
-    if (textInputUnderlayState?.ariaHidden == null) {
-      textInputUnderlay.removeAttribute('aria-hidden');
-    } else {
-      textInputUnderlay.setAttribute('aria-hidden', textInputUnderlayState.ariaHidden);
-    }
-  }
-  textInputUnderlay = null;
-  textInputUnderlayState = null;
-  const focusTarget = textInputReturnFocus;
-  textInputReturnFocus = null;
-  focusTarget?.focus?.();
+  return dialogsDomain.close(value);
 }
 
 function setupTextInputModal() {
-  if (!elements.textInputModal || !elements.textInputForm) return;
-  elements.textInputForm.addEventListener('submit', event => {
-    event.preventDefault();
-    if (textInputMode === 'confirm') return closeTextInputModal(true);
-    const control = elements.textInputTextarea.classList.contains('hidden')
-      ? elements.textInputValue : elements.textInputTextarea;
-    closeTextInputModal(control.value);
-  });
-  elements.textInputModal.querySelectorAll('[data-cancel-text-input]').forEach(button => {
-    button.addEventListener('click', () => closeTextInputModal(null));
-  });
-  elements.textInputModal.addEventListener('click', event => {
-    if (event.target === elements.textInputModal) closeTextInputModal(null);
-  });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !elements.textInputModal.classList.contains('hidden')) {
-      event.preventDefault();
-      closeTextInputModal(null);
-    }
-  });
+  return dialogsDomain.init();
 }
 
-function requestConfirmation({ title, description, confirmLabel = 'Continue',
-                              eyebrow = 'Confirm' }) {
-  // The app styles every other surface itself; these were the last native
-  // dialogs. A native confirm() also cannot be styled, cannot carry the
-  // app's own copy formatting, and blocks assistive and automated use — a
-  // click on "Adopt safely" simply did nothing with no feedback at all.
-  if (!elements.textInputModal) return Promise.resolve(false);
-  if (textInputResolver) closeTextInputModal(null);
-  textInputMode = 'confirm';
-  textInputReturnFocus = document.activeElement;
-  const parentDialog = textInputReturnFocus?.closest?.('[role="dialog"][aria-modal="true"]');
-  if (parentDialog && parentDialog !== elements.textInputModal) {
-    textInputUnderlay = parentDialog;
-    textInputUnderlayState = {
-      inert: Boolean(parentDialog.inert),
-      ariaHidden: parentDialog.getAttribute('aria-hidden'),
-    };
-    parentDialog.inert = true;
-    parentDialog.setAttribute('aria-hidden', 'true');
-  }
-  if (elements.textInputEyebrow) elements.textInputEyebrow.textContent = eyebrow;
-  elements.textInputTitle.textContent = title || 'Are you sure?';
-  elements.textInputDescription.textContent = description || '';
-  elements.textInputSubmit.textContent = confirmLabel;
-  elements.textInputValue.classList.add('hidden');
-  elements.textInputTextarea.classList.add('hidden');
-  elements.textInputModal.classList.remove('hidden');
-  elements.textInputModal.setAttribute('aria-hidden', 'false');
-  focusWhenShown(elements.textInputSubmit);
-  return new Promise(resolve => { textInputResolver = resolve; });
+function requestConfirmation(options) {
+  return dialogsDomain.confirm(options);
 }
+
 function focusWhenShown(control, select = false) {
-  // Focus the moment the dialog is shown, not a frame later.
-  //
-  // `.hidden` is a plain `display: none` toggle with no transition, so the
-  // control is focusable as soon as the class comes off — synchronously. The
-  // old code deferred to requestAnimationFrame, and the callback did not take:
-  // both this dialog and the text one opened with focus left on <body>, which
-  // is a keyboard trap in a modal. Retried on a frame only as a fallback for
-  // a caller that shows the dialog after this returns.
-  if (!control) return;
-  const apply = () => {
-    control.focus();
-    if (select && typeof control.setSelectionRange === 'function') {
-      control.setSelectionRange(control.value.length, control.value.length);
-    }
-  };
-  apply();
-  if (document.activeElement !== control) requestAnimationFrame(apply);
+  return dialogsDomain.focusWhenShown(control, select);
 }
 
-function requestTextInput({ title, description, initial = '', confirmLabel = 'Save', multiline = false }) {
-  if (!elements.textInputModal) return Promise.resolve(null);
-  if (textInputResolver) closeTextInputModal(null);
-  textInputMode = 'text';
-  if (elements.textInputEyebrow) {
-    elements.textInputEyebrow.textContent = 'Author input';
-  }
-  textInputReturnFocus = document.activeElement;
-  elements.textInputTitle.textContent = title || 'Author input';
-  elements.textInputDescription.textContent = description || 'Enter a value';
-  elements.textInputSubmit.textContent = confirmLabel;
-  elements.textInputValue.classList.toggle('hidden', multiline);
-  elements.textInputTextarea.classList.toggle('hidden', !multiline);
-  const control = multiline ? elements.textInputTextarea : elements.textInputValue;
-  control.value = initial || '';
-  elements.textInputModal.classList.remove('hidden');
-  elements.textInputModal.setAttribute('aria-hidden', 'false');
-  focusWhenShown(control, true);
-  return new Promise(resolve => { textInputResolver = resolve; });
+function requestTextInput(options) {
+  return dialogsDomain.text(options);
 }
 function syncPresetUI(preset) {
   state.activePreset = preset || 'balanced';

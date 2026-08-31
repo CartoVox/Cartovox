@@ -1,0 +1,165 @@
+"""Shared author-input and confirmation dialog controller contracts."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run_dialogs(script):
+    module = (WEB / "dialogs.js").as_posix()
+    source = textwrap.dedent(f"""
+        const dialogs = require({json.dumps(module)});
+        const result = (() => {{ {script} }})();
+        Promise.resolve(result).then(value =>
+          process.stdout.write(JSON.stringify(value)));
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_dialog_lifecycle_focus_resolution_and_nested_modal_safety():
+    result = _run_dialogs("""
+        return (async () => {
+          const changes = [];
+          const document = {activeElement: null};
+          class Control {
+            constructor(id) {
+              this.id = id; this.value = ''; this.attrs = {};
+              this.handlers = {}; this.hidden = new Set(['hidden']);
+              this.classList = {
+                add: name => this.hidden.add(name),
+                remove: name => this.hidden.delete(name),
+                contains: name => this.hidden.has(name),
+                toggle: (name, enabled) => enabled
+                  ? this.hidden.add(name) : this.hidden.delete(name),
+              };
+            }
+            addEventListener(type, handler) {
+              (this.handlers[type] ||= []).push(handler);
+              changes.push(['add', this.id, type]);
+            }
+            removeEventListener(type, handler) {
+              changes.push(['remove', this.id, type]);
+            }
+            setAttribute(name, value) { this.attrs[name] = value; }
+            removeAttribute(name) { delete this.attrs[name]; }
+            getAttribute(name) { return this.attrs[name] ?? null; }
+            focus() { document.activeElement = this; }
+            setSelectionRange() {}
+          }
+          const controls = Object.fromEntries([
+            'modal','form','eyebrow','title','description','value','textarea',
+            'submit','cancel-one','cancel-two','return-focus','underlay',
+          ].map(id => [id, new Control(id)]));
+          controls.modal.querySelectorAll = () => [
+            controls['cancel-one'], controls['cancel-two']];
+          controls.underlay.attrs['aria-hidden'] = 'false';
+          controls['return-focus'].closest = () => controls.underlay;
+          document.activeElement = controls['return-focus'];
+          document.addEventListener = (type, handler) => {
+            (document.handlers ||= {})[type] = handler;
+            changes.push(['add', 'document', type]);
+          };
+          document.removeEventListener = (type, handler) => {
+            changes.push(['remove', 'document', type]);
+          };
+          const controller = dialogs.create({document, elements: {
+            textInputModal: controls.modal,
+            textInputEyebrow: controls.eyebrow,
+            textInputForm: controls.form,
+            textInputTitle: controls.title,
+            textInputDescription: controls.description,
+            textInputValue: controls.value,
+            textInputTextarea: controls.textarea,
+            textInputSubmit: controls.submit,
+          }});
+          const first = controller.init();
+          const second = controller.init();
+          const added = changes.slice();
+          const confirmation = controller.confirm({
+            title: 'Delete?', description: 'Recoverable for 30 days.',
+            confirmLabel: 'Move to trash', eyebrow: 'Confirm deletion',
+          });
+          const nestedWhileOpen = {
+            inert: controls.underlay.inert,
+            ariaHidden: controls.underlay.attrs['aria-hidden'],
+            focused: document.activeElement.id,
+          };
+          controls.form.handlers.submit[0]({preventDefault() {}});
+          const confirmed = await confirmation;
+          const afterConfirm = {
+            inert: controls.underlay.inert,
+            ariaHidden: controls.underlay.attrs['aria-hidden'],
+            focused: document.activeElement.id,
+          };
+          const text = controller.text({
+            title: 'Name it', initial: 'Ash Road', multiline: false,
+          });
+          controls['cancel-one'].handlers.click[0]();
+          const cancelled = await text;
+          controller.dispose();
+          controller.dispose();
+          return {
+            same: first === controller && second === controller,
+            lifecycle: ['init', 'render', 'dispose'].every(
+              name => typeof controller[name] === 'function'),
+            added,
+            removed: changes.slice(added.length),
+            nestedWhileOpen, afterConfirm, confirmed, cancelled,
+          };
+        })();
+    """)
+    assert result["same"] is True
+    assert result["lifecycle"] is True
+    assert len(result["added"]) == 5
+    assert result["nestedWhileOpen"] == {
+        "inert": True, "ariaHidden": "true", "focused": "submit",
+    }
+    assert result["afterConfirm"] == {
+        "inert": False, "ariaHidden": "false", "focused": "return-focus",
+    }
+    assert result["confirmed"] is True
+    assert result["cancelled"] is None
+    assert result["removed"] == [
+        ["remove", row[1], row[2]] for row in reversed(result["added"])
+    ]
+
+
+def test_dialogs_load_before_consumers_and_keep_compatibility_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    assert index.index('src="dialogs.js"') < index.index('src="library.js"')
+    assert index.index('src="dialogs.js"') < index.index('src="app.js"')
+    assert "const dialogsDomain = window.AtlasDialogs.create({" in app
+    for name, owner in (
+        ("closeTextInputModal", "close"),
+        ("setupTextInputModal", "init"),
+        ("requestConfirmation", "confirm"),
+        ("focusWhenShown", "focusWhenShown"),
+        ("requestTextInput", "text"),
+    ):
+        assert f"function {name}" in app
+        assert f"dialogsDomain.{owner}" in app
+
+
+def test_dialog_module_owns_escape_backdrop_cancel_and_boolean_resolution():
+    source = (WEB / "dialogs.js").read_text(encoding="utf-8")
+    assert "textInputMode === 'confirm' ? value === true : value" in source
+    assert "event.target === elements.textInputModal" in source
+    assert "event.key === 'Escape'" in source
+    assert "[data-cancel-text-input]" in source
+    assert "parentDialog.inert = true" in source
