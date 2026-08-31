@@ -43,7 +43,13 @@ from studio_routes.creation import (
     studio_grid as creation_studio_grid,
 )
 from studio_routes.parsers import query_flag as parse_query_flag
-from world.config import CONFIG, config_schema, apply_dict_overrides
+from studio_routes.settings import (
+    get_config as get_settings_config,
+    get_setting_preview,
+    get_settings_help,
+    post_settings_help,
+)
+from world.config import CONFIG, apply_dict_overrides
 from world.presets import list_presets, get_preset_config
 from world.preview import generate_preview, scan_batch
 from world.brief import compile_brief, list_starter_briefs, normalize_brief
@@ -1076,48 +1082,16 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_json({"briefs": list_starter_briefs()})
 
         elif path == "/api/config":
-            preset = query.get("preset", [None])[0]
-            cfg = get_preset_config(preset) if preset else CONFIG
-            return self._send_json({
-                "groups": config_schema(cfg),
-                "preset": preset or "balanced",
-            })
+            response = get_settings_config(query)
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/settings-help":
-            # What each control actually changes. GET answers without knowing
-            # the author's sheet; POST to the same path adds the values, which
-            # is what turns "only used when glaciation is on" into "ignored
-            # right now".
-            preset = query.get("preset", [None])[0]
-            cfg = get_preset_config(preset) if preset else CONFIG
-            from world.setting_help import describe as describe_settings
-            from world.setting_preview import previewable
-            payload = describe_settings(cfg)
-            payload["preset"] = preset or "balanced"
-            payload["previewable"] = previewable()
-            return self._send_json(payload)
+            response = get_settings_help(query)
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/setting-preview":
-            # A demonstration of one setting, computed by calling the code the
-            # simulation calls. Fields with no closed form answer that they
-            # have none rather than drawing something plausible.
-            field = query.get("field", [""])[0]
-            preset = query.get("preset", [None])[0]
-            raw = query.get("value", [None])[0]
-            cfg = get_preset_config(preset) if preset else CONFIG
-            value = None
-            if raw is not None:
-                try:
-                    value = float(raw)
-                except (TypeError, ValueError):
-                    value = raw
-            try:
-                from world.setting_preview import preview as preview_setting
-                return self._send_json(preview_setting(field, value, cfg))
-            except KeyError as exc:
-                return self._send_json({"error": self._error_text(exc)}, 404)
-            except (TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
+            response = get_setting_preview(query)
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/creation-checklist":
             response = get_creation_checklist(query)
@@ -3036,22 +3010,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_json(response.body, response.status)
 
         elif path == "/api/settings-help":
-            # The same description as the GET, plus the author's current sheet
-            # so a gated setting can say it is switched off *now* rather than
-            # merely switchable — and so the resolved-value summary can tell a
-            # preset's choice apart from the author's.
-            preset = body.get("preset") or None
-            values = body.get("values")
-            if values is not None and not isinstance(values, dict):
-                return self._send_json(
-                    {"error": "Settings values must be an object"}, 400)
-            cfg = get_preset_config(preset) if preset else CONFIG
-            from world.setting_help import describe as describe_settings
-            from world.setting_preview import previewable
-            payload = describe_settings(cfg, values=values)
-            payload["preset"] = preset or "balanced"
-            payload["previewable"] = previewable()
-            return self._send_json(payload)
+            response = post_settings_help(body)
+            return self._send_json(response.body, response.status)
 
         elif path == "/api/import-workshop/inspect":
             # A data URL, the same shape the heightfield picker already

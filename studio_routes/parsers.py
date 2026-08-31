@@ -65,6 +65,18 @@ def optional_object(body: Mapping[str, Any], name: str, *,
     return value
 
 
+def optional_object_or_none(body: Mapping[str, Any], name: str, *,
+                            label: str) -> JsonObject | None:
+    """Return a nullable JSON object while rejecting every other container."""
+
+    value = body.get(name)
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise RequestValidationError(f"{label} must be an object")
+    return value
+
+
 def optional_list(body: Mapping[str, Any], name: str, *,
                   label: str) -> list[Any]:
     """Return an optional JSON list or raise a stable validation error."""
@@ -75,3 +87,11 @@ def optional_list(body: Mapping[str, Any], name: str, *,
     if not isinstance(value, list):
         raise RequestValidationError(f"{label} must be a list")
     return value
+
+
+def error_text(error: BaseException) -> str:
+    """Return an exception message without ``KeyError`` repr punctuation."""
+
+    if isinstance(error, KeyError) and error.args:
+        return str(error.args[0])
+    return str(error)
