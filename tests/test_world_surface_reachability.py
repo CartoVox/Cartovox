@@ -717,10 +717,10 @@ def test_the_head_still_names_the_view_on_screen():
     """The select was also the only always-visible label for the current
     view. The library names it too, but the library closes."""
     assert 'id="map-view-name"' in WORLD
-    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-    body = app[app.index("function selectMapView"):]
-    body = body[:body.index("\n}")]
-    assert "getElementById('map-view-name')" in body
+    catalog = (ROOT / "web" / "map-catalog.js").read_text(encoding="utf-8")
+    body = catalog[catalog.index("function selectMapView"):]
+    body = body[:body.index("\n      function prepareGenerationModal")]
+    assert "node('map-view-name')" in body
     # The catalog's field is `title`. Reading a field that is not there
     # printed the raw id -- "style_tolkien" in the head, which is worse than
     # the select it replaced.

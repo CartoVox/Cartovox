@@ -1,0 +1,223 @@
+"""Executable lifecycle and stale-request contracts for the map catalogue."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "map-catalog.js").as_posix()
+    source = textwrap.dedent(f"""
+        const mapCatalog = require({json.dumps(module)});
+        function control(id) {{
+          const listeners=new Map(),classes=new Set(),attrs=new Map();
+          return {{id,listeners,classes,attrs,dataset:{{}},style:{{}},
+            textContent:'',innerHTML:'',title:'',value:'',disabled:false,
+            scrollLeft:0,scrollWidth:0,clientWidth:0,src:'',alt:'',
+            classList:{{add:name=>classes.add(name),remove:name=>classes.delete(name),
+              contains:name=>classes.has(name),
+              toggle(name,on){{if(on)classes.add(name);else classes.delete(name);}}}},
+            addEventListener(name,handler){{
+              if(!listeners.has(name)) listeners.set(name,new Set());
+              listeners.get(name).add(handler);
+            }},
+            removeEventListener(name,handler){{listeners.get(name)?.delete(handler);}},
+            setAttribute(name,value){{attrs.set(name,String(value));}},
+            getAttribute(name){{return name==='src'?this.src:attrs.get(name)||null;}},
+            removeAttribute(name){{attrs.delete(name);}},
+            querySelector(){{return null;}},querySelectorAll(){{return []; }},
+            scrollBy(){{}},
+          }};
+        }}
+        const layerBar=control('layer-bar');
+        const categoryBar=control('map-category-bar');
+        const legend=control('map-layer-legend');
+        const previous=control('layer-scroll-prev');
+        const next=control('layer-scroll-next');
+        const image=control('active-map-img');
+        const title=control('active-map-view-title');
+        const description=control('active-map-view-description');
+        const count=control('map-view-count');
+        const coords=control('map-mouse-coords');
+        const viewport=control('map-viewport');
+        const viewName=control('map-view-name');
+        const nodes={{'map-viewport':viewport,'map-view-name':viewName}};
+        const document={{activeElement:null,getElementById:id=>nodes[id]||null}};
+        const windowTarget=control('window');
+        const elements={{layerBar,mapCategoryBar:categoryBar,
+          mapLayerLegend:legend,layerScrollPrev:previous,layerScrollNext:next,
+          activeMapImg:image,activeMapViewTitle:title,
+          activeMapViewDescription:description,mapViewCount:count,
+          mapMouseCoords:coords}};
+        const baseState={{activeWorldId:'world-a',activeLayer:'relief',
+          activeMapGroup:'terrain',mapCatalog:[],mapCatalogGroups:[],
+          dynamicMapFilters:{{}},mapClassesCollapsed:null,
+          mapDetailSelections:{{}},mapDetailPending:false,mapZoom:1,
+          mapPan:{{x:0,y:0}}}};
+        {script}
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_init_is_idempotent_and_dispose_removes_every_owned_listener():
+    result = _run("""
+      const controller=mapCatalog.create({document,window:windowTarget,
+        state:{...baseState},elements});
+      controller.init();controller.init();
+      const before={layerClick:layerBar.listeners.get('click').size,
+        layerKey:layerBar.listeners.get('keydown').size,
+        categoryClick:categoryBar.listeners.get('click').size,
+        categoryKey:categoryBar.listeners.get('keydown').size,
+        scroll:layerBar.listeners.get('scroll').size,
+        previous:previous.listeners.get('click').size,
+        next:next.listeners.get('click').size,
+        legendClick:legend.listeners.get('click').size,
+        legendChange:legend.listeners.get('change').size,
+        resize:windowTarget.listeners.get('resize').size};
+      controller.dispose();
+      const after=[layerBar,categoryBar,legend,previous,next,windowTarget]
+        .flatMap(node=>[...node.listeners.values()].map(set=>set.size));
+      process.stdout.write(JSON.stringify({before,after,
+        initialized:controller.isInitialized()}));
+    """)
+    assert set(result["before"].values()) == {1}
+    assert set(result["after"]) == {0}
+    assert result["initialized"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_retry_button_uses_the_single_delegated_category_listener():
+    result = _run("""
+      let requests=0;
+      const controller=mapCatalog.create({document,window:windowTarget,
+        state:{...baseState},elements,fetch:()=>{requests+=1;return new Promise(()=>{});}});
+      controller.init();
+      const handler=[...categoryBar.listeners.get('click')][0];
+      handler({target:{closest:selector=>selector==='[data-retry-map-catalog]'
+        ? {dataset:{}} : null}});
+      process.stdout.write(JSON.stringify({requests,
+        listeners:categoryBar.listeners.get('click').size}));
+    """)
+    assert result == {"requests": 1, "listeners": 1}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_late_catalog_response_cannot_replace_the_new_world():
+    result = _run("""
+      function deferred(){let resolve;const promise=new Promise(done=>resolve=done);
+        return {promise,resolve};}
+      function response(id){return {ok:true,status:200,
+        text:async()=>JSON.stringify({id})};}
+      const first=deferred(),second=deferred(),queue=[first,second];
+      const state={...baseState};
+      const workspace={catalogueSelection:catalog=>({
+        views:[{id:catalog.id,group:'terrain',available:true}],
+        groups:[{id:'terrain',title:'Terrain'}],selected:null}),
+        catalogueEntries:()=>[]};
+      const controller=mapCatalog.create({document,window:windowTarget,state,
+        elements,mapWorkspace:workspace,fetch:()=>queue.shift().promise,
+        requestAnimationFrame:()=>{}});
+      controller.init();
+      const oldLoad=controller.loadMapCatalog();
+      state.activeWorldId='world-b';
+      const newLoad=controller.loadMapCatalog();
+      second.resolve(response('new-view'));
+      newLoad.then(newResult=>{
+        first.resolve(response('stale-view'));
+        oldLoad.then(oldResult=>process.stdout.write(JSON.stringify({
+          newResult,oldResult,world:state.activeWorldId,
+          views:state.mapCatalog.map(view=>view.id)})));
+      });
+    """)
+    assert result == {
+        "newResult": True,
+        "oldResult": False,
+        "world": "world-b",
+        "views": ["new-view"],
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_dynamic_map_url_is_stable_and_keeps_variants_and_overlays():
+    result = _run("""
+      const state={...baseState};
+      const controller=mapCatalog.create({document,window:windowTarget,state,
+        elements,URL,origin:'http://localhost:8125'});
+      const view={id:'biomes',dynamic:{endpoint:'/dynamic?view=biomes',
+        categories:[{key:'b'},{key:'hidden',default:false},{key:'a'}],
+        variants:[{key:'plain'},{key:'named',default:true}],
+        overlays:[{key:'rivers'},{key:'lakes',default:false}]}};
+      process.stdout.write(JSON.stringify({url:controller.mapViewUrl(view),
+        selected:[...controller.dynamicMapFilter(view).selected]}));
+    """)
+    assert result == {
+        "url": "/dynamic?view=biomes&include=a%2Cb&variant=named&rivers=1&lakes=0",
+        "selected": ["b", "a"],
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_stale_image_events_cannot_rewrite_the_new_world_ui():
+    result = _run("""
+      const state={...baseState,mapCatalog:[]};
+      const view={id:'biomes',group:'terrain',title:'Biomes',available:true,
+        url:'/old.png',layout:'world-map',dynamic:{endpoint:'/old.png',
+          categories:[],overlays:[]}};
+      state.mapCatalog=[view];
+      const controller=mapCatalog.create({document,window:windowTarget,state,
+        elements,URL,origin:'http://localhost:8125',
+        mapWorkspace:{resetView:()=>({zoom:1,pan:{x:0,y:0}})}});
+      controller.displayMapView(view);
+      description.textContent='new world copy';
+      state.activeWorldId='world-b';state.activeLayer='relief';
+      [...image.listeners.get('error')][0]();
+      process.stdout.write(JSON.stringify({description:description.textContent,
+        filtering:image.classes.has('is-filtering')}));
+    """)
+    assert result == {"description": "new world copy", "filtering": True}
+
+
+def test_module_loads_before_app_and_keeps_private_compatibility_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    source = (WEB / "map-catalog.js").read_text(encoding="utf-8")
+    assert index.index('src="map-detail.js"') < index.index('src="map-catalog.js"')
+    assert index.index('src="map-catalog.js"') < index.index('src="app.js"')
+    assert "const mapCatalogDomain = window.AtlasMapCatalog.create({" in app
+    for name in (
+        "setMapActionLink", "clearMapCatalog", "catalogViewsForGroup",
+        "mapLibraryEntriesForGroup", "mapViewKindLabel",
+        "updateLayerScrollControls", "scrollLayerViews", "handleTablistKey",
+        "revealActiveLayerButton", "renderMapLibraryEntry", "renderMapCatalog",
+        "selectMapGroup", "dynamicMapFilterKey", "dynamicMapFilter",
+        "mapClassesAreCollapsed", "setMapClassesCollapsed", "mapViewUrl",
+        "updateMapViewDetails", "displayMapView", "refreshActiveDynamicMap",
+        "selectMapView", "createMapView", "loadMapCatalog",
+        "toggleBestQualityMaps",
+    ):
+        assert f"function {name}" in app
+        assert f"mapCatalogDomain.{name}" in app
+    assert "function setupMapCatalog()" in app
+    assert "return mapCatalogDomain.init();" in app
+    assert "setupMapCatalog();" in app
+    shims = app[app.index("function setupMapCatalog"):]
+    shims = shims[:shims.index("function setupMapDetail")]
+    assert "addEventListener" not in shims
+    assert "storage.getItem(MAP_CLASSES_COLLAPSE_KEY)" in source
+    assert "storage.setItem(" in source
+    assert "version !== catalogVersion" in source
+    assert "[data-retry-map-catalog]" in source

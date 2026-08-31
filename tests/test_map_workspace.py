@@ -15,6 +15,7 @@ NODE = shutil.which("node")
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 MAP_DETAIL = (ROOT / "web" / "map-detail.js").read_text(encoding="utf-8")
+MAP_CATALOG = (ROOT / "web" / "map-catalog.js").read_text(encoding="utf-8")
 WORKSPACE = (ROOT / "web" / "map-workspace.js").read_text(encoding="utf-8")
 
 
@@ -212,10 +213,11 @@ def test_dashboard_loads_the_module_and_delegates_controller_decisions():
     for call in (
         "AtlasMapWorkspace.zoomAround", "AtlasMapWorkspace.zoomBy",
         "AtlasMapWorkspace.clampPan", "AtlasMapWorkspace.focusPoint",
-        "AtlasMapWorkspace.catalogueSelection", "AtlasMapWorkspace.catalogueEntries",
     ):
         assert call in APP
     assert "mapWorkspace: window.AtlasMapWorkspace" in APP
+    assert "workspace?.catalogueSelection?." in MAP_CATALOG
+    assert "workspace?.catalogueEntries?." in MAP_CATALOG
     assert "workspace?.detailTarget?." in MAP_DETAIL
     assert "workspace?.globeTextureUrl?." in MAP_DETAIL
     assert "Math.max(0, (width - viewportWidth) / 2)" in WORKSPACE
@@ -223,11 +225,11 @@ def test_dashboard_loads_the_module_and_delegates_controller_decisions():
 
 
 def test_map_library_renders_one_atlas_name_with_lettering_controls():
-    assert 'class="map-layer-entry atlas-map-entry' in APP
-    assert 'data-map-atlas-variant' in APP
-    assert "view.variant === 'unlabelled' ? 'No labels' : 'Labeled'" in APP
-    assert "[data-map-atlas-variant], .layer-btn" in APP
-    assert "entries.length" in APP
+    assert 'class="map-layer-entry atlas-map-entry' in MAP_CATALOG
+    assert 'data-map-atlas-variant' in MAP_CATALOG
+    assert "view.variant === 'unlabelled' ? 'No labels' : 'Labeled'" in MAP_CATALOG
+    assert "[data-map-atlas-variant], .layer-btn" in MAP_CATALOG
+    assert "entries.length" in MAP_CATALOG
 
 
 GLOBE = (ROOT / "web" / "globe.js").read_text(encoding="utf-8")
@@ -342,9 +344,10 @@ def test_visible_classes_can_be_collapsed_and_the_preference_is_remembered():
     assert "classesCollapsed ? 'Show classes' : 'Hide classes'" in classes
     assert "classesCollapsed ? 'is-collapsed' : ''" in classes
 
-    assert "const MAP_CLASSES_COLLAPSE_KEY = 'atlasStudio.mapClassesCollapsed'" in app
-    assert "localStorage.getItem(MAP_CLASSES_COLLAPSE_KEY) === 'true'" in app
-    assert "localStorage.setItem(MAP_CLASSES_COLLAPSE_KEY" in app
-    assert "setMapClassesCollapsed(!mapClassesAreCollapsed())" in app
+    catalog = _uncommented(MAP_CATALOG)
+    assert "const MAP_CLASSES_COLLAPSE_KEY = 'atlasStudio.mapClassesCollapsed'" in catalog
+    assert "storage.getItem(MAP_CLASSES_COLLAPSE_KEY) === 'true'" in catalog
+    assert "storage.setItem(" in catalog
+    assert "setMapClassesCollapsed(!mapClassesAreCollapsed())" in catalog
     assert ".map-filter-options.is-collapsed { display: none; }" in (
         ROOT / "web" / "styles.css").read_text(encoding="utf-8")

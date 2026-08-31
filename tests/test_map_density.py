@@ -13,6 +13,7 @@ NODE = shutil.which("node")
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 MAP_DETAIL = (ROOT / "web" / "map-detail.js").read_text(encoding="utf-8")
+MAP_CATALOG = (ROOT / "web" / "map-catalog.js").read_text(encoding="utf-8")
 WORLD_DASHBOARD = (ROOT / "web" / "world-dashboard.js").read_text(
     encoding="utf-8")
 SHELL = (ROOT / "web" / "dashboard-shell.js").read_text(encoding="utf-8")
@@ -166,24 +167,24 @@ class MapDensityDashboardContractTests(unittest.TestCase):
         ]
         self.assertIn("storage?.setItem?.(key, '4')", preference)
         self.assertIn("bestPreferred() ? '4' : 'auto'", preference)
-        display = APP[
-            APP.index("function displayMapView"):
-            APP.index("function selectMapView")
+        display = MAP_CATALOG[
+            MAP_CATALOG.index("function displayMapView"):
+            MAP_CATALOG.index("function refreshActiveDynamicMap")
         ]
-        self.assertIn("selection !== 'original'", display)
-        self.assertIn("requestMapDetail(view)", display)
+        self.assertIn("selectedDetail !== 'original'", display)
+        self.assertIn("context.requestMapDetail?.(view)", display)
 
     def test_dynamic_filters_keep_the_selected_high_density_drawing(self):
-        refresh = APP[
-            APP.index("function refreshActiveDynamicMap"):
-            APP.index("function selectMapView")
+        refresh = MAP_CATALOG[
+            MAP_CATALOG.index("function refreshActiveDynamicMap"):
+            MAP_CATALOG.index("function selectMapView")
         ]
-        self.assertIn("const detailTarget = mapDetailTarget(view)", refresh)
+        self.assertIn("const detailTarget = context.mapDetailTarget?.(view)", refresh)
         self.assertIn("if (detailTarget && !detailTarget.original)", refresh)
-        self.assertIn("requestMapDetail(view, { force: true })", refresh)
+        self.assertIn("context.requestMapDetail?.(view, { force: true })", refresh)
         self.assertLess(
-            refresh.index("requestMapDetail(view, { force: true })"),
-            refresh.index("img.src = activeUrl"),
+            refresh.index("context.requestMapDetail?.(view, { force: true })"),
+            refresh.index("image.src = activeUrl"),
         )
 
     def test_world_dashboard_exposes_all_required_choices(self):

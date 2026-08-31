@@ -68,7 +68,7 @@ STATE_OWNERSHIP = {
     "atlasStudio.workspaceTabs.v1": ("dashboard-shell.js", CLEAR, ""),
     "atlasStudio.worldPanelCollapsed": (
         "workspace-navigation.js", CLEAR, ""),
-    "atlasStudio.mapClassesCollapsed": ("app.js", CLEAR, ""),
+    "atlasStudio.mapClassesCollapsed": ("map-catalog.js", CLEAR, ""),
     "atlasStudio.openSettingsGroups": ("app.js", CLEAR, ""),
     "atlasStudio.generationOptions": (
         "create-generation-controls.js", CLEAR, ""),

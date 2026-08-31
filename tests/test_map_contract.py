@@ -228,6 +228,6 @@ def test_map_contract_report_cli_is_reviewable(tmp_path):
 
 
 def test_map_image_uses_the_contract_alt_text():
-    source = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    source = (ROOT / "web" / "map-catalog.js").read_text(encoding="utf-8")
     assert "view.contract?.visual_encoding?.accessibility?.alt_text" in source
     assert "view.contract?.availability?.message" in source

@@ -1,0 +1,862 @@
+/* Atlas Studio saved-map catalog, selection, and dynamic-filter ownership. */
+(function attachAtlasMapCatalog(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasMapCatalog = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function mapCatalogModule() {
+    'use strict';
+
+    const MAP_CLASSES_COLLAPSE_KEY = 'atlasStudio.mapClassesCollapsed';
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const win = context.window || {};
+      const state = context.state || {};
+      const elements = context.elements || {};
+      const request = context.fetch;
+      const storage = context.storage || {
+        getItem: () => null,
+        setItem: () => {},
+      };
+      const workspace = context.mapWorkspace;
+      const interactionState = context.interactionState;
+      const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+      const requestFrame = context.requestAnimationFrame
+        || (callback => callback());
+      const setTimeoutFn = context.setTimeout || setTimeout;
+      let initialized = false;
+      let catalogVersion = 0;
+      let creationVersion = 0;
+
+      function node(id) {
+        return doc.getElementById?.(id) || null;
+      }
+
+      function init() {
+        if (initialized) return controller;
+        initialized = true;
+        elements.layerBar?.addEventListener?.('click', handleLayerClick);
+        elements.mapCategoryBar?.addEventListener?.('click', handleCategoryClick);
+        elements.layerScrollPrev?.addEventListener?.('click', handlePrevious);
+        elements.layerScrollNext?.addEventListener?.('click', handleNext);
+        elements.layerBar?.addEventListener?.(
+          'scroll', updateLayerScrollControls, { passive: true });
+        elements.layerBar?.addEventListener?.('keydown', handleLayerKey);
+        elements.mapCategoryBar?.addEventListener?.(
+          'keydown', handleCategoryKey);
+        win.addEventListener?.('resize', updateLayerScrollControls);
+        elements.mapLayerLegend?.addEventListener?.(
+          'click', handleLegendClick);
+        elements.mapLayerLegend?.addEventListener?.(
+          'change', handleLegendChange);
+        return controller;
+      }
+
+      function dispose() {
+        if (!initialized) return;
+        initialized = false;
+        catalogVersion += 1;
+        creationVersion += 1;
+        elements.layerBar?.removeEventListener?.('click', handleLayerClick);
+        elements.mapCategoryBar?.removeEventListener?.(
+          'click', handleCategoryClick);
+        elements.layerScrollPrev?.removeEventListener?.('click', handlePrevious);
+        elements.layerScrollNext?.removeEventListener?.('click', handleNext);
+        elements.layerBar?.removeEventListener?.(
+          'scroll', updateLayerScrollControls, { passive: true });
+        elements.layerBar?.removeEventListener?.('keydown', handleLayerKey);
+        elements.mapCategoryBar?.removeEventListener?.(
+          'keydown', handleCategoryKey);
+        win.removeEventListener?.('resize', updateLayerScrollControls);
+        elements.mapLayerLegend?.removeEventListener?.(
+          'click', handleLegendClick);
+        elements.mapLayerLegend?.removeEventListener?.(
+          'change', handleLegendChange);
+      }
+
+      function handleLayerClick(event) {
+        const button = event.target?.closest?.(
+          '[data-map-atlas-variant], .layer-btn');
+        if (!button || button.disabled) return;
+        if (button.dataset.createMapView) {
+          const view = state.mapCatalog.find(
+            item => item.id === button.dataset.createMapView);
+          createMapView(view);
+          return;
+        }
+        selectMapView(button.dataset.layer);
+      }
+
+      function handleCategoryClick(event) {
+        const retry = event.target?.closest?.('[data-retry-map-catalog]');
+        if (retry) {
+          loadMapCatalog();
+          return;
+        }
+        const button = event.target?.closest?.('.map-category-btn');
+        if (button) selectMapGroup(button.dataset.mapGroup);
+      }
+
+      function handlePrevious() {
+        scrollLayerViews(-1);
+      }
+
+      function handleNext() {
+        scrollLayerViews(1);
+      }
+
+      function handleLayerKey(event) {
+        handleTablistKey(event, '.layer-btn');
+      }
+
+      function handleCategoryKey(event) {
+        handleTablistKey(event, '.map-category-btn');
+      }
+
+      function handleLegendClick(event) {
+        const action = event.target?.closest?.('[data-map-filter-action]');
+        if (!action) return;
+        const view = state.mapCatalog.find(
+          item => item.id === state.activeLayer);
+        const filter = dynamicMapFilter(view);
+        if (!filter) return;
+        if (action.dataset.mapFilterAction === 'collapse') {
+          setMapClassesCollapsed(!mapClassesAreCollapsed());
+          context.renderMapLayerLegend?.(view);
+          return;
+        }
+        if (action.dataset.mapFilterAction === 'expand') {
+          filter.expanded = !filter.expanded;
+          context.renderMapLayerLegend?.(view);
+          return;
+        }
+        const keys = (view.dynamic.categories || []).map(
+          category => category.key);
+        filter.selected = action.dataset.mapFilterAction === 'all'
+          ? new Set(keys) : new Set();
+        refreshActiveDynamicMap();
+      }
+
+      function handleLegendChange(event) {
+        const input = event.target;
+        const view = state.mapCatalog.find(
+          item => item.id === state.activeLayer);
+        const filter = dynamicMapFilter(view);
+        if (!filter) return;
+        if (input.matches?.('[data-map-variant]')) {
+          filter.variant = input.dataset.mapVariant;
+          refreshActiveDynamicMap();
+        } else if (input.matches?.('[data-map-class]')) {
+          if (input.checked) filter.selected.add(input.dataset.mapClass);
+          else filter.selected.delete(input.dataset.mapClass);
+          refreshActiveDynamicMap();
+        } else if (input.matches?.('[data-map-overlay]')) {
+          filter.overlays[input.dataset.mapOverlay] = input.checked;
+          refreshActiveDynamicMap();
+        }
+      }
+
+      function setMapActionLink(link, href, downloadName = null) {
+        if (!link) return;
+        if (!href) {
+          link.href = '#';
+          link.classList.add('disabled');
+          interactionState?.setDisabled?.(
+            link, true,
+            'Open a saved world and choose an available map first.');
+          link.removeAttribute('download');
+          return;
+        }
+        link.href = href;
+        link.classList.remove('disabled');
+        interactionState?.setDisabled?.(link, false);
+        if (downloadName) link.setAttribute('download', downloadName);
+      }
+
+      function clearMapCatalog(label = 'No world open', options = {}) {
+        context.cancelMapDetailRequest?.();
+        state.mapCatalog = [];
+        state.mapCatalogGroups = [];
+        state.activeMapGroup = 'terrain';
+        state.activeLayer = 'relief';
+        if (elements.mapCategoryBar) elements.mapCategoryBar.innerHTML = '';
+        if (elements.layerBar) {
+          elements.layerBar.innerHTML = '<button class="layer-btn active" data-layer="relief">Physical relief</button>';
+          elements.layerBar.scrollLeft = 0;
+        }
+        requestFrame(updateLayerScrollControls);
+        if (elements.activeMapViewTitle) {
+          elements.activeMapViewTitle.textContent = label;
+        }
+        if (elements.activeMapViewDescription) {
+          elements.activeMapViewDescription.textContent = options.message
+            || (state.activeWorldId
+              ? 'The generated map catalogue could not be loaded.'
+              : 'Generate or open a full world to browse every rendered map.');
+        }
+        if (elements.mapViewCount) elements.mapViewCount.textContent = label;
+        if (elements.mapMouseCoords) {
+          elements.mapMouseCoords.textContent = state.activeWorldId
+            ? 'Generated map catalogue unavailable'
+            : 'Preview only · generate this world for cell inspection';
+        }
+        setMapActionLink(elements.btnOpenCurrentMap, null);
+        setMapActionLink(elements.btnDownloadCurrentMap, null);
+        if (elements.mapDetailSelect) {
+          elements.mapDetailSelect.value = 'original';
+          interactionState?.setDisabled?.(
+            elements.mapDetailSelect, true,
+            state.activeWorldId
+              ? 'Map detail is unavailable until the saved map catalogue reconnects.'
+              : 'Open a saved, rerenderable map before choosing drawing detail.');
+        }
+        if (elements.mapDetailControl) {
+          elements.mapDetailControl.title =
+            'Open a saved world to choose map detail.';
+        }
+        context.renderMapLayerLegend?.(null);
+        if (elements.activeMapImg && state.activeWorldId) {
+          elements.activeMapImg.removeAttribute('src');
+          elements.activeMapImg.alt = '';
+        }
+        state.mapDetailActiveScale = null;
+        state.mapDetailActiveUrl = null;
+        context.updateMapResolutionBadge?.(null);
+        if (options.retry && elements.mapCategoryBar) {
+          elements.mapCategoryBar.innerHTML = `
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-retry-map-catalog>Retry maps</button>`;
+          context.announce?.(
+            'retrying', 'Saved maps are temporarily unavailable',
+            options.message || 'Atlas could not reach the saved map catalogue.',
+            'The map files remain on disk. Retry now, or restart Atlas Studio and open this world again.');
+        }
+      }
+
+      function catalogViewsForGroup(groupId) {
+        return state.mapCatalog.filter(view => view.group === groupId);
+      }
+
+      function mapLibraryEntriesForGroup(groupId) {
+        return workspace?.catalogueEntries?.(state.mapCatalog, groupId) || [];
+      }
+
+      function mapViewKindLabel(view) {
+        if (view.kind) return view.kind;
+        const labels = {
+          'seasonal-panel': '4 seasons',
+          'legend-sheet': 'key',
+          'atlas-plate': 'plate',
+          projection: 'projection',
+          composite: 'sheet',
+        };
+        return labels[view.layout] || '';
+      }
+
+      function updateLayerScrollControls() {
+        const bar = elements.layerBar;
+        if (!bar) return;
+        const maxScroll = Math.max(0, bar.scrollWidth - bar.clientWidth);
+        const hasOverflow = maxScroll > 2;
+        if (elements.layerScrollPrev) {
+          elements.layerScrollPrev.disabled = !hasOverflow
+            || bar.scrollLeft <= 2;
+        }
+        if (elements.layerScrollNext) {
+          elements.layerScrollNext.disabled = !hasOverflow
+            || bar.scrollLeft >= maxScroll - 2;
+        }
+      }
+
+      function scrollLayerViews(direction) {
+        const bar = elements.layerBar;
+        if (!bar) return;
+        const distance = Math.max(220, Math.round(bar.clientWidth * 0.72));
+        bar.scrollBy({ left: distance * direction, behavior: 'smooth' });
+      }
+
+      function handleTablistKey(event, selector) {
+        const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+        if (!keys.includes(event.key)) return;
+        const current = event.target.closest?.(selector);
+        const tabs = Array.from(
+          event.currentTarget.querySelectorAll(selector))
+          .filter(tab => !tab.disabled && tab.getClientRects().length);
+        if (!tabs.length) return;
+        const index = current ? tabs.indexOf(current) : -1;
+        let next;
+        if (event.key === 'Home') next = 0;
+        else if (event.key === 'End') next = tabs.length - 1;
+        else if (index < 0) return;
+        else if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+        else next = (index - 1 + tabs.length) % tabs.length;
+        event.preventDefault();
+        tabs[next].focus();
+        tabs[next].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        tabs[next].click();
+      }
+
+      function revealActiveLayerButton() {
+        const active = elements.layerBar?.querySelector?.('.layer-btn.active');
+        if (!active) {
+          updateLayerScrollControls();
+          return;
+        }
+        active.scrollIntoView({
+          behavior: 'smooth', block: 'nearest', inline: 'nearest',
+        });
+        setTimeoutFn(updateLayerScrollControls, 220);
+      }
+
+      function renderMapLibraryEntry(entry) {
+        if (!entry.variantGroup) {
+          const view = entry.views[0];
+          const kind = mapViewKindLabel(view);
+          const canCreate = Boolean(
+            !view.available && view.create_action?.endpoint);
+          const unavailable = (view.available || canCreate) ? '' : 'disabled';
+          const title = (!view.available
+            && view.contract?.availability?.message)
+            || view.description || (view.available
+              ? view.title
+              : `${view.title} is not present in this saved world. Re-simulate it with the current version to create this view.`);
+          return `<button type="button" class="layer-btn ${view.id === state.activeLayer ? 'active' : ''} ${canCreate ? 'can-create' : ''}"
+                          data-layer="${escapeHtml(view.id)}" role="tab"
+                          ${canCreate ? `data-create-map-view="${escapeHtml(view.id)}"` : ''}
+                          aria-selected="${view.id === state.activeLayer}"
+                          tabindex="${view.id === state.activeLayer ? '0' : '-1'}"
+                          aria-controls="map-viewport" ${unavailable}
+                          aria-label="${escapeHtml(view.title)}${kind ? ` (${escapeHtml(kind)})` : ''}"
+                          title="${escapeHtml(title || view.title)}">
+                    ${escapeHtml(view.title)}${canCreate
+                      ? `<span class="view-kind">${escapeHtml(view.create_action.label || 'create')}</span>`
+                      : (kind ? `<span class="view-kind">${escapeHtml(kind)}</span>` : '')}
+                  </button>`;
+        }
+
+        const activeView = entry.views.find(
+          view => view.id === state.activeLayer);
+        const primary = activeView
+          || entry.views.find(view => view.variant === 'named' && view.available)
+          || entry.views.find(view => view.available)
+          || entry.views.find(view => view.create_action?.endpoint)
+          || entry.views[0];
+        const active = Boolean(activeView);
+        const kind = mapViewKindLabel(primary);
+        const canCreatePrimary = Boolean(
+          !primary.available && primary.create_action?.endpoint);
+        const unavailable = (primary.available || canCreatePrimary)
+          ? '' : 'disabled';
+        const title = (!primary.available
+          && primary.contract?.availability?.message)
+          || primary.description || entry.title;
+        const variants = entry.views.map(view => {
+          const selected = view.id === state.activeLayer;
+          const canCreate = Boolean(
+            !view.available && view.create_action?.endpoint);
+          const disabled = (view.available || canCreate) ? '' : 'disabled';
+          const label = view.variant === 'unlabelled' ? 'No labels' : 'Labeled';
+          const variantTitle = (!view.available
+            && view.contract?.availability?.message)
+            || view.description || view.title;
+          return `<button type="button"
+                          class="map-atlas-variant ${selected ? 'active' : ''} ${canCreate ? 'can-create' : ''}"
+                          data-map-atlas-variant data-layer="${escapeHtml(view.id)}"
+                          ${canCreate ? `data-create-map-view="${escapeHtml(view.id)}"` : ''}
+                          aria-pressed="${selected}" ${disabled}
+                          title="${escapeHtml(variantTitle)}">
+                    ${escapeHtml(label)}${canCreate ? '<span>create</span>' : ''}
+                  </button>`;
+        }).join('');
+        return `<div class="map-layer-entry atlas-map-entry ${active ? 'active' : ''}"
+                     data-map-entry="${escapeHtml(entry.id)}">
+                  <button type="button" class="layer-btn ${active ? 'active' : ''} ${canCreatePrimary ? 'can-create' : ''}"
+                          data-layer="${escapeHtml(primary.id)}" role="tab"
+                          ${canCreatePrimary ? `data-create-map-view="${escapeHtml(primary.id)}"` : ''}
+                          aria-selected="${active}"
+                          tabindex="${active ? '0' : '-1'}"
+                          aria-controls="map-viewport" ${unavailable}
+                          aria-label="${escapeHtml(entry.title)}${kind ? ` (${escapeHtml(kind)})` : ''}"
+                          title="${escapeHtml(title)}">
+                    ${escapeHtml(entry.title)}${kind
+                      ? `<span class="view-kind">${escapeHtml(kind)}</span>` : ''}
+                  </button>
+                  <div class="map-atlas-variants" role="group"
+                       aria-label="${escapeHtml(entry.title)} lettering">
+                    ${variants}
+                  </div>
+                </div>`;
+      }
+
+      function renderMapCatalog() {
+        const focusedBar = doc.activeElement?.closest?.(
+          '#layer-bar, #map-category-bar')?.id || null;
+        const groups = state.mapCatalogGroups.filter(group =>
+          catalogViewsForGroup(group.id).length > 0);
+        if (!groups.length) {
+          clearMapCatalog(
+            state.activeWorldId ? 'Maps unavailable' : 'No world open');
+          return;
+        }
+        if (!groups.some(group => group.id === state.activeMapGroup)) {
+          state.activeMapGroup = groups[0].id;
+        }
+        if (elements.mapCategoryBar) {
+          elements.mapCategoryBar.innerHTML = groups.map(group => {
+            const entries = mapLibraryEntriesForGroup(group.id);
+            const available = entries.filter(entry => entry.available).length;
+            const selected = group.id === state.activeMapGroup;
+            return `<button type="button" class="map-category-btn ${selected ? 'active' : ''}"
+                            data-map-group="${escapeHtml(group.id)}" role="tab"
+                            aria-selected="${selected}" tabindex="${selected ? '0' : '-1'}"
+                            aria-controls="layer-bar"
+                            title="${escapeHtml(group.description || group.title)}">
+                      ${escapeHtml(group.title)}
+                      <span class="map-category-count">${available}/${entries.length}</span>
+                    </button>`;
+          }).join('');
+        }
+        const groupEntries = mapLibraryEntriesForGroup(state.activeMapGroup);
+        if (elements.layerBar) {
+          elements.layerBar.innerHTML = groupEntries.map(
+            entry => renderMapLibraryEntry(entry)).join('');
+        }
+        const allEntries = state.mapCatalogGroups.flatMap(
+          group => mapLibraryEntriesForGroup(group.id));
+        const availableCount = allEntries.filter(
+          entry => entry.available).length;
+        if (elements.mapViewCount) {
+          elements.mapViewCount.textContent =
+            `${availableCount} of ${allEntries.length} views`;
+        }
+        if (focusedBar) {
+          node(focusedBar)
+            ?.querySelector?.('[role="tab"][aria-selected="true"]')?.focus?.();
+        }
+        requestFrame(revealActiveLayerButton);
+      }
+
+      function selectMapGroup(groupId) {
+        if (!state.mapCatalogGroups.some(group => group.id === groupId)) return;
+        if (elements.layerBar) elements.layerBar.scrollLeft = 0;
+        const firstAvailable = catalogViewsForGroup(groupId).find(
+          view => view.available);
+        if (firstAvailable) {
+          selectMapView(firstAvailable.id);
+        } else {
+          state.activeMapGroup = groupId;
+          renderMapCatalog();
+          if (elements.activeMapViewTitle) {
+            elements.activeMapViewTitle.textContent = 'Choose a generated layer';
+          }
+          if (elements.activeMapViewDescription) {
+            elements.activeMapViewDescription.textContent =
+              'This category has no available map in the current world.';
+          }
+        }
+      }
+
+      function dynamicMapFilterKey(view) {
+        return `${state.activeWorldId || 'preview'}:${view.id}`;
+      }
+
+      function dynamicMapFilter(view) {
+        if (!view?.dynamic) return null;
+        const key = dynamicMapFilterKey(view);
+        if (!state.dynamicMapFilters[key]) {
+          const variants = view.dynamic.variants || [];
+          state.dynamicMapFilters[key] = {
+            selected: new Set(
+              (view.dynamic.categories || [])
+                .filter(category => category.default !== false)
+                .map(category => category.key)),
+            overlays: Object.fromEntries(
+              (view.dynamic.overlays || []).map(overlay => [
+                overlay.key, overlay.default !== false,
+              ])),
+            variant: (variants.find(row => row.default) || variants[0])?.key
+              || null,
+            expanded: false,
+          };
+        }
+        return state.dynamicMapFilters[key];
+      }
+
+      function mapClassesAreCollapsed() {
+        if (state.mapClassesCollapsed !== null) {
+          return state.mapClassesCollapsed;
+        }
+        try {
+          state.mapClassesCollapsed =
+            storage.getItem(MAP_CLASSES_COLLAPSE_KEY) === 'true';
+        } catch (_error) {
+          state.mapClassesCollapsed = false;
+        }
+        return state.mapClassesCollapsed;
+      }
+
+      function setMapClassesCollapsed(collapsed) {
+        state.mapClassesCollapsed = Boolean(collapsed);
+        try {
+          storage.setItem(
+            MAP_CLASSES_COLLAPSE_KEY, String(state.mapClassesCollapsed));
+        } catch (_error) {
+          // Private browsing can reject persistence; session state still works.
+        }
+      }
+
+      function mapViewUrl(view) {
+        if (!view?.dynamic?.endpoint) return view?.url || null;
+        const filter = dynamicMapFilter(view);
+        const url = new context.URL(view.dynamic.endpoint, context.origin);
+        const selected = Array.from(filter.selected).sort();
+        url.searchParams.set(
+          'include', selected.length ? selected.join(',') : '_none');
+        if (filter.variant) url.searchParams.set('variant', filter.variant);
+        for (const overlay of view.dynamic.overlays || []) {
+          url.searchParams.set(
+            overlay.key, filter.overlays[overlay.key] ? '1' : '0');
+        }
+        return `${url.pathname}${url.search}`;
+      }
+
+      function updateMapViewDetails(view, activeUrl = mapViewUrl(view)) {
+        if (elements.activeMapViewTitle) {
+          elements.activeMapViewTitle.textContent = view.title;
+        }
+        node('map-viewport')?.setAttribute?.('aria-label', `${view.title} map`);
+        if (elements.activeMapViewDescription) {
+          elements.activeMapViewDescription.textContent = view.description || '';
+        }
+        context.updateMapDrawingActions?.(view, {
+          url: activeUrl,
+          scale: context.mapDetailOriginalScale?.(view),
+          original: true,
+        });
+        if (elements.activeMapImg) {
+          elements.activeMapImg.alt =
+            view.contract?.visual_encoding?.accessibility?.alt_text
+            || `${view.title} map for the active world`;
+        }
+        if (elements.mapMouseCoords) {
+          elements.mapMouseCoords.textContent = view.inspectable === false
+            ? 'Composite or illustrated sheet · cell inspection is unavailable'
+            : 'Hover for coordinates · click to inspect';
+        }
+      }
+
+      function displayMapView(view) {
+        if (!state.activeWorldId || !view?.available || !view.url) return;
+        context.cancelMapDetailRequest?.();
+        const worldId = state.activeWorldId;
+        const activeUrl = mapViewUrl(view);
+        view._mapDetailWorldId = worldId;
+        state.mapDetailActiveScale = context.mapDetailOriginalScale?.(view);
+        state.mapDetailActiveUrl = activeUrl;
+        state.mapDetailFailedUrl = null;
+        context.updateMapResolutionBadge?.(view);
+        updateMapViewDetails(view, activeUrl);
+        context.updateMapDetailControl?.(view);
+        context.renderMapLayerLegend?.(view);
+        const image = elements.activeMapImg;
+        if (!image) return;
+        image.classList.toggle('is-filtering', Boolean(view.dynamic));
+        image.addEventListener('error', () => {
+          if (state.activeWorldId !== worldId
+              || state.activeLayer !== view.id
+              || image.getAttribute('src') !== activeUrl) return;
+          image.classList.remove('is-filtering');
+          if (elements.activeMapViewDescription) {
+            elements.activeMapViewDescription.textContent =
+              'The map file could not be reached. Restart Atlas Studio if needed, then select this layer again.';
+          }
+        }, { once: true });
+        image.addEventListener('load', () => {
+          if (state.activeWorldId !== worldId
+              || state.activeLayer !== view.id
+              || image.getAttribute('src') !== activeUrl) return;
+          image.classList.remove('is-filtering');
+          const selectedDetail = context.mapDetailSelection?.(view);
+          if (selectedDetail === 'auto') context.scheduleAutoMapDetail?.();
+          else if (selectedDetail !== 'original' && !state.mapDetailPending) {
+            context.requestMapDetail?.(view);
+          }
+        }, { once: true });
+        image.src = activeUrl;
+
+        const relief = state.mapCatalog.find(
+          item => item.id === 'relief' && item.available);
+        const globeView = view.layout === 'world-map' ? view : relief;
+        const globeUrl = globeView
+          ? context.mapGlobeTextureUrl?.(globeView) : null;
+        context.updateGlobeTextureFrom?.(
+          globeUrl === activeUrl ? image : null, globeUrl);
+
+        const reset = workspace?.resetView?.() || {
+          zoom: 1, pan: { x: 0, y: 0 },
+        };
+        state.mapZoom = reset.zoom;
+        state.mapPan = reset.pan;
+        context.updateMapTransform?.();
+        context.refreshLoreOverlayVisibility?.();
+        context.refreshMapMeasurementVisibility?.();
+      }
+
+      function refreshActiveDynamicMap() {
+        const view = state.mapCatalog.find(
+          item => item.id === state.activeLayer);
+        if (!view?.dynamic) return;
+        context.cancelMapDetailRequest?.();
+        const worldId = state.activeWorldId;
+        const activeUrl = mapViewUrl(view);
+        state.mapDetailFailedUrl = null;
+        updateMapViewDetails(view, activeUrl);
+        context.renderMapLayerLegend?.(view);
+        context.updateMapDetailControl?.(view);
+        const image = elements.activeMapImg;
+        if (!image) return;
+        image.classList.add('is-filtering');
+        const detailTarget = context.mapDetailTarget?.(view);
+        if (detailTarget && !detailTarget.original) {
+          context.requestMapDetail?.(view, { force: true });
+          if (view.layout === 'world-map') {
+            context.updateGlobeTextureFrom?.(
+              null, context.mapGlobeTextureUrl?.(view));
+          }
+          return;
+        }
+        state.mapDetailActiveScale = context.mapDetailOriginalScale?.(view);
+        state.mapDetailActiveUrl = activeUrl;
+        context.updateMapResolutionBadge?.(view);
+        image.addEventListener('load', () => {
+          if (state.activeWorldId !== worldId
+              || state.activeLayer !== view.id
+              || image.getAttribute('src') !== activeUrl) return;
+          image.classList.remove('is-filtering');
+          context.updateMapDetailControl?.(view);
+          context.scheduleAutoMapDetail?.();
+        }, { once: true });
+        image.src = activeUrl;
+        if (view.layout === 'world-map') {
+          context.updateGlobeTextureFrom?.(image, activeUrl);
+        }
+      }
+
+      function selectMapView(viewId) {
+        const view = state.mapCatalog.find(item => item.id === viewId);
+        if (!view || !view.available) return;
+        state.activeLayer = view.id;
+        state.activeMapGroup = view.group;
+        renderMapCatalog();
+        const viewName = node('map-view-name');
+        if (viewName) viewName.textContent = view.title || view.id;
+        displayMapView(view);
+      }
+
+      function prepareGenerationModal(worldId) {
+        elements.generationModal?.classList?.remove('hidden');
+        if (elements.generationProgressBar) {
+          elements.generationProgressBar.style.width = '0%';
+          elements.generationProgressBar.classList.add('working');
+          elements.generationProgressBar.classList.remove('failed');
+        }
+        if (elements.generationStepText) {
+          elements.generationStepText.textContent =
+            'Loading the saved atlas source…';
+        }
+        if (elements.generationSubtitle) {
+          elements.generationSubtitle.textContent =
+            `${worldId} · no-label world plate only`;
+        }
+        if (elements.generationClock) {
+          elements.generationClock.textContent = '0%  ·  elapsed 0s';
+        }
+        if (elements.generationLogTerminal) {
+          elements.generationLogTerminal.innerHTML = '';
+        }
+        elements.btnViewGeneratedWorld?.classList?.add('hidden');
+        context.setGenerationCancellationAvailable?.(false);
+      }
+
+      async function createMapView(view) {
+        if (!initialized || !state.activeWorldId || state.isGenerating
+            || !view?.create_action?.endpoint) return;
+        const worldId = state.activeWorldId;
+        const version = ++creationVersion;
+        state.isGenerating = true;
+        prepareGenerationModal(worldId);
+        try {
+          const response = await request(view.create_action.endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+          });
+          const result = await response.json();
+          if (!initialized || version !== creationVersion
+              || state.activeWorldId !== worldId) return;
+          if (!response.ok) {
+            throw new Error(
+              result.error || 'Could not create the no-label plate');
+          }
+          state.activeJobId = result.world_id;
+          context.pollGenerationLogs?.(result.world_id, {
+            doneText: 'The no-label world plate is ready.',
+            onComplete: async () => {
+              await loadMapCatalog();
+              await context.loadAtlasPlates?.();
+              selectMapView('atlas_world_unlabelled');
+            },
+          });
+        } catch (error) {
+          if (!initialized || version !== creationVersion
+              || state.activeWorldId !== worldId) return;
+          state.isGenerating = false;
+          state.activeJobId = null;
+          context.setGenerationCancellationAvailable?.(false);
+          elements.generationProgressBar?.classList?.remove('working');
+          elements.generationProgressBar?.classList?.add('failed');
+          if (elements.generationModal) {
+            elements.generationModal.dataset.interactionState = 'failed';
+          }
+          if (elements.generationStepText) {
+            elements.generationStepText.textContent =
+              `Could not create the no-label plate: ${error.message}. Existing atlas plates remain unchanged.`;
+          }
+        }
+      }
+
+      async function loadMapCatalog() {
+        if (!initialized) return false;
+        if (!state.activeWorldId) {
+          clearMapCatalog('Preview only');
+          return false;
+        }
+        const version = ++catalogVersion;
+        const worldId = state.activeWorldId;
+        let lastError = null;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            const response = await request(
+              `/api/worlds/${encodeURIComponent(worldId)}/maps`,
+              { cache: 'no-store' });
+            const text = await response.text();
+            let catalog = {};
+            try {
+              catalog = text ? JSON.parse(text) : {};
+            } catch (_parseError) {
+              throw new Error(`map service returned HTTP ${response.status}`);
+            }
+            if (!response.ok) {
+              throw new Error(catalog.error
+                || `map catalogue request failed (${response.status})`);
+            }
+            if (!initialized || version !== catalogVersion
+                || state.activeWorldId !== worldId) return false;
+            const resolved = workspace?.catalogueSelection?.(
+              catalog, state.activeLayer) || {
+              views: [], groups: [], selected: null,
+            };
+            state.mapCatalog = resolved.views;
+            state.mapCatalogGroups = resolved.groups;
+            const selected = resolved.selected;
+            if (!selected) {
+              renderMapCatalog();
+              return true;
+            }
+            state.activeMapGroup = selected.group;
+            renderMapCatalog();
+            selectMapView(selected.id);
+            return true;
+          } catch (error) {
+            lastError = error;
+            if (!initialized || version !== catalogVersion
+                || state.activeWorldId !== worldId) return false;
+            if (attempt < 2) {
+              await new Promise(resolve => setTimeoutFn(
+                resolve, 350 * (attempt + 1)));
+            }
+          }
+        }
+        context.logError?.(
+          'Failed to load generated map catalogue:', lastError);
+        clearMapCatalog('Connection interrupted', {
+          message: 'The saved maps are still on disk, but the local Atlas service could not be reached. Restart Atlas Studio if needed, then retry.',
+          retry: true,
+        });
+        return false;
+      }
+
+      async function toggleBestQualityMaps() {
+        if (!state.activeWorldId) return;
+        const enabled = !context.bestMapDrawingsPreferred?.();
+        context.saveBestMapDrawingPreference?.(enabled);
+        if (!state.mapCatalog.length && !await loadMapCatalog()) return;
+        const eligible = state.mapCatalog.filter(view => {
+          const supported = context.mapDetailCapability?.(view)
+            ?.supported_scales || [];
+          return view.available && supported.map(Number).includes(4);
+        });
+        for (const view of eligible) {
+          state.mapDetailSelections[context.mapDetailKey?.(view)] =
+            enabled ? '4' : 'auto';
+        }
+        context.renderWorldDashboard?.(state.activeWorldData || {});
+        const status = node('best-map-quality-status');
+        if (!eligible.length) {
+          if (status) {
+            status.textContent =
+              'This saved world has no maps that can be redrawn from numerical fields.';
+          }
+          return;
+        }
+        context.setWorkbenchOpen?.(null, false);
+        context.openMapLibrary?.();
+        const active = context.currentMapView?.();
+        const target = active && eligible.some(view => view.id === active.id)
+          ? active
+          : eligible.find(view => view.id === 'relief') || eligible[0];
+        selectMapView(target.id);
+        context.requestMapDetail?.(target, { force: true });
+        if (status) {
+          status.textContent = enabled
+            ? `Best-quality mode is on for ${eligible.length} eligible maps. Each 4× drawing is generated and cached when opened.`
+            : 'Automatic map detail is restored.';
+        }
+      }
+
+      const controller = Object.freeze({
+        init,
+        dispose,
+        setMapActionLink,
+        clearMapCatalog,
+        catalogViewsForGroup,
+        mapLibraryEntriesForGroup,
+        mapViewKindLabel,
+        updateLayerScrollControls,
+        scrollLayerViews,
+        handleTablistKey,
+        revealActiveLayerButton,
+        renderMapLibraryEntry,
+        renderMapCatalog,
+        selectMapGroup,
+        dynamicMapFilterKey,
+        dynamicMapFilter,
+        mapClassesAreCollapsed,
+        setMapClassesCollapsed,
+        mapViewUrl,
+        updateMapViewDetails,
+        displayMapView,
+        refreshActiveDynamicMap,
+        selectMapView,
+        createMapView,
+        loadMapCatalog,
+        toggleBestQualityMaps,
+        isInitialized: () => initialized,
+      });
+      return controller;
+    }
+
+    return { create };
+  }));
