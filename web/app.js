@@ -547,6 +547,22 @@ const nationBriefDomain = window.AtlasNationBrief.create({
   escapeHtml,
 });
 
+const worldBriefDomain = window.AtlasWorldBrief.create({
+  document,
+  state,
+  storage: localStorage,
+  fetch: (...args) => window.fetch(...args),
+  renderContract: renderCreateContractInputs,
+  reconcileDomestication: reconcileDomesticationIntent,
+  updateOverrideCount,
+  loadCreationChecklist: () => {
+    if (typeof loadCreationChecklist === 'function') loadCreationChecklist();
+  },
+  switchTab,
+  adjustGeneratedRecipe,
+  logError: (...args) => console.error(...args),
+});
+
 const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
   document,
   window,
@@ -684,6 +700,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupLoreEditor();
   setupAtlasViewer();
   setupBriefComposer();
+  setupCandidateWorkspace();
   setupGeologicHistory();
   
   await loadPresets();
@@ -1071,211 +1088,34 @@ async function loadPresets() {
 // World Brief
 // ==========================================================================
 async function loadBriefStarters() {
-  try {
-    const res = await fetch('/api/briefs');
-    const data = await res.json();
-    state.briefStarters = data.briefs || [];
-    let saved = null;
-    try {
-      saved = localStorage.getItem('fantasymap.worldBrief');
-    } catch (_) {
-      state.briefSaveFailed = true;
-    }
-    if (saved) {
-      try { state.activeBrief = JSON.parse(saved); } catch (_) { /* use starter */ }
-    }
-    if (!state.activeBrief) applyStarterBrief(state.activePreset, true);
-    else fillBriefForm(state.activeBrief);
-  } catch (err) {
-    console.error('Could not load world brief starters:', err);
-  }
+  return worldBriefDomain.load();
 }
 
 function applyStarterBrief(archetype, overwriteCreativeFields = true) {
-  const starter = state.briefStarters.find(item => item.id === archetype);
-  if (!starter) {
-    state.activeBrief = state.activeBrief || { topology: { archetype } };
-    state.activeBrief.topology = Object.assign({}, state.activeBrief.topology, { archetype });
-    return;
-  }
-  if (overwriteCreativeFields || !state.activeBrief) {
-    state.activeBrief = JSON.parse(JSON.stringify(starter.brief));
-  } else {
-    const next = JSON.parse(JSON.stringify(starter.brief));
-    // Switching silhouette should not erase the author's thesis and creative
-    // choices. Only the topology starter is replaced.
-    next.thesis = state.activeBrief.thesis || '';
-    next.story_frame = state.activeBrief.story_frame || next.story_frame;
-    ['geology', 'climate', 'hydrology', 'civilisation', 'magic', 'naming'].forEach(key => {
-      next[key] = Object.assign(next[key] || {}, state.activeBrief[key] || {});
-    });
-    next.must_have = state.activeBrief.must_have || [];
-    next.avoid = state.activeBrief.avoid || [];
-    next.author_notes = state.activeBrief.author_notes || '';
-    state.activeBrief = next;
-  }
-  fillBriefForm(state.activeBrief);
-  saveBrief();
+  return worldBriefDomain.applyStarter(archetype, overwriteCreativeFields);
 }
 
 function fillBriefForm(brief) {
-  const set = (id, value) => { const node = document.getElementById(id); if (node && value != null) node.value = value; };
-  const setMany = (id, values) => {
-    const selected = new Set(values || []);
-    document.querySelectorAll(`#${id} option`).forEach(option => {
-      option.selected = selected.size
-        ? selected.has(option.value)
-        : option.value === '';
-    });
-  };
-  set('brief-thesis', brief.thesis || '');
-  set('brief-story-frame', brief.story_frame || 'epic');
-  set('brief-geology-age', brief.geology?.age || 'mature');
-  set('brief-coasts', brief.geology?.coasts || 'varied');
-  const land = brief.topology?.land_fraction || [.26, .36];
-  const landMid = (Number(land[0]) + Number(land[1])) / 2;
-  set('brief-land', landMid < .28 ? 'low' : (landMid > .33 ? 'high' : 'balanced'));
-  set('brief-mountains', brief.geology?.mountains || 'prominent');
-  set('brief-temperature', brief.climate?.temperature || 'temperate');
-  set('brief-wetness', brief.climate?.wetness || 'varied');
-  set('brief-seasons', brief.climate?.seasonality || 'varied');
-  set('brief-rivers', brief.hydrology?.great_rivers || 'several');
-  set('brief-density', brief.civilisation?.density || 'balanced');
-  set('brief-maritime', brief.civilisation?.maritime || 'mixed');
-  const domestication = document.getElementById('brief-domestication-hearths');
-  if (domestication) {
-    // Missing in old briefs means off. Never infer consent while migrating.
-    domestication.checked =
-      brief.civilisation?.use_domestication_hearths === true;
-    reconcileDomesticationIntent();
-  }
-  set('brief-magic', brief.magic?.prevalence || 'rare');
-  set('brief-magic-source', brief.magic?.source || 'geological');
-  set('brief-magic-cost', brief.magic?.cost || 'high');
-  set('brief-name-length', String(brief.naming?.max_syllables || 4));
-  set('brief-apostrophes', brief.naming?.apostrophes || 'rare');
-  const familyCount = brief.naming?.family_count || [2, 4];
-  set('brief-family-relation', brief.naming?.family_relation ||
-    (brief.naming?.related_languages === false ? 'varied_world' : 'related_cluster'));
-  set('brief-family-min', String(familyCount[0] || 2));
-  set('brief-family-max', String(familyCount[1] || 4));
-  setMany('brief-family-allowed', brief.naming?.allowed_families || []);
-  setMany('brief-family-forbidden', brief.naming?.forbidden_families || []);
-  syncBriefFamilyRange();
-  set('brief-must-have', (brief.must_have || []).map(v => typeof v === 'string' ? v : v.rule).join(', '));
-  set('brief-avoid', (brief.avoid || []).map(v => typeof v === 'string' ? v : v.rule).join(', '));
+  return worldBriefDomain.fill(brief);
 }
 
 function syncBriefFamilyRange() {
-  const relation = document.getElementById('brief-family-relation');
-  const oneFamily = relation?.value === 'one_family';
-  [['brief-family-min', '2'], ['brief-family-max', '4']].forEach(([id, fallback]) => {
-    const node = document.getElementById(id);
-    if (!node) return;
-    if (oneFamily) {
-      if (node.value !== '1') node.dataset.previousValue = node.value;
-      node.value = '1';
-      node.disabled = true;
-    } else {
-      node.disabled = false;
-      if (node.value === '1') {
-        node.value = node.dataset.previousValue || fallback;
-        delete node.dataset.previousValue;
-      }
-    }
-  });
+  return worldBriefDomain.syncFamilyRange();
 }
 
 function collectBrief() {
-  syncBriefFamilyRange();
-  const val = id => document.getElementById(id)?.value || '';
-  const list = id => val(id).split(',').map(item => item.trim()).filter(Boolean);
-  const selected = id => Array.from(
-    document.getElementById(id)?.selectedOptions || [], option => option.value)
-    .filter(Boolean);
-  const base = state.activeBrief || {};
-  const landRanges = { low: [.18, .27], balanced: [.26, .36], high: [.34, .45] };
-  state.activeBrief = Object.assign({}, base, {
-    schema_version: 2,
-    thesis: val('brief-thesis'),
-    story_frame: val('brief-story-frame') || 'epic',
-    topology: Object.assign({}, base.topology || {}, {
-      archetype: state.activePreset,
-      land_fraction: landRanges[val('brief-land')] || [.26, .36]
-    }),
-    geology: Object.assign({}, base.geology || {}, {
-      age: val('brief-geology-age'), coasts: val('brief-coasts'),
-      mountains: val('brief-mountains')
-    }),
-    climate: Object.assign({}, base.climate || {}, {
-      temperature: val('brief-temperature'), wetness: val('brief-wetness'),
-      seasonality: val('brief-seasons')
-    }),
-    hydrology: Object.assign({}, base.hydrology || {}, { great_rivers: val('brief-rivers') }),
-    civilisation: Object.assign({}, base.civilisation || {}, {
-      density: val('brief-density'), maritime: val('brief-maritime'),
-      use_domestication_hearths:
-        !!document.getElementById('brief-domestication-hearths')?.checked
-    }),
-    magic: Object.assign({}, base.magic || {}, {
-      prevalence: val('brief-magic'), source: val('brief-magic-source'),
-      cost: val('brief-magic-cost')
-    }),
-    naming: Object.assign({}, base.naming || {}, {
-      max_syllables: parseInt(val('brief-name-length') || '4', 10),
-      apostrophes: val('brief-apostrophes'),
-      family_relation: val('brief-family-relation') || 'related_cluster',
-      family_count: val('brief-family-relation') === 'one_family'
-        ? [1, 1]
-        : [parseInt(val('brief-family-min') || '2', 10),
-           parseInt(val('brief-family-max') || '4', 10)],
-      allowed_families: selected('brief-family-allowed'),
-      forbidden_families: selected('brief-family-forbidden')
-    }),
-    must_have: list('brief-must-have').map(rule => ({ rule, priority: 'must' })),
-    avoid: list('brief-avoid').map(rule => ({ rule, priority: 'avoid' })),
-  });
-  saveBrief();
-  renderCreateContractInputs();
-  return state.activeBrief;
+  return worldBriefDomain.collect();
 }
 
 function saveBrief() {
-  if (!state.activeBrief) return true;
-  try {
-    localStorage.setItem(
-      'fantasymap.worldBrief', JSON.stringify(state.activeBrief));
-    state.briefSaveFailed = false;
-    return true;
-  } catch (_) {
-    state.briefSaveFailed = true;
-    return false;
-  }
+  return worldBriefDomain.save();
 }
 
 function setupBriefComposer() {
-  const ids = ['brief-thesis', 'brief-story-frame', 'brief-geology-age', 'brief-coasts',
-    'brief-land', 'brief-mountains', 'brief-temperature', 'brief-wetness',
-    'brief-seasons', 'brief-rivers', 'brief-density', 'brief-maritime', 'brief-magic',
-    'brief-magic-source', 'brief-magic-cost', 'brief-name-length', 'brief-apostrophes',
-    'brief-family-relation', 'brief-family-min', 'brief-family-max',
-    'brief-family-allowed', 'brief-family-forbidden',
-    'brief-must-have', 'brief-avoid'];
-  ids.forEach(id => document.getElementById(id)?.addEventListener('change', collectBrief));
-  document.getElementById('brief-domestication-hearths')?.addEventListener(
-    'change', () => {
-      collectBrief();
-      updateOverrideCount();
-      if (typeof loadCreationChecklist === 'function') loadCreationChecklist();
-    });
-  // Text fields must be captured on each input, not only on blur. Otherwise a
-  // silhouette click can replace text that is still focused before its
-  // browser-specific change event arrives.
-  ['brief-thesis', 'brief-must-have', 'brief-avoid'].forEach(id =>
-    document.getElementById(id)?.addEventListener('input', collectBrief));
-  document.getElementById('btn-advanced-settings')?.addEventListener('click', () => switchTab('settings'));
-  document.getElementById('btn-generation-adjust')
-    ?.addEventListener('click', adjustGeneratedRecipe);
+  return worldBriefDomain.init();
+}
+
+function setupCandidateWorkspace() {
   document.getElementById('candidate-filter')?.addEventListener('change', event => {
     state.candidateFilter = event.target.value;
     saveCandidateWorkspace();

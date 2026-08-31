@@ -1,0 +1,196 @@
+"""Executable ownership, autosave, and lifecycle contracts for World Brief."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "world-brief.js").as_posix()
+    script = script.replace("{{", "{").replace("}}", "}")
+    source = textwrap.dedent(f"""
+        const worldBrief = require({json.dumps(module)});
+        globalThis.added = 0;
+        globalThis.removed = 0;
+        function node(id, value = '') {{
+          const listeners = new Map();
+          return {{id, value, checked:false, disabled:false, dataset:{{}},
+            options:[],
+            get selectedOptions() {{return this.options.filter(row=>row.selected);}},
+            addEventListener(type, handler) {{
+              const rows=listeners.get(type)||[]; rows.push(handler);
+              listeners.set(type,rows); globalThis.added+=1;
+            }},
+            removeEventListener(type, handler) {{
+              const rows=listeners.get(type)||[]; const index=rows.indexOf(handler);
+              if(index>=0){{rows.splice(index,1);globalThis.removed+=1;}}
+            }},
+            emit(type) {{for(const handler of listeners.get(type)||[]) handler({{target:this}});}},
+          }};
+        }}
+        const ids = [
+          'brief-thesis','brief-story-frame','brief-geology-age','brief-coasts',
+          'brief-land','brief-mountains','brief-temperature','brief-wetness',
+          'brief-seasons','brief-rivers','brief-density','brief-maritime',
+          'brief-magic','brief-magic-source','brief-magic-cost',
+          'brief-name-length','brief-apostrophes','brief-family-relation',
+          'brief-family-min','brief-family-max','brief-family-allowed',
+          'brief-family-forbidden','brief-must-have','brief-avoid',
+          'brief-domestication-hearths','btn-advanced-settings',
+          'btn-generation-adjust'];
+        const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
+        controls['brief-family-allowed'].options=[
+          {{value:'',selected:true}},{{value:'motu',selected:false}},
+          {{value:'shen',selected:false}}];
+        controls['brief-family-forbidden'].options=[
+          {{value:'',selected:true}},{{value:'qadir',selected:false}}];
+        const document={{
+          getElementById:id=>controls[id]||null,
+          querySelectorAll(selector) {{
+            const match=/^#([^ ]+) option$/.exec(selector);
+            return match ? (controls[match[1]]?.options||[]) : [];
+          }},
+        }};
+        {script}
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_saved_brief_round_trips_and_a_new_shape_preserves_creative_work():
+    result = _run("""
+      const saved={
+        schema_version:2, thesis:'A coast shaped by vows', story_frame:'mystery',
+        topology:{archetype:'balanced',land_fraction:[0.26,0.36]},
+        geology:{age:'ancient',coasts:'broken',mountains:'subtle'},
+        climate:{temperature:'cool',wetness:'wet',seasonality:'strong'},
+        hydrology:{great_rivers:'many'},
+        civilisation:{density:'sparse',maritime:'strong',
+          use_domestication_hearths:true},
+        magic:{prevalence:'common',source:'celestial',cost:'low'},
+        naming:{max_syllables:5,apostrophes:'forbid',family_relation:'varied_world',
+          family_count:[2,5],allowed_families:['motu'],forbidden_families:['qadir']},
+        must_have:[{rule:'ringed harbour',priority:'must'}],
+        avoid:[{rule:'single empire',priority:'avoid'}], author_notes:'keep me'};
+      const storageRows={{'fantasymap.worldBrief':JSON.stringify(saved)}};
+      const writes=[];
+      const storage={{getItem:key=>storageRows[key]||null,
+        setItem(key,value){{storageRows[key]=value;writes.push(JSON.parse(value));}}}};
+      const starters=[
+        {{id:'balanced',brief:{{topology:{{archetype:'balanced'}},
+          thesis:'starter',story_frame:'epic',geology:{{age:'mature'}},
+          climate:{{}},hydrology:{{}},civilisation:{{}},magic:{{}},naming:{{}},
+          must_have:[],avoid:[],author_notes:''}}}},
+        {{id:'pangaea',brief:{{topology:{{archetype:'pangaea',land_fraction:[.4,.5]}},
+          thesis:'replacement',story_frame:'epic',geology:{{age:'young'}},
+          climate:{{temperature:'hot'}},hydrology:{{}},civilisation:{{}},
+          magic:{{}},naming:{{}},must_have:[],avoid:[],author_notes:''}}}},
+      ];
+      async function fetch(){{return {{ok:true,async json(){{return {{briefs:starters}};}}}};}}
+      const calls={{contract:0,reconcile:0,override:0,checklist:0,tabs:[],adjust:0}};
+      const state={{activePreset:'balanced',activeBrief:null,briefStarters:[],
+        briefSaveFailed:false}};
+      const controller=worldBrief.create({{document,state,storage,fetch,
+        renderContract:()=>calls.contract+=1,
+        reconcileDomestication:()=>calls.reconcile+=1,
+        updateOverrideCount:()=>calls.override+=1,
+        loadCreationChecklist:()=>calls.checklist+=1,
+        switchTab:id=>calls.tabs.push(id),
+        adjustGeneratedRecipe:()=>calls.adjust+=1}});
+      controller.init(); const firstListeners=globalThis.added; controller.init();
+      controller.load().then(()=>{{
+        controls['brief-thesis'].value='A coast shaped by living vows';
+        controls['brief-thesis'].emit('input');
+        controls['brief-family-relation'].value='one_family';
+        controls['brief-family-relation'].emit('change');
+        controls['brief-domestication-hearths'].checked=false;
+        controls['brief-domestication-hearths'].emit('change');
+        controls['btn-advanced-settings'].emit('click');
+        controls['btn-generation-adjust'].emit('click');
+        state.activePreset='pangaea';
+        const switched=controller.applyStarter('pangaea',false);
+        const beforeDispose=controller.state();
+        controller.dispose();
+        process.stdout.write(JSON.stringify({{switched,beforeDispose,calls,writes,
+          firstListeners,secondListeners:globalThis.added,removed:globalThis.removed,
+          familyMin:controls['brief-family-min'].value,
+          familyMax:controls['brief-family-max'].value,
+          familyMinDisabled:controls['brief-family-min'].disabled,
+          formThesis:controls['brief-thesis'].value,
+          domestication:controls['brief-domestication-hearths'].checked}}));
+      }});
+    """)
+    switched = result["switched"]
+    assert switched["topology"]["archetype"] == "pangaea"
+    assert switched["thesis"] == "A coast shaped by living vows"
+    assert switched["story_frame"] == "mystery"
+    assert switched["must_have"][0]["rule"] == "ringed harbour"
+    assert switched["avoid"][0]["rule"] == "single empire"
+    assert switched["author_notes"] == "keep me"
+    assert switched["naming"]["family_count"] == [1, 1]
+    assert switched["civilisation"]["use_domestication_hearths"] is False
+    assert result["familyMin"] == result["familyMax"] == "1"
+    assert result["familyMinDisabled"] is True
+    assert result["formThesis"] == "A coast shaped by living vows"
+    assert result["domestication"] is False
+    assert result["firstListeners"] == result["secondListeners"] == 30
+    assert result["removed"] == 30
+    assert result["calls"]["tabs"] == ["settings"]
+    assert result["calls"]["adjust"] == 1
+    assert result["calls"]["override"] == result["calls"]["checklist"] == 1
+    assert result["writes"][-1] == switched
+    assert result["beforeDispose"]["saveFailed"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_disposed_controller_ignores_a_late_starter_catalog():
+    result = _run("""
+      let resolveRequest;
+      const fetch=()=>new Promise(resolve=>{{resolveRequest=resolve;}});
+      const state={{activePreset:'balanced',activeBrief:null,briefStarters:[]}};
+      const controller=worldBrief.create({{document,state,fetch}});
+      controller.init();
+      const pending=controller.load();
+      controller.dispose();
+      resolveRequest({{ok:true,async json(){{return {{briefs:[{{id:'late'}}]}};}}}});
+      pending.then(value=>process.stdout.write(JSON.stringify({{value,
+        starters:state.briefStarters,active:state.activeBrief}})));
+    """)
+    assert result == {"value": None, "starters": [], "active": None}
+
+
+def test_module_loads_before_app_and_keeps_private_compatibility_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    source = (WEB / "world-brief.js").read_text(encoding="utf-8")
+    assert index.index('src="world-brief.js"') < index.index('src="app.js"')
+    assert "const worldBriefDomain = window.AtlasWorldBrief.create({" in app
+    for name, owner in (
+        ("loadBriefStarters", "load"),
+        ("applyStarterBrief", "applyStarter"),
+        ("fillBriefForm", "fill"),
+        ("syncBriefFamilyRange", "syncFamilyRange"),
+        ("collectBrief", "collect"),
+        ("saveBrief", "save"),
+        ("setupBriefComposer", "init"),
+    ):
+        assert f"function {name}" in app
+        assert f"worldBriefDomain.{owner}" in app
+    assert "function setupCandidateWorkspace()" in app
+    assert "fantasymap.worldBrief" not in app
+    assert source.count("target.addEventListener(") == 1
+    assert source.count("listener.target.removeEventListener?.(") == 1
+    assert "version !== loadVersion" in source

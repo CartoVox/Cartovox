@@ -278,6 +278,8 @@ class ClientTests(unittest.TestCase):
 
     def setUp(self):
         self.source = (WEB / "app.js").read_text(encoding="utf-8")
+        self.brief_source = (WEB / "world-brief.js").read_text(
+            encoding="utf-8")
 
     def _code_of(self, name):
         """One function's body with its comments stripped.
@@ -388,8 +390,8 @@ class ClientTests(unittest.TestCase):
         self.assertIn("out.use_domestication_hearths = true", collect)
         self.assertIn(
             "brief.civilisation?.use_domestication_hearths === true",
-            self.source)
-        self.assertIn("reconcileDomesticationIntent();", self.source)
+            self.brief_source)
+        self.assertIn("reconcileDomestication();", self.brief_source)
         clear = self.source[self.source.index(
             "function clearDomesticationIntent"):]
         clear = clear[:clear.index("function setCreateRouteSurface")]

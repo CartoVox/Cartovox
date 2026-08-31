@@ -108,7 +108,7 @@ STATE_OWNERSHIP = {
     "atlas.tectonicIntentDraft": (
         "tectonic-director.js", RETAIN, "unsaved authored intent"),
     "fantasymap.worldBrief": (
-        "app.js", RETAIN, "the author's brief text"),
+        "world-brief.js", RETAIN, "the author's brief text"),
     "fantasymap.activeWorldId": (
         "app.js", RETAIN, "which world is open, not how the app looks"),
     "fantasymap.candidateWorkspace": (

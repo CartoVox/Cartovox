@@ -97,17 +97,22 @@ class StudioQualityGuardTests(unittest.TestCase):
 
     def test_switching_topology_preserves_written_brief_fields(self):
         root = os.path.dirname(os.path.dirname(__file__))
-        with open(os.path.join(root, "web", "app.js"), encoding="utf-8") as handle:
+        with open(os.path.join(root, "web", "world-brief.js"),
+                  encoding="utf-8") as handle:
             javascript = handle.read()
-        start = javascript.index("function applyStarterBrief")
-        end = javascript.index("function fillBriefForm", start)
+        start = javascript.index("function applyStarter")
+        end = javascript.index("function collect", start)
         switcher = javascript[start:end]
         for field in ("thesis", "story_frame", "must_have", "avoid",
                       "author_notes"):
             self.assertIn(f"next.{field} = state.activeBrief.{field}", switcher)
+        with open(os.path.join(root, "web", "app.js"),
+                  encoding="utf-8") as handle:
+            app = handle.read()
         self.assertGreaterEqual(
-            javascript.count("applyStarterBrief(state.activePreset, false)"), 2)
-        self.assertIn("['brief-thesis', 'brief-must-have', 'brief-avoid']", javascript)
+            app.count("applyStarterBrief(state.activePreset, false)"), 2)
+        self.assertIn("'brief-thesis', 'brief-must-have', 'brief-avoid'",
+                      javascript)
 
     def test_opening_world_does_not_load_its_recipe_as_pending_overrides(self):
         root = os.path.dirname(os.path.dirname(__file__))

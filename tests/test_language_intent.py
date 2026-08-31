@@ -160,6 +160,8 @@ class UserInterfaceContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.markup = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         cls.source = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        cls.world_source = (ROOT / "web" / "world-brief.js").read_text(
+            encoding="utf-8")
         cls.nation_source = (ROOT / "web" / "nation-brief.js").read_text(
             encoding="utf-8")
 
@@ -168,7 +170,7 @@ class UserInterfaceContractTests(unittest.TestCase):
                          "brief-family-max", "brief-family-allowed",
                          "brief-family-forbidden", "brief-apostrophes"):
             self.assertIn(f'id="{identity}"', self.markup)
-            self.assertIn(f"'{identity}'", self.source)
+            self.assertIn(f"'{identity}'", self.world_source)
         self.assertIn("Any installed family", self.markup)
         self.assertIn("No forbidden families", self.markup)
 

@@ -20,6 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+WORLD_BRIEF = (ROOT / "web" / "world-brief.js").read_text(encoding="utf-8")
 
 
 def _fn(name, end="\n}"):
@@ -453,7 +454,7 @@ class GenerationFinishNoteTests(unittest.TestCase):
         self.assertIn('id="generation-recipe-note"', markup)
         self.assertIn("hidden", markup[markup.index('id="generation-recipe-note"'):
                                        markup.index('id="generation-recipe-text"')])
-        self.assertIn("btn-generation-adjust", APP)
+        self.assertIn("btn-generation-adjust", WORLD_BRIEF)
 
 
 if __name__ == "__main__":
