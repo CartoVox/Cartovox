@@ -29,6 +29,14 @@
         return doc.getElementById?.(id) || null;
       }
 
+      function setMapFiltering(filtering) {
+        const image = elements.activeMapImg;
+        if (!image) return;
+        image.classList.toggle('is-filtering', Boolean(filtering));
+        if (filtering) image.setAttribute('aria-busy', 'true');
+        else image.removeAttribute('aria-busy');
+      }
+
       function init() {
         if (initialized) return controller;
         initialized = true;
@@ -238,6 +246,7 @@
           clearTimeoutFn(state.mapDetailDebounceTimer);
           state.mapDetailDebounceTimer = null;
         }
+        setMapFiltering(false);
         if (clearStatus) setStatus('');
       }
 
@@ -290,6 +299,7 @@
         state.mapDetailActiveScale = drawingTarget.scale;
         state.mapDetailActiveUrl = drawingTarget.url;
         state.mapDetailPending = false;
+        setMapFiltering(false);
         updateDrawingActions(view, drawingTarget);
         updateResolutionBadge(view);
         if (!drawingTarget.preserveStatus) {
@@ -344,6 +354,7 @@
         const token = state.mapDetailRequestToken;
         view._mapDetailWorldId = state.activeWorldId;
         state.mapDetailPending = true;
+        setMapFiltering(true);
         setStatus(drawingTarget.original
           ? 'Loading the original drawing…'
           : `Drawing ${drawingTarget.scale}x view from the saved world…`);
@@ -356,6 +367,7 @@
               || state.activeLayer !== view.id
               || state.activeWorldId !== view._mapDetailWorldId) return;
           state.mapDetailPending = false;
+          setMapFiltering(false);
           state.mapDetailFailedUrl = drawingTarget.url;
           if (drawingTarget.original) {
             setStatus(

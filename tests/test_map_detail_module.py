@@ -135,7 +135,8 @@ def test_high_density_drawing_swaps_only_after_both_images_are_ready():
       controller.init();controller.request(view);
       const before={requests:imageRequests.map(image=>image.src),
         src:activeMapImg.src,pending:state.mapDetailPending,
-        status:status.textContent};
+        status:status.textContent,busy:activeMapImg.getAttribute('aria-busy'),
+        filtering:activeMapImg.classList.contains('is-filtering')};
       imageRequests[0].onload();
       const during={src:activeMapImg.src,scale:state.mapDetailActiveScale,
         listeners:activeMapImg.listeners.get('load').size};
@@ -143,6 +144,8 @@ def test_high_density_drawing_swaps_only_after_both_images_are_ready():
       process.stdout.write(JSON.stringify({before,during,after:{
         src:activeMapImg.src,scale:state.mapDetailActiveScale,
         url:state.mapDetailActiveUrl,pending:state.mapDetailPending,
+        busy:activeMapImg.getAttribute('aria-busy'),
+        filtering:activeMapImg.classList.contains('is-filtering'),
         status:status.textContent,summary:summary.textContent,
         open:openLink.copy.textContent,download:downloadLink.copy.textContent,
         actions,timers:timers.map(row=>row[1])}}));
@@ -151,6 +154,7 @@ def test_high_density_drawing_swaps_only_after_both_images_are_ready():
         "requests": ["/scaled-4x.png"], "src": "/original.png",
         "pending": True,
         "status": "Drawing 4x view from the saved world…",
+        "busy": "true", "filtering": True,
     }
     assert result["during"] == {
         "src": "/scaled-4x.png", "scale": 1, "listeners": 1,
@@ -159,6 +163,8 @@ def test_high_density_drawing_swaps_only_after_both_images_are_ready():
     assert result["after"]["scale"] == 4
     assert result["after"]["url"] == "/scaled-4x.png"
     assert result["after"]["pending"] is False
+    assert result["after"]["busy"] is None
+    assert result["after"]["filtering"] is False
     assert result["after"]["status"] == "4x drawing ready"
     assert result["after"]["summary"] == "honest resolution"
     assert result["after"]["open"] == "4x drawing"

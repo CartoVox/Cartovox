@@ -354,3 +354,9 @@ def test_visible_classes_can_be_collapsed_and_the_preference_is_remembered():
     assert "setMapClassesCollapsed(!mapClassesAreCollapsed())" in catalog
     assert ".map-filter-options.is-collapsed { display: none; }" in (
         ROOT / "web" / "styles.css").read_text(encoding="utf-8")
+
+
+def test_filtering_keeps_the_current_map_opaque_over_the_dark_viewport():
+    styles = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
+    assert "#active-map-img.is-filtering { opacity: 1; cursor: progress; }" in styles
+    assert "#active-map-img.is-filtering { opacity: .62; }" not in styles

@@ -34,6 +34,13 @@
         return doc.getElementById?.(id) || null;
       }
 
+      function setMapFiltering(image, filtering) {
+        if (!image) return;
+        image.classList.toggle('is-filtering', Boolean(filtering));
+        if (filtering) image.setAttribute('aria-busy', 'true');
+        else image.removeAttribute('aria-busy');
+      }
+
       function init() {
         if (initialized) return controller;
         initialized = true;
@@ -562,12 +569,12 @@
         context.renderMapLayerLegend?.(view);
         const image = elements.activeMapImg;
         if (!image) return;
-        image.classList.toggle('is-filtering', Boolean(view.dynamic));
+        setMapFiltering(image, Boolean(view.dynamic));
         image.addEventListener('error', () => {
           if (state.activeWorldId !== worldId
               || state.activeLayer !== view.id
               || image.getAttribute('src') !== activeUrl) return;
-          image.classList.remove('is-filtering');
+          setMapFiltering(image, false);
           if (elements.activeMapViewDescription) {
             elements.activeMapViewDescription.textContent =
               'The map file could not be reached. Restart Atlas Studio if needed, then select this layer again.';
@@ -577,7 +584,7 @@
           if (state.activeWorldId !== worldId
               || state.activeLayer !== view.id
               || image.getAttribute('src') !== activeUrl) return;
-          image.classList.remove('is-filtering');
+          setMapFiltering(image, false);
           const selectedDetail = context.mapDetailSelection?.(view);
           if (selectedDetail === 'auto') context.scheduleAutoMapDetail?.();
           else if (selectedDetail !== 'original' && !state.mapDetailPending) {
@@ -617,7 +624,7 @@
         context.updateMapDetailControl?.(view);
         const image = elements.activeMapImg;
         if (!image) return;
-        image.classList.add('is-filtering');
+        setMapFiltering(image, true);
         const detailTarget = context.mapDetailTarget?.(view);
         if (detailTarget && !detailTarget.original) {
           context.requestMapDetail?.(view, { force: true });
@@ -634,7 +641,7 @@
           if (state.activeWorldId !== worldId
               || state.activeLayer !== view.id
               || image.getAttribute('src') !== activeUrl) return;
-          image.classList.remove('is-filtering');
+          setMapFiltering(image, false);
           context.updateMapDetailControl?.(view);
           context.scheduleAutoMapDetail?.();
         }, { once: true });
