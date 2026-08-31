@@ -160,6 +160,8 @@ class UserInterfaceContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.markup = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         cls.source = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        cls.nation_source = (ROOT / "web" / "nation-brief.js").read_text(
+            encoding="utf-8")
 
     def test_world_brief_exposes_range_relation_lists_and_apostrophes_together(self):
         for identity in ("brief-family-relation", "brief-family-min",
@@ -171,9 +173,9 @@ class UserInterfaceContractTests(unittest.TestCase):
         self.assertIn("No forbidden families", self.markup)
 
     def test_nation_brief_sends_prefer_or_lock_fields(self):
-        self.assertIn('data-realm-field="language_family"', self.source)
-        self.assertIn('data-realm-field="language_family_mode"', self.source)
-        self.assertIn('language_family: realm.language_family', self.source)
+        self.assertIn('data-realm-field="language_family"', self.nation_source)
+        self.assertIn('data-realm-field="language_family_mode"', self.nation_source)
+        self.assertIn('language_family: realm.language_family', self.nation_source)
 
 
 if __name__ == "__main__":

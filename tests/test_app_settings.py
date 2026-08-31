@@ -84,7 +84,7 @@ STATE_OWNERSHIP = {
         "diagnostics.js", CLEAR, "bounded local diagnostic events"),
     # --- authored work and live selection: never cleared by a preference reset
     "atlas.nationBrief": (
-        "app.js", RETAIN, "an authored draft, not a preference"),
+        "nation-brief.js", RETAIN, "an authored draft, not a preference"),
     "atlasStudio.worldPlanetVisible": (
         "app.js", CLEAR,
         "whether the rotating globe is shown in the World workspace. A "

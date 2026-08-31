@@ -539,6 +539,14 @@ const tectonicDirectorDomain = window.AtlasTectonicDirector.create({
   MouseEvent: window.MouseEvent,
 });
 
+const nationBriefDomain = window.AtlasNationBrief.create({
+  document,
+  state,
+  storage: localStorage,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+});
+
 const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
   document,
   window,
@@ -653,6 +661,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupRenderStudio();
   setupTesterReports();
   setupTectonicDirector();
+  setupNationBrief();
   setupTravelLab();
   setupCampaignStudio();
   setupRegionalProjects();
@@ -6161,6 +6170,7 @@ async function loadWorldIntoStudio(worldId, options = {}) {
     setWorldUIState('saved');
     state.activeSeed = world.seed;
     state.activeWorldData = world;
+    refreshNationBriefVocabulary(world.id);
     if (changedWorld) setMapMeasureEnabled(false);
     else refreshMapMeasurementVisibility();
     state.previewReturnWorldId = null;
@@ -9082,246 +9092,32 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Nations and cultures: the brief editor
-//
-// The point of a nation brief is that a request is *answered*. So the editor
-// keeps the verdicts beside the fields: an impossible request shows its reason
-// and its remedy where the author is still typing, rather than surfacing after
-// a world has been built on top of it.
+// Nations and cultures compatibility shims
 // ---------------------------------------------------------------------------
 
-const NATION_BRIEF_KEY = 'atlas.nationBrief';
-
-const nationBrief = { realms: [], identities: [], languageFamilies: [] };
-
-function readSavedNationBrief() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(NATION_BRIEF_KEY) || '{}');
-    return Array.isArray(saved.realms) ? saved.realms : [];
-  } catch (error) { return []; }
+function setupNationBrief() {
+  return nationBriefDomain.init();
 }
 
-function saveNationBrief() {
-  try {
-    localStorage.setItem(NATION_BRIEF_KEY,
-                         JSON.stringify({ realms: nationBrief.realms }));
-  } catch (error) { /* private browsing: the brief is still in memory */ }
-}
-
-// Handed to /api/generate, which writes it into the new world before the run.
-//
-// The editor keeps the homeland flat because that is how three number inputs
-// behave; the brief nests it. Sending the flat shape meant every homeland was
-// silently ignored and every realm reported as unplaced.
 function nationBriefPayload() {
-  const realms = nationBrief.realms
-    .filter(r => (r.name || '').trim())
-    .map(realm => {
-      const out = { name: realm.name, capital: realm.capital || '',
-                    identity: realm.identity || '',
-                    language_family: realm.language_family || '',
-                    language_family_mode: realm.language_family
-                      ? (realm.language_family_mode || 'prefer') : '' };
-      if (realm.id) out.id = realm.id;
-      if (Number.isFinite(realm.lat) && Number.isFinite(realm.lon)) {
-        out.homeland = { lat: realm.lat, lon: realm.lon };
-        if (Number.isFinite(realm.radius_km)) {
-          out.homeland.radius_km = realm.radius_km;
-        }
-      }
-      return out;
-    });
-  return realms.length ? { realms } : null;
+  return nationBriefDomain.payload();
 }
 
 function renderNationBriefRealms() {
-  const host = document.getElementById('nation-brief-realms');
-  const count = document.getElementById('nation-brief-count');
-  if (!host) return;
-  if (count) {
-    const n = nationBrief.realms.filter(r => (r.name || '').trim()).length;
-    count.textContent = n ? `${n} described` : 'none described';
-  }
-  host.innerHTML = nationBrief.realms.map((realm, index) => `
-    <div class="nation-realm" data-realm-index="${index}">
-      <div class="nation-realm-row">
-        <input data-realm-field="name" placeholder="Realm name"
-               value="${escapeHtml(realm.name || '')}" maxlength="120">
-        <input data-realm-field="capital" placeholder="Capital"
-               value="${escapeHtml(realm.capital || '')}" maxlength="120">
-        <button type="button" class="icon-btn" data-realm-remove
-                aria-label="Remove this realm">×</button>
-      </div>
-      <div class="nation-realm-row">
-        <select data-realm-field="identity">
-          <option value="">No particular identity</option>
-          ${nationBrief.identities.map(row => `
-            <option value="${escapeHtml(row.id)}"
-              ${realm.identity === row.id ? 'selected' : ''}
-              title="${escapeHtml(row.needs || '')}">${escapeHtml(row.label)}</option>`).join('')}
-        </select>
-        <input data-realm-field="lat" type="number" step="0.1"
-               placeholder="homeland lat" value="${realm.lat ?? ''}">
-        <input data-realm-field="lon" type="number" step="0.1"
-               placeholder="lon" value="${realm.lon ?? ''}">
-        <input data-realm-field="radius_km" type="number" step="50"
-               placeholder="radius km" value="${realm.radius_km ?? ''}">
-      </div>
-      <div class="nation-realm-row">
-        <select data-realm-field="language_family" title="Language family for this realm">
-          <option value="">Use World Brief and geography</option>
-          ${nationBrief.languageFamilies.map(row => `
-            <option value="${escapeHtml(row.id)}"
-              ${realm.language_family === row.id ? 'selected' : ''}
-              title="${escapeHtml(row.description || '')}">${escapeHtml(row.label)}</option>`).join('')}
-        </select>
-        <select data-realm-field="language_family_mode"
-                title="Prefer may yield to geographic sharing; Lock is exact"
-                ${realm.language_family ? '' : 'disabled'}>
-          <option value="prefer" ${(realm.language_family_mode || 'prefer') === 'prefer' ? 'selected' : ''}>Prefer family</option>
-          <option value="lock" ${realm.language_family_mode === 'lock' ? 'selected' : ''}>Lock family</option>
-        </select>
-      </div>
-    </div>`).join('') || '<p class="side-note">No realms yet.</p>';
+  return nationBriefDomain.render();
 }
 
 function renderNationVerdicts(report) {
-  const host = document.getElementById('nation-brief-verdicts');
-  if (!host) return;
-  if (!report) { host.innerHTML = ''; return; }
-  const rows = [
-    ...(report.realms || []).flatMap(r =>
-      (r.findings || []).map(f => ({ ...f, realm: r.realm }))),
-    ...(report.brief_findings || []),
-  ];
-  if (!rows.length) { host.innerHTML = '<p class="side-note">Nothing to check yet.</p>'; return; }
-  // Impossible first: it is the verdict that needs a decision.
-  const order = { impossible: 0, compromised: 1, satisfied: 2 };
-  rows.sort((a, b) => (order[a.verdict] ?? 3) - (order[b.verdict] ?? 3));
-  host.innerHTML = rows.map(row => `
-    <div class="verdict verdict-${escapeHtml(row.verdict)}">
-      <span class="verdict-tag">${escapeHtml(row.verdict)}</span>
-      <span>${row.realm ? `<strong>${escapeHtml(row.realm)}</strong> — ` : ''}
-        ${escapeHtml(row.detail)}
-        ${row.remedy ? `<em class="verdict-remedy">${escapeHtml(row.remedy)}</em>` : ''}
-      </span>
-    </div>`).join('');
+  return nationBriefDomain.renderVerdicts(report);
 }
 
 async function checkNationBrief() {
-  const host = document.getElementById('nation-brief-verdicts');
-  const payload = nationBriefPayload();
-  if (!payload) {
-    if (host) host.innerHTML = '<p class="side-note">Describe a realm first.</p>';
-    return;
-  }
-  if (!state.activeWorldId) {
-    if (host) {
-      host.innerHTML = '<p class="side-note">Open a world to check these '
-        + 'against real ground. The brief is still carried into the next '
-        + 'world you generate.</p>';
-    }
-    return;
-  }
-  if (host) host.innerHTML = '<p class="side-note">Checking against the ground…</p>';
-  try {
-    const response = await fetch(
-      `/api/worlds/${encodeURIComponent(state.activeWorldId)}/nation-brief/check`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ brief: payload }) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'could not check the brief');
-    renderNationVerdicts(data.report);
-  } catch (error) {
-    if (host) host.innerHTML = `<p class="cell-error">${escapeHtml(error.message)}</p>`;
-  }
+  return nationBriefDomain.check();
 }
 
-function setupNationBrief() {
-  const host = document.getElementById('nation-brief-realms');
-  if (!host) return;
-  nationBrief.realms = readSavedNationBrief();
-
-  fetch('/api/workflows').catch(() => null);   // warm the session
-  if (state.activeWorldId) {
-    fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/nation-brief`)
-      .then(r => r.json())
-      .then(data => {
-        nationBrief.identities = data.identities || [];
-        nationBrief.languageFamilies = data.language_families || [];
-      })
-      .catch(() => null)
-      .finally(renderNationBriefRealms);
-  }
-  // Identities are a fixed vocabulary, so a world is not required to list
-  // them; the per-world fetch above only refreshes the labels.
-  if (!nationBrief.identities.length) {
-    nationBrief.identities = [
-      { id: 'maritime', label: 'Maritime' }, { id: 'agrarian', label: 'Agrarian' },
-      { id: 'pastoral', label: 'Pastoral' }, { id: 'mercantile', label: 'Mercantile' },
-      { id: 'industrial', label: 'Industrial' }, { id: 'magical', label: 'Magical' },
-    ];
-  }
-  if (!nationBrief.languageFamilies.length) {
-    nationBrief.languageFamilies = [
-      ['vahlen', 'Vahlen'], ['aeloria', 'Aeloria'], ['qadir', 'Qadir'],
-      ['shen', 'Shen'], ['motu', 'Motu'], ['khorash', 'Khorash'],
-    ].map(([id, label]) => ({ id, label }));
-  }
-  renderNationBriefRealms();
-
-  document.getElementById('btn-add-realm')?.addEventListener('click', () => {
-    nationBrief.realms.push({ name: '', capital: '', identity: '',
-                              language_family: '', language_family_mode: 'prefer' });
-    saveNationBrief();
-    renderNationBriefRealms();
-  });
-  document.getElementById('btn-check-realms')
-    ?.addEventListener('click', checkNationBrief);
-
-  host.addEventListener('input', event => {
-    const field = event.target.dataset.realmField;
-    if (!field) return;
-    const index = Number(event.target.closest('[data-realm-index]')?.dataset.realmIndex);
-    if (!Number.isInteger(index) || !nationBrief.realms[index]) return;
-    const value = event.target.value;
-    nationBrief.realms[index][field] =
-      ['lat', 'lon', 'radius_km'].includes(field)
-        ? (value === '' ? undefined : Number(value))
-        : value;
-    saveNationBrief();
-    // Update the count in place. Re-rendering here would rebuild the input
-    // the author is typing into and lose the caret.
-    const count = document.getElementById('nation-brief-count');
-    if (count) {
-      const named = nationBrief.realms.filter(r => (r.name || '').trim()).length;
-      count.textContent = named ? `${named} described` : 'none described';
-    }
-  });
-  host.addEventListener('change', event => {
-    const field = event.target.dataset.realmField;
-    if (!field) return;
-    const index = Number(event.target.closest('[data-realm-index]')?.dataset.realmIndex);
-    if (!nationBrief.realms[index]) return;
-    nationBrief.realms[index][field] = event.target.value;
-    if (field === 'language_family' && !event.target.value) {
-      nationBrief.realms[index].language_family_mode = 'prefer';
-    }
-    saveNationBrief();
-    if (field === 'language_family') renderNationBriefRealms();
-  });
-  host.addEventListener('click', event => {
-    if (!event.target.closest('[data-realm-remove]')) return;
-    const index = Number(event.target.closest('[data-realm-index]')?.dataset.realmIndex);
-    if (Number.isInteger(index)) {
-      nationBrief.realms.splice(index, 1);
-      saveNationBrief();
-      renderNationBriefRealms();
-    }
-  });
+async function refreshNationBriefVocabulary(worldId) {
+  return nationBriefDomain.refresh(worldId);
 }
-
-document.addEventListener('DOMContentLoaded', setupNationBrief);
 
 // ---------------------------------------------------------------------------
 // The Climate Lab

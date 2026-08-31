@@ -22,6 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 DIRECTOR = (ROOT / "web" / "tectonic-director.js").read_text(
     encoding="utf-8")
+NATION_BRIEF = (ROOT / "web" / "nation-brief.js").read_text(
+    encoding="utf-8")
 NAVIGATION = (ROOT / "web" / "workspace-navigation.js").read_text(
     encoding="utf-8")
 EDITOR = (ROOT / "web" / "editor.js").read_text(encoding="utf-8")
@@ -180,7 +182,8 @@ MECHANISMS = {
         "reason": "a preset replaces every value on the settings sheet",
     },
     RECOVER: {
-        "source": APP + DIRECTOR + EDITOR + CAMPAIGN + REGIONAL,
+        "source": (APP + DIRECTOR + NATION_BRIEF + EDITOR + CAMPAIGN
+                   + REGIONAL),
         "evidence": (
             "atlasStudio.settingsDraft.v1",
             "fantasymap.worldBrief",
