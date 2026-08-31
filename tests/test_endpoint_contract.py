@@ -1,0 +1,205 @@
+"""Phase 4.3 — govern every existing API route and browser API action."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import studio
+from scripts.build_feature_surface import build_feature_surface
+from world.endpoint_contract import (
+    ENDPOINT_CONTRACT_SCHEMA_VERSION,
+    MAX_PROJECT_BACKUP_BYTES,
+    endpoint_contract_report,
+    endpoint_contracts,
+    extract_frontend_actions,
+    extract_server_routes,
+)
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _by_id() -> dict[str, dict]:
+    return {row["id"]: row for row in endpoint_contracts()}
+
+
+def test_route_inventory_is_additive_to_the_preservation_surface():
+    preserved = {
+        row["identity"] for row in build_feature_surface()["api_routes"]
+    }
+    governed = {row["id"] for row in endpoint_contracts()}
+    parser_artifacts = {
+        "GET /api/worlds/{world_id}/render-studio/{path}",
+        "GET /api/worlds/{world_id}/tester-report/{path}",
+    }
+    assert preserved - parser_artifacts <= governed
+    assert not (parser_artifacts & governed)
+    assert {
+        "GET /api/geologic-history/{history_id}/frame/{path}",
+        "GET /api/worlds/{world_id}/physiography/{path}",
+    } <= governed
+
+
+def test_every_endpoint_has_one_complete_versioned_contract():
+    routes = extract_server_routes()
+    contracts = endpoint_contracts()
+    assert [row["identity"] for row in routes] == [
+        row["id"] for row in contracts
+    ]
+    assert len(contracts) == len({row["id"] for row in contracts})
+    required = {
+        "schema_version", "id", "method", "pattern", "request",
+        "response", "authorization", "side_effect", "owner",
+        "compatibility", "test_reference",
+    }
+    for row in contracts:
+        assert required <= set(row), row["id"]
+        assert row["schema_version"] == ENDPOINT_CONTRACT_SCHEMA_VERSION
+        assert row["id"] == f"{row['method']} {row['pattern']}"
+        assert row["owner"]["handler"].endswith(
+            f"_dispatch_{row['method'].lower()}")
+        assert row["owner"]["service"].strip()
+        assert row["response"]["schema_id"].endswith(".response.v1")
+        assert row["response"]["schema"]["type"] in {"object", "string"}
+        assert row["response"]["error_schema"] == "atlas.api.error.v1"
+        assert row["compatibility"]["removal_policy"] == \
+            "separately-approved-compatibility-change"
+        assert row["test_reference"] == "tests/test_endpoint_contract.py"
+
+
+def test_request_parsers_authorization_and_body_limits_match_runtime():
+    for row in endpoint_contracts():
+        request = row["request"]
+        assert request["path_parser"] == "urllib.parse.urlparse"
+        if row["method"] == "GET":
+            assert request == {
+                "path_parser": "urllib.parse.urlparse",
+                "query_parser": "urllib.parse.parse_qs",
+                "body_parser": "none",
+                "max_body_bytes": 0,
+            }
+            assert row["authorization"] == {
+                "policy": "trusted-loopback-host",
+                "guard": "StudioHandler._trusted_host",
+            }
+        elif row["method"] == "DELETE":
+            assert request["body_parser"] == "none"
+            assert request["max_body_bytes"] == 0
+        else:
+            assert request["query_parser"] == "none"
+            assert request["max_body_bytes"] in {
+                studio.MAX_JSON_BODY_BYTES, MAX_PROJECT_BACKUP_BYTES,
+            }
+            assert row["authorization"] == {
+                "policy": (
+                    "trusted-loopback-host+same-process-session-token"),
+                "guard": "StudioHandler._authorize_mutation",
+            }
+
+    backup = _by_id()["POST /api/project-backup/import"]
+    assert backup["request"] == {
+        "path_parser": "urllib.parse.urlparse",
+        "query_parser": "none",
+        "body_parser": "bounded-raw-atlas-stream",
+        "max_body_bytes": 4 * 1024 * 1024 * 1024,
+    }
+
+
+def test_binary_and_structured_response_contracts_are_honest():
+    rows = _by_id()
+    assert rows[
+        "GET /api/worlds/{world_id}/scaled-map"
+    ]["response"]["media_type"] == "image/png"
+    assert rows[
+        "POST /api/worlds/{world_id}/render-studio/preview"
+    ]["response"]["shape"] == "binary"
+    assert rows[
+        "GET /api/worlds/{world_id}/export/svg"
+    ]["response"]["media_type"] == "image/svg+xml"
+    assert rows[
+        "GET /api/worlds/{world_id}/export/project_backup"
+    ]["response"]["media_type"] == "application/x-atlas-project"
+    assert rows["GET /api/worlds"]["response"]["shape"] == "object"
+
+
+def test_side_effect_classes_distinguish_reads_previews_jobs_and_writes():
+    rows = _by_id()
+    assert rows["GET /api/worlds"]["side_effect"] == "read-only"
+    assert rows["GET /api/library/rebuild"]["side_effect"] == \
+        "local-index-rebuild"
+    assert rows["POST /api/creation-checklist"]["side_effect"] == \
+        "read-only-computation"
+    assert rows[
+        "POST /api/worlds/{world_id}/sculpt-preview"
+    ]["side_effect"] == "read-only-computation"
+    assert rows["POST /api/generate"]["side_effect"] == \
+        "background-job-and-world-write"
+    assert rows[
+        "POST /api/worlds/{world_id}/resimulate"
+    ]["side_effect"] == "background-job-and-world-write"
+    assert rows["PATCH /api/worlds/{world_id}"]["side_effect"] == \
+        "local-project-mutation"
+    assert rows["DELETE /api/worlds/{world_id}"]["side_effect"] == \
+        "recoverable-world-delete"
+
+
+def test_service_ownership_is_specific_for_high_risk_families():
+    rows = _by_id()
+    expected = {
+        "POST /api/worlds/{world_id}/travel/route": "world.travel",
+        "POST /api/worlds/{world_id}/resimulate": "world.override",
+        "POST /api/worlds/{world_id}/erosion-lab/accept": "world.erosion_lab",
+        "GET /api/worlds/{world_id}/maps": "world.map_catalog",
+        "GET /api/worlds/{world_id}/physiography/{path}": "world.physiography",
+        "GET /api/geologic-history/{history_id}/frame/{path}": (
+            "world.geologic_history"),
+    }
+    for identity, owner in expected.items():
+        assert rows[identity]["owner"]["service"] == owner
+
+
+def test_every_literal_frontend_action_has_a_governed_endpoint():
+    actions = extract_frontend_actions()
+    assert actions
+    for action in actions:
+        assert action["schema_version"] == ENDPOINT_CONTRACT_SCHEMA_VERSION
+        assert action["method"] in {"GET", "POST", "PATCH", "DELETE"}
+        assert action["sources"] and action["transports"]
+        assert action["endpoint_binding"] == "method-and-normalised-path"
+        assert action["test_reference"] == "tests/test_endpoint_contract.py"
+    report = endpoint_contract_report()
+    assert report["findings"]["frontend_without_endpoint"] == []
+
+
+def test_report_is_deterministic_and_flags_unreferenced_server_routes():
+    first = endpoint_contract_report()
+    second = endpoint_contract_report()
+    assert json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
+    assert first["summary"]["endpoints"] == len(endpoint_contracts())
+    assert first["summary"]["frontend_actions"] == len(
+        extract_frontend_actions())
+    assert first["findings"]["duplicate_endpoint_id"] == []
+    assert first["findings"]["endpoint_without_contract_test"] == []
+    assert first["findings"]["orphan_endpoints"] == sorted(
+        first["findings"]["orphan_endpoints"])
+    assert "GET /api/health" in first["findings"]["orphan_endpoints"]
+
+
+def test_endpoint_contract_report_cli_is_reviewable(tmp_path):
+    command = [sys.executable, "scripts/report_endpoint_contracts.py"]
+    json_run = subprocess.run(
+        command + ["--format", "json"], cwd=ROOT, check=True,
+        capture_output=True, text=True,
+        env={**os.environ, "MPLCONFIGDIR": str(tmp_path / "mpl")})
+    assert json.loads(json_run.stdout) == endpoint_contract_report()
+    markdown_run = subprocess.run(
+        command + ["--format", "markdown"], cwd=ROOT, check=True,
+        capture_output=True, text=True,
+        env={**os.environ, "MPLCONFIGDIR": str(tmp_path / "mpl")})
+    assert "# Atlas endpoint contract report" in markdown_run.stdout
+    assert "| Frontend Without Endpoint | 0 |" in markdown_run.stdout
+    assert "### Orphan Endpoints" in markdown_run.stdout

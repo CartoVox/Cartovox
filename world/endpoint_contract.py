@@ -1,0 +1,549 @@
+"""Governed contracts for Atlas Studio's local HTTP surface.
+
+The HTTP dispatcher remains the runtime source of truth.  This module reads
+its route conditions, adds reviewed operational metadata, and compares those
+routes with literal API actions in the browser source.  It deliberately does
+not register or dispatch routes, so adopting the contract cannot rename or
+remove an existing endpoint.
+"""
+
+from __future__ import annotations
+
+import ast
+from collections import Counter
+from pathlib import Path
+import re
+from typing import Any, Iterable
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ENDPOINT_CONTRACT_SCHEMA_VERSION = 1
+MAX_JSON_BODY_BYTES = 36 * 1024 * 1024
+MAX_PROJECT_BACKUP_BYTES = 4 * 1024 * 1024 * 1024
+
+# The AST inventory cannot infer path shapes assembled through ``split`` and
+# length checks.  These are actual branches in studio.py, not proposed routes.
+DECLARED_DYNAMIC_ROUTES = (
+    ("GET", "/api/geologic-history/{history_id}/frame/{path}"),
+    ("GET", "/api/worlds/{world_id}/physiography/{path}"),
+)
+
+# A containing family condition followed by exact suffix checks can otherwise
+# appear as a route accepting arbitrary descendants.  The handler rejects
+# these broad shapes; retain only its concrete child routes.
+NON_ROUTES = frozenset({
+    ("GET", "/api/worlds/{world_id}/render-studio/{path}"),
+    ("GET", "/api/worlds/{world_id}/tester-report/{path}"),
+})
+
+
+def _literal_strings(node: ast.AST) -> set[str]:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return {node.value}
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return set().union(*(_literal_strings(item) for item in node.elts))
+    return set()
+
+
+def _path_constraints(node: ast.AST) -> dict[str, set[str]]:
+    out = {"exact": set(), "starts": set(), "ends": set(), "contains": set()}
+    for part in ast.walk(node):
+        if isinstance(part, ast.Call) and isinstance(part.func, ast.Attribute):
+            if (isinstance(part.func.value, ast.Name)
+                    and part.func.value.id == "path"
+                    and part.func.attr in {"startswith", "endswith"}
+                    and part.args):
+                key = "starts" if part.func.attr == "startswith" else "ends"
+                out[key].update(_literal_strings(part.args[0]))
+        elif isinstance(part, ast.Compare) and len(part.ops) == 1:
+            left = part.left
+            right = part.comparators[0]
+            op = part.ops[0]
+            if isinstance(left, ast.Name) and left.id == "path":
+                if isinstance(op, ast.Eq):
+                    out["exact"].update(_literal_strings(right))
+                elif isinstance(op, ast.In):
+                    out["exact"].update(_literal_strings(right))
+            elif (isinstance(right, ast.Name) and right.id == "path"
+                  and isinstance(op, ast.In)):
+                out["contains"].update(_literal_strings(left))
+    return out
+
+
+def _merge_constraints(*rows: dict[str, set[str]]) -> dict[str, set[str]]:
+    return {
+        key: set().union(*(row.get(key, set()) for row in rows))
+        for key in ("exact", "starts", "ends", "contains")
+    }
+
+
+def _route_base(prefix: str) -> str:
+    known = {
+        "/api/worlds/": "/api/worlds/{world_id}",
+        "/api/geologic-history/": "/api/geologic-history/{history_id}",
+        "/api/trash/": "/api/trash/{entry_id}",
+    }
+    return known.get(prefix, prefix.rstrip("/") + "/{path}")
+
+
+def _route_patterns(constraints: dict[str, set[str]]) -> set[str]:
+    patterns = {
+        path for path in constraints["exact"] if path.startswith("/api/")
+    }
+    for prefix in constraints["starts"]:
+        if not prefix.startswith("/api/"):
+            continue
+        base = _route_base(prefix)
+        suffixes = {
+            suffix for suffix in constraints["ends"] if suffix.startswith("/")
+        }
+        fragments = {
+            value for value in constraints["contains"]
+            if value.startswith("/")
+        }
+        if suffixes:
+            for suffix in suffixes:
+                missing_fragments = {
+                    fragment for fragment in fragments
+                    if fragment.rstrip("/") not in suffix
+                }
+                if missing_fragments:
+                    patterns.update(
+                        base + fragment.rstrip("/") + "/{path}" + suffix
+                        for fragment in missing_fragments
+                    )
+                else:
+                    patterns.add(base + suffix)
+            continue
+        if fragments:
+            patterns.update(base + fragment.rstrip("/") + "/{path}"
+                            for fragment in fragments)
+        else:
+            patterns.add(base)
+    return patterns
+
+
+def extract_server_routes(
+        studio_path: Path | None = None, *,
+        include_parser_artifacts: bool = False) -> list[dict[str, str]]:
+    """Extract the additive public API surface from the guarded dispatchers."""
+    path = studio_path or ROOT / "studio.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    methods = {
+        "_dispatch_get": "GET",
+        "_dispatch_post": "POST",
+        "_dispatch_patch": "PATCH",
+        "_dispatch_delete": "DELETE",
+    }
+    found: set[tuple[str, str]] = set(DECLARED_DYNAMIC_ROUTES)
+
+    def walk_statements(statements: Iterable[ast.stmt], method: str,
+                        inherited: dict[str, set[str]]) -> None:
+        for statement in statements:
+            if not isinstance(statement, ast.If):
+                continue
+            own = _path_constraints(statement.test)
+            combined = _merge_constraints(inherited, own)
+            effective = combined
+            if (not own["exact"] and not own["starts"]
+                    and (inherited["exact"] or inherited["ends"])):
+                effective = {
+                    "exact": set(), "starts": set(), "ends": set(),
+                    "contains": set(),
+                }
+            for pattern in _route_patterns(effective):
+                found.add((method, pattern))
+            walk_statements(statement.body, method, combined)
+            if (len(statement.orelse) == 1
+                    and isinstance(statement.orelse[0], ast.If)):
+                walk_statements(statement.orelse, method, inherited)
+            else:
+                walk_statements(statement.orelse, method, combined)
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name in methods:
+            walk_statements(node.body, methods[node.name], {
+                "exact": set(), "starts": set(), "ends": set(),
+                "contains": set(),
+            })
+    if not include_parser_artifacts:
+        found.difference_update(NON_ROUTES)
+    return [
+        {"identity": f"{method} {pattern}", "method": method,
+         "pattern": pattern}
+        for method, pattern in sorted(found)
+    ]
+
+
+SERVICE_OWNER_RULES = (
+    ("/render-studio", "world.render_studio"),
+    ("/tester-report", "world.tester_report"),
+    ("/erosion-lab", "world.erosion_lab"),
+    ("/tectonic-director", "world.tectonic_director"),
+    ("/tectonic-intent", "world.tectonic_intent"),
+    ("/geologic-histor", "world.geologic_history"),
+    ("/travel/", "world.travel"),
+    ("/campaigns", "world.campaign"),
+    ("/regional-projects", "world.regional_projects"),
+    ("/historical-map", "world.historical_maps"),
+    ("/climate-", "world.climate_lab"),
+    ("/health", "world.health"),
+    ("/feature-terrain", "world.feature_terrain"),
+    ("/feature-class", "world.feature_classification"),
+    ("/feature-realm", "world.feature_realm"),
+    ("/feature-fantasy", "world.feature_fantasy"),
+    ("/feature-route", "world.feature_routes"),
+    ("/feature-civilization", "world.feature_civilization"),
+    ("/feature-selection", "world.feature_selection"),
+    ("/sculpt-preview", "world.sculpt_preview"),
+    ("/resimulate", "world.override"),
+    ("/revisions/", "world.manifest"),
+    ("/upgrade-resolution", "world.resolution_upgrade"),
+    ("/checkpoint", "world.manifest"),
+    ("/edits", "world.feature_edits"),
+    ("/lore_overrides", "world.lore_override"),
+    ("/lore-map", "world.lore_map"),
+    ("/maps", "world.map_catalog"),
+    ("/dynamic-map", "world.dynamic_maps"),
+    ("/scaled-map", "world.upsample"),
+    ("/styles/", "world.styles"),
+    ("/region", "world.regions"),
+    ("/physiography", "world.physiography"),
+    ("/classification", "world.planet_classes"),
+    ("/aquifers", "world.aquifers"),
+    ("/calendar", "world.calendar"),
+    ("/domestication", "world.domestication"),
+    ("/downscale", "world.downscale"),
+    ("/cell", "world.cell_inspector"),
+    ("/cartographer-packs", "world.cartographer_packs"),
+    ("/handbooks/", "world.handbook"),
+    ("/codex/", "world.codex"),
+    ("/rainfall-bands", "world.dynamic_maps"),
+    ("/nation-brief", "world.nation_brief"),
+    ("/names", "world.names"),
+    ("/lore", "world.lore"),
+    ("/atlas/", "world.plates"),
+    ("/plates", "world.plates"),
+    ("/export/mercator", "world.projection"),
+    ("/export/scientific_zip", "world.scientific_export"),
+    ("/export/project_backup", "world.project_backup"),
+    ("/export/", "world.export"),
+    ("/project-backup", "world.project_backup"),
+    ("/trash", "world.manager"),
+    ("/worlds", "world.manager"),
+    ("/generate", "generate.build_world"),
+    ("/search", "world.search"),
+    ("/variations", "world.search"),
+    ("/scan", "world.preview"),
+    ("/preview", "world.preview"),
+    ("/creation-checklist", "world.creation_checklist"),
+    ("/edit-plan", "world.edit_plan"),
+    ("/settings-help", "world.setting_help"),
+    ("/setting-preview", "world.setting_preview"),
+    ("/config", "world.config"),
+    ("/presets", "world.presets"),
+    ("/briefs", "world.brief"),
+    ("/workflows", "world.workflows"),
+    ("/planet-classes", "world.planet_classes"),
+    ("/app-", "studio.application"),
+)
+
+
+def _service_owner(pattern: str) -> str:
+    for marker, owner in SERVICE_OWNER_RULES:
+        if marker in pattern:
+            return owner
+    return "studio.application"
+
+
+def _response_contract(method: str, pattern: str) -> dict[str, Any]:
+    media_type = "application/json"
+    shape = "object"
+    if pattern.endswith("/initial-continent") or "/frame/" in pattern:
+        media_type, shape = "image/png", "binary"
+    elif any(marker in pattern for marker in (
+            "/dynamic-map", "/scaled-map", "/downscale/image",
+            "/region/image", "/styles/", "/erosion-lab/overlay")):
+        media_type, shape = "image/png", "binary"
+    elif pattern.endswith(("/export/mercator", "/render-studio/view")):
+        media_type, shape = "image/png", "binary"
+    elif pattern.endswith("/render-studio/preview"):
+        media_type, shape = "image/png", "binary"
+    elif pattern.endswith("/export/svg"):
+        media_type, shape = "image/svg+xml", "binary"
+    elif pattern.endswith("/export/geojson"):
+        media_type, shape = "application/geo+json", "object"
+    elif pattern.endswith(("/zip", "/vector_zip", "/scientific_zip")):
+        media_type, shape = "application/zip", "binary"
+    elif pattern.endswith("/export/project_backup"):
+        media_type, shape = "application/x-atlas-project", "binary"
+    elif any(marker in pattern for marker in (
+            "/file/", "/render-studio/download",
+            "/tester-report/download")):
+        media_type, shape = "negotiated file type", "binary"
+    slug = re.sub(r"[^a-z0-9]+", ".", pattern.lower()).strip(".")
+    schema = ({"type": "object"} if shape == "object" else {
+        "type": "string", "contentEncoding": "binary",
+        "contentMediaType": media_type,
+    })
+    return {
+        "schema_id": f"atlas.api.{method.lower()}.{slug}.response.v1",
+        "media_type": media_type,
+        "shape": shape,
+        "schema": schema,
+        "error_schema": "atlas.api.error.v1",
+    }
+
+
+READ_COMPUTE_POSTS = frozenset({
+    "/api/creation-checklist", "/api/edit-plan", "/api/scan",
+    "/api/search", "/api/settings-help", "/api/tectonic-intent/check",
+    "/api/tectonic-director/preflight", "/api/planet-classes/resolve",
+    "/api/preview", "/api/variations", "/api/import-workshop/inspect",
+})
+READ_COMPUTE_SUFFIXES = (
+    "/climate-compare", "/erosion-lab/preview",
+    "/feature-civilization-operation", "/feature-class-operation",
+    "/feature-fantasy-operation", "/feature-realm-operation",
+    "/feature-route-operation", "/feature-terrain-operation",
+    "/nation-brief/check", "/render-studio/plan", "/sculpt-preview",
+    "/tester-report/preview", "/travel/route",
+)
+JOB_CONTROL_SUFFIXES = (
+    "/atlas/render-deferred", "/atlas/render-unlabelled",
+    "/atlas/render-variants", "/erosion-lab/accept", "/render-studio/render",
+    "/resimulate", "/restore", "/upgrade-resolution",
+)
+
+
+def _side_effect(method: str, pattern: str) -> str:
+    if method == "GET":
+        if pattern == "/api/library/rebuild":
+            return "local-index-rebuild"
+        if pattern == "/api/search":
+            return "read-with-index-cache"
+        if pattern.endswith((
+                "/downscale/image", "/erosion-lab/overlay",
+                "/export/mercator", "/render-studio/download",
+                "/render-studio/view", "/tester-report/download")):
+            return "derived-artifact-write"
+        if any(marker in pattern for marker in (
+                "/scaled-map", "/styles/")):
+            return "local-cache-write"
+        if pattern.endswith(("/downscale", "/dynamic-map")):
+            return "read-only-computation"
+        return "read-only"
+    if pattern in READ_COMPUTE_POSTS or pattern.endswith(READ_COMPUTE_SUFFIXES):
+        return "read-only-computation"
+    if pattern == "/api/generate/cancel":
+        return "job-control"
+    if pattern == "/api/generate" or pattern.endswith(JOB_CONTROL_SUFFIXES):
+        return "background-job-and-world-write"
+    if pattern.endswith(("/render-studio/preview", "/tester-report/write")):
+        return "derived-artifact-write"
+    if method == "DELETE":
+        return "recoverable-world-delete"
+    return "local-project-mutation"
+
+
+def endpoint_contracts(studio_path: Path | None = None) -> list[dict[str, Any]]:
+    """Return a deterministic contract for every extracted API route."""
+    contracts = []
+    for route in extract_server_routes(studio_path):
+        method = route["method"]
+        pattern = route["pattern"]
+        raw_upload = pattern == "/api/project-backup/import"
+        accepts_body = method in {"POST", "PATCH"}
+        max_body = (MAX_PROJECT_BACKUP_BYTES if raw_upload else
+                    MAX_JSON_BODY_BYTES if accepts_body else 0)
+        contracts.append({
+            "schema_version": ENDPOINT_CONTRACT_SCHEMA_VERSION,
+            "id": route["identity"],
+            "method": method,
+            "pattern": pattern,
+            "request": {
+                "path_parser": "urllib.parse.urlparse",
+                "query_parser": (
+                    "urllib.parse.parse_qs" if method == "GET" else "none"),
+                "body_parser": (
+                    "bounded-raw-atlas-stream" if raw_upload else
+                    "bounded-json-object" if accepts_body else "none"),
+                "max_body_bytes": max_body,
+            },
+            "response": _response_contract(method, pattern),
+            "authorization": {
+                "policy": (
+                    "trusted-loopback-host" if method == "GET" else
+                    "trusted-loopback-host+same-process-session-token"),
+                "guard": (
+                    "StudioHandler._trusted_host" if method == "GET" else
+                    "StudioHandler._authorize_mutation"),
+            },
+            "side_effect": _side_effect(method, pattern),
+            "owner": {
+                "handler": f"studio.StudioHandler._dispatch_{method.lower()}",
+                "service": _service_owner(pattern),
+            },
+            "compatibility": {
+                "status": "public-existing-route",
+                "removal_policy": "separately-approved-compatibility-change",
+            },
+            "test_reference": "tests/test_endpoint_contract.py",
+        })
+    return contracts
+
+
+FETCH_RE = re.compile(
+    r"\bfetch\(\s*(?P<quote>[`\"'])(?P<url>.*?)(?P=quote)", re.DOTALL)
+OPEN_RE = re.compile(
+    r"\bwindow\.open\(\s*(?P<quote>[`\"'])(?P<url>.*?)(?P=quote)",
+    re.DOTALL)
+SOURCE_RE = re.compile(
+    r"\.src\s*=\s*(?P<quote>[`\"'])(?P<url>.*?)(?P=quote)", re.DOTALL)
+BASE_RE = re.compile(
+    r"\b(?:const|let|var)\s+(?P<name>[a-zA-Z_$][\w$]*)\s*=\s*"
+    r"(?P<quote>[`\"'])(?P<url>/api/.*?)(?P=quote)", re.DOTALL)
+
+
+def _normalise_frontend_path(raw: str, bases: dict[str, str]) -> str | None:
+    value = raw.strip()
+    base_match = re.match(r"\$\{([a-zA-Z_$][\w$]*)\}", value)
+    if base_match and base_match.group(1) in bases:
+        value = bases[base_match.group(1)] + value[base_match.end():]
+    if not value.startswith("/api/"):
+        return None
+    # Common callers build ``?lat=…`` or a URLSearchParams suffix separately.
+    # That interpolation belongs to the query contract, not the route path.
+    value = re.sub(r"(?<!/)\$\{(?:query|params)\}$", "", value)
+    value = value.split("?", 1)[0]
+    value = re.sub(r"\$\{[^}]+\}", "{value}", value)
+    parts = value.split("/")
+    for index, part in enumerate(parts):
+        if part != "{value}":
+            continue
+        previous = parts[index - 1] if index else ""
+        if previous == "worlds":
+            parts[index] = "{world_id}"
+        elif previous == "geologic-history":
+            parts[index] = "{history_id}"
+        elif previous == "trash":
+            parts[index] = "{entry_id}"
+        else:
+            parts[index] = "{path}"
+    pattern = "/".join(parts)
+    if "/file/{path}" in pattern:
+        pattern = pattern.split("/file/{path}", 1)[0] + "/file/{path}"
+    if "/styles/{path}" in pattern:
+        pattern = pattern.split("/styles/{path}", 1)[0] + "/styles/{path}"
+    return pattern.rstrip("/") or "/"
+
+
+def extract_frontend_actions(web_dir: Path | None = None) -> list[dict[str, Any]]:
+    """Extract literal browser API actions without executing the dashboard."""
+    directory = web_dir or ROOT / "web"
+    records: dict[tuple[str, str], dict[str, Any]] = {}
+    for path in sorted(directory.glob("*.js")):
+        if path.name.endswith(".min.js"):
+            continue
+        source = path.read_text(encoding="utf-8")
+        bases = {
+            match.group("name"): match.group("url")
+            for match in BASE_RE.finditer(source)
+        }
+        matches = [
+            *( (match, "fetch") for match in FETCH_RE.finditer(source)),
+            *( (match, "window.open") for match in OPEN_RE.finditer(source)),
+            *( (match, "image.src") for match in SOURCE_RE.finditer(source)),
+        ]
+        for match, transport in matches:
+            pattern = _normalise_frontend_path(match.group("url"), bases)
+            if not pattern:
+                continue
+            method = "GET"
+            if transport == "fetch":
+                tail = source[match.end():match.end() + 500]
+                tail = tail.split(");", 1)[0]
+                method_match = re.search(
+                    r"\bmethod\s*:\s*['\"](GET|POST|PATCH|DELETE)['\"]",
+                    tail, re.IGNORECASE)
+                if method_match:
+                    method = method_match.group(1).upper()
+            key = (method, pattern)
+            line = source.count("\n", 0, match.start()) + 1
+            record = records.setdefault(key, {
+                "schema_version": ENDPOINT_CONTRACT_SCHEMA_VERSION,
+                "id": f"{method} {pattern}", "method": method,
+                "pattern": pattern, "sources": [], "transports": [],
+                "endpoint_binding": "method-and-normalised-path",
+                "test_reference": "tests/test_endpoint_contract.py",
+            })
+            record["sources"].append(
+                f"web/{path.name}:{line}")
+            record["transports"].append(transport)
+    for record in records.values():
+        record["sources"] = sorted(set(record["sources"]))
+        record["transports"] = sorted(set(record["transports"]))
+    return [records[key] for key in sorted(records)]
+
+
+def _pattern_regex(pattern: str) -> re.Pattern[str]:
+    escaped = re.escape(pattern)
+    escaped = re.sub(r"\\\{[^}]+\\\}", r"[^/]+", escaped)
+    return re.compile(f"^{escaped}$")
+
+
+def _action_has_endpoint(action: dict[str, Any], endpoints: list[dict]) -> bool:
+    return any(
+        action["method"] == endpoint["method"]
+        and (_pattern_regex(endpoint["pattern"]).match(action["pattern"])
+             or _pattern_regex(action["pattern"]).match(endpoint["pattern"]))
+        for endpoint in endpoints
+    )
+
+
+def endpoint_contract_report(root: Path | None = None) -> dict[str, Any]:
+    """Return deterministic route/action governance findings."""
+    project_root = root or ROOT
+    endpoints = endpoint_contracts(project_root / "studio.py")
+    actions = extract_frontend_actions(project_root / "web")
+    endpoint_ids = {row["id"] for row in endpoints}
+    action_ids = {
+        endpoint["id"] for endpoint in endpoints
+        if any(_action_has_endpoint(action, [endpoint]) for action in actions)
+    }
+    counts = Counter(row["id"] for row in endpoints)
+    duplicate_ids = sorted(key for key, value in counts.items() if value > 1)
+    frontend_without_endpoint = sorted(
+        action["id"] for action in actions
+        if not _action_has_endpoint(action, endpoints))
+    return {
+        "schema_version": ENDPOINT_CONTRACT_SCHEMA_VERSION,
+        "semantics": {
+            "orphan_endpoint": (
+                "No literal fetch, window.open, or image.src binding was found "
+                "in first-party browser JavaScript. Server-provided URLs, local "
+                "integration routes, and compatibility reads may be intentional."
+            ),
+            "frontend_without_endpoint": (
+                "A literal first-party browser transport has no matching "
+                "method-and-path contract and must be fixed before release."
+            ),
+        },
+        "summary": {
+            "endpoints": len(endpoints),
+            "frontend_actions": len(actions),
+            "orphan_endpoints": len(endpoint_ids - action_ids),
+            "frontend_without_endpoint": len(frontend_without_endpoint),
+            "duplicate_endpoint_id": len(duplicate_ids),
+            "endpoint_without_contract_test": sum(
+                not bool(row.get("test_reference")) for row in endpoints),
+        },
+        "findings": {
+            "orphan_endpoints": sorted(endpoint_ids - action_ids),
+            "frontend_without_endpoint": frontend_without_endpoint,
+            "duplicate_endpoint_id": duplicate_ids,
+            "endpoint_without_contract_test": sorted(
+                row["id"] for row in endpoints
+                if not row.get("test_reference")),
+        },
+    }

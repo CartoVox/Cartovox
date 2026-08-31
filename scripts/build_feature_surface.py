@@ -26,7 +26,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Any, Iterable
+from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -162,143 +162,13 @@ def _html_surface() -> dict[str, Any]:
     }
 
 
-def _literal_strings(node: ast.AST) -> set[str]:
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return {node.value}
-    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
-        return set().union(*(_literal_strings(item) for item in node.elts))
-    return set()
-
-
-def _path_constraints(node: ast.AST) -> dict[str, set[str]]:
-    out = {"exact": set(), "starts": set(), "ends": set(), "contains": set()}
-    for part in ast.walk(node):
-        if isinstance(part, ast.Call) and isinstance(part.func, ast.Attribute):
-            if (isinstance(part.func.value, ast.Name)
-                    and part.func.value.id == "path"
-                    and part.func.attr in {"startswith", "endswith"}
-                    and part.args):
-                key = "starts" if part.func.attr == "startswith" else "ends"
-                out[key].update(_literal_strings(part.args[0]))
-        elif isinstance(part, ast.Compare) and len(part.ops) == 1:
-            left = part.left
-            right = part.comparators[0]
-            op = part.ops[0]
-            if isinstance(left, ast.Name) and left.id == "path":
-                if isinstance(op, ast.Eq):
-                    out["exact"].update(_literal_strings(right))
-                elif isinstance(op, ast.In):
-                    out["exact"].update(_literal_strings(right))
-            elif (isinstance(right, ast.Name) and right.id == "path"
-                  and isinstance(op, ast.In)):
-                out["contains"].update(_literal_strings(left))
-    return out
-
-
-def _merge_constraints(*rows: dict[str, set[str]]) -> dict[str, set[str]]:
-    return {
-        key: set().union(*(row.get(key, set()) for row in rows))
-        for key in ("exact", "starts", "ends", "contains")
-    }
-
-
-def _route_base(prefix: str) -> str:
-    known = {
-        "/api/worlds/": "/api/worlds/{world_id}",
-        "/api/geologic-history/": "/api/geologic-history/{history_id}",
-        "/api/trash/": "/api/trash/{entry_id}",
-    }
-    return known.get(prefix, prefix.rstrip("/") + "/{path}")
-
-
-def _route_patterns(constraints: dict[str, set[str]]) -> set[str]:
-    patterns = {
-        path for path in constraints["exact"] if path.startswith("/api/")
-    }
-    for prefix in constraints["starts"]:
-        if not prefix.startswith("/api/"):
-            continue
-        base = _route_base(prefix)
-        suffixes = {
-            suffix for suffix in constraints["ends"] if suffix.startswith("/")
-        }
-        fragments = {
-            value for value in constraints["contains"]
-            if value.startswith("/")
-        }
-        if suffixes:
-            for suffix in suffixes:
-                missing_fragments = {
-                    fragment for fragment in fragments
-                    if fragment.rstrip("/") not in suffix
-                }
-                if missing_fragments:
-                    patterns.update(
-                        base + fragment.rstrip("/") + "/{path}" + suffix
-                        for fragment in missing_fragments
-                    )
-                else:
-                    patterns.add(base + suffix)
-            continue
-        if fragments:
-            patterns.update(base + fragment.rstrip("/") + "/{path}"
-                            for fragment in fragments)
-        else:
-            patterns.add(base)
-    return patterns
-
-
 def _api_routes() -> list[dict[str, str]]:
-    tree = ast.parse((ROOT / "studio.py").read_text(encoding="utf-8"),
-                     filename="studio.py")
-    methods = {
-        "_dispatch_get": "GET",
-        "_dispatch_post": "POST",
-        "_dispatch_patch": "PATCH",
-        "_dispatch_delete": "DELETE",
-    }
-    found: set[tuple[str, str]] = set()
-
-    def walk_statements(statements: Iterable[ast.stmt], method: str,
-                        inherited: dict[str, set[str]]) -> None:
-        for statement in statements:
-            if not isinstance(statement, ast.If):
-                continue
-            own = _path_constraints(statement.test)
-            combined = _merge_constraints(inherited, own)
-            # An inner ``if path.endswith('/image')`` often selects behavior
-            # inside a route already identified by its parent's complete
-            # suffix.  Do not invent a new top-level ``/image`` endpoint from
-            # that refinement.  Inner suffixes do combine with a parent that
-            # supplied only a prefix/family marker.
-            effective = combined
-            if (not own["exact"] and not own["starts"]
-                    and (inherited["exact"] or inherited["ends"])):
-                effective = {
-                    "exact": set(), "starts": set(), "ends": set(),
-                    "contains": set(),
-                }
-            for pattern in _route_patterns(effective):
-                found.add((method, pattern))
-            walk_statements(statement.body, method, combined)
-            # ``elif`` is represented as the sole statement in ``orelse`` and
-            # is a sibling condition, not a child of the preceding branch.
-            if len(statement.orelse) == 1 and isinstance(statement.orelse[0], ast.If):
-                walk_statements(statement.orelse, method, inherited)
-            else:
-                walk_statements(statement.orelse, method, combined)
-
-    for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef) and node.name in methods:
-            walk_statements(node.body, methods[node.name], {
-                "exact": set(), "starts": set(), "ends": set(),
-                "contains": set(),
-            })
-    return [
-        {"identity": f"{method} {pattern}", "method": method,
-         "pattern": pattern}
-        for method, pattern in sorted(found)
-    ]
+    from world.endpoint_contract import extract_server_routes
+    # Preserve the v0.7.6 AST inventory exactly, including its two historical
+    # broad-family parser artifacts.  Endpoint governance filters those shapes
+    # because Studio never served them as concrete routes.
+    return extract_server_routes(
+        ROOT / "studio.py", include_parser_artifacts=True)
 
 
 def _workflow_surface() -> dict[str, Any]:
