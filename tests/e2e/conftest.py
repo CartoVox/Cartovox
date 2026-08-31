@@ -1,0 +1,359 @@
+"""Isolated real-browser fixtures for Atlas Studio.
+
+The ordinary unit suite collects these tests but skips them unless
+``ATLAS_E2E=1``.  That keeps a browser download out of normal development and
+release dependencies while giving CI one explicit, reproducible browser job.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import threading
+import time
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Iterator
+
+import pytest
+
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+TESTS_ROOT = REPOSITORY_ROOT / "tests"
+if str(TESTS_ROOT) not in sys.path:
+    sys.path.insert(0, str(TESTS_ROOT))
+
+# Pytest imports nested conftests under the short module name ``conftest``.
+# Re-export the source helpers expected by older suites so collecting E2E and
+# unit tests together cannot make collection order change the available API.
+from source_helpers import code_between, strip_comments  # noqa: E402,F401
+
+E2E_ENABLED = os.environ.get("ATLAS_E2E") == "1"
+VIEWPORTS = (
+    {"name": "desktop", "width": 1440, "height": 1000},
+    {"name": "compact", "width": 390, "height": 844},
+)
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Make the browser suite opt-in instead of surprising unit-test runs."""
+    if E2E_ENABLED:
+        return
+    reason = "set ATLAS_E2E=1 to run the real-browser suite"
+    skip = pytest.mark.skip(reason=reason)
+    for item in items:
+        if item.get_closest_marker("e2e"):
+            item.add_marker(skip)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]):
+    """Expose the call outcome to fixture teardown for failure-only artifacts."""
+    outcome = yield
+    report = outcome.get_result()
+    setattr(item, f"rep_{report.when}", report)
+
+
+@dataclass
+class AtlasServer:
+    url: str
+    data_root: Path
+    world_dir: Path
+    logs: list[str]
+
+
+@dataclass
+class BrowserFailures:
+    console_errors: list[str] = field(default_factory=list)
+    page_errors: list[str] = field(default_factory=list)
+    request_failures: list[str] = field(default_factory=list)
+    dialogs: list[str] = field(default_factory=list)
+    ignore_navigation_aborts: bool = False
+
+    def messages(self) -> list[str]:
+        rows: list[str] = []
+        rows.extend(f"console: {value}" for value in self.console_errors)
+        rows.extend(f"page: {value}" for value in self.page_errors)
+        rows.extend(f"request: {value}" for value in self.request_failures)
+        rows.extend(f"dialog: {value}" for value in self.dialogs)
+        return rows
+
+
+@dataclass
+class AtlasBrowserPage:
+    page: Any
+    context: Any
+    viewport: dict[str, Any]
+    server: AtlasServer
+    failures: BrowserFailures
+
+    def open_fixture_world(self) -> None:
+        card = self.page.get_by_role(
+            "button", name="Open Meridian Test World", exact=True)
+        card.wait_for(state="visible")
+        card.click()
+        self.page.locator("#tab-studio.active").wait_for(state="visible")
+        self.page.locator("#active-world-title").filter(
+            has_text="Meridian Test World").wait_for(state="visible")
+        self.page.locator("#active-world-badge").filter(
+            has_text="r0001").wait_for(state="visible")
+
+    def open_workspace(self, name: str, tab_id: str) -> None:
+        self.page.locator(
+            f'.workspace-btn[data-workspace="{name}"]').click()
+        # Primary workspaces deliberately resume their last contextual tab.
+        # Journey helpers request an exact surface, so route there after the
+        # resume behaviour has had its turn.
+        target = self.page.locator(f"#tab-{tab_id}")
+        if "active" not in (target.get_attribute("class") or "").split():
+            self.page.locator(f'.tab-btn[data-tab="{tab_id}"]').click()
+        self.page.locator(f"#tab-{tab_id}.active").wait_for(state="visible")
+
+    def open_tab(self, tab_id: str) -> None:
+        self.page.locator(f'.tab-btn[data-tab="{tab_id}"]').click()
+        self.page.locator(f"#tab-{tab_id}.active").wait_for(state="visible")
+
+    def reload(self) -> None:
+        """Reload deliberately without treating superseded fetches as faults."""
+        self.failures.ignore_navigation_aborts = True
+        try:
+            self.page.reload(wait_until="domcontentloaded")
+        finally:
+            self.failures.ignore_navigation_aborts = False
+        self.page.locator("#archive-grid article.world-card").wait_for(
+            state="visible")
+        self.page.wait_for_function("""
+          document.querySelector('#tab-explorer')?.dataset.createRouteState
+            !== 'loading'
+        """, timeout=10_000)
+
+
+def _fixture_world(data_root: Path) -> Path:
+    from professionalization_world import build_professionalization_world
+    from world.manifest import read_json, record_revision
+    from world.manager import rebuild_index
+    from world.paths import worlds_root
+
+    world_dir = build_professionalization_world(worlds_root())
+    config = read_json(str(world_dir / "world_config.json"), {})
+    record_revision(
+        str(world_dir), kind="generate", label="Browser fixture baseline",
+        resolved_config=config,
+    )
+    rebuild_index()
+    return world_dir
+
+
+@pytest.fixture(scope="session")
+def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServer]:
+    """Serve one disposable Atlas library on an ephemeral loopback port."""
+    if not E2E_ENABLED:
+        pytest.skip("set ATLAS_E2E=1 to run the real-browser suite")
+
+    data_root = tmp_path_factory.mktemp("atlas-e2e-data")
+    matplotlib_root = tmp_path_factory.mktemp("atlas-e2e-matplotlib")
+    prior_data = os.environ.get("ATLAS_STUDIO_DATA_DIR")
+    prior_matplotlib = os.environ.get("MPLCONFIGDIR")
+    os.environ["ATLAS_STUDIO_DATA_DIR"] = str(data_root)
+    os.environ["MPLCONFIGDIR"] = str(matplotlib_root)
+
+    import studio
+
+    logs: list[str] = []
+    log_lock = threading.Lock()
+    original_log_message = studio.StudioHandler.log_message
+
+    def capture_log(_handler: Any, format_string: str, *args: Any) -> None:
+        with log_lock:
+            logs.append(format_string % args)
+
+    studio.StudioHandler.log_message = capture_log
+    server = None
+    thread = None
+    try:
+        world_dir = _fixture_world(data_root)
+        server, port = studio.create_server(port=0, host="127.0.0.1")
+        thread = threading.Thread(
+            target=server.serve_forever,
+            kwargs={"poll_interval": 0.05},
+            name="atlas-e2e-server",
+            daemon=True,
+        )
+        thread.start()
+        # Use the advertised host.  This also exercises the same Origin/Host
+        # pairing an author sees when launching Studio from the terminal.
+        url = f"http://localhost:{port}/"
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                with urllib.request.urlopen(url, timeout=1) as response:
+                    if response.status == 200:
+                        break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("Atlas Studio test server did not start")
+                time.sleep(0.05)
+        yield AtlasServer(
+            url=url, data_root=data_root, world_dir=world_dir, logs=logs)
+    finally:
+        if server is not None:
+            server.shutdown()
+            server.server_close()
+        if thread is not None:
+            thread.join(timeout=5)
+        studio.StudioHandler.log_message = original_log_message
+        if prior_data is None:
+            os.environ.pop("ATLAS_STUDIO_DATA_DIR", None)
+        else:
+            os.environ["ATLAS_STUDIO_DATA_DIR"] = prior_data
+        if prior_matplotlib is None:
+            os.environ.pop("MPLCONFIGDIR", None)
+        else:
+            os.environ["MPLCONFIGDIR"] = prior_matplotlib
+
+
+@pytest.fixture(scope="session")
+def browser_engine() -> Iterator[Any]:
+    """Launch Chromium without importing Playwright during ordinary tests."""
+    if not E2E_ENABLED:
+        pytest.skip("set ATLAS_E2E=1 to run the real-browser suite")
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError as error:
+        pytest.fail(
+            "Playwright is missing; install requirements-test.txt before "
+            f"running browser tests ({error})")
+
+    with sync_playwright() as runtime:
+        options: dict[str, Any] = {"headless": True}
+        executable = os.environ.get("ATLAS_E2E_EXECUTABLE")
+        if executable:
+            options["executable_path"] = executable
+        browser = runtime.chromium.launch(**options)
+        try:
+            yield browser
+        finally:
+            browser.close()
+
+
+@pytest.fixture(params=VIEWPORTS, ids=lambda value: value["name"])
+def viewport(request: pytest.FixtureRequest) -> dict[str, Any]:
+    return dict(request.param)
+
+
+def _artifact_directory(request: pytest.FixtureRequest,
+                        viewport: dict[str, Any]) -> Path:
+    configured = os.environ.get("ATLAS_E2E_ARTIFACTS")
+    root = Path(configured) if configured else (
+        REPOSITORY_ROOT / "out" / "test-artifacts" / "e2e")
+    safe_node = re.sub(r"[^a-zA-Z0-9_.-]+", "-", request.node.nodeid)
+    return root / f"{safe_node}-{viewport['name']}"
+
+
+def _write_failure_artifacts(session: AtlasBrowserPage,
+                             directory: Path, server_log_start: int) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    try:
+        session.page.screenshot(
+            path=str(directory / "page.png"), full_page=True)
+    except Exception as error:  # pragma: no cover - only a diagnostic fallback
+        (directory / "screenshot-error.txt").write_text(
+            str(error), encoding="utf-8")
+    try:
+        (directory / "page.html").write_text(
+            session.page.content(), encoding="utf-8")
+    except Exception as error:  # pragma: no cover - only a diagnostic fallback
+        (directory / "dom-error.txt").write_text(str(error), encoding="utf-8")
+    (directory / "browser-failures.json").write_text(
+        json.dumps(session.failures.messages(), indent=2) + "\n",
+        encoding="utf-8",
+    )
+    (directory / "server.log").write_text(
+        "\n".join(session.server.logs[server_log_start:]) + "\n",
+        encoding="utf-8",
+    )
+
+
+@pytest.fixture
+def atlas_page(
+    browser_engine: Any,
+    atlas_server: AtlasServer,
+    viewport: dict[str, Any],
+    request: pytest.FixtureRequest,
+) -> Iterator[AtlasBrowserPage]:
+    """Give each test clean storage, strict failure collectors, and tracing."""
+    context = browser_engine.new_context(
+        viewport={"width": viewport["width"], "height": viewport["height"]})
+    context.add_init_script("""
+        if (!sessionStorage.getItem('atlas.e2eInitialized')) {
+          localStorage.clear();
+          localStorage.setItem('atlas.capabilityTourDismissed.v1', 'true');
+          sessionStorage.setItem('atlas.e2eInitialized', 'true');
+        }
+    """)
+    # Network/DOM snapshots are enough to reproduce a UI failure. Embedding
+    # every source file made teardown slower than the journeys themselves.
+    context.tracing.start(screenshots=True, snapshots=True, sources=False)
+    page = context.new_page()
+    failures = BrowserFailures()
+    server_log_start = len(atlas_server.logs)
+
+    def on_console(message: Any) -> None:
+        if message.type == "error":
+            failures.console_errors.append(message.text)
+
+    def on_dialog(dialog: Any) -> None:
+        failures.dialogs.append(f"{dialog.type}: {dialog.message}")
+        dialog.dismiss()
+
+    page.on("console", on_console)
+    page.on("pageerror", lambda error: failures.page_errors.append(str(error)))
+    def on_request_failed(request_: Any) -> None:
+        detail = str(request_.failure)
+        if failures.ignore_navigation_aborts and "ERR_ABORTED" in detail:
+            return
+        failures.request_failures.append(
+            f"{request_.method} {request_.url}: {detail}")
+
+    page.on("requestfailed", on_request_failed)
+    page.on("dialog", on_dialog)
+
+    page.goto(atlas_server.url, wait_until="domcontentloaded")
+    page.locator("#tab-archive.active").wait_for(state="visible")
+    page.locator("#archive-grid article.world-card").wait_for(state="visible")
+    # Atlas intentionally keeps some long-lived pollers, so network-idle is
+    # not its readiness contract. The Create route leaving `loading` is the
+    # app's own bounded startup contract.
+    page.wait_for_function("""
+      document.querySelector('#tab-explorer')?.dataset.createRouteState
+        !== 'loading'
+    """, timeout=10_000)
+    session = AtlasBrowserPage(
+        page=page, context=context, viewport=viewport,
+        server=atlas_server, failures=failures)
+    collector_messages: list[str] = []
+    try:
+        yield session
+    finally:
+        collector_messages = failures.messages()
+        call_report = getattr(request.node, "rep_call", None)
+        call_failed = bool(call_report and call_report.failed)
+        should_capture = call_failed or bool(collector_messages)
+        artifact_dir = _artifact_directory(request, viewport)
+        if should_capture:
+            _write_failure_artifacts(session, artifact_dir, server_log_start)
+            try:
+                context.tracing.stop(path=str(artifact_dir / "trace.zip"))
+            except Exception as error:  # pragma: no cover - diagnostic fallback
+                (artifact_dir / "trace-error.txt").write_text(
+                    str(error), encoding="utf-8")
+        else:
+            context.tracing.stop()
+        context.close()
+        if collector_messages:
+            pytest.fail(
+                "Browser failure collectors were not empty:\n"
+                + "\n".join(collector_messages), pytrace=False)

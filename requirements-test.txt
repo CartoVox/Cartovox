@@ -1,0 +1,7 @@
+-r requirements.txt
+
+pytest>=8.0,<10
+
+# Browser automation is a development/CI concern.  It is deliberately absent
+# from the desktop runtime and release bundles.
+playwright==1.60.0

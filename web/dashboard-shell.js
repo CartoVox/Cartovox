@@ -63,6 +63,7 @@
     'btn-erosion-lab': 'erosion-lab-panel',
   });
   let fallbackSurface = null;
+  let fullscreenRequestToken = 0;
   let layoutHidden = readLayoutState();
   const workspaceTabs = readWorkspaceTabState();
   const layoutZones = new Map();
@@ -979,7 +980,14 @@
   function updateFullscreenButtons() {
     syncResolutionBadgeHome();
     document.querySelectorAll('[data-map-surface]').forEach(surface => {
-      const button = surface.querySelector(':scope > .map-fullscreen-toggle');
+      // Most maps keep the control in a corner as a direct child. The World
+      // map docks it in the HUD so it cannot hide behind the floating header.
+      // Both placements are part of the same control contract; limiting this
+      // lookup to direct children left the docked button announcing the exact
+      // opposite state after it had successfully entered fullscreen.
+      const button = surface.querySelector(
+        ':scope > .map-fullscreen-toggle, '
+        + ':scope > .map-hud .map-fullscreen-toggle');
       if (!button) return;
       const expanded = isFullscreenSurface(surface);
       button.setAttribute('aria-pressed', String(expanded));
@@ -993,6 +1001,7 @@
 
   async function toggleSurfaceFullscreen(surface) {
     if (isFullscreenSurface(surface)) {
+      fullscreenRequestToken += 1;
       if (document.fullscreenElement) await document.exitFullscreen();
       else {
         surface.classList.remove('map-surface-fallback');
@@ -1003,16 +1012,44 @@
       }
       return;
     }
-    if (document.fullscreenEnabled && surface.requestFullscreen) {
-      try { await surface.requestFullscreen({ navigationUI: 'hide' }); return; }
-      catch (_error) { /* Embedded shells may reject native fullscreen. */ }
-    }
+    const requestToken = ++fullscreenRequestToken;
+    // Give every shell an immediate, deterministic result. A working native
+    // request upgrades this fallback after its promise and document state
+    // agree; a rejection, no-op, or hanging promise simply leaves it in place.
     fallbackSurface?.classList.remove('map-surface-fallback');
     fallbackSurface = surface;
     surface.classList.add('map-surface-fallback');
     document.body.classList.add('has-map-surface-fallback');
     updateFullscreenButtons();
     window.dispatchEvent(new Event('resize'));
+    let nativeRequest = null;
+    if (document.fullscreenEnabled && surface.requestFullscreen) {
+      try {
+        // Invoke while the click still owns user activation. The fallback is
+        // already visible because some desktop bridges block inside this call
+        // instead of returning a normally pending Promise.
+        nativeRequest = surface.requestFullscreen({ navigationUI: 'hide' });
+      } catch (_error) { /* The immediate fallback remains active. */ }
+    }
+    if (nativeRequest) {
+      Promise.resolve(nativeRequest).then(async () => {
+        if (requestToken !== fullscreenRequestToken) {
+          if (document.fullscreenElement === surface) {
+            try { await document.exitFullscreen(); }
+            catch (_error) { /* The user already asked to leave. */ }
+          }
+          return;
+        }
+        if (document.fullscreenElement !== surface) return;
+        if (fallbackSurface === surface) {
+          surface.classList.remove('map-surface-fallback');
+          fallbackSurface = null;
+          document.body.classList.remove('has-map-surface-fallback');
+        }
+        updateFullscreenButtons();
+        window.dispatchEvent(new Event('resize'));
+      }).catch(() => { /* The immediate fallback remains active. */ });
+    }
   }
 
   function enhanceMapSurface(surface) {

@@ -381,6 +381,27 @@ def test_fullscreen_joins_the_row_of_map_actions():
     assert "map-fullscreen-toggle-docked" in SHELL_CSS
 
 
+def test_docked_fullscreen_updates_its_accessible_state():
+    """The World control must announce the state it actually entered."""
+    block = SHELL_JS[SHELL_JS.index("function updateFullscreenButtons"):]
+    block = block[:block.index("function toggleSurfaceFullscreen")]
+    assert ":scope > .map-hud .map-fullscreen-toggle" in block
+    assert "setAttribute('aria-pressed'" in block
+    assert "Exit fullscreen" in block
+
+
+def test_fullscreen_falls_back_when_an_embedded_api_silently_noops():
+    """Native success upgrades an immediate fallback only if state agrees."""
+    block = SHELL_JS[SHELL_JS.index("async function toggleSurfaceFullscreen"):]
+    block = block[:block.index("function enhanceMapSurface")]
+    native = block.index("surface.requestFullscreen")
+    fallback = block.index("fallbackSurface = surface")
+    upgrade = block.index("Promise.resolve(nativeRequest).then")
+    verify = block.index("document.fullscreenElement === surface")
+    assert fallback < native < upgrade < verify
+    assert "requestToken !== fullscreenRequestToken" in block
+
+
 def test_the_card_and_the_key_share_one_reserve():
     """Neither may guess how much room the other needs.
 
