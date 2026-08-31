@@ -85,6 +85,8 @@ class FeedbackImprovementTests(unittest.TestCase):
             markup = handle.read()
         with open("web/app.js", "r", encoding="utf-8") as handle:
             script = handle.read()
+        with open("web/campaign.js", "r", encoding="utf-8") as handle:
+            script += handle.read()
         self.assertIn('data-tab="campaign"', markup)
         self.assertIn('id="campaign-present"', markup)
         self.assertIn('id="travel-save-campaign"', markup)

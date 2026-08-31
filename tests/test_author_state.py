@@ -21,6 +21,7 @@ from conftest import strip_comments
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 EDITOR = (ROOT / "web" / "editor.js").read_text(encoding="utf-8")
+CAMPAIGN = (ROOT / "web" / "campaign.js").read_text(encoding="utf-8")
 
 KEEP = "retained"
 CONFIRM = "confirmed before replacement"
@@ -171,7 +172,7 @@ MECHANISMS = {
         "reason": "a preset replaces every value on the settings sheet",
     },
     RECOVER: {
-        "source": APP + EDITOR,
+        "source": APP + EDITOR + CAMPAIGN,
         "evidence": (
             "atlasStudio.settingsDraft.v1",
             "fantasymap.worldBrief",
@@ -194,7 +195,7 @@ MECHANISMS = {
         "reason": "the in-memory copy is cleared only after its durable write",
     },
     SERVER: {
-        "source": APP,
+        "source": APP + CAMPAIGN,
         "evidence": (
             "/lore_overrides",
             "/campaigns",
@@ -297,12 +298,12 @@ class SideEffectProtectionTests(unittest.TestCase):
         self.assertIn("clearRegionalRouteDraft();", setup)
 
     def test_campaign_and_regional_forms_write_on_input_and_clear_after_save(self):
-        campaign_setup = function_block(APP, "setupCampaignStudio")
-        self.assertIn("addEventListener('input', saveCampaignDraft)",
+        campaign_setup = function_block(CAMPAIGN, "setupCampaignStudio")
+        self.assertIn("listen(el.editor, 'input', saveCampaignDraft)",
                       campaign_setup)
-        self.assertIn("addEventListener('change', saveCampaignDraft)",
+        self.assertIn("listen(el.editor, 'change', saveCampaignDraft)",
                       campaign_setup)
-        campaign_save = function_block(APP, "saveCampaignProfile")
+        campaign_save = function_block(CAMPAIGN, "saveCampaignProfile")
         self.assertLess(campaign_save.index("await campaignCommand"),
                         campaign_save.index("clearCampaignDraft(campaign)"))
 
@@ -316,7 +317,7 @@ class SideEffectProtectionTests(unittest.TestCase):
                         regional_save.index("clearRegionalProjectDraft(project)"))
 
     def test_recovery_stays_quiet_when_a_draft_matches_the_saved_record(self):
-        campaign = function_block(APP, "saveCampaignDraft")
+        campaign = function_block(CAMPAIGN, "saveCampaignDraft")
         self.assertIn("campaignDraftMatches(activeCampaign(), draft)", campaign)
         self.assertLess(campaign.index("campaignDraftMatches"),
                         campaign.index("localStorage.setItem"))
@@ -355,8 +356,8 @@ class SideEffectProtectionTests(unittest.TestCase):
                 "atlasStudio.regionalProjectDraft.",
                 "atlasStudio.regionalRouteDraft.",
                 "fantasymap.pendingEdits."):
-            self.assertIn(prefix, APP + EDITOR)
-        self.assertIn("${state.activeWorldId}.${campaign.id}", APP)
+            self.assertIn(prefix, APP + EDITOR + CAMPAIGN)
+        self.assertIn("${state.activeWorldId}.${campaign.id}", CAMPAIGN)
         self.assertIn("${state.activeWorldId}.${project.id}", APP)
 
 

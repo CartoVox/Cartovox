@@ -1,0 +1,954 @@
+(function attachAtlasCampaign(root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AtlasCampaign = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function campaignModule() {
+  'use strict';
+
+  function create(context = {}) {
+    const document = context.document || {};
+    const state = context.state || {};
+    const request = context.fetch;
+    const localStorage = context.storage || {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+    };
+    const dateStamp = context.dateStamp || (value => String(value || ''));
+    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const mapViewUrl = context.mapViewUrl || (view => view?.url || '');
+    const travelSvgGeometry = context.travelSvgGeometry || (() => []);
+    const displayUnit = context.displayUnit || ((kind, value) => String(value ?? '—'));
+    const requestTextInput = context.requestTextInput || (async () => null);
+    const requestConfirmation = context.requestConfirmation || (async () => false);
+    const switchTab = context.switchTab || (() => {});
+    const loadRegionAt = context.loadRegionAt || (async () => {});
+    const regionImageUrl = context.regionImageUrl || (() => '');
+    let initialized = false;
+    const ownedListeners = [];
+
+    function listen(target, type, handler, options) {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      target.addEventListener(type, handler, options);
+      ownedListeners.push({ target, type, handler, options });
+    }
+
+function campaignElements() {
+  return {
+    workspace: document.getElementById('campaign-workspace'),
+    select: document.getElementById('campaign-select'),
+    create: document.getElementById('campaign-new'),
+    editor: document.getElementById('campaign-editor'),
+    name: document.getElementById('campaign-name'),
+    playerTitle: document.getElementById('campaign-player-title'),
+    summary: document.getElementById('campaign-player-summary'),
+    baseMap: document.getElementById('campaign-base-map'),
+    mapViews: document.getElementById('campaign-map-views'),
+    loreCategories: document.getElementById('campaign-lore-categories'),
+    featureReveals: document.getElementById('campaign-feature-reveals'),
+    save: document.getElementById('campaign-save'),
+    remove: document.getElementById('campaign-delete'),
+    status: document.getElementById('campaign-status'),
+    title: document.getElementById('campaign-title'),
+    playerSummary: document.getElementById('campaign-summary'),
+    playerControls: document.getElementById('campaign-player-controls'),
+    playerMap: document.getElementById('campaign-player-map'),
+    present: document.getElementById('campaign-present'),
+    exitPresent: document.getElementById('campaign-exit-present'),
+    image: document.getElementById('campaign-map-image'),
+    overlay: document.getElementById('campaign-map-overlay'),
+    empty: document.getElementById('campaign-empty'),
+    emptyTitle: document.getElementById('campaign-empty-title'),
+    emptyDetail: document.getElementById('campaign-empty-detail'),
+    emptyAction: document.getElementById('campaign-empty-action'),
+    regions: document.getElementById('campaign-regions'),
+    tracks: document.getElementById('campaign-tracks'),
+    snapshotLabel: document.getElementById('campaign-snapshot-label'),
+    snapshotCapture: document.getElementById('campaign-snapshot-capture'),
+    snapshots: document.getElementById('campaign-snapshots'),
+    snapshotDiff: document.getElementById('campaign-snapshot-diff'),
+  };
+}
+
+// Discovery snapshots — named point-in-time reveal states.
+//
+// The author needs to be able to reveal a secret and take it back, and to
+// show the table the map as it stood at session twelve. A snapshot stores
+// the whole reveal state, so restoring one is exact rather than a
+// reconstruction from memory.
+function snapshotStamp(seconds) {
+  return dateStamp(seconds);
+}
+
+function renderCampaignSnapshots(campaign) {
+  const el = campaignElements();
+  if (!el.snapshots) return;
+  const rows = campaign?.snapshots || [];
+  if (!rows.length) {
+    el.snapshots.innerHTML =
+      '<p class="side-note">No snapshots yet.</p>';
+    el.snapshotDiff?.classList.add('hidden');
+    return;
+  }
+  // Newest first for reading; storage keeps them oldest-first.
+  el.snapshots.innerHTML = rows.slice().reverse().map(row => {
+    const hidden = Object.values(row.state?.visibility?.tracks || {})
+      .concat(Object.values(row.state?.visibility?.regions || {}))
+      .filter(flag => !flag).length;
+    const revealed = (row.state?.revealed_feature_ids || []).length;
+    return `<div class="campaign-snapshot">
+      <div class="campaign-snapshot-head">
+        <strong>${escapeHtml(row.label || 'Untitled snapshot')}</strong>
+        <span class="side-note">${escapeHtml(snapshotStamp(row.captured_at))}</span>
+      </div>
+      <p class="side-note">${revealed} revealed · ${hidden} hidden annotation${hidden === 1 ? '' : 's'}</p>
+      <div class="campaign-snapshot-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-snapshot-diff="${escapeHtml(row.id)}">Changes since</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-snapshot-restore="${escapeHtml(row.id)}">Restore</button>
+        <button type="button" class="icon-btn" data-snapshot-delete="${escapeHtml(row.id)}" aria-label="Delete ${escapeHtml(row.label || 'snapshot')}">×</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderSnapshotDiff(payload) {
+  const el = campaignElements();
+  if (!el.snapshotDiff) return;
+  const changes = payload?.changes;
+  if (!changes) { el.snapshotDiff.classList.add('hidden'); return; }
+  el.snapshotDiff.classList.remove('hidden');
+  if (!changes.total_changes) {
+    el.snapshotDiff.innerHTML =
+      `<p class="side-note">Nothing has changed since ${escapeHtml(payload.before?.label || 'that snapshot')}.</p>`;
+    return;
+  }
+  const learned = changes.revealed_feature_ids?.added || [];
+  const unlearned = changes.revealed_feature_ids?.removed || [];
+  const shown = changes.visibility?.shown || [];
+  const hidden = changes.visibility?.hidden || [];
+  const line = (label, count) => count
+    ? `<li>${escapeHtml(label)}: <strong>${count}</strong></li>` : '';
+  el.snapshotDiff.innerHTML =
+    `<p class="side-note">Since ${escapeHtml(payload.before?.label || 'that snapshot')}:</p><ul>`
+    + line('revealed', learned.length)
+    + line('un-revealed', unlearned.length)
+    + line('annotations shown', shown.length)
+    + line('annotations hidden', hidden.length)
+    + '</ul>';
+}
+
+async function loadSnapshotDiff(snapshotId) {
+  const campaign = activeCampaign();
+  if (!campaign || !state.activeWorldId) return;
+  const url = `/api/worlds/${encodeURIComponent(state.activeWorldId)}`
+    + `/campaigns/snapshot-diff?campaign_id=${encodeURIComponent(campaign.id)}`
+    + `&before=${encodeURIComponent(snapshotId)}`;
+  const response = await request(url);
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error || 'Could not compare snapshots');
+  renderSnapshotDiff(payload);
+}
+
+// A record the server could not parse is dropped rather than taking its whole
+// file down with it. Say so, so the author knows something is missing instead
+// of quietly wondering where a campaign went.
+function skippedRecordNote(payload) {
+  const skipped = Number(payload?.skipped_records || 0);
+  if (!skipped) return '';
+  return ` · ${skipped} unreadable record${skipped === 1 ? '' : 's'} skipped`;
+}
+
+// A campaign profile has an explicit Save button, so the controls between
+// renders are a draft rather than server state. Keep that draft beside the
+// campaign it belongs to: opening another world, switching campaigns, or a
+// desktop restart must not turn "Save" into an undocumented time limit.
+const CAMPAIGN_DRAFT_PREFIX = 'atlasStudio.campaignDraft.';
+
+function campaignDraftKey(campaign = activeCampaign()) {
+  return state.activeWorldId && campaign?.id
+    ? `${CAMPAIGN_DRAFT_PREFIX}${state.activeWorldId}.${campaign.id}` : null;
+}
+
+function campaignDraftFromControls() {
+  const el = campaignElements();
+  return {
+    name: el.name?.value || '',
+    player_title: el.playerTitle?.value || '',
+    player_summary: el.summary?.value || '',
+    base_map_view: el.baseMap?.value || '',
+    visible_map_views: checkedCampaignValues(
+      el.mapViews, 'data-campaign-map-view'),
+    visible_lore_categories: checkedCampaignValues(
+      el.loreCategories, 'data-campaign-lore-category'),
+    revealed_feature_ids: checkedCampaignValues(
+      el.featureReveals, 'data-campaign-feature'),
+  };
+}
+
+function readCampaignDraft(campaign = activeCampaign()) {
+  const key = campaignDraftKey(campaign);
+  if (!key) return null;
+  try {
+    const draft = JSON.parse(localStorage.getItem(key) || 'null');
+    return draft && typeof draft === 'object' && !Array.isArray(draft)
+      ? draft : null;
+  } catch (_) { return null; }
+}
+
+function clearCampaignDraft(campaign = activeCampaign()) {
+  const key = campaignDraftKey(campaign);
+  if (!key) return;
+  try { localStorage.removeItem(key); }
+  catch (_) { /* the server save still succeeded */ }
+}
+
+function campaignDraftMatches(campaign, draft) {
+  if (!campaign || !draft) return false;
+  const sameValues = (left, right) => JSON.stringify(
+    [...(left || [])].map(String).sort()) === JSON.stringify(
+    [...(right || [])].map(String).sort());
+  return String(draft.name || '') === String(campaign.name || '')
+    && String(draft.player_title || '') === String(campaign.player_title || '')
+    && String(draft.player_summary || '') === String(campaign.player_summary || '')
+    && String(draft.base_map_view || '') === String(campaign.base_map_view || '')
+    && sameValues(draft.visible_map_views, campaign.visible_map_views)
+    && sameValues(
+      draft.visible_lore_categories, campaign.visible_lore_categories)
+    && sameValues(draft.revealed_feature_ids, campaign.revealed_feature_ids);
+}
+
+function saveCampaignDraft() {
+  const key = campaignDraftKey();
+  if (!key) return;
+  const draft = campaignDraftFromControls();
+  if (campaignDraftMatches(activeCampaign(), draft)) {
+    clearCampaignDraft();
+    return;
+  }
+  try { localStorage.setItem(key, JSON.stringify(draft)); }
+  catch (_) { /* private mode: the form still works for this session */ }
+}
+
+function restoreCampaignDraft(campaign) {
+  const draft = readCampaignDraft(campaign);
+  if (!draft) return false;
+  if (campaignDraftMatches(campaign, draft)) {
+    clearCampaignDraft(campaign);
+    return false;
+  }
+  const el = campaignElements();
+  if (typeof draft.name === 'string') el.name.value = draft.name;
+  if (typeof draft.player_title === 'string') {
+    el.playerTitle.value = draft.player_title;
+  }
+  if (typeof draft.player_summary === 'string') {
+    el.summary.value = draft.player_summary;
+  }
+  if (typeof draft.base_map_view === 'string'
+      && [...el.baseMap.options].some(row => row.value === draft.base_map_view)) {
+    el.baseMap.value = draft.base_map_view;
+  }
+  [
+    [el.mapViews, 'data-campaign-map-view', draft.visible_map_views],
+    [el.loreCategories, 'data-campaign-lore-category',
+      draft.visible_lore_categories],
+    [el.featureReveals, 'data-campaign-feature', draft.revealed_feature_ids],
+  ].forEach(([host, attribute, values]) => {
+    if (!Array.isArray(values)) return;
+    const selected = new Set(values);
+    host?.querySelectorAll(`input[${attribute}]`).forEach(input => {
+      input.checked = selected.has(input.getAttribute(attribute));
+    });
+  });
+  return true;
+}
+
+function activeCampaign() {
+  const data = state.campaignData;
+  return data?.campaigns?.find(row => row.id === data.active_id) || null;
+}
+
+function setCampaignStatus(message, isError = false) {
+  const target = campaignElements().status;
+  if (!target) return;
+  target.textContent = message || '';
+  target.classList.toggle('is-error', Boolean(isError));
+}
+
+async function campaignCommand(command, options = {}) {
+  if (!state.activeWorldId) throw new Error('Open a generated world first');
+  const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/campaigns`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(command),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Could not update the campaign');
+  result.worldId = state.activeWorldId;
+  state.campaignData = result;
+  if (options.render !== false) renderCampaignStudio();
+  return result;
+}
+
+async function loadCampaigns(options = {}) {
+  if (!document.getElementById('tab-campaign')) return;
+  if (!state.activeWorldId) {
+    state.campaignData = null;
+    renderCampaignStudio();
+    return;
+  }
+  if (state.campaignData?.worldId === state.activeWorldId && !options.force) {
+    renderCampaignStudio();
+    restorePlayerMode();
+    return;
+  }
+  setCampaignStatus('Reading campaign profiles…');
+  try {
+    const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/campaigns`);
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not load campaigns');
+    result.worldId = state.activeWorldId;
+    state.campaignData = result;
+    renderCampaignStudio();
+    restorePlayerMode();
+  } catch (error) {
+    state.campaignData = null;
+    renderCampaignStudio();
+    setCampaignStatus(error.message, true);
+    // The campaigns could not be read at all. If this world was being
+    // presented, hold the neutral player screen rather than falling back to
+    // the author dashboard with its secrets on show.
+    const saved = readSavedPlayerMode();
+    if (saved && saved.worldId === state.activeWorldId) {
+      setCampaignPlayerMode(true, { persist: false });
+      setCampaignPlayerUnavailable(
+        'The campaign data for this world could not be read.');
+    }
+  }
+}
+
+async function ensureActiveCampaign() {
+  if (activeCampaign()) return activeCampaign();
+  await campaignCommand({ action: 'create', name: 'First campaign' });
+  if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+  return activeCampaign();
+}
+
+function campaignMapViews() {
+  return (state.mapCatalog || []).filter(view =>
+    view.available && view.layout === 'world-map' && view.url);
+}
+
+function campaignSecretFeatures() {
+  return (state.loreMapData?.features || []).filter(feature =>
+    feature.category === 'story_pins' || feature.category === 'wonders');
+}
+
+function campaignFeatureIsVisible(feature, campaign) {
+  if (!campaign?.visible_lore_categories?.includes(feature.category)) return false;
+  if (feature.category === 'story_pins' || feature.category === 'wonders') {
+    return campaign.revealed_feature_ids?.includes(feature.id);
+  }
+  return true;
+}
+
+function checkedCampaignValues(container, attribute) {
+  return [...(container?.querySelectorAll(`input[${attribute}]:checked`) || [])]
+    .map(input => input.getAttribute(attribute));
+}
+
+function renderCampaignEditor(campaign) {
+  const el = campaignElements();
+  if (!campaign) {
+    el.editor?.classList.add('hidden');
+    if (el.select) el.select.innerHTML = state.activeWorldId
+      ? '<option value="">No campaign profile yet</option>'
+      : '<option value="">Open a world first</option>';
+    if (el.create) el.create.disabled = !state.activeWorldId;
+    return false;
+  }
+  el.editor?.classList.remove('hidden');
+  if (el.create) el.create.disabled = false;
+  el.select.innerHTML = state.campaignData.campaigns.map(row =>
+    `<option value="${escapeHtml(row.id)}" ${row.id === campaign.id ? 'selected' : ''}>${escapeHtml(row.name)}</option>`
+  ).join('');
+  el.name.value = campaign.name || '';
+  el.playerTitle.value = campaign.player_title || '';
+  el.summary.value = campaign.player_summary || '';
+
+  const views = campaignMapViews();
+  el.baseMap.innerHTML = views.map(view =>
+    `<option value="${escapeHtml(view.id)}" ${view.id === campaign.base_map_view ? 'selected' : ''}>${escapeHtml(view.title)}</option>`
+  ).join('');
+  el.mapViews.innerHTML = views.map(view => `
+    <label><input type="checkbox" data-campaign-map-view="${escapeHtml(view.id)}"
+      ${campaign.visible_map_views?.includes(view.id) ? 'checked' : ''}>
+      <span>${escapeHtml(view.title)}</span><em>${escapeHtml(view.group_label || view.group || '')}</em></label>`
+  ).join('') || '<p class="side-note">No whole-world map views are available.</p>';
+
+  const categories = state.loreMapData?.categories || [];
+  el.loreCategories.innerHTML = categories.map(category => `
+    <label><input type="checkbox" data-campaign-lore-category="${escapeHtml(category.id)}"
+      ${campaign.visible_lore_categories?.includes(category.id) ? 'checked' : ''}>
+      <i style="--marker-colour:${escapeHtml(category.colour || '#e4b85f')}"></i>
+      <span>${escapeHtml(category.label)}</span><em>${Number(category.count || 0).toLocaleString()}</em></label>`
+  ).join('') || '<p class="side-note">No mapped lore is available.</p>';
+
+  const secrets = campaignSecretFeatures();
+  el.featureReveals.innerHTML = secrets.map(feature => `
+    <label><input type="checkbox" data-campaign-feature="${escapeHtml(feature.id)}"
+      ${campaign.revealed_feature_ids?.includes(feature.id) ? 'checked' : ''}>
+      <span><strong>${escapeHtml(feature.name)}</strong><small>${escapeHtml(feature.kind || feature.category)}</small></span></label>`
+  ).join('') || '<p class="side-note">No secret pins or wonders have been authored yet.</p>';
+  el.remove.disabled = state.campaignData.campaigns.length <= 1;
+  return restoreCampaignDraft(campaign);
+}
+
+function renderCampaignMap(campaign = activeCampaign()) {
+  const el = campaignElements();
+  if (!campaign || !state.activeWorldId) {
+    if (el.image) el.image.removeAttribute('src');
+    if (el.overlay) el.overlay.innerHTML = '';
+    if (el.emptyTitle) el.emptyTitle.textContent = state.activeWorldId
+      ? 'Create a campaign profile' : 'Open a generated world first';
+    if (el.emptyDetail) el.emptyDetail.textContent = state.activeWorldId
+      ? 'Choose New campaign. Atlas creates a separate spoiler-safe view; the simulated world stays unchanged.'
+      : 'Choose a project from the World Library, then create a separate spoiler-safe player atlas.';
+    if (el.emptyAction) {
+      el.emptyAction.textContent = state.activeWorldId
+        ? 'New campaign' : 'Open World Library';
+      el.emptyAction.classList.remove('hidden');
+    }
+    el.empty?.classList.remove('hidden');
+    return;
+  }
+  const visibleViews = campaignMapViews().filter(view =>
+    campaign.visible_map_views?.includes(view.id));
+  const chosenId = visibleViews.some(view => view.id === el.playerMap?.value)
+    ? el.playerMap.value
+    : visibleViews.some(view => view.id === campaign.base_map_view)
+      ? campaign.base_map_view : visibleViews[0]?.id;
+  if (!chosenId) {
+    if (el.image) el.image.removeAttribute('src');
+    if (el.overlay) el.overlay.innerHTML = '';
+    if (el.empty) {
+      if (el.emptyTitle) {
+        el.emptyTitle.textContent = 'Choose a player-visible map layer';
+      }
+      if (el.emptyDetail) {
+        el.emptyDetail.textContent = 'Check at least one whole-world layer in the Campaign desk, then save the profile. Only checked layers can appear at the table.';
+      }
+      if (el.emptyAction) {
+        el.emptyAction.textContent = 'Choose player layers';
+        el.emptyAction.classList.remove('hidden');
+      }
+      el.empty.classList.remove('hidden');
+    }
+    return;
+  }
+  if (el.playerMap && el.playerMap.value !== chosenId) el.playerMap.value = chosenId;
+  const view = visibleViews.find(row => row.id === chosenId);
+  const url = mapViewUrl(view);
+  if (el.image?.getAttribute('src') !== url) el.image.src = url;
+  el.emptyAction?.classList.add('hidden');
+  el.empty?.classList.add('hidden');
+
+  const categories = new Map((state.loreMapData?.categories || []).map(row => [row.id, row]));
+  const features = (state.loreMapData?.features || []).filter(feature =>
+    state.campaignPlayerMode ? campaignFeatureIsVisible(feature, campaign) : true);
+  const featureMarkup = features.map(feature => {
+    const x = (Number(feature.lon) + 180) / 360 * 1000;
+    const y = (90 - Number(feature.lat)) / 180 * 500;
+    const revealed = campaignFeatureIsVisible(feature, campaign);
+    const colour = categories.get(feature.category)?.colour || '#e4b85f';
+    const label = ['capitals', 'wonders', 'story_pins'].includes(feature.category)
+      ? `<text x="9" y="4">${escapeHtml(feature.name)}</text>` : '';
+    return `<g class="campaign-pin ${revealed ? 'is-revealed' : 'is-secret'}"
+      transform="translate(${x.toFixed(3)} ${y.toFixed(3)})"
+      style="--campaign-colour:${escapeHtml(colour)}"><circle r="4.8"></circle>${label}<title>${escapeHtml(feature.name)}</title></g>`;
+  }).join('');
+
+  const tracks = (campaign.tracks || []).filter(track =>
+    !state.campaignPlayerMode || track.player_visible);
+  const trackMarkup = tracks.map(track => {
+    const paths = travelSvgGeometry(track.coordinates).map(points => {
+      const value = points.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ');
+      return `<polyline class="campaign-track-shadow" points="${value}"></polyline><polyline class="campaign-track-line" style="--track-colour:${escapeHtml(track.colour)}" points="${value}"></polyline>`;
+    }).join('');
+    if (state.campaignPlayerMode) return `<g><title>${escapeHtml(track.title)}</title>${paths}</g>`;
+    const stride = Math.max(1, Math.ceil(track.coordinates.length / 10));
+    const handles = track.coordinates.map((point, index) => {
+      if (index !== 0 && index !== track.coordinates.length - 1 && index % stride) return '';
+      const x = (Number(point[0]) + 180) / 360 * 1000;
+      const y = (90 - Number(point[1])) / 180 * 500;
+      return `<circle class="campaign-track-handle" data-campaign-track="${escapeHtml(track.id)}" data-track-index="${index}" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="5.5"><title>Drag to adjust ${escapeHtml(track.title)}</title></circle>`;
+    }).join('');
+    return `<g><title>${escapeHtml(track.title)}</title>${paths}${handles}</g>`;
+  }).join('');
+  el.overlay.innerHTML = trackMarkup + featureMarkup;
+}
+
+function renderCampaignLinks(campaign) {
+  const el = campaignElements();
+  const regions = (campaign?.regions || []).filter(row =>
+    !state.campaignPlayerMode || row.player_visible);
+  el.regions.innerHTML = regions.length ? regions.map(region => `
+    <div class="campaign-link-row"><button type="button" data-campaign-open-region="${escapeHtml(region.id)}">
+      <strong>${escapeHtml(region.title)}</strong><span>${escapeHtml(displayUnit('distance-km', region.radius_km, 0))} lens</span></button>
+      ${state.campaignPlayerMode ? '' : `<button type="button" class="icon-btn" data-campaign-delete-region="${escapeHtml(region.id)}" aria-label="Remove ${escapeHtml(region.title)}">×</button>`}</div>`
+  ).join('') : '<p class="side-note">No known regions yet.</p>';
+
+  const tracks = (campaign?.tracks || []).filter(row =>
+    !state.campaignPlayerMode || row.player_visible);
+  el.tracks.innerHTML = tracks.length ? tracks.map(track => `
+    <div class="campaign-link-row"><div><strong>${escapeHtml(track.title)}</strong><span>${Math.max(0, (track.coordinates?.length || 0) - 1)} route legs</span></div>
+      ${state.campaignPlayerMode ? '' : `<label class="campaign-visible-toggle"><input type="checkbox" data-campaign-track-visible="${escapeHtml(track.id)}" ${track.player_visible ? 'checked' : ''}>Players</label><button type="button" class="icon-btn" data-campaign-delete-track="${escapeHtml(track.id)}" aria-label="Remove ${escapeHtml(track.title)}">×</button>`}</div>`
+  ).join('') : '<p class="side-note">No known journeys yet.</p>';
+}
+
+function renderCampaignStudio() {
+  const el = campaignElements();
+  const campaign = activeCampaign();
+  const recoveredDraft = renderCampaignEditor(campaign);
+  el.playerControls?.classList.toggle('hidden', !campaign);
+  if (!campaign) {
+    el.title.textContent = state.activeWorldId ? 'Create a campaign profile' : 'No campaign selected';
+    el.playerSummary.textContent = state.activeWorldId
+      ? 'Choose New campaign to make a spoiler-safe player atlas.'
+      : 'Open a generated world to prepare a spoiler-safe map.';
+    el.playerMap.innerHTML = '';
+    el.present.disabled = true;
+    renderCampaignMap(null);
+    renderCampaignLinks(null);
+    setCampaignStatus(state.activeWorldId ? 'No campaign profile yet.' : 'Open a generated world to begin.');
+    return;
+  }
+  el.title.textContent = campaign.player_title || campaign.name;
+  el.playerSummary.textContent = campaign.player_summary || '';
+  const visibleViews = campaignMapViews().filter(view => campaign.visible_map_views?.includes(view.id));
+  const prior = el.playerMap.value;
+  el.playerMap.innerHTML = visibleViews.map(view =>
+    `<option value="${escapeHtml(view.id)}">${escapeHtml(view.title)}</option>`).join('');
+  el.playerMap.value = visibleViews.some(view => view.id === prior) ? prior : campaign.base_map_view;
+  el.present.disabled = !visibleViews.length;
+  renderCampaignMap(campaign);
+  renderCampaignLinks(campaign);
+  renderCampaignSnapshots(campaign);
+  setCampaignStatus(`${campaign.revealed_feature_ids?.length || 0} secrets revealed · ${campaign.tracks?.length || 0} journeys · ${campaign.regions?.length || 0} regions${skippedRecordNote(state.campaignData)}`
+    + (recoveredDraft ? ' · unsaved profile draft recovered' : ''));
+}
+
+// Player mode has to survive a reload.
+//
+// It lived in memory only, so a refresh, a crash, or the desktop app
+// restarting dropped straight back into the author dashboard — in front of
+// the table the mode exists to protect. The saved state names the world, the
+// campaign and the chosen layer, so the same view comes back rather than a
+// generic one.
+const PLAYER_MODE_KEY = 'atlasStudio.playerMode';
+
+function savePlayerMode() {
+  try {
+    if (!state.campaignPlayerMode) {
+      // Only clear a presentation belonging to the world in front of us.
+      // Leaving player mode while a *different* world is open must not throw
+      // away that other world's saved view.
+      const saved = readSavedPlayerMode();
+      if (!saved || saved.worldId === state.activeWorldId) {
+        localStorage.removeItem(PLAYER_MODE_KEY);
+      }
+      return;
+    }
+    localStorage.setItem(PLAYER_MODE_KEY, JSON.stringify({
+      worldId: state.activeWorldId,
+      campaignId: activeCampaign()?.id || null,
+      view: campaignElements().playerMap?.value || null,
+    }));
+  } catch (_) { /* private storage may be unavailable */ }
+}
+
+function readSavedPlayerMode() {
+  try {
+    const raw = localStorage.getItem(PLAYER_MODE_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    return saved && saved.worldId ? saved : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function setCampaignPlayerUnavailable(reason) {
+  const panel = document.getElementById('campaign-player-unavailable');
+  const text = document.getElementById('campaign-unavailable-reason');
+  if (text && reason) text.textContent = reason;
+  panel?.classList.toggle('hidden', !reason);
+  document.body.classList.toggle('campaign-player-blocked', Boolean(reason));
+}
+
+function setCampaignPlayerMode(enabled, options = {}) {
+  state.campaignPlayerMode = Boolean(enabled);
+  document.body.classList.toggle('campaign-player-presenting', state.campaignPlayerMode);
+  const el = campaignElements();
+  el.workspace?.classList.toggle('campaign-player-mode', state.campaignPlayerMode);
+  el.present?.classList.toggle('hidden', state.campaignPlayerMode);
+  el.exitPresent?.classList.toggle('hidden', !state.campaignPlayerMode);
+  if (!state.campaignPlayerMode) setCampaignPlayerUnavailable('');
+  renderCampaignMap();
+  renderCampaignLinks(activeCampaign());
+  if (options.persist !== false) savePlayerMode();
+}
+
+// Restoring is deliberately separate from entering. Entering is an author
+// action on a campaign that is definitely loaded; restoring runs before
+// anything is certain and must never guess its way into the author view.
+function restorePlayerMode() {
+  const saved = readSavedPlayerMode();
+  if (!saved) return;
+  if (!state.activeWorldId || saved.worldId !== state.activeWorldId) {
+    // A different world is open. Stay out of player mode, but keep the saved
+    // state: the author may still reopen the world it belongs to.
+    return;
+  }
+  const data = state.campaignData;
+  const campaign = data?.campaigns?.find(row => row.id === saved.campaignId);
+  if (!campaign) {
+    setCampaignPlayerMode(true, { persist: false });
+    setCampaignPlayerUnavailable(
+      'The campaign this player view was built from is no longer in this world.');
+    return;
+  }
+  if (data.active_id !== campaign.id) data.active_id = campaign.id;
+  renderCampaignStudio();
+  const el = campaignElements();
+  const restorable = [...(el.playerMap?.options || [])]
+    .some(option => option.value === saved.view);
+  if (saved.view && restorable) el.playerMap.value = saved.view;
+  if (!el.playerMap?.options.length) {
+    setCampaignPlayerMode(true, { persist: false });
+    setCampaignPlayerUnavailable(
+      'This campaign has no player-visible map layer to show.');
+    return;
+  }
+  setCampaignPlayerMode(true, { persist: false });
+}
+
+async function saveCampaignProfile() {
+  const campaign = activeCampaign();
+  if (!campaign) return;
+  const el = campaignElements();
+  const visibleMapViews = checkedCampaignValues(el.mapViews, 'data-campaign-map-view');
+  const baseMap = visibleMapViews.includes(el.baseMap.value)
+    ? el.baseMap.value : visibleMapViews[0] || 'relief';
+  try {
+    setCampaignStatus('Saving campaign profile…');
+    await campaignCommand({
+      action: 'update', campaign_id: campaign.id, updates: {
+        name: el.name.value,
+        player_title: el.playerTitle.value,
+        player_summary: el.summary.value,
+        base_map_view: baseMap,
+        visible_map_views: visibleMapViews,
+        visible_lore_categories: checkedCampaignValues(el.loreCategories, 'data-campaign-lore-category'),
+        revealed_feature_ids: checkedCampaignValues(el.featureReveals, 'data-campaign-feature'),
+      },
+    });
+    clearCampaignDraft(campaign);
+    if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+    renderCampaignStudio();
+    setCampaignStatus('Campaign profile saved.');
+  } catch (error) { setCampaignStatus(error.message, true); }
+}
+
+async function createCampaignProfile() {
+  if (!state.activeWorldId) return;
+  const name = await requestTextInput({
+    title: 'New campaign profile',
+    description: 'This creates a separate set of player-visible layers, discoveries and routes.',
+    initial: 'New campaign', confirmLabel: 'Create campaign',
+  });
+  if (!name) return;
+  try {
+    await campaignCommand({ action: 'create', name });
+    if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+    setCampaignStatus('Campaign created. Choose what its players can see.');
+  } catch (error) { setCampaignStatus(error.message, true); }
+}
+
+async function saveTravelRouteToCampaign() {
+  const result = state.travelResult;
+  if (!result?.route?.coordinates?.length) return;
+  try {
+    const campaign = await ensureActiveCampaign();
+    const suggested = `${result.start.name} to ${result.end.name}`;
+    const title = await requestTextInput({
+      title: 'Save journey to campaign',
+      description: 'The route becomes an authored overlay. You can adjust its gold handles in Campaign.',
+      initial: suggested, confirmLabel: 'Save journey',
+    });
+    if (!title) return;
+    await campaignCommand({
+      action: 'save_track', campaign_id: campaign.id,
+      track: {
+        id: `track_${Date.now().toString(36)}`,
+        title,
+        coordinates: result.route.coordinates,
+        player_visible: true,
+        source: 'travel_lab',
+        notes: `${result.mode_label}, ${result.season_label}, ${result.profile_label || 'balanced'} objective; ${Math.round(result.distance_km).toLocaleString()} km; about ${result.travel_days} days.`,
+      },
+    });
+    if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+    switchTab('campaign');
+    setCampaignStatus('Journey saved. Drag its gold handles to revise the presented path.');
+  } catch (error) { setCampaignStatus(error.message, true); }
+}
+
+async function saveActiveRegionToCampaign() {
+  const region = state.activeRegion;
+  if (!region?.center) return;
+  try {
+    const campaign = await ensureActiveCampaign();
+    const title = await requestTextInput({
+      title: 'Link region to campaign',
+      description: 'This preserves the world coordinates and lens scale as a player-facing regional link.',
+      initial: region.title || 'Campaign region', confirmLabel: 'Link region',
+    });
+    if (!title) return;
+    await campaignCommand({
+      action: 'save_region', campaign_id: campaign.id,
+      region: {
+        id: `region_${Date.now().toString(36)}`,
+        title,
+        lat: region.center.lat,
+        lon: region.center.lon,
+        radius_km: region.radius_km,
+        view: document.getElementById('region-view')?.value || 'relief',
+        player_visible: true,
+      },
+    });
+    if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+    setCampaignStatus('Region linked to the active campaign.');
+  } catch (error) { setCampaignStatus(error.message, true); }
+}
+
+function campaignPointerCoordinate(event, svg) {
+  const rect = svg.getBoundingClientRect();
+  const x = Math.max(0, Math.min(1000, (event.clientX - rect.left) / rect.width * 1000));
+  const y = Math.max(0, Math.min(500, (event.clientY - rect.top) / rect.height * 500));
+  return [x / 1000 * 360 - 180, 90 - y / 500 * 180];
+}
+
+function setupCampaignStudio() {
+  if (initialized) return controller;
+  initialized = true;
+  const el = campaignElements();
+  listen(el.editor, 'input', saveCampaignDraft);
+  listen(el.editor, 'change', saveCampaignDraft);
+  listen(el.select, 'change', async () => {
+    try {
+      await campaignCommand({ action: 'activate', campaign_id: el.select.value });
+      if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+    } catch (error) { setCampaignStatus(error.message, true); }
+  });
+  listen(el.create, 'click', createCampaignProfile);
+  listen(el.emptyAction, 'click', () => {
+    if (!state.activeWorldId) {
+      switchTab('archive');
+      return;
+    }
+    if (!activeCampaign()) {
+      createCampaignProfile();
+      return;
+    }
+    document.querySelector('.campaign-author-tools')?.scrollIntoView({
+      behavior: 'smooth', block: 'start',
+    });
+    el.mapViews?.closest('details')?.setAttribute('open', '');
+  });
+  listen(el.save, 'click', saveCampaignProfile);
+  listen(el.snapshotCapture, 'click', async () => {
+    const campaign = activeCampaign();
+    if (!campaign) return;
+    try {
+      const result = await campaignCommand({
+        action: 'capture_snapshot', campaign_id: campaign.id,
+        label: el.snapshotLabel?.value || '',
+      });
+      if (el.snapshotLabel) el.snapshotLabel.value = '';
+      const dropped = Number(result.snapshot_report?.dropped_oldest || 0);
+      setCampaignStatus(dropped
+        ? `Snapshot saved. The oldest ${dropped} was dropped at the ceiling.`
+        : 'Snapshot saved.');
+    } catch (error) { setCampaignStatus(error.message, true); }
+  });
+  listen(el.snapshots, 'click', async event => {
+    const button = event.target.closest('[data-snapshot-restore],'
+      + '[data-snapshot-delete],[data-snapshot-diff]');
+    if (!button) return;
+    const campaign = activeCampaign();
+    if (!campaign) return;
+    try {
+      if (button.dataset.snapshotDiff) {
+        await loadSnapshotDiff(button.dataset.snapshotDiff);
+        return;
+      }
+      if (button.dataset.snapshotDelete) {
+        if (!await requestConfirmation({
+          title: 'Delete this discovery snapshot?',
+          description: 'The campaign itself is not changed.',
+          confirmLabel: 'Delete snapshot',
+        })) return;
+        await campaignCommand({ action: 'delete_snapshot',
+          campaign_id: campaign.id,
+          snapshot_id: button.dataset.snapshotDelete });
+        setCampaignStatus('Snapshot deleted.');
+        return;
+      }
+      const result = await campaignCommand({ action: 'restore_snapshot',
+        campaign_id: campaign.id,
+        snapshot_id: button.dataset.snapshotRestore });
+      const report = result.snapshot_report || {};
+      const newer = Number(report.records_newer_than_snapshot || 0);
+      setCampaignStatus(`Restored '${report.label}'. `
+        + `${report.revealed_features} revealed`
+        + (newer ? ` · ${newer} newer annotation${newer === 1 ? '' : 's'} left as they are.` : '.'));
+    } catch (error) { setCampaignStatus(error.message, true); }
+  });
+  listen(el.remove, 'click', async () => {
+    const campaign = activeCampaign();
+    if (!campaign) return;
+    if (!await requestConfirmation({
+      title: `Delete the “${campaign.name}” campaign profile?`,
+      description: 'The simulated world is not changed.',
+      confirmLabel: 'Delete campaign',
+    })) return;
+    try {
+      await campaignCommand({ action: 'delete', campaign_id: campaign.id });
+      clearCampaignDraft(campaign);
+    }
+    catch (error) { setCampaignStatus(error.message, true); }
+  });
+  listen(el.playerMap, 'change', () => {
+    renderCampaignMap();
+    // The chosen layer is part of the presentation, so it is saved with it.
+    if (state.campaignPlayerMode) savePlayerMode();
+  });
+  listen(el.present, 'click', () => setCampaignPlayerMode(true));
+  // Only an explicit exit clears the saved state. Anything else — a reload, a
+  // crash, the desktop app restarting — must come back into player mode.
+  listen(el.exitPresent, 'click', () => setCampaignPlayerMode(false));
+  listen(document.getElementById('campaign-unavailable-exit'), 'click', () => setCampaignPlayerMode(false));
+  listen(document, 'keydown', event => {
+    if (event.key === 'Escape' && state.campaignPlayerMode) setCampaignPlayerMode(false);
+  });
+  listen(el.overlay, 'pointerdown', event => {
+    if (state.campaignPlayerMode) return;
+    const handle = event.target.closest('[data-campaign-track]');
+    const campaign = activeCampaign();
+    const track = campaign?.tracks?.find(row => row.id === handle?.dataset.campaignTrack);
+    const index = Number(handle?.dataset.trackIndex);
+    if (!track || !Number.isInteger(index) || !track.coordinates[index]) return;
+    event.preventDefault();
+    el.overlay.setPointerCapture?.(event.pointerId);
+    state.campaignTrackDrag = { pointerId: event.pointerId, track, index };
+  });
+  listen(el.overlay, 'pointermove', event => {
+    const drag = state.campaignTrackDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    drag.track.coordinates[drag.index] = campaignPointerCoordinate(event, el.overlay);
+    renderCampaignMap();
+  });
+  const finishDrag = async event => {
+    const drag = state.campaignTrackDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    state.campaignTrackDrag = null;
+    try {
+      await campaignCommand({ action: 'save_track', campaign_id: activeCampaign().id, track: drag.track });
+      if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+      setCampaignStatus('Authored journey path updated.');
+    } catch (error) { setCampaignStatus(error.message, true); }
+  };
+  listen(el.overlay, 'pointerup', finishDrag);
+  listen(el.overlay, 'pointercancel', finishDrag);
+  listen(el.regions, 'click', async event => {
+    const open = event.target.closest('[data-campaign-open-region]');
+    const remove = event.target.closest('[data-campaign-delete-region]');
+    const campaign = activeCampaign();
+    if (open) {
+      const region = campaign?.regions?.find(row => row.id === open.dataset.campaignOpenRegion);
+      if (!region) return;
+      // Known regions are listed for the table to read, but opening one used
+      // to drop out of the presentation and into the author World workspace —
+      // handing the players the dashboard the mode exists to hide.
+      if (state.campaignPlayerMode) return;
+      setCampaignPlayerMode(false);
+      switchTab('studio');
+      await loadRegionAt(region.lat, region.lon, region.radius_km, region.title);
+      const view = document.getElementById('region-view');
+      if (view && [...view.options].some(option => option.value === region.view)) {
+        view.value = region.view;
+        document.getElementById('region-map-image').src = regionImageUrl(state.activeRegion);
+      }
+    }
+    if (remove && campaign) {
+      await campaignCommand({ action: 'delete_region', campaign_id: campaign.id, region_id: remove.dataset.campaignDeleteRegion });
+    }
+  });
+  listen(el.tracks, 'change', async event => {
+    const input = event.target.closest('[data-campaign-track-visible]');
+    const campaign = activeCampaign();
+    const track = campaign?.tracks?.find(row => row.id === input?.dataset.campaignTrackVisible);
+    if (!track) return;
+    await campaignCommand({ action: 'save_track', campaign_id: campaign.id,
+      track: { ...track, player_visible: input.checked } });
+  });
+  listen(el.tracks, 'click', async event => {
+    const remove = event.target.closest('[data-campaign-delete-track]');
+    const campaign = activeCampaign();
+    if (!remove || !campaign) return;
+    await campaignCommand({ action: 'delete_track', campaign_id: campaign.id, track_id: remove.dataset.campaignDeleteTrack });
+  });
+  return controller;
+}
+
+// ==========================================================================
+
+    function dispose() {
+      while (ownedListeners.length) {
+        const listener = ownedListeners.pop();
+        listener.target.removeEventListener?.(
+          listener.type, listener.handler, listener.options);
+      }
+      state.campaignTrackDrag = null;
+      initialized = false;
+    }
+
+    const controller = Object.freeze({
+      init: setupCampaignStudio,
+      render: renderCampaignStudio,
+      dispose,
+      elements: campaignElements,
+      active: activeCampaign,
+      load: loadCampaigns,
+      command: campaignCommand,
+      ensureActive: ensureActiveCampaign,
+      renderLinks: renderCampaignLinks,
+      setPlayerMode: setCampaignPlayerMode,
+      restorePlayerMode,
+      saveTravelRoute: saveTravelRouteToCampaign,
+      saveActiveRegion: saveActiveRegionToCampaign,
+      skippedRecordNote,
+      draftKey: campaignDraftKey,
+      draftFromControls: campaignDraftFromControls,
+      saveDraft: saveCampaignDraft,
+      restoreDraft: restoreCampaignDraft,
+      clearDraft: clearCampaignDraft,
+      featureIsVisible: campaignFeatureIsVisible,
+      pointerCoordinate: campaignPointerCoordinate,
+    });
+    return controller;
+  }
+
+  return { create };
+}));

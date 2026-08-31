@@ -214,10 +214,13 @@ class PlayerModePersistenceTests(unittest.TestCase):
 
     def setUp(self):
         self.app = (REPO / "web" / "app.js").read_text(encoding="utf-8")
+        self.campaign = (REPO / "web" / "campaign.js").read_text(
+            encoding="utf-8")
         self.index = (REPO / "web" / "index.html").read_text(encoding="utf-8")
 
     def test_the_presentation_is_persisted_with_its_campaign_and_layer(self):
-        block = self.app.split("function savePlayerMode")[1].split("\nfunction ")[0]
+        block = self.campaign.split("function savePlayerMode")[1].split(
+            "\nfunction ")[0]
         for key in ("worldId", "campaignId", "view"):
             self.assertIn(key, block)
         self.assertIn("PLAYER_MODE_KEY", block)
@@ -225,27 +228,32 @@ class PlayerModePersistenceTests(unittest.TestCase):
     def test_only_an_explicit_exit_clears_the_saved_state(self):
         # Switching worlds and opening a region both leave the presentation,
         # but neither is the author saying "stop presenting".
+        client = self.app + self.campaign
         for marker in ("setCampaignPlayerMode(false, { persist: false })",):
-            self.assertIn(marker, self.app)
-        exits = re.findall(r"setCampaignPlayerMode\(false\)(?!\s*,)", self.app)
+            self.assertIn(marker, client)
+        exits = re.findall(
+            r"setCampaignPlayerMode\(false\)(?!\s*,)", client)
         # Exit button, the unavailable-screen button, Escape, and the author
         # opening a saved region — which is only reachable outside player mode,
         # so it is a no-op there.
         self.assertEqual(len(exits), 4, exits)
 
     def test_leaving_one_world_does_not_erase_another_worlds_presentation(self):
-        block = self.app.split("function savePlayerMode")[1].split("\nfunction ")[0]
+        block = self.campaign.split("function savePlayerMode")[1].split(
+            "\nfunction ")[0]
         self.assertIn("saved.worldId === state.activeWorldId", block)
 
     def test_restore_never_falls_back_to_the_author_dashboard(self):
-        block = self.app.split("function restorePlayerMode")[1].split("\nfunction ")[0]
+        block = self.campaign.split("function restorePlayerMode")[1].split(
+            "\nfunction ")[0]
         # Every failure path enters player mode first, then explains itself.
         self.assertEqual(block.count("setCampaignPlayerMode(true"), 3)
         self.assertEqual(block.count("setCampaignPlayerUnavailable("), 2)
         self.assertIn("saved.worldId !== state.activeWorldId", block)
 
     def test_a_failed_campaign_load_holds_the_neutral_screen(self):
-        block = self.app.split("async function loadCampaigns")[1].split("\nfunction ")[0]
+        block = self.campaign.split("async function loadCampaigns")[1].split(
+            "\nfunction ")[0]
         self.assertIn("restorePlayerMode()", block)
         self.assertIn("setCampaignPlayerUnavailable(", block)
 
@@ -260,9 +268,9 @@ class PlayerModePersistenceTests(unittest.TestCase):
     def test_a_region_link_cannot_leave_the_presentation(self):
         # In player mode the region rows are shown to the table; opening one
         # used to switch to the author World workspace.
-        block = self.app.split("data-campaign-open-region")[-1]
+        block = self.campaign.split("data-campaign-open-region")[-1]
         block = block.split("const remove =")[0] if "const remove =" in block else block
-        self.assertIn("if (state.campaignPlayerMode) return;", self.app)
+        self.assertIn("if (state.campaignPlayerMode) return;", self.campaign)
 
 
 if __name__ == "__main__":

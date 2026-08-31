@@ -111,7 +111,7 @@ STATE_OWNERSHIP = {
     "fantasymap.candidateWorkspace": (
         "app.js", RETAIN, "an in-progress shortlist, not a preference"),
     "atlasStudio.playerMode": (
-        "app.js", RETAIN,
+        "campaign.js", RETAIN,
         "presentation safety state; clearing it mid-session could reveal "
         "author-only UI"),
 }
@@ -121,7 +121,7 @@ STATE_OWNERSHIP = {
 PREFIXED_STATE_OWNERSHIP = {
     "atlasStudio.loreOverlay.": ("app.js", CLEAR, "per-world overlay choices"),
     "atlasStudio.campaignDraft.": (
-        "app.js", RETAIN,
+        "campaign.js", RETAIN,
         "unsaved campaign profile text and visibility choices"),
     "atlasStudio.regionalProjectDraft.": (
         "app.js", RETAIN,

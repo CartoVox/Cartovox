@@ -97,15 +97,17 @@ def test_existing_controller_names_are_compatibility_shims():
     app = (WEB / "app.js").read_text(encoding="utf-8")
     interaction = (WEB / "interaction-state.js").read_text(encoding="utf-8")
     library = (WEB / "library.js").read_text(encoding="utf-8")
+    campaign = (WEB / "campaign.js").read_text(encoding="utf-8")
     for call in (
         "Formatting.escapeHtml(value)",
         "Formatting.value(v, suffix)",
         "Formatting.rounded(v, digits, suffix)",
         "Formatting.fixed(value, digits, suffix)",
         "Formatting.duration(seconds)",
-        "Formatting.dateStamp(seconds)",
     ):
         assert call in app
+    assert "dateStamp: value => Formatting.dateStamp(value)" in app
+    assert "return dateStamp(seconds)" in campaign
     for call in ("formatting.bytes(bytes)", "formatting.expiry(entry)"):
         assert call in library
     assert "formatting?.escapeHtml(value)" in interaction
