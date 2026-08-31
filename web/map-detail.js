@@ -1,0 +1,463 @@
+/* Atlas Studio saved-map drawing density, preload, and honesty ownership. */
+(function attachAtlasMapDetail(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasMapDetail = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function mapDetailModule() {
+    'use strict';
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const body = context.body || doc.body || {};
+      const state = context.state || {};
+      const elements = context.elements || {};
+      const storage = context.storage;
+      const interactionState = context.interactionState;
+      const density = context.mapDensity;
+      const workspace = context.mapWorkspace;
+      const units = context.units;
+      const ImageConstructor = context.Image;
+      const setTimeoutFn = context.setTimeout || setTimeout;
+      const clearTimeoutFn = context.clearTimeout || clearTimeout;
+      const bestDrawingKeyPrefix = context.bestDrawingKeyPrefix
+        || 'atlasStudio.bestMapDrawing.';
+      let initialized = false;
+
+      function node(id) {
+        return doc.getElementById?.(id) || null;
+      }
+
+      function init() {
+        if (initialized) return controller;
+        initialized = true;
+        elements.mapDetailSelect?.addEventListener?.(
+          'change', handleDetailSelection);
+        const toggle = node('map-resolution-toggle');
+        elements.mapResolutionBadge?.addEventListener?.(
+          'click', handleBadgeClick);
+        toggle?.addEventListener?.('click', handleExplanationToggle);
+        setExplanationExpanded(false);
+        return controller;
+      }
+
+      function dispose() {
+        if (!initialized) return;
+        initialized = false;
+        elements.mapDetailSelect?.removeEventListener?.(
+          'change', handleDetailSelection);
+        const toggle = node('map-resolution-toggle');
+        elements.mapResolutionBadge?.removeEventListener?.(
+          'click', handleBadgeClick);
+        toggle?.removeEventListener?.('click', handleExplanationToggle);
+        cancel();
+        if (state.mapDetailStatusTimer) {
+          clearTimeoutFn(state.mapDetailStatusTimer);
+          state.mapDetailStatusTimer = null;
+        }
+      }
+
+      function handleDetailSelection(event) {
+        const view = context.currentMapView?.();
+        if (!view) return;
+        state.mapDetailSelections[detailKey(view)] = event.target.value;
+        state.mapDetailFailedUrl = null;
+        request(view, { force: true });
+      }
+
+      function setExplanationExpanded(expanded) {
+        const toggle = node('map-resolution-toggle');
+        const explanation = elements.mapResolutionExplanation;
+        if (!toggle || !explanation) return;
+        toggle.setAttribute('aria-expanded', String(expanded));
+        toggle.textContent = expanded ? 'Hide explanation' : 'What this means';
+        explanation.hidden = !expanded;
+        elements.mapResolutionBadge?.classList?.toggle(
+          'is-expanded', expanded);
+      }
+
+      function handleBadgeClick(event) {
+        event.preventDefault();
+      }
+
+      function handleExplanationToggle(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        const toggle = node('map-resolution-toggle');
+        setExplanationExpanded(toggle?.getAttribute('aria-expanded') !== 'true');
+      }
+
+      function detailKey(view) {
+        return `${state.activeWorldId || 'preview'}:${view?.id || 'none'}`;
+      }
+
+      function bestPreferenceKey(worldId = state.activeWorldId) {
+        return worldId ? `${bestDrawingKeyPrefix}${worldId}` : null;
+      }
+
+      function bestPreferred(worldId = state.activeWorldId) {
+        const key = bestPreferenceKey(worldId);
+        if (!key) return false;
+        try {
+          return storage?.getItem?.(key) === '4';
+        } catch (_error) {
+          return false;
+        }
+      }
+
+      function saveBestPreference(enabled, worldId = state.activeWorldId) {
+        const key = bestPreferenceKey(worldId);
+        if (!key) return;
+        try {
+          if (enabled) storage?.setItem?.(key, '4');
+          else storage?.removeItem?.(key);
+        } catch (_error) {
+          // Private browsing can reject persistence; session state still works.
+        }
+      }
+
+      function capability(view) {
+        const resolution = view?.resolution;
+        return resolution?.selector
+          && resolution?.mode === 'saved_field_rerender'
+          ? resolution : null;
+      }
+
+      function selection(view) {
+        const key = detailKey(view);
+        if (!state.mapDetailSelections[key]) {
+          state.mapDetailSelections[key] = capability(view)
+            ? (bestPreferred() ? '4' : 'auto') : 'original';
+        }
+        return state.mapDetailSelections[key];
+      }
+
+      function originalScale(view) {
+        const scale = Number(view?.resolution?.current_scale);
+        return Number.isInteger(scale) && scale > 0 ? scale : 1;
+      }
+
+      function activeDrawingDimensions(view) {
+        const image = elements.activeMapImg;
+        const imageSource = image?.getAttribute?.('src');
+        const expectedSource = state.activeWorldId
+          ? state.mapDetailActiveUrl
+          : (body.dataset?.worldState === 'preview'
+            ? state.activeWorldData?.thumbnail : null);
+        const sourceMatches = Boolean(
+          image?.naturalWidth && image?.naturalHeight
+          && expectedSource && imageSource === expectedSource);
+        if (sourceMatches) {
+          return { width: image.naturalWidth, height: image.naturalHeight };
+        }
+        return view?.resolution?.source_dimensions || null;
+      }
+
+      function updateResolutionBadge(view = context.currentMapView?.()) {
+        const summary = elements.mapResolutionSummary;
+        const explanation = elements.mapResolutionExplanation;
+        if (!summary || !explanation) return;
+        if (!state.activeWorldId) {
+          const preview = activeDrawingDimensions(null);
+          summary.textContent = preview
+            ? `${preview.width} × ${preview.height} preview drawing · simulation not committed`
+            : 'Drawing resolution unavailable · no simulation open';
+          explanation.textContent = preview
+            ? 'Preview only; generate the world before treating it as simulation resolution.'
+            : 'Open a saved world to compare drawing and simulation resolution.';
+          return;
+        }
+        const resolution = view?.resolution || {};
+        const drawing = activeDrawingDimensions(view);
+        const simulation = resolution.simulation_dimensions
+          || (resolution.honesty?.simulation ? {
+            width: resolution.honesty.simulation.columns,
+            height: resolution.honesty.simulation.rows,
+          } : null);
+        summary.textContent = density?.honestySummary?.({
+          drawingWidth: drawing?.width,
+          drawingHeight: drawing?.height,
+          simulationWidth: simulation?.width,
+          simulationHeight: simulation?.height,
+          kmPerCell: resolution.km_per_cell
+            ?? resolution.honesty?.simulation?.km_per_cell,
+          distancePerCell: units?.convert?.(
+            'distance-km',
+            resolution.km_per_cell
+              ?? resolution.honesty?.simulation?.km_per_cell),
+          distanceUnit: units?.unit?.('distance-km'),
+          vector: resolution.mode === 'vector',
+        }) || 'Drawing and simulation resolution unavailable';
+        explanation.textContent = resolution.honesty?.notice
+          || 'This product does not claim detail below the saved simulation grid.';
+      }
+
+      function unavailableCopy(view) {
+        if (view?.resolution?.note) return view.resolution.note;
+        const reasons = {
+          dynamic_view_not_yet_supported: 'This filterable view is currently available only at its original drawing density.',
+          composite_sheet: 'This composite sheet is available only at its authored resolution.',
+          illustrated_product: 'This illustrated plate is available only at its authored resolution.',
+          alternate_projection: 'This alternate projection is available only at its rendered resolution.',
+          cartographic_style_not_yet_supported: 'This cartographic style is currently available only at its original drawing density.',
+          imported_product_not_rerenderable: 'This imported product cannot be redrawn from saved simulation fields.',
+          static_product_not_rerenderable: 'This saved sheet is available only at its original resolution.',
+          not_rerenderable: 'This saved product is available only at its original resolution.',
+        };
+        return reasons[view?.resolution?.reason]
+          || 'This saved product is available only at its original resolution.';
+      }
+
+      function setStatus(message = '', kind = '') {
+        if (!elements.mapDetailStatus) return;
+        if (state.mapDetailStatusTimer) {
+          clearTimeoutFn(state.mapDetailStatusTimer);
+          state.mapDetailStatusTimer = null;
+        }
+        elements.mapDetailStatus.textContent = message;
+        elements.mapDetailStatus.classList.toggle('hidden', !message);
+        elements.mapDetailStatus.classList.toggle('is-error', kind === 'error');
+      }
+
+      function hideStatusSoon() {
+        if (!elements.mapDetailStatus) return;
+        if (state.mapDetailStatusTimer) {
+          clearTimeoutFn(state.mapDetailStatusTimer);
+        }
+        state.mapDetailStatusTimer = setTimeoutFn(() => {
+          state.mapDetailStatusTimer = null;
+          if (!state.mapDetailPending) setStatus('');
+        }, 1600);
+      }
+
+      function cancel(clearStatus = true) {
+        state.mapDetailRequestToken += 1;
+        state.mapDetailPending = false;
+        if (state.mapDetailDebounceTimer) {
+          clearTimeoutFn(state.mapDetailDebounceTimer);
+          state.mapDetailDebounceTimer = null;
+        }
+        if (clearStatus) setStatus('');
+      }
+
+      function updateControl(view) {
+        const select = elements.mapDetailSelect;
+        if (!select) return;
+        const mapCapability = capability(view);
+        const supported = new Set(
+          density?.normaliseScales?.(
+            mapCapability?.supported_scales || []) || []);
+        for (const option of select.options) {
+          if (option.value === 'original') option.disabled = false;
+          else if (option.value === 'auto') option.disabled = !mapCapability;
+          else {
+            option.disabled = !mapCapability
+              || !supported.has(Number(option.value));
+          }
+        }
+        select.value = selection(view);
+        interactionState?.setDisabled?.(
+          select, !mapCapability, unavailableCopy(view));
+        if (elements.mapDetailControl) {
+          elements.mapDetailControl.title = !mapCapability
+            ? unavailableCopy(view)
+            : 'Choose the drawing density. Filters and context overlays are preserved.';
+        }
+        if (!state.mapDetailPending && !mapCapability) setStatus('');
+      }
+
+      function target(view) {
+        const viewport = node('map-viewport');
+        return workspace?.detailTarget?.({
+          viewId: view?.id,
+          capability: capability(view),
+          originalUrl: context.mapViewUrl?.(view),
+          originalScale: originalScale(view),
+          selection: selection(view),
+          viewportWidth: viewport?.clientWidth,
+          mapZoom: state.mapZoom,
+          devicePixelRatio: context.devicePixelRatio?.() || 1,
+          currentScale: state.mapDetailActiveScale,
+          variant: context.dynamicMapFilter?.(view)?.variant || null,
+        });
+      }
+
+      function finishSwap(view, drawingTarget, token) {
+        if (token !== state.mapDetailRequestToken
+            || state.activeLayer !== view.id
+            || state.activeWorldId !== view._mapDetailWorldId) return;
+        state.mapDetailActiveScale = drawingTarget.scale;
+        state.mapDetailActiveUrl = drawingTarget.url;
+        state.mapDetailPending = false;
+        updateDrawingActions(view, drawingTarget);
+        updateResolutionBadge(view);
+        if (!drawingTarget.preserveStatus) {
+          setStatus(drawingTarget.original
+            ? 'Original drawing ready'
+            : `${drawingTarget.scale}x drawing ready`);
+          hideStatusSoon();
+        }
+      }
+
+      function swapToPreloadedSource(view, drawingTarget, token) {
+        const image = elements.activeMapImg;
+        if (!image || token !== state.mapDetailRequestToken
+            || state.activeLayer !== view.id
+            || state.activeWorldId !== view._mapDetailWorldId) return;
+        if (image.getAttribute('src') === drawingTarget.url) {
+          finishSwap(view, drawingTarget, token);
+          return;
+        }
+        image.addEventListener('load', () => {
+          if (image.getAttribute('src') === drawingTarget.url) {
+            finishSwap(view, drawingTarget, token);
+          }
+        }, { once: true });
+        image.src = drawingTarget.url;
+      }
+
+      function fallbackToOriginal(view, token) {
+        const original = {
+          url: context.mapViewUrl?.(view),
+          scale: originalScale(view),
+          original: true,
+          preserveStatus: true,
+        };
+        if (elements.activeMapImg?.getAttribute?.('src') === original.url) return;
+        const preload = new ImageConstructor();
+        preload.onload = () => swapToPreloadedSource(view, original, token);
+        preload.src = original.url;
+      }
+
+      function request(view = context.currentMapView?.(), options = {}) {
+        if (!view || state.activeLayer !== view.id || !state.activeWorldId) return;
+        updateControl(view);
+        const drawingTarget = target(view);
+        if (!drawingTarget?.url) return;
+        if (!options.force && drawingTarget.url === state.mapDetailFailedUrl) return;
+        if (drawingTarget.url === state.mapDetailActiveUrl
+            && elements.activeMapImg?.getAttribute?.('src')
+              === drawingTarget.url) return;
+
+        cancel(false);
+        const token = state.mapDetailRequestToken;
+        view._mapDetailWorldId = state.activeWorldId;
+        state.mapDetailPending = true;
+        setStatus(drawingTarget.original
+          ? 'Loading the original drawing…'
+          : `Drawing ${drawingTarget.scale}x view from the saved world…`);
+
+        const preload = new ImageConstructor();
+        preload.onload = () => swapToPreloadedSource(
+          view, drawingTarget, token);
+        preload.onerror = () => {
+          if (token !== state.mapDetailRequestToken
+              || state.activeLayer !== view.id
+              || state.activeWorldId !== view._mapDetailWorldId) return;
+          state.mapDetailPending = false;
+          state.mapDetailFailedUrl = drawingTarget.url;
+          if (drawingTarget.original) {
+            setStatus(
+              'The original map could not be reached; keeping the current view',
+              'error');
+          } else {
+            setStatus(
+              `Could not draw ${drawingTarget.scale}x; keeping the original map`,
+              'error');
+            fallbackToOriginal(view, token);
+          }
+        };
+        preload.src = drawingTarget.url;
+      }
+
+      function scheduleAuto() {
+        const view = context.currentMapView?.();
+        if (!view || selection(view) !== 'auto' || !capability(view)) return;
+        if (state.mapDetailDebounceTimer) {
+          clearTimeoutFn(state.mapDetailDebounceTimer);
+        }
+        state.mapDetailDebounceTimer = setTimeoutFn(() => {
+          state.mapDetailDebounceTimer = null;
+          request(view);
+        }, 180);
+      }
+
+      function globeTextureUrl(view) {
+        return workspace?.globeTextureUrl?.({
+          viewId: view?.id,
+          capability: capability(view),
+          originalUrl: context.mapViewUrl?.(view),
+          variant: context.dynamicMapFilter?.(view)?.variant || null,
+        });
+      }
+
+      function downloadName(view, scale) {
+        const original = view.original_download_name
+          || view.download_name || `${view.id}.png`;
+        if (!Number.isInteger(Number(scale)) || Number(scale) <= 1) {
+          return original;
+        }
+        const suffix = `@${Number(scale)}x`;
+        const dot = original.lastIndexOf('.');
+        return dot > 0
+          ? `${original.slice(0, dot)}${suffix}${original.slice(dot)}`
+          : `${original}${suffix}.png`;
+      }
+
+      function updateDrawingActions(view, drawingTarget) {
+        if (!view || !drawingTarget?.url) return;
+        const original = drawingTarget.original !== false;
+        const href = original
+          ? (view.original_url || drawingTarget.url) : drawingTarget.url;
+        const scale = Number(drawingTarget.scale) || originalScale(view);
+        context.setMapActionLink?.(elements.btnOpenCurrentMap, href);
+        context.setMapActionLink?.(
+          elements.btnDownloadCurrentMap, href, downloadName(view, scale));
+        const openCopy = elements.btnOpenCurrentMap?.querySelector?.('span');
+        const downloadCopy = elements.btnDownloadCurrentMap
+          ?.querySelector?.('span');
+        if (openCopy) {
+          openCopy.textContent = original ? 'Original' : `${scale}x drawing`;
+        }
+        if (downloadCopy) {
+          downloadCopy.textContent = original
+            ? (view.original_url ? 'Original PNG'
+              : view.dynamic ? 'Filtered PNG' : 'Original PNG')
+            : `${scale}x PNG`;
+        }
+      }
+
+      const controller = Object.freeze({
+        init,
+        dispose,
+        detailKey,
+        bestPreferenceKey,
+        bestPreferred,
+        saveBestPreference,
+        capability,
+        selection,
+        originalScale,
+        activeDrawingDimensions,
+        updateResolutionBadge,
+        unavailableCopy,
+        setStatus,
+        hideStatusSoon,
+        cancel,
+        updateControl,
+        target,
+        finishSwap,
+        swapToPreloadedSource,
+        fallbackToOriginal,
+        request,
+        scheduleAuto,
+        globeTextureUrl,
+        downloadName,
+        updateDrawingActions,
+        isInitialized: () => initialized,
+      });
+      return controller;
+    }
+
+    return { create };
+  }));

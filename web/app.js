@@ -698,6 +698,37 @@ const worldDashboardDomain = window.AtlasWorldDashboard.create({
   logWarn: (...args) => console.warn(...args),
 });
 
+const mapDetailDomain = window.AtlasMapDetail.create({
+  document,
+  body: document.body,
+  state,
+  storage: localStorage,
+  interactionState: InteractionState,
+  mapDensity: window.AtlasMapDensity,
+  mapWorkspace: window.AtlasMapWorkspace,
+  units: window.AtlasUnits,
+  Image: window.Image,
+  bestDrawingKeyPrefix: BEST_MAP_DRAWING_KEY_PREFIX,
+  elements: {
+    activeMapImg: elements.activeMapImg,
+    mapResolutionBadge: elements.mapResolutionBadge,
+    mapResolutionSummary: elements.mapResolutionSummary,
+    mapResolutionExplanation: elements.mapResolutionExplanation,
+    mapDetailControl: elements.mapDetailControl,
+    mapDetailSelect: elements.mapDetailSelect,
+    mapDetailStatus: elements.mapDetailStatus,
+    btnOpenCurrentMap: elements.btnOpenCurrentMap,
+    btnDownloadCurrentMap: elements.btnDownloadCurrentMap,
+  },
+  currentMapView,
+  mapViewUrl,
+  dynamicMapFilter,
+  setMapActionLink,
+  devicePixelRatio: () => window.devicePixelRatio || 1,
+  setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimeout: timer => window.clearTimeout(timer),
+});
+
 const candidateWorkspaceDomain = window.AtlasCandidateWorkspace.create({
   document,
   state,
@@ -903,6 +934,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupWorkbenchToggles();
   setupRightEdgeExclusion();
   setupWorldPanelManager();
+  setupMapDetail();
   setupLayerSwitcher();
   setupLandsBrowser();
   setupCodexContent();
@@ -3043,356 +3075,105 @@ function mapViewUrl(view) {
   return `${url.pathname}${url.search}`;
 }
 
+function setupMapDetail() {
+  return mapDetailDomain.init();
+}
+
 function mapDetailKey(view) {
-  return `${state.activeWorldId || 'preview'}:${view?.id || 'none'}`;
+  return mapDetailDomain.detailKey(view);
 }
 
 function bestMapDrawingPreferenceKey(worldId = state.activeWorldId) {
-  return worldId ? `${BEST_MAP_DRAWING_KEY_PREFIX}${worldId}` : null;
+  return mapDetailDomain.bestPreferenceKey(worldId);
 }
 
 function bestMapDrawingsPreferred(worldId = state.activeWorldId) {
-  const key = bestMapDrawingPreferenceKey(worldId);
-  if (!key) return false;
-  try {
-    return localStorage.getItem(key) === '4';
-  } catch (_error) {
-    return false;
-  }
+  return mapDetailDomain.bestPreferred(worldId);
 }
 
 function saveBestMapDrawingPreference(enabled, worldId = state.activeWorldId) {
-  const key = bestMapDrawingPreferenceKey(worldId);
-  if (!key) return;
-  try {
-    if (enabled) localStorage.setItem(key, '4');
-    else localStorage.removeItem(key);
-  } catch (_error) { /* private browsing: the current session still works */ }
+  return mapDetailDomain.saveBestPreference(enabled, worldId);
 }
 
 function mapDetailCapability(view) {
-  const capability = view?.resolution;
-  return capability?.selector && capability?.mode === 'saved_field_rerender'
-    ? capability : null;
+  return mapDetailDomain.capability(view);
 }
 
 function mapDetailSelection(view) {
-  const key = mapDetailKey(view);
-  if (!state.mapDetailSelections[key]) {
-    state.mapDetailSelections[key] = mapDetailCapability(view)
-      ? (bestMapDrawingsPreferred() ? '4' : 'auto') : 'original';
-  }
-  return state.mapDetailSelections[key];
+  return mapDetailDomain.selection(view);
 }
 
 function mapDetailOriginalScale(view) {
-  const scale = Number(view?.resolution?.current_scale);
-  return Number.isInteger(scale) && scale > 0 ? scale : 1;
+  return mapDetailDomain.originalScale(view);
 }
 
 function activeMapDrawingDimensions(view) {
-  const img = elements.activeMapImg;
-  const imageSource = img?.getAttribute('src');
-  const expectedSource = state.activeWorldId
-    ? state.mapDetailActiveUrl
-    : (document.body.dataset.worldState === 'preview'
-      ? state.activeWorldData?.thumbnail : null);
-  const sourceMatches = Boolean(
-    img?.naturalWidth && img?.naturalHeight
-    && expectedSource && imageSource === expectedSource);
-  if (sourceMatches) {
-    return { width: img.naturalWidth, height: img.naturalHeight };
-  }
-  return view?.resolution?.source_dimensions || null;
+  return mapDetailDomain.activeDrawingDimensions(view);
 }
 
 function updateMapResolutionBadge(view = currentMapView()) {
-  if (!elements.mapResolutionSummary || !elements.mapResolutionExplanation) return;
-  if (!state.activeWorldId) {
-    const preview = activeMapDrawingDimensions(null);
-    elements.mapResolutionSummary.textContent = preview
-      ? `${preview.width} × ${preview.height} preview drawing · simulation not committed`
-      : 'Drawing resolution unavailable · no simulation open';
-    elements.mapResolutionExplanation.textContent = preview
-      ? 'Preview only; generate the world before treating it as simulation resolution.'
-      : 'Open a saved world to compare drawing and simulation resolution.';
-    return;
-  }
-  const resolution = view?.resolution || {};
-  const drawing = activeMapDrawingDimensions(view);
-  const simulation = resolution.simulation_dimensions
-    || (resolution.honesty?.simulation ? {
-      width: resolution.honesty.simulation.columns,
-      height: resolution.honesty.simulation.rows,
-    } : null);
-  elements.mapResolutionSummary.textContent = window.AtlasMapDensity?.honestySummary({
-    drawingWidth: drawing?.width,
-    drawingHeight: drawing?.height,
-    simulationWidth: simulation?.width,
-    simulationHeight: simulation?.height,
-    kmPerCell: resolution.km_per_cell
-      ?? resolution.honesty?.simulation?.km_per_cell,
-    distancePerCell: window.AtlasUnits?.convert('distance-km',
-      resolution.km_per_cell ?? resolution.honesty?.simulation?.km_per_cell),
-    distanceUnit: window.AtlasUnits?.unit('distance-km'),
-    vector: resolution.mode === 'vector',
-  }) || 'Drawing and simulation resolution unavailable';
-  elements.mapResolutionExplanation.textContent = resolution.honesty?.notice
-    || 'This product does not claim detail below the saved simulation grid.';
+  return mapDetailDomain.updateResolutionBadge(view);
 }
 
-// The explanation used to be printed permanently beside the measurement, which
-// put a paragraph across the top of the map on every view with no way to put it
-// away — it read as a popup that would not close. The measurement is a claim
-// about what the drawing is and stays; the paragraph explaining it collapses
-// once read.
-//
-// The badge sits inside the Render Studio <summary>, so every click in it would
-// otherwise open or close that disclosure. Reading the numbers is not a request
-// to open Render Studio, and the toggle answers to itself.
 function setupMapResolutionBadge() {
-  const toggle = document.getElementById('map-resolution-toggle');
-  const explanation = elements.mapResolutionExplanation;
-  const badge = elements.mapResolutionBadge;
-  if (!toggle || !explanation) return;
-  const setExpanded = expanded => {
-    toggle.setAttribute('aria-expanded', String(expanded));
-    toggle.textContent = expanded ? 'Hide explanation' : 'What this means';
-    explanation.hidden = !expanded;
-    badge?.classList.toggle('is-expanded', expanded);
-  };
-  badge?.addEventListener('click', event => { event.preventDefault(); });
-  toggle.addEventListener('click', event => {
-    event.preventDefault();
-    event.stopPropagation();
-    setExpanded(toggle.getAttribute('aria-expanded') !== 'true');
-  });
-  setExpanded(false);
+  return mapDetailDomain.init();
 }
 
 function mapDetailUnavailableCopy(view) {
-  if (view?.resolution?.note) return view.resolution.note;
-  const reasons = {
-    dynamic_view_not_yet_supported: 'This filterable view is currently available only at its original drawing density.',
-    composite_sheet: 'This composite sheet is available only at its authored resolution.',
-    illustrated_product: 'This illustrated plate is available only at its authored resolution.',
-    alternate_projection: 'This alternate projection is available only at its rendered resolution.',
-    cartographic_style_not_yet_supported: 'This cartographic style is currently available only at its original drawing density.',
-    imported_product_not_rerenderable: 'This imported product cannot be redrawn from saved simulation fields.',
-    static_product_not_rerenderable: 'This saved sheet is available only at its original resolution.',
-    not_rerenderable: 'This saved product is available only at its original resolution.',
-  };
-  return reasons[view?.resolution?.reason]
-    || 'This saved product is available only at its original resolution.';
+  return mapDetailDomain.unavailableCopy(view);
 }
 
 function setMapDetailStatus(message = '', kind = '') {
-  if (!elements.mapDetailStatus) return;
-  if (state.mapDetailStatusTimer) {
-    window.clearTimeout(state.mapDetailStatusTimer);
-    state.mapDetailStatusTimer = null;
-  }
-  elements.mapDetailStatus.textContent = message;
-  elements.mapDetailStatus.classList.toggle('hidden', !message);
-  elements.mapDetailStatus.classList.toggle('is-error', kind === 'error');
+  return mapDetailDomain.setStatus(message, kind);
 }
 
 function hideMapDetailStatusSoon() {
-  if (!elements.mapDetailStatus) return;
-  if (state.mapDetailStatusTimer) window.clearTimeout(state.mapDetailStatusTimer);
-  state.mapDetailStatusTimer = window.setTimeout(() => {
-    if (!state.mapDetailPending) setMapDetailStatus('');
-  }, 1600);
+  return mapDetailDomain.hideStatusSoon();
 }
 
 function cancelMapDetailRequest(clearStatus = true) {
-  state.mapDetailRequestToken += 1;
-  state.mapDetailPending = false;
-  if (state.mapDetailDebounceTimer) {
-    window.clearTimeout(state.mapDetailDebounceTimer);
-    state.mapDetailDebounceTimer = null;
-  }
-  if (clearStatus) setMapDetailStatus('');
+  return mapDetailDomain.cancel(clearStatus);
 }
 
 function updateMapDetailControl(view) {
-  const select = elements.mapDetailSelect;
-  if (!select) return;
-  const capability = mapDetailCapability(view);
-  const supported = new Set(
-    window.AtlasMapDensity?.normaliseScales(
-      capability?.supported_scales || []) || []);
-  for (const option of select.options) {
-    if (option.value === 'original') option.disabled = false;
-    else if (option.value === 'auto') option.disabled = !capability;
-    else option.disabled = !capability || !supported.has(Number(option.value));
-  }
-  select.value = mapDetailSelection(view);
-  InteractionState?.setDisabled(
-    select, !capability, mapDetailUnavailableCopy(view));
-  if (elements.mapDetailControl) {
-    elements.mapDetailControl.title = !capability
-      ? mapDetailUnavailableCopy(view)
-      : 'Choose the drawing density. Filters and context overlays are preserved.';
-  }
-  if (!state.mapDetailPending) {
-    if (!capability) setMapDetailStatus('');
-  }
+  return mapDetailDomain.updateControl(view);
 }
 
 function mapDetailTarget(view) {
-  const capability = mapDetailCapability(view);
-  const viewport = document.getElementById('map-viewport');
-  return window.AtlasMapWorkspace.detailTarget({
-    viewId: view?.id,
-    capability,
-    originalUrl: mapViewUrl(view),
-    originalScale: mapDetailOriginalScale(view),
-    selection: mapDetailSelection(view),
-    viewportWidth: viewport?.clientWidth,
-    mapZoom: state.mapZoom,
-    devicePixelRatio: window.devicePixelRatio || 1,
-    currentScale: state.mapDetailActiveScale,
-    variant: dynamicMapFilter(view)?.variant || null,
-  });
+  return mapDetailDomain.target(view);
 }
 
 function finishMapDetailSwap(view, target, token) {
-  if (token !== state.mapDetailRequestToken
-      || state.activeLayer !== view.id
-      || state.activeWorldId !== view._mapDetailWorldId) return;
-  state.mapDetailActiveScale = target.scale;
-  state.mapDetailActiveUrl = target.url;
-  state.mapDetailPending = false;
-  updateMapDrawingActions(view, target);
-  updateMapResolutionBadge(view);
-  if (!target.preserveStatus) {
-    setMapDetailStatus(target.original
-      ? 'Original drawing ready' : `${target.scale}x drawing ready`);
-    hideMapDetailStatusSoon();
-  }
+  return mapDetailDomain.finishSwap(view, target, token);
 }
 
 function swapToPreloadedMapSource(view, target, token) {
-  const img = elements.activeMapImg;
-  if (!img || token !== state.mapDetailRequestToken
-      || state.activeLayer !== view.id
-      || state.activeWorldId !== view._mapDetailWorldId) return;
-  if (img.getAttribute('src') === target.url) {
-    finishMapDetailSwap(view, target, token);
-    return;
-  }
-  img.addEventListener('load', () => {
-    if (img.getAttribute('src') === target.url) {
-      finishMapDetailSwap(view, target, token);
-    }
-  }, { once: true });
-  img.src = target.url;
+  return mapDetailDomain.swapToPreloadedSource(view, target, token);
 }
 
 function fallbackToOriginalMapSource(view, token) {
-  const original = {
-    url: mapViewUrl(view),
-    scale: mapDetailOriginalScale(view),
-    original: true,
-    preserveStatus: true,
-  };
-  if (elements.activeMapImg?.getAttribute('src') === original.url) return;
-  const preload = new Image();
-  preload.onload = () => swapToPreloadedMapSource(view, original, token);
-  preload.src = original.url;
+  return mapDetailDomain.fallbackToOriginal(view, token);
 }
 
 function requestMapDetail(view = currentMapView(), options = {}) {
-  if (!view || state.activeLayer !== view.id || !state.activeWorldId) return;
-  updateMapDetailControl(view);
-  const target = mapDetailTarget(view);
-  if (!target?.url) return;
-  if (!options.force && target.url === state.mapDetailFailedUrl) return;
-  if (target.url === state.mapDetailActiveUrl
-      && elements.activeMapImg?.getAttribute('src') === target.url) return;
-
-  cancelMapDetailRequest(false);
-  const token = state.mapDetailRequestToken;
-  view._mapDetailWorldId = state.activeWorldId;
-  state.mapDetailPending = true;
-  setMapDetailStatus(target.original
-    ? 'Loading the original drawing…'
-    : `Drawing ${target.scale}x view from the saved world…`);
-
-  const preload = new Image();
-  preload.onload = () => swapToPreloadedMapSource(view, target, token);
-  preload.onerror = () => {
-    if (token !== state.mapDetailRequestToken
-        || state.activeLayer !== view.id
-        || state.activeWorldId !== view._mapDetailWorldId) return;
-    state.mapDetailPending = false;
-    state.mapDetailFailedUrl = target.url;
-    if (target.original) {
-      setMapDetailStatus(
-        'The original map could not be reached; keeping the current view',
-        'error');
-    } else {
-      setMapDetailStatus(
-        `Could not draw ${target.scale}x; keeping the original map`, 'error');
-      fallbackToOriginalMapSource(view, token);
-    }
-  };
-  preload.src = target.url;
+  return mapDetailDomain.request(view, options);
 }
 
 function scheduleAutoMapDetail() {
-  const view = currentMapView();
-  if (!view || mapDetailSelection(view) !== 'auto'
-      || !mapDetailCapability(view)) return;
-  if (state.mapDetailDebounceTimer) {
-    window.clearTimeout(state.mapDetailDebounceTimer);
-  }
-  state.mapDetailDebounceTimer = window.setTimeout(() => {
-    state.mapDetailDebounceTimer = null;
-    requestMapDetail(view);
-  }, 180);
+  return mapDetailDomain.scheduleAuto();
 }
 
 function mapGlobeTextureUrl(view) {
-  return window.AtlasMapWorkspace.globeTextureUrl({
-    viewId: view?.id,
-    capability: mapDetailCapability(view),
-    originalUrl: mapViewUrl(view),
-    variant: dynamicMapFilter(view)?.variant || null,
-  });
+  return mapDetailDomain.globeTextureUrl(view);
 }
 
 function drawingDownloadName(view, scale) {
-  const original = view.original_download_name
-    || view.download_name || `${view.id}.png`;
-  if (!Number.isInteger(Number(scale)) || Number(scale) <= 1) return original;
-  const suffix = `@${Number(scale)}x`;
-  const dot = original.lastIndexOf('.');
-  return dot > 0
-    ? `${original.slice(0, dot)}${suffix}${original.slice(dot)}`
-    : `${original}${suffix}.png`;
+  return mapDetailDomain.downloadName(view, scale);
 }
 
 function updateMapDrawingActions(view, target) {
-  if (!view || !target?.url) return;
-  const original = target.original !== false;
-  const href = original ? (view.original_url || target.url) : target.url;
-  const scale = Number(target.scale) || mapDetailOriginalScale(view);
-  setMapActionLink(elements.btnOpenCurrentMap, href);
-  setMapActionLink(
-    elements.btnDownloadCurrentMap, href, drawingDownloadName(view, scale));
-  const openCopy = elements.btnOpenCurrentMap?.querySelector('span');
-  const downloadCopy = elements.btnDownloadCurrentMap?.querySelector('span');
-  if (openCopy) openCopy.textContent = original ? 'Original' : `${scale}x drawing`;
-  if (downloadCopy) {
-    downloadCopy.textContent = original
-      ? (view.original_url ? 'Original PNG'
-        : view.dynamic ? 'Filtered PNG' : 'Original PNG')
-      : `${scale}x PNG`;
-  }
+  return mapDetailDomain.updateDrawingActions(view, target);
 }
-
 function updateMapViewDetails(view, activeUrl = mapViewUrl(view)) {
   if (elements.activeMapViewTitle) elements.activeMapViewTitle.textContent = view.title;
   // The tabpanel is named from the view it is showing, so choosing a layer
@@ -3663,13 +3444,6 @@ async function toggleBestQualityMaps() {
 }
 
 function setupLayerSwitcher() {
-  elements.mapDetailSelect?.addEventListener('change', (event) => {
-    const view = currentMapView();
-    if (!view) return;
-    state.mapDetailSelections[mapDetailKey(view)] = event.target.value;
-    state.mapDetailFailedUrl = null;
-    requestMapDetail(view, { force: true });
-  });
   elements.layerBar?.addEventListener('click', (event) => {
     const button = event.target.closest(
       '[data-map-atlas-variant], .layer-btn');

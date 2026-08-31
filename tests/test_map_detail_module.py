@@ -1,0 +1,239 @@
+"""Executable lifecycle and stale-image contracts for map drawing detail."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "map-detail.js").as_posix()
+    source = textwrap.dedent(f"""
+        const mapDetail = require({json.dumps(module)});
+        function control(id) {{
+          const listeners=new Map(),classes=new Set(),attrs=new Map();
+          const copy={{textContent:''}};
+          return {{id,textContent:'',title:'',hidden:false,value:'',disabled:false,
+            dataset:{{}},options:[],naturalWidth:0,naturalHeight:0,currentSrc:'',
+            listeners,copy,
+            classList:{{add:name=>classes.add(name),remove:name=>classes.delete(name),
+              contains:name=>classes.has(name),
+              toggle(name,on){{if(on)classes.add(name);else classes.delete(name);}}}},
+            addEventListener(name,handler){{
+              if(!listeners.has(name)) listeners.set(name,new Set());
+              listeners.get(name).add(handler);
+            }},
+            removeEventListener(name,handler){{listeners.get(name)?.delete(handler);}},
+            setAttribute(name,value){{attrs.set(name,String(value));}},
+            getAttribute(name){{return name==='src'?this.src||null:attrs.get(name)||null;}},
+            removeAttribute(name){{attrs.delete(name);}},
+            querySelector(selector){{return selector==='span'?copy:null;}},
+          }};
+        }}
+        const activeMapImg=control('active-map-img');activeMapImg.src='/original.png';
+        const select=control('map-detail-select');
+        select.options=['auto','original','2','3','4'].map(value=>({{value,disabled:false}}));
+        const badge=control('map-resolution-badge');
+        const summary=control('map-resolution-summary');
+        const explanation=control('map-resolution-explanation');
+        const toggle=control('map-resolution-toggle');
+        const viewport=control('map-viewport');viewport.clientWidth=900;
+        const status=control('map-detail-status');
+        const openLink=control('open');const downloadLink=control('download');
+        const controls={{'map-resolution-toggle':toggle,'map-viewport':viewport}};
+        const document={{body:{{dataset:{{worldState:'saved'}}}},
+          getElementById:id=>controls[id]||null}};
+        const elements={{activeMapImg,mapResolutionBadge:badge,
+          mapResolutionSummary:summary,mapResolutionExplanation:explanation,
+          mapDetailControl:control('detail-control'),mapDetailSelect:select,
+          mapDetailStatus:status,btnOpenCurrentMap:openLink,
+          btnDownloadCurrentMap:downloadLink}};
+        const imageRequests=[];
+        class Image {{
+          constructor(){{imageRequests.push(this);this._src='';}}
+          set src(value){{this._src=value;}}
+          get src(){{return this._src;}}
+        }}
+        {script}
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_init_is_idempotent_explanation_is_deliberate_and_dispose_cleans_up():
+    result = _run("""
+      const state={mapDetailRequestToken:0,mapDetailPending:false,
+        mapDetailSelections:{}};
+      const controller=mapDetail.create({document,body:document.body,state,elements,
+        Image,storage:{},mapDensity:{},mapWorkspace:{}});
+      controller.init();controller.init();
+      const before={select:select.listeners.get('change').size,
+        badge:badge.listeners.get('click').size,
+        toggle:toggle.listeners.get('click').size,
+        expanded:toggle.getAttribute('aria-expanded'),hidden:explanation.hidden};
+      let prevented=0,stopped=0;
+      [...toggle.listeners.get('click')][0]({preventDefault(){prevented+=1;},
+        stopPropagation(){stopped+=1;}});
+      const opened={expanded:toggle.getAttribute('aria-expanded'),
+        hidden:explanation.hidden,label:toggle.textContent,prevented,stopped};
+      controller.dispose();
+      process.stdout.write(JSON.stringify({before,opened,
+        after:{select:select.listeners.get('change').size,
+          badge:badge.listeners.get('click').size,
+          toggle:toggle.listeners.get('click').size,
+          token:state.mapDetailRequestToken,
+          initialized:controller.isInitialized()}}));
+    """)
+    assert result["before"] == {
+        "select": 1, "badge": 1, "toggle": 1,
+        "expanded": "false", "hidden": True,
+    }
+    assert result["opened"] == {
+        "expanded": "true", "hidden": False,
+        "label": "Hide explanation", "prevented": 1, "stopped": 1,
+    }
+    assert result["after"] == {
+        "select": 0, "badge": 0, "toggle": 0,
+        "token": 1, "initialized": False,
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_high_density_drawing_swaps_only_after_both_images_are_ready():
+    result = _run("""
+      const view={id:'relief',original_url:'/durable.png',
+        original_download_name:'relief.png',resolution:{selector:true,
+          mode:'saved_field_rerender',current_scale:1,supported_scales:[1,4],
+          simulation_dimensions:{width:720,height:360},km_per_cell:52}};
+      const state={activeWorldId:'world-a',activeLayer:'relief',mapZoom:1,
+        mapDetailSelections:{'world-a:relief':'4'},mapDetailRequestToken:0,
+        mapDetailPending:false,mapDetailActiveScale:1,
+        mapDetailActiveUrl:'/original.png',mapDetailFailedUrl:null,
+        mapDetailDebounceTimer:null,mapDetailStatusTimer:null};
+      const actions=[],timers=[];
+      const controller=mapDetail.create({document,body:document.body,state,elements,
+        Image,storage:{},mapDensity:{normaliseScales:v=>v,
+          honestySummary:()=> 'honest resolution'},
+        mapWorkspace:{detailTarget:()=>({url:'/scaled-4x.png',scale:4,original:false})},
+        units:{convert:v=>v,unit:()=> 'km'},currentMapView:()=>view,
+        mapViewUrl:()=>'/original.png',dynamicMapFilter:()=>null,
+        setMapActionLink:(link,href,name)=>actions.push([link.id,href,name||null]),
+        setTimeout:(fn,ms)=>{timers.push([fn,ms]);return timers.length;},
+        clearTimeout:()=>{},devicePixelRatio:()=>2});
+      controller.init();controller.request(view);
+      const before={requests:imageRequests.map(image=>image.src),
+        src:activeMapImg.src,pending:state.mapDetailPending,
+        status:status.textContent};
+      imageRequests[0].onload();
+      const during={src:activeMapImg.src,scale:state.mapDetailActiveScale,
+        listeners:activeMapImg.listeners.get('load').size};
+      [...activeMapImg.listeners.get('load')][0]();
+      process.stdout.write(JSON.stringify({before,during,after:{
+        src:activeMapImg.src,scale:state.mapDetailActiveScale,
+        url:state.mapDetailActiveUrl,pending:state.mapDetailPending,
+        status:status.textContent,summary:summary.textContent,
+        open:openLink.copy.textContent,download:downloadLink.copy.textContent,
+        actions,timers:timers.map(row=>row[1])}}));
+    """)
+    assert result["before"] == {
+        "requests": ["/scaled-4x.png"], "src": "/original.png",
+        "pending": True,
+        "status": "Drawing 4x view from the saved world…",
+    }
+    assert result["during"] == {
+        "src": "/scaled-4x.png", "scale": 1, "listeners": 1,
+    }
+    assert result["after"]["src"] == "/scaled-4x.png"
+    assert result["after"]["scale"] == 4
+    assert result["after"]["url"] == "/scaled-4x.png"
+    assert result["after"]["pending"] is False
+    assert result["after"]["status"] == "4x drawing ready"
+    assert result["after"]["summary"] == "honest resolution"
+    assert result["after"]["open"] == "4x drawing"
+    assert result["after"]["download"] == "4x PNG"
+    assert ["open", "/scaled-4x.png", None] in result["after"]["actions"]
+    assert ["download", "/scaled-4x.png", "relief@4x.png"] in (
+        result["after"]["actions"])
+    assert result["after"]["timers"] == [1600]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_cancellation_invalidates_a_preloaded_drawing_before_it_can_swap():
+    result = _run("""
+      const view={id:'relief',resolution:{selector:true,
+        mode:'saved_field_rerender',current_scale:1,supported_scales:[1,4]}};
+      const state={activeWorldId:'world-a',activeLayer:'relief',mapZoom:1,
+        mapDetailSelections:{'world-a:relief':'4'},mapDetailRequestToken:0,
+        mapDetailPending:false,mapDetailActiveScale:1,
+        mapDetailActiveUrl:'/original.png',mapDetailFailedUrl:null};
+      const controller=mapDetail.create({document,body:document.body,state,elements,
+        Image,storage:{},mapDensity:{normaliseScales:v=>v},
+        mapWorkspace:{detailTarget:()=>({url:'/late.png',scale:4,original:false})},
+        currentMapView:()=>view,mapViewUrl:()=>'/original.png',
+        dynamicMapFilter:()=>null});
+      controller.init();controller.request(view);controller.cancel();
+      imageRequests[0].onload();
+      process.stdout.write(JSON.stringify({src:activeMapImg.src,
+        token:state.mapDetailRequestToken,pending:state.mapDetailPending,
+        scale:state.mapDetailActiveScale,status:status.textContent}));
+    """)
+    assert result == {
+        "src": "/original.png", "token": 2, "pending": False,
+        "scale": 1, "status": "",
+    }
+
+
+def test_module_loads_before_app_and_keeps_private_compatibility_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    source = (WEB / "map-detail.js").read_text(encoding="utf-8")
+    assert index.index('src="map-detail.js"') < index.index('src="app.js"')
+    assert "const mapDetailDomain = window.AtlasMapDetail.create({" in app
+    for name, owner in (
+        ("setupMapDetail", "init"),
+        ("mapDetailKey", "detailKey"),
+        ("bestMapDrawingPreferenceKey", "bestPreferenceKey"),
+        ("bestMapDrawingsPreferred", "bestPreferred"),
+        ("saveBestMapDrawingPreference", "saveBestPreference"),
+        ("mapDetailCapability", "capability"),
+        ("mapDetailSelection", "selection"),
+        ("mapDetailOriginalScale", "originalScale"),
+        ("activeMapDrawingDimensions", "activeDrawingDimensions"),
+        ("updateMapResolutionBadge", "updateResolutionBadge"),
+        ("setupMapResolutionBadge", "init"),
+        ("mapDetailUnavailableCopy", "unavailableCopy"),
+        ("setMapDetailStatus", "setStatus"),
+        ("hideMapDetailStatusSoon", "hideStatusSoon"),
+        ("cancelMapDetailRequest", "cancel"),
+        ("updateMapDetailControl", "updateControl"),
+        ("mapDetailTarget", "target"),
+        ("finishMapDetailSwap", "finishSwap"),
+        ("swapToPreloadedMapSource", "swapToPreloadedSource"),
+        ("fallbackToOriginalMapSource", "fallbackToOriginal"),
+        ("requestMapDetail", "request"),
+        ("scheduleAutoMapDetail", "scheduleAuto"),
+        ("mapGlobeTextureUrl", "globeTextureUrl"),
+        ("drawingDownloadName", "downloadName"),
+        ("updateMapDrawingActions", "updateDrawingActions"),
+    ):
+        assert f"function {name}" in app
+        assert f"mapDetailDomain.{owner}" in app
+    shims = app[app.index("function setupMapDetail"):]
+    shims = shims[:shims.index("function updateMapViewDetails")]
+    assert "new Image" not in shims
+    assert "localStorage" not in shims
+    assert "mapDetailSelect?.addEventListener('change'" not in app
+    assert "mapDetailSelect?.addEventListener?." in source
+    assert "removeEventListener?." in source

@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+MAP_DETAIL = (ROOT / "web" / "map-detail.js").read_text(encoding="utf-8")
 WORLD_DASHBOARD = (ROOT / "web" / "world-dashboard.js").read_text(
     encoding="utf-8")
 SHELL = (ROOT / "web" / "dashboard-shell.js").read_text(encoding="utf-8")
@@ -159,12 +160,12 @@ class MapDensityDashboardContractTests(unittest.TestCase):
         self.assertIn("generated and cached when you open them", dashboard)
 
     def test_best_quality_preference_applies_to_each_eligible_map(self):
-        preference = APP[
-            APP.index("function bestMapDrawingPreferenceKey"):
-            APP.index("function mapDetailOriginalScale")
+        preference = MAP_DETAIL[
+            MAP_DETAIL.index("function bestPreferenceKey"):
+            MAP_DETAIL.index("function originalScale")
         ]
-        self.assertIn("localStorage.setItem(key, '4')", preference)
-        self.assertIn("bestMapDrawingsPreferred() ? '4' : 'auto'", preference)
+        self.assertIn("storage?.setItem?.(key, '4')", preference)
+        self.assertIn("bestPreferred() ? '4' : 'auto'", preference)
         display = APP[
             APP.index("function displayMapView"):
             APP.index("function selectMapView")
@@ -244,15 +245,15 @@ class MapDensityDashboardContractTests(unittest.TestCase):
         self.assertIn("hidden", explanation[:explanation.index(">")])
 
     def test_the_badge_toggle_is_wired_without_opening_render_studio(self):
-        setup = APP[APP.index("function setupMapResolutionBadge"):]
-        setup = setup[:setup.index("\n}\n") + 2]
+        setup = MAP_DETAIL[MAP_DETAIL.index("function setExplanationExpanded"):]
+        setup = setup[:setup.index("function detailKey")]
         self.assertIn("aria-expanded", setup)
         self.assertIn("explanation.hidden = !expanded", setup)
-        self.assertIn("setExpanded(false)", setup)
+        self.assertIn("setExplanationExpanded(false)", MAP_DETAIL)
         self.assertIn("setupMapResolutionBadge();", APP)
         # The badge now lives inside the disclosure's summary. Reading it or
         # using its explanation control must not also toggle Render Studio.
-        self.assertIn("badge?.addEventListener('click'", setup)
+        self.assertIn("mapResolutionBadge?.addEventListener?.", MAP_DETAIL)
         self.assertIn("event.preventDefault()", setup)
         self.assertIn("event.stopPropagation()", setup)
 
@@ -269,65 +270,67 @@ class MapDensityDashboardContractTests(unittest.TestCase):
         self.assertIn("bottom: 56px", floating)
 
     def test_density_swap_is_preloaded_and_does_not_call_full_display_path(self):
-        request_body = APP[
-            APP.index("function requestMapDetail"):
-            APP.index("function scheduleAutoMapDetail")
+        request_body = MAP_DETAIL[
+            MAP_DETAIL.index("function request("):
+            MAP_DETAIL.index("function scheduleAuto")
         ]
-        self.assertIn("const preload = new Image()", request_body)
+        self.assertIn("const preload = new ImageConstructor()", request_body)
         self.assertIn("preload.onload", request_body)
         self.assertNotIn("displayMapView", request_body)
         self.assertNotIn("planetGlobe.updateTexture", request_body)
         self.assertIn("preload.onerror", request_body)
-        self.assertIn("fallbackToOriginalMapSource", request_body)
+        self.assertIn("fallbackToOriginal", request_body)
         self.assertNotIn("state.mapZoom =", request_body)
         self.assertNotIn("state.mapPan =", request_body)
         self.assertIn("keeping the original map", request_body)
 
     def test_wheel_requests_are_debounced_and_globe_source_is_fixed_at_1x(self):
-        self.assertIn("}, 180);", APP)
-        globe_body = APP[
-            APP.index("function mapGlobeTextureUrl"):
-            APP.index("function updateMapViewDetails")
+        self.assertIn("}, 180);", MAP_DETAIL)
+        globe_body = MAP_DETAIL[
+            MAP_DETAIL.index("function globeTextureUrl"):
+            MAP_DETAIL.index("function downloadName")
         ]
-        self.assertIn("AtlasMapWorkspace.globeTextureUrl", globe_body)
+        self.assertIn("workspace?.globeTextureUrl?.", globe_body)
         self.assertIn("capability.view || options.viewId, 1", WORKSPACE)
 
     def test_original_action_uses_the_durable_catalog_product(self):
-        actions_body = APP[
-            APP.index("function drawingDownloadName"):
-            APP.index("function updateMapViewDetails")
+        actions_body = MAP_DETAIL[
+            MAP_DETAIL.index("function downloadName"):
+            MAP_DETAIL.index("const controller")
         ]
-        self.assertIn("view.original_url || target.url", actions_body)
+        self.assertIn("view.original_url || drawingTarget.url", actions_body)
         self.assertIn("view.original_download_name", actions_body)
         self.assertIn("Original PNG", actions_body)
 
     def test_high_density_action_downloads_the_displayed_drawing(self):
-        actions_body = APP[
-            APP.index("function drawingDownloadName"):
-            APP.index("function updateMapViewDetails")
+        actions_body = MAP_DETAIL[
+            MAP_DETAIL.index("function downloadName"):
+            MAP_DETAIL.index("const controller")
         ]
-        self.assertIn("original ? (view.original_url || target.url) : target.url", actions_body)
+        self.assertIn(
+            "? (view.original_url || drawingTarget.url) : drawingTarget.url",
+            actions_body)
         self.assertIn("`${scale}x drawing`", actions_body)
         self.assertIn("`${scale}x PNG`", actions_body)
-        finish_body = APP[
-            APP.index("function finishMapDetailSwap"):
-            APP.index("function swapToPreloadedMapSource")
+        finish_body = MAP_DETAIL[
+            MAP_DETAIL.index("function finishSwap"):
+            MAP_DETAIL.index("function swapToPreloadedSource")
         ]
-        self.assertIn("updateMapDrawingActions(view, target)", finish_body)
+        self.assertIn("updateDrawingActions(view, drawingTarget)", finish_body)
 
     def test_badge_updates_on_every_image_load_and_density_swap(self):
         self.assertIn(
             "img.addEventListener('load', () => updateMapResolutionBadge())",
             APP,
         )
-        finish_body = APP[
-            APP.index("function finishMapDetailSwap"):
-            APP.index("function swapToPreloadedMapSource")
+        finish_body = MAP_DETAIL[
+            MAP_DETAIL.index("function finishSwap"):
+            MAP_DETAIL.index("function swapToPreloadedSource")
         ]
-        self.assertIn("updateMapResolutionBadge(view)", finish_body)
-        badge_body = APP[
-            APP.index("function updateMapResolutionBadge"):
-            APP.index("function mapDetailUnavailableCopy")
+        self.assertIn("updateResolutionBadge(view)", finish_body)
+        badge_body = MAP_DETAIL[
+            MAP_DETAIL.index("function updateResolutionBadge"):
+            MAP_DETAIL.index("function unavailableCopy")
         ]
         self.assertIn("resolution.honesty?.notice", badge_body)
         self.assertNotIn("Math.PI", badge_body)

@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+MAP_DETAIL = (ROOT / "web" / "map-detail.js").read_text(encoding="utf-8")
 WORKSPACE = (ROOT / "web" / "map-workspace.js").read_text(encoding="utf-8")
 
 
@@ -211,10 +212,12 @@ def test_dashboard_loads_the_module_and_delegates_controller_decisions():
     for call in (
         "AtlasMapWorkspace.zoomAround", "AtlasMapWorkspace.zoomBy",
         "AtlasMapWorkspace.clampPan", "AtlasMapWorkspace.focusPoint",
-        "AtlasMapWorkspace.detailTarget", "AtlasMapWorkspace.globeTextureUrl",
         "AtlasMapWorkspace.catalogueSelection", "AtlasMapWorkspace.catalogueEntries",
     ):
         assert call in APP
+    assert "mapWorkspace: window.AtlasMapWorkspace" in APP
+    assert "workspace?.detailTarget?." in MAP_DETAIL
+    assert "workspace?.globeTextureUrl?." in MAP_DETAIL
     assert "Math.max(0, (width - viewportWidth) / 2)" in WORKSPACE
     assert "const requested = views.find" in WORKSPACE
 
