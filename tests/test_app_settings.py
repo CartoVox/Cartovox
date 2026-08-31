@@ -70,7 +70,8 @@ STATE_OWNERSHIP = {
         "workspace-navigation.js", CLEAR, ""),
     "atlasStudio.mapClassesCollapsed": ("app.js", CLEAR, ""),
     "atlasStudio.openSettingsGroups": ("app.js", CLEAR, ""),
-    "atlasStudio.generationOptions": ("app.js", CLEAR, ""),
+    "atlasStudio.generationOptions": (
+        "create-generation-controls.js", CLEAR, ""),
     "atlas.creationChecklist": ("app.js", CLEAR, ""),
     "atlas.createRoute": ("app.js", CLEAR, ""),
     "atlas.capabilityTourDismissed.v1": ("app.js", CLEAR, ""),

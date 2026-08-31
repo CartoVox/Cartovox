@@ -173,6 +173,8 @@ def test_deferred_atlas_source_persists_light_lake_measurements(tmp_path):
 def test_generation_controls_explain_that_lake_detail_is_presentation_only():
     markup = open("web/index.html", encoding="utf-8").read()
     script = open("web/app.js", encoding="utf-8").read()
+    script += open(
+        "web/create-generation-controls.js", encoding="utf-8").read()
 
     assert 'id="header-lake-display-profile"' in markup
     assert "Scientific · show every solved lake" in markup

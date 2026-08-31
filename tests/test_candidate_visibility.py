@@ -7,12 +7,14 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 CANDIDATES = (ROOT / "web" / "candidate-workspace.js").read_text(
     encoding="utf-8")
+CREATE_CONTROLS = (
+    ROOT / "web" / "create-generation-controls.js").read_text(encoding="utf-8")
 MARKUP = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 SERVER = (ROOT / "studio.py").read_text(encoding="utf-8")
 
 
 def test_controlled_variations_request_and_describe_all_24_cards():
-    assert "rollBatch(24, seed)" in APP
+    assert "rollBatch(24, seed)" in CREATE_CONTROLS
     assert "Show 24 controlled variations" in MARKUP
     assert "count=body.get(\"count\", 24)" in SERVER
 

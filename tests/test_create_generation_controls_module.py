@@ -1,0 +1,250 @@
+"""Executable contracts for Create generation options and static actions."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "create-generation-controls.js").as_posix()
+    workflow = (WEB / "create-workflow.js").as_posix()
+    source = textwrap.dedent(f"""
+        const createControls = require({json.dumps(module)});
+        const createWorkflow = require({json.dumps(workflow)});
+        function node(id) {{
+          const classes=new Set();const attributes=new Map();const listeners=new Map();
+          return {{id,value:'',checked:false,disabled:false,hidden:false,
+            textContent:'',dataset:{{}},selectedOptions:[],focusCount:0,
+            classList:{{add:name=>classes.add(name),remove:name=>classes.delete(name),
+              toggle(name,on){{if(on)classes.add(name);else classes.delete(name);}},
+              contains:name=>classes.has(name)}},
+            setAttribute(name,value){{attributes.set(name,String(value));}},
+            getAttribute(name){{return attributes.get(name)||null;}},
+            addEventListener(type,handler){{const rows=listeners.get(type)||[];
+              rows.push(handler);listeners.set(type,rows);}},
+            removeEventListener(type,handler){{listeners.set(type,
+              (listeners.get(type)||[]).filter(item=>item!==handler));}},
+            dispatch(type){{for(const handler of [...(listeners.get(type)||[])])
+              handler({{type,target:this}});}},
+            listenerCount(){{return Array.from(listeners.values())
+              .reduce((sum,rows)=>sum+rows.length,0);}},
+            focus(){{this.focusCount+=1;}},
+          }};
+        }}
+        const ids=['header-quick','header-atlas','header-atlas-quality',
+          'header-atlas-label-output','header-atlas-label-profile',
+          'header-lake-display-profile','header-atlas-world',
+          'header-atlas-continents','header-atlas-regions',
+          'header-atlas-label-detail','header-atlas-options',
+          'create-contract-inputs','brief-thesis','brief-must-have','brief-avoid',
+          'btn-settings-generate','create-primary-note',
+          'create-generate-consequence','create-output-summary',
+          'candidate-preview-generate'];
+        const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
+        const mapOption=node('map-option');
+        const candidate=node('candidate-generate');
+        const document={{getElementById:id=>controls[id]||null,
+          querySelectorAll(selector){{
+            if(selector.includes('.candidate-generate')) return [candidate,
+              controls['candidate-preview-generate']];
+            if(selector.includes('#header-map-options')) return [mapOption,
+              controls['header-atlas-label-output']];
+            return [];
+          }}}};
+        const elements={{headerSeedInput:node('seed'),headerPresetSelect:node('preset'),
+          btnQuickPreview:node('preview'),btnGenerateFull:node('generate'),
+          btnRollBatch:node('search'),btnRollSimilar:node('similar'),
+          btnCloseModal:node('close'),generationModal:node('modal'),
+          btnCancelGeneration:node('cancel'),generationStepText:node('step'),
+          btnViewGeneratedWorld:node('view'),btnExportMarkdown:node('export')}};
+        elements.headerPresetSelect.value='archipelago';
+        elements.headerPresetSelect.selectedOptions=[{{textContent:'Archipelago'}}];
+        const records=new Map();
+        const storage={{getItem:key=>records.get(key)||null,
+          setItem:(key,value)=>records.set(key,String(value)),
+          removeItem:key=>records.delete(key)}};
+        {script}
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_preferences_migrate_without_losing_options_and_contract_copy_is_exact():
+    result = _run("""
+      records.set(createControls.STORAGE_KEY,JSON.stringify({quick:true,atlas:false,
+        atlasQuality:'draft',atlasLabelOutput:'unlabelled',
+        atlasVillageDensity:0.9,lakeDisplayProfile:'major',atlasWorld:true,
+        atlasContinents:false,atlasRegions:true}));
+      elements.headerSeedInput.value='0';
+      controls['brief-thesis'].value='A warm inner sea';
+      controls['brief-must-have'].value='inner sea, northern ice';
+      controls['brief-avoid'].value='single empire';
+      const state={activePreset:'balanced',briefSaveFailed:false,
+        settingsValues:{rain:2,wind:1},settingsBaseline:{rain:1,wind:1}};
+      const controller=createControls.create({document,state,elements,storage,
+        workflow:createWorkflow});
+      const restored=controller.restorePreferences();
+      const model=controller.syncAction();
+      const saved=JSON.parse(records.get(createControls.STORAGE_KEY));
+      process.stdout.write(JSON.stringify({restored,model,saved,
+        quick:controls['header-quick'].checked,atlas:controls['header-atlas'].checked,
+        profile:controls['header-atlas-label-profile'].value,
+        profileDisabled:controls['header-atlas-label-profile'].disabled,
+        detailHidden:controls['header-atlas-label-detail'].hidden,
+        optionsDisabled:controls['header-atlas-options'].classList.contains('is-disabled'),
+        contract:controls['create-contract-inputs'].textContent,
+        invalid:elements.headerSeedInput.getAttribute('aria-invalid'),
+        generate:elements.btnGenerateFull.textContent,
+        workflow:elements.btnGenerateFull.dataset.workflow,
+        candidate:candidate.textContent,preview:controls['candidate-preview-generate'].textContent}));
+    """)
+    assert result["restored"] == {
+        "quality": "draft",
+        "include_world": True,
+        "include_continents": False,
+        "include_regions": True,
+        "label_output": "unlabelled",
+        "label_profile": "reference",
+        "lake_profile": "major",
+    }
+    assert result["quick"] is True
+    assert result["atlas"] is False
+    assert result["profile"] == "reference"
+    assert result["profileDisabled"] is True
+    assert result["detailHidden"] is True
+    assert result["optionsDisabled"] is True
+    assert result["model"]["id"] == "quick-world"
+    assert result["generate"] == result["candidate"] == result["preview"] == (
+        "Create Quick world")
+    assert result["workflow"] == "quick-world"
+    for phrase in (
+        "Archipelago", "seed 0", "brief autosaved", "2 must-haves",
+        "1 avoid", "1 advanced change autosaved",
+    ):
+        assert phrase in result["contract"]
+    assert result["invalid"] == "false"
+    assert result["saved"]["atlasLabelProfile"] == "reference"
+    assert "atlasVillageDensity" not in result["saved"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_init_is_idempotent_and_every_static_action_has_one_owner():
+    result = _run("""
+      const calls={preview:[],tabs:[],search:[],generate:[],opened:[]};
+      const state={activePreset:'balanced',activeWorldId:'world-7',
+        settingsValues:{},settingsBaseline:{}};
+      elements.headerSeedInput.value='17';
+      const controller=createControls.create({document,state,elements,storage,
+        workflow:createWorkflow,previewSeed:(...args)=>calls.preview.push(args),
+        switchTab:value=>calls.tabs.push(value),
+        rollBatch:(...args)=>calls.search.push(args),
+        triggerFullGeneration:(...args)=>calls.generate.push(args),
+        openExternal:(...args)=>calls.opened.push(args),fetch:async()=>({ok:true,
+          async json(){return {};}})});
+      controller.init();const listenerCount=controller.listenerCount();controller.init();
+      elements.btnQuickPreview.dispatch('click');
+      elements.btnGenerateFull.dispatch('click');
+      elements.btnRollBatch.dispatch('click');
+      elements.btnRollSimilar.dispatch('click');
+      elements.btnViewGeneratedWorld.dispatch('click');
+      elements.btnExportMarkdown.dispatch('click');
+      elements.headerSeedInput.value='';elements.btnGenerateFull.dispatch('click');
+      const beforeDispose={listenerCount,calls,focus:elements.headerSeedInput.focusCount,
+        activeSeed:state.activeSeed,activePreset:state.activePreset,
+        modalHidden:elements.generationModal.classList.contains('hidden')};
+      controller.dispose();elements.headerSeedInput.value='22';
+      elements.btnQuickPreview.dispatch('click');
+      process.stdout.write(JSON.stringify({beforeDispose,after:calls,
+        initialized:controller.isInitialized(),listeners:controller.listenerCount()}));
+    """)
+    before = result["beforeDispose"]
+    assert before["listenerCount"] > 0
+    assert before["calls"]["preview"] == [[17, "archipelago"]]
+    assert before["calls"]["generate"] == [[17, "archipelago"]]
+    assert before["calls"]["search"] == [[6], [24, 17]]
+    assert before["calls"]["tabs"] == ["studio", "studio"]
+    assert before["calls"]["opened"] == [[
+        "/api/worlds/world-7/file/WORLDBOOK.md", "_blank"]]
+    assert before["focus"] == 1
+    assert before["activeSeed"] == 17
+    assert before["activePreset"] == "archipelago"
+    assert before["modalHidden"] is True
+    assert result["after"] == before["calls"]
+    assert result["initialized"] is False
+    assert result["listeners"] == 0
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_cancel_request_is_exact_and_a_late_result_cannot_cross_disposal():
+    result = _run("""
+      const pending=[];const requests=[];const disabled=[];
+      const fetch=(url,options)=>new Promise(resolve=>{
+        requests.push([url,JSON.parse(options.body)]);pending.push(resolve);});
+      const state={activeJobId:'world-9',generationAtlasPhase:true,
+        settingsValues:{},settingsBaseline:{}};
+      const controller=createControls.create({document,state,elements,storage,
+        workflow:createWorkflow,fetch,interactionState:{setDisabled:(...args)=>
+          disabled.push([args[1],args[2]||null])}});
+      controller.init();const first=controller.cancelGeneration();
+      const during=elements.generationStepText.textContent;
+      pending[0]({ok:true,status:200,async json(){return {status:'cancelling'};}});
+      first.then(async firstValue=>{
+        const second=controller.cancelGeneration();controller.dispose();
+        pending[1]({ok:false,status:500,async json(){return {error:'late'};}});
+        const secondValue=await second;
+        process.stdout.write(JSON.stringify({firstValue,secondValue,requests,disabled,
+          during,after:elements.generationStepText.textContent,
+          initialized:controller.isInitialized(),listeners:controller.listenerCount()}));
+      });
+    """)
+    assert result["requests"] == [
+        ["/api/generate/cancel", {"world_id": "world-9", "mode": "atlas"}],
+        ["/api/generate/cancel", {"world_id": "world-9", "mode": "atlas"}],
+    ]
+    assert result["firstValue"] is True
+    assert result["secondValue"] is False
+    assert result["during"].startswith("Finishing the current plate")
+    assert result["after"].startswith("Finishing the current plate")
+    assert result["disabled"][0][0] is True
+    assert result["disabled"][1][0] is False
+    assert result["initialized"] is False
+    assert result["listeners"] == 0
+
+
+def test_module_loads_after_policy_before_app_and_keeps_compatibility_shims():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    source = (WEB / "create-generation-controls.js").read_text(encoding="utf-8")
+    assert index.index('src="create-workflow.js"') < index.index(
+        'src="create-generation-controls.js"') < index.index('src="app.js"')
+    assert "window.AtlasCreateGenerationControls.create({" in app
+    for name, owner in (
+        ("currentGenerationActionModel", "actionModel"),
+        ("syncGenerationAction", "syncAction"),
+        ("generationSeedValue", "seedValue"),
+        ("renderCreateContractInputs", "renderContract"),
+        ("focusInvalidGenerationSeed", "focusInvalidSeed"),
+        ("saveGenerationPreferences", "savePreferences"),
+        ("restoreGenerationPreferences", "restorePreferences"),
+        ("collectAtlasOptions", "atlasOptions"),
+        ("setupActions", "init"),
+    ):
+        assert f"function {name}" in app
+        assert f"createGenerationControlsDomain.{owner}" in app
+    assert "fetch('/api/generate/cancel'" not in app
+    assert "request('/api/generate/cancel'" in source
+    assert "removeEventListener" in source
+    assert "version !== cancelVersion" in source

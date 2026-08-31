@@ -17,6 +17,8 @@ INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 CANDIDATE_PREVIEW = (ROOT / "web" / "candidate-preview.js").read_text(
     encoding="utf-8")
+CREATE_CONTROLS = (
+    ROOT / "web" / "create-generation-controls.js").read_text(encoding="utf-8")
 ATLAS_BROWSER = (ROOT / "web" / "atlas-browser.js").read_text(
     encoding="utf-8")
 STUDIO = (ROOT / "studio.py").read_text(encoding="utf-8")
@@ -184,8 +186,10 @@ def test_resolved_controls_do_not_overwrite_a_saved_quick_choice_on_restore():
 def test_create_surface_and_candidate_commits_share_the_action_policy():
     assert 'id="create-primary-note"' in INDEX
     assert INDEX.index('src="create-workflow.js"') < INDEX.index('src="app.js"')
+    assert INDEX.index('src="create-workflow.js"') < INDEX.index(
+        'src="create-generation-controls.js"')
     assert "function syncGenerationAction" in APP
-    assert ".candidate-generate, #candidate-preview-generate" in APP
+    assert ".candidate-generate, #candidate-preview-generate" in CREATE_CONTROLS
     assert "generationAction().label" in CANDIDATE_PREVIEW
 
 

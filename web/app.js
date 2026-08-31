@@ -563,6 +563,35 @@ const worldBriefDomain = window.AtlasWorldBrief.create({
   logError: (...args) => console.error(...args),
 });
 
+const createGenerationControlsDomain =
+  window.AtlasCreateGenerationControls.create({
+    document,
+    state,
+    storage: localStorage,
+    workflow: window.AtlasCreateWorkflow,
+    interactionState: InteractionState,
+    elements: {
+      headerSeedInput: elements.headerSeedInput,
+      headerPresetSelect: elements.headerPresetSelect,
+      btnQuickPreview: elements.btnQuickPreview,
+      btnGenerateFull: elements.btnGenerateFull,
+      btnRollBatch: elements.btnRollBatch,
+      btnRollSimilar: elements.btnRollSimilar,
+      btnCloseModal: elements.btnCloseModal,
+      generationModal: elements.generationModal,
+      btnCancelGeneration: elements.btnCancelGeneration,
+      generationStepText: elements.generationStepText,
+      btnViewGeneratedWorld: elements.btnViewGeneratedWorld,
+      btnExportMarkdown: elements.btnExportMarkdown,
+    },
+    fetch: (...args) => window.fetch(...args),
+    previewSeed,
+    switchTab,
+    rollBatch,
+    triggerFullGeneration,
+    openExternal: (url, target) => window.open(url, target),
+  });
+
 const candidateWorkspaceDomain = window.AtlasCandidateWorkspace.create({
   document,
   state,
@@ -4928,244 +4957,40 @@ function setupGeologicHistory() {
 // ==========================================================================
 // Actions & Generation Controls
 // ==========================================================================
-const GENERATION_OPTIONS_KEY = 'atlasStudio.generationOptions';
-
 function currentGenerationActionModel() {
-  const atlas = Boolean(document.getElementById('header-atlas')?.checked);
-  const quick = Boolean(document.getElementById('header-quick')?.checked);
-  return window.AtlasCreateWorkflow?.actionModel({ atlas, quick }) || {
-    id: atlas ? 'publication-atlas' : quick ? 'quick-world' : 'full-world',
-    label: atlas ? 'Generate publication atlas'
-      : quick ? 'Create Quick world' : 'Create full-resolution world',
-    settingsLabel: atlas ? 'Generate publication atlas with these'
-      : quick ? 'Create Quick world with these'
-        : 'Create full-resolution world with these',
-    note: '',
-  };
+  return createGenerationControlsDomain.actionModel();
 }
 
 function syncGenerationAction() {
-  const model = currentGenerationActionModel();
-  if (elements.btnGenerateFull) {
-    elements.btnGenerateFull.textContent = model.label;
-    elements.btnGenerateFull.dataset.workflow = model.id;
-  }
-  const settingsButton = document.getElementById('btn-settings-generate');
-  if (settingsButton) settingsButton.textContent = model.settingsLabel;
-  const note = document.getElementById('create-primary-note');
-  if (note) note.textContent = model.note;
-  const consequence = document.getElementById('create-generate-consequence');
-  const consequenceText = model.consequence
-    || 'Saved world with reproducible simulation data';
-  if (consequence) consequence.textContent = consequenceText;
-  const output = document.getElementById('create-output-summary');
-  if (output) output.textContent = consequenceText;
-  document.querySelectorAll('.candidate-generate, #candidate-preview-generate')
-    .forEach(button => { button.textContent = model.label; });
-  renderCreateContractInputs();
+  return createGenerationControlsDomain.syncAction();
 }
 
 function generationSeedValue() {
-  return window.AtlasCreateWorkflow?.seedValue(
-    elements.headerSeedInput?.value ?? '') ?? null;
+  return createGenerationControlsDomain.seedValue();
 }
 
 function renderCreateContractInputs() {
-  const host = document.getElementById('create-contract-inputs');
-  if (!host) return;
-  const selection = elements.headerPresetSelect?.selectedOptions?.[0]
-    ?.textContent?.trim() || state.activePreset || 'World shape';
-  const seed = generationSeedValue();
-  const thesis = document.getElementById('brief-thesis')?.value?.trim() || '';
-  const must = (document.getElementById('brief-must-have')?.value || '')
-    .split(',').map(value => value.trim()).filter(Boolean).length;
-  const avoid = (document.getElementById('brief-avoid')?.value || '')
-    .split(',').map(value => value.trim()).filter(Boolean).length;
-  const overrides = Object.entries(state.settingsValues || {}).filter(
-    ([name, value]) => state.settingsBaseline[name] !== undefined
-      && String(value) !== String(state.settingsBaseline[name])).length;
-  const parts = [selection];
-  if (seed === null) parts.push('Enter a whole-number seed from 0 to 2,147,483,647');
-  else parts.push(`seed ${seed}`);
-  if (!thesis) parts.push('brief ready for a thesis');
-  else if (state.briefSaveFailed) {
-    parts.push('brief changed · local autosave unavailable');
-  } else parts.push('brief autosaved');
-  if (must || avoid) {
-    parts.push(`${must} must-have${must === 1 ? '' : 's'} · ${avoid} avoid`);
-  }
-  if (overrides) {
-    parts.push(`${overrides} advanced change${overrides === 1 ? '' : 's'} autosaved`);
-  }
-  host.textContent = parts.join(' · ');
-  host.classList.toggle('is-invalid', seed === null);
-  elements.headerSeedInput?.setAttribute('aria-invalid', String(seed === null));
+  return createGenerationControlsDomain.renderContract();
 }
 
 function focusInvalidGenerationSeed() {
-  renderCreateContractInputs();
-  elements.headerSeedInput?.focus();
+  return createGenerationControlsDomain.focusInvalidSeed();
 }
 
 function saveGenerationPreferences() {
-  const quick = document.getElementById('header-quick');
-  const atlas = document.getElementById('header-atlas');
-  try {
-    localStorage.setItem(GENERATION_OPTIONS_KEY, JSON.stringify({
-      quick: Boolean(quick?.checked),
-      atlas: atlas ? Boolean(atlas.checked) : true,
-      atlasQuality: document.getElementById('header-atlas-quality')?.value || 'publication',
-      atlasLabelOutput: document.getElementById('header-atlas-label-output')?.value || 'both',
-      atlasLabelProfile: document.getElementById('header-atlas-label-profile')?.value || 'balanced',
-      lakeDisplayProfile: document.getElementById('header-lake-display-profile')?.value || 'balanced',
-      atlasWorld: Boolean(document.getElementById('header-atlas-world')?.checked),
-      atlasContinents: Boolean(document.getElementById('header-atlas-continents')?.checked),
-      atlasRegions: Boolean(document.getElementById('header-atlas-regions')?.checked),
-    }));
-  } catch (_) { /* private storage may be unavailable */ }
+  return createGenerationControlsDomain.savePreferences();
 }
 
 function restoreGenerationPreferences() {
-  const quick = document.getElementById('header-quick');
-  const atlas = document.getElementById('header-atlas');
-  try {
-    const saved = JSON.parse(localStorage.getItem(GENERATION_OPTIONS_KEY) || '{}');
-    if (quick && typeof saved.quick === 'boolean') quick.checked = saved.quick;
-    if (atlas && typeof saved.atlas === 'boolean') atlas.checked = saved.atlas;
-    const quality = document.getElementById('header-atlas-quality');
-    if (quality && ['draft', 'publication'].includes(saved.atlasQuality)) quality.value = saved.atlasQuality;
-    const labelOutput = document.getElementById('header-atlas-label-output');
-    if (labelOutput && ['named', 'unlabelled', 'both'].includes(saved.atlasLabelOutput)) {
-      labelOutput.value = saved.atlasLabelOutput;
-    }
-    const labelProfile = document.getElementById('header-atlas-label-profile');
-    if (labelProfile) {
-      if (['quiet', 'balanced', 'reference'].includes(saved.atlasLabelProfile)) {
-        labelProfile.value = saved.atlasLabelProfile;
-      } else if (saved.atlasVillageDensity !== undefined) {
-        // Migrate the retired header slider without discarding the author's
-        // preference. The exact density control remains available in Advanced.
-        const density = Number(saved.atlasVillageDensity);
-        labelProfile.value = density <= 0.3 ? 'quiet'
-          : density >= 0.8 ? 'reference' : 'balanced';
-      }
-    }
-    const lakeProfile = document.getElementById('header-lake-display-profile');
-    if (lakeProfile && ['scientific', 'balanced', 'major'].includes(saved.lakeDisplayProfile)) {
-      lakeProfile.value = saved.lakeDisplayProfile;
-    }
-    for (const [id, key] of [
-      ['header-atlas-world', 'atlasWorld'],
-      ['header-atlas-continents', 'atlasContinents'],
-      ['header-atlas-regions', 'atlasRegions'],
-    ]) {
-      const input = document.getElementById(id);
-      if (input && typeof saved[key] === 'boolean') input.checked = saved[key];
-    }
-  } catch (_) {
-    try { localStorage.removeItem(GENERATION_OPTIONS_KEY); } catch (_) { /* unavailable */ }
-  }
-  quick?.addEventListener('change', () => {
-    saveGenerationPreferences();
-    syncGenerationAction();
-  });
-  const syncAtlasOptions = () => {
-    const atlasEnabled = Boolean(atlas?.checked);
-    const labelOutput = document.getElementById('header-atlas-label-output');
-    const labelDetail = document.getElementById('header-atlas-label-detail');
-    const labelProfile = document.getElementById('header-atlas-label-profile');
-    document.getElementById('header-atlas-options')?.classList.toggle('is-disabled', !atlasEnabled);
-    if (labelDetail) labelDetail.hidden = !atlasEnabled || labelOutput?.value === 'unlabelled';
-    if (labelProfile) labelProfile.disabled = !atlasEnabled || labelOutput?.value === 'unlabelled';
-    saveGenerationPreferences();
-    syncGenerationAction();
-  };
-  atlas?.addEventListener('change', syncAtlasOptions);
-  document.getElementById('header-atlas-label-output')
-    ?.addEventListener('change', syncAtlasOptions);
-  document.querySelectorAll(
-    '#header-map-options select, #header-atlas-options input, #header-atlas-options select')
-    .forEach(control => control.addEventListener('change', saveGenerationPreferences));
-  syncAtlasOptions();
+  return createGenerationControlsDomain.restorePreferences();
 }
 
 function collectAtlasOptions() {
-  return {
-    quality: document.getElementById('header-atlas-quality')?.value || 'publication',
-    include_world: Boolean(document.getElementById('header-atlas-world')?.checked),
-    include_continents: Boolean(document.getElementById('header-atlas-continents')?.checked),
-    include_regions: Boolean(document.getElementById('header-atlas-regions')?.checked),
-    label_output: document.getElementById('header-atlas-label-output')?.value || 'both',
-    label_profile: document.getElementById('header-atlas-label-profile')?.value || 'balanced',
-    lake_profile: document.getElementById('header-lake-display-profile')?.value || 'balanced',
-  };
+  return createGenerationControlsDomain.atlasOptions();
 }
 
 function setupActions() {
-  elements.btnQuickPreview.addEventListener('click', () => {
-    const seed = generationSeedValue();
-    if (seed === null) return focusInvalidGenerationSeed();
-    state.activeSeed = seed;
-    state.activePreset = elements.headerPresetSelect.value;
-    previewSeed(state.activeSeed, state.activePreset);
-    switchTab('studio');
-  });
-
-  elements.btnGenerateFull.addEventListener('click', () => {
-    const seed = generationSeedValue();
-    if (seed === null) return focusInvalidGenerationSeed();
-    const preset = elements.headerPresetSelect.value;
-    triggerFullGeneration(seed, preset);
-  });
-
-  elements.btnRollBatch.addEventListener('click', () => {
-    rollBatch(6);
-  });
-
-  elements.btnRollSimilar.addEventListener('click', () => {
-    const seed = generationSeedValue();
-    if (seed === null) return focusInvalidGenerationSeed();
-    rollBatch(24, seed);
-  });
-
-  elements.headerSeedInput?.addEventListener('input', renderCreateContractInputs);
-
-  elements.btnCloseModal.addEventListener('click', () => {
-    elements.generationModal.classList.add('hidden');
-  });
-
-  elements.btnCancelGeneration?.addEventListener('click', async () => {
-    if (!state.activeJobId) return;
-    InteractionState?.setDisabled(
-      elements.btnCancelGeneration, true,
-      'The cancellation request is already being sent.');
-    const atlasOnly = state.generationAtlasPhase;
-    elements.generationStepText.textContent = atlasOnly
-      ? 'Finishing the current plate; remaining sheets will be deferred…'
-      : 'Cancellation requested; finishing the current safe unit…';
-    try {
-      const response = await fetch('/api/generate/cancel', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ world_id: state.activeJobId, mode: atlasOnly ? 'atlas' : 'run' })
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'cancel request failed');
-    } catch (error) {
-      elements.generationStepText.textContent = `Could not cancel: ${error.message}`;
-    } finally {
-      InteractionState?.setDisabled(elements.btnCancelGeneration, false);
-    }
-  });
-
-  elements.btnViewGeneratedWorld.addEventListener('click', () => {
-    elements.generationModal.classList.add('hidden');
-    switchTab('studio');
-  });
-
-  elements.btnExportMarkdown.addEventListener('click', () => {
-    if (!state.activeWorldId) return;
-    window.open(`/api/worlds/${state.activeWorldId}/file/WORLDBOOK.md`, '_blank');
-  });
+  return createGenerationControlsDomain.init();
 }
 
 // A full atlas run is ten to twenty minutes and most of it is one phase, so

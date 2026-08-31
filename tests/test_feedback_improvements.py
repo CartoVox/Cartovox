@@ -167,6 +167,9 @@ class FeedbackImprovementTests(unittest.TestCase):
             markup = handle.read()
         with open("web/app.js", "r", encoding="utf-8") as handle:
             script = handle.read()
+        with open("web/create-generation-controls.js", "r",
+                  encoding="utf-8") as handle:
+            script += handle.read()
         with open("web/atlas-browser.js", "r", encoding="utf-8") as handle:
             script += handle.read()
         with open("world/config.py", "r", encoding="utf-8") as handle:
