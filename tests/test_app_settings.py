@@ -93,13 +93,13 @@ STATE_OWNERSHIP = {
         "and someone resetting the interface to defaults is asking for the "
         "planet back"),
     "atlasStudio.settingsDraft.v1": (
-        "app.js", RETAIN,
+        "generation-recipes.js", RETAIN,
         "the Advanced Settings sheet as it stood, so a reload does not put an "
         "author back at preset defaults. Unnamed work is still work: it is a "
         "recipe that has not been saved yet, and a theme change is not a "
         "reason to discard it"),
     "atlasStudio.recipes.v1": (
-        "app.js", RETAIN,
+        "generation-recipes.js", RETAIN,
         "saved Advanced Settings recipes. Half an hour of tuning across 288 "
         "inputs is authored work, not a display preference; clearing it "
         "because someone reset their theme is exactly what this table exists "
@@ -166,7 +166,7 @@ def _resolve_storage_keys(kind):
         src = path.read_text(encoding="utf-8")
         for match in re.finditer(
                 r"([A-Za-z_$][\w$.]*)\.(?:getItem|setItem|removeItem)"
-                r"\(\s*([^,)\s]+)", src):
+                r"(?:\?\.)?\(\s*([^,)\s]+)", src):
             receiver, token = match.group(1), match.group(2).strip()
             is_session = receiver.split(".")[-1] == "sessionStorage"
             if (kind == "sessionStorage") != is_session:

@@ -20,6 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+RECIPES = (ROOT / "web" / "generation-recipes.js").read_text(
+    encoding="utf-8")
 WORLD_DASHBOARD = (ROOT / "web" / "world-dashboard.js").read_text(
     encoding="utf-8")
 CREATE_PRESETS = (ROOT / "web" / "create-presets.js").read_text(
@@ -35,8 +37,17 @@ def _fn(name, end="\n}"):
     Assertions about what code must *not* contain kept matching the comment
     explaining the very rule being asserted.
     """
-    start = APP.index(f"function {name}")
-    body = APP[start:APP.index(end, start)]
+    source = RECIPES if f"function {name}" in RECIPES else APP
+    match = re.search(
+        rf"^[ \t]*(?:async\s+)?function\s+{re.escape(name)}\s*\(",
+        source, re.M)
+    if not match:
+        raise AssertionError(f"function {name} is missing")
+    following = re.search(
+        r"^[ \t]*(?:async\s+)?function\s+[A-Za-z_$][\w$]*\s*\(",
+        source[match.end():], re.M)
+    stop = match.end() + following.start() if following else len(source)
+    body = source[match.start():stop]
     body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
     return re.sub(r"//[^\n]*", "", body)
 
@@ -237,6 +248,9 @@ class RecipeTransferTests(unittest.TestCase):
         self.assertIn("btn-settings-export-recipe", block)
         self.assertIn("btn-settings-delete-recipe", block)
         self.assertIn("currentRecipe()", block)
+        styles = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
+        self.assertIn(".recipe-transfer > .btn[hidden] { display: none; }",
+                      styles)
 
 
 class ReuseWorldRecipeTests(unittest.TestCase):
@@ -406,7 +420,7 @@ class SettingsDraftTests(unittest.TestCase):
 
     def test_an_empty_sheet_clears_the_draft_rather_than_storing_nothing(self):
         block = _fn("writeSettingsDraft", "\n}")
-        self.assertIn("localStorage.removeItem(SETTINGS_DRAFT_KEY)", block)
+        self.assertIn("storage.removeItem?.(SETTINGS_DRAFT_KEY)", block)
 
     def test_a_corrupt_draft_costs_the_draft_not_the_session(self):
         block = _fn("readSettingsDraft", "\n}")
@@ -431,8 +445,8 @@ class SettingsDraftTests(unittest.TestCase):
         # A range drag fires a change per pixel; the draft only has to
         # survive a reload.
         block = _fn("queueSettingsDraft", "\n}")
-        self.assertIn("clearTimeout(settingsDraftTimer)", block)
-        self.assertIn("setTimeout(writeSettingsDraft", block)
+        self.assertIn("cancel(settingsDraftTimer)", block)
+        self.assertIn("schedule(writeSettingsDraft", block)
 
     def test_a_restored_draft_is_visible_from_create(self):
         # Invisible state that changes what Generate does is the hazard this

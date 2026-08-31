@@ -20,6 +20,8 @@ from conftest import strip_comments
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+RECIPES = (ROOT / "web" / "generation-recipes.js").read_text(
+    encoding="utf-8")
 GENERATION_RUNNER = (ROOT / "web" / "generation-runner.js").read_text(
     encoding="utf-8")
 DIRECTOR = (ROOT / "web" / "tectonic-director.js").read_text(
@@ -177,7 +179,7 @@ OPERATION_STATE = {
 # name alone: each snippet must still exist in the source that owns it.
 MECHANISMS = {
     CONFIRM: {
-        "source": APP,
+        "source": RECIPES,
         "evidence": (
             "confirmPresetChange",
             "Discard ${count} changed setting",
@@ -186,7 +188,7 @@ MECHANISMS = {
         "reason": "a preset replaces every value on the settings sheet",
     },
     RECOVER: {
-        "source": (APP + DIRECTOR + NATION_BRIEF + WORLD_BRIEF + EDITOR
+        "source": (RECIPES + APP + DIRECTOR + NATION_BRIEF + WORLD_BRIEF + EDITOR
                    + CAMPAIGN + REGIONAL),
         "evidence": (
             "atlasStudio.settingsDraft.v1",

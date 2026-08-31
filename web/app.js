@@ -489,6 +489,27 @@ const planetClassificationDomain = window.AtlasPlanetClassification.create({
   escapeHtml,
 });
 
+const generationRecipesDomain = window.AtlasGenerationRecipes.create({
+  document,
+  state,
+  storage: localStorage,
+  elements: {
+    headerPresetSelect: elements.headerPresetSelect,
+    generationModal: elements.generationModal,
+  },
+  Blob: window.Blob,
+  URL: window.URL,
+  setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimeout: timer => window.clearTimeout(timer),
+  collectSettingsOverrides,
+  requestTextInput,
+  renderPresetOptions,
+  syncPresetUI,
+  loadSettingsSchema,
+  switchTab,
+  requestConfirmation,
+});
+
 const createPresetsDomain = window.AtlasCreatePresets.create({
   document,
   state,
@@ -681,12 +702,12 @@ const worldDashboardDomain = window.AtlasWorldDashboard.create({
   loadArchive,
   announce: announceInteraction,
   readRecipes,
-  recipeSchema: () => RECIPE_SCHEMA,
+  recipeSchema: () => generationRecipesDomain.schemaVersion,
   newRecipeId,
   cleanRecipeName,
   switchTab,
   authoredRecipes,
-  maxRecipes: () => MAX_RECIPES,
+  maxRecipes: () => generationRecipesDomain.maxRecipes,
   writeRecipes,
   renderPresetOptions,
   applyRecipe,
@@ -2909,458 +2930,97 @@ try {
     localStorage.getItem('atlasStudio.openSettingsGroups') || '[]'));
 } catch (_error) { /* Use the compact default when storage is unavailable. */ }
 
-/* Saved recipes: a preset plus the settings an author changed on top of it.
- *
- * Advanced Settings has 288 inputs, and until now the only way to keep a
- * combination was to generate a world with it — half an hour of tuning
- * preserved by a one-minute simulation, or not at all.
- *
- * A recipe stores the overrides, not the resolved configuration. The full
- * config is 336 fields that mostly nobody chose; the overrides are the short
- * list the author is responsible for, and storing those means a recipe still
- * makes sense after a preset's own defaults move underneath it.
- */
-const RECIPE_KEY = 'atlasStudio.recipes.v1';
-const RECIPE_SCHEMA = 1;
-const MAX_RECIPES = 24;
-const MAX_RECIPE_NAME = 60;
-
-/* One reserved slot, rewritten by every run that carried custom settings.
- *
- * Saving a recipe on purpose requires knowing, before you generate, that you
- * will want it after — which is exactly the thing an author does not know the
- * first time. Generating a world already resets the sheet (opening a world
- * loads its own configuration), so the settings behind a disappointing world
- * used to be gone by the time the author decided to change one of them.
- *
- * This slot is not counted against the author's own recipes and is not
- * evicted by them: it is the app's own bookkeeping, and taking a slot from
- * work they named to hold work they did not would be the wrong trade.
- */
-const AUTO_RECIPE_ID = 'recipe-auto';
-
-/* The reserved slot first, then the author's own, capped independently. */
+// Saved generation recipes and recoverable settings drafts — compatibility shims
 function orderRecipes(list) {
-  const all = list || [];
-  return all.filter(entry => entry.id === AUTO_RECIPE_ID).slice(0, 1)
-    .concat(all.filter(entry => entry.id !== AUTO_RECIPE_ID).slice(0, MAX_RECIPES));
+  return generationRecipesDomain.orderRecipes(list);
 }
 
-/* The recipes the author made, which is what the cap is about. */
 function authoredRecipes() {
-  return readRecipes().filter(entry => entry.id !== AUTO_RECIPE_ID);
+  return generationRecipesDomain.authoredRecipes();
 }
 
 function cleanRecipeName(value) {
-  return String(value == null ? '' : value)
-    .replace(/[\x00-\x1f\x7f]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, MAX_RECIPE_NAME);
+  return generationRecipesDomain.cleanRecipeName(value);
 }
 
 function readRecipes() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(RECIPE_KEY) || '[]');
-    if (!Array.isArray(saved)) return [];
-    const clean = saved
-      .filter(entry => entry && typeof entry === 'object'
-        && typeof entry.id === 'string' && cleanRecipeName(entry.name)
-        && entry.overrides && typeof entry.overrides === 'object'
-        && !Array.isArray(entry.overrides))
-      .map(entry => ({
-        schemaVersion: RECIPE_SCHEMA,
-        id: entry.id,
-        name: cleanRecipeName(entry.name),
-        preset: typeof entry.preset === 'string' ? entry.preset : 'balanced',
-        overrides: entry.overrides,
-      }));
-    return orderRecipes(clean);
-  } catch (_error) {
-    // A corrupt store costs the author their recipes, not their session.
-    return [];
-  }
+  return generationRecipesDomain.readRecipes();
 }
 
 function writeRecipes(recipes) {
-  const safe = orderRecipes(recipes);
-  try { localStorage.setItem(RECIPE_KEY, JSON.stringify(safe)); }
-  catch (_error) { /* private browsing: the recipe applies, it just will not last */ }
-  return safe;
+  return generationRecipesDomain.writeRecipes(recipes);
 }
 
 function newRecipeId(existing) {
-  const taken = new Set((existing || []).map(recipe => recipe.id));
-  let index = 1;
-  while (taken.has(`recipe-${index}`)) index += 1;
-  return `recipe-${index}`;
+  return generationRecipesDomain.newRecipeId(existing);
 }
 
-/* The recipe the picker is currently pointing at, or null for a built-in. */
 function currentRecipe() {
-  const id = elements.headerPresetSelect?.value;
-  return id ? readRecipes().find(entry => entry.id === id) || null : null;
+  return generationRecipesDomain.currentRecipe();
 }
 
 function syncRecipeControls() {
-  const mine = !!currentRecipe();
-  ['btn-settings-delete-recipe', 'btn-settings-export-recipe'].forEach(id => {
-    const button = document.getElementById(id);
-    if (button) button.hidden = !mine;
-  });
+  return generationRecipesDomain.syncRecipeControls();
 }
 
-const MAX_RECIPE_BYTES = 64 * 1024;
-
-/* Validate an imported recipe. Same shape as the custom-theme importer: a
- * hostile or stale file is an input, not an exception, and the result reports
- * what it refused as well as what it kept.
- *
- * Field values are not range-checked here. `apply_dict_overrides` on the
- * server already clamps and rejects, and `loadSettingsSchema` drops any key
- * the current schema does not have — so the honest client-side job is to
- * confirm the shape, bound the size, and say what was ignored.
- */
 function validateRecipe(raw, existing) {
-  const problems = [];
-  const notes = [];
-  if (typeof raw === 'string' && raw.length > MAX_RECIPE_BYTES) {
-    return { recipe: null, notes, problems: [`That file is larger than the ${
-      Math.round(MAX_RECIPE_BYTES / 1024)} KB a recipe may be.`] };
-  }
-  let source = raw;
-  if (typeof raw === 'string') {
-    try { source = JSON.parse(raw); }
-    catch (_error) {
-      return { recipe: null, notes, problems: ['That file is not valid JSON.'] };
-    }
-  }
-  if (!source || typeof source !== 'object' || Array.isArray(source)) {
-    return { recipe: null, notes, problems: ['A recipe must be a JSON object.'] };
-  }
-  const name = cleanRecipeName(source.name) || 'Imported recipe';
-  const presets = new Set((state.presets || []).map(p => p.id));
-  let preset = typeof source.preset === 'string' ? source.preset : 'balanced';
-  if (presets.size && !presets.has(preset)) {
-    notes.push(`Its preset "${preset}" is not one this Atlas has, so Balanced `
-      + 'is used instead.');
-    preset = 'balanced';
-  }
-  const overrides = {};
-  const rawOverrides = source.overrides && typeof source.overrides === 'object'
-    && !Array.isArray(source.overrides) ? source.overrides : null;
-  if (!rawOverrides) {
-    problems.push('That recipe has no settings in it.');
-  } else {
-    Object.entries(rawOverrides).forEach(([field, value]) => {
-      // Only names the settings sheet actually publishes, and only values a
-      // form control could hold. Anything else is ignored out loud.
-      if (!/^[a-z][a-z0-9_]*$/.test(field)) {
-        notes.push(`"${cleanRecipeName(field)}" is not a setting name.`);
-        return;
-      }
-      if (value === null || typeof value === 'object') {
-        notes.push(`${field} was ignored: a setting cannot hold that.`);
-        return;
-      }
-      overrides[field] = value;
-    });
-    if (!Object.keys(overrides).length) problems.push(
-      'None of its settings could be read.');
-  }
-  if ((existing || []).length >= MAX_RECIPES) {
-    problems.push(`You already have ${MAX_RECIPES} recipes. Delete one first.`);
-  }
-  return {
-    recipe: problems.length ? null : {
-      schemaVersion: RECIPE_SCHEMA,
-      id: newRecipeId(existing),
-      name,
-      preset,
-      overrides,
-    },
-    problems,
-    notes,
-  };
+  return generationRecipesDomain.validateRecipe(raw, existing);
 }
 
 function exportCurrentRecipe() {
-  const recipe = currentRecipe();
-  if (!recipe) {
-    setRecipeStatus('Choose one of your recipes in the World shape list first.');
-    return;
-  }
-  try {
-    const blob = new Blob([JSON.stringify({
-      schemaVersion: RECIPE_SCHEMA,
-      name: recipe.name,
-      preset: recipe.preset,
-      overrides: recipe.overrides,
-    }, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${recipe.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()
-      || 'atlas-recipe'}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
-    setRecipeStatus(`Exported "${recipe.name}". The file holds its preset and `
-      + 'the settings you changed — no worlds, no paths, nothing else.');
-  } catch (_error) {
-    setRecipeStatus('Could not start the download.');
-  }
+  return generationRecipesDomain.exportCurrentRecipe();
 }
 
 function setRecipeStatus(message) {
-  const host = document.getElementById('settings-recipe-status');
-  if (host) host.textContent = message || '';
+  return generationRecipesDomain.setRecipeStatus(message);
 }
 
-/* Save what is on the sheet now, under a name, beside the built-in presets. */
 async function saveCurrentRecipe() {
-  const overrides = collectSettingsOverrides();
-  const count = Object.keys(overrides).length;
-  if (!count) {
-    setRecipeStatus('Nothing to save yet — this is the preset unchanged. '
-      + 'Adjust a setting first.');
-    return;
-  }
-  const recipes = readRecipes();
-  if (authoredRecipes().length >= MAX_RECIPES) {
-    setRecipeStatus(`You already have ${MAX_RECIPES} recipes. `
-      + 'Delete one from the World shape list before saving another.');
-    return;
-  }
-  const preset = state.activePreset || 'balanced';
-  const presetName = (state.presets || []).find(p => p.id === preset)?.name
-    || preset;
-  const suggested = `${presetName} · ${count} change${count === 1 ? '' : 's'}`;
-  const name = cleanRecipeName(await requestTextInput({
-    title: 'Name this recipe',
-    description: `${count} setting${count === 1 ? '' : 's'} changed from `
-      + `${presetName}. The recipe stores those changes, not the whole `
-      + 'configuration, so it keeps working if the preset itself is updated.',
-    initial: suggested,
-    confirmLabel: 'Save recipe',
-  }));
-  if (!name) return;
-
-  // A repeated name replaces its recipe rather than quietly making a second
-  // one that looks identical in the list.
-  // Never the reserved slot: a name that happens to match "Last generated"
-  // must not hand the author's work to a record the next run overwrites.
-  const existing = recipes.findIndex(recipe =>
-    recipe.id !== AUTO_RECIPE_ID && recipe.name === name);
-  const record = {
-    schemaVersion: RECIPE_SCHEMA,
-    id: existing >= 0 ? recipes[existing].id : newRecipeId(recipes),
-    name,
-    preset,
-    overrides,
-  };
-  if (existing >= 0) recipes[existing] = record;
-  else recipes.push(record);
-  writeRecipes(recipes);
-  renderPresetOptions();
-  if (elements.headerPresetSelect) elements.headerPresetSelect.value = record.id;
-  syncRecipeControls();
-  setRecipeStatus(`Saved "${name}". It is in the World shape list, under `
-    + 'Your recipes.');
+  return generationRecipesDomain.saveCurrentRecipe();
 }
 
-/* Keep the settings behind a run, without the author having to predict that
-   they will want them. Called on the way into every generation, so a world
-   that came out wrong can be adjusted rather than reconstructed.
-
-   The planet-composition overrides deliberately stay out of it: those ride on
-   top of a recipe rather than inside one, and freezing them here would turn a
-   planet choice into a handful of explicit settings that then outrank it. */
 function rememberGenerationRecipe(preset) {
-  const overrides = collectSettingsOverrides();
-  // A run on preset defaults has nothing to recover: the sheet already comes
-  // back exactly as it was.
-  if (!Object.keys(overrides).length) return null;
-  const presetName = (state.presets || []).find(p => p.id === preset)?.name
-    || preset;
-  const record = {
-    schemaVersion: RECIPE_SCHEMA,
-    id: AUTO_RECIPE_ID,
-    name: cleanRecipeName(`Last generated \u00b7 ${presetName}`),
-    preset,
-    overrides,
-  };
-  writeRecipes([record].concat(authoredRecipes()));
-  renderPresetOptions();
-  return record;
+  return generationRecipesDomain.rememberGenerationRecipe(preset);
 }
-
-/* The sheet as it stood, across a reload.
-
-   `state.settingsValues` was memory only, so a refresh — or a crash, or a
-   desktop restart — put an author back at preset defaults with no warning and
-   nothing to recover from. This is the same work a recipe holds; it just has
-   not been named yet, and should not have to be.
- */
-const SETTINGS_DRAFT_KEY = 'atlasStudio.settingsDraft.v1';
-
-/* Boot restores the draft last, after any prior world has been opened. Until
-   that has happened, the empty sheet on screen is not the author's answer
-   about what they want kept, so it must not overwrite the draft. */
-let settingsDraftReady = false;
-let settingsDraftTimer = null;
 
 function writeSettingsDraft() {
-  if (!settingsDraftReady) return;
-  // Fields the sheet actually publishes. `collectSettingsOverrides` also
-  // carries the brief's domestication flag, which is not a setting and would
-  // be dropped on the way back in — leaving a draft that never restores whole.
-  const overrides = {};
-  Object.entries(collectSettingsOverrides()).forEach(([key, value]) => {
-    if (state.settingsBaseline?.[key] !== undefined) overrides[key] = value;
-  });
-  try {
-    if (!Object.keys(overrides).length) {
-      localStorage.removeItem(SETTINGS_DRAFT_KEY);
-      return;
-    }
-    localStorage.setItem(SETTINGS_DRAFT_KEY, JSON.stringify({
-      schemaVersion: RECIPE_SCHEMA,
-      preset: state.activePreset || 'balanced',
-      // Which entry the picker was on, which is not always the preset: an
-      // author who loaded a recipe and reloaded should not be shown
-      // "Balanced" and left wondering where their recipe went.
-      selection: elements.headerPresetSelect?.value || null,
-      overrides,
-    }));
-  } catch (_error) { /* private browsing: the sheet works, it just will not last */ }
+  return generationRecipesDomain.writeSettingsDraft();
 }
 
-/* Dragging a range fires a change per pixel. The draft only has to survive a
-   reload, so it can afford to be a moment behind. */
 function queueSettingsDraft() {
-  if (settingsDraftTimer) clearTimeout(settingsDraftTimer);
-  settingsDraftTimer = setTimeout(writeSettingsDraft, 400);
+  return generationRecipesDomain.queueSettingsDraft();
 }
 
 function flushSettingsDraft() {
-  if (settingsDraftTimer) {
-    clearTimeout(settingsDraftTimer);
-    settingsDraftTimer = null;
-  }
-  writeSettingsDraft();
+  return generationRecipesDomain.flushSettingsDraft();
 }
 
 function readSettingsDraft() {
-  try {
-    const draft = JSON.parse(localStorage.getItem(SETTINGS_DRAFT_KEY) || 'null');
-    if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return null;
-    const overrides = draft.overrides;
-    if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)
-        || !Object.keys(overrides).length) return null;
-    return {
-      preset: typeof draft.preset === 'string' ? draft.preset : 'balanced',
-      selection: typeof draft.selection === 'string' ? draft.selection : null,
-      overrides,
-    };
-  } catch (_error) {
-    // A corrupt draft costs the author that draft, not their session.
-    return null;
-  }
+  return generationRecipesDomain.readSettingsDraft();
 }
 
 function forgetSettingsDraft() {
-  try { localStorage.removeItem(SETTINGS_DRAFT_KEY); }
-  catch (_error) { /* nothing to clear is the same outcome */ }
+  return generationRecipesDomain.forgetSettingsDraft();
 }
 
-/* Called last in boot, on purpose.
- *
- * Opening a prior world resets the sheet to that world's own configuration —
- * correct, and the reason restoring any earlier would be silently undone. */
 async function restoreSettingsDraft() {
-  const draft = readSettingsDraft();
-  settingsDraftReady = true;
-  if (!draft) return;
-  const presets = new Set((state.presets || []).map(entry => entry.id));
-  if (presets.size && !presets.has(draft.preset)) {
-    // Its preset went away with an Atlas version. Restoring the numbers under
-    // a different shape would be a different sheet wearing the same values.
-    forgetSettingsDraft();
-    return;
-  }
-  syncPresetUI(draft.preset);
-  await loadSettingsSchema({ reset: true, values: draft.overrides });
-  // After the schema load, never before: it reads the preset back off this
-  // select, and a recipe id there resolves to Balanced on the server.
-  const recipe = draft.selection
-    && readRecipes().find(entry => entry.id === draft.selection);
-  if (recipe && elements.headerPresetSelect) {
-    elements.headerPresetSelect.value = recipe.id;
-    syncRecipeControls();
-  }
+  return generationRecipesDomain.restoreSettingsDraft();
 }
 
-/* The finish state's way back into the settings that produced the world.
-
-   Naming the recipe is not enough on its own: the author has to know the
-   World shape list is where it went. The button spares them that, and lands
-   them on the sheet they were tuning rather than at the top of Create. */
 function setGenerationRecipeNote(record) {
-  const host = document.getElementById('generation-recipe-note');
-  const text = document.getElementById('generation-recipe-text');
-  if (!host || !text) return;
-  if (!record) {
-    host.classList.add('hidden');
-    text.textContent = '';
-    return;
-  }
-  const count = Object.keys(record.overrides).length;
-  // textContent throughout: the preset name is ours, but a recipe name is not
-  // always going to be.
-  text.textContent = `Not what you wanted? The ${count} setting`
-    + `${count === 1 ? '' : 's'} behind this run are saved as `
-    + `"${record.name}", in the World shape list.`;
-  host.classList.remove('hidden');
+  return generationRecipesDomain.setGenerationRecipeNote(record);
 }
 
 async function adjustGeneratedRecipe() {
-  const record = readRecipes().find(entry => entry.id === AUTO_RECIPE_ID);
-  if (!record) return;
-  elements.generationModal?.classList.add('hidden');
-  switchTab('settings');
-  // Through the same path a picked recipe takes, so the picker, the sheet and
-  // the status line agree about what is loaded.
-  await applyRecipe(record.id);
+  return generationRecipesDomain.adjustGeneratedRecipe();
 }
 
-/* Is exactly this sheet already saved under some recipe? */
 function overridesAreSaved(preset, overrides) {
-  const keys = Object.keys(overrides);
-  return readRecipes().some(recipe => recipe.preset === preset
-    && Object.keys(recipe.overrides).length === keys.length
-    && keys.every(key =>
-      String(recipe.overrides[key]) === String(overrides[key])));
+  return generationRecipesDomain.overridesAreSaved(preset, overrides);
 }
 
-/* Changing the world shape rebuilds the sheet from that preset, which
-   discards every setting the author changed. That is the right behaviour and
-   the wrong way to find out: it used to happen in silence, at the one moment
-   an author is most likely to be experimenting. */
 async function confirmPresetChange(label) {
-  const overrides = collectSettingsOverrides();
-  const count = Object.keys(overrides).length;
-  if (!count) return true;
-  // Nothing is lost if this exact sheet is already a recipe. Warning about
-  // work that is safe is how a dialog becomes one people dismiss unread.
-  if (overridesAreSaved(state.activePreset || 'balanced', overrides)) return true;
-  return requestConfirmation({
-    eyebrow: 'Change world shape',
-    title: `Discard ${count} changed setting${count === 1 ? '' : 's'}?`,
-    description: `${label} comes with its own value for every setting, so the `
-      + `${count} you changed cannot come with it. To keep them, cancel and `
-      + 'use "Save as recipe" in Advanced Settings first.',
-    confirmLabel: 'Discard and switch',
-  });
+  return generationRecipesDomain.confirmPresetChange(label);
 }
 
 /* Built-in presets first, then the author's own. One list, because an author
@@ -3376,26 +3036,7 @@ function restorePresetSelection(select, selected) {
 /* Applying a recipe is applying its preset and then its overrides, in that
    order — the same two steps the author took. */
 async function applyRecipe(recipeId) {
-  const recipe = readRecipes().find(entry => entry.id === recipeId);
-  if (!recipe) return false;
-  // Order matters: `loadSettingsSchema` reads the preset back off this select,
-  // and an unknown id silently resolves to Balanced on the server. So the
-  // select has to still name the real preset while the schema loads, and only
-  // then point at the recipe.
-  syncPresetUI(recipe.preset);
-  await loadSettingsSchema({ reset: true, values: recipe.overrides });
-  if (elements.headerPresetSelect) elements.headerPresetSelect.value = recipe.id;
-  syncRecipeControls();
-  const applied = Object.keys(collectSettingsOverrides()).length;
-  const asked = Object.keys(recipe.overrides).length;
-  setRecipeStatus(applied === asked
-    ? `Loaded "${recipe.name}" — ${applied} setting${applied === 1 ? '' : 's'} `
-      + 'changed from its preset.'
-    // A field can disappear between Atlas versions. Say so rather than
-    // pretending the recipe applied whole.
-    : `Loaded "${recipe.name}" — ${applied} of ${asked} settings applied. `
-      + 'The rest are no longer part of Atlas.');
-  return true;
+  return generationRecipesDomain.applyRecipe(recipeId);
 }
 
 function collectSettingsOverrides() {
@@ -3964,9 +3605,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const file = event.target.files && event.target.files[0];
       event.target.value = '';
       if (!file) return;
-      if (file.size > MAX_RECIPE_BYTES) {
+      if (file.size > generationRecipesDomain.maxRecipeBytes) {
         setRecipeStatus(`That file is larger than the ${
-          Math.round(MAX_RECIPE_BYTES / 1024)} KB a recipe may be.`);
+          Math.round(generationRecipesDomain.maxRecipeBytes / 1024)
+        } KB a recipe may be.`);
         return;
       }
       const reader = new FileReader();

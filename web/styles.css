@@ -2807,6 +2807,9 @@ body.world-map-focused #tab-studio #measure-map-overlay { display: none; }
 }
 .side-note { margin-top: 10px; font-size: 0.71875rem; line-height: 1.5; color: var(--ink-3); }
 .side-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+/* A shared button display must not overrule recipe ownership. */
+.side-actions > .btn[hidden],
+.recipe-transfer > .btn[hidden] { display: none; }
 
 .thumb-list { display: flex; flex-direction: column; gap: 4px; }
 

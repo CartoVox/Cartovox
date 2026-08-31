@@ -8,6 +8,23 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 
+def test_builtin_preset_shows_only_deliberate_recipe_actions(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_workspace("create", "explorer")
+    if not page.locator("#btn-advanced-settings").is_visible():
+        page.get_by_role("button", name="Generate a new world").click()
+        page.get_by_role(
+            "button", name="Writing and world building").click()
+        page.locator("#btn-advanced-settings").wait_for(state="visible")
+    page.locator("#btn-advanced-settings").click()
+    page.locator("#tab-settings.active").wait_for(state="visible")
+
+    assert page.locator("#btn-settings-save-recipe").is_visible()
+    assert page.locator("#btn-settings-import-recipe").is_visible()
+    assert not page.locator("#btn-settings-delete-recipe").is_visible()
+    assert not page.locator("#btn-settings-export-recipe").is_visible()
+
+
 def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
