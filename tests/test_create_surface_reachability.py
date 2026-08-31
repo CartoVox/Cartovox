@@ -621,14 +621,12 @@ def test_the_first_run_answer_carries_facts_not_instructions():
     score against this author's brief. So the space says why it is empty,
     what filling it costs, and that the result is kept.
     """
-    boot = APP[APP.index("class=\"empty-state candidate-empty\""):]
-    # Normalised, because the copy is wrapped for reading in the source and a
-    # test should not dictate where a sentence breaks.
-    boot = re.sub(r"\s+", " ", boot[:boot.index("</div>`")])
+    start = APP.index("if (elements.seedGrid && state.candidateWorlds.length)")
+    boot = APP[start:APP.index("const priorWorldId", start)]
     assert "No candidates yet" in boot
-    assert "45 seconds" in boot and "Quick about 20" in boot, (
+    assert "Thorough about 45" in boot and "Quick search takes about 20" in boot, (
         "the cost has to be stated, and it is the measured one")
-    assert "stays here between visits" in boot, "and that it is paid once"
+    assert "Results stay here between visits" in boot, "and that it is paid once"
 
 
 def test_the_empty_state_points_at_the_search_instead_of_repeating_it():
@@ -638,11 +636,11 @@ def test_the_empty_state_points_at_the_search_instead_of_repeating_it():
     straight back up, so the empty state uses the same signpost shape as the
     route bar and the same single handler.
     """
-    boot = APP[APP.index("class=\"empty-state candidate-empty\""):]
-    boot = boot[:boot.index("</div>`")]
-    assert 'class="route-step"' in boot
+    start = APP.index("if (elements.seedGrid && state.candidateWorlds.length)")
+    boot = APP[start:APP.index("const priorWorldId", start)]
+    assert "className: 'route-step'" in boot
     assert "btn-primary" not in boot
-    assert 'data-route-element="btn-roll-batch"' in boot
+    assert "routeElement: 'btn-roll-batch'" in boot
     # One handler for one behaviour: bound to the tab, not to the route bar,
     # or this signpost would be inert.
     handler = APP[APP.index("el.tab?.addEventListener('click'"):]

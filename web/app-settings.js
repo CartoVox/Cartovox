@@ -977,7 +977,7 @@
       if (isOpen()) close(); else open(null, launcher);
     }));
     backdrop?.addEventListener('click', close);
-    dialog.addEventListener('click', event => {
+    dialog.addEventListener('click', async event => {
       const section = event.target.closest('[data-settings-section]');
       if (section) { showSection(section.dataset.settingsSection); return; }
       if (event.target.closest('[data-app-settings-close]')) { close(); return; }
@@ -1012,13 +1012,17 @@
         return;
       }
       if (event.target.closest('[data-settings-reset-all]')) {
-        const ok = typeof context.confirm !== 'function' || context.confirm(
-          'Reset every app setting on this computer?\n\n'
-          + 'This restores the theme, display units, text size, density, '
-          + 'motion, layout, '
-          + 'collapsed panels, remembered tabs and generation defaults.\n\n'
-          + 'Your worlds, maps, lore, revisions and project backups will not '
-          + 'be deleted.');
+        const atlasConfirm = context.AtlasEditorBridge?.requestConfirmation;
+        const ok = typeof atlasConfirm === 'function'
+          ? await atlasConfirm({
+              eyebrow: 'Reset app preferences',
+              title: 'Reset every app setting on this computer?',
+              description: 'This restores the theme, display units, text size, density, motion, layout, collapsed panels, remembered tabs, and generation defaults. Your worlds, maps, lore, revisions and project backups will not be deleted.',
+              confirmLabel: 'Reset app settings',
+            })
+          : typeof context.confirm !== 'function' || context.confirm(
+              'Reset every app setting on this computer?\n\n'
+              + 'Your worlds, maps, lore, revisions and project backups will not be deleted.');
         if (!ok) return;
         controller.resetAll();
         syncControls();

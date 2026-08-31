@@ -95,6 +95,8 @@
   <!-- The persistent background-generation dock, visible from every
        workspace. Additive: without it the dock is an unstyled strip. -->
   <link rel="stylesheet" href="generation-dock.css">
+  <!-- Shared empty/loading/error/success surfaces and disabled prerequisites. -->
+  <link rel="stylesheet" href="interaction-state.css">
   <!-- The dashboard shell is deliberately separate from feature styling.
        New workspaces, tutorials and map surfaces can opt into the shell with
        data attributes without coupling themselves to the simulation UI. -->
@@ -2011,11 +2013,13 @@
                      viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet"
                      role="group" aria-label="Interactive lore markers"></svg>
               </div>
-              <div id="map-loading-state" class="map-loading-state hidden" role="status"
-                   aria-live="polite">
+              <div id="map-loading-state"
+                   class="map-loading-state interaction-state is-loading hidden"
+                   data-interaction-state="loading" role="status" aria-live="polite">
                 <span class="map-loading-spinner" aria-hidden="true"></span>
-                <strong>Building preview…</strong>
-                <small>Measuring the low-resolution world structure.</small>
+                <span class="interaction-state-label">Working</span>
+                <strong>Building candidate preview</strong>
+                <small>Measuring the low-resolution world structure. This preview is disposable.</small>
               </div>
               <aside id="cell-inspector" class="cell-inspector hidden" aria-live="polite">
                 <div class="cell-inspector-head">
@@ -2978,6 +2982,10 @@
             <span id="generation-step-text" class="step-text">Initialising…</span>
             <span id="generation-clock" class="progress-clock"></span>
           </div>
+          <p id="generation-operation-note" class="interaction-progress-note">
+            Atlas will report the current stage, elapsed time, estimate confidence,
+            cancellation boundary, and saved output state here.
+          </p>
           <div class="log-terminal" id="generation-log-terminal"></div>
         </div>
         <div class="modal-foot">
@@ -3311,6 +3319,7 @@
   <script src="map-workspace.js"></script>
   <script src="create-workflow.js"></script>
   <script src="layout-presets.js"></script>
+  <script src="interaction-state.js"></script>
   <script src="globe.js"></script>
   <script src="editor.js"></script>
   <script src="dashboard-shell.js"></script>

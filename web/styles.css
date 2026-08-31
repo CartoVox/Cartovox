@@ -3461,6 +3461,10 @@ body.world-map-focused #tab-studio #measure-map-overlay { display: none; }
   background: var(--overlay-scrim);
   backdrop-filter: blur(4px);
 }
+/* Text entry and confirmations may be requested from Settings, which is
+   itself a modal at z-index 350. Keep the child dialog above its underlay;
+   app.js makes that underlay inert until this dialog closes. */
+#text-input-modal { z-index: 400; }
 .modal-content {
   width: min(760px, 100%);
   max-height: 86vh;

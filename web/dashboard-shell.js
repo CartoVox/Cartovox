@@ -1404,7 +1404,14 @@
         suggestion.value = option.textContent.trim();
         list.appendChild(suggestion);
       });
-      input.disabled = select.disabled;
+      const unavailableReason = window.AtlasInteractionState?.reasonFor?.(select)
+        || 'Open a committed world before searching its places.';
+      if (window.AtlasInteractionState?.setDisabled) {
+        window.AtlasInteractionState.setDisabled(
+          input, select.disabled, unavailableReason);
+      } else {
+        input.disabled = select.disabled;
+      }
       input.placeholder = select.disabled ? 'Open a world first' : 'Type a place name…';
       hint.textContent = select.disabled
         ? 'Choose or generate a world to search its places.'

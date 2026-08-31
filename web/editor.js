@@ -237,23 +237,38 @@ class MapEditor {
     // Clear Edits Button
     const btnClear = document.getElementById('btn-clear-edits');
     if (btnClear) {
-      btnClear.addEventListener('click', () => {
-        if (confirm('Discard all pending edits and changes to applied edits?')) {
-          this.pendingEdits = {
-            elevation_nudges: [], feature_removals: [], custom_pois: [],
-          };
-          this.appliedEdits = structuredClone(this.appliedBaseline);
-          this.selectedAppliedEditId = null;
-          this.featureActionOverlay = null;
-          this.featurePreviewOverlays.clear();
-          this.relocatingFeature = null;
-          this.history = [];
-          this.redoStack = [];
-          this.clearPersisted();
-          this.renderAppliedEdits();
-          this.updateEditsBadge();
-          this.renderFeatureSelection();
+      btnClear.addEventListener('click', async () => {
+        const pending = (this.pendingEdits.elevation_nudges || []).length
+          + (this.pendingEdits.feature_removals || []).length
+          + (this.pendingEdits.custom_pois || []).length;
+        const changed = pending + this.appliedChangeCount();
+        if (!changed) {
+          editorAppBridge().notify?.(
+            'empty', 'No terrain draft to discard',
+            'Make or remove an author edit before clearing the draft.');
+          return;
         }
+        const confirmed = await editorAppBridge().requestConfirmation?.({
+          eyebrow: 'Discard terrain draft',
+          title: `Discard ${changed} unsaved terrain change${changed === 1 ? '' : 's'}?`,
+          description: 'Pending edits will be removed and applied-edit changes will return to the last saved baseline. The committed world and its revisions stay untouched.',
+          confirmLabel: 'Discard terrain draft',
+        });
+        if (!confirmed) return;
+        this.pendingEdits = {
+          elevation_nudges: [], feature_removals: [], custom_pois: [],
+        };
+        this.appliedEdits = structuredClone(this.appliedBaseline);
+        this.selectedAppliedEditId = null;
+        this.featureActionOverlay = null;
+        this.featurePreviewOverlays.clear();
+        this.relocatingFeature = null;
+        this.history = [];
+        this.redoStack = [];
+        this.clearPersisted();
+        this.renderAppliedEdits();
+        this.updateEditsBadge();
+        this.renderFeatureSelection();
       });
     }
 
@@ -1973,7 +1988,9 @@ class MapEditor {
     const app = editorAppBridge();
     const appState = app.state;
     if (!appState?.activeWorldId) {
-      alert('Please select or generate a full world first before applying sculpt edits!');
+      app.notify?.(
+        'unavailable', 'Terrain edits need a saved world',
+        'Open or generate a committed world before applying sculpt edits.');
       return;
     }
 
@@ -1994,7 +2011,9 @@ class MapEditor {
     const nEdits = pendingCount + appliedChanges;
 
     if (!nEdits) {
-      alert('There are no pending edits or applied-edit changes to apply.');
+      app.notify?.(
+        'empty', 'No terrain changes to apply',
+        'Make a terrain, feature, or settlement edit before re-simulating.');
       return;
     }
     const replacingApplied = this.appliedEditsChanged();
@@ -2019,7 +2038,12 @@ class MapEditor {
       : featureCount
         ? 'This will rebuild rivers, biomes, settlements, routes, names, lore, and every map. Terrain itself is unchanged.'
       : 'This will rebuild the fantasy layer, labels, lore, and maps.';
-    if (!confirm(`${impact}\n\nA new restorable revision will be recorded. Continue?`)) return;
+    if (!await app.requestConfirmation?.({
+      eyebrow: 'Apply terrain changes',
+      title: `Re-simulate ${worldId} with ${nEdits} author change${nEdits === 1 ? '' : 's'}?`,
+      description: `${impact} A new restorable revision will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.`,
+      confirmLabel: 'Apply and re-simulate',
+    })) return;
     appState.isGenerating = true;
     this.setPreviewApplying(true);
 

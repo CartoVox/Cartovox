@@ -1,0 +1,234 @@
+"""Contract tests for Atlas Studio's shared interaction-state language."""
+
+import json
+from pathlib import Path
+import re
+import subprocess
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MODULE = ROOT / "web" / "interaction-state.js"
+INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+EDITOR = (ROOT / "web" / "editor.js").read_text(encoding="utf-8")
+SETTINGS = (ROOT / "web" / "app-settings.js").read_text(encoding="utf-8")
+SMOKE = (ROOT / "desktop" / "build" / "smoke_frozen_app.py").read_text(
+    encoding="utf-8")
+
+
+def run_node(expression):
+    script = f"""
+const states = require({json.dumps(str(MODULE))});
+const result = (() => {{ {expression} }})();
+process.stdout.write(JSON.stringify(result));
+"""
+    result = subprocess.run(
+        ["node", "-e", script], check=True, capture_output=True, text=True)
+    return json.loads(result.stdout)
+
+
+class InteractionStateModuleTests(unittest.TestCase):
+    def test_all_deliberate_states_share_one_contract(self):
+        kinds = run_node("return states.KINDS;")
+        self.assertEqual(
+            list(kinds),
+            ["empty", "loading", "unavailable", "failed", "deferred",
+             "retrying", "completed"],
+        )
+        self.assertTrue(all(row["label"] for row in kinds.values()))
+
+    def test_markup_is_semantic_escaped_and_state_specific(self):
+        rows = run_node("""
+          return Object.keys(states.KINDS).map(kind => ({
+            kind,
+            html: states.markup({
+              kind, title: '<unsafe>', detail: 'Measured & saved'
+            })
+          }));
+        """)
+        for row in rows:
+            self.assertIn(
+                f'data-interaction-state="{row["kind"]}"', row["html"])
+            self.assertIn("&lt;unsafe&gt;", row["html"])
+            self.assertNotIn("<unsafe>", row["html"])
+            expected_role = "alert" if row["kind"] == "failed" else "status"
+            self.assertIn(f'role="{expected_role}"', row["html"])
+
+    def test_actions_keep_verb_copy_and_safe_dataset_attributes(self):
+        html = run_node("""
+          return states.markup({
+            kind: 'empty', title: 'No candidates',
+            action: {
+              label: 'Show all candidates',
+              dataset: {uiAction: 'reset-candidate-filter', openTab: 'explorer'},
+            }
+          });
+        """)
+        self.assertIn(">Show all candidates</button>", html)
+        self.assertIn('data-ui-action="reset-candidate-filter"', html)
+        self.assertIn('data-open-tab="explorer"', html)
+
+    def test_estimate_confidence_is_explicit_and_conservative(self):
+        result = run_node("""
+          return [
+            states.estimateConfidence(5, 100),
+            states.estimateConfidence(30, 100),
+            states.estimateConfidence(80, 100),
+            states.estimateConfidence(80, null),
+          ];
+        """)
+        self.assertEqual(result, ["low", "medium", "high", None])
+
+    def test_disabling_a_control_explains_and_then_restores_it(self):
+        result = run_node("""
+          const attrs = new Map([['title', 'Original action title']]);
+          const control = {
+            id: 'travel-solve', disabled: false, dataset: {}, textContent: 'Calculate',
+            setAttribute(name, value) { attrs.set(name, String(value)); },
+            getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null; },
+            removeAttribute(name) { attrs.delete(name); }
+          };
+          states.setDisabled(control, true,
+            'Open a world and choose two places first.');
+          const disabled = {
+            value: control.disabled,
+            reason: control.dataset.disabledReason,
+            title: attrs.get('title'),
+            described: attrs.get('aria-description'),
+          };
+          states.setDisabled(control, false);
+          return {disabled, enabled: {
+            value: control.disabled,
+            title: attrs.get('title'),
+            reason: control.dataset.disabledReason || null,
+          }};
+        """)
+        self.assertTrue(result["disabled"]["value"])
+        self.assertEqual(
+            result["disabled"]["reason"],
+            "Open a world and choose two places first.",
+        )
+        self.assertEqual(
+            result["disabled"]["described"], result["disabled"]["reason"])
+        self.assertFalse(result["enabled"]["value"])
+        self.assertEqual(result["enabled"]["title"], "Original action title")
+        self.assertIsNone(result["enabled"]["reason"])
+
+    def test_reobserving_a_control_does_not_preserve_a_generated_title(self):
+        result = run_node("""
+          const attrs = new Map();
+          const control = {
+            id: 'travel-solve', disabled: true, dataset: {}, textContent: 'Calculate',
+            setAttribute(name, value) { attrs.set(name, String(value)); },
+            getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null; },
+            removeAttribute(name) { attrs.delete(name); }
+          };
+          states.setDisabled(control, true, 'Choose two places first.');
+          states.setDisabled(control, true);
+          states.setDisabled(control, false);
+          return {
+            title: attrs.get('title') || null,
+            original: control.dataset.originalDisabledTitle || null,
+          };
+        """)
+        self.assertIsNone(result["title"])
+        self.assertIsNone(result["original"])
+
+    def test_native_enable_clears_the_aria_mirror_instead_of_relocking(self):
+        result = run_node("""
+          const attrs = new Map();
+          const control = {
+            id: 'travel-solve', disabled: true, dataset: {}, textContent: 'Calculate',
+            setAttribute(name, value) { attrs.set(name, String(value)); },
+            getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null; },
+            removeAttribute(name) { attrs.delete(name); }
+          };
+          states.setDisabled(control, true, 'Choose two places first.');
+          control.disabled = false;
+          const root = {querySelectorAll() { return [control]; }};
+          states.explainDisabled(root);
+          return {
+            disabled: control.disabled,
+            ariaDisabled: attrs.get('aria-disabled'),
+            reason: control.dataset.disabledReason || null,
+          };
+        """)
+        self.assertFalse(result["disabled"])
+        self.assertEqual(result["ariaDisabled"], "false")
+        self.assertIsNone(result["reason"])
+
+
+class InteractionStateIntegrationTests(unittest.TestCase):
+    def test_shared_assets_load_before_feature_controllers_and_ship_frozen(self):
+        self.assertIn('href="interaction-state.css"', INDEX)
+        self.assertLess(
+            INDEX.index('src="interaction-state.js"'),
+            INDEX.index('src="editor.js"'),
+        )
+        self.assertLess(
+            INDEX.index('src="interaction-state.js"'),
+            INDEX.index('src="app.js"'),
+        )
+        self.assertIn('"interaction-state.css": "text/css;', SMOKE)
+        self.assertIn('"interaction-state.js": "application/javascript;', SMOKE)
+
+    def test_priority_surfaces_use_the_shared_state_renderer(self):
+        self.assertIn("function renderProductState(host, config)", APP)
+        for title in (
+            "No candidates yet",
+            "Candidate search did not finish",
+            "No candidate met every must-have",
+            "No candidates selected for comparison",
+            "Lands could not be opened",
+        ):
+            self.assertIn(title, APP)
+        self.assertIn('data-interaction-state="loading"', INDEX)
+
+    def test_disabled_actions_have_runtime_prerequisites_without_clicking(self):
+        self.assertIn("setupDisabledExplanations(document)", APP)
+        self.assertIn("data-disabled-reason", MODULE.read_text(encoding="utf-8"))
+        for control_id in (
+            "travel-solve", "chronicle-save-event", "campaign-present",
+            "btn-promote-era", "region-route-finish", "btn-apply-resimulate",
+            "capability-tour-back",
+        ):
+            self.assertIn(f"'{control_id}'", MODULE.read_text(encoding="utf-8"))
+        self.assertIn("AtlasInteractionState.setDisabled", (
+            ROOT / "web" / "dashboard-shell.js").read_text(encoding="utf-8"))
+        self.assertIn("This revision is already active.", APP)
+
+    def test_destructive_editor_actions_name_target_and_recovery(self):
+        self.assertNotRegex(EDITOR, r"\b(?:alert|confirm)\s*\(")
+        self.assertIn("Discard terrain draft", EDITOR)
+        self.assertIn("committed world and its revisions stay untouched", EDITOR)
+        self.assertIn("Apply and re-simulate", EDITOR)
+        self.assertIn("new restorable revision", EDITOR)
+        self.assertIn("requestConfirmation", APP)
+        self.assertIn("notify: announceInteraction", APP)
+
+    def test_app_actions_no_longer_fall_back_to_native_alerts(self):
+        self.assertNotRegex(APP, r"\balert\s*\(")
+        self.assertIn("function announceInteraction", APP)
+        self.assertIn("Project backup was not imported", APP)
+        self.assertIn("Checkpoint was not created", APP)
+
+    def test_generation_reports_stage_confidence_boundary_output_and_recovery(self):
+        self.assertIn("current_step", APP)
+        self.assertIn("elapsed", APP)
+        self.assertIn("estimateConfidence", APP)
+        self.assertIn("${confidence}-confidence estimate", APP)
+        self.assertIn("current safe simulation unit", APP)
+        self.assertIn("saved output state", INDEX)
+        self.assertIn("generated project is saved", APP)
+        self.assertIn("recipe is still available", APP)
+        self.assertIn("dataset.interactionState = 'retrying'", APP)
+
+    def test_settings_reset_uses_atlas_confirmation_when_available(self):
+        self.assertIn("context.AtlasEditorBridge?.requestConfirmation", SETTINGS)
+        self.assertIn("Reset app settings", SETTINGS)
+        self.assertNotIn("window.atlasConfirm", APP)
+
+
+if __name__ == "__main__":
+    unittest.main()
