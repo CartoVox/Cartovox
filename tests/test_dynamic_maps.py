@@ -221,6 +221,8 @@ class DynamicMapTests(unittest.TestCase):
             soil_properties = dynamic_map_spec(world_dir, "soil_properties")
             crust_history = dynamic_map_spec(world_dir, "crust_history")
             water_security = dynamic_map_spec(world_dir, "water_security")
+            agriculture = dynamic_map_spec(
+                world_dir, "agricultural_calendar")
 
             self.assertIn("rivers", {
                 row["key"] for row in bedrock["overlays"]
@@ -289,6 +291,16 @@ class DynamicMapTests(unittest.TestCase):
             self.assertIn(
                 "not literal water reserves",
                 water_security["derived_recipe"]["limitations"][0])
+            self.assertEqual(agriculture["mode"], "variants")
+            self.assertEqual(
+                [row["key"] for row in agriculture["variants"]],
+                ["windows", "midwinter", "spring", "midsummer", "autumn",
+                 "cold_limit", "heat_limit", "moisture_limit",
+                 "soil_terrain_limit", "domestication"])
+            self.assertEqual(
+                agriculture["derived_recipe"]["provenance"][
+                    "temporal_resolution"],
+                "four named seasonal samples per local year")
             river_overlay = {
                 row["key"]: row for row in regimes["overlays"]
             }["rivers"]
@@ -395,6 +407,31 @@ class DynamicMapTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "map property"):
                 render_dynamic_map(
                     world_dir, "water_security", variant="literal_reserves")
+
+    def test_agricultural_calendar_separates_windows_seasons_and_limits(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            windows = _image(render_dynamic_map(
+                world_dir, "agricultural_calendar", variant="windows",
+                scale=2))
+            midwinter = _image(render_dynamic_map(
+                world_dir, "agricultural_calendar", variant="midwinter",
+                scale=2))
+            midsummer = _image(render_dynamic_map(
+                world_dir, "agricultural_calendar", variant="midsummer",
+                scale=2))
+            moisture = _image(render_dynamic_map(
+                world_dir, "agricultural_calendar", variant="moisture_limit",
+                scale=2))
+            soil = _image(render_dynamic_map(
+                world_dir, "agricultural_calendar",
+                variant="soil_terrain_limit", scale=2))
+            self.assertEqual(windows.shape[:2], (24, 48))
+            self.assertFalse(np.array_equal(midwinter, midsummer))
+            self.assertFalse(np.array_equal(moisture, soil))
+            with self.assertRaisesRegex(ValueError, "map property"):
+                render_dynamic_map(
+                    world_dir, "agricultural_calendar", variant="monthly")
 
     def test_domestication_separates_potential_reach_crops_and_cradles(self):
         with tempfile.TemporaryDirectory() as world_dir:

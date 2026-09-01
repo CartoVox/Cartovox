@@ -1152,17 +1152,16 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     fields["elevation"] = upsample_continuous(elevation, scale)
     fields["land"] = fields["elevation"] > 0.0
 
-    if computed == "water_security":
-        from .decision_maps import water_security_fields
+    if computed in {"water_security", "agricultural_calendar"}:
+        from .decision_maps import calculate_derived_map_fields
         if not variant:
-            raise ValueError("water security requires a component variant")
+            raise ValueError(f"{view_id} requires a component variant")
         native = {
             name: np.asarray(data[name])
             for name in _REQUIRED_FIELDS[view_id]
-            if name not in {"elevation"}
         }
         component = str(variant["field"])
-        calculated = water_security_fields(native)
+        calculated = calculate_derived_map_fields(view_id, native)
         fields[component] = upsample_continuous(
             np.asarray(calculated[component], dtype=float), scale)
         return _FieldBundle(fields)

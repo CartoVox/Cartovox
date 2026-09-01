@@ -2,7 +2,8 @@
 
 import numpy as np
 
-from world.decision_maps import derived_map_recipe, water_security_fields
+from world.decision_maps import (agricultural_calendar_fields,
+                                 derived_map_recipe, water_security_fields)
 
 
 def _fields(shape=(6, 12)):
@@ -58,3 +59,49 @@ def test_recipe_states_provenance_normalization_and_non_forecast_limits():
     assert any("do not predict individual drought years" in row
                for row in recipe["limitations"])
     assert derived_map_recipe("unknown") is None
+
+
+def test_agricultural_calendar_counts_four_samples_and_exposes_constraints():
+    fields = _fields()
+    shape = fields["land"].shape
+    fields.update({
+        "elevation": np.tile(np.linspace(0, 1800, shape[1]), (shape[0], 1)),
+        "soil_fertility": np.full(shape, 0.72),
+        "soil_depth_m": np.full(shape, 1.5),
+        "soil_drainage": np.full(shape, 0.68),
+        "soil_rockiness": np.full(shape, 0.18),
+        "farming_potential": np.full(shape, 0.64),
+        "wild_crop_count": np.full(shape, 4),
+    })
+    for season, temperature in (
+            ("midwinter", 4.0), ("spring", 16.0),
+            ("midsummer", 27.0), ("autumn", 17.0)):
+        fields[f"season_{season}_temperature"] = np.full(
+            (3, 6), temperature, dtype=np.float32)
+    result = agricultural_calendar_fields(fields, radius_km=1000.0)
+    assert set(result) == {
+        "growing_window_count", "growing_midwinter", "growing_spring",
+        "growing_midsummer", "growing_autumn", "cold_constraint",
+        "heat_constraint", "moisture_constraint", "soil_terrain_constraint",
+        "domestication_context",
+    }
+    assert np.nanmin(result["growing_window_count"]) >= 0
+    assert np.nanmax(result["growing_window_count"]) <= 4
+    assert np.nanmean(result["growing_spring"]) \
+        > np.nanmean(result["growing_midwinter"])
+    for name in ("cold_constraint", "heat_constraint",
+                 "moisture_constraint", "soil_terrain_constraint",
+                 "domestication_context"):
+        assert np.nanmin(result[name]) >= 0.0
+        assert np.nanmax(result[name]) <= 1.0
+
+
+def test_agricultural_recipe_is_explicitly_four_sample_not_monthly():
+    recipe = derived_map_recipe("agricultural_calendar")
+    assert recipe["composite"]["window_count"] \
+        == "number of four seasonal samples meeting the threshold"
+    assert recipe["provenance"]["temporal_resolution"] \
+        == "four named seasonal samples per local year"
+    assert any("not a monthly planting calendar" in row
+               for row in recipe["limitations"])
+    assert any("not crop yields" in row for row in recipe["limitations"])

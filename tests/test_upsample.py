@@ -138,6 +138,16 @@ class ResolutionContractTests(unittest.TestCase):
             "seasonal_reliability": "continuous",
             "aridity_ratio": "continuous",
             "settlement_attraction": "continuous",
+            "growing_window_count": "continuous",
+            "growing_midwinter": "continuous",
+            "growing_spring": "continuous",
+            "growing_midsummer": "continuous",
+            "growing_autumn": "continuous",
+            "cold_constraint": "continuous",
+            "heat_constraint": "continuous",
+            "moisture_constraint": "continuous",
+            "soil_terrain_constraint": "continuous",
+            "domestication_context": "continuous",
             "surface_crust_age_myr": "continuous",
             "igneous_province_intensity": "continuous",
             "soil_fertility": "continuous",
@@ -224,6 +234,9 @@ class ResolutionContractTests(unittest.TestCase):
         self.assertEqual(
             SCALED_VIEW_REGISTRY["water_security"]["computed"],
             "water_security")
+        self.assertEqual(
+            SCALED_VIEW_REGISTRY["agricultural_calendar"]["computed"],
+            "agricultural_calendar")
         self.assertEqual(
             {row["key"] for row in SCALED_VIEW_REGISTRY[
                 "soil_properties"]["variants"]},

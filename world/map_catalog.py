@@ -29,7 +29,8 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
                        scaled_view_required_files)
 
 
-# Schema 19 adds the inspectable water-security decision map. Schema 18 adds
+# Schema 20 adds the four-sample agricultural calendar and limiting-factor
+# views. Schema 19 adds the inspectable water-security decision map. Schema 18 adds
 # the dedicated landmarks-and-routes planning sheet. Schema 17
 # adds a governed contract to every map entry. Schema 16 adds
 # labeled/no-label continent and region variants. Schema 15
@@ -45,7 +46,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 19
+MAP_CATALOG_SCHEMA_VERSION = 20
 MAP_CONTRACT_SCHEMA_VERSION = 1
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -298,6 +299,13 @@ STATIC_MAP_VIEWS = (
         "filename": "__dynamic_domestication.png", "inspectable": True,
         "description": "Wild-crop package strength, actual agricultural cradles, and first-origin reach; settlement influence remains an explicit world choice.",
     },
+    {
+        "id": "agricultural_calendar", "group": "life_society",
+        "title": "Agricultural calendar & growing windows",
+        "filename": "__dynamic_agricultural_calendar.png",
+        "inspectable": True,
+        "description": "Counts viable windows across four solved seasonal samples, then exposes each season plus cold, heat, moisture, soil/terrain, and domestication constraints. This is not a monthly planting calendar or crop-yield forecast.",
+    },
 )
 
 
@@ -421,6 +429,16 @@ MAP_FIELD_UNITS = {
     "seasonal_reliability": "minimum / mean",
     "aridity_ratio": "x dry threshold",
     "settlement_attraction": "saved suitability index",
+    "growing_window_count": "seasonal samples of 4",
+    "growing_midwinter": "condition index",
+    "growing_spring": "condition index",
+    "growing_midsummer": "condition index",
+    "growing_autumn": "condition index",
+    "cold_constraint": "constraint index",
+    "heat_constraint": "constraint index",
+    "moisture_constraint": "constraint index",
+    "soil_terrain_constraint": "constraint index",
+    "domestication_context": "context index",
     "stream_order": "Strahler order", "lake_regime_id": "regime class",
     "drainage_basin_id": "basin ID",
 }
@@ -471,6 +489,8 @@ VIEW_INVALIDATION_STAGES = {
     "civilization": ("civilization", "render"),
     "landmarks_routes": ("civilization", "settlement", "fantasy", "render"),
     "domestication": ("domestication", "render"),
+    "agricultural_calendar": (
+        "climate", "hydrology", "surface", "domestication", "render"),
 }
 
 UNAVAILABLE_REASON_MESSAGES = {
