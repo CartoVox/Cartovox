@@ -1,0 +1,280 @@
+"""Declarative, transport-neutral adapters for saved-world exports."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+import json
+import os
+import re
+import zipfile
+
+from studio_routes.parsers import FileResponse, JsonResponse, RouteResponse
+from studio_routes.request import resolve_world_directory
+from world.manifest import load_manifest
+
+
+Query = Mapping[str, Sequence[str]]
+RouteAdapter = Callable[
+    [str, str, Query, Mapping[str, str]], RouteResponse]
+
+
+@dataclass(frozen=True)
+class WorldExportRoute:
+    """One parameterized GET export rooted at a validated saved world."""
+
+    pattern: str
+    expression: re.Pattern[str]
+    adapter: RouteAdapter
+
+
+def _world_route(pattern: str, suffix: str,
+                 adapter: RouteAdapter) -> WorldExportRoute:
+    return WorldExportRoute(
+        pattern=pattern,
+        expression=re.compile(
+            rf"^/api/worlds/(?P<world_id>[^/]+)/{suffix}$"),
+        adapter=adapter,
+    )
+
+
+def _query_value(query: Query, name: str, default: str = "") -> str:
+    values = query.get(name) or ()
+    return str(values[0]) if values else default
+
+
+def _saved_file(world_id: str, world_dir: str, relative_path: str, *,
+                download_name: str, content_type: str | None,
+                missing_message: str) -> RouteResponse:
+    path = os.path.join(world_dir, relative_path)
+    if not os.path.exists(path):
+        return JsonResponse({"error": missing_message}, 404)
+    return FileResponse(
+        path, download_name=download_name, content_type=content_type)
+
+
+def get_projection(world_id: str, world_dir: str, query: Query,
+                   params: Mapping[str, str]) -> RouteResponse:
+    projection_key = (
+        "mercator" if params.get("kind") == "mercator"
+        else _query_value(query, "projection"))
+    try:
+        from world.projection import projection_spec
+        projection = projection_spec(projection_key)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+    source_key = _query_value(query, "source", "relief")
+    source_map = {
+        "relief": os.path.join("projection_sources", "01_relief.png"),
+        "biomes": os.path.join("projection_sources", "02_biomes.png"),
+        "style_tolkien": os.path.join("styles", "style_tolkien.png"),
+        "style_nautical": os.path.join("styles", "style_nautical.png"),
+        "style_modern": os.path.join("styles", "style_modern.png"),
+        "style_political": os.path.join("styles", "style_political.png"),
+        "style_realms": os.path.join("styles", "style_realms.png"),
+        "style_ink": os.path.join("styles", "style_ink.png"),
+        "style_grimdark": os.path.join("styles", "style_grimdark.png"),
+    }
+    relative_source = source_map.get(source_key)
+    if not relative_source:
+        return JsonResponse({
+            "error": f"Unsupported {projection['name']} source"}, 400)
+
+    source_path = os.path.realpath(os.path.join(world_dir, relative_source))
+    if not source_path.startswith(world_dir + os.sep):
+        return JsonResponse({"error": "Invalid source map"}, 400)
+    if not os.path.isfile(source_path) and source_key in {"relief", "biomes"}:
+        try:
+            from world.projection import render_saved_projection_source
+            source_path = render_saved_projection_source(world_dir, source_key)
+        except (OSError, KeyError, ValueError, json.JSONDecodeError):
+            source_path = ""
+    elif source_key in {
+            "style_ink", "style_political", "style_realms",
+            "style_grimdark"}:
+        try:
+            from world.styles import (
+                render_saved_derived_style,
+                saved_derived_style_needs_refresh,
+            )
+            style_key = source_key.removeprefix("style_")
+            if saved_derived_style_needs_refresh(world_dir, style_key):
+                source_path = render_saved_derived_style(world_dir, style_key)
+        except (OSError, KeyError, ValueError):
+            source_path = ""
+    if not os.path.isfile(source_path):
+        return JsonResponse({"error": "Source map not found"}, 404)
+
+    export_dir = os.path.join(world_dir, "projections", projection["id"])
+    source_stem = os.path.splitext(os.path.basename(relative_source))[0]
+    output_name = f"{source_stem}_{projection['suffix']}.png"
+    output_path = os.path.join(export_dir, output_name)
+    try:
+        from world.projection import export_projection_image
+        export_projection_image(
+            source_path, output_path, projection=projection["id"])
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return FileResponse(
+        output_path, download_name=f"{world_id}_{output_name}")
+
+
+def get_svg(world_id: str, world_dir: str, _query: Query,
+            _params: Mapping[str, str]) -> RouteResponse:
+    svg_path = os.path.join(world_dir, "vectors", "world_map.svg")
+    try:
+        from world.upsample import render_saved_svg, svg_needs_rebuild
+        if svg_needs_rebuild(world_dir):
+            svg_path = render_saved_svg(world_dir)
+    except (FileNotFoundError, OSError, ValueError, KeyError):
+        pass
+    if not os.path.exists(svg_path):
+        return JsonResponse({"error": "SVG map not found"}, 404)
+    return FileResponse(
+        svg_path, download_name=f"{world_id}_world_map.svg",
+        content_type="image/svg+xml")
+
+
+def get_geojson(world_id: str, world_dir: str, _query: Query,
+                _params: Mapping[str, str]) -> RouteResponse:
+    return _saved_file(
+        world_id, world_dir, "world_features.geojson",
+        download_name=f"{world_id}_features.geojson",
+        content_type="application/geo+json", missing_message="GeoJSON not found")
+
+
+def get_vector_zip(world_id: str, world_dir: str, _query: Query,
+                   _params: Mapping[str, str]) -> RouteResponse:
+    return _saved_file(
+        world_id, world_dir, "vectors_bundle.zip",
+        download_name=f"{world_id}_vectors_bundle.zip",
+        content_type="application/zip",
+        missing_message="Vector bundle zip not found")
+
+
+def _is_committed(world_dir: str) -> bool:
+    manifest = load_manifest(world_dir) or {}
+    project_status = manifest.get("project_status")
+    if not project_status:
+        project_status = (
+            "completed" if manifest.get("active_revision") else "incomplete")
+    return project_status == "completed" and bool(
+        manifest.get("active_revision"))
+
+
+def get_project_backup(world_id: str, world_dir: str, _query: Query,
+                       _params: Mapping[str, str]) -> RouteResponse:
+    if not _is_committed(world_dir):
+        return JsonResponse(
+            {"error": "Only a committed world can be backed up"}, 409)
+    try:
+        from world.project_backup import export_project_backup
+        backup_path = export_project_backup(world_dir)
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return FileResponse(
+        backup_path, download_name=f"{world_id}_project.atlas",
+        content_type="application/zip")
+
+
+def get_scientific_zip(world_id: str, world_dir: str, _query: Query,
+                       _params: Mapping[str, str]) -> RouteResponse:
+    try:
+        from world.scientific_export import export_scientific_bundle
+        zip_path = export_scientific_bundle(world_dir)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return FileResponse(
+        zip_path, download_name=f"{world_id}_scientific_data.zip")
+
+
+def get_handbooks_zip(world_id: str, world_dir: str, _query: Query,
+                      _params: Mapping[str, str]) -> RouteResponse:
+    return _saved_file(
+        world_id, world_dir, "realm_handbooks.zip",
+        download_name=f"{world_id}_realm_handbooks.zip",
+        content_type="application/zip",
+        missing_message="Realm handbooks not found")
+
+
+def _writing_export(world_id: str, world_dir: str, target: str
+                    ) -> RouteResponse:
+    try:
+        from world.writing_interchange import export_writing_bundle
+        zip_path = export_writing_bundle(world_dir, target)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, TypeError, ValueError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return FileResponse(
+        zip_path, download_name=f"{world_id}_{target}_transfer.zip",
+        content_type="application/zip")
+
+
+def get_scrivener(world_id: str, world_dir: str, _query: Query,
+                  _params: Mapping[str, str]) -> RouteResponse:
+    return _writing_export(world_id, world_dir, "scrivener")
+
+
+def get_ellipsus(world_id: str, world_dir: str, _query: Query,
+                 _params: Mapping[str, str]) -> RouteResponse:
+    return _writing_export(world_id, world_dir, "ellipsus")
+
+
+def get_codex_zip(world_id: str, world_dir: str, _query: Query,
+                  _params: Mapping[str, str]) -> RouteResponse:
+    return _saved_file(
+        world_id, world_dir, "codex_vault.zip",
+        download_name=f"{world_id}_obsidian_vault.zip",
+        content_type="application/zip",
+        missing_message="Codex vault zip not found")
+
+
+WORLD_EXPORT_ROUTES = (
+    _world_route("/api/worlds/{world_id}/export/mercator",
+                 r"export/(?P<kind>mercator)", get_projection),
+    _world_route("/api/worlds/{world_id}/export/projection",
+                 r"export/(?P<kind>projection)", get_projection),
+    _world_route("/api/worlds/{world_id}/export/svg", "export/svg", get_svg),
+    _world_route("/api/worlds/{world_id}/export/geojson", "export/geojson",
+                 get_geojson),
+    _world_route("/api/worlds/{world_id}/export/vector_zip",
+                 "export/vector_zip", get_vector_zip),
+    _world_route("/api/worlds/{world_id}/export/project_backup",
+                 "export/project_backup", get_project_backup),
+    _world_route("/api/worlds/{world_id}/export/scientific_zip",
+                 "export/scientific_zip", get_scientific_zip),
+    _world_route("/api/worlds/{world_id}/handbooks/zip", "handbooks/zip",
+                 get_handbooks_zip),
+    _world_route("/api/worlds/{world_id}/export/scrivener",
+                 "export/scrivener", get_scrivener),
+    _world_route("/api/worlds/{world_id}/export/ellipsus",
+                 "export/ellipsus", get_ellipsus),
+    _world_route("/api/worlds/{world_id}/codex/zip", "codex/zip",
+                 get_codex_zip),
+)
+
+
+def dispatch_world_export_route(
+    path: str,
+    *,
+    query: Query | None,
+    worlds_root: str,
+) -> RouteResponse | None:
+    """Dispatch a registered world export, or return None for compatibility."""
+
+    for route in WORLD_EXPORT_ROUTES:
+        match = route.expression.fullmatch(path)
+        if match is None:
+            continue
+        params = match.groupdict()
+        world_id = params["world_id"]
+        world_dir, error = resolve_world_directory(worlds_root, world_id)
+        if error:
+            return JsonResponse(error.body, error.status)
+        assert world_dir is not None
+        return route.adapter(world_id, world_dir, query or {}, params)
+    return None

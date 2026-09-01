@@ -42,7 +42,8 @@ from studio_routes.parsers import (
     query_flag as parse_query_flag,
 )
 from studio_routes.registry import (
-    dispatch_exact_route, dispatch_world_read_route,
+    dispatch_exact_route, dispatch_world_export_route,
+    dispatch_world_read_route,
 )
 from studio_routes.request import (
     MAX_JSON_BODY_BYTES,
@@ -873,6 +874,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         if response is not None:
             return self._send_registered_response(response)
 
+        response = dispatch_world_export_route(
+            path, query=query, worlds_root=worlds_dir())
+        if response is not None:
+            return self._send_registered_response(response)
+
         if path == "/api/search":
             # One index over the whole library, rebuilt on demand when it is
             # missing or older than the newest world.
@@ -1413,222 +1419,6 @@ class StudioHandler(BaseHTTPRequestHandler):
             if os.path.exists(style_path):
                 return self._send_file(style_path)
             return self._send_json({"error": "Style map not found"}, 404)
-
-        elif (path.startswith("/api/worlds/")
-              and path.endswith(("/export/mercator", "/export/projection"))):
-            world_id = path.split("/")[3]
-            projection_key = (
-                "mercator" if path.endswith("/export/mercator")
-                else query.get("projection", [""])[0])
-            try:
-                from world.projection import projection_spec
-                projection = projection_spec(projection_key)
-            except ValueError as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            source_key = query.get("source", ["relief"])[0]
-            source_map = {
-                "relief": os.path.join("projection_sources", "01_relief.png"),
-                "biomes": os.path.join("projection_sources", "02_biomes.png"),
-                "style_tolkien": os.path.join("styles", "style_tolkien.png"),
-                "style_nautical": os.path.join("styles", "style_nautical.png"),
-                "style_modern": os.path.join("styles", "style_modern.png"),
-                "style_political": os.path.join("styles", "style_political.png"),
-                "style_realms": os.path.join("styles", "style_realms.png"),
-                "style_ink": os.path.join("styles", "style_ink.png"),
-                "style_grimdark": os.path.join("styles", "style_grimdark.png"),
-            }
-            relative_source = source_map.get(source_key)
-            if not relative_source:
-                return self._send_json({
-                    "error": f"Unsupported {projection['name']} source"}, 400)
-
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            source_path = os.path.realpath(os.path.join(world_dir, relative_source))
-            if not source_path.startswith(world_dir + os.sep):
-                return self._send_json({"error": "Invalid source map"}, 400)
-            if not os.path.isfile(source_path) and source_key in {"relief", "biomes"}:
-                # Legacy worlds predate clean projection sources. Rebuild one
-                # from their saved numerical fields so the historical title
-                # strip is not stretched across the Mercator polar cap.
-                try:
-                    from world.projection import render_saved_projection_source
-                    source_path = render_saved_projection_source(
-                        world_dir, source_key)
-                except (OSError, KeyError, ValueError, json.JSONDecodeError):
-                    source_path = ""
-            elif source_key in {
-                    "style_ink", "style_political", "style_realms",
-                    "style_grimdark"}:
-                try:
-                    from world.styles import (
-                        render_saved_derived_style,
-                        saved_derived_style_needs_refresh)
-                    style_key = source_key.removeprefix("style_")
-                    if saved_derived_style_needs_refresh(world_dir, style_key):
-                        source_path = render_saved_derived_style(
-                            world_dir, style_key)
-                except (OSError, KeyError, ValueError):
-                    source_path = ""
-            if not os.path.isfile(source_path):
-                return self._send_json({"error": "Source map not found"}, 404)
-            export_dir = os.path.join(
-                world_dir, "projections", projection["id"])
-            source_stem = os.path.splitext(os.path.basename(relative_source))[0]
-            output_name = f"{source_stem}_{projection['suffix']}.png"
-            output_path = os.path.join(export_dir, output_name)
-            try:
-                from world.projection import export_projection_image
-                export_projection_image(
-                    source_path, output_path, projection=projection["id"])
-            except (OSError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            return self._send_file(
-                output_path,
-                download_name=f"{world_id}_{output_name}",
-            )
-
-        elif path.startswith("/api/worlds/") and path.endswith("/export/svg"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            svg_path = os.path.join(world_dir, "vectors", "world_map.svg")
-            # A world generated before the exporter traced real coastlines has
-            # an SVG made of one rectangle per land cell, which zooms to
-            # squares. Rebuild it from the saved fields rather than serving a
-            # vector file that is not really vector.
-            try:
-                from world.upsample import render_saved_svg, svg_needs_rebuild
-                if svg_needs_rebuild(world_dir):
-                    svg_path = render_saved_svg(world_dir)
-            except (FileNotFoundError, OSError, ValueError, KeyError):
-                pass
-            if os.path.exists(svg_path):
-                return self._send_file(
-                    svg_path, download_name=f"{world_id}_world_map.svg",
-                    content_type="image/svg+xml")
-            return self._send_json({"error": "SVG map not found"}, 404)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/export/geojson"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            geo_path = os.path.join(world_dir, "world_features.geojson")
-            if os.path.exists(geo_path):
-                return self._send_file(
-                    geo_path, download_name=f"{world_id}_features.geojson",
-                    content_type="application/geo+json")
-            return self._send_json({"error": "GeoJSON not found"}, 404)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/export/vector_zip"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            zip_path = os.path.join(world_dir, "vectors_bundle.zip")
-            if os.path.exists(zip_path):
-                return self._send_file(
-                    zip_path, download_name=f"{world_id}_vectors_bundle.zip",
-                    content_type="application/zip")
-            return self._send_json({"error": "Vector bundle zip not found"}, 404)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/export/project_backup"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            world = get_world(world_id)
-            if not world or not world.get("ready"):
-                return self._send_json(
-                    {"error": "Only a committed world can be backed up"}, 409)
-            try:
-                from world.project_backup import export_project_backup
-                backup_path = export_project_backup(world_dir)
-            except (OSError, ValueError, zipfile.BadZipFile) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            return self._send_file(
-                backup_path, download_name=f"{world_id}_project.atlas",
-                content_type="application/zip")
-
-        elif path.startswith("/api/worlds/") and path.endswith("/export/scientific_zip"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.scientific_export import export_scientific_bundle
-                zip_path = export_scientific_bundle(world_dir)
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, KeyError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            return self._send_file(
-                zip_path,
-                download_name=f"{world_id}_scientific_data.zip",
-            )
-
-        elif path.startswith("/api/worlds/") and path.endswith("/handbooks/zip"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            zip_path = os.path.join(world_dir, "realm_handbooks.zip")
-            if os.path.exists(zip_path):
-                return self._send_file(
-                    zip_path, download_name=f"{world_id}_realm_handbooks.zip",
-                    content_type="application/zip")
-            return self._send_json({"error": "Realm handbooks not found"}, 404)
-
-        elif (path.startswith("/api/worlds/")
-              and path.endswith("/export/scrivener")):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.writing_interchange import export_writing_bundle
-                zip_path = export_writing_bundle(world_dir, "scrivener")
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, TypeError, ValueError, zipfile.BadZipFile) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            return self._send_file(
-                zip_path,
-                download_name=f"{world_id}_scrivener_transfer.zip",
-                content_type="application/zip")
-
-        elif (path.startswith("/api/worlds/")
-              and path.endswith("/export/ellipsus")):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.writing_interchange import export_writing_bundle
-                zip_path = export_writing_bundle(world_dir, "ellipsus")
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, TypeError, ValueError, zipfile.BadZipFile) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            return self._send_file(
-                zip_path,
-                download_name=f"{world_id}_ellipsus_transfer.zip",
-                content_type="application/zip")
-
-        elif path.startswith("/api/worlds/") and path.endswith("/codex/zip"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            zip_path = os.path.join(world_dir, "codex_vault.zip")
-            if os.path.exists(zip_path):
-                return self._send_file(
-                    zip_path, download_name=f"{world_id}_obsidian_vault.zip",
-                    content_type="application/zip")
-            return self._send_json({"error": "Codex vault zip not found"}, 404)
 
         elif path.startswith("/api/worlds/"):
             world_id = path.split("/")[3]

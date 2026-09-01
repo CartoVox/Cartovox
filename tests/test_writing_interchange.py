@@ -126,8 +126,11 @@ def test_data_url_decoder_is_bounded_and_strict():
 
 
 def test_studio_exposes_both_transfer_exports_and_import_route():
-    source = (Path(__file__).resolve().parents[1] / "studio.py").read_text(
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "studio.py").read_text(
         encoding="utf-8")
-    assert 'path.endswith("/export/scrivener")' in source
-    assert 'path.endswith("/export/ellipsus")' in source
     assert 'path.endswith("/writing/import")' in source
+    exports = (root / "studio_routes" / "world_exports.py").read_text(
+        encoding="utf-8")
+    assert '"/api/worlds/{world_id}/export/scrivener"' in exports
+    assert '"/api/worlds/{world_id}/export/ellipsus"' in exports

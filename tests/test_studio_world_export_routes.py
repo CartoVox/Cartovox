@@ -1,0 +1,175 @@
+"""Phase 5.2 saved-world export route extraction."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+from studio_routes.parsers import FileResponse
+from studio_routes.registry import route_inventory
+from studio_routes.world_exports import (
+    WORLD_EXPORT_ROUTES, dispatch_world_export_route,
+)
+
+
+WORLD_ID = "world_exports"
+
+
+def _world(root: Path) -> Path:
+    world = root / WORLD_ID
+    world.mkdir()
+    return world
+
+
+def _dispatch(root: Path, suffix: str, query=None):
+    return dispatch_world_export_route(
+        f"/api/worlds/{WORLD_ID}/{suffix}",
+        query=query or {}, worlds_root=str(root))
+
+
+def test_export_registry_is_unique_governed_and_matches_examples():
+    patterns = [route.pattern for route in WORLD_EXPORT_ROUTES]
+    assert len(patterns) == len(set(patterns)) == 11
+    inventory = {
+        row["pattern"] for row in route_inventory() if row["method"] == "GET"
+    }
+    assert set(patterns) <= inventory
+    for route in WORLD_EXPORT_ROUTES:
+        path = route.pattern.replace("{world_id}", WORLD_ID)
+        assert route.expression.fullmatch(path), route.pattern
+
+
+def test_export_dispatch_validates_one_immediate_world_child(tmp_path):
+    assert dispatch_world_export_route(
+        "/api/not-an-export", query={}, worlds_root=str(tmp_path)) is None
+    missing = dispatch_world_export_route(
+        "/api/worlds/missing/export/svg", query={},
+        worlds_root=str(tmp_path))
+    assert missing.status == 404 and missing.body == {"error": "World not found"}
+    traversal = dispatch_world_export_route(
+        "/api/worlds/../export/svg", query={}, worlds_root=str(tmp_path))
+    assert traversal.status == 400
+    assert traversal.body == {"error": "Invalid world"}
+
+
+def test_static_exports_keep_download_names_and_content_types(tmp_path):
+    world = _world(tmp_path)
+    fixtures = {
+        "export/geojson": (
+            "world_features.geojson", f"{WORLD_ID}_features.geojson",
+            "application/geo+json"),
+        "export/vector_zip": (
+            "vectors_bundle.zip", f"{WORLD_ID}_vectors_bundle.zip",
+            "application/zip"),
+        "handbooks/zip": (
+            "realm_handbooks.zip", f"{WORLD_ID}_realm_handbooks.zip",
+            "application/zip"),
+        "codex/zip": (
+            "codex_vault.zip", f"{WORLD_ID}_obsidian_vault.zip",
+            "application/zip"),
+    }
+    for suffix, (filename, download_name, content_type) in fixtures.items():
+        (world / filename).write_bytes(b"fixture")
+        response = _dispatch(tmp_path, suffix)
+        assert isinstance(response, FileResponse)
+        assert response.path == str(world / filename)
+        assert response.download_name == download_name
+        assert response.content_type == content_type
+
+    (world / "world_features.geojson").unlink()
+    missing = _dispatch(tmp_path, "export/geojson")
+    assert missing.status == 404 and missing.body == {"error": "GeoJSON not found"}
+
+
+def test_projection_export_preserves_source_selection_and_legacy_alias(tmp_path):
+    world = _world(tmp_path)
+    source = world / "projection_sources" / "01_relief.png"
+    source.parent.mkdir()
+    source.write_bytes(b"png")
+
+    with patch("world.projection.export_projection_image") as export:
+        response = _dispatch(tmp_path, "export/mercator")
+    assert isinstance(response, FileResponse)
+    assert response.download_name == f"{WORLD_ID}_01_relief_mercator.png"
+    export.assert_called_once_with(
+        str(source), response.path, projection="mercator")
+
+    unsupported = _dispatch(
+        tmp_path, "export/projection",
+        {"projection": ["mercator"], "source": ["unknown"]})
+    assert unsupported.status == 400
+    assert unsupported.body == {
+        "error": "Unsupported Web Mercator (spherical) source"}
+
+    invalid = _dispatch(
+        tmp_path, "export/projection", {"projection": ["impossible"]})
+    assert invalid.status == 400
+    assert invalid.body == {
+        "error": "Projection must be Mercator, Equal Earth, Mollweide, or Robinson",
+    }
+
+
+def test_svg_export_can_refresh_legacy_vectors(tmp_path):
+    world = _world(tmp_path)
+    rebuilt = world / "vectors" / "world_map.svg"
+    rebuilt.parent.mkdir()
+    rebuilt.write_text("<svg/>", encoding="utf-8")
+    with (
+        patch("world.upsample.svg_needs_rebuild", return_value=True),
+        patch("world.upsample.render_saved_svg", return_value=str(rebuilt)),
+    ):
+        response = _dispatch(tmp_path, "export/svg")
+    assert isinstance(response, FileResponse)
+    assert response.path == str(rebuilt)
+    assert response.download_name == f"{WORLD_ID}_world_map.svg"
+    assert response.content_type == "image/svg+xml"
+
+
+def test_project_backup_requires_a_committed_revision(tmp_path):
+    world = _world(tmp_path)
+    manifest = {
+        "project_status": "completed", "active_revision": None,
+    }
+    (world / "world.json").write_text(json.dumps(manifest), encoding="utf-8")
+    refused = _dispatch(tmp_path, "export/project_backup")
+    assert refused.status == 409
+    assert refused.body == {"error": "Only a committed world can be backed up"}
+
+    manifest["active_revision"] = "revision_1"
+    (world / "world.json").write_text(json.dumps(manifest), encoding="utf-8")
+    archive = world / "project.atlas"
+    with patch(
+            "world.project_backup.export_project_backup",
+            return_value=str(archive)) as export:
+        response = _dispatch(tmp_path, "export/project_backup")
+    export.assert_called_once_with(str(world))
+    assert isinstance(response, FileResponse)
+    assert response.download_name == f"{WORLD_ID}_project.atlas"
+    assert response.content_type == "application/zip"
+
+
+def test_generated_scientific_and_writing_exports_keep_contracts(tmp_path):
+    world = _world(tmp_path)
+    generated = world / "generated.zip"
+    with patch(
+            "world.scientific_export.export_scientific_bundle",
+            return_value=str(generated)) as export:
+        response = _dispatch(tmp_path, "export/scientific_zip")
+    export.assert_called_once_with(str(world))
+    assert response.download_name == f"{WORLD_ID}_scientific_data.zip"
+
+    for target in ("scrivener", "ellipsus"):
+        with patch(
+                "world.writing_interchange.export_writing_bundle",
+                return_value=str(generated)) as export:
+            response = _dispatch(tmp_path, f"export/{target}")
+        export.assert_called_once_with(str(world), target)
+        assert response.download_name == f"{WORLD_ID}_{target}_transfer.zip"
+        assert response.content_type == "application/zip"
+
+    with patch(
+            "world.scientific_export.export_scientific_bundle",
+            side_effect=FileNotFoundError("fields missing")):
+        missing = _dispatch(tmp_path, "export/scientific_zip")
+    assert missing.status == 404 and missing.body == {"error": "fields missing"}

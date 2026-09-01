@@ -25,6 +25,9 @@ from studio_routes.settings import (
 from studio_routes.world_read import (
     WORLD_READ_ROUTES, dispatch_world_read_route,
 )
+from studio_routes.world_exports import (
+    WORLD_EXPORT_ROUTES, dispatch_world_export_route,
+)
 
 
 InputKind = Literal["none", "query", "body", "context"]
@@ -81,7 +84,7 @@ def route_inventory() -> list[dict[str, str]]:
     routes.extend({
         "identity": f"GET {route.pattern}",
         "method": "GET", "pattern": route.pattern,
-    } for route in WORLD_READ_ROUTES)
+    } for route in (*WORLD_READ_ROUTES, *WORLD_EXPORT_ROUTES))
     return sorted(routes, key=lambda row: row["identity"])
 
 

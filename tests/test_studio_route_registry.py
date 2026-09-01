@@ -1,7 +1,8 @@
 from pathlib import Path
 
 from studio_routes.registry import (
-    EXACT_ROUTES, WORLD_READ_ROUTES, dispatch_exact_route, route_inventory,
+    EXACT_ROUTES, WORLD_EXPORT_ROUTES, WORLD_READ_ROUTES,
+    dispatch_exact_route, route_inventory,
 )
 from studio_routes.request import (
     MAX_JSON_BODY_BYTES, content_length, decode_json_object, mutation_error,
@@ -13,7 +14,10 @@ def test_exact_registry_is_unique_and_inventory_matches_runtime():
     keys = [(route.method, route.path) for route in EXACT_ROUTES]
     assert len(keys) == len(set(keys))
     assert all(path.startswith("/api/") for _method, path in keys)
-    dynamic = [("GET", route.pattern) for route in WORLD_READ_ROUTES]
+    dynamic = [
+        ("GET", route.pattern)
+        for route in (*WORLD_READ_ROUTES, *WORLD_EXPORT_ROUTES)
+    ]
     assert len(dynamic) == len(set(dynamic))
     assert {(row["method"], row["pattern"]) for row in route_inventory()} == (
         set(keys) | set(dynamic))
@@ -85,6 +89,7 @@ def test_compatibility_handler_delegates_transport_policy_and_registry():
     source = (Path(__file__).resolve().parents[1] / "studio.py").read_text()
     assert "dispatch_exact_route(" in source
     assert "dispatch_world_read_route(" in source
+    assert "dispatch_world_export_route(" in source
     assert "return trusted_host(self.headers, self._server_port)" in source
     assert "mutation_error(self.headers, self._server_port, expected)" in source
     assert "parse_content_length(self.headers)" in source
