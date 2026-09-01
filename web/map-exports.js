@@ -39,6 +39,8 @@
         listen(node('btn-dl-tectonics'), 'click', downloadTectonics);
         listen(node('btn-dl-orbit'), 'click', downloadOrbit);
         listen(node('btn-dl-health'), 'click', downloadHealth);
+        listen(node('btn-download-map-provenance'), 'click',
+          downloadMapProvenance);
         listen(node('btn-dl-svg'), 'click', exportSvg);
         listen(node('btn-dl-geojson'), 'click', exportGeoJson);
         listen(node('btn-dl-vector-zip'), 'click', exportVectorBundle);
@@ -118,6 +120,57 @@
         link.download = `${worldId}_${suffix}.json`;
         link.click?.();
         urlApi.revokeObjectURL?.(href);
+      }
+
+      function downloadMapProvenance(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'Map provenance needs a saved world',
+          'Open a committed world and choose a map before exporting its evidence.');
+        if (!worldId) return;
+        const view = (state.mapCatalog || []).find(
+          row => row.id === state.activeLayer);
+        const evidence = view?.contract?.evidence;
+        if (!view || !evidence) {
+          announce(
+            'unavailable', 'Map provenance is unavailable',
+            'The selected map predates the evidence contract.',
+            'Reload the saved world, then choose the map again.');
+          return;
+        }
+        const payload = {
+          schema_version: 1,
+          kind: 'atlas-map-provenance',
+          world_id: worldId,
+          map: {
+            id: view.id,
+            title: view.title,
+            description: view.description,
+            active_url: state.mapDetailActiveUrl || view.url || null,
+          },
+          evidence,
+          source: view.contract.source,
+          resolution: view.contract.resolution,
+          visual_encoding: view.contract.visual_encoding,
+          export_contract: view.contract.export,
+        };
+        const BlobConstructor = context.Blob || globalThis.Blob;
+        const blob = new BlobConstructor(
+          [JSON.stringify(payload, null, 2) + '\n'],
+          { type: 'application/json' });
+        const href = urlApi.createObjectURL(blob);
+        const link = doc.createElement?.('a');
+        if (!link) {
+          urlApi.revokeObjectURL?.(href);
+          return;
+        }
+        link.href = href;
+        link.download = `${worldId}_${view.id}_provenance.json`;
+        link.click?.();
+        urlApi.revokeObjectURL?.(href);
+        announce(
+          'completed', 'Map provenance downloaded',
+          `${view.title}: evidence class, inputs, scale, encoding, and limitations.`);
       }
 
       async function downloadTectonics(event) {
@@ -280,6 +333,7 @@
         downloadTectonics,
         downloadOrbit,
         downloadHealth,
+        downloadMapProvenance,
         exportSvg,
         exportGeoJson,
         exportVectorBundle,

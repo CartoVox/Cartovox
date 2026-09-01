@@ -14,6 +14,8 @@ from PIL import Image
 from world import setting_help
 from world.map_catalog import (MAP_CATALOG_SCHEMA_VERSION,
                                MAP_CONTRACT_SCHEMA_VERSION,
+                               MAP_EVIDENCE_CLASSES,
+                               MAP_EVIDENCE_CLASS_BY_ID,
                                STATIC_MAP_VIEWS,
                                STATIC_VIEW_SOURCE_FIELDS,
                                VIEW_INVALIDATION_STAGES,
@@ -48,8 +50,8 @@ def _catalog(tmp_path: Path) -> dict:
 
 def test_catalog_schema_is_extended_without_removing_any_map(tmp_path):
     catalog = _catalog(tmp_path)
-    assert MAP_CATALOG_SCHEMA_VERSION == 23
-    assert MAP_CONTRACT_SCHEMA_VERSION == 1
+    assert MAP_CATALOG_SCHEMA_VERSION == 24
+    assert MAP_CONTRACT_SCHEMA_VERSION == 2
     assert catalog["schema_version"] == MAP_CATALOG_SCHEMA_VERSION
     assert catalog["contract_schema_version"] == MAP_CONTRACT_SCHEMA_VERSION
     static_ids = {row["id"] for row in STATIC_MAP_VIEWS}
@@ -65,7 +67,8 @@ def test_every_map_entry_has_one_complete_contract(tmp_path):
     catalog = _catalog(tmp_path)
     required = {
         "schema_version", "id", "label", "group", "description", "source",
-        "delivery", "resolution", "availability", "visual_encoding", "cache",
+        "delivery", "resolution", "availability", "visual_encoding",
+        "evidence", "cache",
         "export", "test_reference",
     }
     for view in catalog["views"]:
@@ -86,6 +89,44 @@ def test_static_products_missing_from_the_scaled_registry_declare_sources():
     expected = static_ids - set(SCALED_VIEW_REGISTRY)
     assert set(STATIC_VIEW_SOURCE_FIELDS) == expected
     assert all(STATIC_VIEW_SOURCE_FIELDS[view_id] for view_id in expected)
+
+
+def test_every_static_map_has_one_deliberate_primary_evidence_class():
+    static_ids = {row["id"] for row in STATIC_MAP_VIEWS}
+    assert set(MAP_EVIDENCE_CLASS_BY_ID) == static_ids
+    class_ids = {row["id"] for row in MAP_EVIDENCE_CLASSES}
+    assert class_ids == {
+        "simulated_field", "deterministic_derivative", "proxy", "heuristic",
+        "render_only_detail", "authored_override", "scenario",
+    }
+    assert set(MAP_EVIDENCE_CLASS_BY_ID.values()) <= class_ids
+
+
+def test_every_map_exposes_class_scale_limitations_and_exportable_provenance(tmp_path):
+    catalog = _catalog(tmp_path)
+    assert catalog["evidence_classes"] == [
+        dict(row) for row in MAP_EVIDENCE_CLASSES]
+    for view in catalog["views"]:
+        evidence = view["contract"]["evidence"]
+        assert evidence["primary_class"] in {
+            row["id"] for row in MAP_EVIDENCE_CLASSES}
+        assert evidence["primary_class"] in evidence["included_classes"]
+        assert evidence["primary_label"].strip()
+        assert evidence["classification_summary"].strip()
+        assert evidence["known_limitations"]
+        assert evidence["scale"]["statement"].strip()
+        assert evidence["provenance"]["source_kind"] in {
+            "saved_numeric_fields", "durable_rendered_artifact"}
+        assert view["contract"]["export"]["provenance_sidecar"] is True
+    by_id = {view["id"]: view for view in catalog["views"]}
+    assert by_id["relief"]["contract"]["evidence"]["primary_class"] \
+        == "simulated_field"
+    assert by_id["resources"]["contract"]["evidence"]["primary_class"] \
+        == "proxy"
+    assert "proven or economic reserve" in " ".join(
+        by_id["resources"]["contract"]["evidence"]["known_limitations"])
+    assert by_id["vector_sheet"]["contract"]["evidence"]["primary_class"] \
+        == "render_only_detail"
 
 
 def test_every_declared_source_field_has_an_explicit_unit(tmp_path):
@@ -195,6 +236,7 @@ def test_export_contract_matches_the_delivered_product(tmp_path):
         "formats": ["svg"],
         "high_density_png": False,
         "vector": True,
+        "provenance_sidecar": True,
     }
     assert views["relief"]["contract"]["export"]["high_density_png"] is True
 
@@ -225,6 +267,7 @@ def test_map_contract_report_cli_is_reviewable(tmp_path):
     assert "# Atlas map contract report" in markdown_run.stdout
     assert "| Missing Source Unit | 0 |" in markdown_run.stdout
     assert "### Unavailable Without Reason (0)" in markdown_run.stdout
+    assert "### Missing Evidence (0)" in markdown_run.stdout
 
 
 def test_map_image_uses_the_contract_alt_text():

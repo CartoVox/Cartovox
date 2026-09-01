@@ -1685,6 +1685,26 @@
                      href="#" download aria-disabled="true">
                     <svg class="icon"><use href="#i-download"/></svg> <span>Original PNG</span>
                   </a>
+                  <button type="button" id="btn-download-map-provenance"
+                          class="btn btn-ghost btn-sm" disabled
+                          title="Download this map's evidence, scale, sources, and limitations as JSON">
+                    <svg class="icon"><use href="#i-download"/></svg>
+                    <span>Provenance JSON</span>
+                  </button>
+                </div>
+              </div>
+              <div class="map-evidence-toolbar">
+                <label for="map-evidence-filter">
+                  <span>Evidence class</span>
+                  <select id="map-evidence-filter" aria-label="Filter maps by evidence class">
+                    <option value="all">All evidence classes</option>
+                  </select>
+                </label>
+                <div id="active-map-evidence" class="active-map-evidence"
+                     role="status" aria-live="polite">
+                  <span id="active-map-evidence-class" class="map-evidence-class">Evidence unavailable</span>
+                  <strong id="active-map-evidence-scale">Open a saved map to see scale.</strong>
+                  <p id="active-map-evidence-limitation">Known limitations will appear here.</p>
                 </div>
               </div>
               <div id="map-category-bar" class="map-category-bar" role="tablist"

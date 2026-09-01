@@ -1533,6 +1533,47 @@ a { color: inherit; text-decoration: none; }
   cursor: not-allowed;
   pointer-events: none;
 }
+.map-evidence-toolbar {
+  display: grid; grid-template-columns: minmax(170px, 220px) minmax(0, 1fr);
+  align-items: start; gap: 10px; padding: 0 16px 8px;
+}
+.map-evidence-toolbar > label { display: grid; gap: 4px; }
+.map-evidence-toolbar > label > span {
+  color: var(--ink-3); font-size: 0.5625rem; font-weight: 750;
+  letter-spacing: .07em; text-transform: uppercase;
+}
+.map-evidence-toolbar select {
+  width: 100%; height: 30px; padding: 0 28px 0 8px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm);
+  background: var(--bg-sunken); color: var(--ink-2);
+  font: 600 0.65625rem var(--sans);
+}
+.active-map-evidence {
+  display: grid; grid-template-columns: auto minmax(0, 1fr);
+  align-items: center; gap: 4px 8px; min-width: 0;
+  padding: 7px 9px; border: 1px solid var(--line);
+  border-radius: var(--r-sm); background: var(--bg-raised);
+}
+.map-evidence-class {
+  padding: 2px 6px; border: 1px solid var(--accent-line);
+  border-radius: var(--r-pill); color: var(--accent-hi);
+  font-size: 0.5625rem; font-weight: 750; letter-spacing: .04em;
+  text-transform: uppercase; white-space: nowrap;
+}
+.active-map-evidence strong {
+  min-width: 0; overflow: hidden; color: var(--ink-2);
+  font-size: 0.625rem; font-weight: 650; text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.active-map-evidence p {
+  grid-column: 1 / -1; margin: 0; color: var(--ink-3);
+  font-size: 0.59375rem; line-height: 1.35;
+}
+@media (max-width: 760px) {
+  .map-evidence-toolbar { grid-template-columns: 1fr; }
+  .active-map-evidence { grid-template-columns: 1fr; }
+  .active-map-evidence p { grid-column: 1; }
+}
 .map-category-bar {
   display: flex;
   gap: 3px;
@@ -6556,7 +6597,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 }
 .celestial-consequence strong { display: block; margin-top: 2px; font-size: 0.75rem; }
 .celestial-consequence p { margin: 3px 0 0; color: var(--ink-2); font-size: 0.6875rem; line-height: 1.35; }
-.celestial-consequence-warn { border-left-color: var(--warn, #b87920); }
+.celestial-consequence-warn { border-left-color: var(--warning); }
 .celestial-limits { color: var(--ink-2); font-size: 0.6875rem; }
 .celestial-limits ul { margin: 6px 0 0; padding-left: 18px; }
 .celestial-actions { padding: 0 10px 10px; }

@@ -29,7 +29,8 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
                        scaled_view_required_files)
 
 
-# Schema 23 adds border-friction/trade-dependence maps. Schema 22 adds
+# Schema 24 adds evidence classes, limitations, and provenance-sidecar
+# contracts. Schema 23 adds border-friction/trade-dependence maps. Schema 22 adds
 # directional seasonal maritime catchments. Schema 21 adds
 # floodplain/story-asset exposure. Schema 20 adds the four-
 # sample agricultural calendar and limiting-factor views. Schema 19 adds the
@@ -49,8 +50,8 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 23
-MAP_CONTRACT_SCHEMA_VERSION = 1
+MAP_CATALOG_SCHEMA_VERSION = 24
+MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
     "Vector linework stays sharp at any zoom, but the simulation did not "
@@ -97,6 +98,116 @@ MAP_GROUPS = (
         "description": "Additional projection products already rendered for this world.",
     },
 )
+
+MAP_EVIDENCE_CLASSES = (
+    {
+        "id": "simulated_field", "label": "Simulated field",
+        "description": "A value solved or saved by the world simulation.",
+    },
+    {
+        "id": "deterministic_derivative", "label": "Deterministic derivative",
+        "description": "A reproducible classification or calculation from saved fields.",
+    },
+    {
+        "id": "proxy", "label": "Proxy",
+        "description": "A comparative authoring aid built from measurable inputs.",
+    },
+    {
+        "id": "heuristic", "label": "Heuristic",
+        "description": "A structured model rule that organizes plausible world content.",
+    },
+    {
+        "id": "render_only_detail", "label": "Render-only detail",
+        "description": "Presentation, projection, or illustration that adds no simulated evidence.",
+    },
+    {
+        "id": "authored_override", "label": "Authored override",
+        "description": "Author-owned state layered over generated content without masquerading as simulation.",
+    },
+    {
+        "id": "scenario", "label": "Scenario",
+        "description": "A reversible what-if result kept separate from the canonical world.",
+    },
+)
+
+MAP_EVIDENCE_CLASS_BY_ID = {
+    "relief": "simulated_field",
+    "globes": "render_only_detail",
+    "tectonics": "simulated_field",
+    "crust_history": "simulated_field",
+    "soils": "deterministic_derivative",
+    "soil_properties": "deterministic_derivative",
+    "bedrock": "deterministic_derivative",
+    "glacial": "simulated_field",
+    "resources": "proxy",
+    "natural_regions": "heuristic",
+    "temperature": "simulated_field",
+    "precipitation": "simulated_field",
+    "seasonal_range": "deterministic_derivative",
+    "aridity": "deterministic_derivative",
+    "koppen": "deterministic_derivative",
+    "sea_ice": "deterministic_derivative",
+    "seasonal_temperature": "simulated_field",
+    "seasonal_precipitation": "simulated_field",
+    "drainage": "simulated_field",
+    "drainage_basins": "deterministic_derivative",
+    "groundwater": "simulated_field",
+    "water_security": "proxy",
+    "stream_order": "deterministic_derivative",
+    "floodplain_exposure": "proxy",
+    "river_regimes": "deterministic_derivative",
+    "lake_regimes": "deterministic_derivative",
+    "currents": "simulated_field",
+    "tides": "simulated_field",
+    "maritime_accessibility": "proxy",
+    "wind_midwinter": "simulated_field",
+    "wind_spring": "simulated_field",
+    "wind_midsummer": "simulated_field",
+    "wind_autumn": "simulated_field",
+    "biomes": "deterministic_derivative",
+    "realms": "heuristic",
+    "border_trade": "proxy",
+    "biome_key": "render_only_detail",
+    "civilization": "heuristic",
+    "landmarks_routes": "authored_override",
+    "domestication": "heuristic",
+    "agricultural_calendar": "proxy",
+}
+
+EVIDENCE_CLASS_LIMITATIONS = {
+    "simulated_field": (
+        "Saved at the simulation grid scale; detail below one cell is not simulated."),
+    "deterministic_derivative": (
+        "Reproducible from saved fields, but classification thresholds remain model choices rather than observations."),
+    "proxy": (
+        "Comparative authoring aid; it does not predict real events or quantities beyond its named inputs."),
+    "heuristic": (
+        "A structured plausibility rule, not an observation or an inevitable historical outcome."),
+    "render_only_detail": (
+        "Changes presentation only; it adds no geography or evidence below the saved simulation grid."),
+    "authored_override": (
+        "Includes author-owned state; authored claims are preserved separately from simulation evidence."),
+    "scenario": (
+        "A reversible what-if result; it does not alter the canonical world until explicitly adopted."),
+}
+
+MAP_SPECIFIC_LIMITATIONS = {
+    "resources": "Geological prospectivity is not a discovered, proven or economic reserve.",
+    "natural_regions": "Regional classes summarize grid-scale terrain and climate; they are not local surveys.",
+    "precipitation": "Annual climatology is not a weather or storm forecast.",
+    "sea_ice": "Thermal sea-ice classification is not a dynamic ice forecast or navigation product.",
+    "water_security": "The index is not a drought forecast, yield estimate, or infrastructure model.",
+    "floodplain_exposure": "No return period, flood depth, defenses, damage, or casualty model is implied.",
+    "currents": "Prevailing model currents are not an operational ocean forecast.",
+    "tides": "Comparative tidal range is not a harbor prediction or navigation table.",
+    "maritime_accessibility": "Sailing catchments are not nautical charts, vessel forecasts, cargo, or port throughput.",
+    "realms": "Territory growth does not imply hostility, legitimacy, governance quality, or fixed borders.",
+    "border_trade": "The proxy does not predict conflict, trade volume, prosperity, prices, or state behavior.",
+    "civilization": "Settlement suitability and generated centres are not population or prosperity estimates.",
+    "landmarks_routes": "Generated routes and author landmarks do not imply observed traffic or historical fact.",
+    "domestication": "Modelled crop packages and spread ancestry are not a historical reconstruction.",
+    "agricultural_calendar": "Four seasonal samples are not a monthly calendar, crop yield, or farm forecast.",
+}
 
 
 STATIC_MAP_VIEWS = (
@@ -1233,6 +1344,83 @@ def _cache_contract(view: dict, stages: tuple[str, ...]) -> dict:
     }
 
 
+def _evidence_classes_for_view(view: dict) -> tuple[str, ...]:
+    view_id = str(view.get("id") or "")
+    primary = MAP_EVIDENCE_CLASS_BY_ID.get(view_id)
+    if primary is None and (view_id.startswith("style_")
+                            or view_id.startswith("atlas_")
+                            or view_id.startswith("projection_")
+                            or view_id == "vector_sheet"):
+        primary = "render_only_detail"
+    if primary is None:
+        raise KeyError(f"map has no evidence classification: {view_id}")
+    classes = [primary]
+    if (view_id in {"realms", "civilization", "landmarks_routes"}
+            or view_id == "style_realms"
+            or (view_id.startswith("atlas_")
+                and view.get("variant") != "unlabelled")):
+        classes.append("authored_override")
+    if view_id == "landmarks_routes":
+        classes.append("heuristic")
+    return tuple(dict.fromkeys(classes))
+
+
+def _evidence_scale(resolution: dict) -> dict:
+    simulation = resolution.get("simulation_dimensions")
+    render = resolution.get("source_dimensions")
+    km_per_cell = resolution.get("km_per_cell")
+    parts = []
+    if simulation:
+        parts.append(
+            f"{simulation['width']}×{simulation['height']} simulation")
+    if km_per_cell is not None:
+        parts.append(f"~{float(km_per_cell):.1f} km/cell")
+    if resolution.get("mode") == "vector":
+        parts.append("vector drawing")
+    elif render:
+        parts.append(f"{render['width']}×{render['height']} current drawing")
+    if not parts:
+        parts.append("scale unavailable for this durable product")
+    return {
+        "simulation": simulation,
+        "render": render,
+        "km_per_simulation_cell": km_per_cell,
+        "drawing_density_mode": resolution.get("mode"),
+        "statement": " · ".join(parts),
+    }
+
+
+def _evidence_contract(view: dict, field_names: tuple[str, ...]) -> dict:
+    classes = _evidence_classes_for_view(view)
+    definitions = {
+        row["id"]: row for row in MAP_EVIDENCE_CLASSES}
+    primary = classes[0]
+    limitations = [EVIDENCE_CLASS_LIMITATIONS[primary]]
+    specific = MAP_SPECIFIC_LIMITATIONS.get(str(view.get("id") or ""))
+    if specific:
+        limitations.insert(0, specific)
+    resolution_notice = str(
+        ((view.get("resolution") or {}).get("honesty") or {}).get(
+            "notice") or "").strip()
+    if resolution_notice:
+        limitations.append(resolution_notice)
+    return {
+        "primary_class": primary,
+        "primary_label": definitions[primary]["label"],
+        "included_classes": list(classes),
+        "classification_summary": definitions[primary]["description"],
+        "known_limitations": limitations,
+        "scale": _evidence_scale(view.get("resolution") or {}),
+        "provenance": {
+            "source_fields": list(field_names),
+            "source_kind": (
+                "saved_numeric_fields" if field_names
+                else "durable_rendered_artifact"),
+            "author_state_included": "authored_override" in classes,
+        },
+    }
+
+
 def _map_contract(view: dict) -> dict:
     view_id = str(view.get("id") or "")
     field_names = _source_field_names(view)
@@ -1286,12 +1474,14 @@ def _map_contract(view: dict) -> dict:
         },
         "availability": _availability_contract(view, routes),
         "visual_encoding": _visual_contract(view),
+        "evidence": _evidence_contract(view, field_names),
         "cache": _cache_contract(view, stages),
         "export": {
             "direct_download": bool(view.get("available") and view.get("url")),
             "formats": [file_format],
             "high_density_png": bool(resolution.get("selector")),
             "vector": map_type == "vector",
+            "provenance_sidecar": True,
         },
         "test_reference": "tests/test_map_contract.py",
     }
@@ -1329,6 +1519,17 @@ def map_contract_report(views_or_catalog) -> dict:
         str(view.get("id") or "") for view in views
         if not ((((view.get("contract") or {}).get("visual_encoding") or {}).get(
             "accessibility") or {}).get("alt_text")))
+    missing_evidence = sorted(
+        str(view.get("id") or "") for view in views
+        if not (
+            ((view.get("contract") or {}).get("evidence") or {}).get(
+                "primary_class")
+            and ((view.get("contract") or {}).get("evidence") or {}).get(
+                "known_limitations")
+            and (((view.get("contract") or {}).get("evidence") or {}).get(
+                "scale") or {}).get("statement")
+            and ((view.get("contract") or {}).get("export") or {}).get(
+                "provenance_sidecar")))
     return {
         "contract_schema_version": MAP_CONTRACT_SCHEMA_VERSION,
         "catalog_schema_version": MAP_CATALOG_SCHEMA_VERSION,
@@ -1341,6 +1542,7 @@ def map_contract_report(views_or_catalog) -> dict:
             "missing_invalidation": len(missing_invalidation),
             "unavailable_without_reason": len(unavailable_without_reason),
             "missing_accessibility": len(missing_accessibility),
+            "missing_evidence": len(missing_evidence),
         },
         "findings": {
             "duplicate_id": duplicate_ids,
@@ -1348,6 +1550,7 @@ def map_contract_report(views_or_catalog) -> dict:
             "missing_invalidation": missing_invalidation,
             "unavailable_without_reason": unavailable_without_reason,
             "missing_accessibility": missing_accessibility,
+            "missing_evidence": missing_evidence,
         },
     }
 
@@ -1576,6 +1779,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
         "schema_version": MAP_CATALOG_SCHEMA_VERSION,
         "contract_schema_version": MAP_CONTRACT_SCHEMA_VERSION,
         "resolution_contract": dashboard_resolution_contract(),
+        "evidence_classes": [dict(row) for row in MAP_EVIDENCE_CLASSES],
         "groups": [dict(group) for group in MAP_GROUPS],
         "views": views,
         "available_count": available_count,

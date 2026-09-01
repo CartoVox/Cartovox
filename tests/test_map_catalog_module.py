@@ -40,6 +40,11 @@ def _run(script):
         }}
         const layerBar=control('layer-bar');
         const categoryBar=control('map-category-bar');
+        const evidenceFilter=control('map-evidence-filter');
+        const activeEvidence=control('active-map-evidence');
+        const evidenceClass=control('active-map-evidence-class');
+        const evidenceScale=control('active-map-evidence-scale');
+        const evidenceLimit=control('active-map-evidence-limitation');
         const legend=control('map-layer-legend');
         const previous=control('layer-scroll-prev');
         const next=control('layer-scroll-next');
@@ -54,12 +59,17 @@ def _run(script):
         const document={{activeElement:null,getElementById:id=>nodes[id]||null}};
         const windowTarget=control('window');
         const elements={{layerBar,mapCategoryBar:categoryBar,
+          mapEvidenceFilter:evidenceFilter,activeMapEvidence:activeEvidence,
+          activeMapEvidenceClass:evidenceClass,
+          activeMapEvidenceScale:evidenceScale,
+          activeMapEvidenceLimitation:evidenceLimit,
           mapLayerLegend:legend,layerScrollPrev:previous,layerScrollNext:next,
           activeMapImg:image,activeMapViewTitle:title,
           activeMapViewDescription:description,mapViewCount:count,
           mapMouseCoords:coords}};
         const baseState={{activeWorldId:'world-a',activeLayer:'relief',
           activeMapGroup:'terrain',mapCatalog:[],mapCatalogGroups:[],
+          mapEvidenceClasses:[],mapEvidenceFilter:'all',
           dynamicMapFilters:{{}},mapClassesCollapsed:null,
           mapDetailSelections:{{}},mapDetailPending:false,mapZoom:1,
           mapPan:{{x:0,y:0}}}};
@@ -82,6 +92,7 @@ def test_init_is_idempotent_and_dispose_removes_every_owned_listener():
         layerKey:layerBar.listeners.get('keydown').size,
         categoryClick:categoryBar.listeners.get('click').size,
         categoryKey:categoryBar.listeners.get('keydown').size,
+        evidenceChange:evidenceFilter.listeners.get('change').size,
         scroll:layerBar.listeners.get('scroll').size,
         previous:previous.listeners.get('click').size,
         next:next.listeners.get('click').size,
@@ -89,7 +100,7 @@ def test_init_is_idempotent_and_dispose_removes_every_owned_listener():
         legendChange:legend.listeners.get('change').size,
         resize:windowTarget.listeners.get('resize').size};
       controller.dispose();
-      const after=[layerBar,categoryBar,legend,previous,next,windowTarget]
+      const after=[layerBar,categoryBar,evidenceFilter,legend,previous,next,windowTarget]
         .flatMap(node=>[...node.listeners.values()].map(set=>set.size));
       process.stdout.write(JSON.stringify({before,after,
         initialized:controller.isInitialized()}));
@@ -171,6 +182,49 @@ def test_dynamic_map_url_is_stable_and_keeps_variants_and_overlays():
         "url": "/dynamic?view=biomes&include=a%2Cb&variant=named&season=spring&direction=outbound&rivers=1&lakes=0",
         "selected": ["b", "a"],
     }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_evidence_filter_selects_a_matching_map_and_renders_scale_and_limit():
+    result = _run("""
+      const classes=[
+        {id:'simulated_field',label:'Simulated field',description:'Solved'},
+        {id:'proxy',label:'Proxy',description:'Authoring aid'},
+        {id:'scenario',label:'Scenario',description:'What if'}];
+      const evidence=(id,label,limit)=>({primary_class:id,primary_label:label,
+        included_classes:[id],known_limitations:[limit],
+        scale:{statement:'8×4 simulation · ~10 km/cell'}});
+      const state={...baseState,mapEvidenceClasses:classes,mapCatalog:[
+        {id:'relief',group:'terrain',title:'Relief',description:'Relief',
+          available:true,url:'/relief.png',inspectable:true,
+          contract:{evidence:evidence('simulated_field','Simulated field','Grid scale'),
+            visual_encoding:{accessibility:{alt_text:'Relief map'}}}},
+        {id:'resources',group:'terrain',title:'Resources',description:'Resources',
+          available:true,url:'/resources.png',inspectable:true,
+          contract:{evidence:evidence('proxy','Proxy','Not a reserve'),
+            visual_encoding:{accessibility:{alt_text:'Resources map'}}}},
+      ],mapCatalogGroups:[{id:'terrain',title:'Terrain',description:'Ground'}]};
+      const workspace={catalogueEntries:(views,group)=>views
+        .filter(view=>view.group===group).map(view=>({id:view.id,title:view.title,
+          available:view.available,variantGroup:false,views:[view]})),
+        resetView:()=>({zoom:1,pan:{x:0,y:0}})};
+      const controller=mapCatalog.create({document,window:windowTarget,state,
+        elements,mapWorkspace:workspace,requestAnimationFrame:()=>{}});
+      controller.init();controller.renderMapCatalog();
+      controller.handleEvidenceFilterChange({target:{value:'proxy'}});
+      process.stdout.write(JSON.stringify({active:state.activeLayer,
+        filter:state.mapEvidenceFilter,layers:layerBar.innerHTML,
+        filterMarkup:evidenceFilter.innerHTML,classLabel:evidenceClass.textContent,
+        scale:evidenceScale.textContent,limit:evidenceLimit.textContent}));
+    """)
+    assert result["active"] == "resources"
+    assert result["filter"] == "proxy"
+    assert "Resources" in result["layers"]
+    assert "Relief" not in result["layers"]
+    assert 'value="scenario" disabled' in result["filterMarkup"]
+    assert result["classLabel"] == "Proxy"
+    assert "10 km/cell" in result["scale"]
+    assert result["limit"] == "Not a reserve"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

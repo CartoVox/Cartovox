@@ -46,6 +46,8 @@
         initialized = true;
         elements.layerBar?.addEventListener?.('click', handleLayerClick);
         elements.mapCategoryBar?.addEventListener?.('click', handleCategoryClick);
+        elements.mapEvidenceFilter?.addEventListener?.(
+          'change', handleEvidenceFilterChange);
         elements.layerScrollPrev?.addEventListener?.('click', handlePrevious);
         elements.layerScrollNext?.addEventListener?.('click', handleNext);
         elements.layerBar?.addEventListener?.(
@@ -69,6 +71,8 @@
         elements.layerBar?.removeEventListener?.('click', handleLayerClick);
         elements.mapCategoryBar?.removeEventListener?.(
           'click', handleCategoryClick);
+        elements.mapEvidenceFilter?.removeEventListener?.(
+          'change', handleEvidenceFilterChange);
         elements.layerScrollPrev?.removeEventListener?.('click', handlePrevious);
         elements.layerScrollNext?.removeEventListener?.('click', handleNext);
         elements.layerBar?.removeEventListener?.(
@@ -104,6 +108,35 @@
         }
         const button = event.target?.closest?.('.map-category-btn');
         if (button) selectMapGroup(button.dataset.mapGroup);
+      }
+
+      function mapEvidence(view) {
+        return view?.contract?.evidence || null;
+      }
+
+      function mapMatchesEvidence(view, evidenceClass = state.mapEvidenceFilter) {
+        if (!evidenceClass || evidenceClass === 'all') return true;
+        return (mapEvidence(view)?.included_classes || []).includes(
+          evidenceClass);
+      }
+
+      function handleEvidenceFilterChange(event) {
+        const value = String(event.target?.value || 'all');
+        const allowed = new Set([
+          'all', ...(state.mapEvidenceClasses || []).map(row => row.id),
+        ]);
+        state.mapEvidenceFilter = allowed.has(value) ? value : 'all';
+        const active = state.mapCatalog.find(
+          view => view.id === state.activeLayer && view.available);
+        if (!active || !mapMatchesEvidence(active)) {
+          const replacement = state.mapCatalog.find(
+            view => view.available && mapMatchesEvidence(view));
+          if (replacement) {
+            selectMapView(replacement.id);
+            return;
+          }
+        }
+        renderMapCatalog();
       }
 
       function handlePrevious() {
@@ -190,9 +223,18 @@
         context.cancelMapDetailRequest?.();
         state.mapCatalog = [];
         state.mapCatalogGroups = [];
+        state.mapEvidenceClasses = [];
+        state.mapEvidenceFilter = 'all';
         state.activeMapGroup = 'terrain';
         state.activeLayer = 'relief';
         if (elements.mapCategoryBar) elements.mapCategoryBar.innerHTML = '';
+        if (elements.mapEvidenceFilter) {
+          elements.mapEvidenceFilter.innerHTML =
+            '<option value="all">All evidence classes</option>';
+          elements.mapEvidenceFilter.value = 'all';
+          elements.mapEvidenceFilter.disabled = true;
+        }
+        renderActiveMapEvidence(null);
         if (elements.layerBar) {
           elements.layerBar.innerHTML = '<button class="layer-btn active" data-layer="relief">Physical relief</button>';
           elements.layerBar.scrollLeft = 0;
@@ -215,6 +257,9 @@
         }
         setMapActionLink(elements.btnOpenCurrentMap, null);
         setMapActionLink(elements.btnDownloadCurrentMap, null);
+        if (elements.btnDownloadMapProvenance) {
+          elements.btnDownloadMapProvenance.disabled = true;
+        }
         if (elements.mapDetailSelect) {
           elements.mapDetailSelect.value = 'original';
           interactionState?.setDisabled?.(
@@ -247,11 +292,14 @@
       }
 
       function catalogViewsForGroup(groupId) {
-        return state.mapCatalog.filter(view => view.group === groupId);
+        return state.mapCatalog.filter(
+          view => view.group === groupId && mapMatchesEvidence(view));
       }
 
       function mapLibraryEntriesForGroup(groupId) {
-        return workspace?.catalogueEntries?.(state.mapCatalog, groupId) || [];
+        return workspace?.catalogueEntries?.(
+          state.mapCatalog.filter(view => mapMatchesEvidence(view)),
+          groupId) || [];
       }
 
       function mapViewKindLabel(view) {
@@ -401,6 +449,52 @@
                 </div>`;
       }
 
+      function renderEvidenceFilter() {
+        const select = elements.mapEvidenceFilter;
+        if (!select) return;
+        const counts = new Map((state.mapEvidenceClasses || []).map(
+          row => [row.id, state.mapCatalog.filter(view =>
+            (mapEvidence(view)?.included_classes || []).includes(row.id)
+          ).length]));
+        if (state.mapEvidenceFilter !== 'all'
+            && !counts.get(state.mapEvidenceFilter)) {
+          state.mapEvidenceFilter = 'all';
+        }
+        select.innerHTML = [
+          `<option value="all">All evidence classes (${state.mapCatalog.length})</option>`,
+          ...(state.mapEvidenceClasses || []).map(row => {
+            const count = counts.get(row.id) || 0;
+            return `<option value="${escapeHtml(row.id)}" ${count ? '' : 'disabled'}
+              title="${escapeHtml(row.description || '')}">
+              ${escapeHtml(row.label)} (${count})
+            </option>`;
+          }),
+        ].join('');
+        select.value = state.mapEvidenceFilter;
+        select.disabled = !state.mapCatalog.length;
+      }
+
+      function renderActiveMapEvidence(view) {
+        const evidence = mapEvidence(view);
+        if (elements.activeMapEvidenceClass) {
+          elements.activeMapEvidenceClass.textContent = evidence?.primary_label
+            || 'Evidence unavailable';
+        }
+        if (elements.activeMapEvidenceScale) {
+          elements.activeMapEvidenceScale.textContent = evidence?.scale?.statement
+            || 'Open a saved map to see scale.';
+        }
+        if (elements.activeMapEvidenceLimitation) {
+          elements.activeMapEvidenceLimitation.textContent = evidence
+            ? (evidence.known_limitations || []).slice(0, 2).join(' ')
+            : 'Known limitations will appear here.';
+        }
+        if (elements.activeMapEvidence) {
+          elements.activeMapEvidence.dataset.evidenceClass =
+            evidence?.primary_class || 'unavailable';
+        }
+      }
+
       function renderMapCatalog() {
         const focusedBar = doc.activeElement?.closest?.(
           '#layer-bar, #map-category-bar')?.id || null;
@@ -411,6 +505,7 @@
             state.activeWorldId ? 'Maps unavailable' : 'No world open');
           return;
         }
+        renderEvidenceFilter();
         if (!groups.some(group => group.id === state.activeMapGroup)) {
           state.activeMapGroup = groups[0].id;
         }
@@ -557,6 +652,10 @@
         node('map-viewport')?.setAttribute?.('aria-label', `${view.title} map`);
         if (elements.activeMapViewDescription) {
           elements.activeMapViewDescription.textContent = view.description || '';
+        }
+        renderActiveMapEvidence(view);
+        if (elements.btnDownloadMapProvenance) {
+          elements.btnDownloadMapProvenance.disabled = !mapEvidence(view);
         }
         context.updateMapDrawingActions?.(view, {
           url: activeUrl,
@@ -782,6 +881,12 @@
             }
             if (!initialized || version !== catalogVersion
                 || state.activeWorldId !== worldId) return false;
+            state.mapEvidenceClasses = catalog.evidence_classes || [];
+            if (state.mapEvidenceFilter !== 'all'
+                && !state.mapEvidenceClasses.some(
+                  row => row.id === state.mapEvidenceFilter)) {
+              state.mapEvidenceFilter = 'all';
+            }
             const resolved = workspace?.catalogueSelection?.(
               catalog, state.activeLayer) || {
               views: [], groups: [], selected: null,
@@ -859,6 +964,9 @@
         dispose,
         setMapActionLink,
         clearMapCatalog,
+        mapEvidence,
+        mapMatchesEvidence,
+        handleEvidenceFilterChange,
         catalogViewsForGroup,
         mapLibraryEntriesForGroup,
         mapViewKindLabel,
@@ -867,6 +975,8 @@
         handleTablistKey,
         revealActiveLayerButton,
         renderMapLibraryEntry,
+        renderEvidenceFilter,
+        renderActiveMapEvidence,
         renderMapCatalog,
         selectMapGroup,
         dynamicMapFilterKey,

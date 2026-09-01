@@ -29,14 +29,16 @@ def _run(script):
           click(){{this.clicked=true;}}}};}}
       const ids=['btn-export-dropdown','export-dropdown-menu','btn-dl-mercator',
         'btn-dl-tectonics','btn-dl-orbit','btn-dl-health','btn-dl-svg',
+        'btn-download-map-provenance',
         'btn-dl-geojson','btn-dl-vector-zip','btn-dl-scientific-zip',
         'btn-dl-project-backup','btn-import-project','project-backup-file'];
       const nodes=new Map(ids.map(id=>[id,control(id)]));
+      const created=[];let lastBlob=null;
       const document=control('document');document.getElementById=id=>nodes.get(id)||null;
-      document.createElement=()=>control('download');
+      document.createElement=()=>{{const value=control('download');created.push(value);return value;}};
       const state={{activeWorldId:'world-a',activeLayer:'relief'}};
       const calls=[],base={{document,state,fetch:async()=>({{ok:true,blob:async()=>({{}}),json:async()=>({{world_id:'imported'}})}}),
-        openExternal:(...args)=>calls.push(['open',...args]),URL:{{createObjectURL:()=> 'blob:x',revokeObjectURL:url=>calls.push(['revoke',url])}},
+        openExternal:(...args)=>calls.push(['open',...args]),URL:{{createObjectURL:value=>{{lastBlob=value;return 'blob:x';}},revokeObjectURL:url=>calls.push(['revoke',url])}},
         announce:(...args)=>calls.push(['announce',...args]),setupMapCatalog:()=>calls.push(['catalog']),
         loadArchive:()=>calls.push(['archive']),loadWorld:id=>calls.push(['world',id])}};
       (async()=>{{{script}}})().catch(error=>{{console.error(error);process.exit(1);}});
@@ -49,7 +51,7 @@ def _run(script):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_init_is_idempotent_and_dispose_removes_all_thirteen_listeners():
+def test_init_is_idempotent_and_dispose_removes_all_fourteen_listeners():
     result = _run("""
       const controller=exportsModule.create(base);controller.init();controller.init();
       const owned=[document,...ids.map(id=>nodes.get(id))];
@@ -62,7 +64,7 @@ def test_init_is_idempotent_and_dispose_removes_all_thirteen_listeners():
         importDisabled:importButton.disabled,importLabel:importButton.textContent}));
     """)
     assert result == {
-        "before": 13, "after": 0, "calls": [["catalog"]],
+        "before": 14, "after": 0, "calls": [["catalog"]],
         "initialized": False, "importDisabled": False,
         "importLabel": "Import project backup",
     }
@@ -99,6 +101,35 @@ def test_project_import_preserves_existing_world_until_archive_refresh_succeeds(
     assert result["label"] == "Import project backup"
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_current_map_provenance_exports_class_scale_sources_and_limitations():
+    result = _run("""
+      state.mapDetailActiveUrl='/scaled-map?view=relief&scale=2';
+      state.mapCatalog=[{id:'relief',title:'Physical relief',
+        description:'Saved elevation',url:'/file/01_relief.png',contract:{
+          evidence:{primary_class:'simulated_field',primary_label:'Simulated field',
+            known_limitations:['Grid scale'],scale:{statement:'8×4 · 10 km/cell'}},
+          source:{fields:[{id:'elevation',unit:'m'}]},
+          resolution:{simulation:{width:8,height:4}},
+          visual_encoding:{palette:{id:'relief'}},
+          export:{provenance_sidecar:true}}}];
+      const controller=exportsModule.create(base);
+      controller.downloadMapProvenance({preventDefault(){}});
+      const payload=JSON.parse(await lastBlob.text());
+      process.stdout.write(JSON.stringify({payload,
+        filename:created[0].download,clicked:created[0].clicked,calls}));
+    """)
+    assert result["payload"]["kind"] == "atlas-map-provenance"
+    assert result["payload"]["map"]["active_url"].endswith("scale=2")
+    assert result["payload"]["evidence"]["primary_class"] == "simulated_field"
+    assert result["payload"]["source"]["fields"][0] == {
+        "id": "elevation", "unit": "m"}
+    assert result["filename"] == "world-a_relief_provenance.json"
+    assert result["clicked"] is True
+    assert result["calls"][-1][0:3] == [
+        "announce", "completed", "Map provenance downloaded"]
+
+
 def test_module_loads_before_app_and_keeps_the_setup_shim_and_literal_routes():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     app = (WEB / "app.js").read_text(encoding="utf-8")
@@ -114,5 +145,7 @@ def test_module_loads_before_app_and_keeps_the_setup_shim_and_literal_routes():
         "/export/project_backup", "/api/project-backup/import",
     ):
         assert route in source
+    assert "atlas-map-provenance" in source
+    assert "btn-download-map-provenance" in index
     assert "removeEventListener?.(" in source
     assert 'aria-controls="export-dropdown-menu"' in index
