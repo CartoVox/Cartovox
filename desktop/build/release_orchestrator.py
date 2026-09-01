@@ -390,7 +390,11 @@ def ensure_remote_draft(context: ReleaseContext, runner: Runner) -> dict:
 
 def run_release_tests(runner: Runner) -> None:
     runner.run(
-        [sys.executable, "-m", "pytest", "-q"],
+        [
+            sys.executable, "scripts/run_professionalization_gate.py",
+            "--full",
+            "--report", "out/release-gate/release-start.json",
+        ],
         mutating=True,
     )
 

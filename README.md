@@ -27,9 +27,11 @@ editable atlas, naming system, history, and writing workspace.
   copper/base metals, precious metals, evaporites, strategic minerals, and
   geothermal energy. These provinces follow simulated basins, shields, arcs,
   rifts, climate, erosion, and burial history—not random resource sprinkles.
-- Models axial tilt, orbital eccentricity and precession, star luminosity and
-  distance, deterministic Milankovitch-style deep-time forcing, and an
-  astronomical/coastal tidal-range layer with intertidal habitats.
+- Models configurable rotation and orbital periods, axial tilt, eccentricity
+  and precession, stellar mass/luminosity and orbital distance, plus one
+  dominant satellite's mass, distance, period, inclination, and tidal
+  consequences. Authored year length remains possible, with Kepler mismatch
+  shown rather than silently corrected.
 - Reconstructs a bounded cold-phase glacial maximum, routes palaeo-ice flux,
   carves and deposits terrain before rivers run, and estimates the sub-grid
   shield-lake and kettle-pond density that a global map cannot resolve.
@@ -53,6 +55,20 @@ editable atlas, naming system, history, and writing workspace.
   events, retain persistent consequences, and play the changing historical map.
 - Lets you click any map cell to query its elevation, plate and boundary,
   climate, water, biome, realm, settlement suitability, and fantasy intensity.
+- Lets authors rename generated features from the selected cell, move or remove
+  settlements, and place named settlements on land with at least 20% saved
+  suitability. Canonical names propagate through maps, dossiers, Lore, routes,
+  tongues, exports, and later revisions.
+- Adds a dedicated landmarks-and-routes map with named settlements, ranked
+  roads, sea lanes, forts, and distinct symbols for authored and generated
+  places of power. Decision maps expose water security, growing windows,
+  floodplain/story-asset exposure, sailing catchments, and border/trade
+  components without presenting authoring proxies as forecasts.
+- Classifies every map as a simulated field, deterministic derivative, proxy,
+  heuristic, render-only detail, authored override, or reversible scenario;
+  scale, limitations, sources, and a Provenance JSON export remain visible.
+  The sea-level explorer previews bounded coastline deltas and spherical
+  exposed/submerged area without changing canon or re-simulating the world.
 - Explains surprising climates at a selected cell, traces the upwind moisture
   path, exposes seasonal fields, compares bounded climate changes, and writes a
   local review bundle for specialist inspection.
@@ -254,6 +270,22 @@ using GitHub Releases as the shared handoff point between native build machines.
 Install and authenticate the GitHub CLI once with
 `gh auth login --hostname github.com`; the account needs release access to the
 public beta repository, but the private source repository remains private.
+
+Before packaging, the named source gate batches Python compilation, syntax
+checks for every first-party browser module, feature-preservation reporting,
+known-issue status, and either the focused or complete test selection into one
+reviewable run:
+
+```bash
+python3 scripts/run_professionalization_gate.py
+python3 scripts/run_professionalization_gate.py --full
+```
+
+Pass `--browser` only on a machine with the test browser installed; it enables
+the real desktop and compact journeys in the same run. Reports are written
+under the ignored `out/release-gate/` directory. `release.py start` uses the
+full gate automatically, while CI retains a separate browser-smoke job so a UI
+failure includes its screenshot, trace, DOM snapshot, and server log.
 
 To start a release, change `APP_VERSION` in `desktop/version.py`, add matching
 notes at `.github/release-notes/vX.Y.Z.txt`, commit, create an annotated tag on
