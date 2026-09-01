@@ -2022,6 +2022,42 @@ class StudioHandler(BaseHTTPRequestHandler):
                     content_type="application/zip")
             return self._send_json({"error": "Realm handbooks not found"}, 404)
 
+        elif (path.startswith("/api/worlds/")
+              and path.endswith("/export/scrivener")):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            try:
+                from world.writing_interchange import export_writing_bundle
+                zip_path = export_writing_bundle(world_dir, "scrivener")
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, TypeError, ValueError, zipfile.BadZipFile) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            return self._send_file(
+                zip_path,
+                download_name=f"{world_id}_scrivener_transfer.zip",
+                content_type="application/zip")
+
+        elif (path.startswith("/api/worlds/")
+              and path.endswith("/export/ellipsus")):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            try:
+                from world.writing_interchange import export_writing_bundle
+                zip_path = export_writing_bundle(world_dir, "ellipsus")
+            except FileNotFoundError as exc:
+                return self._send_json({"error": str(exc)}, 404)
+            except (OSError, TypeError, ValueError, zipfile.BadZipFile) as exc:
+                return self._send_json({"error": str(exc)}, 400)
+            return self._send_file(
+                zip_path,
+                download_name=f"{world_id}_ellipsus_transfer.zip",
+                content_type="application/zip")
+
         elif path.startswith("/api/worlds/") and path.endswith("/codex/zip"):
             world_id = path.split("/")[3]
             world_dir = self._resolve_world_dir(world_id)
@@ -2169,6 +2205,24 @@ class StudioHandler(BaseHTTPRequestHandler):
         response = dispatch_exact_route("POST", path, body=body)
         if response is not None:
             return self._send_json(response.body, response.status)
+
+        if (path.startswith("/api/worlds/")
+                and path.endswith("/writing/import")):
+            world_id = path.split("/")[3]
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
+            try:
+                from world.writing_interchange import (
+                    decode_data_url, import_writing_file)
+                raw = decode_data_url(body.get("data_url") or "")
+                result = import_writing_file(
+                    world_dir, raw, body.get("filename") or "",
+                    body.get("source") or "")
+                invalidate_search_index()
+                return self._send_json({"imported": result}, 201)
+            except (OSError, TypeError, ValueError, zipfile.BadZipFile) as exc:
+                return self._send_json({"error": str(exc)}, 400)
 
         # -------------------------------------------------------------
         # API Scan Batch

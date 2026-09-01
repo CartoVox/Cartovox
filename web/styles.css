@@ -2978,6 +2978,22 @@ body.world-map-focused #tab-studio #measure-map-overlay { display: none; }
 /* A shared button display must not overrule recipe ownership. */
 .side-actions > .btn[hidden],
 .recipe-transfer > .btn[hidden] { display: none; }
+.writing-transfer {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.writing-transfer > label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--ink-2);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+.writing-transfer-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.writing-transfer-row select { min-width: 0; }
+.writing-transfer .side-note { margin-top: 6px; min-height: 2.2em; }
+.writing-transfer .side-note.is-error { color: var(--danger); }
 
 .thumb-list { display: flex; flex-direction: column; gap: 4px; }
 

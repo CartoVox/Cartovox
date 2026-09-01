@@ -2894,8 +2894,29 @@
               <button id="btn-export-obsidian-zip" class="btn btn-primary btn-block">
                 <svg class="icon"><use href="#i-download"/></svg> Obsidian vault (.zip)
               </button>
+              <button id="btn-export-scrivener" class="btn btn-ghost btn-block">
+                <svg class="icon"><use href="#i-download"/></svg> Scrivener transfer (.zip)
+              </button>
+              <button id="btn-export-ellipsus" class="btn btn-ghost btn-block">
+                <svg class="icon"><use href="#i-download"/></svg> Ellipsus transfer (.zip)
+              </button>
               <button id="btn-export-handbooks-zip" class="btn btn-ghost btn-block">Realm handbooks (.zip)</button>
               <button id="btn-export-markdown" class="btn btn-ghost btn-block">WORLDBOOK.md</button>
+              <div class="writing-transfer">
+                <label for="writing-import-source">Bring writing back into Atlas</label>
+                <div class="writing-transfer-row">
+                  <select id="writing-import-source" aria-label="Writing app source">
+                    <option value="scrivener">From Scrivener</option>
+                    <option value="ellipsus">From Ellipsus</option>
+                  </select>
+                  <button id="btn-import-writing" class="btn btn-ghost btn-sm">Choose file</button>
+                </div>
+                <input id="writing-import-file" type="file" hidden
+                       accept=".docx,.md,.markdown,.opml,.rtf,.txt">
+                <p id="writing-import-status" class="side-note" role="status">
+                  Originals are kept; imported text becomes an author-owned Codex page.
+                </p>
+              </div>
             </div>
 
             <!-- Lore editor: author edits that survive regeneration -->

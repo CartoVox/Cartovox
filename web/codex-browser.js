@@ -53,6 +53,8 @@
     const announce = context.announce || (() => {});
     const openExternal = context.openExternal || (() => {});
     const switchTab = context.switchTab || (() => {});
+    const fetcher = context.fetch;
+    const FileReaderClass = context.FileReader;
     const ownedListeners = [];
     let initialized = false;
 
@@ -305,6 +307,71 @@
       switchTab('dossier');
     }
 
+    function writingStatus(message, isError = false) {
+      if (!elements.writingImportStatus) return;
+      elements.writingImportStatus.textContent = message;
+      elements.writingImportStatus.classList?.toggle('is-error', isError);
+    }
+
+    function writingFileData(file) {
+      return new Promise((resolve, reject) => {
+        if (!FileReaderClass) {
+          reject(new Error('This browser cannot read local writing files.'));
+          return;
+        }
+        const reader = new FileReaderClass();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('The selected file could not be read.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function openWritingExport(target) {
+      if (!state.activeWorldId) {
+        announce(
+          'unavailable', `${target} export needs a saved world`,
+          'Generate or open a committed world before creating a transfer.');
+        return;
+      }
+      openExternal(
+        `/api/worlds/${state.activeWorldId}/export/${target.toLowerCase()}`,
+        '_blank');
+    }
+
+    async function importWritingFile(file) {
+      if (!state.activeWorldId) {
+        announce(
+          'unavailable', 'Writing import needs a saved world',
+          'Generate or open a committed world before bringing writing into Atlas.');
+        return;
+      }
+      if (!file || typeof fetcher !== 'function') return;
+      const source = String(elements.writingImportSource?.value || 'scrivener');
+      writingStatus(`Importing ${file.name}…`);
+      if (elements.btnImportWriting) elements.btnImportWriting.disabled = true;
+      try {
+        const dataUrl = await writingFileData(file);
+        const response = await fetcher(
+          `/api/worlds/${state.activeWorldId}/writing/import`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({source, filename:file.name, data_url:dataUrl}),
+          });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || 'Writing import failed.');
+        writingStatus(
+          `Imported as ${payload.imported.codex_page}; the original was preserved.`);
+        announce(
+          'success', 'Writing imported',
+          `${file.name} is now an author-owned Codex page and will survive regeneration.`);
+      } catch (error) {
+        writingStatus(error?.message || 'Writing import failed.', true);
+      } finally {
+        if (elements.btnImportWriting) elements.btnImportWriting.disabled = false;
+        if (elements.writingImportFile) elements.writingImportFile.value = '';
+      }
+    }
+
     function setupCodexBrowser() {
       if (initialized) return controller;
       initialized = true;
@@ -356,6 +423,21 @@
           return;
         }
         openExternal(`/api/worlds/${state.activeWorldId}/codex/zip`, '_blank');
+      });
+      listen(elements.btnExportScrivener, 'click', () => openWritingExport('Scrivener'));
+      listen(elements.btnExportEllipsus, 'click', () => openWritingExport('Ellipsus'));
+      listen(elements.btnImportWriting, 'click', () => {
+        if (!state.activeWorldId) {
+          announce(
+            'unavailable', 'Writing import needs a saved world',
+            'Generate or open a committed world before bringing writing into Atlas.');
+          return;
+        }
+        elements.writingImportFile?.click?.();
+      });
+      listen(elements.writingImportFile, 'change', event => {
+        const file = event.target?.files?.[0];
+        if (file) return importWritingFile(file);
       });
       return controller;
     }

@@ -204,4 +204,44 @@ def test_codex_module_owns_the_inert_sanitizer_export_and_view_routing():
     assert "MARKDOWN_DROP_CONTENT_TAGS" in source
     assert "markdownParser.parse" in source
     assert "/codex/zip" in source
+    assert "/export/${target.toLowerCase()}" in source
+    assert "/writing/import" in source
     assert "switchTab('dossier')" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_writing_transfers_export_and_import_through_owned_controls():
+    result = _run("""
+      const control = value => ({value, handlers:{}, disabled:false,
+        classList:{toggle(){}}, addEventListener(type, handler){this.handlers[type]=handler;},
+        removeEventListener(){}, click(){this.clicked=true;}});
+      const scrivener = control(), ellipsus = control(), choose = control();
+      const source = control('ellipsus'), fileInput = control();
+      const status = control(); status.textContent = '';
+      class Reader { readAsDataURL(){this.result='data:text/plain;base64,IyBEcmFmdA=='; this.onload();} }
+      const opened = [], requests = [], announcements = [];
+      const controller = codex.create({document:{querySelectorAll(){return[];}},
+        state:{activeWorldId:'world_1'}, FileReader:Reader,
+        elements:{btnExportScrivener:scrivener, btnExportEllipsus:ellipsus,
+          btnImportWriting:choose, writingImportSource:source,
+          writingImportFile:fileInput, writingImportStatus:status},
+        openExternal:url => opened.push(url),
+        announce:(...args) => announcements.push(args),
+        fetch:async (url, options) => {requests.push([url, JSON.parse(options.body)]);
+          return {ok:true, json:async()=>({imported:{codex_page:'codex/Author imports/Draft.md'}})};}});
+      controller.init();
+      scrivener.handlers.click(); ellipsus.handlers.click(); choose.handlers.click();
+      return fileInput.handlers.change({target:{files:[{name:'Draft.md'}]}}).then(() => ({
+        opened, chose:fileInput.clicked, requests, status:status.textContent,
+        announced:announcements.at(-1)?.[1],
+      }));
+    """)
+    assert result["opened"] == [
+        "/api/worlds/world_1/export/scrivener",
+        "/api/worlds/world_1/export/ellipsus",
+    ]
+    assert result["chose"] is True
+    assert result["requests"][0][0] == "/api/worlds/world_1/writing/import"
+    assert result["requests"][0][1]["source"] == "ellipsus"
+    assert result["status"].startswith("Imported as codex/Author imports/")
+    assert result["announced"] == "Writing imported"
