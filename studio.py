@@ -37,7 +37,10 @@ from typing import Dict, Any
 from PIL import Image
 
 from studio_routes.creation import studio_grid as creation_studio_grid
-from studio_routes.parsers import query_flag as parse_query_flag
+from studio_routes.parsers import (
+    BinaryResponse, FileResponse, JsonResponse,
+    query_flag as parse_query_flag,
+)
 from studio_routes.registry import (
     dispatch_exact_route, dispatch_world_read_route,
 )
@@ -303,42 +306,6 @@ def _query_flag(query, name: str, default: bool = False) -> bool:
     return parse_query_flag(query, name, default)
 
 
-DYNAMIC_MAP_OVERLAY_KEYS = (
-    "rivers", "lakes", "graticule", "labels", "spread", "wild_crops",
-    "cradles", "arid_support",
-)
-
-
-def _dynamic_map_options(query, control_spec: dict) -> dict:
-    """Read the shared filters used by original and high-density map routes."""
-    include_values = query.get("include")
-    selected = None
-    if include_values is not None:
-        raw = include_values[0]
-        selected = [] if raw == "_none" else [
-            value for value in raw.split(",") if value
-        ]
-    overlay_defaults = {
-        row["key"]: row.get("default", True)
-        for row in control_spec.get("overlays", [])
-    }
-    options = {
-        "selected_keys": selected,
-        "variant": (query.get("variant") or [None])[0],
-    }
-    for parameter in control_spec.get("parameters") or []:
-        key = str(parameter.get("key") or "")
-        if key not in {
-                "origin", "season", "direction", "sea_level_delta"}:
-            continue
-        options[key] = (query.get(key) or [parameter.get("default")])[0]
-    options.update({
-        key: _query_flag(query, key, bool(overlay_defaults.get(key, False)))
-        for key in DYNAMIC_MAP_OVERLAY_KEYS
-    })
-    return options
-
-
 def _saved_world_seed(world_dir: str):
     """The seed a saved world was built with, or None if it cannot be known.
 
@@ -576,15 +543,44 @@ class StudioHandler(BaseHTTPRequestHandler):
             # state: the dashboard survived while every live map request died.
             **response_options)
 
-    def _send_registered_json(self, response):
-        """Serialize an adapter response without surprising legacy test hooks."""
+    def _send_registered_response(self, response):
+        """Serialize a typed adapter result through the compatibility server."""
 
-        options = {}
-        if response.body_etag:
-            options["body_etag"] = True
-        if response.cache_control != "no-store":
-            options["cache_control"] = response.cache_control
-        return self._send_json(response.body, response.status, **options)
+        if isinstance(response, JsonResponse):
+            options = {}
+            if response.body_etag:
+                options["body_etag"] = True
+            if response.cache_control != "no-store":
+                options["cache_control"] = response.cache_control
+            return self._send_json(response.body, response.status, **options)
+        if isinstance(response, BinaryResponse):
+            etag = response.etag
+            if response.body_etag:
+                etag = self._body_etag(response.body)
+            options = {}
+            if response.cache_control != "no-cache":
+                options["cache_control"] = response.cache_control
+            if etag is not None:
+                options["etag"] = etag
+            args = [response.body, response.content_type]
+            if response.status != 200:
+                args.append(response.status)
+            return self._send_bytes(*args, **options)
+        if isinstance(response, FileResponse):
+            options = {}
+            if response.download_name is not None:
+                options["download_name"] = response.download_name
+            if response.content_type is not None:
+                options["content_type"] = response.content_type
+            if response.cache_control != "no-cache":
+                options["cache_control"] = response.cache_control
+            if response.etag is not None:
+                options["etag"] = response.etag
+            args = [response.path]
+            if response.status != 200:
+                args.append(response.status)
+            return self._send_file(*args, **options)
+        raise TypeError("Registered route returned an unsupported response")
 
     @staticmethod
     def _body_etag(body: bytes) -> str:
@@ -870,12 +866,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             },
         )
         if response is not None:
-            return self._send_registered_json(response)
+            return self._send_registered_response(response)
 
         response = dispatch_world_read_route(
             path, query=query, worlds_root=worlds_dir())
         if response is not None:
-            return self._send_registered_json(response)
+            return self._send_registered_response(response)
 
         if path == "/api/search":
             # One index over the whole library, rebuilt on demand when it is
@@ -1088,48 +1084,6 @@ class StudioHandler(BaseHTTPRequestHandler):
             except (OSError, KeyError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
 
-        elif path.startswith("/api/worlds/") and (
-                path.endswith("/downscale")
-                or path.endswith("/downscale/image")):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            lat, ok = self._number_field(
-                {"lat": (query.get("lat") or ["0"])[0]}, "lat", 0.0,
-                cast=float)
-            if not ok:
-                return
-            lon, ok = self._number_field(
-                {"lon": (query.get("lon") or ["0"])[0]}, "lon", 0.0,
-                cast=float)
-            if not ok:
-                return
-            span, ok = self._number_field(
-                {"span": (query.get("span") or ["12"])[0]}, "span", 12.0,
-                cast=float)
-            if not ok:
-                return
-            scale, ok = self._number_field(
-                {"scale": (query.get("scale") or ["4"])[0]}, "scale", 4)
-            if not ok:
-                return
-            try:
-                from world.downscale import (render_window, resimulate_region,
-                                             summarise)
-                result = resimulate_region(world_dir, lat, lon, span, scale)
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            if path.endswith("/image"):
-                target = os.path.join(
-                    world_dir,
-                    f"downscale_{int(lat)}_{int(lon)}_{int(span)}_{scale}x.png")
-                render_window(result, target)
-                return self._send_file(target, content_type="image/png")
-            return self._send_json(summarise(result))
-
         elif path.startswith("/api/worlds/") and "/render-studio" in path:
             world_id = path.split("/")[3]
             world_dir = self._resolve_world_dir(world_id)
@@ -1264,45 +1218,6 @@ class StudioHandler(BaseHTTPRequestHandler):
 
             return self.send_error(404, "Unknown API endpoint")
 
-        elif path.startswith("/api/worlds/") and path.endswith("/region/image"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.regions import render_regional_image
-                body = render_regional_image(
-                    world_dir,
-                    float(query.get("lat", ["0"])[0]),
-                    float(query.get("lon", ["0"])[0]),
-                    float(query.get("radius_km", ["1200"])[0]),
-                    str(query.get("view", ["relief"])[0]),
-                )
-                return self._send_bytes(body, "image/png",
-                                        etag=self._body_etag(body))
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, KeyError, TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/region"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.regions import regional_brief
-                return self._send_json(regional_brief(
-                    world_dir,
-                    float(query.get("lat", ["0"])[0]),
-                    float(query.get("lon", ["0"])[0]),
-                    float(query.get("radius_km", ["1200"])[0]),
-                ))
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, KeyError, TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
         elif path.startswith("/api/worlds/") and (
                 path.endswith("/climate-profiles")
                 or path.endswith("/climate-moisture-path")):
@@ -1405,126 +1320,6 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return self._send_json({"error": str(exc)}, 404)
             except (OSError, TypeError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/rainfall-bands"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.render import PRECIPITATION_BANDS_FILENAME
-                rainfall_path = os.path.join(
-                    world_dir, PRECIPITATION_BANDS_FILENAME)
-                if not os.path.isfile(rainfall_path):
-                    from world.projection import render_saved_precipitation
-                    rainfall_path = render_saved_precipitation(world_dir)
-                return self._send_file(rainfall_path)
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, KeyError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/dynamic-map"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            view_id = query.get("view", [""])[0]
-            try:
-                from world.dynamic_maps import (
-                    dynamic_map_spec, render_dynamic_map,
-                )
-                control_spec = dynamic_map_spec(world_dir, view_id) or {}
-                body = render_dynamic_map(
-                    world_dir, view_id,
-                    **_dynamic_map_options(query, control_spec),
-                )
-                return self._send_bytes(body, "image/png",
-                                        etag=self._body_etag(body))
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, KeyError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        elif (path.startswith("/api/worlds/")
-              and path.endswith("/scaled-map")
-              and len(path.strip("/").split("/")) == 4):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-
-            from world.upsample import (
-                SCALED_SOURCE_FILES, SCALED_VIEW_REGISTRY, render_scaled_source,
-                scaled_source_etag, validate_scale, validate_view_variant,
-            )
-
-            view = (query.get("view") or [""])[0]
-            if view not in SCALED_SOURCE_FILES:
-                return self._send_json({
-                    "error": (
-                        "That view cannot be redrawn from saved numerical fields."
-                    ),
-                    "supported_views": list(SCALED_SOURCE_FILES),
-                }, 400)
-            raw_scale = (query.get("scale") or [""])[0]
-            try:
-                scale = validate_scale(raw_scale)
-                variant = validate_view_variant(
-                    view, (query.get("variant") or [None])[0])
-            except ValueError as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-            data_path = os.path.join(world_dir, "world_data.npz")
-            if not os.path.isfile(data_path):
-                return self._send_json({
-                    "error": (
-                        "This legacy or import-only world has no saved "
-                        "numerical archive for a high-density drawing."
-                    ),
-                    "world_id": world_id,
-                    "view": view,
-                }, 409)
-
-            try:
-                if SCALED_VIEW_REGISTRY[view].get("dynamic_filter"):
-                    from world.dynamic_maps import (
-                        dynamic_map_spec, render_dynamic_map,
-                    )
-                    control_spec = dynamic_map_spec(world_dir, view) or {}
-                    body = render_dynamic_map(
-                        world_dir, view, scale=scale,
-                        **_dynamic_map_options(query, control_spec),
-                    )
-                    return self._send_bytes(
-                        body, "image/png", etag=self._body_etag(body))
-                if variant is None:
-                    target = render_scaled_source(world_dir, view, scale)
-                    etag = scaled_source_etag(world_dir, view, scale)
-                else:
-                    target = render_scaled_source(
-                        world_dir, view, scale, variant=variant)
-                    etag = scaled_source_etag(
-                        world_dir, view, scale, variant=variant)
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 409)
-            except (EOFError, KeyError, TypeError, ValueError,
-                    zipfile.BadZipFile) as exc:
-                return self._send_json({
-                    "error": "The saved numerical archive cannot render this map.",
-                    "detail": str(exc),
-                }, 422)
-            except OSError as exc:
-                return self._send_json({
-                    "error": "The high-density drawing is temporarily unavailable.",
-                    "detail": str(exc),
-                }, 503)
-            return self._send_file(
-                target,
-                content_type="image/png",
-                cache_control="private, no-cache, must-revalidate",
-                etag=etag,
-            )
 
         elif path.startswith("/api/worlds/") and "/file/" in path:
             parts = path.split("/")

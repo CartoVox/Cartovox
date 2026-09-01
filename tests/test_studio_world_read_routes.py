@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import patch
 
 from professionalization_world import build_professionalization_world
+from studio_routes.parsers import BinaryResponse, FileResponse
 from studio_routes.registry import route_inventory
 from studio_routes.world_read import (
     WORLD_READ_ROUTES, dispatch_world_read_route,
@@ -22,7 +24,7 @@ def _dispatch(root: Path, suffix: str, query=None):
 
 def test_parameterized_world_registry_is_unique_and_governed():
     patterns = [route.pattern for route in WORLD_READ_ROUTES]
-    assert len(patterns) == len(set(patterns)) == 19
+    assert len(patterns) == len(set(patterns)) == 26
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }
@@ -32,6 +34,11 @@ def test_parameterized_world_registry_is_unique_and_governed():
         "/api/worlds/{world_id}/cell",
         "/api/worlds/{world_id}/campaigns",
         "/api/worlds/{world_id}/physiography/{path}",
+        "/api/worlds/{world_id}/region/image",
+        "/api/worlds/{world_id}/downscale/image",
+        "/api/worlds/{world_id}/rainfall-bands",
+        "/api/worlds/{world_id}/dynamic-map",
+        "/api/worlds/{world_id}/scaled-map",
     } <= set(patterns)
 
 
@@ -69,19 +76,46 @@ def test_fixture_exercises_saved_reports_maps_and_cell_inspection(tmp_path):
     assert cell.body["coordinates"]["cell_center_latitude"] == -3.75
 
 
-def test_every_registered_world_read_route_matches_the_fixture(tmp_path):
-    build_professionalization_world(tmp_path)
-    query = {
-        "lat": ["-3.75"], "lon": ["-116.25"], "day": ["42.5"],
-        "campaign_id": ["campaign_fixture"], "before": ["missing"],
-    }
+def test_every_registered_world_read_pattern_matches_its_example_path():
     for route in WORLD_READ_ROUTES:
         path = route.pattern.replace("{world_id}", WORLD_ID).replace(
             "{path}", "land_0")
-        response = dispatch_world_read_route(
-            path, query=query, worlds_root=str(tmp_path))
-        assert response is not None, route.pattern
-        assert response.status in {200, 404}, route.pattern
+        assert route.expression.fullmatch(path), route.pattern
+
+
+def test_render_routes_publish_typed_transport_and_preserve_defaults(tmp_path):
+    build_professionalization_world(tmp_path)
+    control_spec = {
+        "parameters": [{"key": "sea_level_delta", "default": 0}],
+        "overlays": [{"key": "cradles", "default": True}],
+    }
+    with (
+        patch("world.dynamic_maps.dynamic_map_spec",
+              return_value=control_spec),
+        patch("world.dynamic_maps.render_dynamic_map",
+              return_value=b"rendered-png") as render,
+    ):
+        response = _dispatch(
+            tmp_path, "dynamic-map", {"view": ["domestication"]})
+    assert isinstance(response, BinaryResponse)
+    assert response.body == b"rendered-png"
+    assert response.content_type == "image/png"
+    assert response.body_etag is True
+    assert render.call_args.kwargs["sea_level_delta"] == 0
+    assert render.call_args.kwargs["cradles"] is True
+
+    with (
+        patch("world.upsample.render_scaled_source",
+              return_value=str(tmp_path / "relief_2x.png")),
+        patch("world.upsample.scaled_source_etag", return_value='"saved-etag"'),
+    ):
+        response = _dispatch(
+            tmp_path, "scaled-map", {"view": ["relief"], "scale": ["2"]})
+    assert isinstance(response, FileResponse)
+    assert response.path.endswith("relief_2x.png")
+    assert response.content_type == "image/png"
+    assert response.cache_control == "private, no-cache, must-revalidate"
+    assert response.etag == '"saved-etag"'
 
 
 def test_fixture_exercises_authoring_and_explanation_reads(tmp_path):

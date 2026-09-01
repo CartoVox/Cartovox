@@ -21,6 +21,33 @@ class JsonResponse:
     cache_control: str = "no-store"
 
 
+@dataclass(frozen=True)
+class BinaryResponse:
+    """An in-memory response whose transport metadata remains explicit."""
+
+    body: bytes
+    content_type: str
+    status: int = 200
+    cache_control: str | None = "no-cache"
+    body_etag: bool = False
+    etag: str | None = None
+
+
+@dataclass(frozen=True)
+class FileResponse:
+    """A validated local file plus its download and cache contract."""
+
+    path: str
+    status: int = 200
+    download_name: str | None = None
+    content_type: str | None = None
+    cache_control: str = "no-cache"
+    etag: str | None = None
+
+
+RouteResponse: TypeAlias = JsonResponse | BinaryResponse | FileResponse
+
+
 class RequestValidationError(ValueError):
     """A client-correctable request error with stable user-facing copy."""
 
