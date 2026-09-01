@@ -43,6 +43,7 @@ def _run(script):
         const evidenceFilter=control('map-evidence-filter');
         const activeEvidence=control('active-map-evidence');
         const evidenceClass=control('active-map-evidence-class');
+        const projectionBadge=control('active-map-projection');
         const evidenceScale=control('active-map-evidence-scale');
         const evidenceLimit=control('active-map-evidence-limitation');
         const legend=control('map-layer-legend');
@@ -61,6 +62,7 @@ def _run(script):
         const elements={{layerBar,mapCategoryBar:categoryBar,
           mapEvidenceFilter:evidenceFilter,activeMapEvidence:activeEvidence,
           activeMapEvidenceClass:evidenceClass,
+          activeMapProjection:projectionBadge,
           activeMapEvidenceScale:evidenceScale,
           activeMapEvidenceLimitation:evidenceLimit,
           mapLayerLegend:legend,layerScrollPrev:previous,layerScrollNext:next,
@@ -201,6 +203,8 @@ def test_evidence_filter_selects_a_matching_map_and_renders_scale_and_limit():
             visual_encoding:{accessibility:{alt_text:'Relief map'}}}},
         {id:'resources',group:'terrain',title:'Resources',description:'Resources',
           available:true,url:'/resources.png',inspectable:true,
+          projection:{id:'equal-earth',label:'Equal Earth',property:'equal-area',
+            coverage:'whole world',distortion:'Shapes vary'},
           contract:{evidence:evidence('proxy','Proxy','Not a reserve'),
             visual_encoding:{accessibility:{alt_text:'Resources map'}}}},
       ],mapCatalogGroups:[{id:'terrain',title:'Terrain',description:'Ground'}]};
@@ -215,6 +219,7 @@ def test_evidence_filter_selects_a_matching_map_and_renders_scale_and_limit():
       process.stdout.write(JSON.stringify({active:state.activeLayer,
         filter:state.mapEvidenceFilter,layers:layerBar.innerHTML,
         filterMarkup:evidenceFilter.innerHTML,classLabel:evidenceClass.textContent,
+        projection:projectionBadge.textContent,
         scale:evidenceScale.textContent,limit:evidenceLimit.textContent}));
     """)
     assert result["active"] == "resources"
@@ -223,6 +228,7 @@ def test_evidence_filter_selects_a_matching_map_and_renders_scale_and_limit():
     assert "Relief" not in result["layers"]
     assert 'value="scenario" disabled' in result["filterMarkup"]
     assert result["classLabel"] == "Proxy"
+    assert result["projection"] == "Projection: Equal Earth"
     assert "10 km/cell" in result["scale"]
     assert result["limit"] == "Not a reserve"
 

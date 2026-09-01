@@ -164,7 +164,7 @@ def test_service_ownership_is_specific_for_high_risk_families():
 
 def test_every_literal_frontend_action_has_a_governed_endpoint():
     actions = extract_frontend_actions()
-    assert len(actions) == 105
+    assert len(actions) == 106
     for action in actions:
         assert action["schema_version"] == ENDPOINT_CONTRACT_SCHEMA_VERSION
         assert action["method"] in {"GET", "POST", "PATCH", "DELETE"}

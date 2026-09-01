@@ -1549,10 +1549,15 @@ a { color: inherit; text-decoration: none; }
   font: 600 0.65625rem var(--sans);
 }
 .active-map-evidence {
-  display: grid; grid-template-columns: auto minmax(0, 1fr);
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr);
   align-items: center; gap: 4px 8px; min-width: 0;
   padding: 7px 9px; border: 1px solid var(--line);
   border-radius: var(--r-sm); background: var(--bg-raised);
+}
+.map-projection-badge {
+  padding: 2px 6px; border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill); color: var(--ink-2);
+  font-size: 0.5625rem; font-weight: 700; white-space: nowrap;
 }
 .map-evidence-class {
   padding: 2px 6px; border: 1px solid var(--accent-line);

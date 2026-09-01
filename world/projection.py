@@ -14,10 +14,65 @@ from types import SimpleNamespace
 from typing import Dict, Iterable, Optional
 
 import numpy as np
-from PIL import Image
+from PIL import Image, PngImagePlugin
 
 
 WEB_MERCATOR_MAX_LAT = math.degrees(math.atan(math.sinh(math.pi)))
+
+PROJECTION_SPECS = {
+    "mercator": {
+        "name": "Web Mercator (spherical)",
+        "suffix": "mercator",
+        "aspect": 1.0,
+        "coverage": "85.051129°S–85.051129°N; poles omitted",
+        "property": "conformal",
+        "distortion": "Local angles are preserved; area inflation grows sharply toward the latitude limit.",
+    },
+    "equal-earth": {
+        "name": "Equal Earth",
+        "suffix": "equal_earth",
+        "aspect": 2.05458,
+        "coverage": "whole world, including both poles",
+        "property": "equal-area",
+        "distortion": "Relative area is preserved; shapes and angles are intentionally compromised.",
+    },
+    "mollweide": {
+        "name": "Mollweide",
+        "suffix": "mollweide",
+        "aspect": 2.0,
+        "coverage": "whole world in an elliptical frame",
+        "property": "equal-area",
+        "distortion": "Relative area is preserved; shape distortion grows toward the outer meridians.",
+    },
+    "robinson": {
+        "name": "Robinson",
+        "suffix": "robinson",
+        "aspect": 1.97166,
+        "coverage": "whole world in a rounded frame",
+        "property": "compromise",
+        "distortion": "Area, distance, direction, and shape are balanced rather than strictly preserved.",
+    },
+}
+
+# Robinson tabular coefficients at five-degree latitude intervals. These are
+# the projection's published normalized X/Y values and make the inverse
+# deterministic without bringing a GIS runtime into the desktop app.
+_ROBINSON_X = np.asarray([
+    1.0000, .9986, .9954, .9900, .9822, .9730, .9600, .9427, .9216,
+    .8962, .8679, .8350, .7986, .7597, .7186, .6732, .6213, .5722, .5322,
+], dtype=np.float64)
+_ROBINSON_Y = np.asarray([
+    .0000, .0620, .1240, .1860, .2480, .3100, .3720, .4340, .4958,
+    .5571, .6176, .6769, .7346, .7903, .8435, .8936, .9394, .9761, 1.0000,
+], dtype=np.float64)
+
+
+def projection_spec(projection: str) -> dict:
+    key = str(projection or "").strip().lower().replace("_", "-")
+    if key not in PROJECTION_SPECS:
+        raise ValueError(
+            "Projection must be Mercator, Equal Earth, Mollweide, or Robinson")
+    return {"id": key, **PROJECTION_SPECS[key]}
 
 
 def render_saved_precipitation(world_dir: str) -> str:
@@ -189,6 +244,123 @@ def reproject_equirectangular_image(
     return Image.fromarray(out, mode=src.mode)
 
 
+def _sample_projection_row(source: np.ndarray, longitude: np.ndarray,
+                           latitude: np.ndarray, valid: np.ndarray) -> np.ndarray:
+    """Bilinearly sample one inverse-projected row with a transparent frame."""
+    height, width = source.shape[:2]
+    output = np.zeros((longitude.size, 4), dtype=np.uint8)
+    if not np.any(valid):
+        return output
+    lon = longitude[valid]
+    lat = latitude[valid]
+    source_x = ((lon / (2.0 * np.pi) + 0.5) * width - 0.5) % width
+    source_y = np.clip((0.5 - lat / np.pi) * height - 0.5, 0, height - 1)
+    x0 = np.floor(source_x).astype(np.int64)
+    y0 = np.floor(source_y).astype(np.int64)
+    x1 = (x0 + 1) % width
+    y1 = np.minimum(y0 + 1, height - 1)
+    fx = (source_x - x0)[:, None]
+    fy = (source_y - y0)[:, None]
+    top = source[y0, x0] * (1.0 - fx) + source[y0, x1] * fx
+    bottom = source[y1, x0] * (1.0 - fx) + source[y1, x1] * fx
+    sampled = top * (1.0 - fy) + bottom * fy
+    output[valid] = np.clip(np.rint(sampled), 0, 255).astype(np.uint8)
+    return output
+
+
+def _mollweide_inverse(x: np.ndarray, y: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    sqrt_two = math.sqrt(2.0)
+    if abs(y) > sqrt_two:
+        empty = np.zeros_like(x)
+        return empty, empty, np.zeros_like(x, dtype=bool)
+    theta = math.asin(float(np.clip(y / sqrt_two, -1.0, 1.0)))
+    denominator = 2.0 * sqrt_two * math.cos(theta)
+    if abs(denominator) < 1e-12:
+        valid = np.abs(x) < 1e-9
+        longitude = np.zeros_like(x)
+    else:
+        longitude = np.pi * x / denominator
+        valid = np.abs(longitude) <= np.pi
+    latitude = np.full_like(
+        x, math.asin(float(np.clip(
+            (2.0 * theta + math.sin(2.0 * theta)) / np.pi, -1.0, 1.0))))
+    return longitude, latitude, valid
+
+
+def _equal_earth_inverse(x: np.ndarray, y: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    a1, a2, a3, a4 = 1.340264, -0.081106, 0.000893, 0.003796
+    theta = float(np.clip(y / a1, -math.pi / 3.0, math.pi / 3.0))
+    for _ in range(10):
+        theta2 = theta * theta
+        value = (a1 * theta + a2 * theta ** 3
+                 + a3 * theta ** 7 + a4 * theta ** 9)
+        derivative = (a1 + 3.0 * a2 * theta2
+                      + 7.0 * a3 * theta ** 6 + 9.0 * a4 * theta ** 8)
+        theta -= (value - y) / derivative
+    sin_latitude = 2.0 * math.sin(theta) / math.sqrt(3.0)
+    if abs(sin_latitude) > 1.000001:
+        empty = np.zeros_like(x)
+        return empty, empty, np.zeros_like(x, dtype=bool)
+    latitude_value = math.asin(float(np.clip(sin_latitude, -1.0, 1.0)))
+    denominator = 2.0 * math.sqrt(3.0) * math.cos(theta)
+    polynomial = (a1 + 3.0 * a2 * theta ** 2
+                  + 7.0 * a3 * theta ** 6 + 9.0 * a4 * theta ** 8)
+    longitude = x * 3.0 * polynomial / denominator
+    latitude = np.full_like(x, latitude_value)
+    return longitude, latitude, np.abs(longitude) <= np.pi
+
+
+def _robinson_inverse(x: np.ndarray, y: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    normalized_y = abs(y) / 1.3523
+    if normalized_y > 1.0:
+        empty = np.zeros_like(x)
+        return empty, empty, np.zeros_like(x, dtype=bool)
+    latitude_deg = float(np.interp(
+        normalized_y, _ROBINSON_Y, np.arange(0.0, 95.0, 5.0)))
+    coefficient = float(np.interp(
+        latitude_deg, np.arange(0.0, 95.0, 5.0), _ROBINSON_X))
+    longitude = x / (0.8487 * coefficient)
+    latitude = np.full_like(x, math.radians(
+        math.copysign(latitude_deg, y)))
+    return longitude, latitude, np.abs(longitude) <= np.pi
+
+
+def reproject_compromise_image(image: Image.Image, projection: str, *,
+                               width: Optional[int] = None) -> Image.Image:
+    """Render a full-world Equal Earth, Mollweide, or Robinson PNG."""
+    spec = projection_spec(projection)
+    if spec["id"] == "mercator":
+        return reproject_equirectangular_image(image, width=width)
+    if image.width < 2 or image.height < 2:
+        raise ValueError("source image must be at least 2 by 2 pixels")
+    output_width = int(width or image.width)
+    if output_width < 2:
+        raise ValueError("output width must be at least 2 pixels")
+    output_height = max(2, int(round(output_width / float(spec["aspect"]))))
+    source = np.asarray(image.convert("RGBA"), dtype=np.float32)
+    output = np.zeros((output_height, output_width, 4), dtype=np.uint8)
+
+    if spec["id"] == "mollweide":
+        x_max, y_max, inverse = 2.0 * math.sqrt(2.0), math.sqrt(2.0), _mollweide_inverse
+    elif spec["id"] == "equal-earth":
+        a1, a2, a3, a4 = 1.340264, -0.081106, 0.000893, 0.003796
+        theta = math.asin(math.sqrt(3.0) / 2.0)
+        y_max = a1 * theta + a2 * theta ** 3 + a3 * theta ** 7 + a4 * theta ** 9
+        x_max = 2.0 * math.sqrt(3.0) * math.pi / (3.0 * a1)
+        inverse = _equal_earth_inverse
+    else:
+        x_max, y_max, inverse = 0.8487 * math.pi, 1.3523, _robinson_inverse
+
+    x = ((np.arange(output_width, dtype=np.float64) + 0.5)
+         / output_width * 2.0 - 1.0) * x_max
+    for row in range(output_height):
+        y = (1.0 - (row + 0.5) / output_height * 2.0) * y_max
+        longitude, latitude, valid = inverse(x, y)
+        output[row] = _sample_projection_row(
+            source, longitude, latitude, valid)
+    return Image.fromarray(output, mode="RGBA")
+
+
 def export_mercator_image(
     source_path: str,
     output_path: str,
@@ -201,15 +373,54 @@ def export_mercator_image(
         projected = reproject_equirectangular_image(
             source, width=width, max_latitude=max_latitude)
         os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
-        projected.save(output_path)
+        spec = projection_spec("mercator")
+        png_info = PngImagePlugin.PngInfo()
+        png_info.add_text("Projection", spec["name"])
+        png_info.add_text("Projection property", spec["property"])
+        png_info.add_text("Projection coverage", spec["coverage"])
+        png_info.add_text("Projection distortion", spec["distortion"])
+        projected.save(output_path, pnginfo=png_info)
         return {
-            "projection": "Web Mercator (spherical)",
+            "projection": spec["name"],
+            "projection_id": spec["id"],
+            "property": spec["property"],
+            "coverage": spec["coverage"],
+            "distortion": spec["distortion"],
             "source": os.path.basename(source_path),
             "file": output_path,
             "width": projected.width,
             "height": projected.height,
             "latitude_limit_deg": round(float(max_latitude), 6),
         }
+
+
+def export_projection_image(source_path: str, output_path: str, *,
+                            projection: str, width: Optional[int] = None) -> Dict[str, object]:
+    """Export one named projection and embed its identity in the PNG."""
+    spec = projection_spec(projection)
+    if spec["id"] == "mercator":
+        return export_mercator_image(source_path, output_path, width=width)
+    with Image.open(source_path) as source:
+        projected = reproject_compromise_image(
+            source, spec["id"], width=width)
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    png_info = PngImagePlugin.PngInfo()
+    png_info.add_text("Projection", spec["name"])
+    png_info.add_text("Projection property", spec["property"])
+    png_info.add_text("Projection coverage", spec["coverage"])
+    png_info.add_text("Projection distortion", spec["distortion"])
+    projected.save(output_path, pnginfo=png_info)
+    return {
+        "projection": spec["name"],
+        "projection_id": spec["id"],
+        "property": spec["property"],
+        "coverage": spec["coverage"],
+        "distortion": spec["distortion"],
+        "source": os.path.basename(source_path),
+        "file": output_path,
+        "width": projected.width,
+        "height": projected.height,
+    }
 
 
 def export_mercator_bundle(

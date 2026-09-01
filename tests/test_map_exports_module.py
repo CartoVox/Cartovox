@@ -28,6 +28,7 @@ def _run(script):
           removeEventListener(name,handler){{listeners.get(name)?.delete(handler);}},
           click(){{this.clicked=true;}}}};}}
       const ids=['btn-export-dropdown','export-dropdown-menu','btn-dl-mercator',
+        'btn-dl-equal-earth','btn-dl-mollweide','btn-dl-robinson',
         'btn-dl-tectonics','btn-dl-orbit','btn-dl-health','btn-dl-svg',
         'btn-download-map-provenance',
         'btn-dl-geojson','btn-dl-vector-zip','btn-dl-scientific-zip',
@@ -51,7 +52,7 @@ def _run(script):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_init_is_idempotent_and_dispose_removes_all_fourteen_listeners():
+def test_init_is_idempotent_and_dispose_removes_all_seventeen_listeners():
     result = _run("""
       const controller=exportsModule.create(base);controller.init();controller.init();
       const owned=[document,...ids.map(id=>nodes.get(id))];
@@ -64,7 +65,7 @@ def test_init_is_idempotent_and_dispose_removes_all_fourteen_listeners():
         importDisabled:importButton.disabled,importLabel:importButton.textContent}));
     """)
     assert result == {
-        "before": 14, "after": 0, "calls": [["catalog"]],
+        "before": 17, "after": 0, "calls": [["catalog"]],
         "initialized": False, "importDisabled": False,
         "importLabel": "Import project backup",
     }
@@ -83,6 +84,23 @@ def test_mercator_rejects_unsupported_layers_and_opens_supported_source():
     assert result[1] == [
         "open", "/api/worlds/world-a/export/mercator?source=style_atlas",
         "_blank"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_named_projection_exports_keep_the_selected_supported_map():
+    result = _run("""
+      const controller=exportsModule.create(base);controller.init();
+      const event={preventDefault(){}};
+      for (const id of ['btn-dl-equal-earth','btn-dl-mollweide','btn-dl-robinson']) {
+        [...nodes.get(id).listeners.get('click')][0](event);
+      }
+      process.stdout.write(JSON.stringify(calls.filter(row=>row[0]==='open')));
+    """)
+    assert result == [
+        ["open", "/api/worlds/world-a/export/projection?projection=equal-earth&source=relief", "_blank"],
+        ["open", "/api/worlds/world-a/export/projection?projection=mollweide&source=relief", "_blank"],
+        ["open", "/api/worlds/world-a/export/projection?projection=robinson&source=relief", "_blank"],
+    ]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

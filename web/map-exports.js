@@ -36,6 +36,12 @@
         listen(node('btn-export-dropdown'), 'click', toggleMenu);
         listen(doc, 'click', closeMenu);
         listen(node('btn-dl-mercator'), 'click', exportMercator);
+        listen(node('btn-dl-equal-earth'), 'click', event =>
+          exportProjection(event, 'equal-earth'));
+        listen(node('btn-dl-mollweide'), 'click', event =>
+          exportProjection(event, 'mollweide'));
+        listen(node('btn-dl-robinson'), 'click', event =>
+          exportProjection(event, 'robinson'));
         listen(node('btn-dl-tectonics'), 'click', downloadTectonics);
         listen(node('btn-dl-orbit'), 'click', downloadOrbit);
         listen(node('btn-dl-health'), 'click', downloadHealth);
@@ -109,6 +115,31 @@
           '_blank');
       }
 
+      function exportProjection(event, projection) {
+        event?.preventDefault?.();
+        const labels = {
+          'equal-earth':'Equal Earth', mollweide:'Mollweide', robinson:'Robinson',
+        };
+        const label = labels[projection] || 'Projection';
+        const worldId = requireWorld(
+          `${label} export needs a saved world`,
+          'Open or generate a committed world before exporting it.');
+        if (!worldId) return;
+        const selected = state.activeLayer || 'relief';
+        const supported = selected === 'relief' || selected === 'biomes'
+          || selected.startsWith('style_');
+        if (!supported) {
+          announce(
+            'unavailable', `This map cannot be exported to ${label}`,
+            'Projection export is available for Relief, Biomes, and cartographic styles.',
+            'Choose a supported map view, then export again.');
+          return;
+        }
+        openExternal(
+          `/api/worlds/${worldId}/export/projection?projection=${projection}&source=${encodeURIComponent(selected)}`,
+          '_blank');
+      }
+
       async function saveJsonResponse(response, worldId, suffix) {
         const href = urlApi.createObjectURL(await response.blob());
         const link = doc.createElement?.('a');
@@ -147,6 +178,7 @@
             title: view.title,
             description: view.description,
             active_url: state.mapDetailActiveUrl || view.url || null,
+            projection: view.projection || view.contract.projection || null,
           },
           evidence,
           source: view.contract.source,
@@ -349,6 +381,7 @@
         toggleMenu,
         closeMenu,
         exportMercator,
+        exportProjection,
         downloadTectonics,
         downloadOrbit,
         downloadHealth,

@@ -29,7 +29,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
                        scaled_view_required_files)
 
 
-# Schema 25 adds a reversible sea-level scenario view and its governed
+# Schema 26 identifies the projection/frame of every map view. Schema 25 adds a reversible sea-level scenario view and its governed
 # parameter evidence. Schema 24 adds evidence classes, limitations, and
 # provenance-sidecar contracts. Schema 23 adds border-friction/trade-dependence
 # maps. Schema 22 adds
@@ -52,7 +52,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 25
+MAP_CATALOG_SCHEMA_VERSION = 26
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -1111,6 +1111,60 @@ def _map_type(view: dict) -> str:
     return "static"
 
 
+PROJECTION_PRESENTATIONS = {
+    "equirectangular": {
+        "id": "equirectangular", "label": "Equirectangular (Plate Carrée)",
+        "property": "equidistant along meridians",
+        "coverage": "whole world, including both poles",
+        "distortion": "Area and east-west shape distortion grow toward the poles.",
+    },
+    "mercator": {
+        "id": "mercator", "label": "Web Mercator (spherical)",
+        "property": "conformal", "coverage": "to ±85.051129°; poles omitted",
+        "distortion": "Local angles are preserved; area inflation grows sharply toward the latitude limit.",
+    },
+    "equal-earth": {
+        "id": "equal-earth", "label": "Equal Earth",
+        "property": "equal-area", "coverage": "whole world, including both poles",
+        "distortion": "Relative area is preserved; shapes and angles are intentionally compromised.",
+    },
+    "mollweide": {
+        "id": "mollweide", "label": "Mollweide",
+        "property": "equal-area", "coverage": "whole world in an elliptical frame",
+        "distortion": "Relative area is preserved; shape distortion grows toward the outer meridians.",
+    },
+    "robinson": {
+        "id": "robinson", "label": "Robinson",
+        "property": "compromise", "coverage": "whole world in a rounded frame",
+        "distortion": "Area, distance, direction, and shape are balanced rather than strictly preserved.",
+    },
+    "orthographic": {
+        "id": "orthographic", "label": "Orthographic globe views",
+        "property": "perspective", "coverage": "four overlapping hemispheric views",
+        "distortion": "Looks globe-like; scale and shape compress toward each visible horizon.",
+    },
+    "local-atlas-frame": {
+        "id": "local-atlas-frame", "label": "Local atlas frame",
+        "property": "regional presentation", "coverage": "one continent or region",
+        "distortion": "This local illustrated frame is not a complete global projection.",
+    },
+}
+
+
+def _projection_contract(view: dict) -> dict:
+    projection_id = str(view.get("_projection_id") or "")
+    if not projection_id and str(view.get("id") or "") == "globes":
+        projection_id = "orthographic"
+    if (not projection_id and view.get("layout") == "atlas-plate"
+            and view.get("kind") in {"continent", "region"}):
+        projection_id = "local-atlas-frame"
+    projection_id = projection_id or "equirectangular"
+    row = dict(PROJECTION_PRESENTATIONS.get(
+        projection_id, PROJECTION_PRESENTATIONS["equirectangular"]))
+    row["source_grid"] = "equirectangular spherical simulation cells"
+    return row
+
+
 def _source_field_names(view: dict) -> tuple[str, ...]:
     view_id = str(view.get("id") or "")
     if view_id in SCALED_VIEW_REGISTRY:
@@ -1482,6 +1536,7 @@ def _map_contract(view: dict) -> dict:
             "layout": str(view.get("layout") or "world-map"),
             "inspectable": bool(view.get("inspectable")),
         },
+        "projection": dict(view.get("projection") or _projection_contract(view)),
         "resolution": {
             "simulation": resolution.get("simulation_dimensions"),
             "render": resolution.get("source_dimensions"),
@@ -1761,15 +1816,21 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
                     continue
                 relative = os.path.relpath(os.path.join(root, filename), world_dir)
                 projection_name = os.path.basename(root).replace("_", " ").title()
+                projection_id = os.path.basename(root).replace("_", "-").lower()
+                presentation = PROJECTION_PRESENTATIONS.get(projection_id)
                 views.append({
                     "id": f"projection_{_safe_id(relative)}",
                     "group": "projections",
                     "title": f"{projection_name}: {os.path.splitext(filename)[0].replace('_', ' ').title()}",
-                    "description": "A previously rendered alternate projection of this world.",
+                    "description": (
+                        f"{presentation['property'].title()} projection. "
+                        f"{presentation['distortion']}" if presentation else
+                        "A previously rendered alternate projection of this world."),
                     "available": True, "inspectable": False,
                     "layout": "projection",
                     "url": _file_url(world_id, relative),
                     "download_name": filename,
+                    "_projection_id": projection_id,
                     "_source_file": relative,
                 })
 
@@ -1789,9 +1850,11 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             # Availability changed after capability construction; its source
             # dimensions already describe the 1x result that route will draw.
         view["resolution"] = capability
+        view["projection"] = _projection_contract(view)
         view["contract"] = _map_contract(view)
         view.pop("_source_file", None)
         view.pop("_source_is_dynamic", None)
+        view.pop("_projection_id", None)
 
     available_count = sum(bool(view.get("available")) for view in views)
     return {

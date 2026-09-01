@@ -1866,8 +1866,17 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return self._send_file(style_path)
             return self._send_json({"error": "Style map not found"}, 404)
 
-        elif path.startswith("/api/worlds/") and path.endswith("/export/mercator"):
+        elif (path.startswith("/api/worlds/")
+              and path.endswith(("/export/mercator", "/export/projection"))):
             world_id = path.split("/")[3]
+            projection_key = (
+                "mercator" if path.endswith("/export/mercator")
+                else query.get("projection", [""])[0])
+            try:
+                from world.projection import projection_spec
+                projection = projection_spec(projection_key)
+            except ValueError as exc:
+                return self._send_json({"error": str(exc)}, 400)
             source_key = query.get("source", ["relief"])[0]
             source_map = {
                 "relief": os.path.join("projection_sources", "01_relief.png"),
@@ -1882,12 +1891,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             }
             relative_source = source_map.get(source_key)
             if not relative_source:
-                return self._send_json({"error": "Unsupported Mercator source"}, 400)
+                return self._send_json({
+                    "error": f"Unsupported {projection['name']} source"}, 400)
 
-            worlds_root = os.path.realpath(worlds_dir())
-            world_dir = os.path.realpath(os.path.join(worlds_root, world_id))
-            if not world_dir.startswith(worlds_root + os.sep):
-                return self._send_json({"error": "Invalid world"}, 400)
+            world_dir = self._resolve_world_dir(world_id)
+            if world_dir is None:
+                return
             source_path = os.path.realpath(os.path.join(world_dir, relative_source))
             if not source_path.startswith(world_dir + os.sep):
                 return self._send_json({"error": "Invalid source map"}, 400)
@@ -1916,12 +1925,15 @@ class StudioHandler(BaseHTTPRequestHandler):
                     source_path = ""
             if not os.path.isfile(source_path):
                 return self._send_json({"error": "Source map not found"}, 404)
-            export_dir = os.path.join(world_dir, "projections", "mercator")
-            output_name = f"{os.path.splitext(os.path.basename(relative_source))[0]}_mercator.png"
+            export_dir = os.path.join(
+                world_dir, "projections", projection["id"])
+            source_stem = os.path.splitext(os.path.basename(relative_source))[0]
+            output_name = f"{source_stem}_{projection['suffix']}.png"
             output_path = os.path.join(export_dir, output_name)
             try:
-                from world.projection import export_mercator_image
-                export_mercator_image(source_path, output_path)
+                from world.projection import export_projection_image
+                export_projection_image(
+                    source_path, output_path, projection=projection["id"])
             except (OSError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
             return self._send_file(

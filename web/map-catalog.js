@@ -476,6 +476,7 @@
 
       function renderActiveMapEvidence(view) {
         const evidence = mapEvidence(view);
+        const projection = view?.projection || view?.contract?.projection;
         if (elements.activeMapEvidenceClass) {
           elements.activeMapEvidenceClass.textContent = evidence?.primary_label
             || 'Evidence unavailable';
@@ -483,6 +484,13 @@
         if (elements.activeMapEvidenceScale) {
           elements.activeMapEvidenceScale.textContent = evidence?.scale?.statement
             || 'Open a saved map to see scale.';
+        }
+        if (elements.activeMapProjection) {
+          elements.activeMapProjection.textContent = projection?.label
+            ? `Projection: ${projection.label}` : 'Projection unavailable';
+          elements.activeMapProjection.title = projection
+            ? `${projection.property}. ${projection.coverage}. ${projection.distortion}`
+            : '';
         }
         if (elements.activeMapEvidenceLimitation) {
           elements.activeMapEvidenceLimitation.textContent = evidence

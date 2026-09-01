@@ -50,7 +50,7 @@ def _catalog(tmp_path: Path) -> dict:
 
 def test_catalog_schema_is_extended_without_removing_any_map(tmp_path):
     catalog = _catalog(tmp_path)
-    assert MAP_CATALOG_SCHEMA_VERSION == 25
+    assert MAP_CATALOG_SCHEMA_VERSION == 26
     assert MAP_CONTRACT_SCHEMA_VERSION == 2
     assert catalog["schema_version"] == MAP_CATALOG_SCHEMA_VERSION
     assert catalog["contract_schema_version"] == MAP_CONTRACT_SCHEMA_VERSION
@@ -68,7 +68,7 @@ def test_every_map_entry_has_one_complete_contract(tmp_path):
     required = {
         "schema_version", "id", "label", "group", "description", "source",
         "delivery", "resolution", "availability", "visual_encoding",
-        "evidence", "cache",
+        "evidence", "cache", "projection",
         "export", "test_reference",
     }
     for view in catalog["views"]:
@@ -80,6 +80,8 @@ def test_every_map_entry_has_one_complete_contract(tmp_path):
         assert contract["group"]["id"] == view["group"]
         assert contract["group"]["label"].strip()
         assert contract["description"].strip()
+        assert contract["projection"]["label"].strip()
+        assert contract["projection"]["distortion"].strip()
         assert contract["test_reference"] == "tests/test_map_contract.py"
         assert contract["availability"]["prerequisites"]["any_of"]
 
@@ -152,6 +154,9 @@ def test_map_types_cover_static_dynamic_vector_globe_atlas_and_projection(tmp_pa
     projection = next(view for view in views.values()
                       if view["id"].startswith("projection_"))
     assert projection["contract"]["delivery"]["map_type"] == "projection"
+    assert views["relief"]["projection"]["id"] == "equirectangular"
+    assert views["globes"]["projection"]["id"] == "orthographic"
+    assert projection["projection"]["id"] == "mercator"
 
 
 def test_simulation_and_render_resolution_are_separate(tmp_path):

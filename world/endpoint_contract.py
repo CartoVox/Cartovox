@@ -227,6 +227,7 @@ SERVICE_OWNER_RULES = (
     ("/atlas/", "world.plates"),
     ("/plates", "world.plates"),
     ("/export/mercator", "world.projection"),
+    ("/export/projection", "world.projection"),
     ("/export/scientific_zip", "world.scientific_export"),
     ("/export/project_backup", "world.project_backup"),
     ("/export/", "world.export"),
@@ -268,7 +269,9 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
             "/dynamic-map", "/scaled-map", "/downscale/image",
             "/region/image", "/styles/", "/erosion-lab/overlay")):
         media_type, shape = "image/png", "binary"
-    elif pattern.endswith(("/export/mercator", "/render-studio/view")):
+    elif pattern.endswith((
+            "/export/mercator", "/export/projection",
+            "/render-studio/view")):
         media_type, shape = "image/png", "binary"
     elif pattern.endswith("/render-studio/preview"):
         media_type, shape = "image/png", "binary"
@@ -327,7 +330,8 @@ def _side_effect(method: str, pattern: str) -> str:
             return "read-with-index-cache"
         if pattern.endswith((
                 "/downscale/image", "/erosion-lab/overlay",
-                "/export/mercator", "/render-studio/download",
+                "/export/mercator", "/export/projection",
+                "/render-studio/download",
                 "/render-studio/view", "/tester-report/download")):
             return "derived-artifact-write"
         if any(marker in pattern for marker in (
