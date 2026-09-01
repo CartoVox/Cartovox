@@ -29,7 +29,8 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
                        scaled_view_required_files)
 
 
-# Schema 18 adds the dedicated landmarks-and-routes planning sheet. Schema 17
+# Schema 19 adds the inspectable water-security decision map. Schema 18 adds
+# the dedicated landmarks-and-routes planning sheet. Schema 17
 # adds a governed contract to every map entry. Schema 16 adds
 # labeled/no-label continent and region variants. Schema 15
 # adds crust age and igneous provinces. Schema 14 adds selectable
@@ -44,7 +45,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 18
+MAP_CATALOG_SCHEMA_VERSION = 19
 MAP_CONTRACT_SCHEMA_VERSION = 1
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -209,6 +210,12 @@ STATIC_MAP_VIEWS = (
         "title": "Groundwater & aquifers",
         "filename": "__dynamic_groundwater.png", "inspectable": True,
         "description": "Delineated water-bearing bodies coloured by recharge status; fill strength follows saturated thickness, brightness follows water-table accessibility, and violet outlines mark bodies that can support settlement under arid ground.",
+    },
+    {
+        "id": "water_security", "group": "water_air",
+        "title": "Water security & drought resilience",
+        "filename": "__dynamic_water_security.png", "inspectable": True,
+        "description": "A transparent comparative authoring proxy composed from moisture adequacy, dry-season runoff, shallow groundwater, surface-water access, rainfall seasonality, and settlement attraction. Components are individually viewable; this is not literal reserves or a drought forecast.",
     },
     {
         "id": "stream_order", "group": "water_air",
@@ -406,6 +413,14 @@ MAP_FIELD_UNITS = {
     "farming_origin": "origin ID", "wild_crop_count": "count",
     "aquifer_id": "aquifer ID", "depth_to_water_m": "m",
     "aquifer_thickness_m": "m", "channel_regime_id": "regime class",
+    "runoff_annual_mm": "mm/year", "groundwater_storage_mm": "mm",
+    "water_security_index": "authoring index",
+    "drought_exposure_index": "authoring index",
+    "dry_season_runoff_proxy_mm": "mm/year proxy",
+    "surface_water_distance_km": "km",
+    "seasonal_reliability": "minimum / mean",
+    "aridity_ratio": "x dry threshold",
+    "settlement_attraction": "saved suitability index",
     "stream_order": "Strahler order", "lake_regime_id": "regime class",
     "drainage_basin_id": "basin ID",
 }
@@ -440,6 +455,7 @@ VIEW_INVALIDATION_STAGES = {
     "drainage": ("hydrology", "render"),
     "drainage_basins": ("hydrology", "render"),
     "groundwater": ("aquifers", "render"),
+    "water_security": ("climate", "hydrology", "civilization", "render"),
     "stream_order": ("hydrology", "render"),
     "river_regimes": ("hydrology", "render"),
     "lake_regimes": ("hydrology", "render"),

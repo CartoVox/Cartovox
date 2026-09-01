@@ -125,9 +125,19 @@ class ResolutionContractTests(unittest.TestCase):
             "temp_warmest": "continuous",
             "temp_coldest": "continuous",
             "aridity": "continuous",
+            "suitability": "continuous",
             "ice_fraction": "continuous",
             "depth_to_water_m": "continuous",
             "aquifer_thickness_m": "continuous",
+            "runoff_annual_mm": "continuous",
+            "groundwater_storage_mm": "continuous",
+            "water_security_index": "continuous",
+            "drought_exposure_index": "continuous",
+            "dry_season_runoff_proxy_mm": "continuous",
+            "surface_water_distance_km": "continuous",
+            "seasonal_reliability": "continuous",
+            "aridity_ratio": "continuous",
+            "settlement_attraction": "continuous",
             "surface_crust_age_myr": "continuous",
             "igneous_province_intensity": "continuous",
             "soil_fertility": "continuous",
@@ -211,6 +221,9 @@ class ResolutionContractTests(unittest.TestCase):
         self.assertEqual(
             SCALED_VIEW_REGISTRY["soil_properties"]["dynamic_mode"],
             "variants")
+        self.assertEqual(
+            SCALED_VIEW_REGISTRY["water_security"]["computed"],
+            "water_security")
         self.assertEqual(
             {row["key"] for row in SCALED_VIEW_REGISTRY[
                 "soil_properties"]["variants"]},

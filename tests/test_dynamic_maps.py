@@ -79,6 +79,11 @@ def _saved_world(world_dir):
         "temp_coldest": temp_coldest,
         "temp_warmest": np.where(land, 28.0, 14.0).astype(np.float32),
         "aridity": np.where(land, 1.2, 0.0).astype(np.float32),
+        "runoff_annual_mm": np.where(
+            land, 180.0 + columns * 720.0, 0.0).astype(np.float32),
+        "groundwater_storage_mm": np.where(
+            land, 150.0 + (1.0 - columns) * 1100.0, 0.0).astype(np.float32),
+        "suitability": np.where(land, columns, 0.0).astype(np.float32),
         "ice_fraction": ice_fraction,
         "is_river": river,
         "drainage_km2": np.where(river, 8000.0, 1.0).astype(np.float32),
@@ -215,6 +220,7 @@ class DynamicMapTests(unittest.TestCase):
             groundwater = dynamic_map_spec(world_dir, "groundwater")
             soil_properties = dynamic_map_spec(world_dir, "soil_properties")
             crust_history = dynamic_map_spec(world_dir, "crust_history")
+            water_security = dynamic_map_spec(world_dir, "water_security")
 
             self.assertIn("rivers", {
                 row["key"] for row in bedrock["overlays"]
@@ -271,6 +277,18 @@ class DynamicMapTests(unittest.TestCase):
                 ["crust_age", "igneous_provinces"])
             self.assertEqual(crust_history["variants"][0]["maximum"], 4000.0)
             self.assertEqual(crust_history["variants"][1]["maximum"], 2.0)
+            self.assertEqual(water_security["mode"], "variants")
+            self.assertEqual(
+                [row["key"] for row in water_security["variants"]],
+                ["security", "drought_exposure", "dry_runoff",
+                 "surface_access", "groundwater", "seasonality", "aridity",
+                 "settlement_pressure"])
+            self.assertEqual(
+                water_security["derived_recipe"]["classification"],
+                "deterministic authoring proxy")
+            self.assertIn(
+                "not literal water reserves",
+                water_security["derived_recipe"]["limitations"][0])
             river_overlay = {
                 row["key"]: row for row in regimes["overlays"]
             }["rivers"]
@@ -358,6 +376,25 @@ class DynamicMapTests(unittest.TestCase):
             # plume-head footprint remains visible rather than being land-masked.
             self.assertFalse(np.array_equal(
                 provinces[6, 4], provinces[6, 44]))
+
+    def test_water_security_exposes_composite_and_measured_components(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            security = _image(render_dynamic_map(
+                world_dir, "water_security", variant="security", scale=2))
+            drought = _image(render_dynamic_map(
+                world_dir, "water_security", variant="drought_exposure",
+                scale=2))
+            groundwater = _image(render_dynamic_map(
+                world_dir, "water_security", variant="groundwater", scale=2))
+            seasonality = _image(render_dynamic_map(
+                world_dir, "water_security", variant="seasonality", scale=2))
+            self.assertEqual(security.shape[:2], (24, 48))
+            self.assertFalse(np.array_equal(security, drought))
+            self.assertFalse(np.array_equal(groundwater, seasonality))
+            with self.assertRaisesRegex(ValueError, "map property"):
+                render_dynamic_map(
+                    world_dir, "water_security", variant="literal_reserves")
 
     def test_domestication_separates_potential_reach_crops_and_cradles(self):
         with tempfile.TemporaryDirectory() as world_dir:

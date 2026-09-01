@@ -53,7 +53,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
-SCALED_RENDER_VERSION = 12
+SCALED_RENDER_VERSION = 13
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -184,6 +184,76 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_files": ("aquifers.json",),
         "primary_field": "aquifer_id", "dynamic_filter": True,
     },
+    "water_security": {
+        "output": "__scaled_water_security.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "aridity", "runoff_annual_mm",
+            "groundwater_storage_mm", "suitability", "is_river", "lake",
+            "season_midwinter_precip_raw", "season_spring_precip_raw",
+            "season_midsummer_precip_raw", "season_autumn_precip_raw"),
+        "primary_field": "water_security_index", "dynamic_filter": True,
+        "dynamic_mode": "variants", "computed": "water_security",
+        "recipe_version": 1,
+        "variants": (
+            {
+                "key": "security", "label": "Comparative water security",
+                "field": "water_security_index", "unit": "authoring index",
+                "scalar": {"cmap": "YlGnBu", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#ffffd9", "#41b6c4", "#081d58"),
+            },
+            {
+                "key": "drought_exposure", "label": "Drought exposure",
+                "field": "drought_exposure_index", "unit": "authoring index",
+                "scalar": {"cmap": "YlOrRd", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#ffffcc", "#fd8d3c", "#800026"),
+            },
+            {
+                "key": "dry_runoff", "label": "Dry-season runoff proxy",
+                "field": "dry_season_runoff_proxy_mm", "unit": "mm/year proxy",
+                "scalar": {"cmap": "Blues", "vmin": 0.0, "vmax": 1200.0,
+                           "mask_ocean": True},
+                "gradient": ("#f7fbff", "#6baed6", "#08306b"),
+            },
+            {
+                "key": "surface_access", "label": "Distance to river or lake",
+                "field": "surface_water_distance_km", "unit": "km",
+                "scalar": {"cmap": "cividis", "vmin": 0.0, "vmax": 1000.0,
+                           "mask_ocean": True},
+                "gradient": ("#00224e", "#7d7c78", "#fee838"),
+            },
+            {
+                "key": "groundwater", "label": "Shallow groundwater storage",
+                "field": "groundwater_storage_mm", "unit": "mm",
+                "scalar": {"cmap": "PuBu", "vmin": 0.0, "vmax": 2500.0,
+                           "mask_ocean": True},
+                "gradient": ("#fff7fb", "#74a9cf", "#023858"),
+            },
+            {
+                "key": "seasonality", "label": "Dry-season reliability",
+                "field": "seasonal_reliability", "unit": "minimum / mean",
+                "scalar": {"cmap": "viridis", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#440154", "#21918c", "#fde725"),
+            },
+            {
+                "key": "aridity", "label": "Annual moisture adequacy",
+                "field": "aridity_ratio", "unit": "x dry threshold",
+                "scalar": {"cmap": "BrBG", "vmin": 0.0, "vmax": 3.0,
+                           "mask_ocean": True},
+                "gradient": ("#8c510a", "#f5f5f5", "#01665e"),
+            },
+            {
+                "key": "settlement_pressure",
+                "label": "Settlement-attraction pressure proxy",
+                "field": "settlement_attraction", "unit": "saved suitability index",
+                "scalar": {"cmap": "magma", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#000004", "#b63679", "#fcfdbf"),
+            },
+        ),
+    },
     "precipitation": {
         "output": "__scaled_precipitation.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "precip_annual"),
@@ -301,9 +371,19 @@ FIELD_RESAMPLING = MappingProxyType({
     "temp_warmest": "continuous",
     "temp_coldest": "continuous",
     "aridity": "continuous",
+    "suitability": "continuous",
     "ice_fraction": "continuous",
     "depth_to_water_m": "continuous",
     "aquifer_thickness_m": "continuous",
+    "runoff_annual_mm": "continuous",
+    "groundwater_storage_mm": "continuous",
+    "water_security_index": "continuous",
+    "drought_exposure_index": "continuous",
+    "dry_season_runoff_proxy_mm": "continuous",
+    "surface_water_distance_km": "continuous",
+    "seasonal_reliability": "continuous",
+    "aridity_ratio": "continuous",
+    "settlement_attraction": "continuous",
     "surface_crust_age_myr": "continuous",
     "igneous_province_intensity": "continuous",
     "soil_fertility": "continuous",

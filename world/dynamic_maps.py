@@ -501,6 +501,10 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                 }
                 for index, row in enumerate(rows)
             ]
+            from .decision_maps import derived_map_recipe
+            recipe = derived_map_recipe(view_id)
+            if recipe:
+                result["derived_recipe"] = recipe
         return result
     if view_id == "domestication":
         overlays.extend([
@@ -1148,6 +1152,21 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     fields["elevation"] = upsample_continuous(elevation, scale)
     fields["land"] = fields["elevation"] > 0.0
 
+    if computed == "water_security":
+        from .decision_maps import water_security_fields
+        if not variant:
+            raise ValueError("water security requires a component variant")
+        native = {
+            name: np.asarray(data[name])
+            for name in _REQUIRED_FIELDS[view_id]
+            if name not in {"elevation"}
+        }
+        component = str(variant["field"])
+        calculated = water_security_fields(native)
+        fields[component] = upsample_continuous(
+            np.asarray(calculated[component], dtype=float), scale)
+        return _FieldBundle(fields)
+
     for name in sorted(wanted - {"elevation", "land"}):
         if name not in data.files:
             continue
@@ -1194,6 +1213,9 @@ def _dynamic_dependency_stamps(world_dir: str,
             stamps.append((filename, "missing"))
         else:
             stamps.append((filename, int(stat.st_size), int(stat.st_mtime_ns)))
+    recipe_version = SCALED_VIEW_REGISTRY[view_id].get("recipe_version")
+    if recipe_version is not None:
+        stamps.append(("recipe_version", int(recipe_version)))
     return tuple(stamps)
 
 

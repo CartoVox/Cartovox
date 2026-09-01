@@ -1,0 +1,60 @@
+"""Transparent decision-map recipes and water-resilience components."""
+
+import numpy as np
+
+from world.decision_maps import derived_map_recipe, water_security_fields
+
+
+def _fields(shape=(6, 12)):
+    land = np.ones(shape, dtype=bool)
+    columns = np.indices(shape)[1] / (shape[1] - 1)
+    river = np.zeros(shape, dtype=bool)
+    river[:, 2] = True
+    lake = np.zeros(shape, dtype=bool)
+    lake[2:4, 8:10] = True
+    result = {
+        "land": land,
+        "aridity": 0.35 + columns * 1.5,
+        "runoff_annual_mm": 40.0 + columns * 900.0,
+        "groundwater_storage_mm": 1200.0 - columns * 900.0,
+        "suitability": columns,
+        "is_river": river,
+        "lake": lake,
+    }
+    for index, season in enumerate(
+            ("midwinter", "spring", "midsummer", "autumn"), 1):
+        result[f"season_{season}_precip_raw"] = np.full(
+            (3, 6), 60.0 * index, dtype=np.float32)
+    return result
+
+
+def test_water_security_is_bounded_deterministic_and_component_complete():
+    first = water_security_fields(_fields(), radius_km=1000.0)
+    second = water_security_fields(_fields(), radius_km=1000.0)
+    assert set(first) == {
+        "water_security_index", "drought_exposure_index",
+        "dry_season_runoff_proxy_mm", "surface_water_distance_km",
+        "groundwater_storage_mm", "seasonal_reliability", "aridity_ratio",
+        "settlement_attraction",
+    }
+    for name in first:
+        np.testing.assert_allclose(first[name], second[name])
+        assert first[name].shape == (6, 12)
+    assert np.nanmin(first["water_security_index"]) >= 0.0
+    assert np.nanmax(first["water_security_index"]) <= 1.0
+    assert np.nanmin(first["drought_exposure_index"]) >= 0.0
+    assert np.nanmax(first["drought_exposure_index"]) <= 1.0
+    assert first["surface_water_distance_km"][:, 2].max() == 0.0
+
+
+def test_recipe_states_provenance_normalization_and_non_forecast_limits():
+    recipe = derived_map_recipe("water_security")
+    assert recipe["schema_version"] == 1
+    assert recipe["classification"] == "deterministic authoring proxy"
+    assert recipe["provenance"]["source"] == "saved world_data.npz fields"
+    assert sum(recipe["composite"]["supply_weights"].values()) == 1.0
+    assert any("not literal water reserves" in row
+               for row in recipe["limitations"])
+    assert any("do not predict individual drought years" in row
+               for row in recipe["limitations"])
+    assert derived_map_recipe("unknown") is None
