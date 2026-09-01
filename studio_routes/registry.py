@@ -22,6 +22,9 @@ from studio_routes.read import (
 from studio_routes.settings import (
     get_config, get_setting_preview, get_settings_help, post_settings_help,
 )
+from studio_routes.world_read import (
+    WORLD_READ_ROUTES, dispatch_world_read_route,
+)
 
 
 InputKind = Literal["none", "query", "body", "context"]
@@ -70,11 +73,16 @@ _BY_KEY = {(route.method, route.path): route for route in EXACT_ROUTES}
 
 
 def route_inventory() -> list[dict[str, str]]:
-    return [
+    routes = [
         {"identity": f"{route.method} {route.path}",
          "method": route.method, "pattern": route.path}
         for route in EXACT_ROUTES
     ]
+    routes.extend({
+        "identity": f"GET {route.pattern}",
+        "method": "GET", "pattern": route.pattern,
+    } for route in WORLD_READ_ROUTES)
+    return sorted(routes, key=lambda row: row["identity"])
 
 
 def dispatch_exact_route(

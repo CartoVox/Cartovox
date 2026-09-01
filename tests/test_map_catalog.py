@@ -239,8 +239,9 @@ class MapCatalogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             world_dir = os.path.join(root, "world_test")
             os.makedirs(world_dir)
-            with patch("world.paths.worlds_root", lambda: Path(root)), patch.object(
-                studio, "build_map_catalog", side_effect=EOFError("archive incomplete")
+            with patch("world.paths.worlds_root", lambda: Path(root)), patch(
+                "world.map_catalog.build_map_catalog",
+                side_effect=EOFError("archive incomplete")
             ):
                 handler = studio.StudioHandler.__new__(studio.StudioHandler)
                 handler.path = "/api/worlds/world_test/maps"

@@ -38,7 +38,9 @@ from PIL import Image
 
 from studio_routes.creation import studio_grid as creation_studio_grid
 from studio_routes.parsers import query_flag as parse_query_flag
-from studio_routes.registry import dispatch_exact_route
+from studio_routes.registry import (
+    dispatch_exact_route, dispatch_world_read_route,
+)
 from studio_routes.request import (
     MAX_JSON_BODY_BYTES,
     SESSION_HEADER,
@@ -66,8 +68,6 @@ from world.geologic_history import (
     CycleConfig, GeologicCycle, load_initial_mask, save_history,
     select_saved_foundation, ensure_saved_history_frame,
     render_initial_continent_preview, with_tectonic_tempo)
-from world.cell_inspector import inspect_world_cell
-from world.map_catalog import build_map_catalog
 from world.generation_quality import enforce_studio_quality
 from world.paths import resource_root, resource_path
 from generate import build_world
@@ -576,6 +576,16 @@ class StudioHandler(BaseHTTPRequestHandler):
             # state: the dashboard survived while every live map request died.
             **response_options)
 
+    def _send_registered_json(self, response):
+        """Serialize an adapter response without surprising legacy test hooks."""
+
+        options = {}
+        if response.body_etag:
+            options["body_etag"] = True
+        if response.cache_control != "no-store":
+            options["cache_control"] = response.cache_control
+        return self._send_json(response.body, response.status, **options)
+
     @staticmethod
     def _body_etag(body: bytes) -> str:
         """A validator for a response, derived from the bytes it sends.
@@ -860,7 +870,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             },
         )
         if response is not None:
-            return self._send_json(response.body, response.status)
+            return self._send_registered_json(response)
+
+        response = dispatch_world_read_route(
+            path, query=query, worlds_root=worlds_dir())
+        if response is not None:
+            return self._send_registered_json(response)
 
         if path == "/api/search":
             # One index over the whole library, rebuilt on demand when it is
@@ -1249,116 +1264,6 @@ class StudioHandler(BaseHTTPRequestHandler):
 
             return self.send_error(404, "Unknown API endpoint")
 
-        elif path.startswith("/api/worlds/") and path.endswith("/calendar"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            # Derived from the saved orbit on demand, so a world made before
-            # this existed has a calendar too.
-            from world.calendar import build_calendar, date_for_day, describe
-            from world.config import load_saved_config
-            cfg, _migration = load_saved_config(
-                read_json(os.path.join(world_dir, "world_config.json"), {}))
-            calendar = build_calendar(cfg)
-            calendar["summary"] = describe(calendar)
-            day = (query.get("day") or [""])[0]
-            if day:
-                value, ok = self._number_field({"day": day}, "day", 0.0,
-                                               cast=float)
-                if not ok:
-                    return
-                calendar["date"] = date_for_day(calendar, value)
-            return self._send_json(calendar)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/domestication"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            report = read_json(
-                os.path.join(world_dir, "domestication.json"), None)
-            if not report:
-                return self._send_json(
-                    {"error": "This world has no domestication survey; "
-                              "re-simulate it to derive one"}, 404)
-            return self._send_json(report)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/aquifers"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            report = read_json(os.path.join(world_dir, "aquifers.json"), None)
-            if not report:
-                return self._send_json(
-                    {"error": "This world has no aquifer survey; "
-                              "re-simulate it to derive one"}, 404)
-            return self._send_json(report)
-
-        elif (path.startswith("/api/worlds/")
-              and len(path.split("/")) == 6
-              and path.split("/")[4] == "physiography"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            report = read_json(
-                os.path.join(world_dir, "physiography.json"), None)
-            if not report:
-                return self._send_json(
-                    {"error": "This world has no physiographic regions; "
-                              "re-simulate it to derive them"}, 404)
-            from world.physiography import region_detail
-            detail = region_detail(
-                report, urllib.parse.unquote(path.split("/")[5]))
-            if detail is None:
-                return self._send_json(
-                    {"error": "Physiographic region not found"}, 404)
-            return self._send_json(
-                detail,
-                body_etag=True,
-                cache_control="private, no-cache, must-revalidate")
-
-        elif path.startswith("/api/worlds/") and path.endswith("/physiography"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            report = read_json(
-                os.path.join(world_dir, "physiography.json"), None)
-            if not report:
-                return self._send_json(
-                    {"error": "This world has no physiographic regions; "
-                              "re-simulate it to derive them"}, 404)
-            return self._send_json(report)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/lore-map"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.lore_map import build_lore_overlay
-                return self._send_json(build_lore_overlay(world_dir))
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/regions"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.regions import region_catalog
-                return self._send_json(region_catalog(world_dir))
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
         elif path.startswith("/api/worlds/") and path.endswith("/region/image"):
             world_id = path.split("/")[3]
             world_dir = self._resolve_world_dir(world_id)
@@ -1393,83 +1298,6 @@ class StudioHandler(BaseHTTPRequestHandler):
                     float(query.get("lon", ["0"])[0]),
                     float(query.get("radius_km", ["1200"])[0]),
                 ))
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, KeyError, TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/cartographer-packs"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            from world.cartographer_packs import build_cartographer_packs
-            return self._send_json(build_cartographer_packs(
-                build_map_catalog(world_id, world_dir)))
-
-        elif path.startswith("/api/worlds/") and path.endswith("/health"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.health import load_or_build_simulation_health
-                return self._send_json(load_or_build_simulation_health(world_dir))
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, KeyError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/campaigns"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.campaign import load_campaigns
-                return self._send_json(load_campaigns(world_dir))
-            except (OSError, KeyError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and \
-                path.endswith("/campaigns/snapshot-diff"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.campaign import compare_snapshots
-                return self._send_json(compare_snapshots(
-                    world_dir,
-                    (query.get("campaign_id") or [""])[0],
-                    (query.get("before") or [""])[0],
-                    (query.get("after") or [""])[0] or None))
-            except KeyError as exc:
-                return self._send_json({"error": self._error_text(exc)}, 404)
-            except (OSError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/regional-projects"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.regional_projects import load_regional_projects
-                return self._send_json(load_regional_projects(world_dir))
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, KeyError, TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/historical-map"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.historical_maps import load_historical_map
-                return self._send_json(load_historical_map(world_dir))
             except FileNotFoundError as exc:
                 return self._send_json({"error": str(exc)}, 404)
             except (OSError, KeyError, TypeError, ValueError) as exc:
@@ -1562,63 +1390,6 @@ class StudioHandler(BaseHTTPRequestHandler):
             except (OSError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
 
-        elif path.startswith("/api/worlds/") and path.endswith("/climate-why"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            latitude, ok = self._number_field(
-                {"lat": (query.get("lat") or ["0"])[0]}, "lat", 0.0,
-                cast=float)
-            if not ok:
-                return
-            longitude, ok = self._number_field(
-                {"lon": (query.get("lon") or ["0"])[0]}, "lon", 0.0,
-                cast=float)
-            if not ok:
-                return
-            try:
-                from world.climate_explain import explain
-                return self._send_json(explain(world_dir, latitude, longitude))
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/cell"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                latitude = float(query.get("lat", [""])[0])
-                longitude = float(query.get("lon", [""])[0])
-                return self._send_json(
-                    inspect_world_cell(world_dir, latitude, longitude))
-            except (TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/edits"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            from world.edit_schema import flatten_operations, SCHEMA_VERSION
-            from world.override import get_world_overrides
-            manifest = load_manifest(world_dir) or {}
-            overrides = get_world_overrides(world_dir)
-            return self._send_json({
-                "schema_version": SCHEMA_VERSION,
-                "world_id": world_id,
-                "active_revision": manifest.get("active_revision"),
-                "operations": flatten_operations(overrides),
-                # Replacement rebuilds need the whole record, including
-                # unknown forward-compatible keys that are not UI operations.
-                "overrides": overrides,
-            })
-
         elif (path.startswith("/api/worlds/")
               and path.endswith("/feature-selection")):
             world_id = path.split("/")[3]
@@ -1674,24 +1445,6 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return self._send_json({"error": str(exc)}, 404)
             except (OSError, KeyError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/maps"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                return self._send_json(build_map_catalog(world_id, world_dir))
-            except (EOFError, OSError, KeyError, TypeError, ValueError,
-                    zipfile.BadZipFile) as exc:
-                # Keep this endpoint JSON-shaped even when an individual
-                # saved product is unreadable so the dashboard can retry and
-                # explain the problem instead of failing on an HTML error.
-                return self._send_json({
-                    "error": "The generated map catalogue is temporarily unavailable.",
-                    "detail": str(exc),
-                    "world_id": world_id,
-                }, 503)
 
         elif (path.startswith("/api/worlds/")
               and path.endswith("/scaled-map")
@@ -2081,25 +1834,6 @@ class StudioHandler(BaseHTTPRequestHandler):
                     zip_path, download_name=f"{world_id}_obsidian_vault.zip",
                     content_type="application/zip")
             return self._send_json({"error": "Codex vault zip not found"}, 404)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/lore_overrides"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            from world.lore_override import get_lore_overrides
-            return self._send_json({"overrides": get_lore_overrides(world_dir)})
-
-        elif path.startswith("/api/worlds/") and path.endswith("/names"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            from world.naming import load_name_choices
-            return self._send_json({
-                "registry": read_json(os.path.join(world_dir, "name_registry.json"), {}),
-                "choices": load_name_choices(world_dir),
-            })
 
         elif path.startswith("/api/worlds/"):
             world_id = path.split("/")[3]

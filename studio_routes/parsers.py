@@ -17,6 +17,8 @@ class JsonResponse:
 
     body: JsonObject
     status: int = 200
+    body_etag: bool = False
+    cache_control: str = "no-store"
 
 
 class RequestValidationError(ValueError):
