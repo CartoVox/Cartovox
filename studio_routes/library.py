@@ -1,0 +1,298 @@
+"""Declarative Library reads, world detail, and recoverable deletion."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+import dataclasses
+from dataclasses import dataclass
+import os
+import re
+from typing import Any, Literal
+
+from studio_routes.parsers import JsonResponse, query_flag, query_value
+from studio_routes.request import resolve_world_directory
+from world.manifest import load_manifest, read_json
+
+
+Query = Mapping[str, Sequence[str]]
+Context = Mapping[str, Callable[..., Any]]
+RouteAdapter = Callable[
+    [str | None, str | None, Query, Mapping[str, str], Context], JsonResponse]
+
+
+@dataclass(frozen=True)
+class LibraryRoute:
+    """One read/delete route owned by the saved-project Library."""
+
+    method: Literal["GET", "DELETE"]
+    pattern: str
+    expression: re.Pattern[str]
+    adapter: RouteAdapter
+    requires_world: bool = False
+
+
+def _exact(method: Literal["GET", "DELETE"], path: str,
+           adapter: RouteAdapter) -> LibraryRoute:
+    return LibraryRoute(method, path, re.compile(f"^{re.escape(path)}$"), adapter)
+
+
+def _world_route(method: Literal["GET", "DELETE"], pattern: str, suffix: str,
+                 adapter: RouteAdapter, *,
+                 requires_world: bool = True) -> LibraryRoute:
+    return LibraryRoute(
+        method, pattern,
+        re.compile(rf"^/api/worlds/(?P<world_id>[^/]+){suffix}$"),
+        adapter, requires_world,
+    )
+
+
+def _context(context: Context, name: str) -> Callable[..., Any]:
+    callback = context.get(name)
+    if callback is None:
+        raise RuntimeError(f"Library route lacks context {name}")
+    return callback
+
+
+def get_search(_world_id: str | None, _world_dir: str | None, query: Query,
+               _params: Mapping[str, str], context: Context) -> JsonResponse:
+    from world.manager import rebuild_search_index
+    from world.search_index import load_index, search
+
+    worlds_root = str(_context(context, "worlds_root")())
+    index = load_index(worlds_root)
+    if not index or query_flag(query, "refresh"):
+        index = rebuild_search_index()
+    try:
+        limit = int(query_value(query, "limit", "40"))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "limit must be a number"}, 400)
+    kinds = [kind for kind in (query.get("kind") or []) if kind]
+    return JsonResponse(search(
+        index, query_value(query, "q", "") or "", limit=limit,
+        world_id=query_value(query, "world_id", "") or "",
+        kinds=kinds or None))
+
+
+def _saved_world_seed(world_dir: str) -> int | None:
+    manifest = load_manifest(world_dir) or {}
+    seed = manifest.get("seed")
+    if seed is None:
+        from world.manager import _saved_seed
+        seed = _saved_seed(world_dir)
+    try:
+        return None if seed is None else int(seed)
+    except (TypeError, ValueError):
+        return None
+
+
+def get_build_record(world_id: str | None, world_dir: str | None,
+                     _query: Query, _params: Mapping[str, str],
+                     _context_map: Context) -> JsonResponse:
+    assert world_id is not None and world_dir is not None
+    from world.config import load_saved_config
+    from world.presets import get_preset_config
+    from world.setting_help import provenance
+
+    manifest = load_manifest(world_dir) or {}
+    saved_raw = read_json(
+        os.path.join(world_dir, "world_config.json"), {}) or {}
+    if not saved_raw:
+        return JsonResponse({
+            "world_id": world_id,
+            "recorded": False,
+            "note": (
+                "This world has no saved configuration, so what it was built "
+                "with cannot be recovered."),
+        })
+    saved_cfg, migration = load_saved_config(saved_raw)
+    preset_key = str(manifest.get("preset") or "balanced")
+    preset_cfg = get_preset_config(preset_key)
+
+    shape_fields = {
+        "width", "height", "moisture_iterations", "current_iterations",
+    }
+    skipped = 0
+    changed, from_preset = [], []
+    for field in dataclasses.fields(saved_cfg):
+        name = field.name
+        if name == "out_dir" or name.endswith("_path"):
+            skipped += 1
+            continue
+        preset_value = getattr(preset_cfg, name, None)
+        author_value = getattr(saved_cfg, name, None)
+        record = provenance(name, preset_value, author_value)
+        if name in shape_fields:
+            continue
+        entry = {
+            "field": name,
+            "value": record.get("value", record["preset"]),
+            "default": record["default"],
+            "preset": record["preset"],
+        }
+        if record["changed"]:
+            changed.append(entry)
+        elif record["from_preset"]:
+            from_preset.append(entry)
+
+    width = getattr(saved_cfg, "width", None)
+    full_width = getattr(preset_cfg, "width", None)
+    resolution = {
+        "width": width,
+        "height": getattr(saved_cfg, "height", None),
+        "full_width": full_width,
+        "full_height": getattr(preset_cfg, "height", None),
+        "reduced": bool(width and full_width and width < full_width),
+    }
+    atlas_dir = os.path.join(world_dir, "atlas")
+    plate_files = []
+    if os.path.isdir(atlas_dir):
+        plate_files = [
+            name for name in os.listdir(atlas_dir)
+            if name.lower().endswith(".png")
+        ]
+    return JsonResponse({
+        "world_id": world_id,
+        "recorded": True,
+        "seed": _saved_world_seed(world_dir),
+        "preset": preset_key,
+        "changed": changed,
+        "from_preset": from_preset,
+        "resolution": resolution,
+        "field_count": len(dataclasses.fields(saved_cfg)) - skipped,
+        "migration": migration,
+        "sources": {
+            "terrain_import": bool(saved_raw.get("terrain_heightmap_path")),
+            "tectonic_intent": bool(saved_raw.get("tectonic_intent_path")),
+            "geologic_foundation": bool(
+                saved_raw.get("geologic_foundation_path")),
+        },
+        "atlas": {
+            "plate_count": len(plate_files),
+            "source_available": os.path.isfile(
+                os.path.join(world_dir, "atlas_source.json")),
+        },
+    })
+
+
+def get_worlds(_world_id: str | None, _world_dir: str | None, _query: Query,
+               _params: Mapping[str, str], context: Context) -> JsonResponse:
+    from world.manager import list_worlds
+    _context(context, "reconcile")()
+    return JsonResponse({"worlds": list_worlds()})
+
+
+def get_rebuilt_library(_world_id: str | None, _world_dir: str | None,
+                        _query: Query, _params: Mapping[str, str],
+                        _context_map: Context) -> JsonResponse:
+    from world.manager import rebuild_index
+    return JsonResponse(rebuild_index())
+
+
+def get_trash(_world_id: str | None, _world_dir: str | None, _query: Query,
+              _params: Mapping[str, str],
+              _context_map: Context) -> JsonResponse:
+    from world.trash import prune_trash, trash_state
+    expired = prune_trash()
+    state = trash_state()
+    state["expired_now"] = [
+        {key: row[key] for key in ("entry_id", "name", "size_bytes")}
+        for row in expired
+    ]
+    return JsonResponse(state)
+
+
+def _config_migration_note(world_dir: str) -> dict:
+    from world.config import describe_config_migration, load_saved_config
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {})
+    if not isinstance(saved, dict) or not saved:
+        return {"is_current": True, "no_saved_config": True}
+    _cfg, report = load_saved_config(saved)
+    report["summary"] = describe_config_migration(report)
+    return report
+
+
+def get_world_detail(world_id: str | None, world_dir: str | None,
+                     _query: Query, _params: Mapping[str, str],
+                     context: Context) -> JsonResponse:
+    assert world_id is not None and world_dir is not None
+    from world.manager import get_world
+    _context(context, "reconcile")(world_id)
+    world = get_world(world_id)
+    if not world:
+        return JsonResponse({"error": "World not found"}, 404)
+    world["config_migration"] = _config_migration_note(world_dir)
+    return JsonResponse(world)
+
+
+def get_generation_status(
+        _world_id: str | None, _world_dir: str | None, query: Query,
+        _params: Mapping[str, str], context: Context) -> JsonResponse:
+    try:
+        since = max(0, int(query_value(query, "since", "0")))
+    except (TypeError, ValueError):
+        since = 0
+    snapshot = _context(context, "generation_status")(
+        query_value(query, "world_id", "") or "",
+        query_value(query, "seed", "") or "",
+        since,
+    )
+    return JsonResponse(snapshot)
+
+
+def delete_saved_world(world_id: str | None, _world_dir: str | None,
+                       _query: Query, _params: Mapping[str, str],
+                       context: Context) -> JsonResponse:
+    assert world_id is not None
+    active, success = _context(context, "delete_world")(world_id)
+    if active:
+        return JsonResponse({
+            "error": (
+                "This project has an active job. Cancel it and wait for "
+                "termination before removing the project."),
+            "world_id": world_id,
+            "status": "generation_in_progress",
+        }, 409)
+    return JsonResponse({"success": success})
+
+
+LIBRARY_ROUTES = (
+    _exact("GET", "/api/search", get_search),
+    _world_route("GET", "/api/worlds/{world_id}/build-record",
+                 "/build-record", get_build_record),
+    _exact("GET", "/api/worlds", get_worlds),
+    _exact("GET", "/api/library/rebuild", get_rebuilt_library),
+    _exact("GET", "/api/trash", get_trash),
+    _exact("GET", "/api/generate/status", get_generation_status),
+    _world_route("GET", "/api/worlds/{world_id}", "", get_world_detail),
+    _world_route("DELETE", "/api/worlds/{world_id}", "", delete_saved_world,
+                 requires_world=False),
+)
+
+
+def dispatch_library_route(
+    method: str,
+    path: str,
+    *,
+    query: Query | None,
+    worlds_root: str,
+    context: Context | None = None,
+) -> JsonResponse | None:
+    """Dispatch a registered Library route, or return None."""
+
+    for route in LIBRARY_ROUTES:
+        if route.method != method:
+            continue
+        match = route.expression.fullmatch(path)
+        if match is None:
+            continue
+        params = match.groupdict()
+        world_id = params.get("world_id")
+        world_dir = None
+        if route.requires_world:
+            assert world_id is not None
+            world_dir, error = resolve_world_directory(worlds_root, world_id)
+            if error:
+                return JsonResponse(error.body, error.status)
+        return route.adapter(
+            world_id, world_dir, query or {}, params, context or {})
+    return None

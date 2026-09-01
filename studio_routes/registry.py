@@ -22,6 +22,7 @@ from studio_routes.read import (
 from studio_routes.settings import (
     get_config, get_setting_preview, get_settings_help, post_settings_help,
 )
+from studio_routes.library import LIBRARY_ROUTES, dispatch_library_route
 from studio_routes.world_read import (
     WORLD_READ_ROUTES, dispatch_world_read_route,
 )
@@ -96,6 +97,10 @@ def route_inventory() -> list[dict[str, str]]:
         "identity": f"{route.method} {route.pattern}",
         "method": route.method, "pattern": route.pattern,
     } for route in WORLD_MUTATION_ROUTES)
+    routes.extend({
+        "identity": f"{route.method} {route.pattern}",
+        "method": route.method, "pattern": route.pattern,
+    } for route in LIBRARY_ROUTES)
     return sorted(routes, key=lambda row: row["identity"])
 
 

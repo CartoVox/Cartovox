@@ -1,0 +1,147 @@
+"""Phase 5.2 Library, status-read, and recoverable-delete extraction."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from unittest.mock import patch
+
+from professionalization_world import build_professionalization_world
+from studio_routes.library import LIBRARY_ROUTES, dispatch_library_route
+from studio_routes.registry import route_inventory
+
+
+WORLD_ID = "world_professionalization"
+
+
+def _dispatch(root: Path, method: str, path: str, query=None, context=None):
+    return dispatch_library_route(
+        method, path, query=query or {}, worlds_root=str(root),
+        context=context or {})
+
+
+def test_library_registry_is_unique_governed_and_matches_examples():
+    keys = [(route.method, route.pattern) for route in LIBRARY_ROUTES]
+    assert len(keys) == len(set(keys)) == 8
+    inventory = {
+        (row["method"], row["pattern"]) for row in route_inventory()
+    }
+    assert set(keys) <= inventory
+    for route in LIBRARY_ROUTES:
+        path = route.pattern.replace("{world_id}", WORLD_ID)
+        assert route.expression.fullmatch(path), route.pattern
+
+
+def test_library_dispatch_validates_world_reads_but_delete_stays_idempotent(
+        tmp_path):
+    missing = _dispatch(
+        tmp_path, "GET", f"/api/worlds/{WORLD_ID}",
+        context={"reconcile": lambda *_args: None})
+    assert missing.status == 404 and missing.body == {"error": "World not found"}
+
+    calls = []
+    deleted = _dispatch(
+        tmp_path, "DELETE", f"/api/worlds/{WORLD_ID}",
+        context={"delete_world": lambda world_id: (
+            calls.append(world_id) or False, False)})
+    assert calls == [WORLD_ID]
+    assert deleted.body == {"success": False}
+
+
+def test_search_preserves_filters_refresh_and_numeric_validation(tmp_path):
+    with (
+        patch("world.search_index.load_index", return_value={}) as load,
+        patch("world.manager.rebuild_search_index",
+              return_value={"records": []}) as rebuild,
+        patch("world.search_index.search",
+              return_value={"results": []}) as search,
+    ):
+        response = _dispatch(
+            tmp_path, "GET", "/api/search",
+            {"q": ["harbor"], "limit": ["12"], "kind": ["place"]},
+            {"worlds_root": lambda: str(tmp_path)})
+    load.assert_called_once_with(str(tmp_path))
+    rebuild.assert_called_once_with()
+    search.assert_called_once_with(
+        {"records": []}, "harbor", limit=12, world_id="",
+        kinds=["place"])
+    assert response.body == {"results": []}
+
+    invalid = _dispatch(
+        tmp_path, "GET", "/api/search", {"limit": ["many"]},
+        {"worlds_root": lambda: str(tmp_path)})
+    assert invalid.status == 400
+    assert invalid.body == {"error": "limit must be a number"}
+
+
+def test_world_listing_rebuild_trash_and_status_delegate_explicit_context(
+        tmp_path):
+    reconciled = []
+    with patch(
+            "world.manager.list_worlds",
+            return_value=[{"id": WORLD_ID}]) as listing:
+        response = _dispatch(
+            tmp_path, "GET", "/api/worlds", context={
+                "reconcile": lambda *args: reconciled.append(args),
+            })
+    listing.assert_called_once_with()
+    assert reconciled == [()]
+    assert response.body == {"worlds": [{"id": WORLD_ID}]}
+
+    with patch("world.manager.rebuild_index", return_value={"worlds": []}):
+        assert _dispatch(
+            tmp_path, "GET", "/api/library/rebuild").body == {"worlds": []}
+
+    expired = {"entry_id": "trash_1", "name": "Old", "size_bytes": 42}
+    with (
+        patch("world.trash.prune_trash", return_value=[expired]),
+        patch("world.trash.trash_state", return_value={"entries": []}),
+    ):
+        response = _dispatch(tmp_path, "GET", "/api/trash")
+    assert response.body["expired_now"] == [expired]
+
+    status_calls = []
+    response = _dispatch(
+        tmp_path, "GET", "/api/generate/status",
+        {"world_id": [WORLD_ID], "seed": ["42"], "since": ["3"]},
+        {"generation_status": lambda *args: (
+            status_calls.append(args) or {"status": "running"})})
+    assert status_calls == [(WORLD_ID, "42", 3)]
+    assert response.body == {"status": "running"}
+
+
+def test_build_record_and_world_detail_use_saved_project_facts(tmp_path):
+    world = build_professionalization_world(tmp_path)
+    record = _dispatch(
+        tmp_path, "GET", f"/api/worlds/{WORLD_ID}/build-record")
+    assert record.status == 200
+    assert record.body["recorded"] is True
+    assert record.body["world_id"] == WORLD_ID
+    assert record.body["seed"] == 20260830
+    assert "resolution" in record.body and "sources" in record.body
+
+    reconciled = []
+    with patch("world.manager.get_world", return_value={
+            "id": WORLD_ID, "name": "Fixture World"}):
+        detail = _dispatch(
+            tmp_path, "GET", f"/api/worlds/{WORLD_ID}", context={
+                "reconcile": lambda world_id: reconciled.append(world_id),
+            })
+    assert reconciled == [WORLD_ID]
+    assert detail.body["name"] == "Fixture World"
+    assert "config_migration" in detail.body
+    assert world.is_dir()
+
+
+def test_recoverable_delete_preserves_active_job_conflict(tmp_path):
+    response = _dispatch(
+        tmp_path, "DELETE", f"/api/worlds/{WORLD_ID}", context={
+            "delete_world": lambda _world_id: (True, False),
+        })
+    assert response.status == 409
+    assert response.body == {
+        "error": (
+            "This project has an active job. Cancel it and wait for termination "
+            "before removing the project."),
+        "world_id": WORLD_ID,
+        "status": "generation_in_progress",
+    }

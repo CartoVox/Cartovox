@@ -42,7 +42,7 @@ from studio_routes.parsers import (
     query_flag as parse_query_flag,
 )
 from studio_routes.registry import (
-    dispatch_exact_route, dispatch_world_export_route,
+    dispatch_exact_route, dispatch_library_route, dispatch_world_export_route,
     dispatch_world_mutation_route, dispatch_world_read_route,
     dispatch_world_tool_route,
 )
@@ -85,26 +85,6 @@ def _histories_dir() -> str:
     return os.path.join(worlds_dir(), ".geologic-history")
 
 
-def _config_migration_note(world_dir: str) -> dict:
-    """What re-simulating this world would have to fill in from defaults.
-
-    Old configs have always loaded; the fields Atlas has gained since were
-    filled silently. Reporting it here means an author sees the difference
-    before asking for a re-simulation, not only afterwards in the run log.
-
-    Takes an already-resolved directory: a world id must reach the library
-    root through _resolve_world_dir, never through a bare join.
-    """
-    from world.config import describe_config_migration, load_saved_config
-    try:
-        saved = read_json(os.path.join(world_dir, "world_config.json"), {})
-    except OSError:
-        return {"is_current": True}
-    if not isinstance(saved, dict) or not saved:
-        return {"is_current": True, "no_saved_config": True}
-    _cfg, report = load_saved_config(saved)
-    report["summary"] = describe_config_migration(report)
-    return report
 # Python supplements its built-in MIME table from the Windows registry. A
 # machine-level .js association can therefore make the same frozen build serve
 # scripts as text/plain. WebView2 correctly refuses that response because Atlas
@@ -298,6 +278,46 @@ def render_job_snapshot(world_id: str) -> Dict[str, Any]:
     with RENDER_JOBS_LOCK:
         job = RENDER_JOBS.get(world_id)
         return dict(job) if job else {"status": "idle"}
+
+
+def generation_status_snapshot(
+        world_id: str, seed: str, since: int) -> Dict[str, Any]:
+    """Return one immutable, incrementally paged generation job status."""
+
+    idle = {"status": "idle", "logs": [], "log_total": 0, "progress": 0}
+    with JOBS_LOCK:
+        if world_id and world_id in JOBS:
+            job = JOBS[world_id]
+        elif seed:
+            try:
+                seed_id = int(seed)
+            except ValueError:
+                seed_id = None
+            job = next(
+                (row for row in JOBS.values() if row.get("seed") == seed_id),
+                idle,
+            )
+        else:
+            job = idle
+        snapshot = dict(job)
+        logs = snapshot.pop("logs", [])
+        snapshot["log_total"] = len(logs)
+        snapshot["logs"] = logs[since:] if since <= len(logs) else logs
+        snapshot["log_from"] = since if since <= len(logs) else 0
+        if snapshot.get("status") == "running" and snapshot.get("started_at"):
+            snapshot["elapsed"] = round(
+                time.time() - snapshot["started_at"], 1)
+    return snapshot
+
+
+def delete_world_if_idle(world_id: str) -> tuple[bool, bool]:
+    """Atomically refuse an active project or move an idle one to trash."""
+
+    with JOBS_LOCK:
+        job = JOBS.get(world_id)
+        active = bool(job and job.get("status") == "running")
+        success = False if active else delete_world(world_id)
+    return active, success
 
 
 def _query_flag(query, name: str, default: bool = False) -> bool:
@@ -891,143 +911,18 @@ class StudioHandler(BaseHTTPRequestHandler):
         if response is not None:
             return self._send_registered_response(response)
 
-        if path == "/api/search":
-            # One index over the whole library, rebuilt on demand when it is
-            # missing or older than the newest world.
-            from world.manager import rebuild_search_index
-            from world.search_index import load_index, search
-            index = load_index(worlds_dir())
-            if not index or _query_flag(query, "refresh"):
-                index = rebuild_search_index()
-            limit, ok = self._number_field(
-                {"limit": (query.get("limit") or ["40"])[0]}, "limit", 40)
-            if not ok:
-                return
-            kinds = [k for k in (query.get("kind") or []) if k]
-            return self._send_json(search(
-                index, (query.get("q") or [""])[0], limit=limit,
-                world_id=(query.get("world_id") or [""])[0],
-                kinds=kinds or None))
+        response = dispatch_library_route(
+            "GET", path, query=query, worlds_root=worlds_dir(),
+            context={
+                "worlds_root": worlds_dir,
+                "reconcile": _reconcile_interrupted_generations,
+                "generation_status": generation_status_snapshot,
+            },
+        )
+        if response is not None:
+            return self._send_registered_response(response)
 
-        elif path.startswith("/api/worlds/") and path.endswith("/build-record"):
-            # How this world was built, for an author looking at it later.
-            #
-            # `world_config.json` holds all 336 resolved fields, and printing
-            # them would answer nothing: almost none of them were chosen. What
-            # an author wants is the short list they are responsible for — the
-            # seed, the preset, and the settings that differ from what that
-            # preset asked for.
-            #
-            # The run shape is reported from what is on disk rather than from
-            # the record, because the record does not hold it: Quick versus
-            # full and the atlas toggles are studio run options, not config
-            # fields. Saying "plates present" is true; saying "you chose Quick"
-            # would be a guess dressed as provenance.
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            # `dataclasses` and `get_preset_config` are module-level imports.
-            # Re-importing them here would make both names local to this whole
-            # dispatch function, so every earlier branch that uses them — the
-            # preset route among them — would raise UnboundLocalError.
-            from world.config import load_saved_config
-            from world.setting_help import provenance
-
-            manifest = load_manifest(world_dir) or {}
-            saved_raw = read_json(
-                os.path.join(world_dir, "world_config.json"), {}) or {}
-            if not saved_raw:
-                return self._send_json({
-                    "world_id": world_id,
-                    "recorded": False,
-                    "note": ("This world has no saved configuration, so what it "
-                             "was built with cannot be recovered."),
-                })
-            saved_cfg, migration = load_saved_config(saved_raw)
-            preset_key = str(manifest.get("preset") or "balanced")
-            preset_cfg = get_preset_config(preset_key)
-
-            # Two kinds of field are not author decisions and must not be
-            # listed as though they were.
-            #
-            # Paths are bookkeeping, and `out_dir` is an absolute path on this
-            # machine — echoing it to the client would put the author's
-            # directory layout in a panel about world design. What those files
-            # mean is already reported as the `sources` booleans below.
-            #
-            # The grid and its iteration counts are how a Quick run manifests.
-            # They differ from the preset, but the author chose "Quick", not
-            # "moisture_iterations: 140". Reported as run shape instead, which
-            # is the true statement.
-            SHAPE_FIELDS = {"width", "height", "moisture_iterations",
-                            "current_iterations"}
-            skipped = 0
-            changed, from_preset = [], []
-            for field in dataclasses.fields(saved_cfg):
-                name = field.name
-                if name == "out_dir" or name.endswith("_path"):
-                    skipped += 1
-                    continue
-                preset_value = getattr(preset_cfg, name, None)
-                author_value = getattr(saved_cfg, name, None)
-                record = provenance(name, preset_value, author_value)
-                if name in SHAPE_FIELDS:
-                    continue
-                entry = {"field": name, "value": record.get(
-                    "value", record["preset"]), "default": record["default"],
-                    "preset": record["preset"]}
-                if record["changed"]:
-                    changed.append(entry)
-                elif record["from_preset"]:
-                    from_preset.append(entry)
-
-            width = getattr(saved_cfg, "width", None)
-            height = getattr(saved_cfg, "height", None)
-            full_width = getattr(preset_cfg, "width", None)
-            resolution = {
-                "width": width,
-                "height": height,
-                "full_width": full_width,
-                "full_height": getattr(preset_cfg, "height", None),
-                # Said as an observation, not as a recovered choice: the run
-                # option itself is not in the record.
-                "reduced": bool(width and full_width and width < full_width),
-            }
-
-            plates_dir = os.path.join(world_dir, "atlas")
-            plate_files = []
-            if os.path.isdir(plates_dir):
-                plate_files = [name for name in os.listdir(plates_dir)
-                               if name.lower().endswith(".png")]
-            return self._send_json({
-                "world_id": world_id,
-                "recorded": True,
-                "seed": _saved_world_seed(world_dir),
-                "preset": preset_key,
-                "changed": changed,
-                "from_preset": from_preset,
-                "resolution": resolution,
-                "field_count": len(dataclasses.fields(saved_cfg)) - skipped,
-                "migration": migration,
-                "sources": {
-                    "terrain_import": bool(saved_raw.get("terrain_heightmap_path")),
-                    "tectonic_intent": bool(saved_raw.get("tectonic_intent_path")),
-                    "geologic_foundation": bool(
-                        saved_raw.get("geologic_foundation_path")),
-                },
-                "atlas": {
-                    "plate_count": len(plate_files),
-                    "source_available": os.path.isfile(
-                        os.path.join(world_dir, "atlas_source.json")),
-                },
-            })
-
-        elif path == "/api/worlds":
-            _reconcile_interrupted_generations()
-            return self._send_json({"worlds": list_worlds()})
-
-        elif path == "/api/geologic-histories":
+        if path == "/api/geologic-histories":
             return self._send_json({"histories": _list_geologic_histories()})
 
         elif path == "/api/geologic-history/initial-continent":
@@ -1072,69 +967,6 @@ class StudioHandler(BaseHTTPRequestHandler):
                     return self._send_json(_history_response(history_id, manifest))
                 return self._send_json({"error": "Geological history not found"}, 404)
             return self._send_json({"error": "Geological history route not found"}, 404)
-
-        elif path == "/api/library/rebuild":
-            return self._send_json(rebuild_index())
-
-        elif path == "/api/trash":
-            from world.trash import prune_trash, trash_state
-            # Expiry is applied when the author looks, not on a timer: a
-            # background sweep in a desktop app that may be closed for weeks
-            # would be the least predictable moment to destroy something.
-            expired = prune_trash()
-            state = trash_state()
-            state["expired_now"] = [
-                {key: row[key] for key in ("entry_id", "name", "size_bytes")}
-                for row in expired
-            ]
-            return self._send_json(state)
-
-        elif path.startswith("/api/worlds/"):
-            world_id = path.split("/")[3]
-            _reconcile_interrupted_generations(world_id)
-            world = get_world(world_id)
-            if world:
-                world_dir = self._resolve_world_dir(world_id)
-                if world_dir is None:
-                    return
-                # So the author is told what re-simulating would fill in
-                # *before* they ask for it, not only in the run log.
-                world["config_migration"] = _config_migration_note(world_dir)
-                return self._send_json(world)
-            return self._send_json({"error": "World not found"}, 404)
-
-        elif path == "/api/generate/status":
-            world_id = query.get("world_id", [""])[0]
-            seed = query.get("seed", [""])[0]
-            try:
-                since = max(0, int(query.get("since", ["0"])[0]))
-            except ValueError:
-                since = 0
-            idle = {"status": "idle", "logs": [], "log_total": 0, "progress": 0}
-            with JOBS_LOCK:
-                if world_id and world_id in JOBS:
-                    job = JOBS[world_id]
-                elif seed:
-                    try:
-                        sid = int(seed)
-                    except ValueError:
-                        sid = None
-                    job = next((j for j in JOBS.values() if j.get("seed") == sid),
-                               idle)
-                else:
-                    job = idle
-                # Copy under the lock: the worker thread is appending to this
-                # same dict, and json.dumps runs outside it.
-                out = dict(job)
-                logs = out.pop("logs", [])
-                out["log_total"] = len(logs)
-                # Send only what the client has not seen. A fourteen-minute run
-                # otherwise re-sends its whole transcript once a second.
-                out["logs"] = logs[since:] if since <= len(logs) else logs
-                out["log_from"] = since if since <= len(logs) else 0
-                if out.get("status") == "running" and out.get("started_at"):
-                    out["elapsed"] = round(time.time() - out["started_at"], 1)
-            return self._send_json(out)
 
         # -------------------------------------------------------------
         # Static Web UI Files
@@ -3170,25 +3002,11 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
-        if path.startswith("/api/worlds/"):
-            world_id = path.split("/")[3]
-            # Keep the job-state check and recoverable move inside the same
-            # lock. Otherwise a deletion request can race a worker that still
-            # owns and writes to the project directory.
-            with JOBS_LOCK:
-                job = JOBS.get(world_id)
-                active = bool(job and job.get("status") == "running")
-                success = False if active else delete_world(world_id)
-            if active:
-                return self._send_json({
-                    "error": (
-                        "This project has an active job. Cancel it and wait "
-                        "for termination before removing the project."
-                    ),
-                    "world_id": world_id,
-                    "status": "generation_in_progress",
-                }, 409)
-            return self._send_json({"success": success})
+        response = dispatch_library_route(
+            "DELETE", path, query={}, worlds_root=worlds_dir(),
+            context={"delete_world": delete_world_if_idle})
+        if response is not None:
+            return self._send_registered_response(response)
         self.send_error(404)
 
 
