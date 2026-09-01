@@ -146,6 +146,26 @@ def test_stale_ground_check_cannot_replace_an_edited_brief():
     assert result == {"value": None, "verdicts": "", "name": "After"}
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_global_create_reset_can_clear_the_saved_nation_draft():
+    result = _run("""
+      const stored={};const storage={getItem:key=>stored[key]||null,
+        setItem:(key,value)=>stored[key]=value};
+      const controller=nationBrief.create({document,storage,
+        fetch:async()=>({ok:true,async json(){return {};}})});
+      controller.init();controller.addRealm();
+      const before=controller.state().realms.length;
+      const cleared=controller.clear();
+      process.stdout.write(JSON.stringify({before,cleared,
+        after:controller.state().realms.length,
+        persisted:JSON.parse(stored['atlas.nationBrief'])}));
+    """)
+    assert result == {
+        "before": 1, "cleared": True, "after": 0,
+        "persisted": {"realms": []},
+    }
+
+
 def test_module_loads_before_app_and_keeps_private_shims():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     app = (WEB / "app.js").read_text(encoding="utf-8")

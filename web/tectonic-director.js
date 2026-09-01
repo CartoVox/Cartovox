@@ -270,6 +270,20 @@
         if (problems) problems.innerHTML = '';
       }
 
+      function clearAll() {
+        director.doc = emptyDocument();
+        director.applied = emptyDocument();
+        director.undo = [];
+        director.selected = null;
+        director.marginStart = null;
+        invalidateCheck();
+        saveApplied();
+        render();
+        updateDraftUI(
+          'Tectonic draft and applied brief returned to generated defaults.');
+        return true;
+      }
+
       function plateOptions() {
         return [{ value: '', label: '—' }].concat(
           director.doc.plates.map(plate => ({
@@ -1044,6 +1058,7 @@
         undo,
         reset: resetDraft,
         clear: clearDraft,
+        clearAll,
         renderMap,
         selectMapTool,
         removeMapEntry,

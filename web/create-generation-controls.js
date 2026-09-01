@@ -233,6 +233,24 @@
         return atlasOptions();
       }
 
+      function resetPreferences() {
+        const assign = (id, property, value) => {
+          const control = node(id);
+          if (control) control[property] = value;
+        };
+        assign('header-quick', 'checked', false);
+        assign('header-atlas', 'checked', true);
+        assign('header-atlas-quality', 'value', 'publication');
+        assign('header-atlas-label-output', 'value', 'both');
+        assign('header-atlas-label-profile', 'value', 'balanced');
+        assign('header-lake-display-profile', 'value', 'balanced');
+        assign('header-atlas-world', 'checked', true);
+        assign('header-atlas-continents', 'checked', true);
+        assign('header-atlas-regions', 'checked', true);
+        syncAtlasOptions();
+        return atlasOptions();
+      }
+
       async function cancelGeneration() {
         if (!state.activeJobId) return false;
         const version = ++cancelVersion;
@@ -348,6 +366,7 @@
         focusInvalidSeed,
         savePreferences,
         restorePreferences,
+        resetPreferences,
         atlasOptions,
         cancelGeneration,
         isInitialized: () => initialized,

@@ -161,6 +161,13 @@
           : {};
       }
 
+      async function reset() {
+        taxonomy.profile = 'earthlike';
+        renderPlanetPills();
+        await resolvePlanetComposition();
+        return taxonomy.profile;
+      }
+
       async function initializePlanetClassification() {
         const host = doc.getElementById('planet-pills');
         if (!host) return;
@@ -215,6 +222,7 @@
         resolve: resolvePlanetComposition,
         renderCard: renderPlanetClassCard,
         overrides: planetOverrides,
+        reset,
         currentProfile: () => taxonomy.profile,
         isInitialized: () => initialized,
       });

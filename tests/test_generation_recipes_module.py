@@ -22,7 +22,8 @@ def _run(script):
         textContent:'',classList:{{values:new Set(['hidden']),
           add(name){{this.values.add(name);}},remove(name){{this.values.delete(name);}}}},
         click(){{this.clicked=true;}}}};}}
-      const nodes=new Map(['settings-recipe-status','generation-recipe-note',
+      const nodes=new Map(['settings-recipe-status','settings-draft-status',
+        'generation-recipe-note',
         'generation-recipe-text'].map(id=>[id,control(id)]));
       const select=control('header-preset-select');
       const modal=control('generation-modal');
@@ -111,6 +112,31 @@ def test_draft_waits_for_restore_filters_non_settings_and_disposes_timer():
     assert result["pendingDelay"] == 400
     assert result["timers"] == 0
     assert result["calls"] == [["cancel", 1]]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_pagehide_flushes_the_debounce_and_restored_draft_is_announced():
+    result = _run("""
+      const life={listeners:{},addEventListener(type,handler){this.listeners[type]=handler;},
+        removeEventListener(type,handler){if(this.listeners[type]===handler)
+          delete this.listeners[type];}};
+      const controller=recipeModule.create({...base,window:life});
+      await controller.restoreSettingsDraft();overrides={width:144};
+      controller.queueSettingsDraft();life.listeners.pagehide();
+      const saved=JSON.parse(values.get('atlasStudio.settingsDraft.v1'));
+      const savedStatus=nodes.get('settings-draft-status').textContent;
+      const second=recipeModule.create({...base,window:{}});
+      await second.restoreSettingsDraft();
+      const recovered=nodes.get('settings-draft-status').textContent;
+      controller.dispose();second.dispose();
+      process.stdout.write(JSON.stringify({saved,savedStatus,recovered,
+        pagehideStillInstalled:Boolean(life.listeners.pagehide)}));
+    """)
+    assert result["saved"]["overrides"] == {"width": 144}
+    assert result["saved"]["savedAt"].endswith("Z")
+    assert "Draft saved locally" in result["savedStatus"]
+    assert "Recovered 1 Advanced change" in result["recovered"]
+    assert result["pagehideStillInstalled"] is False
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

@@ -590,6 +590,7 @@ const creationChecklistDomain = window.AtlasCreationChecklist.create({
 
 const generationRecipesDomain = window.AtlasGenerationRecipes.create({
   document,
+  window,
   state,
   storage: localStorage,
   elements: {
@@ -3168,6 +3169,46 @@ function collectSettingsOverrides() {
   return out;
 }
 
+async function resetAllCreateInputs() {
+  const count = Object.keys(collectSettingsOverrides()).length;
+  const hasImport = Boolean(state.terrainImportUpload);
+  const nationCount = nationBriefDomain.payload()?.realms?.length || 0;
+  const hasTectonicIntent = Boolean(tectonicDirectorDomain.payload());
+  const confirmed = await requestConfirmation({
+    eyebrow: 'Create',
+    title: 'Return every Create input to default?',
+    description: [
+      'This resets world shape, seed, Quick/atlas output choices, World Brief,',
+      'Advanced changes, imported terrain, described nations, and applied',
+      'tectonic intent. Saved worlds and named recipes are not deleted.',
+      (count || hasImport || nationCount || hasTectonicIntent)
+        ? ` Pending work found: ${count} Advanced change${count === 1 ? '' : 's'}`
+          + `${hasImport ? ', imported terrain' : ''}`
+          + `${nationCount ? `, ${nationCount} described nation${nationCount === 1 ? '' : 's'}` : ''}`
+          + `${hasTectonicIntent ? ', tectonic intent' : ''}.`
+        : '',
+    ].filter(Boolean).join(' '),
+    confirmLabel: 'Reset Create inputs',
+  });
+  if (!confirmed) return false;
+
+  if (elements.headerSeedInput) elements.headerSeedInput.value = '60613';
+  createGenerationControlsDomain.resetPreferences();
+  syncPresetUI('balanced');
+  await loadSettingsSchema({ reset: true });
+  applyStarterBrief('balanced', true);
+  await planetClassificationDomain.reset();
+  nationBriefDomain.clear();
+  tectonicDirectorDomain.clearAll();
+  clearTerrainImport();
+  clearDomesticationIntent();
+  forgetSettingsDraft();
+  setRecipeStatus('All pending Create inputs returned to built-in defaults.');
+  renderCreateContractInputs();
+  loadCreationChecklist();
+  return true;
+}
+
 async function loadSettingsSchema(options = {}) {
   const result = await advancedSettingsDomain.loadSettingsSchema(options);
   celestialSettingsDomain?.syncFromState();
@@ -3272,6 +3313,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnReset = document.getElementById('btn-settings-reset');
   const btnSaveRecipe = document.getElementById('btn-settings-save-recipe');
   const btnGen = document.getElementById('btn-settings-generate');
+  document.getElementById('btn-reset-create-defaults')
+    ?.addEventListener('click', resetAllCreateInputs);
   if (btnReset) {
     btnReset.addEventListener('click', async () => {
       // Tuning 288 inputs is half an hour of work and this throws all of it

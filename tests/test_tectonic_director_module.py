@@ -156,6 +156,28 @@ def test_late_audit_response_cannot_replace_the_current_world():
     assert result == {"summary": "New world"}
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_global_create_reset_clears_draft_and_applied_tectonic_intent():
+    result = _run("""
+      const stored={'atlas.tectonicIntent':JSON.stringify({name:'Applied',
+        plates:[{id:'p1',lat:0,lon:0}],cratons:[],margins:[],hotspots:[]})};
+      const storage={getItem:key=>stored[key]||null,
+        setItem:(key,value)=>stored[key]=value};
+      const controller=tectonicDirector.create({document,storage,
+        fetch:async()=>({ok:true,async json(){return {stages:[],margin_kinds:[]};}})});
+      controller.init();const before=controller.payload();
+      const cleared=controller.clearAll();
+      process.stdout.write(JSON.stringify({before,cleared,after:controller.payload(),
+        applied:JSON.parse(stored['atlas.tectonicIntent']),
+        draft:JSON.parse(stored['atlas.tectonicIntentDraft'])}));
+    """)
+    assert result["before"]["plates"][0]["id"] == "p1"
+    assert result["cleared"] is True
+    assert result["after"] is None
+    assert result["applied"]["plates"] == []
+    assert result["draft"]["plates"] == []
+
+
 def test_module_loads_before_app_and_keeps_private_compatibility_shims():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     app = (WEB / "app.js").read_text(encoding="utf-8")

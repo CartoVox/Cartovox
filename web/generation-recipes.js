@@ -18,6 +18,7 @@
 
     function create(context = {}) {
       const doc = context.document || {};
+      const win = context.window || {};
       const state = context.state || {};
       const storage = context.storage || {};
       const elements = context.elements || {};
@@ -36,6 +37,14 @@
         || (async () => false);
       let settingsDraftReady = false;
       let settingsDraftTimer = null;
+      const lifecycleListeners = [];
+
+      function setDraftStatus(message, stateName = '') {
+        const host = doc.getElementById?.('settings-draft-status');
+        if (!host) return;
+        host.textContent = message || '';
+        if (host.dataset) host.dataset.state = stateName;
+      }
 
       function orderRecipes(list) {
         const all = list || [];
@@ -293,6 +302,7 @@
         try {
           if (!Object.keys(overrides).length) {
             storage.removeItem?.(SETTINGS_DRAFT_KEY);
+            setDraftStatus('No unsaved Advanced changes.', 'empty');
             return;
           }
           storage.setItem?.(SETTINGS_DRAFT_KEY, JSON.stringify({
@@ -300,7 +310,11 @@
             preset: state.activePreset || 'balanced',
             selection: elements.headerPresetSelect?.value || null,
             overrides,
+            savedAt: new Date().toISOString(),
           }));
+          setDraftStatus(
+            `Draft saved locally · ${Object.keys(overrides).length} change${
+              Object.keys(overrides).length === 1 ? '' : 's'}`, 'saved');
         } catch (_error) { /* The sheet works even without persistent storage. */ }
       }
 
@@ -334,6 +348,7 @@
             selection: typeof draft.selection === 'string'
               ? draft.selection : null,
             overrides,
+            savedAt: typeof draft.savedAt === 'string' ? draft.savedAt : null,
           };
         } catch (_error) {
           return null;
@@ -343,12 +358,16 @@
       function forgetSettingsDraft() {
         try { storage.removeItem?.(SETTINGS_DRAFT_KEY); }
         catch (_error) { /* Nothing to clear is the same outcome. */ }
+        setDraftStatus('No unsaved Advanced changes.', 'empty');
       }
 
       async function restoreSettingsDraft() {
         const draft = readSettingsDraft();
         settingsDraftReady = true;
-        if (!draft) return;
+        if (!draft) {
+          setDraftStatus('No unsaved Advanced changes.', 'empty');
+          return null;
+        }
         const presets = new Set((state.presets || []).map(entry => entry.id));
         if (presets.size && !presets.has(draft.preset)) {
           forgetSettingsDraft();
@@ -364,6 +383,23 @@
           elements.headerPresetSelect.value = recipe.id;
           syncRecipeControls();
         }
+        const count = Object.keys(draft.overrides).length;
+        setDraftStatus(
+          `Recovered ${count} Advanced change${count === 1 ? '' : 's'} from `
+          + 'the temporary local draft.', 'recovered');
+        return draft;
+      }
+
+      function installDraftLifecycle() {
+        const add = (target, type, handler) => {
+          if (!target?.addEventListener) return;
+          target.addEventListener(type, handler);
+          lifecycleListeners.push([target, type, handler]);
+        };
+        add(win, 'pagehide', flushSettingsDraft);
+        add(doc, 'visibilitychange', () => {
+          if (doc.visibilityState === 'hidden') flushSettingsDraft();
+        });
       }
 
       function setGenerationRecipeNote(record) {
@@ -439,7 +475,11 @@
       function dispose() {
         if (settingsDraftTimer) cancel(settingsDraftTimer);
         settingsDraftTimer = null;
+        lifecycleListeners.splice(0).forEach(([target, type, handler]) =>
+          target.removeEventListener?.(type, handler));
       }
+
+      installDraftLifecycle();
 
       return Object.freeze({
         schemaVersion: RECIPE_SCHEMA,
@@ -464,6 +504,7 @@
         readSettingsDraft,
         forgetSettingsDraft,
         restoreSettingsDraft,
+        setDraftStatus,
         setGenerationRecipeNote,
         adjustGeneratedRecipe,
         overridesAreSaved,

@@ -225,6 +225,14 @@
         render();
       }
 
+      function clear() {
+        brief.realms = [];
+        invalidateCheck();
+        save();
+        render();
+        return true;
+      }
+
       async function check() {
         const host = doc.getElementById?.('nation-brief-verdicts');
         const candidate = payload();
@@ -362,6 +370,7 @@
         refresh,
         renderVerdicts,
         addRealm,
+        clear,
         state: () => ({
           realms: copyRows(brief.realms),
           identities: copyRows(brief.identities),

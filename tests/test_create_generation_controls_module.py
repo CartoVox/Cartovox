@@ -141,6 +141,41 @@ def test_preferences_migrate_without_losing_options_and_contract_copy_is_exact()
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_reset_preferences_returns_every_create_output_option_to_default():
+    result = _run("""
+      controls['header-quick'].checked=true;controls['header-atlas'].checked=false;
+      controls['header-atlas-quality'].value='draft';
+      controls['header-atlas-label-output'].value='unlabelled';
+      controls['header-atlas-label-profile'].value='reference';
+      controls['header-lake-display-profile'].value='major';
+      controls['header-atlas-world'].checked=false;
+      controls['header-atlas-continents'].checked=false;
+      controls['header-atlas-regions'].checked=false;
+      const controller=createControls.create({document,state:{activePreset:'balanced',
+        settingsValues:{},settingsBaseline:{}},elements,storage,
+        workflow:createWorkflow});
+      const defaults=controller.resetPreferences();
+      process.stdout.write(JSON.stringify({defaults,
+        quick:controls['header-quick'].checked,
+        atlas:controls['header-atlas'].checked,
+        saved:JSON.parse(records.get(createControls.STORAGE_KEY))}));
+    """)
+    assert result["quick"] is False
+    assert result["atlas"] is True
+    assert result["defaults"] == {
+        "quality": "publication",
+        "include_world": True,
+        "include_continents": True,
+        "include_regions": True,
+        "label_output": "both",
+        "label_profile": "balanced",
+        "lake_profile": "balanced",
+    }
+    assert result["saved"]["quick"] is False
+    assert result["saved"]["atlas"] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_init_is_idempotent_and_every_static_action_has_one_owner():
     result = _run("""
       const calls={preview:[],tabs:[],search:[],generate:[],opened:[]};

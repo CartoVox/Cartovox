@@ -941,6 +941,11 @@
                   </button>
                 </div>
               </details>
+              <button type="button" id="btn-reset-create-defaults"
+                      class="btn btn-ghost btn-sm"
+                      title="Return every pending Create input to its built-in default">
+                Reset all
+              </button>
             </div>
             <div class="create-primary-actions" aria-label="Generation actions">
               <div class="create-action-choice">
@@ -2787,7 +2792,9 @@
           </button>
           <div>
             <strong>Advanced world settings</strong>
-            <span>Overrides are kept while you move between Create screens.</span>
+            <span id="settings-draft-status" role="status" aria-live="polite">
+              Overrides are kept while you move between Create screens.
+            </span>
           </div>
           <button type="button" class="text-btn" data-open-manual>Manual</button>
         </div>
