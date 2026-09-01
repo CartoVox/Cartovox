@@ -697,6 +697,8 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     from world.orbit import write_orbital_provenance
     stats["orbital_forcing"] = write_orbital_provenance(
         o, clim, hyd.tides)
+    from world.moisture import write_moisture_provenance
+    stats["moisture_provenance"] = write_moisture_provenance(o, clim)
     if foundation_manifest is not None:
         stats["geologic_foundation"] = {
             "selected_age_myr": tec.foundation_selected_age_myr,
@@ -773,6 +775,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     write_hydrology_graph(o, hyd)
 
     if cfg.save_npz:
+        from world.moisture import moisture_export_fields
         geologic_arrays = {}
         if tec.foundation is not None:
             geologic_arrays = {
@@ -796,6 +799,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             temp_warmest=clim.temp_warmest.astype(np.float32),
             temp_coldest=clim.temp_coldest.astype(np.float32),
             precip_annual=clim.precip_annual.astype(np.float32),
+            **moisture_export_fields(clim),
             wind_u=clim.wind_u_annual.astype(np.float32),
             wind_v=clim.wind_v_annual.astype(np.float32),
             current_u=clim.current_u.astype(np.float32),

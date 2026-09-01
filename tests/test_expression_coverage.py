@@ -19,6 +19,7 @@ from world.climate import SEASONAL_FRAME_FIELDS
 from world.climate_lab import SEASONAL_LAYERS
 from world.config import CONFIG
 from world.orbit import write_orbital_provenance
+from world.moisture import SOURCE_FIELD_NAMES
 from world.scientific_export import (_CATEGORICAL, _METADATA_FILES,
                                      FIELD_METADATA, SCHEMA_VERSION)
 from world.upsample import SCALED_VIEW_REGISTRY
@@ -121,6 +122,7 @@ def _seasonal_climate_fields() -> set[str]:
 EXPECTED_EXPANSIONS = {
     "hyd.export_fields()",
     "_seasonal_climate_frames(clim)",
+    "moisture_export_fields(clim)",
     "geologic_arrays",
 }
 
@@ -138,6 +140,9 @@ def _saved_fields(relative_path: str) -> tuple[frozenset[str], frozenset[str]]:
         fields.update(_seasonal_climate_fields())
     if "geologic_arrays" in expansions:
         fields.update(_assigned_dict_keys(tree, "geologic_arrays"))
+    if "moisture_export_fields(clim)" in expansions:
+        fields.update(SOURCE_FIELD_NAMES)
+        fields.add("moisture_provenance_schema")
     return frozenset(fields), frozenset(expansions)
 
 
@@ -205,37 +210,59 @@ DISCOVERED_PRODUCT_SURFACES = _discovered_product_surfaces()
 # in the product.  Keep every row explicit: these are product decisions, not a
 # prefix rule.  The tests below verify each claim against its reader.
 PRODUCT_SURFACES = {
-    "farming_potential": ("cell inspector", "map:domestication"),
+    "farming_potential": (
+        "cell inspector", "map:agricultural_calendar", "map:domestication"),
     "farming_origin": ("cell inspector", "map:domestication"),
-    "wild_crop_count": ("cell inspector", "map:domestication"),
+    "wild_crop_count": (
+        "cell inspector", "map:agricultural_calendar", "map:domestication"),
+    "precip_ocean_source_mm": ("cell inspector", "climate lab"),
+    "precip_recycled_source_mm": ("cell inspector", "climate lab"),
+    "precip_unresolved_source_mm": ("cell inspector", "climate lab"),
+    "moisture_unresolved_fraction": ("cell inspector", "climate lab"),
     "season_midwinter_temperature": (
-        "climate lab seasonal scrubber", "map:koppen"),
+        "climate lab seasonal scrubber", "map:agricultural_calendar",
+        "map:koppen", "map:maritime_accessibility"),
     "season_spring_temperature": (
-        "climate lab seasonal scrubber", "map:koppen"),
+        "climate lab seasonal scrubber", "map:agricultural_calendar",
+        "map:koppen", "map:maritime_accessibility"),
     "season_midsummer_temperature": (
-        "climate lab seasonal scrubber", "map:koppen"),
+        "climate lab seasonal scrubber", "map:agricultural_calendar",
+        "map:koppen", "map:maritime_accessibility"),
     "season_autumn_temperature": (
-        "climate lab seasonal scrubber", "map:koppen"),
+        "climate lab seasonal scrubber", "map:agricultural_calendar",
+        "map:koppen", "map:maritime_accessibility"),
     "season_midwinter_pressure": ("climate lab seasonal scrubber",),
     "season_spring_pressure": ("climate lab seasonal scrubber",),
     "season_midsummer_pressure": ("climate lab seasonal scrubber",),
     "season_autumn_pressure": ("climate lab seasonal scrubber",),
-    "season_midwinter_wind_u": ("climate lab seasonal scrubber",),
-    "season_spring_wind_u": ("climate lab seasonal scrubber",),
-    "season_midsummer_wind_u": ("climate lab seasonal scrubber",),
-    "season_autumn_wind_u": ("climate lab seasonal scrubber",),
-    "season_midwinter_wind_v": ("climate lab seasonal scrubber",),
-    "season_spring_wind_v": ("climate lab seasonal scrubber",),
-    "season_midsummer_wind_v": ("climate lab seasonal scrubber",),
-    "season_autumn_wind_v": ("climate lab seasonal scrubber",),
+    "season_midwinter_wind_u": (
+        "climate lab seasonal scrubber", "map:maritime_accessibility"),
+    "season_spring_wind_u": (
+        "climate lab seasonal scrubber", "map:maritime_accessibility"),
+    "season_midsummer_wind_u": (
+        "climate lab seasonal scrubber", "map:maritime_accessibility"),
+    "season_autumn_wind_u": (
+        "climate lab seasonal scrubber", "map:maritime_accessibility"),
+    "season_midwinter_wind_v": (
+        "climate lab seasonal scrubber", "map:maritime_accessibility"),
+    "season_spring_wind_v": (
+        "climate lab seasonal scrubber", "map:maritime_accessibility"),
+    "season_midsummer_wind_v": (
+        "climate lab seasonal scrubber", "map:maritime_accessibility"),
+    "season_autumn_wind_v": (
+        "climate lab seasonal scrubber", "map:maritime_accessibility"),
     "season_midwinter_precip_raw": (
-        "climate lab seasonal scrubber", "map:koppen"),
+        "climate lab seasonal scrubber", "map:agricultural_calendar",
+        "map:koppen", "map:water_security"),
     "season_spring_precip_raw": (
-        "climate lab seasonal scrubber", "map:koppen"),
+        "climate lab seasonal scrubber", "map:agricultural_calendar",
+        "map:koppen", "map:water_security"),
     "season_midsummer_precip_raw": (
-        "climate lab seasonal scrubber", "map:koppen"),
+        "climate lab seasonal scrubber", "map:agricultural_calendar",
+        "map:koppen", "map:water_security"),
     "season_autumn_precip_raw": (
-        "climate lab seasonal scrubber", "map:koppen"),
+        "climate lab seasonal scrubber", "map:agricultural_calendar",
+        "map:koppen", "map:water_security"),
 }
 
 # Saved values that are intentionally not cell rasters or product readbacks.
@@ -267,6 +294,9 @@ INTERNAL = {
     "geologic_foundation_age_myr": (
         "One-value imported-foundation provenance, not a cell raster; the "
         "selected age is preserved with the geologic foundation manifest."),
+    "moisture_provenance_schema": (
+        "One-value moisture provenance schema marker, not a cell raster; its "
+        "version identifies how the named source fields and sidecar are read."),
 }
 
 
@@ -429,7 +459,8 @@ def test_orbital_scalars_resolve_to_exported_non_raster_provenance(tmp_path):
 
     assert "orbital_forcing.json" in _METADATA_FILES
     assert set(ORBITAL_SCALAR_PROVENANCE) == (
-        set(INTERNAL) - {"geologic_foundation_age_myr"})
+        set(INTERNAL) - {
+            "geologic_foundation_age_myr", "moisture_provenance_schema"})
     for field, path in ORBITAL_SCALAR_PROVENANCE.items():
         found = manifest
         for key in path:

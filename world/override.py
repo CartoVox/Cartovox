@@ -637,6 +637,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     from .orbit import write_orbital_provenance
     stats["orbital_forcing"] = write_orbital_provenance(
         out_dir, clim, hyd.tides)
+    from .moisture import write_moisture_provenance
+    stats["moisture_provenance"] = write_moisture_provenance(out_dir, clim)
     if tec.foundation is not None:
         stats["geologic_foundation"] = {
             "selected_age_myr": tec.foundation_selected_age_myr,
@@ -885,6 +887,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # Save the raw data alongside the maps so downstream tooling sees the
     # sculpted world too.
     if cfg.save_npz:
+        from .moisture import moisture_export_fields
         geologic_arrays = {}
         if tec.foundation is not None:
             geologic_arrays = {
@@ -908,6 +911,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             temp_warmest=clim.temp_warmest.astype(np.float32),
             temp_coldest=clim.temp_coldest.astype(np.float32),
             precip_annual=clim.precip_annual.astype(np.float32),
+            **moisture_export_fields(clim),
             wind_u=clim.wind_u_annual.astype(np.float32),
             wind_v=clim.wind_v_annual.astype(np.float32),
             current_u=clim.current_u.astype(np.float32),

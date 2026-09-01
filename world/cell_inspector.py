@@ -500,6 +500,14 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "temp_coldest", row, col, shape), 1),
                 "precipitation_annual_mm": _round(_cell(
                     data, "precip_annual", row, col, shape), 0),
+                "precipitation_ocean_source_mm": _round(_cell(
+                    data, "precip_ocean_source_mm", row, col, shape), 0),
+                "precipitation_recycled_source_mm": _round(_cell(
+                    data, "precip_recycled_source_mm", row, col, shape), 0),
+                "precipitation_unresolved_source_mm": _round(_cell(
+                    data, "precip_unresolved_source_mm", row, col, shape), 0),
+                "moisture_unresolved_fraction": _round(_cell(
+                    data, "moisture_unresolved_fraction", row, col, shape), 3),
                 "ice_fraction": _round(_cell(
                     data, "ice_fraction", row, col, shape), 3),
                 "wind_east": _round(wind_u, 2),

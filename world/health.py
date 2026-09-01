@@ -36,6 +36,9 @@ _ISSUE_TITLES = {
     "terrain.compact_inland_seas": "A large inland sea is unusually compact",
     "climate.nonnegative_precipitation": "Annual precipitation contains negative values",
     "climate.water_budget": "Global precipitation misses the configured water budget",
+    "climate.moisture_budget_closure": "Moisture accounting does not close",
+    "climate.moisture_source_closure": "Rainfall source fields do not reproduce precipitation",
+    "climate.unresolved_moisture": "Wet regions rely heavily on unresolved moisture",
     "climate.temperature_range": "Surface temperature exceeds compact-model rails",
     "climate.ice_target": "Realized ice cover misses the requested target",
     "ecology.biome_speckle": "Biome map contains isolated-cell noise",
@@ -446,6 +449,75 @@ def _climate_checks(report: _Report, grid: Grid,
                       "relative_deviation": round(deviation, 4)},
             expectation="The calibrated global mean should remain within 7% of its target.",
             suggested_action="Review precipitation calibration or unusual atmosphere settings.",
+        )
+
+        source_keys = (
+            "precip_ocean_source_mm", "precip_recycled_source_mm",
+            "precip_unresolved_source_mm")
+        if all(key in arrays for key in source_keys):
+            source_sum = sum(np.asarray(arrays[key], dtype=float)
+                             for key in source_keys)
+            residual = source_sum - precip
+            relative = float(np.nanmax(np.abs(residual))
+                             / max(float(np.nanmax(precip)), 1.0))
+            bad = np.isfinite(residual) & (
+                np.abs(residual) > np.maximum(0.5, np.abs(precip) * 1e-3))
+            report.add(
+                "climate.moisture_source_closure", "Climate",
+                "error" if bad.any() else "pass",
+                "Moisture source fields reproduce annual precipitation",
+                (f"The largest source-field mismatch is {np.nanmax(np.abs(residual)):.3f} mm/year."
+                 if bad.any() else
+                 "Ocean, recycled, and unresolved source fields sum to annual rainfall."),
+                evidence={
+                    "maximum_absolute_residual_mm_year": _json_number(
+                        np.nanmax(np.abs(residual)), 6),
+                    "maximum_relative_residual": _json_number(relative, 8),
+                    "tolerance": "max(0.5 mm/year, 0.1% of local precipitation)",
+                },
+                location=_first_location(grid, bad, "precipitation"),
+                suggested_action=(
+                    "Regenerate the climate provenance fields; do not use "
+                    "source fractions from this save until they close."),
+            )
+
+        if "moisture_unresolved_fraction" in arrays:
+            unresolved = np.asarray(
+                arrays["moisture_unresolved_fraction"], dtype=float)
+            land = np.asarray(arrays.get("land", np.zeros_like(precip)), dtype=bool)
+            heavy = land & (precip > 1500.0) & (unresolved > 0.15)
+            report.add(
+                "climate.unresolved_moisture", "Climate",
+                "warning" if heavy.any() else "pass",
+                "Wet regions have attributable moisture sources",
+                (f"{int(heavy.sum())} wet land cells receive over 15% unresolved moisture."
+                 if heavy.any() else
+                 "No heavily-rained land cell exceeds the unresolved-moisture threshold."),
+                evidence={"affected_cells": int(heavy.sum()),
+                          "unresolved_fraction_threshold": 0.15,
+                          "precipitation_threshold_mm_year": 1500.0},
+                affected_count=int(heavy.sum()),
+                affected_share=float(heavy.sum() / max(int(land.sum()), 1)),
+                location=_peak_location(grid, unresolved, heavy, "precipitation"),
+                suggested_action=(
+                    "Inspect source fractions and the numerical transport "
+                    "adjustment before accepting broad unresolved regions."),
+            )
+
+    if "moisture_budget_closure_relative" in arrays:
+        closure = float(np.ravel(np.asarray(
+            arrays["moisture_budget_closure_relative"], dtype=float))[0])
+        tolerance = 1e-8
+        report.add(
+            "climate.moisture_budget_closure", "Climate",
+            "error" if not np.isfinite(closure) or closure > tolerance else "pass",
+            "Moisture source, sink, storage, and numerical terms close",
+            f"The relative global closure residual is {closure:.3g} against a {tolerance:.0e} tolerance.",
+            evidence={"relative_residual": _json_number(closure, 12),
+                      "tolerance": tolerance},
+            suggested_action=(
+                "Inspect moisture_provenance.json and the transport accounting "
+                "before comparing rainfall source fractions."),
         )
 
     if "temp_annual" in arrays:
@@ -900,6 +972,15 @@ def build_simulation_health(
                 ("ice_fraction", "ice_fraction")):
             if hasattr(climate, attribute):
                 fields.setdefault(key, np.asarray(getattr(climate, attribute)))
+        for key in (
+                "precip_ocean_source_mm", "precip_recycled_source_mm",
+                "precip_unresolved_source_mm", "moisture_unresolved_fraction"):
+            if hasattr(climate, key):
+                fields.setdefault(key, np.asarray(getattr(climate, key)))
+        provenance = getattr(climate, "moisture_provenance", {}) or {}
+        if "closure_relative" in provenance:
+            fields.setdefault("moisture_budget_closure_relative", np.asarray(
+                [provenance["closure_relative"]], dtype=float))
     if hydrology is not None:
         for key in ("drainage_km2", "is_river", "lake", "salt_pan"):
             if hasattr(hydrology, key):
@@ -944,6 +1025,11 @@ def build_simulation_health(
             "system": "Tides",
             "scope": "equilibrium forcing plus shelf and coastal-shape amplification",
             "limit": "Tidal output is climatological and is not an hourly hydrodynamic tide table.",
+        },
+        {
+            "system": "Moisture",
+            "scope": "semi-Lagrangian climatological transport with ocean, recycled, and unresolved diagnostic tracers",
+            "limit": "Source accounting is an explanatory proxy budget, not CFD or a prognostic atmospheric water cycle.",
         },
     ]
     return report.finish(model_scope)
@@ -1139,10 +1225,17 @@ def build_saved_simulation_health(world_dir: str) -> Dict[str, Any]:
         wanted = {
             "elevation", "land", "boundary_type", "boundary_intensity",
             "temp_annual", "temp_warmest", "temp_coldest", "precip_annual",
+            "precip_ocean_source_mm", "precip_recycled_source_mm",
+            "precip_unresolved_source_mm", "moisture_unresolved_fraction",
             "drainage_km2", "is_river", "lake", "salt_pan", "ice_fraction",
             "biome_id", "suitability", "realm",
         }
         arrays = {key: np.asarray(archive[key]) for key in wanted if key in archive}
+    moisture = read_json(
+        os.path.join(world_dir, "moisture_provenance.json"), {}) or {}
+    if "closure_relative" in moisture:
+        arrays["moisture_budget_closure_relative"] = np.asarray(
+            [moisture["closure_relative"]], dtype=float)
     provenance = read_json(os.path.join(world_dir, "tectonic_provenance.json"), {}) or {}
     return build_simulation_health(
         grid, cfg, elevation=elevation, land=land, arrays=arrays,

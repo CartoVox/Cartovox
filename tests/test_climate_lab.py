@@ -132,6 +132,29 @@ class MoisturePathTests(Fixture):
         self.assertAlmostEqual(wettest, 700.0, delta=1.0)
         self.assertAlmostEqual(out["shortfall_mm"], 0.0, delta=1.0)
 
+    def test_legacy_world_labels_its_fetch_only_accounting(self):
+        out = lab.moisture_path(self.world, 20.0, 0.0)
+        self.assertEqual(
+            out["source_accounting"]["method"], "legacy_ocean_fetch")
+
+    def test_versioned_world_reports_ocean_recycled_and_unresolved_sources(self):
+        with tempfile.TemporaryDirectory() as root:
+            build_world(root)
+            path = os.path.join(root, "world_data.npz")
+            with np.load(path) as archive:
+                fields = {key: np.asarray(archive[key]) for key in archive.files}
+            rain = np.asarray(fields["precip_annual"], dtype=float)
+            fields["precip_ocean_source_mm"] = rain * 0.65
+            fields["precip_recycled_source_mm"] = rain * 0.30
+            fields["precip_unresolved_source_mm"] = rain * 0.05
+            fields["moisture_unresolved_fraction"] = np.full(rain.shape, 0.05)
+            np.savez_compressed(path, **fields)
+            out = lab.moisture_path(root, 20.0, 0.0)
+        accounting = out["source_accounting"]
+        self.assertEqual(accounting["method"], "versioned_source_tracers")
+        self.assertEqual(set(accounting["source_fraction"]),
+                         {"ocean", "recycled", "unresolved"})
+
     def test_a_calm_or_windless_world_declines_to_guess(self):
         with tempfile.TemporaryDirectory() as bare:
             build_world(bare, seasonal=False)
@@ -198,6 +221,30 @@ class PlausibilityTests(Fixture):
         self.assertEqual(finding["score_effect"], 0)
         self.assertIn("continental moisture", finding["caveat"])
         self.assertGreater(finding["affected_share"], 0)
+
+    def test_versioned_unresolved_source_drives_the_strong_warning(self):
+        with tempfile.TemporaryDirectory() as root:
+            build_world(root)
+            path = os.path.join(root, "world_data.npz")
+            with np.load(path) as archive:
+                fields = {key: np.asarray(archive[key]) for key in archive.files}
+            rain = np.where(fields["land"], 1800.0, 700.0)
+            fields["precip_annual"] = rain
+            fields["precip_ocean_source_mm"] = rain * 0.55
+            fields["precip_recycled_source_mm"] = rain * 0.20
+            fields["precip_unresolved_source_mm"] = rain * 0.25
+            fields["moisture_unresolved_fraction"] = np.where(
+                fields["land"], 0.25, 0.0)
+            np.savez_compressed(path, **fields)
+            with patch.object(lab, "residual_field",
+                              return_value={"available": False}):
+                out = lab.plausibility(root)
+        finding = next(check for check in out["checks"]
+                       if check["id"] == "climate.rain_without_source")
+        self.assertEqual(finding["category"], "plausibility_warning")
+        self.assertEqual(finding["confidence"], "high")
+        self.assertEqual(finding["evidence"]["method"],
+                         "versioned_source_tracers")
 
     def test_season_ordering_is_an_explicit_scored_health_failure(self):
         with tempfile.TemporaryDirectory() as root:

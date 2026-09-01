@@ -171,7 +171,9 @@ def moisture_path(world_dir: str, latitude: float, longitude: float,
     """Where the air came from, and what it lost climbing to get here."""
     fields = _read_fields(world_dir, (
         "elevation", "land", "wind_u", "wind_v", "precip_annual",
-        "temp_annual", "sst_anomaly"))
+        "temp_annual", "sst_anomaly", "precip_ocean_source_mm",
+        "precip_recycled_source_mm", "precip_unresolved_source_mm",
+        "moisture_unresolved_fraction"))
     elevation = np.asarray(fields["elevation"], dtype=float)
     height, width = elevation.shape
     row, column = _grid_position(latitude, longitude, elevation.shape)
@@ -215,6 +217,41 @@ def moisture_path(world_dir: str, latitude: float, longitude: float,
             "climbing": bool(climbing),
         })
 
+    source_fields = {
+        "ocean": fields.get("precip_ocean_source_mm"),
+        "recycled": fields.get("precip_recycled_source_mm"),
+        "unresolved": fields.get("precip_unresolved_source_mm"),
+    }
+    if all(value is not None for value in source_fields.values()):
+        source_mm = {
+            key: round(float(np.asarray(value)[row, column]), 1)
+            for key, value in source_fields.items()
+        }
+        total = max(sum(source_mm.values()), 1e-12)
+        source_accounting = {
+            "method": "versioned_source_tracers",
+            "source_mm": source_mm,
+            "source_fraction": {
+                key: round(value / total, 4)
+                for key, value in source_mm.items()
+            },
+            "note": (
+                "Ocean evaporation and recycled terrestrial moisture are "
+                "tracked beside the rainfall solve. Unresolved is numerical "
+                "transport gain that could not be assigned conservatively."
+            ),
+        }
+    else:
+        source_accounting = {
+            "method": "legacy_ocean_fetch",
+            "source_mm": None,
+            "source_fraction": None,
+            "note": (
+                "This world predates moisture source tracers. Re-simulate to "
+                "separate ocean, recycled, and unresolved moisture."
+            ),
+        }
+
     return {
         "schema_version": SCHEMA_VERSION,
         "available": True,
@@ -224,6 +261,7 @@ def moisture_path(world_dir: str, latitude: float, longitude: float,
         "wind_speed_ms": trace["wind_speed_ms"],
         "reach_km": trace["reach_km"],
         "ocean_fetch_share": trace["ocean_fetch_share"],
+        "source_accounting": source_accounting,
         "net_climb_m": trace["net_climb_m"],
         "barrier_above_m": trace["barrier_above_m"],
         "wettest_on_path_mm": (round(wettest[0], 1) if wettest else None),
@@ -276,7 +314,9 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
     """
     fields = _read_fields(world_dir, (
         "elevation", "land", "temp_annual", "temp_warmest", "temp_coldest",
-        "precip_annual", "ice_fraction", "wind_u", "wind_v", "sst_anomaly"))
+        "precip_annual", "ice_fraction", "wind_u", "wind_v", "sst_anomaly",
+        "precip_ocean_source_mm", "precip_recycled_source_mm",
+        "precip_unresolved_source_mm", "moisture_unresolved_fraction"))
     elevation = np.asarray(fields["elevation"], dtype=float)
     shape = elevation.shape
     land = (np.asarray(fields["land"], dtype=bool) if "land" in fields
@@ -348,10 +388,36 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
                 "compare the coldest season before changing the world."),
             layer="temperature")
 
-    # 2. Heavy rain with nowhere for the water to have come from.
+    # 2. Heavy rain whose saved moisture accounting cannot explain.
     model = cached_model(world_dir)
     upwind = model.get("upwind") or {}
-    if "precip_annual" in fields and upwind:
+    if ("precip_annual" in fields
+            and "moisture_unresolved_fraction" in fields):
+        precipitation = np.asarray(fields["precip_annual"], dtype=float)
+        unresolved = np.asarray(
+            fields["moisture_unresolved_fraction"], dtype=float)
+        mask = land & (precipitation > 1500.0) & (unresolved > 0.15)
+        found = _locations_from(mask, unresolved, shape, "fraction")
+        add("climate.rain_without_source", "Rain with unresolved moisture source",
+            "warning" if found["count"] else "pass",
+            f"{found['count']} wet cells derive over 15% of their diagnosed "
+            "moisture from unresolved numerical transport."
+            if found["count"] else
+            "Heavy rainfall is attributable to ocean or recycled moisture.",
+            found,
+            "Unresolved moisture is a model-accounting limitation, not proof "
+            "that the place could not be wet.",
+            category="plausibility_warning", confidence="high",
+            units="fraction", evidence={
+                "method": "versioned_source_tracers",
+                "annual_precipitation_minimum_mm": 1500.0,
+                "unresolved_source_fraction_minimum": 0.15,
+            },
+            recommended_action=(
+                "Inspect the moisture path and source fractions; treat a broad "
+                "unresolved field as a solver-calibration issue."),
+            layer="precipitation")
+    elif "precip_annual" in fields and upwind:
         precipitation = np.asarray(fields["precip_annual"], dtype=float)
         dry_fetch = upwind["ocean_fetch_share"] < 0.02
         mask = land & dry_fetch & (precipitation > 1500.0)
@@ -368,7 +434,8 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
             "all terrestrial evapotranspiration and moisture recycling.",
             category="question_to_inspect", confidence="medium", units="mm/year",
             evidence={"annual_precipitation_minimum_mm": 1500.0,
-                      "ocean_fetch_share_maximum": 0.02},
+                      "ocean_fetch_share_maximum": 0.02,
+                      "method": "legacy_ocean_fetch"},
             recommended_action=(
                 "Open the precipitation layer and inspect the moisture path; "
                 "look for continental recycling before treating it as a fault."),
