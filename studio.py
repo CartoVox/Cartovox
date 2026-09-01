@@ -43,7 +43,7 @@ from studio_routes.parsers import (
 )
 from studio_routes.registry import (
     dispatch_exact_route, dispatch_world_export_route,
-    dispatch_world_read_route,
+    dispatch_world_mutation_route, dispatch_world_read_route,
 )
 from studio_routes.request import (
     MAX_JSON_BODY_BYTES,
@@ -3490,151 +3490,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         if not ok:
             return
 
-        if path.startswith("/api/worlds/") and path.endswith("/historical-map"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.historical_maps import update_historical_map
-                return self._send_json(update_historical_map(world_dir, body))
-            except KeyError as exc:
-                return self._send_json({"error": self._error_text(exc)}, 404)
-            except (OSError, TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        if path.startswith("/api/worlds/") and path.endswith("/regional-projects"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.regional_projects import update_regional_projects
-                return self._send_json(update_regional_projects(world_dir, body))
-            except KeyError as exc:
-                return self._send_json({"error": self._error_text(exc)}, 404)
-            except (OSError, TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        if path.startswith("/api/worlds/") and path.endswith("/campaigns"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.campaign import update_campaigns
-                result = update_campaigns(world_dir, body)
-                invalidate_search_index()
-                return self._send_json(result)
-            except KeyError as exc:
-                return self._send_json({"error": self._error_text(exc)}, 404)
-            except (OSError, TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        if path.startswith("/api/worlds/") and path.endswith("/names/batch"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            selections = body.get("selections") or []
-            if not isinstance(selections, list) or len(selections) > 120:
-                return self._send_json({"error": "Batch selections must be a list of at most 120 names"}, 400)
-            try:
-                from world.naming import choose_names
-                from world.lore_override import (get_lore_overrides,
-                                                 save_lore_overrides,
-                                                 reapply_to_world)
-                result = choose_names(world_dir, selections, locked=True)
-                overrides = get_lore_overrides(world_dir)
-                renames = overrides.setdefault("renames", {})
-                for selection in result["applied"]:
-                    bucket, feature_id = selection["entity_id"].split(":", 1)
-                    renames.setdefault(bucket, {})[feature_id] = selection["selected"]
-                save_lore_overrides(world_dir, overrides)
-                lore = reapply_to_world(world_dir)
-                registry = read_json(os.path.join(world_dir, "name_registry.json"), {}) or {}
-                manifest = load_manifest(world_dir) or {}
-                record_revision(
-                    world_dir, kind="name_choice",
-                    label=f"Locked {len(result['applied'])} name alternatives",
-                    resolved_config=read_json(
-                        os.path.join(world_dir, "world_config.json"), {}),
-                    brief=manifest.get("brief"),
-                    extra={"name_count": len(result["applied"])},
-                )
-                invalidate_search_index()
-                return self._send_json({
-                    "applied": result["applied"], "registry": registry,
-                    "lore": lore,
-                })
-            except (KeyError, TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        if path.startswith("/api/worlds/") and path.endswith("/names"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            entity_id = str(body.get("entity_id", ""))
-            selected = str(body.get("selected", "")).strip()
-            if ":" not in entity_id or not selected:
-                return self._send_json(
-                    {"error": "entity_id and selected name are required"}, 400)
-            from world.naming import (choose_name, load_name_choices,
-                                      write_name_registry)
-            from world.lore_override import (get_lore_overrides,
-                                             save_lore_overrides,
-                                             reapply_to_world)
-            choice = choose_name(world_dir, entity_id, selected,
-                                 body.get("locked", True))
-            bucket, feature_id = entity_id.split(":", 1)
-            overrides = get_lore_overrides(world_dir)
-            overrides.setdefault("renames", {}).setdefault(bucket, {})[feature_id] = selected
-            save_lore_overrides(world_dir, overrides)
-            lore = reapply_to_world(world_dir)
-            summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
-            registry = write_name_registry(world_dir, summary.get("names") or {},
-                                           int((load_manifest(world_dir) or {}).get("seed") or 0))
-            from world.manifest import update_manifest
-            manifest = update_manifest(world_dir, {"health": {
-                "maps_stale": True,
-                "reason": "A locked name changed; regenerate map labels when ready.",
-            }})
-            record_revision(
-                world_dir, kind="name_choice", label=f"Locked {selected}",
-                resolved_config=read_json(os.path.join(world_dir, "world_config.json"), {}),
-                brief=manifest.get("brief"),
-            )
-            invalidate_search_index()
-            return self._send_json({"choice": choice, "registry": registry,
-                                    "lore": lore})
-
-        if path.startswith("/api/worlds/") and path.endswith("/lore_overrides"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            from world.lore_override import (save_lore_overrides,
-                                             reapply_to_world)
-            overrides = body.get("overrides", body)
-            save_lore_overrides(world_dir, overrides)
-            lore = reapply_to_world(world_dir)
-            manifest = load_manifest(world_dir) or {}
-            record_revision(
-                world_dir, kind="canon_edit", label="Lore and canon edit",
-                resolved_config=read_json(
-                    os.path.join(world_dir, "world_config.json"), {}),
-                brief=manifest.get("brief"),
-            )
-            invalidate_search_index()
-            return self._send_json({"overrides": overrides, "lore": lore})
-
-        if path.startswith("/api/worlds/"):
-            world_id = path.split("/")[3]
-            res = update_world(world_id, body)
-            if res:
-                return self._send_json(res)
-            return self._send_json({"error": "World not found"}, 404)
+        response = dispatch_world_mutation_route(
+            "PATCH", path, body=body, worlds_root=worlds_dir())
+        if response is not None:
+            return self._send_registered_response(response)
         self.send_error(404)
 
     def _dispatch_delete(self):

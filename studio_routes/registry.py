@@ -28,6 +28,9 @@ from studio_routes.world_read import (
 from studio_routes.world_exports import (
     WORLD_EXPORT_ROUTES, dispatch_world_export_route,
 )
+from studio_routes.world_mutations import (
+    WORLD_MUTATION_ROUTES, dispatch_world_mutation_route,
+)
 
 
 InputKind = Literal["none", "query", "body", "context"]
@@ -85,6 +88,10 @@ def route_inventory() -> list[dict[str, str]]:
         "identity": f"GET {route.pattern}",
         "method": "GET", "pattern": route.pattern,
     } for route in (*WORLD_READ_ROUTES, *WORLD_EXPORT_ROUTES))
+    routes.extend({
+        "identity": f"{route.method} {route.pattern}",
+        "method": route.method, "pattern": route.pattern,
+    } for route in WORLD_MUTATION_ROUTES)
     return sorted(routes, key=lambda row: row["identity"])
 
 

@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from studio_routes.registry import (
-    EXACT_ROUTES, WORLD_EXPORT_ROUTES, WORLD_READ_ROUTES,
+    EXACT_ROUTES, WORLD_EXPORT_ROUTES, WORLD_MUTATION_ROUTES, WORLD_READ_ROUTES,
     dispatch_exact_route, route_inventory,
 )
 from studio_routes.request import (
@@ -18,6 +18,8 @@ def test_exact_registry_is_unique_and_inventory_matches_runtime():
         ("GET", route.pattern)
         for route in (*WORLD_READ_ROUTES, *WORLD_EXPORT_ROUTES)
     ]
+    dynamic.extend(
+        (route.method, route.pattern) for route in WORLD_MUTATION_ROUTES)
     assert len(dynamic) == len(set(dynamic))
     assert {(row["method"], row["pattern"]) for row in route_inventory()} == (
         set(keys) | set(dynamic))
@@ -90,6 +92,7 @@ def test_compatibility_handler_delegates_transport_policy_and_registry():
     assert "dispatch_exact_route(" in source
     assert "dispatch_world_read_route(" in source
     assert "dispatch_world_export_route(" in source
+    assert "dispatch_world_mutation_route(" in source
     assert "return trusted_host(self.headers, self._server_port)" in source
     assert "mutation_error(self.headers, self._server_port, expected)" in source
     assert "parse_content_length(self.headers)" in source

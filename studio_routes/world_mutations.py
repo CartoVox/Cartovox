@@ -1,0 +1,229 @@
+"""Declarative adapters for synchronous saved-world mutations."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+import os
+import re
+from typing import Any, Literal
+
+from studio_routes.parsers import JsonResponse, error_text
+from studio_routes.request import resolve_world_directory
+from world.manifest import load_manifest, read_json, record_revision
+
+
+Body = Mapping[str, Any]
+RouteAdapter = Callable[[str, str, Body, Mapping[str, str]], JsonResponse]
+
+
+@dataclass(frozen=True)
+class WorldMutationRoute:
+    """One synchronous mutation rooted at a validated saved world."""
+
+    method: Literal["PATCH"]
+    pattern: str
+    expression: re.Pattern[str]
+    adapter: RouteAdapter
+
+
+def _world_route(pattern: str, suffix: str | None,
+                 adapter: RouteAdapter) -> WorldMutationRoute:
+    tail = "" if suffix is None else f"/{suffix}"
+    return WorldMutationRoute(
+        method="PATCH",
+        pattern=pattern,
+        expression=re.compile(
+            rf"^/api/worlds/(?P<world_id>[^/]+){tail}$"),
+        adapter=adapter,
+    )
+
+
+def patch_historical_map(_world_id: str, world_dir: str, body: Body,
+                         _params: Mapping[str, str]) -> JsonResponse:
+    try:
+        from world.historical_maps import update_historical_map
+        return JsonResponse(update_historical_map(world_dir, body))
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def patch_regional_projects(_world_id: str, world_dir: str, body: Body,
+                            _params: Mapping[str, str]) -> JsonResponse:
+    try:
+        from world.regional_projects import update_regional_projects
+        return JsonResponse(update_regional_projects(world_dir, body))
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def patch_campaigns(_world_id: str, world_dir: str, body: Body,
+                    _params: Mapping[str, str]) -> JsonResponse:
+    try:
+        from world.campaign import update_campaigns
+        from world.manager import invalidate_search_index
+        result = update_campaigns(world_dir, body)
+        invalidate_search_index()
+        return JsonResponse(result)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def patch_names_batch(_world_id: str, world_dir: str, body: Body,
+                      _params: Mapping[str, str]) -> JsonResponse:
+    selections = body.get("selections") or []
+    if not isinstance(selections, list) or len(selections) > 120:
+        return JsonResponse({
+            "error": "Batch selections must be a list of at most 120 names",
+        }, 400)
+    try:
+        from world.lore_override import (
+            get_lore_overrides, reapply_to_world, save_lore_overrides,
+        )
+        from world.manager import invalidate_search_index
+        from world.naming import choose_names
+
+        result = choose_names(world_dir, selections, locked=True)
+        overrides = get_lore_overrides(world_dir)
+        renames = overrides.setdefault("renames", {})
+        for selection in result["applied"]:
+            bucket, feature_id = selection["entity_id"].split(":", 1)
+            renames.setdefault(bucket, {})[feature_id] = selection["selected"]
+        save_lore_overrides(world_dir, overrides)
+        lore = reapply_to_world(world_dir)
+        registry = read_json(
+            os.path.join(world_dir, "name_registry.json"), {}) or {}
+        manifest = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="name_choice",
+            label=f"Locked {len(result['applied'])} name alternatives",
+            resolved_config=read_json(
+                os.path.join(world_dir, "world_config.json"), {}),
+            brief=manifest.get("brief"),
+            extra={"name_count": len(result["applied"])},
+        )
+        invalidate_search_index()
+        return JsonResponse({
+            "applied": result["applied"], "registry": registry,
+            "lore": lore,
+        })
+    except (KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def patch_name(_world_id: str, world_dir: str, body: Body,
+               _params: Mapping[str, str]) -> JsonResponse:
+    entity_id = str(body.get("entity_id", ""))
+    selected = str(body.get("selected", "")).strip()
+    if ":" not in entity_id or not selected:
+        return JsonResponse(
+            {"error": "entity_id and selected name are required"}, 400)
+
+    from world.lore_override import (
+        get_lore_overrides, reapply_to_world, save_lore_overrides,
+    )
+    from world.manager import invalidate_search_index
+    from world.manifest import update_manifest
+    from world.naming import choose_name, load_name_choices, write_name_registry
+
+    choice = choose_name(
+        world_dir, entity_id, selected, body.get("locked", True))
+    bucket, feature_id = entity_id.split(":", 1)
+    overrides = get_lore_overrides(world_dir)
+    overrides.setdefault("renames", {}).setdefault(
+        bucket, {})[feature_id] = selected
+    save_lore_overrides(world_dir, overrides)
+    lore = reapply_to_world(world_dir)
+    summary = read_json(
+        os.path.join(world_dir, "world_summary.json"), {}) or {}
+    registry = write_name_registry(
+        world_dir, summary.get("names") or {},
+        int((load_manifest(world_dir) or {}).get("seed") or 0))
+    manifest = update_manifest(world_dir, {"health": {
+        "maps_stale": True,
+        "reason": "A locked name changed; regenerate map labels when ready.",
+    }})
+    record_revision(
+        world_dir, kind="name_choice", label=f"Locked {selected}",
+        resolved_config=read_json(
+            os.path.join(world_dir, "world_config.json"), {}),
+        brief=manifest.get("brief"),
+    )
+    invalidate_search_index()
+    return JsonResponse({"choice": choice, "registry": registry, "lore": lore})
+
+
+def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
+                         _params: Mapping[str, str]) -> JsonResponse:
+    from world.lore_override import save_lore_overrides, reapply_to_world
+    from world.manager import invalidate_search_index
+
+    overrides = body.get("overrides", body)
+    save_lore_overrides(world_dir, overrides)
+    lore = reapply_to_world(world_dir)
+    manifest = load_manifest(world_dir) or {}
+    record_revision(
+        world_dir, kind="canon_edit", label="Lore and canon edit",
+        resolved_config=read_json(
+            os.path.join(world_dir, "world_config.json"), {}),
+        brief=manifest.get("brief"),
+    )
+    invalidate_search_index()
+    return JsonResponse({"overrides": overrides, "lore": lore})
+
+
+def patch_world(world_id: str, _world_dir: str, body: Body,
+                _params: Mapping[str, str]) -> JsonResponse:
+    from world.manager import update_world
+
+    result = update_world(world_id, body)
+    if result:
+        return JsonResponse(result)
+    return JsonResponse({"error": "World not found"}, 404)
+
+
+WORLD_MUTATION_ROUTES = (
+    _world_route("/api/worlds/{world_id}/historical-map", "historical-map",
+                 patch_historical_map),
+    _world_route("/api/worlds/{world_id}/regional-projects",
+                 "regional-projects", patch_regional_projects),
+    _world_route("/api/worlds/{world_id}/campaigns", "campaigns",
+                 patch_campaigns),
+    _world_route("/api/worlds/{world_id}/names/batch", "names/batch",
+                 patch_names_batch),
+    _world_route("/api/worlds/{world_id}/names", "names", patch_name),
+    _world_route("/api/worlds/{world_id}/lore_overrides", "lore_overrides",
+                 patch_lore_overrides),
+    _world_route("/api/worlds/{world_id}", None, patch_world),
+)
+
+
+def dispatch_world_mutation_route(
+    method: str,
+    path: str,
+    *,
+    body: Body | None,
+    worlds_root: str,
+) -> JsonResponse | None:
+    """Dispatch a synchronous world mutation, or return None."""
+
+    for route in WORLD_MUTATION_ROUTES:
+        if route.method != method:
+            continue
+        match = route.expression.fullmatch(path)
+        if match is None:
+            continue
+        params = match.groupdict()
+        world_id = params["world_id"]
+        world_dir, error = resolve_world_directory(worlds_root, world_id)
+        if error:
+            return JsonResponse(error.body, error.status)
+        assert world_dir is not None
+        return route.adapter(world_id, world_dir, body or {}, params)
+    return None
