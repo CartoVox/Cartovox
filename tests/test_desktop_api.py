@@ -1,4 +1,5 @@
 import json
+import sys
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -54,6 +55,58 @@ def test_folder_bridge_is_allowlisted(tmp_path, monkeypatch):
     assert worlds.is_dir()
     assert api.open_folder("../../outside")["ok"] is False
     assert opened == [worlds]
+
+
+def test_installed_app_can_change_library_without_deleting_the_old_one(
+    tmp_path, monkeypatch
+):
+    current = tmp_path / "current"
+    selected = tmp_path / "selected"
+    world = current / "worlds" / "world_one"
+    world.mkdir(parents=True)
+    (world / "summary.json").write_text("{}", encoding="utf-8")
+    active = {"root": current}
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr("desktop.api.data_root", lambda: active["root"])
+    monkeypatch.setattr(
+        "desktop.api.worlds_root", lambda: active["root"] / "worlds")
+
+    def change(target, *, copy_worlds):
+        assert copy_worlds is True
+        target = Path(target)
+        (target / "worlds" / "world_one").mkdir(parents=True)
+        (target / "worlds" / "world_one" / "summary.json").write_text("{}")
+        active["root"] = target
+        return {"changed": True, "data_root": str(target),
+                "copied_worlds": 1, "old_data_retained": True}
+
+    monkeypatch.setattr("desktop.api.set_data_root_preference", change)
+    api = DesktopApi(
+        make_session(tmp_path), path_opener=lambda _path: None,
+        folder_picker=lambda: selected)
+
+    result = api.change_data_folder()
+
+    assert result["ok"] is True
+    assert result["copied_worlds"] == 1
+    assert result["app_info"]["data_path"] == str(selected)
+    assert (world / "summary.json").is_file()
+
+
+def test_library_change_waits_for_active_world_work(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    session = make_session(tmp_path)
+    session.active_jobs = lambda: [{"world_id": "world_busy"}]
+    picked = []
+    api = DesktopApi(
+        session, path_opener=lambda _path: None,
+        folder_picker=lambda: picked.append(True) or tmp_path / "new")
+
+    result = api.change_data_folder()
+
+    assert result["ok"] is False
+    assert "still running" in result["error"]
+    assert picked == []
 
 
 def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypatch):

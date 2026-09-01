@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import tempfile
@@ -22,6 +23,46 @@ class DesktopPathTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {paths.DATA_DIR_ENV: folder}):
                 with mock.patch.object(sys, "frozen", True, create=True):
                     self.assertEqual(paths.data_root(), Path(folder).resolve())
+
+    def test_frozen_app_uses_a_valid_saved_library_preference(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            default = root / "default"
+            selected = root / "selected"
+            selected.mkdir()
+            default.mkdir()
+            (default / paths.STORAGE_PREFERENCE_FILENAME).write_text(
+                '{"data_root": "' + str(selected) + '"}', encoding="utf-8")
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop(paths.DATA_DIR_ENV, None)
+                with mock.patch.object(sys, "frozen", True, create=True), \
+                        mock.patch.object(paths, "user_data_root",
+                                          return_value=default):
+                    self.assertEqual(paths.data_root(), selected.resolve())
+
+    def test_changing_library_copies_worlds_and_keeps_the_old_library(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            current = root / "current"
+            selected = root / "selected"
+            world = current / "worlds" / "world_one"
+            world.mkdir(parents=True)
+            (world / "summary.json").write_text("{}", encoding="utf-8")
+            default = root / "default"
+            with mock.patch.object(paths, "data_root", return_value=current), \
+                    mock.patch.object(paths, "user_data_root",
+                                      return_value=default):
+                result = paths.set_data_root_preference(selected)
+
+            self.assertEqual(result["copied_worlds"], 1)
+            self.assertTrue((world / "summary.json").is_file())
+            self.assertTrue(
+                (selected / "worlds" / "world_one" / "summary.json").is_file())
+            preference = json.loads(
+                (default / paths.STORAGE_PREFERENCE_FILENAME).read_text(
+                    encoding="utf-8"))
+            self.assertEqual(preference["data_root"], str(selected.resolve()))
+            self.assertTrue(preference["old_data_retained"])
 
     def test_platform_user_data_locations_are_conventional(self):
         home = Path("/Users/example")

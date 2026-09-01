@@ -83,6 +83,8 @@
             info.worlds_path || 'Local Atlas data';
           elements.desktopWorldsPath.title = info.worlds_path || '';
         }
+        elements.desktopDataLocationActions?.classList.toggle(
+          'hidden', !info.packaged);
         const betaId = info.beta_access?.license_id;
         if (elements.desktopBetaRow && elements.desktopBetaId && betaId) {
           elements.desktopBetaId.textContent = betaId;
@@ -280,6 +282,25 @@
               : (result?.error || 'Could not create diagnostics.'),
             !result?.ok,
           );
+          button.disabled = false;
+        });
+
+        listen(elements.btnDesktopChangeDataFolder, 'click', async () => {
+          const button = elements.btnDesktopChangeDataFolder;
+          button.disabled = true;
+          if (elements.desktopDataLocationStatus) {
+            elements.desktopDataLocationStatus.textContent =
+              'Choose a folder. Existing worlds will be copied safely…';
+          }
+          const result = await callDesktop('change_data_folder');
+          if (result?.ok && result.app_info) renderDesktopInfo(result.app_info);
+          if (elements.desktopDataLocationStatus) {
+            elements.desktopDataLocationStatus.textContent = result?.cancelled
+              ? 'Save folder unchanged.'
+              : (result?.message || result?.error || 'Could not change the save folder.');
+            elements.desktopDataLocationStatus.classList.toggle(
+              'is-error', !result?.ok && !result?.cancelled);
+          }
           button.disabled = false;
         });
 

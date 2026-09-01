@@ -11,6 +11,8 @@ from world.erosion_lab import catalog as erosion_catalog
 from world.render_studio import catalog as render_catalog
 from world.tectonic_director import catalog as director_catalog
 from world.tester_report import catalog as report_catalog
+from world.import_limits import import_limit
+from world.paths import worlds_root
 
 from studio_routes.parsers import JsonResponse
 
@@ -39,6 +41,12 @@ def get_app_info() -> JsonResponse:
         "version": APP_VERSION,
         "mode": "browser",
     })
+
+
+def get_import_limits() -> JsonResponse:
+    """Publish the current machine's bounded map-import allowance."""
+
+    return JsonResponse(import_limit(worlds_root()))
 
 
 def get_generation_activity(snapshot: Mapping[str, Any]) -> JsonResponse:

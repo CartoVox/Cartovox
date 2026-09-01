@@ -34,6 +34,8 @@
       const removeListeners = [];
       let initialized = false;
       let inspectTimer = null;
+      let maxSourceBytes = MAX_SOURCE_BYTES;
+      let maxSourceMegabytes = 24;
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -53,6 +55,25 @@
         cleanup.sea_level = null;
         cleanup.ocean_sensitivity = 0.22;
         cleanup.request_id += 1;
+      }
+
+      async function loadImportLimits() {
+        try {
+          const response = await fetch('/api/import-workshop/limits');
+          const data = await response.json();
+          if (!response.ok || !Number.isFinite(Number(data.source_bytes))) {
+            return false;
+          }
+          maxSourceBytes = Math.max(
+            MAX_SOURCE_BYTES, Number(data.source_bytes));
+          maxSourceMegabytes = Math.round(
+            Number(data.source_mb) || maxSourceBytes / 1024 / 1024);
+          const input = node('terrain-heightfield-file');
+          if (input) input.dataset.maxSourceMb = String(maxSourceMegabytes);
+          return true;
+        } catch (_error) {
+          return false;
+        }
       }
 
       function syncImportGenerateAvailability() {
@@ -251,8 +272,11 @@
         const input = node('terrain-heightfield-file');
         const status = node('terrain-heightfield-status');
         const clearButton = node('btn-clear-heightfield');
-        if (file.size > MAX_SOURCE_BYTES) {
-          if (status) status.textContent = 'That file is larger than the 24 MB limit.';
+        if (file.size > maxSourceBytes) {
+          if (status) {
+            status.textContent = `That file is larger than the current ${
+              maxSourceMegabytes} MB limit.`;
+          }
           if (input) input.value = '';
           return false;
         }
@@ -314,6 +338,7 @@
         const panel = node('import-workshop');
         if (!drop || !input) return false;
         initialized = true;
+        loadImportLimits();
         listen(input, 'change', () => readImportFile(input.files?.[0]));
         listen(node('btn-clear-heightfield'), 'click', clearTerrainImport);
         ['dragenter', 'dragover'].forEach(name => listen(drop, name, event => {
@@ -363,7 +388,8 @@
       }
 
       return Object.freeze({
-        maxSourceBytes: MAX_SOURCE_BYTES,
+        get maxSourceBytes() { return maxSourceBytes; },
+        loadImportLimits,
         init,
         dispose,
         resetImportCleanup,

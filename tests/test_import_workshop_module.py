@@ -163,7 +163,8 @@ def test_file_limits_clear_and_listener_disposal_are_one_lifecycle():
     """)
     assert result["initialized"] is True
     assert result["tooLarge"] is False
-    assert result["largeStatus"] == "That file is larger than the 24 MB limit."
+    assert result["largeStatus"] == \
+        "That file is larger than the current 24 MB limit."
     assert result["accepted"] is True
     assert result["upload"] is None
     assert result["input"] == ""

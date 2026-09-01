@@ -51,7 +51,7 @@ PREVIEW_HEIGHT = 240
 MAX_WORKING_WIDTH = 2048
 MAX_WORKING_HEIGHT = 1024
 
-#: Largest source accepted, matching the upload limit the client enforces.
+#: Compatibility floor. Installed/browser clients receive a disk-aware limit.
 MAX_SOURCE_BYTES = 24 * 1024 * 1024
 
 #: What an author may ask to keep, and whether an image can carry it.
@@ -114,7 +114,8 @@ OPERATIONS = ("invert", "threshold", "crop", "rotate", "flip", "roll",
 # Reading a source
 # ---------------------------------------------------------------------------
 
-def read_source(data: bytes, filename: str = "") -> Dict[str, Any]:
+def read_source(data: bytes, filename: str = "", *,
+                max_source_bytes: int = MAX_SOURCE_BYTES) -> Dict[str, Any]:
     """Decode an uploaded file into a normalised working field.
 
     Returns the field scaled to 0..1 for images, or metres for numeric data,
@@ -122,9 +123,9 @@ def read_source(data: bytes, filename: str = "") -> Dict[str, Any]:
     """
     if not data:
         raise ValueError("No file was supplied")
-    if len(data) > MAX_SOURCE_BYTES:
+    if len(data) > max_source_bytes:
         raise ValueError(
-            f"That file is larger than the {MAX_SOURCE_BYTES // (1024*1024)} "
+            f"That file is larger than the {max_source_bytes // (1024*1024)} "
             "MB limit")
 
     extension = os.path.splitext(str(filename or ""))[1].lower()
@@ -844,14 +845,16 @@ def inspect(data: bytes, filename: str = "",
             operations: Sequence[Mapping[str, Any]] = (),
             *, kind: str = "", sea_level: float = 0.5,
             ocean_sensitivity: float = 0.22,
-            intents: Sequence[str] = ()) -> Dict[str, Any]:
+            intents: Sequence[str] = (),
+            max_source_bytes: int = MAX_SOURCE_BYTES) -> Dict[str, Any]:
     """The whole bench in one call: read, clean, preview, and be honest.
 
     Returns nothing but JSON-safe values — the rasters stay here, because a
     preview is judged by its numbers and its rendered image, not by shipping
     a megabyte of floats to a browser.
     """
-    source = read_source(data, filename)
+    source = read_source(
+        data, filename, max_source_bytes=max_source_bytes)
     result = preview(source, operations, kind=kind, sea_level=sea_level,
                      ocean_sensitivity=ocean_sensitivity)
     resolved = result["using_kind"]
@@ -904,7 +907,8 @@ def render_preview_data_url(result: Mapping[str, Any]) -> str:
 def prepare_generation(data: bytes, filename: str = "",
                        operations: Sequence[Mapping[str, Any]] = (),
                        *, kind: str = "", sea_level: float = 0.5,
-                       ocean_sensitivity: float = 0.22) -> Dict[str, Any]:
+                       ocean_sensitivity: float = 0.22,
+                       max_source_bytes: int = MAX_SOURCE_BYTES) -> Dict[str, Any]:
     """Turn the confirmed preview into the exact foundation generation uses.
 
     This closes the most important workshop bug: its controls used to change
@@ -912,7 +916,8 @@ def prepare_generation(data: bytes, filename: str = "",
     image.  The prepared mask or heightfield is now the single hand-off point,
     so the coastline the author confirms is the coastline the solver gets.
     """
-    source = read_source(data, filename)
+    source = read_source(
+        data, filename, max_source_bytes=max_source_bytes)
     detected = detect_kind(source)
     resolved = kind if kind in ("heightfield", "land-water", "colour-map",
                                 "elevation-metres") else detected["kind"]

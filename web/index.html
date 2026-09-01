@@ -644,6 +644,17 @@
               below, and that can be turned off.
             </p>
             <div id="settings-data-paths" class="settings-paths"></div>
+            <div id="settings-data-location-actions" class="settings-options hidden">
+              <button type="button" class="btn btn-primary btn-sm"
+                      id="btn-desktop-change-data-folder">
+                Change save folder
+              </button>
+            </div>
+            <p id="settings-data-location-status" class="settings-hint"
+               role="status" aria-live="polite"></p>
+            <p class="settings-hint">When the installed app changes folders,
+              it copies existing worlds and keeps the old files as a safety
+              copy. Atlas never deletes the former library automatically.</p>
             <p class="settings-hint" id="settings-data-browser-note" hidden>
               Folder locations are available in the installed app, which knows
               where it put them. In a browser tab, Atlas stores worlds wherever

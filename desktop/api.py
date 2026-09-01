@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import platform
+import shutil
 import subprocess
 import sys
 import threading
@@ -25,12 +26,16 @@ from typing import Callable, Optional
 from desktop.lifecycle import DesktopSession, LOGGER_NAME
 from desktop.updater import UpdateManager
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION
-from world.paths import data_root, worlds_root
+from world.import_limits import import_limit
+from world.paths import (
+    data_root, set_data_root_preference, user_data_root, worlds_root,
+)
 
 
 PathOpener = Callable[[Path], None]
 UrlOpener = Callable[[str], bool]
 CloseScheduler = Callable[[float, Callable[[], None]], None]
+FolderPicker = Callable[[], Optional[Path]]
 FEEDBACK_URL = (
     "https://github.com/harsit14/FantasyMapGenerator-Beta/issues/new/choose"
 )
@@ -52,6 +57,20 @@ def _open_folder(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(path)])
 
 
+def _pick_folder() -> Optional[Path]:
+    """Ask the active native window for one directory, if available."""
+    import webview
+
+    windows = getattr(webview, "windows", ())
+    if not windows:
+        raise RuntimeError("The Atlas Studio window is not ready.")
+    selected = windows[0].create_file_dialog(webview.FOLDER_DIALOG)
+    if not selected:
+        return None
+    raw = selected[0] if isinstance(selected, (list, tuple)) else selected
+    return Path(str(raw))
+
+
 class DesktopApi:
     """Native actions intentionally limited to Atlas-owned directories."""
 
@@ -64,6 +83,7 @@ class DesktopApi:
         update_manager: Optional[UpdateManager] = None,
         window_closer: Optional[Callable[[], None]] = None,
         close_scheduler: Optional[CloseScheduler] = None,
+        folder_picker: Optional[FolderPicker] = None,
     ):
         # Keep the lifecycle object out of pywebview's recursively exposed JS
         # surface; only the allowlisted methods on this bridge are public.
@@ -75,6 +95,7 @@ class DesktopApi:
         self._updates = update_manager or UpdateManager(session.app_data_dir)
         self._window_closer = window_closer
         self._close_scheduler = close_scheduler or _schedule_close
+        self._folder_picker = folder_picker or _pick_folder
 
     @property
     def _folders(self) -> dict[str, Path]:
@@ -100,6 +121,7 @@ class DesktopApi:
         folders = self._folders
         from world.generation_preflight import disk_space
         storage = disk_space(folders["data"])
+        source_limit = import_limit(folders["worlds"])
         return {
             "ok": True,
             "name": APP_DISPLAY_NAME,
@@ -116,8 +138,48 @@ class DesktopApi:
             # in the installed shell without broad filesystem access.
             "disk_free_bytes": storage["free_bytes"],
             "disk_total_bytes": storage["total_bytes"],
+            "import_source_limit_bytes": source_limit["source_bytes"],
+            "import_source_limit_mb": source_limit["source_mb"],
+            "custom_data_path": bool(
+                getattr(sys, "frozen", False)
+                and folders["data"].resolve() != user_data_root().resolve()),
             "updates_supported": self._updates.supported,
         }
+
+    def change_data_folder(self) -> dict:
+        """Choose a new installed-app library root and safely copy worlds."""
+        if not getattr(sys, "frozen", False):
+            return {
+                "ok": False,
+                "error": "Save-folder changes are available after installation.",
+            }
+        if self._session.active_jobs():
+            return {
+                "ok": False,
+                "error": (
+                    "A world operation is still running. Let it finish or "
+                    "cancel it before changing the save folder."),
+            }
+        try:
+            selected = self._folder_picker()
+            if selected is None:
+                return {"ok": False, "cancelled": True}
+            result = set_data_root_preference(selected, copy_worlds=True)
+            info = self.get_app_info()
+            copied = int(result.get("copied_worlds", 0))
+            if result.get("changed"):
+                message = (
+                    f"Save folder changed. Copied {copied} "
+                    f"world{'s' if copied != 1 else ''}; the old files were "
+                    "kept as a safety copy.")
+            else:
+                message = "That folder is already Atlas Studio's save folder."
+            return {"ok": True, **result, "app_info": info,
+                    "message": message}
+        except (OSError, RuntimeError, ValueError, shutil.Error) as exc:
+            logging.getLogger(LOGGER_NAME).warning(
+                "Could not change Atlas save folder: %s", exc)
+            return {"ok": False, "error": str(exc)}
 
     def check_for_updates(self, force: bool = False) -> dict:
         """Check the allowlisted GitHub Releases feed, cached for daily startup."""

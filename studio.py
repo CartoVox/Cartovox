@@ -2156,7 +2156,13 @@ class StudioHandler(BaseHTTPRequestHandler):
                     os.unlink(upload_path)
                 except OSError:
                     pass
-        body, ok = self._read_json_body()
+        json_limit = MAX_JSON_BODY_BYTES
+        if path in ("/api/import-workshop/inspect", "/api/generate"):
+            from world.import_limits import import_limit
+            json_limit = max(
+                json_limit,
+                int(import_limit(worlds_dir())["json_request_bytes"]))
+        body, ok = self._read_json_body(json_limit)
         if not ok:
             return
 
@@ -2901,6 +2907,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             try:
                 from world.import_workshop import (inspect as inspect_source,
                                                    json_safe)
+                from world.import_limits import import_limit
+                source_limit = int(import_limit(worlds_dir())["source_bytes"])
                 result = inspect_source(
                     raw, body.get("filename") or "",
                     body.get("operations") or [],
@@ -2908,7 +2916,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                     sea_level=float(body.get("sea_level", 0.5)),
                     ocean_sensitivity=float(body.get(
                         "ocean_sensitivity", 0.22)),
-                    intents=body.get("intents") or [])
+                    intents=body.get("intents") or [],
+                    max_source_bytes=source_limit)
             except (TypeError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
             return self._send_json(json_safe(result))
@@ -3069,8 +3078,13 @@ class StudioHandler(BaseHTTPRequestHandler):
                     if not extension:
                         raise ValueError("map must be a PNG, JPEG, or TIFF image")
                     terrain_source_bytes = base64.b64decode(encoded, validate=True)
-                    if len(terrain_source_bytes) > 24 * 1024 * 1024:
-                        raise ValueError("map upload is larger than 24 MB")
+                    from world.import_limits import import_limit
+                    source_limit_report = import_limit(worlds_dir())
+                    source_limit = int(source_limit_report["source_bytes"])
+                    if len(terrain_source_bytes) > source_limit:
+                        raise ValueError(
+                            "map upload is larger than the current "
+                            f"{source_limit_report['source_mb']} MB limit")
                     with Image.open(io.BytesIO(terrain_source_bytes)) as image:
                         image.verify()
                         if image.width < 16 or image.height < 8:
@@ -3095,7 +3109,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                         sea_level=float(interpretation.get(
                             "sea_level", 0.5)),
                         ocean_sensitivity=float(interpretation.get(
-                            "ocean_sensitivity", 0.22)))
+                            "ocean_sensitivity", 0.22)),
+                        max_source_bytes=source_limit)
                     terrain_preparation["report"]["source_sha256"] = (
                         hashlib.sha256(terrain_source_bytes).hexdigest())
                     terrain_bytes = terrain_preparation["data"]

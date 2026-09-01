@@ -19,7 +19,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Callable, Optional, Protocol, Type
 
-from world.paths import DATA_DIR_ENV, data_root, logs_root
+from world.paths import DATA_DIR_ENV, data_root, logs_root, user_data_root
 
 
 LOGGER_NAME = "atlas_studio.desktop"
@@ -170,8 +170,14 @@ def _default_server_factory(port: int, host: str) -> tuple[StudioServer, int]:
 
 def default_desktop_state_root() -> Path:
     """Keep source-only shell state contained and out of the project root."""
+    if getattr(sys, "frozen", False):
+        if os.environ.get(DATA_DIR_ENV):
+            return data_root()
+        # Native lock, WebView profile, activation and logs stay at the stable
+        # OS location when an author moves the much larger world library.
+        return user_data_root()
     root = data_root()
-    if getattr(sys, "frozen", False) or os.environ.get(DATA_DIR_ENV):
+    if os.environ.get(DATA_DIR_ENV):
         return root
     return root / ".atlas-studio"
 
