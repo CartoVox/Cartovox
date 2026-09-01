@@ -175,6 +175,16 @@ class ResolutionContractTests(unittest.TestCase):
             "shelf_accessibility": "continuous",
             "coastal_port_connection": "continuous",
             "reachable_settlement_resource_opportunity": "continuous",
+            "border_friction_index": "continuous",
+            "trade_dependence_index": "continuous",
+            "cross_border_trade_opportunity": "continuous",
+            "trade_network_access_days": "continuous",
+            "border_crossing_proximity": "continuous",
+            "road_port_connectivity": "continuous",
+            "resource_complementarity": "continuous",
+            "terrain_barrier_index": "continuous",
+            "climate_barrier_index": "continuous",
+            "authored_frontier_state": "continuous",
             "surface_crust_age_myr": "continuous",
             "igneous_province_intensity": "continuous",
             "soil_fertility": "continuous",
@@ -210,6 +220,7 @@ class ResolutionContractTests(unittest.TestCase):
             "farming_origin": "categorical",
             "wild_crop_count": "categorical",
             "aquifer_id": "categorical",
+            "resource_primary_id": "categorical",
             "lake_id": "categorical",
             "lake_regime_id": "categorical",
             "lake": "binary_boundary",
@@ -278,6 +289,9 @@ class ResolutionContractTests(unittest.TestCase):
         self.assertEqual(
             SCALED_VIEW_REGISTRY["maritime_accessibility"]["computed"],
             "maritime_accessibility")
+        self.assertEqual(
+            SCALED_VIEW_REGISTRY["border_trade"]["computed"],
+            "border_trade")
         self.assertEqual(
             {row["key"] for row in SCALED_VIEW_REGISTRY[
                 "soil_properties"]["variants"]},

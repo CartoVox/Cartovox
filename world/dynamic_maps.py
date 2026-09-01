@@ -1226,7 +1226,8 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
 
     if computed in {
             "water_security", "agricultural_calendar",
-            "floodplain_exposure", "maritime_accessibility"}:
+            "floodplain_exposure", "maritime_accessibility",
+            "border_trade"}:
         from .decision_maps import calculate_derived_map_fields
         if not variant:
             raise ValueError(f"{view_id} requires a component variant")

@@ -213,11 +213,57 @@ MARITIME_ACCESSIBILITY_RECIPE = MappingProxyType({
     ],
 })
 
+BORDER_TRADE_RECIPE = MappingProxyType({
+    "schema_version": DERIVED_MAP_SCHEMA_VERSION,
+    "id": "border_trade",
+    "title": "Border friction & trade dependence",
+    "classification": "deterministic political-economy authoring proxy",
+    "question": "Where do borders impede movement, and where do connected neighboring resources create dependence or opportunity?",
+    "inputs": [
+        {"field": "realm", "units": "realm ID",
+         "role": "saved political boundaries", "normalization": "eight-neighbour realm changes and distance to border"},
+        {"field": "caravan traversal cost", "units": "days to network",
+         "role": "Travel-time/passability context", "normalization": "24 km/day caravan baseline over slope, rockiness, and climate going"},
+        {"field": "saved roads and port settlements", "units": "km from network",
+         "role": "cross-border connectivity", "normalization": "distance decay over 180 km roads and 250 km ports"},
+        {"field": "resource_primary_id and resource_prospectivity", "units": "resource class and relative prospectivity",
+         "role": "cross-border complementarity/dependency", "normalization": "contrasting neighboring classes and prospectivity imbalance"},
+        {"field": "elevation, soil rockiness, annual/extreme temperature, and aridity", "units": "m, index, deg C, and moisture ratio",
+         "role": "terrain and climate barriers", "normalization": "bounded physical-going components"},
+        {"field": "enabled authored realm frontier edits", "units": "author-operation presence",
+         "role": "authored political state", "normalization": "distance-decayed active edit anchors"},
+    ],
+    "composite": {
+        "border_friction": "border proximity x (0.45 + 0.55 x physical barrier) x (1 - 0.55 x road/port connectivity)",
+        "trade_dependence": "cross-border resource imbalance x (0.35 + 0.65 x connectivity)",
+        "trade_opportunity": "resource complementarity x connectivity x (1 - border friction)",
+        "range": [0.0, 1.0],
+    },
+    "provenance": {
+        "source": "saved world fields, world_summary ports, GeoJSON roads, and durable realm-edit records",
+        "calculation": "deterministic and revision-local",
+        "cache": "dynamic-map cache keyed by archive/feature/edit timestamps and recipe version",
+        "invalidation_stages": ["climate", "surface", "resources", "civilization", "settlement", "render"],
+    },
+    "uncertainty": {
+        "status": "limitations stated; no econometric or conflict probability",
+        "missing": "population, production, prices, tariffs, treaties, capacity, demand, institutions, and observed trade flows",
+    },
+    "limitations": [
+        "This is an authoring aid, not a prediction of conflict, trade volume, prosperity, or state behavior.",
+        "Days measure access to the nearest saved road/port network, not a complete origin-to-destination itinerary.",
+        "Resource complementarity uses geological prospectivity, not developed production, demand, prices, or cargo.",
+        "A saved realm boundary is political state, not evidence of hostility, customs delay, or border closure.",
+        "Authored frontier edits are shown as deliberate state but do not receive an invented friction multiplier.",
+    ],
+})
+
 DERIVED_MAP_RECIPES = MappingProxyType({
     "water_security": WATER_SECURITY_RECIPE,
     "agricultural_calendar": AGRICULTURAL_CALENDAR_RECIPE,
     "floodplain_exposure": FLOODPLAIN_EXPOSURE_RECIPE,
     "maritime_accessibility": MARITIME_ACCESSIBILITY_RECIPE,
+    "border_trade": BORDER_TRADE_RECIPE,
 })
 
 
@@ -872,6 +918,253 @@ def maritime_accessibility_fields(
     }
 
 
+def _route_and_political_masks(
+        world_dir: str | None, shape: tuple[int, int]
+        ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Rasterize saved roads, named ports, and authored frontier anchors."""
+    height, width = shape
+    roads = np.zeros(shape, dtype=bool)
+    ports = np.zeros(shape, dtype=bool)
+    authored = np.zeros(shape, dtype=bool)
+    if not world_dir:
+        return roads, ports, authored
+
+    features = _read_json(
+        os.path.join(world_dir, "world_features.geojson"), {})
+    for feature in features.get("features") or []:
+        geometry = feature.get("geometry") or {}
+        properties = feature.get("properties") or {}
+        feature_type = str(properties.get("type") or "").lower()
+        if "road" not in feature_type and "highway" not in feature_type:
+            continue
+        coordinates = geometry.get("coordinates") or []
+        lines = [coordinates] if geometry.get("type") == "LineString" else (
+            coordinates if geometry.get("type") == "MultiLineString" else [])
+        for line in lines:
+            cells = []
+            for point in line:
+                try:
+                    lon, lat = float(point[0]), float(point[1])
+                except (IndexError, TypeError, ValueError):
+                    continue
+                row = int(np.clip((90.0 - lat) / 180.0 * height,
+                                  0, height - 1))
+                col = int(((lon + 180.0) / 360.0 * width) % width)
+                cells.append((row, col))
+            for (r0, c0), (r1, c1) in zip(cells, cells[1:]):
+                delta_col = ((c1 - c0 + width // 2) % width) - width // 2
+                steps = max(abs(r1 - r0), abs(delta_col), 1)
+                for step in range(steps + 1):
+                    fraction = step / steps
+                    row = int(round(r0 + (r1 - r0) * fraction))
+                    col = int(round(c0 + delta_col * fraction)) % width
+                    if 0 <= row < height:
+                        roads[row, col] = True
+
+    for port in maritime_ports(world_dir):
+        row = int(np.clip(int(port.get("row") or 0), 0, height - 1))
+        col = int(port.get("col") or 0) % width
+        ports[row, col] = True
+
+    overrides = _read_json(os.path.join(world_dir, "overrides.json"), {})
+    for operation in overrides.get("feature_removals") or []:
+        if (not isinstance(operation, Mapping)
+                or not operation.get("enabled", True)
+                or str(operation.get("feature_type") or "") != "realm"):
+            continue
+        try:
+            lat = float(operation.get("lat"))
+            lon = float(operation.get("lon"))
+        except (TypeError, ValueError):
+            continue
+        row = int(np.clip((90.0 - lat) / 180.0 * height, 0, height - 1))
+        col = int(((lon + 180.0) / 360.0 * width) % width)
+        authored[row, col] = True
+    return roads, ports, authored
+
+
+def _multi_source_land_days(passable: np.ndarray, cell_cost: np.ndarray,
+                            seeds: np.ndarray,
+                            radius_km: float) -> np.ndarray:
+    """Caravan days from every land cell to its nearest road/port network."""
+    height, width = passable.shape
+    distance = np.full(height * width, np.inf, dtype=float)
+    queue: list[tuple[float, int]] = []
+    for row, col in zip(*np.nonzero(seeds & passable)):
+        node = int(row) * width + int(col)
+        distance[node] = 0.0
+        heapq.heappush(queue, (0.0, node))
+    if not queue:
+        return distance.reshape(height, width)
+    north_step_km = math.pi * float(radius_km) / height
+    latitudes = np.pi / 2.0 - (np.arange(height) + 0.5) * np.pi / height
+    east_step_km = np.maximum(
+        2.0 * np.pi * float(radius_km) * np.cos(latitudes) / width,
+        north_step_km * 0.03)
+    offsets = ((-1, -1), (-1, 0), (-1, 1), (0, -1),
+               (0, 1), (1, -1), (1, 0), (1, 1))
+    while queue:
+        score, node = heapq.heappop(queue)
+        if score != distance[node]:
+            continue
+        row, col = divmod(node, width)
+        for dy, dx in offsets:
+            rr, cc = row + dy, (col + dx) % width
+            if rr < 0 or rr >= height or not passable[rr, cc]:
+                continue
+            neighbour = rr * width + cc
+            edge_km = math.hypot(
+                dy * north_step_km,
+                dx * 0.5 * (east_step_km[row] + east_step_km[rr]))
+            candidate = score + edge_km * 0.5 * (
+                float(cell_cost[row, col]) + float(cell_cost[rr, cc]))
+            if candidate < distance[neighbour]:
+                distance[neighbour] = candidate
+                heapq.heappush(queue, (candidate, neighbour))
+    return distance.reshape(height, width) / 24.0
+
+
+def border_trade_fields(
+        fields: Mapping[str, np.ndarray], *, world_dir: str | None = None,
+        radius_km: float = 6371.0) -> dict[str, np.ndarray]:
+    """Compose political borders with physical access and resource contrasts."""
+    land = np.asarray(fields["land"], dtype=bool)
+    if land.ndim != 2 or min(land.shape) < 1:
+        raise ValueError("border-trade land field must be two-dimensional")
+    shape = land.shape
+
+    def field(name: str) -> np.ndarray:
+        return _resize(np.asarray(fields[name]), shape)
+
+    realm = np.asarray(fields["realm"])
+    if realm.shape != shape:
+        realm = np.asarray(Image.fromarray(realm.astype(np.int32), mode="I").resize(
+            (shape[1], shape[0]), Image.Resampling.NEAREST))
+    elevation = field("elevation")
+    rockiness = np.clip(field("soil_rockiness"), 0.0, 1.0)
+    aridity = np.maximum(field("aridity"), 0.0)
+    coldest = field("temp_coldest")
+    warmest = field("temp_warmest")
+    resource_id = np.asarray(fields["resource_primary_id"])
+    if resource_id.shape != shape:
+        resource_id = np.asarray(Image.fromarray(
+            resource_id.astype(np.int32), mode="I").resize(
+                (shape[1], shape[0]), Image.Resampling.NEAREST))
+    prospectivity = np.clip(field("resource_prospectivity"), 0.0, 1.0)
+    grid = Grid(shape[1], shape[0], float(radius_km))
+    gy, gx = np.gradient(elevation)
+    dy_m = max(np.pi * float(radius_km) / shape[0] * 1000.0, 1.0)
+    dx_m = np.maximum(
+        2.0 * np.pi * float(radius_km) * np.cos(grid.lat2d)
+        / shape[1] * 1000.0, 1.0)
+    slope = np.hypot(gy / dy_m, gx / dx_m)
+    terrain_barrier = np.clip(
+        0.68 * np.clip(slope / 0.12, 0.0, 1.0)
+        + 0.32 * rockiness, 0.0, 1.0)
+    climate_barrier = np.clip(
+        0.38 * np.clip((-coldest - 8.0) / 24.0, 0.0, 1.0)
+        + 0.32 * np.clip((warmest - 36.0) / 14.0, 0.0, 1.0)
+        + 0.30 * np.clip((1.0 - aridity) / 0.8, 0.0, 1.0),
+        0.0, 1.0)
+    physical_barrier = np.clip(
+        0.62 * terrain_barrier + 0.38 * climate_barrier, 0.0, 1.0)
+
+    border = np.zeros(shape, dtype=bool)
+    complementarity = np.zeros(shape, dtype=float)
+    dependency = np.zeros(shape, dtype=float)
+    for dy, dx in ((-1, -1), (-1, 0), (-1, 1), (0, -1),
+                   (0, 1), (1, -1), (1, 0), (1, 1)):
+        other_realm = _shift_neighbour(realm, dy, dx, -999)
+        crossing = (land & (realm >= 0) & (other_realm >= 0)
+                    & (realm != other_realm))
+        border |= crossing
+        other_id = _shift_neighbour(resource_id, dy, dx, 0)
+        other_prospectivity = _shift_neighbour(prospectivity, dy, dx, 0.0)
+        contrast = crossing & (resource_id > 0) & (other_id > 0) \
+            & (resource_id != other_id)
+        complementarity = np.maximum(
+            complementarity,
+            np.where(contrast, np.minimum(prospectivity,
+                                          other_prospectivity), 0.0))
+        dependency = np.maximum(
+            dependency,
+            np.where(crossing,
+                     np.clip(other_prospectivity - prospectivity, 0.0, 1.0),
+                     0.0))
+
+    roads, ports, authored = _route_and_political_masks(world_dir, shape)
+    network = (roads | ports) & land
+    if network.any():
+        road_distance, _road_seed = jump_flood_distance(
+            grid, roads & land) if (roads & land).any() else (
+                np.full(shape, np.pi * float(radius_km)), None)
+        port_distance, _port_seed = jump_flood_distance(
+            grid, ports & land) if (ports & land).any() else (
+                np.full(shape, np.pi * float(radius_km)), None)
+        connectivity = np.maximum(
+            np.exp(-road_distance / 180.0), np.exp(-port_distance / 250.0))
+    else:
+        connectivity = np.zeros(shape, dtype=float)
+
+    if border.any():
+        border_distance, _border_seed = jump_flood_distance(grid, border)
+        border_proximity = np.exp(-border_distance / 120.0)
+    else:
+        border_proximity = np.zeros(shape, dtype=float)
+
+    for _step in range(5):
+        complementarity = np.maximum(
+            complementarity, _neighbour_max(complementarity) * 0.82)
+        dependency = np.maximum(
+            dependency, _neighbour_max(dependency) * 0.82)
+        complementarity = np.where(land, complementarity, 0.0)
+        dependency = np.where(land, dependency, 0.0)
+
+    factor = max(1, int(math.ceil(max(shape[0] / 240.0,
+                                     shape[1] / 480.0))))
+    planning_land = _block_mean(land, factor) >= 0.28
+    planning_network = _block_mean(network, factor) > 0.04
+    planning_cost = 1.0 + 3.5 * _block_mean(physical_barrier, factor)
+    planning_roads = _block_mean(roads & land, factor) > 0.04
+    planning_cost = np.where(planning_roads, planning_cost * 0.55,
+                             planning_cost)
+    days = _multi_source_land_days(
+        planning_land, planning_cost, planning_network, float(radius_km))
+    finite_days = days[np.isfinite(days)]
+    fill_days = max(float(finite_days.max()) if finite_days.size else 0.0, 90.0)
+    access_days = _resize(np.where(np.isfinite(days), days, fill_days), shape)
+    access_index = np.exp(-np.minimum(access_days, 180.0) / 12.0)
+
+    authored_proximity = np.zeros(shape, dtype=float)
+    if authored.any():
+        authored_distance, _authored_seed = jump_flood_distance(grid, authored)
+        authored_proximity = np.exp(-authored_distance / 180.0)
+    border_friction = np.clip(
+        border_proximity * (0.45 + 0.55 * physical_barrier)
+        * (1.0 - 0.55 * connectivity), 0.0, 1.0)
+    trade_dependence = np.clip(
+        dependency * (0.35 + 0.65 * connectivity), 0.0, 1.0)
+    trade_opportunity = np.clip(
+        complementarity * connectivity * access_index
+        * (1.0 - 0.55 * border_friction), 0.0, 1.0)
+
+    def land_only(values: np.ndarray):
+        return np.where(land, np.asarray(values, dtype=np.float32), np.nan)
+
+    return {
+        "border_friction_index": land_only(border_friction),
+        "trade_dependence_index": land_only(trade_dependence),
+        "cross_border_trade_opportunity": land_only(trade_opportunity),
+        "trade_network_access_days": land_only(access_days),
+        "border_crossing_proximity": land_only(border_proximity),
+        "road_port_connectivity": land_only(connectivity),
+        "resource_complementarity": land_only(complementarity),
+        "terrain_barrier_index": land_only(terrain_barrier),
+        "climate_barrier_index": land_only(climate_barrier),
+        "authored_frontier_state": land_only(authored_proximity),
+    }
+
+
 def calculate_derived_map_fields(
         view_id: str, fields: Mapping[str, np.ndarray], *,
         radius_km: float = 6371.0,
@@ -891,4 +1184,7 @@ def calculate_derived_map_fields(
         return maritime_accessibility_fields(
             fields, world_dir=world_dir, origin_id=origin_id,
             season=season, direction=direction, radius_km=radius_km)
+    if view_id == "border_trade":
+        return border_trade_fields(
+            fields, world_dir=world_dir, radius_km=radius_km)
     raise ValueError(f"unknown derived map recipe: {view_id}")

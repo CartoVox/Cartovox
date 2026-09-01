@@ -3,6 +3,7 @@
 import numpy as np
 
 from world.decision_maps import (agricultural_calendar_fields,
+                                 border_trade_fields,
                                  derived_map_recipe,
                                  floodplain_exposure_fields,
                                  maritime_accessibility_fields,
@@ -216,3 +217,57 @@ def test_maritime_recipe_states_population_and_navigation_boundaries():
     assert any("not a nautical navigation chart" in row
                for row in recipe["limitations"])
     assert any("not population" in row for row in recipe["limitations"])
+
+
+def test_border_trade_exposes_access_borders_resources_and_authored_state(tmp_path):
+    shape = (8, 16)
+    land = np.ones(shape, dtype=bool)
+    columns = np.indices(shape)[1]
+    fields = {
+        "land": land,
+        "elevation": np.tile(np.linspace(40, 900, shape[1]), (shape[0], 1)),
+        "realm": np.where(columns < 8, 0, 1).astype(np.int16),
+        "soil_rockiness": np.tile(np.linspace(0.1, 0.8, shape[1]),
+                                  (shape[0], 1)),
+        "aridity": np.full(shape, 1.1),
+        "temp_coldest": np.full(shape, 2.0),
+        "temp_warmest": np.full(shape, 29.0),
+        "resource_primary_id": np.where(columns < 8, 1, 2).astype(np.int16),
+        "resource_prospectivity": np.where(columns < 8, 0.25, 0.85),
+    }
+    (tmp_path / "world_summary.json").write_text(
+        '{"names":{"cities":{"C1":"Westgate"}},'
+        '"cradles":[{"row":4,"col":3,"port":true,"coast_distance_km":0}],'
+        '"secondary_centres":[],"towns":[]}', encoding="utf-8")
+    (tmp_path / "world_features.geojson").write_text(
+        '{"features":[{"geometry":{"type":"LineString",'
+        '"coordinates":[[-160,0],[160,0]]},'
+        '"properties":{"type":"Road"}}]}', encoding="utf-8")
+    (tmp_path / "overrides.json").write_text(
+        '{"feature_removals":[{"enabled":true,"feature_type":"realm",'
+        '"action":"expand","lat":0,"lon":0}]}', encoding="utf-8")
+    result = border_trade_fields(
+        fields, world_dir=str(tmp_path), radius_km=1000.0)
+    assert set(result) == {
+        "border_friction_index", "trade_dependence_index",
+        "cross_border_trade_opportunity", "trade_network_access_days",
+        "border_crossing_proximity", "road_port_connectivity",
+        "resource_complementarity", "terrain_barrier_index",
+        "climate_barrier_index", "authored_frontier_state",
+    }
+    assert result["border_crossing_proximity"][:, 7:9].min() > 0.9
+    assert np.nanmax(result["resource_complementarity"]) > 0.0
+    assert np.nanmax(result["authored_frontier_state"]) > 0.999
+    assert np.isfinite(result["trade_network_access_days"]).all()
+    for name in ("border_friction_index", "trade_dependence_index",
+                 "cross_border_trade_opportunity", "road_port_connectivity"):
+        assert np.nanmin(result[name]) >= 0.0
+        assert np.nanmax(result[name]) <= 1.0
+
+
+def test_border_trade_recipe_rejects_conflict_and_trade_volume_claims():
+    recipe = derived_map_recipe("border_trade")
+    assert recipe["classification"].endswith("authoring proxy")
+    assert any("not a prediction of conflict" in row
+               for row in recipe["limitations"])
+    assert "population" in recipe["uncertainty"]["missing"]

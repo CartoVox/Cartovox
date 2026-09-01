@@ -29,7 +29,8 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
                        scaled_view_required_files)
 
 
-# Schema 22 adds directional seasonal maritime catchments. Schema 21 adds
+# Schema 23 adds border-friction/trade-dependence maps. Schema 22 adds
+# directional seasonal maritime catchments. Schema 21 adds
 # floodplain/story-asset exposure. Schema 20 adds the four-
 # sample agricultural calendar and limiting-factor views. Schema 19 adds the
 # inspectable water-security decision map. Schema 18 adds
@@ -48,7 +49,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 22
+MAP_CATALOG_SCHEMA_VERSION = 23
 MAP_CONTRACT_SCHEMA_VERSION = 1
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -293,6 +294,12 @@ STATIC_MAP_VIEWS = (
         "description": "Filter simulated territories by named realm or unclaimed wilderness.",
     },
     {
+        "id": "border_trade", "group": "life_society",
+        "title": "Border friction & trade dependence",
+        "filename": "__dynamic_border_trade.png", "inspectable": True,
+        "description": "Compares caravan access, border crossings, roads/ports, resource contrasts, terrain/climate barriers, and authored frontier state. This is an authoring aid, not a prediction of conflict, trade volume, or prosperity.",
+    },
+    {
         "id": "biome_key", "group": "life_society", "title": "Biome key",
         "filename": "05_biome_key.png", "layout": "legend-sheet", "framed": True,
         "description": "The complete biome classification sheet and colour key.",
@@ -470,6 +477,7 @@ MAP_FIELD_UNITS = {
     "runoff_seasonality": "normalized range",
     "surface_water_distance_km_flood": "km",
     "story_asset_distance_km": "km",
+    "resource_primary_id": "resource class",
     "resource_prospectivity": "relative prospectivity",
     "maritime_catchment_index": "authoring index",
     "sailing_travel_days": "days",
@@ -479,6 +487,16 @@ MAP_FIELD_UNITS = {
     "shelf_accessibility": "morphology index",
     "coastal_port_connection": "connection index",
     "reachable_settlement_resource_opportunity": "opportunity proxy",
+    "border_friction_index": "authoring index",
+    "trade_dependence_index": "authoring index",
+    "cross_border_trade_opportunity": "authoring index",
+    "trade_network_access_days": "days",
+    "border_crossing_proximity": "proximity index",
+    "road_port_connectivity": "connectivity index",
+    "resource_complementarity": "prospectivity contrast",
+    "terrain_barrier_index": "barrier index",
+    "climate_barrier_index": "barrier index",
+    "authored_frontier_state": "edit proximity",
     "stream_order": "Strahler order", "lake_regime_id": "regime class",
     "drainage_basin_id": "basin ID",
 }
@@ -535,6 +553,9 @@ VIEW_INVALIDATION_STAGES = {
         "hydrology", "civilization", "settlement", "lore", "render"),
     "maritime_accessibility": (
         "climate", "hydrology", "resources", "civilization", "settlement",
+        "render"),
+    "border_trade": (
+        "climate", "surface", "resources", "civilization", "settlement",
         "render"),
 }
 

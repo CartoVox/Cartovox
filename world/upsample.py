@@ -53,7 +53,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
-SCALED_RENDER_VERSION = 15
+SCALED_RENDER_VERSION = 16
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -493,6 +493,92 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             },
         ),
     },
+    "border_trade": {
+        "output": "__scaled_border_trade.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "realm", "soil_rockiness", "aridity",
+            "temp_coldest", "temp_warmest", "resource_primary_id",
+            "resource_prospectivity"),
+        "primary_field": "border_friction_index", "dynamic_filter": True,
+        "dynamic_mode": "variants", "computed": "border_trade",
+        "recipe_version": 1,
+        "required_files": ("world_summary.json", "world_features.geojson"),
+        "cache_dependencies": (
+            "world_summary.json", "world_features.geojson", "overrides.json"),
+        "variants": (
+            {
+                "key": "border_friction", "label": "Border friction",
+                "field": "border_friction_index", "unit": "authoring index",
+                "scalar": {"cmap": "YlOrRd", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#ffffcc", "#fd8d3c", "#800026"),
+            },
+            {
+                "key": "trade_dependence", "label": "Trade dependence proxy",
+                "field": "trade_dependence_index", "unit": "authoring index",
+                "scalar": {"cmap": "PuRd", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#f7f4f9", "#df65b0", "#67001f"),
+            },
+            {
+                "key": "trade_opportunity", "label": "Cross-border trade opportunity",
+                "field": "cross_border_trade_opportunity", "unit": "authoring index",
+                "scalar": {"cmap": "YlGnBu", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#ffffd9", "#41b6c4", "#081d58"),
+            },
+            {
+                "key": "travel_days", "label": "Caravan days to road/port network",
+                "field": "trade_network_access_days", "unit": "days",
+                "scalar": {"cmap": "cividis", "vmin": 0.0, "vmax": 30.0,
+                           "mask_ocean": True},
+                "gradient": ("#00224e", "#7d7c78", "#fee838"),
+            },
+            {
+                "key": "border_crossings", "label": "Border-crossing proximity",
+                "field": "border_crossing_proximity", "unit": "proximity index",
+                "scalar": {"cmap": "magma", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#000004", "#b63679", "#fcfdbf"),
+            },
+            {
+                "key": "connectivity", "label": "Road & port connectivity",
+                "field": "road_port_connectivity", "unit": "connectivity index",
+                "scalar": {"cmap": "Greens", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#f7fcf5", "#74c476", "#00441b"),
+            },
+            {
+                "key": "resource_complementarity",
+                "label": "Cross-border resource complementarity",
+                "field": "resource_complementarity", "unit": "prospectivity contrast",
+                "scalar": {"cmap": "viridis", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#440154", "#21918c", "#fde725"),
+            },
+            {
+                "key": "terrain_barrier", "label": "Terrain barrier",
+                "field": "terrain_barrier_index", "unit": "barrier index",
+                "scalar": {"cmap": "copper", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#160b07", "#b36f45", "#ffc77f"),
+            },
+            {
+                "key": "climate_barrier", "label": "Climate barrier",
+                "field": "climate_barrier_index", "unit": "barrier index",
+                "scalar": {"cmap": "coolwarm", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#3b4cc0", "#dddddd", "#b40426"),
+            },
+            {
+                "key": "authored_state", "label": "Authored frontier state",
+                "field": "authored_frontier_state", "unit": "edit proximity",
+                "scalar": {"cmap": "plasma", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#0d0887", "#cc4778", "#f0f921"),
+            },
+        ),
+    },
     "precipitation": {
         "output": "__scaled_precipitation.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "precip_annual"),
@@ -660,6 +746,16 @@ FIELD_RESAMPLING = MappingProxyType({
     "shelf_accessibility": "continuous",
     "coastal_port_connection": "continuous",
     "reachable_settlement_resource_opportunity": "continuous",
+    "border_friction_index": "continuous",
+    "trade_dependence_index": "continuous",
+    "cross_border_trade_opportunity": "continuous",
+    "trade_network_access_days": "continuous",
+    "border_crossing_proximity": "continuous",
+    "road_port_connectivity": "continuous",
+    "resource_complementarity": "continuous",
+    "terrain_barrier_index": "continuous",
+    "climate_barrier_index": "continuous",
+    "authored_frontier_state": "continuous",
     "surface_crust_age_myr": "continuous",
     "igneous_province_intensity": "continuous",
     "soil_fertility": "continuous",
@@ -688,6 +784,7 @@ FIELD_RESAMPLING = MappingProxyType({
     "farming_origin": "categorical",
     "wild_crop_count": "categorical",
     "aquifer_id": "categorical",
+    "resource_primary_id": "categorical",
     "soil_id": "categorical",
     "bedrock_id": "categorical",
     "biome_id": "categorical",
