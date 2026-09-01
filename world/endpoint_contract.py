@@ -1,10 +1,8 @@
 """Governed contracts for Atlas Studio's local HTTP surface.
 
-The HTTP dispatcher remains the runtime source of truth.  This module reads
-its route conditions, adds reviewed operational metadata, and compares those
-routes with literal API actions in the browser source.  It deliberately does
-not register or dispatch routes, so adopting the contract cannot rename or
-remove an existing endpoint.
+The compatibility dispatcher and declarative exact-route registry are the
+runtime sources of truth. This module inventories both, adds reviewed
+operational metadata, and compares those routes with browser API actions.
 """
 
 from __future__ import annotations
@@ -136,6 +134,10 @@ def extract_server_routes(
         "_dispatch_delete": "DELETE",
     }
     found: set[tuple[str, str]] = set(DECLARED_DYNAMIC_ROUTES)
+    if path.resolve() == (ROOT / "studio.py").resolve():
+        from studio_routes.registry import route_inventory
+        found.update((row["method"], row["pattern"])
+                     for row in route_inventory())
 
     def walk_statements(statements: Iterable[ast.stmt], method: str,
                         inherited: dict[str, set[str]]) -> None:

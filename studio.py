@@ -15,7 +15,6 @@ import base64
 import binascii
 import dataclasses
 import hashlib
-import hmac
 import html
 import io
 import json
@@ -37,36 +36,18 @@ from typing import Dict, Any
 
 from PIL import Image
 
-from studio_routes.create import (
-    get_briefs as get_create_briefs,
-    get_planet_classes,
-    get_presets as get_create_presets,
-    get_workflows,
-    post_celestial_summary,
-    post_planet_class_resolution,
-)
-from studio_routes.creation import (
-    get_creation_checklist,
-    post_creation_checklist,
-    studio_grid as creation_studio_grid,
-)
+from studio_routes.creation import studio_grid as creation_studio_grid
 from studio_routes.parsers import query_flag as parse_query_flag
-from studio_routes.read import (
-    get_app_info,
-    get_app_state,
-    get_build_history,
-    get_erosion_lab_catalog,
-    get_generation_activity,
-    get_health,
-    get_render_studio_catalog,
-    get_tectonic_director_catalog,
-    get_tester_report_catalog,
-)
-from studio_routes.settings import (
-    get_config as get_settings_config,
-    get_setting_preview,
-    get_settings_help,
-    post_settings_help,
+from studio_routes.registry import dispatch_exact_route
+from studio_routes.request import (
+    MAX_JSON_BODY_BYTES,
+    SESSION_HEADER,
+    content_length as parse_content_length,
+    decode_json_object,
+    mutation_error,
+    request_origin,
+    resolve_world_directory,
+    trusted_host,
 )
 from world.config import CONFIG, apply_dict_overrides
 from world.presets import get_preset_config
@@ -119,8 +100,6 @@ def _config_migration_note(world_dir: str) -> dict:
     _cfg, report = load_saved_config(saved)
     report["summary"] = describe_config_migration(report)
     return report
-SESSION_HEADER = "X-Atlas-Session"
-LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 # Python supplements its built-in MIME table from the Windows registry. A
 # machine-level .js association can therefore make the same frozen build serve
 # scripts as text/plain. WebView2 correctly refuses that response because Atlas
@@ -141,7 +120,6 @@ STATIC_CONTENT_TYPES = {
 # renderers actually produce rather than trusting the request path.
 STYLE_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 # Every JSON request body except the .atlas upload, which streams to disk.
-MAX_JSON_BODY_BYTES = 36 * 1024 * 1024
 CLIENT_DISCONNECTS = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
 
 # In-memory generation jobs tracker
@@ -653,26 +631,14 @@ class StudioHandler(BaseHTTPRequestHandler):
             return False
 
     def _request_origin(self, value: str) -> tuple[str, int] | None:
-        """Return a validated loopback host/port pair from Host or Origin."""
-        try:
-            parsed = urllib.parse.urlsplit(
-                value if "://" in value else f"//{value}"
-            )
-            hostname = (parsed.hostname or "").lower()
-            port = parsed.port
-        except ValueError:
-            return None
-        if hostname not in LOOPBACK_HOSTS or port is None:
-            return None
-        return hostname, port
+        return request_origin(value)
 
     @property
     def _server_port(self) -> int:
         return int(self.server.server_address[1])
 
     def _trusted_host(self) -> bool:
-        authority = self._request_origin(self.headers.get("Host", ""))
-        return bool(authority and authority[1] == self._server_port)
+        return trusted_host(self.headers, self._server_port)
 
     def _authorize_mutation(self) -> bool:
         """Accept writes only from the page served by this Atlas process.
@@ -682,23 +648,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         prevents a DNS-rebinding page from reading the token-bearing index.
         Native tools may omit Origin, but they still need the session token.
         """
-        if not self._trusted_host():
-            self._send_json({"error": "Untrusted local request host"}, 403)
-            return False
-        origin = self.headers.get("Origin")
-        if origin:
-            authority = self._request_origin(origin)
-            if not authority or authority[1] != self._server_port:
-                self._send_json(
-                    {"error": "Cross-origin requests are not supported"}, 403
-                )
-                return False
         expected = str(getattr(self.server, "atlas_session_token", ""))
-        supplied = self.headers.get(SESSION_HEADER, "")
-        if not expected or not hmac.compare_digest(supplied, expected):
-            self._send_json(
-                {"error": "Missing or invalid Atlas session token"}, 403
-            )
+        error = mutation_error(self.headers, self._server_port, expected)
+        if error:
+            self._send_json(error.body, error.status)
             return False
         return True
 
@@ -742,14 +695,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         handler, which drops the connection with no status line at all — the
         client sees a transport failure instead of the reason it was refused.
         """
-        raw = self.headers.get("Content-Length", "0")
-        try:
-            length = int(raw)
-        except (TypeError, ValueError):
-            self._send_json({"error": "Content-Length must be a number"}, 400)
-            return None
-        if length < 0:
-            self._send_json({"error": "Content-Length must not be negative"}, 400)
+        length, error = parse_content_length(self.headers)
+        if error:
+            self._send_json(error.body, error.status)
             return None
         return length
 
@@ -769,14 +717,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             return None, False
         if content_len == 0:
             return {}, True
-        raw = self.rfile.read(content_len)
-        try:
-            body = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError):
-            self._send_json({"error": "Request body is not valid JSON"}, 400)
-            return None, False
-        if not isinstance(body, dict):
-            self._send_json({"error": "Request body must be a JSON object"}, 400)
+        body, error = decode_json_object(self.rfile.read(content_len))
+        if error:
+            self._send_json(error.body, error.status)
             return None, False
         return body, True
 
@@ -794,13 +737,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         already apply. Returns None *after* sending the error response, so a
         caller can simply ``if world_dir is None: return``.
         """
-        worlds_root = os.path.realpath(worlds_dir())
-        candidate = os.path.realpath(os.path.join(worlds_root, str(world_id)))
-        if os.path.dirname(candidate) != worlds_root:
-            self._send_json({"error": "Invalid world"}, 400)
-            return None
-        if must_exist and not os.path.isdir(candidate):
-            self._send_json({"error": "World not found"}, 404)
+        candidate, error = resolve_world_directory(
+            worlds_dir(), world_id, must_exist=must_exist)
+        if error:
+            self._send_json(error.body, error.status)
             return None
         return candidate
 
@@ -912,15 +852,17 @@ class StudioHandler(BaseHTTPRequestHandler):
         # -------------------------------------------------------------
         # API Routes
         # -------------------------------------------------------------
-        if path == "/api/health":
-            response = get_health()
+        response = dispatch_exact_route(
+            "GET", path, query=query,
+            context={
+                "active_jobs": active_jobs_snapshot,
+                "generation_activity": generation_jobs_snapshot,
+            },
+        )
+        if response is not None:
             return self._send_json(response.body, response.status)
 
-        elif path == "/api/app-state":
-            response = get_app_state(active_jobs_snapshot())
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/search":
+        if path == "/api/search":
             # One index over the whole library, rebuilt on demand when it is
             # missing or older than the newest world.
             from world.manager import rebuild_search_index
@@ -1051,77 +993,6 @@ class StudioHandler(BaseHTTPRequestHandler):
                         os.path.join(world_dir, "atlas_source.json")),
                 },
             })
-
-        elif path == "/api/app-info":
-            # Which version is this? In the installed shell the native bridge
-            # answers, but in an ordinary browser nothing did, so an author
-            # running Atlas in a tab had no way to find out at all. That is not
-            # a native capability to explain away — it was simply unplumbed.
-            #
-            # Deliberately three fields. Paths, architecture, tester identity
-            # and update state stay behind the native bridge, where the shell
-            # can decide what is safe to show; this route exists so that the
-            # version is not a desktop-only fact.
-            response = get_app_info()
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/workflows":
-            response = get_workflows(query)
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/render-studio":
-            response = get_render_studio_catalog()
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/tester-report":
-            response = get_tester_report_catalog()
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/tectonic-director":
-            response = get_tectonic_director_catalog()
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/erosion-lab":
-            response = get_erosion_lab_catalog()
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/planet-classes":
-            response = get_planet_classes()
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/presets":
-            response = get_create_presets()
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/briefs":
-            response = get_create_briefs()
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/config":
-            response = get_settings_config(query)
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/settings-help":
-            response = get_settings_help(query)
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/setting-preview":
-            response = get_setting_preview(query)
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/creation-checklist":
-            response = get_creation_checklist(query)
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/generate/active":
-            # What the progress dock draws itself from, and how a reloaded
-            # page finds the run it started before it was reloaded.
-            response = get_generation_activity(generation_jobs_snapshot())
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/build-history":
-            response = get_build_history()
-            return self._send_json(response.body, response.status)
 
         elif path == "/api/worlds":
             _reconcile_interrupted_generations()
@@ -2285,18 +2156,13 @@ class StudioHandler(BaseHTTPRequestHandler):
                     os.unlink(upload_path)
                 except OSError:
                     pass
-        if content_len > MAX_JSON_BODY_BYTES:
-            return self._send_json(
-                {"error": "Request body is larger than 36 MB"}, 413)
-        body_bytes = self.rfile.read(content_len) if content_len > 0 else b"{}"
-        try:
-            body = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
-        except (UnicodeDecodeError, ValueError):
-            return self._send_json(
-                {"error": "Request body is not valid JSON"}, 400)
-        if not isinstance(body, dict):
-            return self._send_json(
-                {"error": "Request body must be a JSON object"}, 400)
+        body, ok = self._read_json_body()
+        if not ok:
+            return
+
+        response = dispatch_exact_route("POST", path, body=body)
+        if response is not None:
+            return self._send_json(response.body, response.status)
 
         # -------------------------------------------------------------
         # API Scan Batch
@@ -2758,10 +2624,6 @@ class StudioHandler(BaseHTTPRequestHandler):
                 taste_profile=body.get("taste_profile") or {},
             ))
 
-        elif path == "/api/celestial-summary":
-            response = post_celestial_summary(body)
-            return self._send_json(response.body, response.status)
-
         elif path == "/api/variations":
             parent_seed, ok = self._number_field(body, "parent_seed", 60613)
             if not ok:
@@ -3026,14 +2888,6 @@ class StudioHandler(BaseHTTPRequestHandler):
                 width=grid[0], height=grid[1],
                 quick=quick, atlas=bool(body.get("atlas"))))
 
-        elif path == "/api/creation-checklist":
-            response = post_creation_checklist(body)
-            return self._send_json(response.body, response.status)
-
-        elif path == "/api/settings-help":
-            response = post_settings_help(body)
-            return self._send_json(response.body, response.status)
-
         elif path == "/api/import-workshop/inspect":
             # A data URL, the same shape the heightfield picker already
             # produces, so the workshop reads what the client already sends.
@@ -3058,10 +2912,6 @@ class StudioHandler(BaseHTTPRequestHandler):
             except (TypeError, ValueError) as exc:
                 return self._send_json({"error": str(exc)}, 400)
             return self._send_json(json_safe(result))
-
-        elif path == "/api/planet-classes/resolve":
-            response = post_planet_class_resolution(body)
-            return self._send_json(response.body, response.status)
 
         elif path == "/api/tectonic-director/preflight":
             # What this intent would do, and what it already cannot do, before

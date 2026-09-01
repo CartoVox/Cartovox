@@ -675,10 +675,11 @@ class DataPrivacyAndSupportTests(unittest.TestCase):
         # `get_app_info()` is a pywebview method, so a browser tab had no way
         # to learn the version. That is not a native capability — it is a
         # constant that was never served.
-        self.assertIn('elif path == "/api/app-info":', self.studio)
-        route = self.studio[self.studio.index('elif path == "/api/app-info":'):]
-        route = route[:route.index("elif path ==", 20)]
-        self.assertIn("get_app_info()", route)
+        from studio_routes import read
+        from studio_routes.registry import EXACT_ROUTES
+        routes = {(route.method, route.path): route for route in EXACT_ROUTES}
+        self.assertIs(routes[("GET", "/api/app-info")].adapter,
+                      read.get_app_info)
         adapter = (ROOT / "studio_routes" / "read.py").read_text(
             encoding="utf-8")
         self.assertIn("from desktop.version import", adapter)

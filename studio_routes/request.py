@@ -1,0 +1,109 @@
+"""Transport policy shared by every Atlas Studio HTTP route."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+import hmac
+import json
+import os
+import urllib.parse
+from typing import Any
+
+
+SESSION_HEADER = "X-Atlas-Session"
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+MAX_JSON_BODY_BYTES = 36 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class RequestPolicyError:
+    message: str
+    status: int
+
+    @property
+    def body(self) -> dict[str, str]:
+        return {"error": self.message}
+
+
+def request_origin(value: str) -> tuple[str, int] | None:
+    """Return a validated loopback host/port pair from Host or Origin."""
+
+    try:
+        parsed = urllib.parse.urlsplit(
+            value if "://" in value else f"//{value}")
+        hostname = (parsed.hostname or "").lower()
+        port = parsed.port
+    except ValueError:
+        return None
+    if hostname not in LOOPBACK_HOSTS or port is None:
+        return None
+    return hostname, port
+
+
+def trusted_host(headers: Mapping[str, str], server_port: int) -> bool:
+    authority = request_origin(headers.get("Host", ""))
+    return bool(authority and authority[1] == int(server_port))
+
+
+def mutation_error(headers: Mapping[str, str], server_port: int,
+                   expected_token: str) -> RequestPolicyError | None:
+    """Authorize a same-process local mutation or return its stable refusal."""
+
+    if not trusted_host(headers, server_port):
+        return RequestPolicyError("Untrusted local request host", 403)
+    origin = headers.get("Origin")
+    if origin:
+        authority = request_origin(origin)
+        if not authority or authority[1] != int(server_port):
+            return RequestPolicyError(
+                "Cross-origin requests are not supported", 403)
+    supplied = headers.get(SESSION_HEADER, "")
+    if not expected_token or not hmac.compare_digest(
+            supplied, expected_token):
+        return RequestPolicyError(
+            "Missing or invalid Atlas session token", 403)
+    return None
+
+
+def content_length(headers: Mapping[str, str]) -> tuple[int | None,
+                                                         RequestPolicyError | None]:
+    raw = headers.get("Content-Length", "0")
+    try:
+        length = int(raw)
+    except (TypeError, ValueError):
+        return None, RequestPolicyError(
+            "Content-Length must be a number", 400)
+    if length < 0:
+        return None, RequestPolicyError(
+            "Content-Length must not be negative", 400)
+    return length, None
+
+
+def decode_json_object(raw: bytes) -> tuple[dict[str, Any] | None,
+                                            RequestPolicyError | None]:
+    if not raw:
+        return {}, None
+    try:
+        body = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None, RequestPolicyError(
+            "Request body is not valid JSON", 400)
+    if not isinstance(body, dict):
+        return None, RequestPolicyError(
+            "Request body must be a JSON object", 400)
+    return body, None
+
+
+def resolve_world_directory(root: str, world_id: str, *,
+                            must_exist: bool = True
+                            ) -> tuple[str | None, RequestPolicyError | None]:
+    """Resolve one immediate child of the library without path traversal."""
+
+    worlds_root = os.path.realpath(root)
+    candidate = os.path.realpath(os.path.join(worlds_root, str(world_id)))
+    if os.path.dirname(candidate) != worlds_root:
+        return None, RequestPolicyError("Invalid world", 400)
+    if must_exist and not os.path.isdir(candidate):
+        return None, RequestPolicyError("World not found", 404)
+    return candidate, None

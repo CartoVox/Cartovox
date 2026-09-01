@@ -92,27 +92,12 @@ def test_planet_resolution_preserves_value_error_as_a_400(monkeypatch):
 
 
 def test_compatibility_dispatchers_only_delegate_and_serialize_this_family():
-    source = (ROOT / "studio.py").read_text(encoding="utf-8")
-    for marker, call in (
-        ('elif path == "/api/workflows"', "get_workflows(query)"),
-        ('elif path == "/api/planet-classes"', "get_planet_classes()"),
-        ('elif path == "/api/presets"', "get_create_presets()"),
-        ('elif path == "/api/briefs"', "get_create_briefs()"),
-    ):
-        start = source.index(marker)
-        next_route = source.index("elif path ==", start + len(marker))
-        route = source[start:next_route]
-        assert call in route
-        assert route.count("response.body, response.status") == 1
-        assert "workflow_catalog" not in route
-        assert "list_presets" not in route
-
-    post_start = source.index(
-        'elif path == "/api/planet-classes/resolve"',
-        source.index("def _dispatch_post"))
-    post_end = source.index(
-        'elif path == "/api/tectonic-director/preflight"', post_start)
-    post_family = source[post_start:post_end]
-    assert "post_planet_class_resolution(body)" in post_family
-    assert "response.body, response.status" in post_family
-    assert "resolve_planet" not in post_family
+    from studio_routes.registry import EXACT_ROUTES
+    routes = {(route.method, route.path): route for route in EXACT_ROUTES}
+    assert routes[("GET", "/api/workflows")].adapter is create.get_workflows
+    assert routes[("GET", "/api/planet-classes")].adapter is \
+        create.get_planet_classes
+    assert routes[("GET", "/api/presets")].adapter is create.get_presets
+    assert routes[("GET", "/api/briefs")].adapter is create.get_briefs
+    assert routes[("POST", "/api/planet-classes/resolve")].adapter is \
+        create.post_planet_class_resolution

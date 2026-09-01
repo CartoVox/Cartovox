@@ -138,25 +138,12 @@ def test_preview_adapter_turns_expected_service_failures_into_stable_json(
 
 
 def test_compatibility_dispatchers_only_delegate_and_serialize_this_family():
-    source = (ROOT / "studio.py").read_text(encoding="utf-8")
-    get_start = source.index('elif path == "/api/config"')
-    get_end = source.index('elif path == "/api/creation-checklist"', get_start)
-    get_family = source[get_start:get_end]
-    for call in (
-        "get_settings_config(query)",
-        "get_settings_help(query)",
-        "get_setting_preview(query)",
-    ):
-        assert call in get_family
-    assert "config_schema" not in get_family
-    assert "preview_setting" not in get_family
-    assert get_family.count("response.body, response.status") == 3
-
-    post_start = source.index(
-        'elif path == "/api/settings-help"', source.index("def _dispatch_post"))
-    post_end = source.index(
-        'elif path == "/api/import-workshop/inspect"', post_start)
-    post_family = source[post_start:post_end]
-    assert "post_settings_help(body)" in post_family
-    assert "response.body, response.status" in post_family
-    assert "isinstance" not in post_family
+    from studio_routes.registry import EXACT_ROUTES
+    routes = {(route.method, route.path): route for route in EXACT_ROUTES}
+    assert routes[("GET", "/api/config")].adapter is settings.get_config
+    assert routes[("GET", "/api/settings-help")].adapter is \
+        settings.get_settings_help
+    assert routes[("GET", "/api/setting-preview")].adapter is \
+        settings.get_setting_preview
+    assert routes[("POST", "/api/settings-help")].adapter is \
+        settings.post_settings_help

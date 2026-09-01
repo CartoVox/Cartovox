@@ -157,19 +157,9 @@ def test_post_adapter_coerces_identifiers_but_preserves_authored_values(
 
 
 def test_compatibility_dispatchers_only_delegate_and_serialize_this_family():
-    source = (ROOT / "studio.py").read_text(encoding="utf-8")
-    get_block = source[source.index('elif path == "/api/creation-checklist"'):]
-    get_block = get_block[:get_block.index(
-        'elif path == "/api/generate/active"')]
-    assert "get_creation_checklist(query)" in get_block
-    assert "response.body, response.status" in get_block
-    assert "checklist_plan" not in get_block
-
-    post_start = source.index(
-        'elif path == "/api/creation-checklist"', source.index(get_block) + 1)
-    post_block = source[post_start:]
-    post_block = post_block[:post_block.index('elif path == "/api/settings-help"')]
-    assert "post_creation_checklist(body)" in post_block
-    assert "response.body, response.status" in post_block
-    assert "isinstance" not in post_block
-    assert "checklist_plan" not in post_block
+    from studio_routes.registry import EXACT_ROUTES
+    routes = {(route.method, route.path): route for route in EXACT_ROUTES}
+    assert routes[("GET", "/api/creation-checklist")].adapter is \
+        creation.get_creation_checklist
+    assert routes[("POST", "/api/creation-checklist")].adapter is \
+        creation.post_creation_checklist

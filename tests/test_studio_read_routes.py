@@ -86,35 +86,18 @@ def test_every_tool_catalog_delegates_without_filtering_options(monkeypatch):
 
 
 def test_compatibility_dispatchers_only_delegate_and_serialize_read_routes():
-    source = (ROOT / "studio.py").read_text(encoding="utf-8")
-    routes = (
-        ('if path == "/api/health"', "get_health()"),
-        ('elif path == "/api/app-state"',
-         "get_app_state(active_jobs_snapshot())"),
-        ('elif path == "/api/app-info"', "get_app_info()"),
-        ('elif path == "/api/render-studio"',
-         "get_render_studio_catalog()"),
-        ('elif path == "/api/tester-report"',
-         "get_tester_report_catalog()"),
-        ('elif path == "/api/tectonic-director"',
-         "get_tectonic_director_catalog()"),
-        ('elif path == "/api/erosion-lab"', "get_erosion_lab_catalog()"),
-        ('elif path == "/api/generate/active"',
-         "get_generation_activity(generation_jobs_snapshot())"),
-        ('elif path == "/api/build-history"', "get_build_history()"),
-    )
-    for marker, call in routes:
-        start = source.index(marker)
-        next_route = source.index("elif path ==", start + len(marker))
-        route = source[start:next_route]
-        assert call in route
-        assert route.count("response.body, response.status") == 1
-        for removed_inline_service in (
-            "from desktop.version import",
-            "from world.render_studio import",
-            "from world.tester_report import",
-            "from world.tectonic_director import",
-            "from world.erosion_lab import",
-            "from world.build_history import summary",
-        ):
-            assert removed_inline_service not in route
+    from studio_routes.registry import EXACT_ROUTES
+    routes = {(route.method, route.path): route for route in EXACT_ROUTES}
+    expected = {
+        "/api/health": read.get_health,
+        "/api/app-state": read.get_app_state,
+        "/api/app-info": read.get_app_info,
+        "/api/render-studio": read.get_render_studio_catalog,
+        "/api/tester-report": read.get_tester_report_catalog,
+        "/api/tectonic-director": read.get_tectonic_director_catalog,
+        "/api/erosion-lab": read.get_erosion_lab_catalog,
+        "/api/generate/active": read.get_generation_activity,
+        "/api/build-history": read.get_build_history,
+    }
+    for path, adapter in expected.items():
+        assert routes[("GET", path)].adapter is adapter

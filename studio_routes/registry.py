@@ -1,0 +1,103 @@
+"""Declarative exact-route registry for extracted Studio adapters."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from studio_routes.create import (
+    get_briefs, get_planet_classes, get_presets, get_workflows,
+    post_celestial_summary, post_planet_class_resolution,
+)
+from studio_routes.creation import (
+    get_creation_checklist, post_creation_checklist,
+)
+from studio_routes.parsers import JsonResponse
+from studio_routes.read import (
+    get_app_info, get_app_state, get_build_history, get_erosion_lab_catalog,
+    get_generation_activity, get_health, get_render_studio_catalog,
+    get_tectonic_director_catalog, get_tester_report_catalog,
+)
+from studio_routes.settings import (
+    get_config, get_setting_preview, get_settings_help, post_settings_help,
+)
+
+
+InputKind = Literal["none", "query", "body", "context"]
+
+
+@dataclass(frozen=True)
+class ExactRoute:
+    method: Literal["GET", "POST"]
+    path: str
+    adapter: Callable[..., JsonResponse]
+    input_kind: InputKind = "none"
+    context_key: str | None = None
+
+
+EXACT_ROUTES = (
+    ExactRoute("GET", "/api/health", get_health),
+    ExactRoute("GET", "/api/app-state", get_app_state,
+               "context", "active_jobs"),
+    ExactRoute("GET", "/api/app-info", get_app_info),
+    ExactRoute("GET", "/api/generate/active", get_generation_activity,
+               "context", "generation_activity"),
+    ExactRoute("GET", "/api/build-history", get_build_history),
+    ExactRoute("GET", "/api/workflows", get_workflows, "query"),
+    ExactRoute("GET", "/api/render-studio", get_render_studio_catalog),
+    ExactRoute("GET", "/api/tester-report", get_tester_report_catalog),
+    ExactRoute("GET", "/api/tectonic-director", get_tectonic_director_catalog),
+    ExactRoute("GET", "/api/erosion-lab", get_erosion_lab_catalog),
+    ExactRoute("GET", "/api/planet-classes", get_planet_classes),
+    ExactRoute("GET", "/api/presets", get_presets),
+    ExactRoute("GET", "/api/briefs", get_briefs),
+    ExactRoute("GET", "/api/config", get_config, "query"),
+    ExactRoute("GET", "/api/settings-help", get_settings_help, "query"),
+    ExactRoute("GET", "/api/setting-preview", get_setting_preview, "query"),
+    ExactRoute("GET", "/api/creation-checklist", get_creation_checklist,
+               "query"),
+    ExactRoute("POST", "/api/celestial-summary", post_celestial_summary,
+               "body"),
+    ExactRoute("POST", "/api/creation-checklist", post_creation_checklist,
+               "body"),
+    ExactRoute("POST", "/api/settings-help", post_settings_help, "body"),
+    ExactRoute("POST", "/api/planet-classes/resolve",
+               post_planet_class_resolution, "body"),
+)
+_BY_KEY = {(route.method, route.path): route for route in EXACT_ROUTES}
+
+
+def route_inventory() -> list[dict[str, str]]:
+    return [
+        {"identity": f"{route.method} {route.path}",
+         "method": route.method, "pattern": route.path}
+        for route in EXACT_ROUTES
+    ]
+
+
+def dispatch_exact_route(
+    method: str,
+    path: str,
+    *,
+    query: Mapping[str, Sequence[str]] | None = None,
+    body: Mapping[str, Any] | None = None,
+    context: Mapping[str, Callable[[], Any]] | None = None,
+) -> JsonResponse | None:
+    """Call one registered adapter, or return None for the legacy dispatcher."""
+
+    route = _BY_KEY.get((method, path))
+    if route is None:
+        return None
+    if route.input_kind == "query":
+        return route.adapter(query or {})
+    if route.input_kind == "body":
+        return route.adapter(body or {})
+    if route.input_kind == "context":
+        supplier = (context or {}).get(str(route.context_key))
+        if supplier is None:
+            raise RuntimeError(
+                f"Registered route {method} {path} lacks context "
+                f"{route.context_key}")
+        return route.adapter(supplier())
+    return route.adapter()

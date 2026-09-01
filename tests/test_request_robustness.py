@@ -143,13 +143,17 @@ class RequestParsingTests(unittest.TestCase):
         block = self.source.split("def _read_json_body")[1].split("\n    def ")[0]
         self.assertIn("MAX_JSON_BODY_BYTES", block)
         self.assertIn("413", block)
-        self.assertIn("Request body is not valid JSON", block)
-        self.assertIn("Request body must be a JSON object", block)
+        self.assertIn("decode_json_object", block)
 
     def test_content_length_is_parsed_defensively(self):
         block = self.source.split("def _content_length")[1].split("\n    def ")[0]
-        self.assertIn("except (TypeError, ValueError)", block)
-        self.assertIn("Content-Length must be a number", block)
+        self.assertIn("parse_content_length", block)
+        policy = (REPO / "studio_routes" / "request.py").read_text(
+            encoding="utf-8")
+        self.assertIn("except (TypeError, ValueError)", policy)
+        self.assertIn("Content-Length must be a number", policy)
+        self.assertIn("Request body is not valid JSON", policy)
+        self.assertIn("Request body must be a JSON object", policy)
 
     def test_numeric_request_fields_go_through_the_checked_helper(self):
         # /api/generate, /api/preview and /api/variations all called int()

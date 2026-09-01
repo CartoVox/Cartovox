@@ -131,13 +131,10 @@ def test_route_adapter_validates_values_and_uses_the_config_contract(monkeypatch
 
 
 def test_studio_dispatcher_only_delegates_the_celestial_summary():
-    source = (ROOT / "studio.py").read_text(encoding="utf-8")
-    start = source.index('elif path == "/api/celestial-summary"')
-    end = source.index('elif path == "/api/variations"', start)
-    route = source[start:end]
-    assert "post_celestial_summary(body)" in route
-    assert "response.body, response.status" in route
-    assert "describe_celestial" not in route
+    from studio_routes.registry import EXACT_ROUTES
+    routes = {(route.method, route.path): route for route in EXACT_ROUTES}
+    assert routes[("POST", "/api/celestial-summary")].adapter is \
+        create.post_celestial_summary
 
 
 def _run_module(script):
