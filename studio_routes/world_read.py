@@ -513,6 +513,249 @@ def get_names(_world_id: str, world_dir: str, _query: Query,
     })
 
 
+def get_travel_places(_world_id: str, world_dir: str, _query: Query,
+                      _params: Mapping[str, str]) -> JsonResponse:
+    try:
+        from world.travel import travel_places
+        return JsonResponse(travel_places(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_classification(_world_id: str, world_dir: str, _query: Query,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    from world.planet_classes import classify_planet
+
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    if not saved:
+        return JsonResponse(
+            {"error": "This world saved no configuration to classify"}, 404)
+    return JsonResponse(classify_planet(saved))
+
+
+def get_erosion_overlay(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> RouteResponse:
+    from world import erosion_lab as erosion_lab_mod
+
+    key = query_value(query, "key", "incision") or "incision"
+    settings = {}
+    for control in erosion_lab_mod.CONTROLS:
+        raw = query_value(query, control["id"])
+        if raw is not None:
+            settings[control["id"]] = raw
+    try:
+        divisor = int(query_value(
+            query, "divisor", str(erosion_lab_mod.DEFAULT_DIVISOR)))
+        overlay = erosion_lab_mod.overlay_field(
+            world_dir, key, settings, divisor=divisor)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    target = os.path.join(world_dir, f"erosion_overlay_{key}.png")
+    erosion_lab_mod.render_overlay(overlay, target)
+    return FileResponse(target, content_type="image/png")
+
+
+def get_tectonic_audit(_world_id: str, world_dir: str, _query: Query,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    try:
+        from world.tectonic_director import audit
+        return JsonResponse(audit(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def _climate_coordinates(query: Query) -> tuple[float, float]:
+    return (
+        _finite_query(query, "lat", "0"),
+        _finite_query(query, "lon", "0"),
+    )
+
+
+def get_climate_profiles(_world_id: str, world_dir: str, query: Query,
+                         _params: Mapping[str, str]) -> JsonResponse:
+    try:
+        from world.climate_lab import profiles
+        latitude, longitude = _climate_coordinates(query)
+        return JsonResponse(profiles(world_dir, latitude, longitude))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_climate_moisture_path(
+        _world_id: str, world_dir: str, query: Query,
+        _params: Mapping[str, str]) -> JsonResponse:
+    try:
+        from world.climate_lab import moisture_path
+        latitude, longitude = _climate_coordinates(query)
+        return JsonResponse(moisture_path(world_dir, latitude, longitude))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_nation_brief(_world_id: str, world_dir: str, _query: Query,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    from world.names import family_catalog
+    from world.nation_brief import IDENTITIES, load_brief
+
+    report = read_json(
+        os.path.join(world_dir, "nation_brief_report.json"), None)
+    return JsonResponse({
+        "brief": load_brief(world_dir),
+        "report": report,
+        "identities": [
+            {"id": key, **{
+                item: value for item, value in spec.items()
+                if item in ("label", "needs")
+            }}
+            for key, spec in IDENTITIES.items()
+        ],
+        "language_families": family_catalog(),
+    })
+
+
+def get_climate_seasons(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    at = None
+    if query.get("lat") and query.get("lon"):
+        try:
+            at = {
+                "lat": _finite_query(query, "lat", "0"),
+                "lon": _finite_query(query, "lon", "0"),
+            }
+        except ValueError as exc:
+            return JsonResponse({"error": str(exc)}, 400)
+    try:
+        from world.climate_lab import seasonal_frames
+        return JsonResponse(seasonal_frames(
+            world_dir, query_value(query, "layer", "temperature"), at=at))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_climate_plausibility(
+        _world_id: str, world_dir: str, _query: Query,
+        _params: Mapping[str, str]) -> JsonResponse:
+    try:
+        from world.climate_lab import plausibility
+        return JsonResponse(plausibility(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_feature_selection(_world_id: str, world_dir: str, query: Query,
+                          _params: Mapping[str, str]) -> JsonResponse:
+    try:
+        from world.feature_selection import render_feature_selection
+        return JsonResponse(render_feature_selection(
+            world_dir, query_value(query, "feature_id", "") or ""))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_world_file(_world_id: str, world_dir: str, _query: Query,
+                   params: Mapping[str, str]) -> RouteResponse:
+    file_path = os.path.realpath(os.path.join(world_dir, params.get("path", "")))
+    if not file_path.startswith(world_dir + os.sep):
+        return JsonResponse({"error": "Invalid path"}, 400)
+    return FileResponse(file_path)
+
+
+def get_plates(world_id: str, world_dir: str, _query: Query,
+               _params: Mapping[str, str]) -> JsonResponse:
+    plates = []
+    plates_dir = os.path.join(world_dir, "plates")
+    if os.path.isdir(plates_dir):
+        for filename in sorted(os.listdir(plates_dir)):
+            if not filename.endswith(".png"):
+                continue
+            unlabelled = filename.endswith("-unlabelled.png")
+            source_filename = (
+                filename[:-len("-unlabelled.png")] + ".png"
+                if unlabelled else filename)
+            kind = "world" if source_filename.startswith("00-") else (
+                "region" if source_filename[:2].isdigit()
+                and int(source_filename[:2]) >= 10 else "continent")
+            if source_filename == "00-world.png":
+                title = (
+                    "Illustrated world — no labels" if unlabelled
+                    else "Illustrated world — named")
+            else:
+                base_title = (
+                    source_filename[3:-4].replace("-", " ").title()
+                    if len(source_filename) > 7 else source_filename)
+                title = (
+                    f"{base_title} — "
+                    f"{'no labels' if unlabelled else 'labeled'}")
+            variant = "unlabelled" if unlabelled else "named"
+            plates.append({
+                "file": filename,
+                "source_file": os.path.splitext(source_filename)[0],
+                "kind": kind,
+                "title": title,
+                "variant": variant,
+                "label_mode": "none" if variant == "unlabelled" else "full",
+                "url": f"/api/worlds/{world_id}/file/plates/{filename}",
+            })
+    styles = []
+    styles_dir = os.path.join(world_dir, "styles")
+    if os.path.isdir(styles_dir):
+        for filename in sorted(os.listdir(styles_dir)):
+            if filename.endswith(".png"):
+                key = filename.replace("style_", "").replace(".png", "")
+                styles.append({
+                    "key": key,
+                    "file": filename,
+                    "url": f"/api/worlds/{world_id}/styles/{key}",
+                })
+    summary = read_json(
+        os.path.join(world_dir, "world_summary.json"), {}) or {}
+    return JsonResponse({
+        "plates": plates,
+        "styles": styles,
+        "atlas_render": summary.get("atlas_render") or {},
+    })
+
+
+STYLE_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
+
+
+def get_style(_world_id: str, world_dir: str, _query: Query,
+              params: Mapping[str, str]) -> RouteResponse:
+    style_key = params.get("path", "tolkien")
+    if not STYLE_KEY_RE.fullmatch(style_key):
+        return JsonResponse({"error": "Invalid style"}, 400)
+    style_path = os.path.join(world_dir, "styles", f"style_{style_key}.png")
+    if style_key in {"ink", "political", "realms", "grimdark"}:
+        try:
+            from world.styles import (
+                render_saved_derived_style,
+                saved_derived_style_needs_refresh,
+            )
+            if saved_derived_style_needs_refresh(world_dir, style_key):
+                style_path = render_saved_derived_style(world_dir, style_key)
+        except (OSError, KeyError, ValueError):
+            pass
+    if os.path.exists(style_path):
+        return FileResponse(style_path)
+    return JsonResponse({"error": "Style map not found"}, 404)
+
+
 WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/calendar", "calendar", get_calendar),
     _world_route("/api/worlds/{world_id}/domestication", "domestication",
@@ -556,6 +799,31 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/lore_overrides", "lore_overrides",
                  get_lore_overrides),
     _world_route("/api/worlds/{world_id}/names", "names", get_names),
+    _world_route("/api/worlds/{world_id}/travel/places", "travel/places",
+                 get_travel_places),
+    _world_route("/api/worlds/{world_id}/classification", "classification",
+                 get_classification),
+    _world_route("/api/worlds/{world_id}/erosion-lab/overlay",
+                 "erosion-lab/overlay", get_erosion_overlay),
+    _world_route("/api/worlds/{world_id}/tectonic-director/audit",
+                 "tectonic-director/audit", get_tectonic_audit),
+    _world_route("/api/worlds/{world_id}/climate-profiles",
+                 "climate-profiles", get_climate_profiles),
+    _world_route("/api/worlds/{world_id}/climate-moisture-path",
+                 "climate-moisture-path", get_climate_moisture_path),
+    _world_route("/api/worlds/{world_id}/nation-brief", "nation-brief",
+                 get_nation_brief),
+    _world_route("/api/worlds/{world_id}/climate-seasons",
+                 "climate-seasons", get_climate_seasons),
+    _world_route("/api/worlds/{world_id}/climate-plausibility",
+                 "climate-plausibility", get_climate_plausibility),
+    _world_route("/api/worlds/{world_id}/feature-selection",
+                 "feature-selection", get_feature_selection),
+    _world_route("/api/worlds/{world_id}/file/{path}",
+                 r"file/(?P<path>.*)", get_world_file),
+    _world_route("/api/worlds/{world_id}/plates", "plates", get_plates),
+    _world_route("/api/worlds/{world_id}/styles/{path}",
+                 r"styles/(?P<path>[^/]+)", get_style),
 )
 
 
