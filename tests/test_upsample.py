@@ -293,6 +293,9 @@ class ResolutionContractTests(unittest.TestCase):
             SCALED_VIEW_REGISTRY["border_trade"]["computed"],
             "border_trade")
         self.assertEqual(
+            SCALED_VIEW_REGISTRY["sea_level_scenario"]["computed"],
+            "sea_level_scenario")
+        self.assertEqual(
             {row["key"] for row in SCALED_VIEW_REGISTRY[
                 "soil_properties"]["variants"]},
             {"fertility", "depth", "drainage", "rockiness",

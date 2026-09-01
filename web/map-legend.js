@@ -96,6 +96,22 @@
           const range = `${number(active.minimum)}–${number(active.maximum)}`;
           const gradient = `linear-gradient(90deg, ${
             (active.gradient || []).join(', ')})`;
+          const parameterEvidence = parameters.map(parameter => {
+            const selected = (parameter.options || []).find(option =>
+              option.key === filter.parameters?.[parameter.key])
+              || parameter.options?.[0];
+            return selected?.metrics?.length
+              ? { parameter, selected }
+              : null;
+          }).filter(Boolean);
+          const metricNumber = metric => {
+            const value = Number(metric.value);
+            if (!Number.isFinite(value)) return String(metric.value ?? '');
+            const prefix = metric.signed && value > 0 ? '+' : '';
+            return `${prefix}${value.toLocaleString(undefined, {
+              maximumFractionDigits: Math.abs(value) < 100 ? 1 : 0,
+            })}`;
+          };
           target.innerHTML = `
             <div class="map-property-head">
               <strong>Property</strong>
@@ -116,6 +132,20 @@
                       </select>
                     </label>`).join('')}
                 </div>` : ''}
+              ${parameterEvidence.map(({ parameter, selected }) => `
+                <section class="map-scenario-evidence" aria-live="polite">
+                  <div>
+                    <strong>${escape(selected.label)}</strong>
+                    <span>${escape(parameter.note || '')}</span>
+                  </div>
+                  <dl>
+                    ${selected.metrics.map(metric => `
+                      <div>
+                        <dt>${escape(metric.label)}</dt>
+                        <dd>${escape(metricNumber(metric))} ${escape(metric.unit || '')}</dd>
+                      </div>`).join('')}
+                  </dl>
+                </section>`).join('')}
               <div class="map-property-options" role="radiogroup"
                    aria-label="${escape(view.title)} property shown">
                 ${variants.map(variant => `

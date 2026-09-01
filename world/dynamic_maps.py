@@ -45,7 +45,7 @@ from .upsample import (
 )
 
 
-DYNAMIC_MAP_SCHEMA_VERSION = 5
+DYNAMIC_MAP_SCHEMA_VERSION = 6
 DYNAMIC_VIEW_IDS = frozenset(
     view_id for view_id, spec in SCALED_VIEW_REGISTRY.items()
     if spec.get("dynamic_filter")
@@ -447,6 +447,7 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     if any(not os.path.isfile(os.path.join(world_dir, filename))
            for filename in scaled_view_required_files(view_id)):
         return None
+    scenario_source = None
     try:
         with np.load(data_path, allow_pickle=False) as data:
             if not _REQUIRED_FIELDS[view_id].issubset(data.files):
@@ -458,6 +459,11 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             scale = (_scalar_scale(view_id, data)
                      if str(SCALED_VIEW_REGISTRY[view_id].get("dynamic_mode")
                             or "") == "scalar" else None)
+            if view_id == "sea_level_scenario":
+                scenario_source = (
+                    np.asarray(data["elevation"], dtype=float).copy(),
+                    np.asarray(data["land"], dtype=bool).copy(),
+                )
     # A catalogue request can arrive while a newly generated numeric archive
     # is still being atomically promoted, or it can encounter a damaged legacy
     # archive.  Dynamic controls are optional metadata; neither condition may
@@ -540,6 +546,31 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                         ],
                     },
                 ]
+            elif view_id == "sea_level_scenario":
+                from .sea_level_scenario import scenario_parameter
+                radius_km = 6371.0
+                try:
+                    with open(os.path.join(world_dir, "world_config.json"),
+                              "r", encoding="utf-8") as handle:
+                        radius_km = float(
+                            (json.load(handle) or {}).get("radius_km")
+                            or radius_km)
+                except (OSError, TypeError, ValueError):
+                    pass
+                parameter = scenario_parameter(
+                    scenario_source[0], scenario_source[1],
+                    radius_km=radius_km)
+                result["parameters"] = [parameter]
+                result["scenario_contract"] = {
+                    "canonical_sea_level_delta_m": 0,
+                    "canonical_world_changed": False,
+                    "revisions_changed": False,
+                    "downstream_systems_resimulated": False,
+                    "adoption_workflow": (
+                        "Use Terrain Sculptor and Apply & re-simulate to make "
+                        "a deliberate canonical terrain change."
+                    ),
+                }
         return result
     if view_id == "domestication":
         overlays.extend([
@@ -1079,6 +1110,7 @@ def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
                   variant_key: str | None = None) -> np.ndarray:
     """Paint a clean field plate, rerendered rather than resizing a sheet."""
     from matplotlib import colormaps
+    from matplotlib.colors import ListedColormap
 
     view_spec = SCALED_VIEW_REGISTRY[view_id]
     variant = _variant_spec(view_id, variant_key)
@@ -1102,9 +1134,10 @@ def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
         vmax = float(vmin) + 1.0
     normalized = np.clip(
         (values - float(vmin)) / (float(vmax) - float(vmin)), 0.0, 1.0)
-    painted = np.asarray(
-        colormaps[str(scalar.get("cmap") or "viridis")](normalized)[..., :3]
-    ) * 255.0
+    colors = scalar.get("colors")
+    colormap = (ListedColormap(list(colors)) if colors
+                else colormaps[str(scalar.get("cmap") or "viridis")])
+    painted = np.asarray(colormap(normalized)[..., :3]) * 255.0
     valid = np.isfinite(values)
     if scalar.get("mask_ocean"):
         valid &= land
@@ -1204,7 +1237,8 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
                       variant_key: str | None = None,
                       origin_key: str | None = None,
                       season_key: str = "annual",
-                      direction_key: str = "outbound") -> _FieldBundle:
+                      direction_key: str = "outbound",
+                      sea_level_delta_key: str = "0") -> _FieldBundle:
     """Load only fields used by one dynamic drawing under the central rules."""
     scale = validate_scale(scale)
     computed = SCALED_VIEW_REGISTRY[view_id].get("computed")
@@ -1223,6 +1257,19 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     elevation = np.asarray(data["elevation"], dtype=float)
     fields["elevation"] = upsample_continuous(elevation, scale)
     fields["land"] = fields["elevation"] > 0.0
+
+    if computed == "sea_level_scenario":
+        from .sea_level_scenario import scenario_fields
+        if not variant:
+            raise ValueError("sea_level_scenario requires a property variant")
+        canonical_land = upsample_categorical(
+            np.asarray(data["land"], dtype=np.uint8), scale).astype(bool)
+        calculated = scenario_fields(
+            fields["elevation"], canonical_land, sea_level_delta_key)
+        fields["land"] = calculated["scenario_land"]
+        component = str(variant["field"])
+        fields[component] = np.asarray(calculated[component])
+        return _FieldBundle(fields)
 
     if computed in {
             "water_security", "agricultural_calendar",
@@ -1313,6 +1360,7 @@ def _render_cached(data_path: str, data_mtime_ns: int,
                    dependency_stamps: tuple[tuple, ...],
                    view_id: str, variant_key: str,
                    origin_key: str, season_key: str, direction_key: str,
+                   sea_level_delta_key: str,
                    selected_keys: tuple[str, ...],
                    river_enabled: bool, lake_enabled: bool,
                    graticule_enabled: bool, label_enabled: bool,
@@ -1334,7 +1382,8 @@ def _render_cached(data_path: str, data_mtime_ns: int,
 
         render_data = _resampled_fields(
             data, view_id, scale, world_dir, variant_key or None,
-            origin_key or None, season_key, direction_key)
+            origin_key or None, season_key, direction_key,
+            sea_level_delta_key)
         elevation = np.asarray(render_data["elevation"], dtype=float)
         land = np.asarray(render_data["land"], dtype=bool)
         if elevation.ndim != 2 or land.shape != elevation.shape:
@@ -1416,6 +1465,7 @@ def render_dynamic_map(world_dir: str, view_id: str,
                        origin: str | None = None,
                        season: str | None = None,
                        direction: str | None = None,
+                       sea_level_delta: str | None = None,
                        scale: int = 1) -> bytes:
     """Render one filtered PNG without mutating the saved world."""
     if view_id not in DYNAMIC_VIEW_IDS:
@@ -1430,9 +1480,10 @@ def render_dynamic_map(world_dir: str, view_id: str,
     variant_key = str(validate_view_variant(view_id, variant) or "")
     supplied_parameters = {
         "origin": origin, "season": season, "direction": direction,
+        "sea_level_delta": sea_level_delta,
     }
     parameter_values = {"origin": "", "season": "annual",
-                        "direction": "outbound"}
+                        "direction": "outbound", "sea_level_delta": "0"}
     for parameter in spec.get("parameters") or []:
         key = str(parameter.get("key") or "")
         options = {
@@ -1479,7 +1530,7 @@ def render_dynamic_map(world_dir: str, view_id: str,
         data_path, os.stat(data_path).st_mtime_ns,
         _dynamic_dependency_stamps(world_dir, view_id), view_id, variant_key,
         parameter_values["origin"], parameter_values["season"],
-        parameter_values["direction"],
+        parameter_values["direction"], parameter_values["sea_level_delta"],
         selected,
         bool(rivers), bool(lakes), bool(graticule), bool(labels),
         bool(spread), bool(wild_crops), bool(cradles), bool(arid_support),

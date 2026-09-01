@@ -337,6 +337,16 @@ def test_the_class_and_property_legends_keep_their_controls():
     assert 'data-map-filter-action="all"' in classes
 
 
+def test_scenario_parameters_show_area_evidence_and_the_canonical_boundary():
+    legend = _uncommented(MAP_LEGEND)
+    variants = legend[legend.index("if (view?.dynamic?.mode === 'variants')"):]
+    variants = variants[:variants.index("const continuousScale = view?.dynamic")]
+    assert "map-scenario-evidence" in variants
+    assert "selected.metrics" in variants
+    assert "parameter.note" in variants
+    assert "metric.signed" in variants
+
+
 def test_visible_classes_can_be_collapsed_and_the_preference_is_remembered():
     legend = _uncommented(MAP_LEGEND)
     classes = legend[legend.index("if (view?.dynamic && view.dynamic.mode !== 'scalar')"):]

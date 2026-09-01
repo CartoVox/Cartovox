@@ -53,7 +53,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
-SCALED_RENDER_VERSION = 16
+SCALED_RENDER_VERSION = 17
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -66,6 +66,42 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "01_relief.png", "renderer": "relief",
         "required_fields": ("elevation",),
         "cache_dependencies": ("hydrology_graph.json",),
+    },
+    "sea_level_scenario": {
+        "output": "__dynamic_sea_level_scenario.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land"),
+        "primary_field": "sea_level_surface_state", "dynamic_filter": True,
+        "dynamic_mode": "variants", "computed": "sea_level_scenario",
+        "recipe_version": 1,
+        "variants": (
+            {
+                "key": "scenario_coastline", "label": "Scenario coastline",
+                "field": "sea_level_surface_state", "unit": "surface class",
+                "scalar": {
+                    "colors": ("#16334f", "#b9a66d", "#55c7a5", "#e26b5f"),
+                    "vmin": 0.0, "vmax": 3.0,
+                },
+                "gradient": ("#16334f", "#b9a66d", "#55c7a5", "#e26b5f"),
+            },
+            {
+                "key": "coastline_change", "label": "Exposed / submerged",
+                "field": "sea_level_change_class", "unit": "change class",
+                "scalar": {
+                    "colors": ("#e26b5f", "#d8d1c3", "#55c7a5"),
+                    "vmin": -1.0, "vmax": 1.0,
+                },
+                "gradient": ("#e26b5f", "#d8d1c3", "#55c7a5"),
+            },
+            {
+                "key": "relative_elevation",
+                "label": "Elevation relative to scenario sea level",
+                "field": "sea_level_relative_elevation_m", "unit": "m",
+                "scalar": {
+                    "cmap": "terrain", "vmin": -1000.0, "vmax": 1000.0,
+                },
+                "gradient": ("#2c7bb6", "#abd9e9", "#f6e8c3", "#8c6d31"),
+            },
+        ),
     },
     "biomes": {
         "output": "02_biomes.png", "renderer": "biomes",

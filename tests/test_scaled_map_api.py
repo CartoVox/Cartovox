@@ -146,6 +146,29 @@ class ScaledMapEndpointTests(unittest.TestCase):
         self.assertEqual(kwargs["scale"], 2)
         self.assertEqual(handler.byte_responses[0][0], body)
 
+    def test_sea_level_delta_reaches_the_shared_renderer(self):
+        body = b"sea-level scenario"
+        controls = {
+            "mode": "variants", "overlays": [],
+            "parameters": [
+                {"key": "sea_level_delta", "default": "0"},
+            ],
+        }
+        with patch(
+            "world.dynamic_maps.dynamic_map_spec", return_value=controls,
+        ), patch(
+            "world.dynamic_maps.render_dynamic_map", return_value=body,
+        ) as render:
+            handler = self._dispatch(
+                "?view=sea_level_scenario&scale=3"
+                "&variant=coastline_change&sea_level_delta=100")
+
+        _args, kwargs = render.call_args
+        self.assertEqual(kwargs["sea_level_delta"], "100")
+        self.assertEqual(kwargs["variant"], "coastline_change")
+        self.assertEqual(kwargs["scale"], 3)
+        self.assertEqual(handler.byte_responses[0][0], body)
+
     def test_only_registered_saved_field_views_are_supported(self):
         from world.upsample import SCALED_SOURCE_FILES
 

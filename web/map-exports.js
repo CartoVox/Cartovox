@@ -154,6 +154,25 @@
           visual_encoding: view.contract.visual_encoding,
           export_contract: view.contract.export,
         };
+        if (evidence.primary_class === 'scenario') {
+          const filter = state.dynamicMapFilters?.[`${worldId}:${view.id}`]
+            || {};
+          const parameters = Object.fromEntries(
+            (view.dynamic?.parameters || []).map(parameter => {
+              const value = filter.parameters?.[parameter.key]
+                || parameter.default || parameter.options?.[0]?.key || '';
+              const option = (parameter.options || []).find(
+                row => row.key === value) || null;
+              return [parameter.key, {
+                value, label: option?.label || value,
+                metrics: option?.metrics || [],
+              }];
+            }));
+          payload.scenario = {
+            ...(view.dynamic?.scenario_contract || {}),
+            selected_parameters: parameters,
+          };
+        }
         const BlobConstructor = context.Blob || globalThis.Blob;
         const blob = new BlobConstructor(
           [JSON.stringify(payload, null, 2) + '\n'],

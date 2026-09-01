@@ -29,8 +29,10 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
                        scaled_view_required_files)
 
 
-# Schema 24 adds evidence classes, limitations, and provenance-sidecar
-# contracts. Schema 23 adds border-friction/trade-dependence maps. Schema 22 adds
+# Schema 25 adds a reversible sea-level scenario view and its governed
+# parameter evidence. Schema 24 adds evidence classes, limitations, and
+# provenance-sidecar contracts. Schema 23 adds border-friction/trade-dependence
+# maps. Schema 22 adds
 # directional seasonal maritime catchments. Schema 21 adds
 # floodplain/story-asset exposure. Schema 20 adds the four-
 # sample agricultural calendar and limiting-factor views. Schema 19 adds the
@@ -50,7 +52,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 24
+MAP_CATALOG_SCHEMA_VERSION = 25
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -132,6 +134,7 @@ MAP_EVIDENCE_CLASSES = (
 
 MAP_EVIDENCE_CLASS_BY_ID = {
     "relief": "simulated_field",
+    "sea_level_scenario": "scenario",
     "globes": "render_only_detail",
     "tectonics": "simulated_field",
     "crust_history": "simulated_field",
@@ -192,6 +195,10 @@ EVIDENCE_CLASS_LIMITATIONS = {
 }
 
 MAP_SPECIFIC_LIMITATIONS = {
+    "sea_level_scenario": (
+        "Only the coastline is reclassified from saved elevation; climate, "
+        "rivers, lakes, settlements, routes, realms, and ecology are not "
+        "re-simulated in this preview."),
     "resources": "Geological prospectivity is not a discovered, proven or economic reserve.",
     "natural_regions": "Regional classes summarize grid-scale terrain and climate; they are not local surveys.",
     "precipitation": "Annual climatology is not a weather or storm forecast.",
@@ -313,6 +320,17 @@ STATIC_MAP_VIEWS = (
         "id": "drainage", "group": "water_air", "title": "Drainage area",
         "filename": "10_drainage.png", "inspectable": True, "framed": True,
         "description": "Log-scaled upstream catchment area revealing basins and river hierarchy.",
+    },
+    {
+        "id": "sea_level_scenario", "group": "water_air",
+        "title": "Sea-level scenario explorer",
+        "filename": "__dynamic_sea_level_scenario.png",
+        "inspectable": True,
+        "description": (
+            "Preview bounded sea-level deltas against the saved canonical "
+            "coastline, with exposed, submerged, and net land-area evidence. "
+            "This scenario never changes canon or re-simulates downstream systems."
+        ),
     },
     {
         "id": "drainage_basins", "group": "water_air",
@@ -622,6 +640,7 @@ for _season in ("midwinter", "spring", "midsummer", "autumn"):
 
 VIEW_INVALIDATION_STAGES = {
     "relief": ("hydrology", "render"),
+    "sea_level_scenario": ("tectonics", "render"),
     "globes": ("hydrology", "render"),
     "tectonics": ("tectonics", "render"),
     "crust_history": ("tectonics", "surface", "render"),
@@ -1303,7 +1322,7 @@ def _cache_contract(view: dict, stages: tuple[str, ...]) -> dict:
             *tuple(spec.get("cache_dependencies") or ()),
             *sorted(scaled_view_required_files(view_id)),
             "view_id", "scale", "variant", "dynamic_filters",
-            "origin", "season", "direction",
+            "origin", "season", "direction", "sea_level_delta",
             f"scaled_render_version:{SCALED_RENDER_VERSION}",
         ]
         mode = "content-addressed+parameterized" if dynamic else "content-addressed"

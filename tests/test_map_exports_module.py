@@ -130,6 +130,37 @@ def test_current_map_provenance_exports_class_scale_sources_and_limitations():
         "announce", "completed", "Map provenance downloaded"]
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_scenario_provenance_includes_selected_delta_metrics_and_nonmutation():
+    result = _run("""
+      state.activeLayer='sea_level_scenario';
+      state.dynamicMapFilters={'world-a:sea_level_scenario':{
+        parameters:{sea_level_delta:'100'}}};
+      state.mapCatalog=[{id:'sea_level_scenario',title:'Sea-level scenario',
+        description:'Preview only',url:'/dynamic-map',dynamic:{
+          scenario_contract:{canonical_world_changed:false,revisions_changed:false,
+            downstream_systems_resimulated:false},
+          parameters:[{key:'sea_level_delta',default:'0',options:[
+            {key:'0',label:'Canonical (0 m)',metrics:[]},
+            {key:'100',label:'100 m higher',metrics:[
+              {label:'Submerged',value:1234,unit:'km²'}]}]}]},contract:{
+          evidence:{primary_class:'scenario',known_limitations:['Preview only'],
+            scale:{statement:'4×2 simulation'}},source:{fields:[]},resolution:{},
+          visual_encoding:{},export:{provenance_sidecar:true}}}];
+      const controller=exportsModule.create(base);
+      controller.downloadMapProvenance({preventDefault(){}});
+      const payload=JSON.parse(await lastBlob.text());
+      process.stdout.write(JSON.stringify(payload.scenario));
+    """)
+    assert result["canonical_world_changed"] is False
+    assert result["revisions_changed"] is False
+    assert result["downstream_systems_resimulated"] is False
+    assert result["selected_parameters"]["sea_level_delta"] == {
+        "value": "100", "label": "100 m higher",
+        "metrics": [{"label": "Submerged", "value": 1234, "unit": "km²"}],
+    }
+
+
 def test_module_loads_before_app_and_keeps_the_setup_shim_and_literal_routes():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     app = (WEB / "app.js").read_text(encoding="utf-8")
