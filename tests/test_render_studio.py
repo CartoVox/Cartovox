@@ -24,6 +24,8 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 RENDER_UI = (ROOT / "web" / "render-studio.js").read_text(encoding="utf-8")
 STUDIO = (ROOT / "studio.py").read_text(encoding="utf-8")
+WORLD_TOOLS = (ROOT / "studio_routes" / "world_tools.py").read_text(
+    encoding="utf-8")
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 
 
@@ -422,7 +424,7 @@ def test_a_tiled_bundle_stays_tile_only_when_asked_for_a_view(world, tmp_path):
 
 
 def test_finished_render_ui_can_view_the_composite_on_the_map_stage():
-    assert 'path.endswith("/render-studio/view")' in STUDIO
+    assert '"/api/worlds/{world_id}/render-studio/view"' in WORLD_TOOLS
     listing = RENDER_UI[
         RENDER_UI.index("async function loadList"):
         RENDER_UI.index("function handleListClick")

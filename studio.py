@@ -44,6 +44,7 @@ from studio_routes.parsers import (
 from studio_routes.registry import (
     dispatch_exact_route, dispatch_world_export_route,
     dispatch_world_mutation_route, dispatch_world_read_route,
+    dispatch_world_tool_route,
 )
 from studio_routes.request import (
     MAX_JSON_BODY_BYTES,
@@ -289,6 +290,14 @@ def generation_jobs_snapshot():
         "note": "One full simulation at a time. Everything else in Atlas stays "
                 "usable while it runs, and navigating away will not stop it.",
     }
+
+
+def render_job_snapshot(world_id: str) -> Dict[str, Any]:
+    """Return one immutable Render Studio job state for a GET adapter."""
+
+    with RENDER_JOBS_LOCK:
+        job = RENDER_JOBS.get(world_id)
+        return dict(job) if job else {"status": "idle"}
 
 
 def _query_flag(query, name: str, default: bool = False) -> bool:
@@ -876,6 +885,12 @@ class StudioHandler(BaseHTTPRequestHandler):
         if response is not None:
             return self._send_registered_response(response)
 
+        response = dispatch_world_tool_route(
+            path, query=query, worlds_root=worlds_dir(),
+            context={"render_job": render_job_snapshot})
+        if response is not None:
+            return self._send_registered_response(response)
+
         if path == "/api/search":
             # One index over the whole library, rebuilt on demand when it is
             # missing or older than the newest world.
@@ -1073,81 +1088,6 @@ class StudioHandler(BaseHTTPRequestHandler):
                 for row in expired
             ]
             return self._send_json(state)
-
-        elif path.startswith("/api/worlds/") and "/render-studio" in path:
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            from world import render_studio as render_studio_mod
-
-            if path.endswith("/render-studio/renders"):
-                return self._send_json({
-                    "renders": render_studio_mod.list_renders(world_dir)})
-
-            if path.endswith("/render-studio/job"):
-                with RENDER_JOBS_LOCK:
-                    job = RENDER_JOBS.get(world_id)
-                    return self._send_json(dict(job) if job else {"status": "idle"})
-
-            if path.endswith("/render-studio/view"):
-                name = (query.get("name") or [""])[0]
-                try:
-                    bundle = render_studio_mod.resolve_render(world_dir, name)
-                    target = render_studio_mod.ensure_composite(bundle)
-                except FileNotFoundError as exc:
-                    return self._send_json({"error": str(exc)}, 404)
-                except (OSError, TypeError, ValueError) as exc:
-                    return self._send_json({"error": str(exc)}, 409)
-                return self._send_file(
-                    target, content_type="image/png",
-                    cache_control="private, no-cache, must-revalidate")
-
-            if path.endswith("/render-studio/download"):
-                name = (query.get("name") or [""])[0]
-                try:
-                    bundle = render_studio_mod.resolve_render(world_dir, name)
-                except ValueError as exc:
-                    return self._send_json({"error": str(exc)}, 400)
-                if not os.path.isdir(bundle):
-                    return self._send_json({"error": "No such render"}, 404)
-                target = bundle + ".zip"
-                try:
-                    render_studio_mod.archive(bundle, target)
-                except OSError as exc:
-                    return self._send_json({"error": str(exc)}, 400)
-                return self._send_file(
-                    target, download_name=f"{world_id}_{name}.zip")
-
-            return self.send_error(404, "Unknown API endpoint")
-
-        elif path.startswith("/api/worlds/") and "/tester-report" in path:
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            from world import tester_report as tester_report_mod
-
-            if path.endswith("/tester-report/reports"):
-                return self._send_json({
-                    "reports": tester_report_mod.list_reports(world_dir)})
-
-            if path.endswith("/tester-report/download"):
-                name = (query.get("name") or [""])[0]
-                try:
-                    folder = tester_report_mod.resolve_report(world_dir, name)
-                except ValueError as exc:
-                    return self._send_json({"error": str(exc)}, 400)
-                if not os.path.isdir(folder):
-                    return self._send_json({"error": "No such report"}, 404)
-                target = folder + ".zip"
-                try:
-                    tester_report_mod.archive(folder, target)
-                except OSError as exc:
-                    return self._send_json({"error": str(exc)}, 400)
-                return self._send_file(target, download_name=f"{name}.zip")
-
-            return self.send_error(404, "Unknown API endpoint")
 
         elif path.startswith("/api/worlds/"):
             world_id = path.split("/")[3]
