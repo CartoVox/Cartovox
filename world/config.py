@@ -73,11 +73,12 @@ class PlanetConfig:
     # Empty means generate terrain. With a path, this image or .npy elevation
     # grid becomes the terrain foundation; later systems are still simulated.
     terrain_heightmap_path: str = ""
-    terrain_image_mode: str = "auto"          # auto, heightfield, land-water, colour-map
+    terrain_image_mode: str = "auto"          # image interpretation vocabulary below
     terrain_sea_level_fraction: float = 0.50  # image luminance below this is water
     terrain_land_max_m: float = 6500.0        # brightest image pixel
     terrain_ocean_depth_m: float = 8000.0     # darkest image pixel
     terrain_height_gamma: float = 1.0         # >1 concentrates relief near extremes
+    terrain_complete_world: bool = False      # generated terrain outside placed import
 
     # ================================================================
     # TECTONICS — plates
@@ -626,6 +627,9 @@ SETTING_CHOICES = {
         ("heightfield", "Heightfield"),
         ("land-water", "Land and water"),
         ("colour-map", "Colour map"),
+        ("transparent-mask", "Transparent silhouette"),
+        ("hypsometric-map", "Hypsometric relief map"),
+        ("contour-map", "Contour/topographic coastline"),
     ),
     "magic_source": (
         ("geological", "Geological"),
@@ -870,7 +874,7 @@ def clamp_field(name, value):
 # dataclass preserves old config files without pretending they affect a run.
 _HIDDEN_IN_STUDIO = {
     "seed", "out_dir", "save_npz", "save_json", "geologic_foundation_path",
-    "terrain_heightmap_path", "tectonic_intent_path",
+    "terrain_heightmap_path", "terrain_complete_world", "tectonic_intent_path",
     # Studio owns these through its explicit Preview, Quick, and Full quality
     # tiers. Exposing raw grid and solver budgets let an old preview recipe
     # quietly degrade the next finished world's every map and numerical field.

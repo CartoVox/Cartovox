@@ -52,12 +52,26 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
     """Load, map, archive, and describe an author-supplied heightfield."""
     source = _resolve_source(cfg)
     extension = os.path.splitext(source)[1].lower()
-    source_kind = "elevation-metres" if extension == ".npy" else "image-luminance"
+    source_kind = (
+        "elevation-metres" if extension in (".npy", ".npz")
+        else "image-luminance")
+    coverage = None
 
-    if extension == ".npy":
-        raw = np.load(source, allow_pickle=False)
+    if extension in (".npy", ".npz"):
+        loaded = np.load(source, allow_pickle=False)
+        if isinstance(loaded, np.lib.npyio.NpzFile):
+            if "elevation" not in loaded.files:
+                raise ValueError("A completed .npz import needs an elevation grid")
+            raw = loaded["elevation"]
+            if "coverage" in loaded.files:
+                coverage = _resize_float(
+                    loaded["coverage"], grid.w, grid.h) >= 0.5
+            loaded.close()
+        else:
+            raw = loaded
         if raw.ndim != 2 or not np.isfinite(raw).all():
-            raise ValueError("A .npy heightfield must be a finite two-dimensional array")
+            raise ValueError(
+                "A numeric heightfield must be a finite two-dimensional array")
         source_shape = tuple(int(v) for v in raw.shape)
         elevation = _resize_float(raw, grid.w, grid.h)
         land = elevation > float(cfg.sea_level_m)
@@ -69,18 +83,21 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         try:
             with Image.open(source) as image:
                 source_shape = (int(image.height), int(image.width))
-                rgb_image = image.convert("RGB").resize(
+                rgba_image = image.convert("RGBA").resize(
                     (grid.w, grid.h), Image.Resampling.BILINEAR)
-                rgb = np.asarray(rgb_image, dtype=np.float32) / 255.0
+                rgba = np.asarray(rgba_image, dtype=np.float32) / 255.0
+                rgb = rgba[..., :3]
+                coverage = rgba[..., 3] >= 0.5
         except (OSError, ValueError) as exc:
             raise ValueError(f"Could not read heightfield image: {exc}") from exc
 
         requested_mode = str(cfg.terrain_image_mode or "auto").strip().lower()
         if requested_mode not in {
-                "auto", "heightfield", "land-water", "colour-map"}:
+                "auto", "heightfield", "land-water", "colour-map",
+                "transparent-mask", "hypsometric-map", "contour-map"}:
             raise ValueError(
                 "terrain_image_mode must be auto, heightfield, land-water, "
-                "or colour-map")
+                "colour-map, transparent-mask, hypsometric-map, or contour-map")
         brightness = rgb.mean(axis=2)
         whiteness = ((rgb.max(axis=2) - rgb.min(axis=2)) < 0.13) & (brightness > 0.72)
         blue_water = (((rgb[:, :, 2] - rgb[:, :, 0]) > 0.12)
@@ -89,21 +106,42 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         if requested_mode == "auto":
             from .import_workshop import detect_kind
             detected = detect_kind({
-                "kind": "image", "field": brightness, "rgb": rgb})
-        colour_map = requested_mode == "colour-map" or (
+                "kind": "image", "field": brightness, "rgb": rgb,
+                "alpha": coverage.astype(float)})
+        detected_kind = detected.get("kind") if detected else ""
+        colour_map = requested_mode in {
+            "colour-map", "hypsometric-map", "contour-map"} or (
             requested_mode == "auto" and detected
-            and detected.get("kind") == "colour-map")
-        categorical = colour_map or requested_mode == "land-water" or (
+            and detected_kind in {
+                "colour-map", "hypsometric-map", "contour-map"})
+        transparent_mask = requested_mode == "transparent-mask" or (
+            requested_mode == "auto" and detected_kind == "transparent-mask")
+        categorical = colour_map or transparent_mask \
+            or requested_mode == "land-water" or (
             requested_mode == "auto"
             and float(whiteness.mean()) > 0.03
             and float(blue_water.mean()) > 0.03)
         interpretation = None
-        if colour_map:
-            from .import_workshop import _colour_map_land
-            categorical_land, interpretation = _colour_map_land(rgb)
+        if transparent_mask:
+            categorical_land = coverage.copy()
             normalized = np.where(
                 categorical_land, 0.72, 0.16).astype(np.float32)
-            applied_mode = "colour-map"
+            applied_mode = "transparent-mask"
+            interpretation = {"method": "image transparency silhouette"}
+        elif colour_map:
+            from .import_workshop import _colour_map_land, _hypsometric_field
+            categorical_land, interpretation = _colour_map_land(rgb)
+            if requested_mode == "hypsometric-map" \
+                    or detected_kind == "hypsometric-map":
+                normalized = _hypsometric_field(
+                    rgb, categorical_land).astype(np.float32)
+                applied_mode = "hypsometric-map"
+                categorical = False
+            else:
+                normalized = np.where(
+                    categorical_land, 0.72, 0.16).astype(np.float32)
+                applied_mode = ("contour-map" if requested_mode == "contour-map"
+                                else "colour-map")
         elif categorical:
             # Dark neutral border ink is intentionally land, not a trench. It
             # stays land when it touches the white interior, while isolated
@@ -171,6 +209,26 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         if interpretation:
             mapping["colour_map_interpretation"] = interpretation
 
+    if bool(getattr(cfg, "terrain_complete_world", False)):
+        if coverage is None or coverage.all():
+            raise ValueError(
+                "World completion needs a prepared import coverage mask")
+        if reference_elevation is None:
+            raise ValueError(
+                "World completion needs generated reference terrain")
+        reference = np.asarray(reference_elevation, dtype=np.float32)
+        if reference.shape != elevation.shape:
+            reference = _resize_float(reference, grid.w, grid.h)
+        generated_land = reference > float(cfg.sea_level_m)
+        elevation = np.where(coverage, elevation, reference).astype(np.float32)
+        land = np.where(coverage, land, generated_land).astype(bool)
+        mapping["world_completion"] = {
+            "enabled": True,
+            "imported_canvas_share": round(float(coverage.mean()), 6),
+            "outside_import": "generated tectonic terrain",
+            "inside_import": "confirmed author terrain",
+        }
+
     land_share = float(grid.cell_area_km2[land].sum() / grid.total_area_km2)
     if land_share < 0.005 or land_share > 0.995:
         raise ValueError(
@@ -206,6 +264,9 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             "names", "lore", "cartography",
         ],
         "tectonic_scope": (
+            "Generated tectonics fill cells outside the placed author map; "
+            "inside its coverage, the confirmed coastline and terrain remain."
+            if mapping.get("world_completion") else
             "The author supplied the coastline mask; generated tectonic relief "
             "was rescaled within it."
             if report_mapping_uses_tectonics(mapping) else

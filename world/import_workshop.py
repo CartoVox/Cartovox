@@ -50,9 +50,16 @@ PREVIEW_HEIGHT = 240
 # in the report.
 MAX_WORKING_WIDTH = 2048
 MAX_WORKING_HEIGHT = 1024
+MAX_SOURCE_PIXELS = 80_000_000
 
 #: Compatibility floor. Installed/browser clients receive a disk-aware limit.
 MAX_SOURCE_BYTES = 24 * 1024 * 1024
+
+SUPPORTED_SOURCE_EXTENSIONS = (
+    ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp", ".gif",
+    ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc",
+)
+NUMERIC_SOURCE_EXTENSIONS = (".npy", ".npz", ".csv", ".tsv", ".txt", ".asc")
 
 #: What an author may ask to keep, and whether an image can carry it.
 INTENTS = {
@@ -114,6 +121,23 @@ OPERATIONS = ("invert", "threshold", "crop", "rotate", "flip", "roll",
 # Reading a source
 # ---------------------------------------------------------------------------
 
+def _bounded_numeric(array: np.ndarray) -> Tuple[np.ndarray, List[int]]:
+    """Bound a numeric preview before downstream float copies multiply RAM."""
+    values = np.asarray(array, dtype=float)
+    original_shape = [int(v) for v in values.shape]
+    scale = min(
+        1.0,
+        MAX_WORKING_HEIGHT / max(values.shape[0], 1),
+        MAX_WORKING_WIDTH / max(values.shape[1], 1),
+    )
+    if scale < 1.0:
+        width = max(2, int(round(values.shape[1] * scale)))
+        height = max(2, int(round(values.shape[0] * scale)))
+        image = Image.fromarray(values.astype(np.float32), mode="F")
+        values = np.asarray(image.resize(
+            (width, height), Image.Resampling.BILINEAR), dtype=float)
+    return values, original_shape
+
 def read_source(data: bytes, filename: str = "", *,
                 max_source_bytes: int = MAX_SOURCE_BYTES) -> Dict[str, Any]:
     """Decode an uploaded file into a normalised working field.
@@ -129,23 +153,108 @@ def read_source(data: bytes, filename: str = "", *,
             "MB limit")
 
     extension = os.path.splitext(str(filename or ""))[1].lower()
-    if extension == ".npy":
+    if extension in (".npy", ".npz"):
         try:
-            array = np.load(io.BytesIO(data), allow_pickle=False)
+            loaded = np.load(io.BytesIO(data), allow_pickle=False)
+            if isinstance(loaded, np.lib.npyio.NpzFile):
+                keys = [key for key in loaded.files
+                        if np.asarray(loaded[key]).ndim == 2]
+                preferred = [key for key in (
+                    "elevation", "height", "heightfield", "dem", "terrain")
+                    if key in keys]
+                candidates = preferred + [key for key in keys
+                                           if key not in preferred]
+                if not candidates:
+                    raise ValueError("the archive contains no 2D numeric grid")
+                array_key = candidates[0]
+                array = np.asarray(loaded[array_key])
+                loaded.close()
+            else:
+                array_key, array = None, loaded
         except (OSError, ValueError) as exc:
-            raise ValueError(f"Could not read that .npy file: {exc}") from exc
+            raise ValueError(
+                f"Could not read that {extension} file: {exc}") from exc
         array = np.asarray(array, dtype=float)
         if array.ndim != 2:
-            raise ValueError("A .npy heightfield must be two-dimensional")
+            raise ValueError("A numeric heightfield must be two-dimensional")
         if not np.isfinite(array).all():
-            raise ValueError("A .npy heightfield must be finite throughout")
+            raise ValueError("A numeric heightfield must be finite throughout")
+        array, original_shape = _bounded_numeric(array)
         return {"kind": "elevation-metres", "field": array, "rgb": None,
-                "shape": [int(v) for v in array.shape],
-                "units": "metres"}
+                "shape": original_shape,
+                "working_shape": [int(v) for v in array.shape],
+                "units": "metres", "array_key": array_key}
+
+    if extension in (".csv", ".tsv", ".txt", ".asc"):
+        try:
+            text = data.decode("utf-8-sig")
+            nodata = None
+            if extension == ".asc":
+                lines = text.splitlines()
+                header = {}
+                while lines and len(header) < 6:
+                    parts = lines[0].strip().split(None, 1)
+                    if len(parts) != 2 or parts[0].lower() not in {
+                            "ncols", "nrows", "xllcorner", "yllcorner",
+                            "xllcenter", "yllcenter", "cellsize", "nodata_value"}:
+                        break
+                    header[parts[0].lower()] = float(parts[1])
+                    lines.pop(0)
+                nodata = header.get("nodata_value")
+                text = "\n".join(lines)
+                delimiter = None
+            else:
+                delimiter = "," if extension == ".csv" else None
+            array = np.genfromtxt(io.StringIO(text), delimiter=delimiter)
+            array = np.asarray(array, dtype=float)
+            if array.ndim != 2 or min(array.shape) < 2:
+                raise ValueError("the file does not contain a 2D numeric grid")
+            if nodata is not None:
+                missing = np.isclose(array, nodata)
+                if missing.any():
+                    valid = array[~missing & np.isfinite(array)]
+                    if not valid.size:
+                        raise ValueError("the grid contains only NODATA cells")
+                    array[missing] = float(valid.min())
+            if not np.isfinite(array).all():
+                raise ValueError("the grid contains blank or non-numeric cells")
+        except (UnicodeError, ValueError) as exc:
+            raise ValueError(
+                f"Could not read that {extension} numeric grid: {exc}") from exc
+        array, original_shape = _bounded_numeric(array)
+        return {"kind": "numeric-grid", "field": array, "rgb": None,
+                "shape": original_shape,
+                "working_shape": [int(v) for v in array.shape],
+                "units": "numeric source units", "nodata_value": nodata}
 
     try:
         with Image.open(io.BytesIO(data)) as image:
             shape = [int(image.height), int(image.width)]
+            if image.width * image.height > MAX_SOURCE_PIXELS:
+                raise ValueError(
+                    "That image has too many pixels to decode safely; resize "
+                    "it below 80 megapixels first")
+            original_mode = str(image.mode)
+            if original_mode in {"I", "I;16", "I;16B", "I;16L", "F"}:
+                scalar = image.copy()
+                scalar.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT),
+                                 Image.Resampling.BILINEAR)
+                values = np.asarray(scalar, dtype=np.float64)
+                finite = values[np.isfinite(values)]
+                if not finite.size:
+                    raise ValueError("A heightmap must contain finite values")
+                lo, hi = np.percentile(finite, [0.1, 99.9])
+                luminance = np.clip(
+                    (values - lo) / max(float(hi - lo), 1e-12), 0.0, 1.0)
+                rgb = np.repeat(luminance[..., None], 3, axis=2)
+                alpha = np.ones(luminance.shape, dtype=float)
+                return {
+                    "kind": "image", "field": luminance, "rgb": rgb,
+                    "alpha": alpha, "shape": shape,
+                    "working_shape": [int(v) for v in luminance.shape],
+                    "units": "0 to 1", "source_mode": original_mode,
+                    "source_precision": "high-bit-depth grayscale",
+                }
             working = image.convert("RGBA")
             working.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT),
                               Image.Resampling.LANCZOS)
@@ -160,7 +269,7 @@ def read_source(data: bytes, filename: str = "", *,
     return {"kind": "image", "field": luminance, "rgb": rgb,
             "alpha": alpha, "shape": shape,
             "working_shape": [int(v) for v in luminance.shape],
-            "units": "0 to 1"}
+            "units": "0 to 1", "source_mode": original_mode}
 
 
 def _colour_complexity(rgb: np.ndarray) -> Tuple[float, int]:
@@ -186,17 +295,44 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
     a land-water mask look nothing alike once measured, so the measurement is
     reported alongside the verdict and the author can override it.
     """
-    if source["kind"] == "elevation-metres":
+    if source["kind"] in ("elevation-metres", "numeric-grid"):
         field = source["field"]
+        unique = np.unique(field)
+        if source["kind"] == "numeric-grid" and unique.size <= 4:
+            return {
+                "kind": "land-water",
+                "confidence": 0.92,
+                "reason": (
+                    f"A numeric grid with {unique.size} distinct values, read "
+                    "as an explicit land and water mask."),
+                "range": [round(float(field.min()), 3),
+                          round(float(field.max()), 3)],
+            }
         return {
             "kind": "elevation-metres",
-            "confidence": 1.0,
-            "reason": "A numeric array, read as metres.",
+            "confidence": 1.0 if source["kind"] == "elevation-metres" else 0.8,
+            "reason": (
+                "A numeric array, read as metres."
+                if source["kind"] == "elevation-metres" else
+                "A continuous numeric grid, provisionally read as elevation; "
+                "confirm its units and sea level in the preview."),
             "range": [round(float(field.min()), 1), round(float(field.max()), 1)],
         }
 
     rgb = source["rgb"]
     field = source["field"]
+    alpha = source.get("alpha")
+    transparent_share = float(np.mean(alpha < 0.5)) if alpha is not None else 0.0
+    opaque_share = float(np.mean(alpha >= 0.5)) if alpha is not None else 1.0
+    if transparent_share >= 0.01 and opaque_share >= 0.01:
+        return {
+            "kind": "transparent-mask",
+            "confidence": 0.98,
+            "reason": (
+                f"Transparency outlines {opaque_share * 100:.0f}% of the "
+                "canvas, read as the supplied land silhouette."),
+            "transparent_share": round(transparent_share, 4),
+        }
     saturation = float(np.mean(rgb.max(axis=2) - rgb.min(axis=2)))
     blue_water = float(np.mean(((rgb[..., 2] - rgb[..., 0]) > 0.12)
                                & ((rgb[..., 2] - rgb[..., 1]) > 0.02)))
@@ -207,6 +343,43 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
     # A drawn map lives in a few flat colours; a heightfield is continuous.
     peaks = int((share > 0.08).sum())
     colour_entropy, significant_colours = _colour_complexity(rgb)
+    green_land = float(np.mean(
+        (rgb[..., 1] > rgb[..., 0] * 1.04)
+        & (rgb[..., 1] > rgb[..., 2] * 1.05)))
+    warm_relief = float(np.mean(
+        (rgb[..., 0] > rgb[..., 1] * 1.08)
+        & (rgb[..., 1] > rgb[..., 2] * 1.04)))
+    horizontal_change = np.sqrt(np.sum(np.diff(rgb, axis=1) ** 2, axis=2))
+    vertical_change = np.sqrt(np.sum(np.diff(rgb, axis=0) ** 2, axis=2))
+    smooth_colour_steps = max(
+        float(np.mean((horizontal_change > 0.001)
+                      & (horizontal_change < 0.20))),
+        float(np.mean((vertical_change > 0.001)
+                      & (vertical_change < 0.20))),
+    )
+    hard_colour_edges = float(
+        (np.mean(horizontal_change > 0.25)
+         + np.mean(vertical_change > 0.25)) / 2.0)
+
+    relief_continuity = smooth_colour_steps > 0.04 or (
+        colour_entropy > 1.8 and hard_colour_edges < 0.02)
+    if (blue_water > 0.02 and green_land > 0.025 and warm_relief > 0.012
+            and relief_continuity):
+        return {
+            "kind": "hypsometric-map",
+            "confidence": 0.72,
+            "reason": (
+                "Blue water plus green lowlands and warm/brown highlands read "
+                "as a hypsometric or physical-relief map. Check both the "
+                "coastline and inferred elevation."),
+            "blue_water_share": round(blue_water, 4),
+            "green_lowland_share": round(green_land, 4),
+            "warm_highland_share": round(warm_relief, 4),
+            "smooth_colour_step_share": round(smooth_colour_steps, 4),
+            "hard_colour_edge_share": round(hard_colour_edges, 4),
+            "colour_entropy": round(colour_entropy, 3),
+            "significant_colours": significant_colours,
+        }
 
     if saturation > 0.12 and blue_water > 0.02:
         confidence = min(1.0, 0.55 + blue_water * 2.0 + saturation)
@@ -621,7 +794,7 @@ def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
                    sea_level: float, ocean_sensitivity: float,
                    operations: Sequence[Mapping[str, Any]]
                    ) -> Tuple[np.ndarray, Dict[str, Any]]:
-    if kind == "colour-map":
+    if kind in ("colour-map", "hypsometric-map", "contour-map"):
         land, diagnostics = _colour_map_land(
             cleaned.get("rgb"), cleaned.get("alpha"), ocean_sensitivity)
         # Inversion happens to luminance in apply_operations. A colour map is
@@ -630,6 +803,19 @@ def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
                for step in operations or []):
             land = ~land
         return land, diagnostics
+    if kind == "transparent-mask":
+        alpha = cleaned.get("alpha")
+        if alpha is None:
+            raise ValueError(
+                "A transparent-mask interpretation needs an image with alpha")
+        land = np.asarray(alpha, dtype=float) >= 0.5
+        if any(str((step or {}).get("op") or "") == "invert"
+               for step in operations or []):
+            land = ~land
+        return land, {
+            "method": "image transparency silhouette",
+            "opaque_share": round(float(land.mean()), 4),
+        }
     return _land_from(np.asarray(cleaned["field"], dtype=float),
                       kind, sea_level), {
         "method": ("brightness above sea level" if kind == "heightfield"
@@ -649,8 +835,9 @@ def preview(source: Mapping[str, Any],
     several minutes into a world.
     """
     detected = detect_kind(source)
-    resolved_kind = kind if kind in ("heightfield", "land-water",
-                                     "colour-map", "elevation-metres") \
+    resolved_kind = kind if kind in (
+        "heightfield", "land-water", "colour-map", "elevation-metres",
+        "transparent-mask", "hypsometric-map", "contour-map") \
         else detected["kind"]
 
     cleaned = apply_operations(source, operations)
@@ -682,7 +869,10 @@ def preview(source: Mapping[str, Any],
 
     # Drainage on the surface the author would actually get. A coastline that
     # routes no water is usually a coastline read the wrong way round.
-    elevation = _elevation_from(cleaned["field"], resolved_kind,
+    elevation_field = cleaned["field"]
+    if resolved_kind == "hypsometric-map":
+        elevation_field = _hypsometric_field(cleaned.get("rgb"), land)
+    elevation = _elevation_from(elevation_field, resolved_kind,
                                 sea_level, land)
     drainage = _drainage(elevation, land)
 
@@ -725,7 +915,7 @@ def _elevation_from(field: np.ndarray, kind: str, sea_level: float,
                     land: np.ndarray) -> np.ndarray:
     if kind == "elevation-metres":
         return np.asarray(field, dtype=float)
-    if kind in ("land-water", "colour-map"):
+    if kind in ("land-water", "colour-map", "transparent-mask", "contour-map"):
         # A flat mask has no surface to route water over, so the preview
         # gives it a gentle slope inland. The real import borrows generated
         # relief instead; this is only enough to show a drainage pattern.
@@ -738,6 +928,26 @@ def _elevation_from(field: np.ndarray, kind: str, sea_level: float,
     above = np.clip((field - sea) / max(1.0 - sea, 1e-6), 0.0, 1.0)
     below = np.clip((sea - field) / max(sea, 1e-6), 0.0, 1.0)
     return np.where(land, above * 6500.0, -below * 8000.0)
+
+
+def _hypsometric_field(rgb: Optional[np.ndarray], land: np.ndarray) -> np.ndarray:
+    """Approximate a conventional physical-map colour ramp as 0..1 relief."""
+    if rgb is None:
+        raise ValueError("A hypsometric interpretation needs a colour image")
+    colour = np.asarray(rgb, dtype=float)
+    red, green, blue = (colour[..., index] for index in range(3))
+    # Green is conventionally low, yellow/tan mid, brown high, and near-white
+    # the highest terrain. This is deliberately an approximation surfaced in
+    # the report, never a claim to recover the cartographer's original DEM.
+    warmth = np.clip(red - blue, 0.0, 1.0)
+    brown = np.clip(red - green, 0.0, 1.0)
+    pale = np.clip(colour.min(axis=2) - 0.72, 0.0, 0.28) / 0.28
+    vegetation = np.clip(green - np.maximum(red, blue), 0.0, 1.0)
+    height = 0.56 + warmth * 0.25 + brown * 0.38 + pale * 0.24 \
+        - vegetation * 0.10
+    ocean_depth = 0.30 - np.clip(blue - red, 0.0, 1.0) * 0.18
+    return np.where(land, np.clip(height, 0.51, 1.0),
+                    np.clip(ocean_depth, 0.02, 0.49))
 
 
 def _coast(land: np.ndarray) -> np.ndarray:
@@ -826,7 +1036,7 @@ def rebuild_plan(source_kind: str = "image") -> Dict[str, Any]:
     kept = ["The coastline you supplied"]
     if source_kind == "elevation-metres":
         kept.append("Your elevations, in metres")
-    elif source_kind == "heightfield":
+    elif source_kind in ("heightfield", "hypsometric-map"):
         kept.append("Your surface, mapped onto Atlas's height range")
     else:
         kept.append("Nothing else — a flat mask has no surface, so relief is "
@@ -904,11 +1114,55 @@ def render_preview_data_url(result: Mapping[str, Any]) -> str:
     return f"data:image/png;base64,{encoded}"
 
 
+def _place_on_world_canvas(array: np.ndarray, coverage_fraction: float,
+                           *, categorical: bool = False
+                           ) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """Centre one regional source on a 2:1 global canvas with a coverage mask."""
+    source = np.asarray(array)
+    canvas_height, canvas_width = 512, 1024
+    fraction = float(np.clip(coverage_fraction, 0.20, 0.90))
+    target_width = max(32, int(round(canvas_width * fraction)))
+    target_height = max(16, int(round(
+        target_width * source.shape[0] / max(source.shape[1], 1))))
+    maximum_height = int(round(canvas_height * 0.86))
+    if target_height > maximum_height:
+        scale = maximum_height / target_height
+        target_height = maximum_height
+        target_width = max(32, int(round(target_width * scale)))
+    mode = "L" if categorical else "F"
+    values = source.astype(np.uint8) * 255 if categorical \
+        else source.astype(np.float32)
+    resized = Image.fromarray(values, mode=mode).resize(
+        (target_width, target_height),
+        Image.Resampling.NEAREST if categorical else Image.Resampling.BILINEAR)
+    resized_array = np.asarray(resized)
+    if categorical:
+        resized_array = resized_array >= 128
+        canvas = np.zeros((canvas_height, canvas_width), dtype=bool)
+    else:
+        canvas = np.zeros((canvas_height, canvas_width), dtype=np.float32)
+    top = (canvas_height - target_height) // 2
+    left = (canvas_width - target_width) // 2
+    canvas[top:top + target_height, left:left + target_width] = resized_array
+    coverage = np.zeros((canvas_height, canvas_width), dtype=bool)
+    coverage[top:top + target_height, left:left + target_width] = True
+    return canvas, coverage, {
+        "requested_longitude_fraction": round(fraction, 3),
+        "canvas_shape": [canvas_height, canvas_width],
+        "placed_shape": [target_height, target_width],
+        "placed_bounds_pixels": [top, left, top + target_height,
+                                  left + target_width],
+        "imported_canvas_share": round(float(coverage.mean()), 4),
+    }
+
+
 def prepare_generation(data: bytes, filename: str = "",
                        operations: Sequence[Mapping[str, Any]] = (),
                        *, kind: str = "", sea_level: float = 0.5,
                        ocean_sensitivity: float = 0.22,
-                       max_source_bytes: int = MAX_SOURCE_BYTES) -> Dict[str, Any]:
+                       max_source_bytes: int = MAX_SOURCE_BYTES,
+                       complete_world: bool = False,
+                       coverage_fraction: float = 0.68) -> Dict[str, Any]:
     """Turn the confirmed preview into the exact foundation generation uses.
 
     This closes the most important workshop bug: its controls used to change
@@ -919,10 +1173,13 @@ def prepare_generation(data: bytes, filename: str = "",
     source = read_source(
         data, filename, max_source_bytes=max_source_bytes)
     detected = detect_kind(source)
-    resolved = kind if kind in ("heightfield", "land-water", "colour-map",
-                                "elevation-metres") else detected["kind"]
-    if resolved == "colour-map" and source.get("rgb") is None:
-        raise ValueError("A colour-map interpretation needs a colour image")
+    resolved = kind if kind in (
+        "heightfield", "land-water", "colour-map", "elevation-metres",
+        "transparent-mask", "hypsometric-map", "contour-map") \
+        else detected["kind"]
+    if resolved in ("colour-map", "hypsometric-map", "contour-map") \
+            and source.get("rgb") is None:
+        raise ValueError(f"A {resolved} interpretation needs a colour image")
     cleaned = apply_operations(source, operations)
     land, interpretation = _land_for_kind(
         cleaned, resolved, sea_level, ocean_sensitivity, operations)
@@ -941,23 +1198,56 @@ def prepare_generation(data: bytes, filename: str = "",
             "interpretation until the preview contains both land and water.")
 
     output = io.BytesIO()
-    if resolved in ("land-water", "colour-map"):
+    completion = None
+    if resolved in ("land-water", "colour-map", "transparent-mask",
+                    "contour-map"):
+        coverage = None
+        if complete_world:
+            land, coverage, completion = _place_on_world_canvas(
+                land, coverage_fraction, categorical=True)
         pixels = np.empty((*land.shape, 3), dtype=np.uint8)
         pixels[~land] = (24, 72, 156)
         pixels[land] = (255, 255, 255)
-        Image.fromarray(pixels, mode="RGB").save(output, format="PNG",
-                                                   optimize=True)
+        if coverage is not None:
+            pixels = np.dstack((pixels, coverage.astype(np.uint8) * 255))
+            image_mode = "RGBA"
+        else:
+            image_mode = "RGB"
+        Image.fromarray(pixels, mode=image_mode).save(
+            output, format="PNG", optimize=True)
         extension = ".png"
         terrain_mode = "land-water"
         prepared_sea_level = 0.5
     elif resolved == "elevation-metres":
-        np.save(output, np.asarray(cleaned["field"], dtype=np.float32))
-        extension = ".npy"
+        field = np.asarray(cleaned["field"], dtype=np.float32)
+        if complete_world:
+            field, coverage, completion = _place_on_world_canvas(
+                field, coverage_fraction)
+            np.savez_compressed(
+                output, elevation=field,
+                coverage=coverage.astype(np.uint8))
+            extension = ".npz"
+        else:
+            np.save(output, field)
+            extension = ".npy"
         terrain_mode = "auto"
         prepared_sea_level = sea_level
     else:
-        field = np.clip(np.asarray(cleaned["field"], dtype=float), 0.0, 1.0)
-        Image.fromarray(np.rint(field * 255.0).astype(np.uint8), mode="L").save(
+        field = (_hypsometric_field(cleaned.get("rgb"), land)
+                 if resolved == "hypsometric-map" else
+                 np.clip(np.asarray(cleaned["field"], dtype=float), 0.0, 1.0))
+        coverage = None
+        if complete_world:
+            field, coverage, completion = _place_on_world_canvas(
+                field, coverage_fraction)
+        pixels = np.rint(field * 255.0).astype(np.uint8)
+        if coverage is not None:
+            pixels = np.dstack((pixels, pixels, pixels,
+                                coverage.astype(np.uint8) * 255))
+            image_mode = "RGBA"
+        else:
+            image_mode = "L"
+        Image.fromarray(pixels, mode=image_mode).save(
             output, format="PNG", optimize=True)
         extension = ".png"
         terrain_mode = "heightfield"
@@ -981,6 +1271,16 @@ def prepare_generation(data: bytes, filename: str = "",
             "rejected_operations": cleaned["rejected"],
             "specks_removed": int(specks_removed),
             "realized_land_fraction": round(land_share, 6),
+            "world_completion": {
+                "enabled": bool(complete_world),
+                **(completion or {}),
+                "outside_import": (
+                    "Generated tectonic terrain supplies all cells outside "
+                    "the placed source; the confirmed source is unchanged "
+                    "inside its coverage."
+                    if complete_world else
+                    "The confirmed source covers the complete planet."),
+            },
             "note": ("This prepared foundation is the exact mask or surface "
                      "used by generation. The untouched upload is archived "
                      "beside it for recovery."),

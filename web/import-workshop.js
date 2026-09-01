@@ -29,6 +29,8 @@
         despeckle: true,
         sea_level: null,
         ocean_sensitivity: 0.22,
+        complete_world: false,
+        coverage_fraction: 0.68,
         request_id: 0,
       };
       const removeListeners = [];
@@ -54,6 +56,8 @@
         cleanup.despeckle = true;
         cleanup.sea_level = null;
         cleanup.ocean_sensitivity = 0.22;
+        cleanup.complete_world = false;
+        cleanup.coverage_fraction = 0.68;
         cleanup.request_id += 1;
       }
 
@@ -140,6 +144,8 @@
             kind: data.using_kind,
             sea_level: seaLevel,
             ocean_sensitivity: cleanup.ocean_sensitivity,
+            complete_world: cleanup.complete_world,
+            coverage_fraction: cleanup.coverage_fraction,
             operations: importOperations(),
             confirmed: false,
           };
@@ -170,12 +176,17 @@
         const seaLevel = cleanup.sea_level != null
           ? cleanup.sea_level
           : Number(state.settingsValues?.terrain_sea_level_fraction ?? 0.5);
-        const isColourMap = data.using_kind === 'colour-map';
+        const usesOceanPalette = [
+          'colour-map', 'hypsometric-map', 'contour-map',
+        ].includes(data.using_kind);
         const kindLabels = {
           'colour-map': 'Finished colour / political map',
           'land-water': 'Simple land and water mask',
           heightfield: 'Grayscale elevation heightmap',
           'elevation-metres': 'Numeric elevation in metres',
+          'transparent-mask': 'Transparent land silhouette',
+          'hypsometric-map': 'Hypsometric / physical relief map',
+          'contour-map': 'Scanned contour / topographic map',
         };
         panel.innerHTML = `
           <div class="import-workshop-head">
@@ -193,6 +204,9 @@
               <option value="colour-map" ${cleanup.kind === 'colour-map' ? 'selected' : ''}>Finished colour / political map</option>
               <option value="land-water" ${cleanup.kind === 'land-water' ? 'selected' : ''}>Simple land and water mask</option>
               <option value="heightfield" ${cleanup.kind === 'heightfield' ? 'selected' : ''}>Grayscale elevation heightmap</option>
+              <option value="transparent-mask" ${cleanup.kind === 'transparent-mask' ? 'selected' : ''}>Transparent land silhouette</option>
+              <option value="hypsometric-map" ${cleanup.kind === 'hypsometric-map' ? 'selected' : ''}>Hypsometric / physical relief map</option>
+              <option value="contour-map" ${cleanup.kind === 'contour-map' ? 'selected' : ''}>Scanned contour / topographic map (coastline)</option>
             </select>
           </label>
           ${reading('detected as', `${
@@ -205,7 +219,8 @@
               ${share > 0.5 ? 'land' : 'water'}. Check the sea level, and whether the
               image needs inverting.</p>` : ''}
           <p class="workshop-boundary"><strong>Kept:</strong> the coastline shown above${
-            data.using_kind === 'heightfield' ? ' and its elevation' : ''}.
+            ['heightfield', 'elevation-metres', 'hypsometric-map']
+              .includes(data.using_kind) ? ' and its elevation' : ''}.
             <strong>Rebuilt:</strong> terrain relief, climate, rivers, lakes, biomes,
             settlements, realms, names and lore. Text, borders, roads and icons in a
             picture are not imported as editable data.</p>
@@ -218,7 +233,7 @@
             ${cleanup.despeckle ? 'checked' : ''}>
             <span class="switch-text"><strong>Remove small artifacts</strong>
               <em>Drop stray marks and pinholes, while keeping major islands.</em></span></label>
-          ${isColourMap
+          ${usesOceanPalette
             ? `<label class="composer-field"><span>Ocean colour tolerance · ${
               Math.round(cleanup.ocean_sensitivity * 100)}%</span>
                 <input type="range" min="0.08" max="0.45" step="0.01"
@@ -228,6 +243,20 @@
               Math.round(seaLevel * 100)}%</span>
                 <input type="range" min="0.05" max="0.95" step="0.01"
                        data-import-sea value="${seaLevel}"></label>`}
+          <div class="import-world-completion">
+            <label class="switch"><input type="checkbox" data-import-complete
+              ${cleanup.complete_world ? 'checked' : ''}>
+              <span class="switch-text"><strong>Complete the rest of the planet</strong>
+                <em>Keep this map in the centre and generate other continents outside it.</em></span></label>
+            <label class="composer-field ${cleanup.complete_world ? '' : 'hidden'}"
+                   data-import-coverage-field>
+              <span>Imported map width · <b data-import-coverage-label>${
+                Math.round(cleanup.coverage_fraction * 100)}%</b> of the world</span>
+              <input type="range" min="0.20" max="0.90" step="0.01"
+                     data-import-coverage value="${cleanup.coverage_fraction}">
+              <small>The confirmed map stays unchanged inside this area; generated terrain fills everything outside it.</small>
+            </label>
+          </div>
           ${(data.applied || []).length
             ? `<p class="side-note">Applied: ${data.applied.map(step =>
               escapeHtml(step.op)).join(', ')}.</p>` : ''}
@@ -352,6 +381,17 @@
         listen(drop, 'drop', event => readImportFile(
           event.dataTransfer?.files?.[0]));
         listen(panel, 'change', event => {
+          if (event.target.dataset.importComplete !== undefined) {
+            cleanup.complete_world = !!event.target.checked;
+            if (state.terrainImportUpload?.interpretation) {
+              state.terrainImportUpload.interpretation.complete_world =
+                cleanup.complete_world;
+            }
+            panel.querySelector?.('[data-import-coverage-field]')?.classList
+              .toggle('hidden', !cleanup.complete_world);
+            updateOverrideCount();
+            return;
+          }
           if (event.target.dataset.importKind !== undefined) {
             cleanup.kind = event.target.value;
             inspectImportSource();
@@ -368,6 +408,18 @@
             cleanup.sea_level = Number(event.target.value);
           } else if (event.target.dataset.importOcean !== undefined) {
             cleanup.ocean_sensitivity = Number(event.target.value);
+          } else if (event.target.dataset.importCoverage !== undefined) {
+            cleanup.coverage_fraction = Number(event.target.value);
+            if (state.terrainImportUpload?.interpretation) {
+              state.terrainImportUpload.interpretation.coverage_fraction =
+                cleanup.coverage_fraction;
+            }
+            const label = panel.querySelector?.('[data-import-coverage-label]');
+            if (label) {
+              label.textContent = `${Math.round(
+                cleanup.coverage_fraction * 100)}%`;
+            }
+            return;
           } else return;
           scheduleInspection();
         });

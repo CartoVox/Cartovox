@@ -49,6 +49,13 @@ def npy_bytes(array) -> bytes:
     return buffer.getvalue()
 
 
+def image_bytes(array, format_name) -> bytes:
+    buffer = io.BytesIO()
+    Image.fromarray(np.asarray(array).astype(np.uint8)).save(
+        buffer, format=format_name)
+    return buffer.getvalue()
+
+
 def height_map(height=120, width=240, seed=3):
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:height, 0:width]
@@ -123,6 +130,48 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(source["kind"], "elevation-metres")
         self.assertEqual(source["units"], "metres")
 
+    def test_common_bitmap_and_numeric_grid_formats_are_read(self):
+        rgb = np.stack([height_map(40, 80)] * 3, -1)
+        for extension, format_name in (("bmp", "BMP"), ("gif", "GIF")):
+            source = iw.read_source(
+                image_bytes(rgb, format_name), f"terrain.{extension}")
+            self.assertEqual(source["shape"], [40, 80])
+
+        csv_source = iw.read_source(
+            b"-10,-5,1\n-8,2,9\n", "terrain.csv")
+        self.assertEqual(csv_source["kind"], "numeric-grid")
+        self.assertEqual(csv_source["field"].shape, (2, 3))
+
+        archive = io.BytesIO()
+        np.savez_compressed(archive, notes=np.arange(3),
+                            elevation=np.arange(24).reshape(4, 6))
+        npz_source = iw.read_source(archive.getvalue(), "terrain.npz")
+        self.assertEqual(npz_source["array_key"], "elevation")
+        self.assertEqual(npz_source["field"].shape, (4, 6))
+
+    def test_esri_ascii_grid_header_and_nodata_are_understood(self):
+        source = iw.read_source(b"""ncols 3
+nrows 2
+xllcorner 0
+yllcorner 0
+cellsize 1
+NODATA_value -9999
+-9999 1 2
+3 4 5
+""", "terrain.asc")
+        self.assertEqual(source["shape"], [2, 3])
+        self.assertTrue(np.isfinite(source["field"]).all())
+        self.assertEqual(float(source["field"].min()), 1.0)
+
+    def test_sixteen_bit_heightmaps_keep_high_precision_before_normalising(self):
+        values = np.linspace(0, 65535, 800, dtype=np.uint16).reshape(20, 40)
+        buffer = io.BytesIO()
+        Image.fromarray(values).save(buffer, format="PNG")
+        source = iw.read_source(buffer.getvalue(), "terrain.png")
+
+        self.assertEqual(source["source_precision"], "high-bit-depth grayscale")
+        self.assertGreater(np.unique(source["field"]).size, 256)
+
     def test_an_empty_or_oversized_upload_is_refused(self):
         with self.assertRaises(ValueError):
             iw.read_source(b"", "t.png")
@@ -169,6 +218,27 @@ class DetectionTests(unittest.TestCase):
         detected = iw.detect_kind(source)
         self.assertEqual(detected["confidence"], 1.0)
         self.assertEqual(detected["range"], [-500.0, 900.0])
+
+    def test_transparency_is_identified_as_a_land_silhouette(self):
+        rgba = np.zeros((60, 120, 4), dtype=np.uint8)
+        rgba[12:48, 30:90] = (220, 210, 170, 255)
+        detected = iw.detect_kind(iw.read_source(png_bytes(rgba), "island.png"))
+        self.assertEqual(detected["kind"], "transparent-mask")
+        self.assertGreater(detected["confidence"], 0.9)
+
+    def test_physical_relief_palette_is_identified_as_hypsometric(self):
+        rgb = np.zeros((100, 200, 3), dtype=np.uint8)
+        rgb[:] = (45, 95, 175)
+        for column in range(45, 155):
+            ratio = (column - 45) / 109
+            if ratio < 0.45:
+                colour = (70 + int(90 * ratio), 150, 70)
+            else:
+                colour = (150 + int(80 * ratio), 115, 55)
+            rgb[20:80, column] = colour
+        rgb[40:60, 92:108] = (240, 238, 225)
+        detected = iw.detect_kind(iw.read_source(png_bytes(rgb), "relief.png"))
+        self.assertEqual(detected["kind"], "hypsometric-map")
 
     def test_the_author_may_override_the_detection(self):
         source = iw.read_source(png_bytes(np.stack([height_map()] * 3, -1)),
@@ -410,6 +480,31 @@ class InspectTests(unittest.TestCase):
             prepared["report"]["realized_land_fraction"], 0.10)
         self.assertIn("exact mask", prepared["report"]["note"])
 
+    def test_world_completion_places_the_import_on_a_global_coverage_mask(self):
+        rgb = np.zeros((60, 80, 3), dtype=np.uint8)
+        rgb[:] = (24, 72, 156)
+        rgb[10:50, 15:65] = 255
+        prepared = iw.prepare_generation(
+            png_bytes(rgb), "region.png", kind="land-water",
+            complete_world=True, coverage_fraction=0.48)
+
+        completion = prepared["report"]["world_completion"]
+        self.assertTrue(completion["enabled"])
+        self.assertLess(completion["imported_canvas_share"], 0.5)
+        with Image.open(io.BytesIO(prepared["data"])) as image:
+            self.assertEqual(image.mode, "RGBA")
+            alpha = np.asarray(image)[..., 3]
+        self.assertTrue((alpha == 0).any())
+        self.assertTrue((alpha == 255).any())
+
+    def test_completed_numeric_import_uses_a_portable_npz_foundation(self):
+        prepared = iw.prepare_generation(
+            npy_bytes(np.linspace(-500, 1500, 800).reshape(20, 40)),
+            "region.npy", complete_world=True, coverage_fraction=0.4)
+        self.assertEqual(prepared["extension"], ".npz")
+        with np.load(io.BytesIO(prepared["data"])) as archive:
+            self.assertEqual(set(archive.files), {"elevation", "coverage"})
+
     def test_large_source_is_bounded_before_float_expansion(self):
         large = Image.new("RGB", (2600, 1300), (50, 90, 160))
         buffer = io.BytesIO()
@@ -440,6 +535,31 @@ class GenerationIntegrationTests(unittest.TestCase):
             overlap = (imported.land & expected).sum() / (
                 imported.land | expected).sum()
             self.assertGreater(overlap, 0.80)
+
+    def test_completion_keeps_imported_cells_and_generated_continents_outside(self):
+        rgb = np.zeros((60, 80, 3), dtype=np.uint8)
+        rgb[:] = (24, 72, 156)
+        rgb[10:50, 15:65] = 255
+        prepared = iw.prepare_generation(
+            png_bytes(rgb), "region.png", kind="land-water",
+            complete_world=True, coverage_fraction=0.45)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "prepared.png")
+            Path(path).write_bytes(prepared["data"])
+            cfg = replace(
+                CONFIG, width=128, height=64, out_dir=folder,
+                terrain_heightmap_path=path,
+                terrain_image_mode="land-water",
+                terrain_complete_world=True)
+            reference = np.full((64, 128), -1200.0, dtype=float)
+            reference[12:52, :18] = 850.0
+            imported = import_heightfield(
+                cfg, Grid(128, 64, cfg.radius_km),
+                reference_elevation=reference)
+
+            self.assertTrue(imported.land[30, 5])
+            self.assertEqual(imported.elevation[30, 5], 850.0)
+            self.assertTrue(imported.report["mapping"]["world_completion"])
 
     def test_ui_confirms_the_preview_and_generation_uses_its_recipe(self):
         app = (REPO / "web" / "app.js").read_text(

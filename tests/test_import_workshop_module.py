@@ -89,6 +89,8 @@ def test_inspection_posts_the_cleanup_recipe_and_blocks_generation_until_confirm
         "intents": ["coastline", "elevation"],
     }
     assert result["interpretation"]["confirmed"] is False
+    assert result["interpretation"]["complete_world"] is False
+    assert result["interpretation"]["coverage_fraction"] == 0.68
     assert result["disabled"] is True
     assert result["title"] == "Confirm the interpreted coastline first"
     assert result["status"] == "coast.png · preview ready · not generated yet"

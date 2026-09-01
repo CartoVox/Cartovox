@@ -3069,14 +3069,32 @@ class StudioHandler(BaseHTTPRequestHandler):
                         raise ValueError("map upload is invalid")
                     data_url = str(terrain_upload.get("data_url") or "")
                     header, encoded = data_url.split(",", 1)
+                    if not header.startswith("data:") or not header.endswith(
+                            ";base64"):
+                        raise ValueError("map upload must use base64 file data")
                     mime_extensions = {
                         "data:image/png;base64": ".png",
                         "data:image/jpeg;base64": ".jpg",
                         "data:image/tiff;base64": ".tiff",
+                        "data:image/webp;base64": ".webp",
+                        "data:image/bmp;base64": ".bmp",
+                        "data:image/gif;base64": ".gif",
+                        "data:application/octet-stream;base64": ".npy",
+                        "data:application/x-npy;base64": ".npy",
+                        "data:text/csv;base64": ".csv",
+                        "data:text/plain;base64": ".txt",
                     }
-                    extension = mime_extensions.get(header)
-                    if not extension:
-                        raise ValueError("map must be a PNG, JPEG, or TIFF image")
+                    from world.import_workshop import SUPPORTED_SOURCE_EXTENSIONS
+                    supplied_name = str(
+                        terrain_upload.get("name") or "source-map")
+                    supplied_extension = os.path.splitext(supplied_name)[1].lower()
+                    extension = (supplied_extension
+                                 if supplied_extension in SUPPORTED_SOURCE_EXTENSIONS
+                                 else mime_extensions.get(header))
+                    if extension not in SUPPORTED_SOURCE_EXTENSIONS:
+                        raise ValueError(
+                            "map must be PNG, JPEG, TIFF, WebP, BMP, GIF, NPY, "
+                            "NPZ, CSV, TSV, TXT, or ESRI ASCII Grid")
                     terrain_source_bytes = base64.b64decode(encoded, validate=True)
                     from world.import_limits import import_limit
                     source_limit_report = import_limit(worlds_dir())
@@ -3085,12 +3103,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                         raise ValueError(
                             "map upload is larger than the current "
                             f"{source_limit_report['source_mb']} MB limit")
-                    with Image.open(io.BytesIO(terrain_source_bytes)) as image:
-                        image.verify()
-                        if image.width < 16 or image.height < 8:
-                            raise ValueError("map image is too small")
-                        if image.width * image.height > 80_000_000:
-                            raise ValueError("map image has too many pixels")
+                    if extension not in {
+                            ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc"}:
+                        with Image.open(io.BytesIO(terrain_source_bytes)) as image:
+                            image.verify()
+                            if image.width < 16 or image.height < 8:
+                                raise ValueError("map image is too small")
+                            if image.width * image.height > 80_000_000:
+                                raise ValueError("map image has too many pixels")
                     interpretation = terrain_upload.get("interpretation")
                     if not isinstance(interpretation, dict) \
                             or not interpretation.get("confirmed"):
@@ -3103,14 +3123,18 @@ class StudioHandler(BaseHTTPRequestHandler):
                     from world.import_workshop import prepare_generation
                     terrain_preparation = prepare_generation(
                         terrain_source_bytes,
-                        str(terrain_upload.get("name") or "source-map"),
+                        supplied_name,
                         operations,
                         kind=str(interpretation.get("kind") or ""),
                         sea_level=float(interpretation.get(
                             "sea_level", 0.5)),
                         ocean_sensitivity=float(interpretation.get(
                             "ocean_sensitivity", 0.22)),
-                        max_source_bytes=source_limit)
+                        max_source_bytes=source_limit,
+                        complete_world=bool(interpretation.get(
+                            "complete_world", False)),
+                        coverage_fraction=float(interpretation.get(
+                            "coverage_fraction", 0.68)))
                     terrain_preparation["report"]["source_sha256"] = (
                         hashlib.sha256(terrain_source_bytes).hexdigest())
                     terrain_bytes = terrain_preparation["data"]
@@ -3217,7 +3241,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                         terrain_image_mode=terrain_preparation[
                             "terrain_image_mode"],
                         terrain_sea_level_fraction=terrain_preparation[
-                            "terrain_sea_level_fraction"])
+                            "terrain_sea_level_fraction"],
+                        terrain_complete_world=bool(
+                            terrain_preparation["report"]["world_completion"]
+                            ["enabled"]))
                 cfg, quality_adjustments = enforce_studio_quality(
                     cfg, quick=quick)
                 # This is a renderer policy shared by relief and illustrated
