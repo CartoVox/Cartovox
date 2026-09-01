@@ -319,6 +319,23 @@ under the ignored `out/release-gate/` directory. `release.py start` uses the
 full gate automatically, while CI retains a separate browser-smoke job so a UI
 failure includes its screenshot, trace, DOM snapshot, and server log.
 
+The full gate also runs the fixed six-seed structural calibration cohort against
+the reviewed robust-range baseline. Scheduled and release cohorts expand the
+same deliberately uncurated evidence set to 18 and 36 seeds. Every run writes
+raw JSON, a Markdown summary, and a contact sheet containing ordinary, outlier,
+and failed seeds. A material median drift exits non-zero until the change gives
+an explicit explanation:
+
+```bash
+python3 calibrate.py --cohort fast \
+  --baseline tests/fixtures/professionalization/calibration-fast-balanced.json
+python3 calibrate.py --cohort standard --drift-note "Explain the model change"
+```
+
+Use `--write-baseline PATH` only for an explicitly reviewed model change; a
+baseline records robust P10–P90 ranges and material tolerances, never exact
+stochastic outputs.
+
 To start a release, change `APP_VERSION` in `desktop/version.py`, add matching
 notes at `.github/release-notes/vX.Y.Z.txt`, commit, create an annotated tag on
 that commit, and push both `main` and the tag. From that exact clean, tagged

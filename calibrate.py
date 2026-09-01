@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Run Atlas Studio's reproducible structural calibration cohorts."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from world.calibration import COHORTS, run_calibration
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cohort", choices=sorted(COHORTS), default="fast")
+    parser.add_argument("--preset", default="balanced")
+    parser.add_argument("--out", type=Path, default=Path("out/calibration"))
+    parser.add_argument("--baseline", type=Path)
+    parser.add_argument("--drift-note", default="")
+    parser.add_argument("--write-baseline", type=Path)
+    args = parser.parse_args(argv)
+
+    result = run_calibration(
+        args.cohort, preset=args.preset, out_dir=args.out,
+        baseline_path=args.baseline, drift_note=args.drift_note)
+    if args.write_baseline:
+        args.write_baseline.parent.mkdir(parents=True, exist_ok=True)
+        args.write_baseline.write_text(
+            json.dumps(result["baseline"], indent=2, sort_keys=True) + "\n",
+            encoding="utf-8")
+    print(Path(result["human_summary"]).read_text(encoding="utf-8"), end="")
+    print(f"Raw JSON: {result['raw']}")
+    print(f"Contact sheet: {result['contact_sheet']}")
+    if result["requires_explanation"]:
+        print("Material drift requires --drift-note before acceptance.")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
