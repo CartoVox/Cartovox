@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DESKTOP = ROOT / "desktop"
 BUILD_ROOT = DESKTOP / ".build"
+PROVENANCE_BUILD_DIR = BUILD_ROOT / "provenance"
 APP_DIST = DESKTOP / "dist" / "app"
 INSTALLER_DIST = DESKTOP / "dist" / "installers"
 SPEC = Path(__file__).with_name("atlas_studio.spec")
@@ -29,6 +30,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION
+from desktop.build.build_provenance import (
+    BUILD_RECORD_FILENAME,
+    SBOM_FILENAME,
+    verify_build_provenance,
+    write_build_provenance,
+)
 
 
 def run(command: list[str]) -> None:
@@ -220,6 +227,25 @@ def verify_frozen_analysis_sources(
     return bundled_root
 
 
+def verify_frozen_build_provenance(
+    output: Path, source: Path = PROVENANCE_BUILD_DIR,
+) -> Path:
+    """Require an exact, internally consistent record and SBOM in the app."""
+    output = Path(output)
+    if output.suffix.lower() == ".app":
+        bundled = output / "Contents" / "Resources" / "build-provenance"
+    else:
+        bundled = output.parent / "_internal" / "build-provenance"
+    verify_build_provenance(bundled)
+    for filename in (BUILD_RECORD_FILENAME, SBOM_FILENAME):
+        expected = Path(source) / filename
+        actual = bundled / filename
+        if not expected.is_file() or actual.read_bytes() != expected.read_bytes():
+            raise RuntimeError(
+                f"Frozen build provenance changed or omitted {filename}")
+    return bundled
+
+
 def freeze() -> Path:
     """Create the platform-native one-folder application bundle."""
     # Keep release-tag validation dependency-free in the publishing job.
@@ -227,6 +253,8 @@ def freeze() -> Path:
 
     if sys.platform.startswith("linux"):
         validate_linux_build_python()
+    write_build_provenance(
+        PROVENANCE_BUILD_DIR, require_installed=True)
     generate_icons(BUILD_ROOT / "icons")
     write_windows_version_info()
     run([
@@ -251,6 +279,7 @@ def freeze() -> Path:
         raise FileNotFoundError(f"PyInstaller did not create {output}")
     verify_frozen_web_assets(output)
     verify_frozen_analysis_sources(output)
+    verify_frozen_build_provenance(output)
     if sys.platform.startswith("linux"):
         verify_frozen_linux_python(output)
     return output

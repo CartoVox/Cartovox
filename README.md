@@ -210,9 +210,9 @@ storage, and requires the SHA-256 digest reported by GitHub's release metadata
 to match. It verifies the file again before opening it. Installation remains an
 explicit user action; Atlas never silently replaces its running executable.
 
-Installer builds are reproducible from the platform they target. PyInstaller
-is not a cross-compiler, so build the macOS DMG on macOS, the Windows Setup
-executable on Windows, and the Debian package on Linux:
+Installer builds are repeatable and auditable from their recorded platform
+inputs. PyInstaller is not a cross-compiler, so build the macOS DMG on macOS,
+the Windows Setup executable on Windows, and the Debian package on Linux:
 
 ```bash
 python3 -m venv desktop/.build/venv
@@ -230,6 +230,26 @@ entry and icon through a normal `.deb`; generated worlds live under
 desktops. These early installers are unsigned: signing, Apple notarization, and
 clean-machine release testing remain required before presenting them as trusted
 public builds.
+
+The build requirements retain readable supported ranges for development while
+`desktop/build/constraints-py312.txt` pins every direct release input reviewed
+for CPython 3.12. Each frozen app embeds
+`build-provenance/build-record.json` and `build-provenance/sbom.cdx.json`.
+The record captures the source commit, deterministic source timestamp, exact
+tool/runtime versions, resolved dependency closure, installed wheel-record
+fingerprints, target platform, architecture, and expected artifact name. The
+CycloneDX SBOM carries the same resolved closure and is digest-linked from the
+record; every platform workflow verifies both files after installation or
+extraction.
+
+Dependabot proposes grouped Python-release and GitHub Actions updates weekly.
+Those pull requests run the complete three-platform source matrix and browser
+smoke job, and remain ordinary reviewable changes—release dependencies are
+never updated silently. For an urgent security fix, update the affected pin in
+the constraints file explicitly, explain the advisory and compatibility impact
+in the change, run the full source matrix, rebuild all four artifacts, and
+repeat their provenance and packaged-smoke checks before release. Do not bypass
+that review path merely because an update is security-sensitive.
 
 On a Debian or Ubuntu x64 machine, install the downloaded package with the
 system software installer or from a terminal:
