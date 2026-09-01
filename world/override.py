@@ -752,6 +752,9 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     render.render_resources(
         grid, cfg, elev, land, hyd, resources, f"{o}/19_resources.png",
         title="Geological resource prospectivity")
+    render.render_landmarks_routes(
+        grid, elev, land, civ, hyd, f"{o}/20_landmarks_routes.png",
+        names=named, settlement=settle, fantasy=fant)
 
     plates_meta = []
     # Atlas plates are the slowest render; only refresh them for worlds that

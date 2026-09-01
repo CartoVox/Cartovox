@@ -2434,6 +2434,16 @@ input[type=range]::-moz-range-thumb {
 .measure-point.is-start { fill: #f6f2dd; }
 .measure-point.is-hover { fill: rgba(255, 226, 157, .42); stroke-dasharray: 3 3; }
 .lore-marker { pointer-events: auto; cursor: pointer; outline: none; }
+.lore-route {
+  fill: none;
+  stroke: var(--marker-colour);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  opacity: .82;
+}
+.lore-route.is-sea_lanes { stroke-width: 1.45; stroke-dasharray: 7 5; }
 .lore-marker circle {
   fill: var(--marker-colour);
   stroke: rgba(12, 14, 18, .92);
@@ -2441,7 +2451,15 @@ input[type=range]::-moz-range-thumb {
   vector-effect: non-scaling-stroke;
   transition: r .12s, filter .12s;
 }
-.lore-marker .lore-marker-core { fill: #fff; stroke: none; opacity: .8; }
+.lore-marker .lore-marker-glyph path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.lore-marker[data-lore-feature] .lore-marker-glyph { pointer-events: none; }
 .lore-marker:hover circle, .lore-marker:focus circle { filter: brightness(1.28); }
 .lore-marker:hover .lore-marker-ring, .lore-marker:focus .lore-marker-ring { r: 8.5px; }
 
@@ -2625,6 +2643,13 @@ body.world-map-focused #tab-studio #measure-map-overlay { display: none; }
 }
 .lore-overlay-categories input { accent-color: var(--accent); }
 .lore-overlay-categories i { width: 9px; height: 9px; border-radius: 50%; background: var(--marker-colour); box-shadow: 0 0 0 2px rgba(255,255,255,.08); }
+.lore-overlay-categories i.is-route {
+  height: 0;
+  border-radius: 0;
+  border-top: 2px solid var(--marker-colour);
+  background: none;
+  box-shadow: none;
+}
 .lore-overlay-categories em { color: var(--ink-3); font: normal 0.625rem var(--mono); }
 .lore-overlay-panel > p { margin: 3px 12px 11px; color: var(--ink-3); font-size: 0.59375rem; line-height: 1.4; }
 .lore-feature-body { padding: 12px 13px 14px; }

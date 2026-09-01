@@ -20,6 +20,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.patheffects as path_effects
 from matplotlib.colors import LinearSegmentedColormap, ListedColormap, BoundaryNorm
+from matplotlib.lines import Line2D
 
 from .biomes import BIOME_COLORS, BIOME_NAMES
 from .surface import SOIL_COLORS
@@ -899,6 +900,143 @@ def render_civilization(grid, land, civ, hydro, out_path, names=None,
     _finish(fig, ax, "Settlement suitability, named cities, towns, roads and "
                      "sea lanes", out_path, cbar=im,
             label="suitability index")
+
+
+def _landmark_marker(kind, *, author=False):
+    """Return one stable map symbol for a landmark's semantic kind."""
+    value = str(kind or "").lower()
+    if any(word in value for word in ("fort", "citadel", "castle", "keep")):
+        return "s"
+    if any(word in value for word in ("ruin", "lost", "abandoned")):
+        return "P"
+    if any(word in value for word in ("shrine", "temple", "holy", "sacred")):
+        return "^"
+    if any(word in value for word in ("dungeon", "cave", "cavern", "crypt")):
+        return "v"
+    if any(word in value for word in ("maelstrom", "sunken", "sea")):
+        return "X"
+    return "D" if author else "d"
+
+
+def _landmark_label_rows(fantasy, limit=42):
+    """Prefer author canon and consequential generated sites without crowding."""
+    rows = list(enumerate(getattr(fantasy, "regions", []) or [], 1))
+    rows.sort(key=lambda item: (
+        not bool(item[1].get("custom_lore") or item[1].get("author_named")),
+        -float(item[1].get("area_km2") or 0.0), item[0]))
+    selected = []
+    occupied = []
+    for number, row in rows:
+        lat, lon = float(row.get("lat", 0.0)), float(row.get("lon", 0.0))
+        if any((min(abs(lon - other_lon), 360.0 - abs(lon - other_lon))
+                * max(0.25, np.cos(np.deg2rad(lat))) / 7.0) ** 2
+               + ((lat - other_lat) / 4.0) ** 2 < 1.0
+               for other_lat, other_lon in occupied):
+            continue
+        selected.append((number, row))
+        occupied.append((lat, lon))
+        if len(selected) >= max(0, int(limit)):
+            break
+    return selected
+
+
+def render_landmarks_routes(grid, elev, land, civ, hydro, out_path, names=None,
+                            settlement=None, fantasy=None):
+    """Render a legible story-planning sheet from canonical saved features."""
+    fig, ax = _base_fig(grid)
+    land_values = np.asarray(elev)[np.asarray(land, dtype=bool)]
+    vmax = max(1600.0, float(np.percentile(land_values, 98))) \
+        if land_values.size else 1600.0
+    ax.set_facecolor("#dce8eb")
+    ax.pcolormesh(
+        grid.lon_deg, grid.lat_deg, np.where(land, elev, np.nan),
+        cmap="gist_earth", shading="auto", vmin=-250.0, vmax=vmax,
+        alpha=0.68, zorder=0)
+    major = np.asarray(getattr(hydro, "is_major_river", np.zeros_like(land)))
+    if major.any():
+        ax.contour(grid.lon_deg, grid.lat_deg, major.astype(float),
+                   levels=[0.5], colors="#3e8397", linewidths=0.55,
+                   alpha=0.72, zorder=1)
+    _coast(ax, grid, land, color="#273137", lw=0.8)
+
+    if settlement is not None:
+        classes = list(getattr(settlement, "road_class", []) or [])
+        styles = {
+            "trunk": (1.65, "-", "#563b28", 0.9),
+            "spur": (1.05, "-", "#6f5137", 0.8),
+            "track": (0.75, "--", "#806a53", 0.7),
+        }
+        for index, route in enumerate(getattr(settlement, "roads", []) or []):
+            width, style, colour, alpha = styles.get(
+                classes[index] if index < len(classes) else "spur",
+                styles["spur"])
+            for segment in _civilization_route_segments(grid, route):
+                ax.plot(*zip(*segment), color=colour, linewidth=width,
+                        linestyle=style, alpha=alpha, zorder=2)
+        for route in getattr(settlement, "sea_lanes", []) or []:
+            for segment in _civilization_route_segments(grid, route):
+                ax.plot(*zip(*segment), color="#287f98", linewidth=1.05,
+                        linestyle=(0, (5, 3)), alpha=0.8, zorder=2)
+        for fort in getattr(settlement, "forts", []) or []:
+            row, col = int(fort["row"]), int(fort["col"])
+            ax.scatter(grid.lon_deg[col], grid.lat_deg[row], marker="X",
+                       s=38, c="#a9c96f", edgecolors="#1c2518",
+                       linewidths=0.8, zorder=6)
+
+    city_names = (names or {}).get("cities") or {}
+    label_effect = [path_effects.withStroke(linewidth=2.7, foreground="#f7f3e9")]
+    for prefix, rows, marker, size in (
+            ("C", getattr(civ, "cradles", []) or [], "*", 150),
+            ("s", getattr(civ, "secondary", []) or [], "o", 38)):
+        for index, city in enumerate(rows, 1):
+            is_port = bool(city.get("port"))
+            ax.scatter(city["lon"], city["lat"],
+                       marker="^" if is_port and prefix != "C" else marker,
+                       s=size, c="#f4c85e" if prefix == "C" else "#f7f2e4",
+                       edgecolors="#191b1c", linewidths=0.9, zorder=7)
+            label = ax.annotate(
+                str(city_names.get(f"{prefix}{index}")
+                    or f"{'Capital' if prefix == 'C' else 'Centre'} {index}"),
+                (city["lon"], city["lat"]), textcoords="offset points",
+                xytext=(7, 5), fontsize=7 if prefix == "C" else 6.2,
+                fontweight="bold" if prefix == "C" else "semibold", zorder=8)
+            label.set_path_effects(label_effect)
+
+    power_names = (names or {}).get("powers") or {}
+    labelled = {number for number, _row in _landmark_label_rows(fantasy)} \
+        if fantasy is not None else set()
+    for index, site in enumerate(getattr(fantasy, "regions", []) or [], 1):
+        author = bool(site.get("custom_lore") or site.get("author_named"))
+        marker = _landmark_marker(site.get("kind"), author=author)
+        colour = "#e37869" if author else "#bb70cf"
+        ax.scatter(float(site.get("lon", 0.0)), float(site.get("lat", 0.0)),
+                   marker=marker, s=58 if author else 46, c=colour,
+                   edgecolors="#24152a", linewidths=0.85, zorder=7)
+        if index in labelled:
+            label = ax.annotate(
+                str(power_names.get(f"P{index}") or site.get("name")
+                    or f"Landmark {index}"),
+                (float(site.get("lon", 0.0)), float(site.get("lat", 0.0))),
+                textcoords="offset points", xytext=(7, -8), fontsize=6.2,
+                color="#35253c", zorder=8)
+            label.set_path_effects(label_effect)
+
+    legend = [
+        Line2D([0], [0], color="#563b28", lw=1.8, label="Road"),
+        Line2D([0], [0], color="#287f98", lw=1.2, ls="--", label="Sea lane"),
+        Line2D([0], [0], marker="*", color="none", markerfacecolor="#f4c85e",
+               markeredgecolor="#191b1c", markersize=10, label="Capital"),
+        Line2D([0], [0], marker="d", color="none", markerfacecolor="#bb70cf",
+               markeredgecolor="#24152a", markersize=7, label="Place of power"),
+        Line2D([0], [0], marker="D", color="none", markerfacecolor="#e37869",
+               markeredgecolor="#24152a", markersize=7, label="Author landmark"),
+        Line2D([0], [0], marker="X", color="none", markerfacecolor="#a9c96f",
+               markeredgecolor="#1c2518", markersize=7, label="Held pass"),
+    ]
+    ax.legend(handles=legend, loc="lower center", bbox_to_anchor=(0.5, -0.115),
+              ncol=6, frameon=False, fontsize=7.2)
+    _finish(fig, ax, "Landmarks, settlements and consequential routes",
+            out_path)
 
 
 def render_season_panel(grid, land, climate, out_path, key, title, cmap, label,

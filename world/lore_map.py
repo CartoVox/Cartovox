@@ -14,15 +14,25 @@ from typing import Any, Dict, Iterable, Mapping
 from . import annotations as anno
 
 
-LORE_OVERLAY_SCHEMA_VERSION = 1
+LORE_OVERLAY_SCHEMA_VERSION = 2
 
 CATEGORIES = (
-    {"id": "capitals", "label": "Capitals", "colour": "#e4b85f", "default": True},
-    {"id": "settlements", "label": "Settlements", "colour": "#d8d1bf", "default": False},
-    {"id": "ports", "label": "Ports", "colour": "#65b8c7", "default": True},
-    {"id": "wonders", "label": "Places of power", "colour": "#c678d8", "default": True},
-    {"id": "story_pins", "label": "Author story pins", "colour": "#e57b6f", "default": True},
-    {"id": "passes", "label": "Mountain passes", "colour": "#a6c86d", "default": False},
+    {"id": "roads", "label": "Roads", "colour": "#c0956d",
+     "default": True, "geometry": "line"},
+    {"id": "sea_lanes", "label": "Sea lanes", "colour": "#58aeca",
+     "default": True, "geometry": "line"},
+    {"id": "capitals", "label": "Capitals", "colour": "#e4b85f",
+     "default": True, "geometry": "point"},
+    {"id": "settlements", "label": "Settlements", "colour": "#d8d1bf",
+     "default": False, "geometry": "point"},
+    {"id": "ports", "label": "Ports", "colour": "#65b8c7",
+     "default": True, "geometry": "point"},
+    {"id": "wonders", "label": "Places of power", "colour": "#c678d8",
+     "default": True, "geometry": "point"},
+    {"id": "story_pins", "label": "Author landmarks", "colour": "#e57b6f",
+     "default": True, "geometry": "point"},
+    {"id": "passes", "label": "Held passes", "colour": "#a6c86d",
+     "default": False, "geometry": "point"},
 )
 
 
@@ -66,6 +76,56 @@ def _category(properties: Mapping[str, Any]) -> str:
     if "pass" in kind:
         return "passes"
     return "settlements"
+
+
+def _icon(category: str, properties: Mapping[str, Any]) -> str:
+    kind = " ".join(str(properties.get(key) or "")
+                    for key in ("type", "kind", "tier")).lower()
+    if category == "capitals":
+        return "capital"
+    if category == "ports":
+        return "port"
+    if category == "passes":
+        return "pass"
+    if category == "wonders":
+        return "wonder"
+    if category == "settlements":
+        return "settlement"
+    if any(word in kind for word in ("fort", "citadel", "castle", "keep")):
+        return "fortress"
+    if any(word in kind for word in ("ruin", "lost", "abandoned")):
+        return "ruins"
+    if any(word in kind for word in ("shrine", "temple", "holy", "sacred")):
+        return "shrine"
+    if any(word in kind for word in ("dungeon", "cave", "cavern", "crypt")):
+        return "dungeon"
+    return "landmark"
+
+
+def _route_segments(geometry: Mapping[str, Any]) -> list[list[list[float]]]:
+    """Return finite, longitude-seam-safe route segments."""
+    geometry_type = str(geometry.get("type") or "")
+    coordinates = geometry.get("coordinates") or []
+    lines = [coordinates] if geometry_type == "LineString" else (
+        coordinates if geometry_type == "MultiLineString" else [])
+    output = []
+    for line in lines:
+        current = []
+        previous_lon = None
+        for point in line:
+            try:
+                lon, lat = float(point[0]), float(point[1])
+            except (IndexError, TypeError, ValueError):
+                continue
+            if previous_lon is not None and abs(lon - previous_lon) > 180.0:
+                if len(current) >= 2:
+                    output.append(current)
+                current = []
+            current.append([round(lon, 6), round(lat, 6)])
+            previous_lon = lon
+        if len(current) >= 2:
+            output.append(current)
+    return output
 
 
 def _lore_indexes(lore: Mapping[str, Any]) -> Dict[str, dict]:
@@ -117,6 +177,7 @@ def _feature(feature_id: str, name: str, category: str, lat: float, lon: float,
         "lon": round(float(lon), 6),
         "source": source,
         "kind": str(properties.get("type") or properties.get("kind") or category),
+        "icon": _icon(category, properties),
         "summary": (lore.get("summary") or properties.get("description")
                     or properties.get("character") or properties.get("why") or ""),
         "codex_view": lore.get("codex_view"),
@@ -143,6 +204,7 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
     lore_index = _lore_indexes(lore if isinstance(lore, Mapping) else {})
     geojson = _json(os.path.join(world_dir, "world_features.geojson"), {})
     features = []
+    routes = []
     seen: set[tuple[str, int, int]] = set()
 
     def add(row: dict) -> None:
@@ -157,6 +219,25 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
         geometry = item.get("geometry") or {}
         properties = item.get("properties") or {}
         coordinates = geometry.get("coordinates") or []
+        route_kind = " ".join(str(properties.get(key) or "")
+                              for key in ("type", "route_class")).lower()
+        segments = _route_segments(geometry)
+        if segments and ("road" in route_kind or "highway" in route_kind
+                         or "sea lane" in route_kind):
+            category = "sea_lanes" if "sea lane" in route_kind else "roads"
+            route_id = str(properties.get("id") or f"route_{index}")
+            routes.append({
+                "id": route_id,
+                "name": str(properties.get("name") or route_id),
+                "category": category,
+                "kind": str(properties.get("route_class")
+                            or properties.get("type") or category),
+                "segments": segments,
+                "length_km": properties.get("length_km"),
+                "endpoints": list(properties.get("endpoints") or []),
+                "source": "world_features",
+            })
+            continue
         if geometry.get("type") != "Point" or len(coordinates) < 2:
             continue
         # Scientific lake nodes have stable machine IDs, but are not named
@@ -236,11 +317,14 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
     counts = {row["id"]: 0 for row in CATEGORIES}
     for row in features:
         counts[row["category"]] = counts.get(row["category"], 0) + 1
+    for row in routes:
+        counts[row["category"]] = counts.get(row["category"], 0) + 1
     categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES]
     return {
         "schema_version": LORE_OVERLAY_SCHEMA_VERSION,
         "features": features,
+        "routes": routes,
         "categories": categories,
-        "count": len(features),
-        "note": "Generated suggestions and author canon are labelled separately; map markers do not change the simulation.",
+        "count": len(features) + len(routes),
+        "note": "Routes come from the solved network; distinct landmark symbols separate generated suggestions from author canon. Overlay choices do not change the simulation.",
     }

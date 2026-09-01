@@ -154,22 +154,28 @@ def _road_mask(world_dir: str, height: int, width: int) -> np.ndarray:
         geometry = feature.get("geometry") or {}
         properties = feature.get("properties") or {}
         feature_type = str(properties.get("type", "")).lower()
-        if (geometry.get("type") != "LineString"
+        geometry_type = geometry.get("type")
+        if (geometry_type not in {"LineString", "MultiLineString"}
                 or ("road" not in feature_type and "highway" not in feature_type)):
             continue
-        cells = []
-        for lon, lat, *_ in geometry.get("coordinates") or []:
-            row = int(np.clip((90.0 - float(lat)) / 180.0 * height, 0, height - 1))
-            col = int(((float(lon) + 180.0) / 360.0 * width) % width)
-            cells.append((row, col))
-        for (r0, c0), (r1, c1) in zip(cells, cells[1:]):
-            dc = ((c1 - c0 + width // 2) % width) - width // 2
-            steps = max(abs(r1 - r0), abs(dc), 1)
-            for step in range(steps + 1):
-                t = step / steps
-                rr = int(round(r0 + (r1 - r0) * t))
-                cc = int(round(c0 + dc * t)) % width
-                mask[rr, cc] = True
+        lines = geometry.get("coordinates") or []
+        if geometry_type == "LineString":
+            lines = [lines]
+        for line in lines:
+            cells = []
+            for lon, lat, *_ in line:
+                row = int(np.clip(
+                    (90.0 - float(lat)) / 180.0 * height, 0, height - 1))
+                col = int(((float(lon) + 180.0) / 360.0 * width) % width)
+                cells.append((row, col))
+            for (r0, c0), (r1, c1) in zip(cells, cells[1:]):
+                dc = ((c1 - c0 + width // 2) % width) - width // 2
+                steps = max(abs(r1 - r0), abs(dc), 1)
+                for step in range(steps + 1):
+                    t = step / steps
+                    rr = int(round(r0 + (r1 - r0) * t))
+                    cc = int(round(c0 + dc * t)) % width
+                    mask[rr, cc] = True
     return mask
 
 

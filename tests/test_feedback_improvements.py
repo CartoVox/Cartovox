@@ -590,9 +590,17 @@ class FeedbackImprovementTests(unittest.TestCase):
                                                      "participants": ["Aster Crown"],
                                                      "persistent_consequence": "The city endures."}]}]}, handle)
             with open(os.path.join(world_dir, "world_features.geojson"), "w", encoding="utf-8") as handle:
-                json.dump({"features": [{"geometry": {"type": "Point", "coordinates": [30, 12]},
-                                          "properties": {"id": "C1", "name": "Aster",
-                                                         "type": "Capital City"}}]}, handle)
+                json.dump({"features": [
+                    {"geometry": {"type": "Point", "coordinates": [30, 12]},
+                     "properties": {"id": "C1", "name": "Aster",
+                                    "type": "Capital City"}},
+                    {"geometry": {"type": "MultiLineString", "coordinates": [
+                        [[30, 12], [34, 15]], [[-170, 4], [-160, 5]],
+                     ]},
+                     "properties": {"id": "road_1", "name": "Aster Road",
+                                    "type": "Road", "route_class": "trunk",
+                                    "length_km": 420}},
+                ]}, handle)
             with open(os.path.join(world_dir, "overrides.json"), "w", encoding="utf-8") as handle:
                 json.dump({"custom_pois": [{"name": "The Red Door", "description": "Author canon",
                                              "lat": -5, "lon": 179.5}]}, handle)
@@ -601,6 +609,13 @@ class FeedbackImprovementTests(unittest.TestCase):
             categories = {row["name"]: row["category"] for row in result["features"]}
             self.assertEqual(categories["Blue Quay"], "ports")
             self.assertEqual(categories["The Red Door"], "story_pins")
+            self.assertEqual(result["schema_version"], 2)
+            self.assertEqual(result["routes"][0]["name"], "Aster Road")
+            self.assertEqual(result["routes"][0]["category"], "roads")
+            self.assertEqual(len(result["routes"][0]["segments"]), 2)
+            self.assertEqual(
+                next(row for row in result["features"]
+                     if row["name"] == "The Red Door")["icon"], "landmark")
             aster = next(row for row in result["features"] if row["name"] == "Aster")
             self.assertEqual(aster["realm"], "Aster Crown")
 

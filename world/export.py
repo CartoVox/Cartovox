@@ -33,6 +33,18 @@ def _reach_geojson_geometry(grid: Grid, points: np.ndarray) -> dict:
     return {"type": "MultiLineString", "coordinates": segments}
 
 
+def _route_length_km(grid: Grid, points: np.ndarray) -> float:
+    points = np.asarray(points)
+    if len(points) < 2:
+        return 0.0
+    rows = np.clip(points[:, 0], 0, grid.h - 1).astype(int)
+    columns = np.mod(points[:, 1], grid.w).astype(int)
+    xyz = grid.xyz[rows, columns]
+    return float(np.arccos(np.clip(
+        np.einsum("ij,ij->i", xyz[:-1], xyz[1:]), -1, 1)).sum()
+        * grid.radius_km)
+
+
 def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                    civ: Any, fantasy: Any, settle: Any, names: Dict[str, Any]) -> str:
     """Generate a standard GeoJSON FeatureCollection."""
@@ -91,35 +103,63 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                 }
             })
 
-    # 3. Roads (settle.roads holds (row, col) numpy arrays, not dicts)
+    def route_name(roles, suffix, fallback):
+        if len(roles or []) < 2:
+            return fallback
+        first = named_cities.get(str(roles[0]), str(roles[0]))
+        second = named_cities.get(str(roles[1]), str(roles[1]))
+        return f"{first}–{second} {suffix}"
+
+    # 3. Roads (settle.roads holds (row, col) numpy arrays, not dicts).
+    # Export the same ranks and seam-safe geometry the rendered maps use.
     if settle and hasattr(settle, "roads"):
+        classes = list(getattr(settle, "road_class", []) or [])
+        ends = list(getattr(settle, "road_ends", []) or [])
         for i, road in enumerate(settle.roads, 1):
             pts = np.asarray(road)
             if len(pts) >= 2:
-                coords = []
-                for (r, col) in pts:
-                    coords.append([round(float(grid.lon_deg[min(int(col), grid.w-1)]), 4),
-                                   round(float(grid.lat_deg[min(int(r), grid.h-1)]), 4)])
-                # True great-circle length along the sampled path, in km.
-                rr = np.clip(pts[:, 0], 0, grid.h - 1).astype(int)
-                cc = np.clip(pts[:, 1], 0, grid.w - 1).astype(int)
-                p = grid.xyz[rr, cc]
-                length_km = float(np.arccos(np.clip(
-                    np.einsum("ij,ij->i", p[:-1], p[1:]), -1, 1)).sum() * grid.radius_km)
+                route_class = classes[i - 1] if i <= len(classes) else "spur"
+                roles = ends[i - 1] if i <= len(ends) else []
                 features.append({
                     "type": "Feature",
-                    "geometry": {
-                        "type": "LineString",
-                        "coordinates": coords
-                    },
+                    "geometry": _reach_geojson_geometry(
+                        grid, np.column_stack((pts[:, 1], pts[:, 0]))),
                     "properties": {
                         "id": f"road_{i}",
-                        "type": "Imperial Highway",
-                        "length_km": round(length_km, 1)
+                        "name": route_name(
+                            roles, "road", f"{route_class.title()} road {i}"),
+                        "type": "Road",
+                        "route_class": route_class,
+                        "endpoints": list(roles),
+                        "length_km": round(_route_length_km(grid, pts), 1),
                     }
                 })
 
-    # 4. Canonical river reaches. These are the same directed graph and
+    # 4. Sea lanes are authored by exactly the same route solver and belong in
+    # vector exports rather than existing only as dotted pixels on two maps.
+    if settle and hasattr(settle, "sea_lanes"):
+        roles = list(getattr(settle, "sea_lane_roles", []) or [])
+        for i, lane in enumerate(settle.sea_lanes, 1):
+            pts = np.asarray(lane)
+            if len(pts) < 2:
+                continue
+            endpoints = roles[i - 1] if i <= len(roles) else []
+            features.append({
+                "type": "Feature",
+                "geometry": _reach_geojson_geometry(
+                    grid, np.column_stack((pts[:, 1], pts[:, 0]))),
+                "properties": {
+                    "id": f"sea_lane_{i}",
+                    "name": route_name(
+                        endpoints, "passage", f"Sea lane {i}"),
+                    "type": "Sea Lane",
+                    "route_class": "sea_lane",
+                    "endpoints": list(endpoints),
+                    "length_km": round(_route_length_km(grid, pts), 1),
+                },
+            })
+
+    # 5. Canonical river reaches. These are the same directed graph and
     # sub-cell geometry used by the dashboard and illustrated atlas.
     for reach in getattr(hydro, "river_reaches", []):
         geometry = _reach_geojson_geometry(
@@ -153,7 +193,7 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
             },
         })
 
-    # 5. Lake graph nodes expose regime and solved annual water balance. The
+    # 6. Lake graph nodes expose regime and solved annual water balance. The
     # raster archive contains the full shoreline and depth fields.
     for lake in getattr(hydro, "lake_nodes", []):
         row, col = divmod(int(lake.pit), grid.w)

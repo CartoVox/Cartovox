@@ -118,6 +118,26 @@ def test_overlay_preferences_are_world_scoped_and_drop_unknown_categories():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_landmark_symbols_are_semantic_vector_shapes():
+    result = _run("""
+      return ['capital','port','wonder','fortress','ruins','shrine',
+        'dungeon','pass','landmark'].map(icon => [
+          icon, exploration.markerGlyph(icon),
+        ]);
+    """)
+    glyphs = dict(result)
+    assert all(value.startswith("<path") for value in glyphs.values())
+    assert len(set(glyphs.values())) == len(glyphs)
+
+
+def test_landmark_overlay_draws_solved_routes_before_interactive_symbols():
+    source = (WEB / "world-exploration.js").read_text(encoding="utf-8")
+    assert "data-lore-route" in source
+    assert "routeMarkup + markerMarkup" in source
+    assert "Landmarks on" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_regional_image_url_preserves_saved_world_identity_and_view():
     result = _run("""
       const controller = exploration.create({

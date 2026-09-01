@@ -13,6 +13,22 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function worldExplorationModule() {
   'use strict';
 
+  function markerGlyph(icon) {
+    const glyphs = {
+      capital: '<path d="M0-5 1.5-1.7 5-1.4 2.3.8 3.2 4.5 0 2.5-3.2 4.5-2.3.8-5-1.4-1.5-1.7Z"/>',
+      settlement: '<path d="M-3.8 3.5V-1L0-4l3.8 3v4.5ZM-1 3.5V.8h2v2.7"/>',
+      port: '<path d="M0-4.5v7.8M-2.2-2.4h4.4M-4 1.2c.7 2 2 3 4 3s3.3-1 4-3M0-4.5a1 1 0 1 0 0-2 1 1 0 0 0 2Z"/>',
+      wonder: '<path d="M0-5.2 1.2-1.2 5 0 1.2 1.2 0 5.2-1.2 1.2-5 0-1.2-1.2Z"/>',
+      fortress: '<path d="M-4 4V-2h1.8v1.6h1.3V-2H.9v1.6h1.3V-2H4v6ZM-1.1 4V1.5h2.2V4"/>',
+      ruins: '<path d="M-4 4h8M-3 2.7V-3M0 2.7V-1.2M3 2.7V-3M-4-3h2M2-3h2"/>',
+      shrine: '<path d="M-4 4h8M-3 2.8h6M-2.2 2.8V-.5M2.2 2.8V-.5M-3.5-.5h7L0-4.5Z"/>',
+      dungeon: '<path d="M-4 3.8V.5a4 4 0 0 1 8 0v3.3ZM-1.2 3.8V1.1h2.4v2.7"/>',
+      pass: '<path d="M-5 3.8-2-2l2.1 3.5L2-1.2l3 5M0-4.5v3.2M-1.3-3.2h2.6"/>',
+      landmark: '<path d="M0 5C-3.2 1.6-4.4-.4-4.4-2.3A4.4 4.4 0 0 1 0-6.7a4.4 4.4 0 0 1 4.4 4.4C4.4-.4 3.2 1.6 0 5ZM0-3.8a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Z"/>',
+    };
+    return glyphs[icon] || glyphs.landmark;
+  }
+
   function create(context = {}) {
     const doc = context.document || {};
     const state = context.state || {};
@@ -92,7 +108,8 @@
       const button = doc.getElementById('btn-lore-overlay');
       button?.setAttribute('aria-pressed', String(state.loreOverlayEnabled));
       if (button) {
-        button.textContent = state.loreOverlayEnabled ? 'Lore on' : 'Lore';
+        button.textContent = state.loreOverlayEnabled
+          ? 'Landmarks on' : 'Landmarks';
       }
       if (state.loreOverlayEnabled && !canPlace) {
         const note = doc.getElementById('lore-overlay-note');
@@ -115,24 +132,36 @@
           <input type="checkbox" data-lore-category="${escapeHtml(category.id)}"
                  ${state.loreOverlayCategories.has(category.id) ? 'checked' : ''}
                  ${category.count ? '' : `disabled data-disabled-reason="No ${escapeHtml(category.label).toLowerCase()} are available in this world."`}>
-          <i style="--marker-colour:${escapeHtml(category.colour)}"></i>
+          <i class="${category.geometry === 'line' ? 'is-route' : ''}"
+             style="--marker-colour:${escapeHtml(category.colour)}"></i>
           <span>${escapeHtml(category.label)}</span>
           <em>${Number(category.count || 0).toLocaleString()}</em>
         </label>`).join('');
       const visible = (data.features || []).filter(feature =>
         state.loreOverlayCategories.has(feature.category));
-      svg.innerHTML = visible.map(feature => {
+      const visibleRoutes = (data.routes || []).filter(route =>
+        state.loreOverlayCategories.has(route.category));
+      const routeMarkup = visibleRoutes.flatMap(route =>
+        (route.segments || []).map((_segment, index) =>
+          `<polyline class="lore-route is-${escapeHtml(route.category)}"
+               data-lore-route="${escapeHtml(route.id)}"
+               data-route-segment="${index}"
+               style="--marker-colour:${escapeHtml(colour.get(route.category) || '#c0956d')}">
+             <title>${escapeHtml(route.name)}</title>
+           </polyline>`)).join('');
+      const markerMarkup = visible.map(feature => {
         const radius = feature.category === 'capitals'
           || feature.category === 'wonders' ? 6.2 : 4.6;
         return `<g class="lore-marker" tabindex="0" role="button"
                    aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
                    data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}"
-                   style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#e4b85f')}">
+                  style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#e4b85f')}">
                   <circle class="lore-marker-ring" r="${radius}"></circle>
-                  <circle class="lore-marker-core" r="1.65"></circle>
+                  <g class="lore-marker-glyph">${markerGlyph(feature.icon)}</g>
                   <title>${escapeHtml(feature.name)}</title>
                 </g>`;
       }).join('');
+      svg.innerHTML = routeMarkup + markerMarkup;
       syncLoreOverlay();
       const note = doc.getElementById('lore-overlay-note');
       if (note) note.textContent = data.note || '';
@@ -153,6 +182,20 @@
       svg.setAttribute(
         'viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
       svg.setAttribute('preserveAspectRatio', 'none');
+      const routes = new Map(
+        (state.loreMapData?.routes || []).map(route => [route.id, route]));
+      svg.querySelectorAll('.lore-route').forEach(line => {
+        const route = routes.get(line.dataset.loreRoute);
+        const segment = route?.segments?.[Number(line.dataset.routeSegment)];
+        if (!segment) return;
+        line.setAttribute('points', segment.map(point => {
+          const fraction = mapGeometry.latLonToFraction?.(
+            Number(point[1]), Number(point[0]));
+          return fraction
+            ? `${(fraction.x * plate.width).toFixed(3)},${(fraction.y * plate.height).toFixed(3)}`
+            : '';
+        }).filter(Boolean).join(' '));
+      });
       svg.querySelectorAll('.lore-marker').forEach(marker => {
         const fraction = mapGeometry.latLonToFraction?.(
           Number(marker.dataset.lat), Number(marker.dataset.lon));
@@ -529,5 +572,5 @@
     return controller;
   }
 
-  return { create };
+  return { create, markerGlyph };
 }));

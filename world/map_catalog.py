@@ -29,7 +29,8 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
                        scaled_view_required_files)
 
 
-# Schema 17 adds a governed contract to every map entry. Schema 16 adds
+# Schema 18 adds the dedicated landmarks-and-routes planning sheet. Schema 17
+# adds a governed contract to every map entry. Schema 16 adds
 # labeled/no-label continent and region variants. Schema 15
 # adds crust age and igneous provinces. Schema 14 adds selectable
 # continuous soil properties. Schema 13 adds
@@ -43,7 +44,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 17
+MAP_CATALOG_SCHEMA_VERSION = 18
 MAP_CONTRACT_SCHEMA_VERSION = 1
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -275,7 +276,14 @@ STATIC_MAP_VIEWS = (
     {
         "id": "civilization", "group": "life_society", "title": "Settlement",
         "filename": "12_civilisation.png", "inspectable": True, "framed": True,
-        "description": "Settlement suitability, civilisation cradles, and secondary centres.",
+        "description": "Settlement suitability, named cities and towns, roads, sea lanes, and cultural centres.",
+    },
+    {
+        "id": "landmarks_routes", "group": "life_society",
+        "title": "Landmarks & routes",
+        "filename": "20_landmarks_routes.png", "inspectable": True,
+        "framed": True,
+        "description": "A story-planning sheet of named centres, roads, sea lanes, held passes, places of power, and author landmarks.",
     },
     {
         "id": "domestication", "group": "life_society",
@@ -350,6 +358,7 @@ STATIC_VIEW_SOURCE_FIELDS = {
     ),
     "biome_key": ("biome_id", "land"),
     "civilization": ("suitability", "is_major_river", "land"),
+    "landmarks_routes": ("elevation", "land", "is_major_river"),
 }
 
 STYLE_SOURCE_FIELDS = {
@@ -444,6 +453,7 @@ VIEW_INVALIDATION_STAGES = {
     "realms": ("settlement", "render"),
     "biome_key": ("biomes", "render"),
     "civilization": ("civilization", "render"),
+    "landmarks_routes": ("civilization", "settlement", "fantasy", "render"),
     "domestication": ("domestication", "render"),
 }
 
