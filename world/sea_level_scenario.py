@@ -8,6 +8,8 @@ politics have been re-simulated.
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 
 
@@ -15,7 +17,7 @@ SEA_LEVEL_DELTAS_M = (-200, -100, -50, -20, 0, 20, 50, 100, 200)
 SEA_LEVEL_SCENARIO_SCHEMA_VERSION = 1
 
 
-def validate_sea_level_delta(value) -> float:
+def validate_sea_level_delta(value: Any) -> float:
     """Return one of the deliberately bounded scenario deltas."""
     try:
         delta = float(value)

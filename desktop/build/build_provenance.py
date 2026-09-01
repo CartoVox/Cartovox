@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from typing import Any
 import uuid
 
 from packaging.markers import default_environment
@@ -79,7 +80,7 @@ def _normalized_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def distribution_fingerprint(distribution) -> tuple[str, int]:
+def distribution_fingerprint(distribution: Any) -> tuple[str, int]:
     """Hash installed wheel-record identities without rereading huge bundles."""
     digest = hashlib.sha256()
     count = 0

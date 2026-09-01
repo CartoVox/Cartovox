@@ -291,14 +291,26 @@ Install and authenticate the GitHub CLI once with
 `gh auth login --hostname github.com`; the account needs release access to the
 public beta repository, but the private source repository remains private.
 
-Before packaging, the named source gate batches Python compilation, syntax
-checks for every first-party browser module, feature-preservation reporting,
-known-issue status, and either the focused or complete test selection into one
-reviewable run:
+Before packaging, the named source gate batches Python compilation, narrow
+boundary lint/type checks, browser security hygiene and syntax checks,
+critical-module test links, advisory complexity/size trends,
+feature-preservation reporting, known-issue status, and either the focused or
+complete test selection into one reviewable run:
 
 ```bash
 python3 scripts/run_professionalization_gate.py
 python3 scripts/run_professionalization_gate.py --full
+```
+
+The quality rules cover new service/release boundaries first and deliberately
+do not mass-format legacy code. Complexity and module growth are advisory;
+wildcard imports, bare exceptions, missing public-boundary annotations,
+dynamic browser code execution, merge debris, and missing critical contract
+tests fail the gate. Refresh the reviewed size baseline only after inspecting
+the reported change:
+
+```bash
+python3 scripts/check_code_quality.py --write-baseline
 ```
 
 Pass `--browser` only on a machine with the test browser installed; it enables
