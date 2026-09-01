@@ -1,6 +1,7 @@
 """Executable lifecycle and routing contracts for the flat-map viewport."""
 
 import json
+import re
 import shutil
 import subprocess
 import textwrap
@@ -317,3 +318,6 @@ def test_module_loads_before_app_and_keeps_private_compatibility_shims():
     assert "removeEventListener?." in source
     assert "resizeObserver?.disconnect?.()" in source
     assert "version !== focusVersion" in source
+    styles = (WEB / "styles.css").read_text(encoding="utf-8")
+    assert re.search(
+        r"\.map-point-hit\s*\{[^}]*pointer-events:\s*all", styles, re.S)

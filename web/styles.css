@@ -2571,12 +2571,13 @@ input[type=range]::-moz-range-thumb {
   z-index: 4;
 }
 .map-point-marker {
-  pointer-events: auto;
+  pointer-events: all;
   cursor: pointer;
   outline: none;
 }
 .map-point-hit {
   fill: rgba(255, 255, 255, .001);
+  pointer-events: all;
   stroke: transparent;
   stroke-width: 2.5;
   vector-effect: non-scaling-stroke;
