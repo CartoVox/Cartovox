@@ -48,7 +48,7 @@ def _catalog(tmp_path: Path) -> dict:
 
 def test_catalog_schema_is_extended_without_removing_any_map(tmp_path):
     catalog = _catalog(tmp_path)
-    assert MAP_CATALOG_SCHEMA_VERSION == 20
+    assert MAP_CATALOG_SCHEMA_VERSION == 21
     assert MAP_CONTRACT_SCHEMA_VERSION == 1
     assert catalog["schema_version"] == MAP_CATALOG_SCHEMA_VERSION
     assert catalog["contract_schema_version"] == MAP_CONTRACT_SCHEMA_VERSION

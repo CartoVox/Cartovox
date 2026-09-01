@@ -29,8 +29,9 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
                        scaled_view_required_files)
 
 
-# Schema 20 adds the four-sample agricultural calendar and limiting-factor
-# views. Schema 19 adds the inspectable water-security decision map. Schema 18 adds
+# Schema 21 adds floodplain/story-asset exposure. Schema 20 adds the four-
+# sample agricultural calendar and limiting-factor views. Schema 19 adds the
+# inspectable water-security decision map. Schema 18 adds
 # the dedicated landmarks-and-routes planning sheet. Schema 17
 # adds a governed contract to every map entry. Schema 16 adds
 # labeled/no-label continent and region variants. Schema 15
@@ -46,7 +47,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 20
+MAP_CATALOG_SCHEMA_VERSION = 21
 MAP_CONTRACT_SCHEMA_VERSION = 1
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -223,6 +224,13 @@ STATIC_MAP_VIEWS = (
         "title": "River hierarchy", "filename": "__dynamic_stream_order.png",
         "inspectable": True,
         "description": "Strahler stream order from the canonical directed channel graph.",
+    },
+    {
+        "id": "floodplain_exposure", "group": "water_air",
+        "title": "Floodplain & settlement exposure",
+        "filename": "__dynamic_floodplain_exposure.png",
+        "inspectable": True,
+        "description": "Composes solved floodplain width, channel magnitude, local relief, runoff seasonality, and water adjacency with proximity to saved settlements, roads, and author landmarks. This is an exposure authoring layer, not an engineering flood-frequency model.",
     },
     {
         "id": "river_regimes", "group": "water_air",
@@ -439,6 +447,20 @@ MAP_FIELD_UNITS = {
     "moisture_constraint": "constraint index",
     "soil_terrain_constraint": "constraint index",
     "domestication_context": "context index",
+    "discharge_peak_m3s": "m3/s",
+    "floodplain_width_km": "km",
+    "runoff_midwinter_mm": "mm",
+    "runoff_spring_mm": "mm",
+    "runoff_midsummer_mm": "mm",
+    "runoff_autumn_mm": "mm",
+    "floodplain_exposure_index": "authoring index",
+    "flood_hazard_proxy": "authoring index",
+    "floodplain_width_km_component": "km",
+    "peak_discharge_m3s_component": "m3/s",
+    "local_relief_m": "m",
+    "runoff_seasonality": "normalized range",
+    "surface_water_distance_km_flood": "km",
+    "story_asset_distance_km": "km",
     "stream_order": "Strahler order", "lake_regime_id": "regime class",
     "drainage_basin_id": "basin ID",
 }
@@ -491,6 +513,8 @@ VIEW_INVALIDATION_STAGES = {
     "domestication": ("domestication", "render"),
     "agricultural_calendar": (
         "climate", "hydrology", "surface", "domestication", "render"),
+    "floodplain_exposure": (
+        "hydrology", "civilization", "settlement", "lore", "render"),
 }
 
 UNAVAILABLE_REASON_MESSAGES = {

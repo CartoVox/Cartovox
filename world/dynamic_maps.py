@@ -1152,7 +1152,9 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     fields["elevation"] = upsample_continuous(elevation, scale)
     fields["land"] = fields["elevation"] > 0.0
 
-    if computed in {"water_security", "agricultural_calendar"}:
+    if computed in {
+            "water_security", "agricultural_calendar",
+            "floodplain_exposure"}:
         from .decision_maps import calculate_derived_map_fields
         if not variant:
             raise ValueError(f"{view_id} requires a component variant")
@@ -1161,7 +1163,8 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
             for name in _REQUIRED_FIELDS[view_id]
         }
         component = str(variant["field"])
-        calculated = calculate_derived_map_fields(view_id, native)
+        calculated = calculate_derived_map_fields(
+            view_id, native, world_dir=world_dir)
         fields[component] = upsample_continuous(
             np.asarray(calculated[component], dtype=float), scale)
         return _FieldBundle(fields)
@@ -1204,6 +1207,8 @@ def _dynamic_dependency_stamps(world_dir: str,
                                view_id: str) -> tuple[tuple, ...]:
     filenames = ["world_summary.json", "world_config.json"]
     filenames.extend(sorted(scaled_view_required_files(view_id)))
+    filenames.extend(
+        SCALED_VIEW_REGISTRY[view_id].get("cache_dependencies") or ())
     stamps = []
     for filename in dict.fromkeys(filenames):
         try:

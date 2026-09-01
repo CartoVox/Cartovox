@@ -7,6 +7,8 @@ normalizations, assumptions, limitations, provenance, and component layers.
 
 from __future__ import annotations
 
+import json
+import os
 from types import MappingProxyType
 from typing import Mapping
 
@@ -113,9 +115,58 @@ AGRICULTURAL_CALENDAR_RECIPE = MappingProxyType({
     ],
 })
 
+FLOODPLAIN_EXPOSURE_RECIPE = MappingProxyType({
+    "schema_version": DERIVED_MAP_SCHEMA_VERSION,
+    "id": "floodplain_exposure",
+    "title": "Floodplain & settlement exposure",
+    "classification": "deterministic exposure authoring proxy",
+    "question": "Where do solved floodplain signals overlap places and routes authors care about?",
+    "inputs": [
+        {"field": "floodplain_width_km", "units": "km",
+         "role": "active floodplain geometry proxy", "normalization": "0 to 25 km"},
+        {"field": "discharge_peak_m3s and stream_order", "units": "m3/s and Strahler order",
+         "role": "channel magnitude", "normalization": "log 0 to 10000 m3/s and order 0 to 6"},
+        {"field": "elevation-derived local relief", "units": "m",
+         "role": "low-relief amplification", "normalization": "inverse 0 to 500 m neighborhood relief"},
+        {"field": "four seasonal runoff totals", "units": "mm",
+         "role": "runoff seasonality", "normalization": "seasonal range divided by mean"},
+        {"field": "river/lake distance", "units": "km",
+         "role": "surface-water adjacency", "normalization": "exp(-distance/100 km)"},
+        {"field": "saved settlements, roads, and author landmarks", "units": "km from asset",
+         "role": "story asset intersection", "normalization": "exp(-distance/180 km)"},
+    ],
+    "composite": {
+        "hazard_weights": {
+            "floodplain_width": 0.30, "peak_discharge": 0.20,
+            "stream_order": 0.15, "low_relief": 0.15,
+            "runoff_seasonality": 0.10, "water_adjacency": 0.10,
+        },
+        "asset_adjustment": "hazard x (0.35 + 0.65 x asset proximity)",
+        "range": [0.0, 1.0],
+    },
+    "provenance": {
+        "source": "saved world fields plus world summary, GeoJSON roads, and author overrides",
+        "calculation": "deterministic and revision-local",
+        "cache": "dynamic-map cache keyed by archive and feature-file timestamps plus recipe version",
+        "invalidation_stages": ["hydrology", "civilization", "settlement", "lore", "render"],
+    },
+    "uncertainty": {
+        "status": "limitations stated; no return-period probability",
+        "missing": "hydraulic inundation, levees, drainage works, storm surge, and observed flood frequency",
+    },
+    "limitations": [
+        "This is an exposure authoring layer, not an engineering flood-frequency model.",
+        "Floodplain width and peak discharge are solver-scale proxies, not parcel inundation depths.",
+        "Asset proximity reports overlap potential, not damage, casualties, or economic loss.",
+        "Roads and author landmarks come from the active saved revision and its durable overrides.",
+        "Coastal storm surge, defenses, urban drainage, and climate-change scenarios are not modeled.",
+    ],
+})
+
 DERIVED_MAP_RECIPES = MappingProxyType({
     "water_security": WATER_SECURITY_RECIPE,
     "agricultural_calendar": AGRICULTURAL_CALENDAR_RECIPE,
+    "floodplain_exposure": FLOODPLAIN_EXPOSURE_RECIPE,
 })
 
 
@@ -124,8 +175,9 @@ def derived_map_recipe(view_id: str) -> dict | None:
     if recipe is None:
         return None
     composite = dict(recipe["composite"])
-    if "supply_weights" in composite:
-        composite["supply_weights"] = dict(composite["supply_weights"])
+    for key, value in tuple(composite.items()):
+        if isinstance(value, Mapping):
+            composite[key] = dict(value)
     return {
         **recipe,
         "inputs": [dict(row) for row in recipe["inputs"]],
@@ -311,11 +363,162 @@ def agricultural_calendar_fields(
     return result
 
 
+def _read_json(path: str, default):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            value = json.load(handle)
+        return value
+    except (OSError, TypeError, ValueError):
+        return default
+
+
+def _asset_mask(world_dir: str | None, shape: tuple[int, int]) -> np.ndarray:
+    """Rasterize durable settlements, routes, and author landmarks."""
+    mask = np.zeros(shape, dtype=bool)
+    if not world_dir:
+        return mask
+    height, width = shape
+
+    def mark_lat_lon(lat, lon):
+        try:
+            latitude, longitude = float(lat), float(lon)
+        except (TypeError, ValueError):
+            return
+        row = int(np.clip((90.0 - latitude) / 180.0 * height, 0, height - 1))
+        col = int(((longitude + 180.0) / 360.0 * width) % width)
+        mask[row, col] = True
+
+    summary = _read_json(os.path.join(world_dir, "world_summary.json"), {})
+    for group in ("cradles", "secondary_centres", "towns"):
+        for place in summary.get(group) or []:
+            if not isinstance(place, Mapping):
+                continue
+            if place.get("row") is not None and place.get("col") is not None:
+                row, col = int(place["row"]), int(place["col"])
+                if 0 <= row < height:
+                    mask[row, col % width] = True
+            else:
+                mark_lat_lon(place.get("lat"), place.get("lon"))
+
+    overrides = _read_json(os.path.join(world_dir, "overrides.json"), {})
+    for place in overrides.get("custom_pois") or []:
+        if isinstance(place, Mapping) and place.get("enabled", True):
+            mark_lat_lon(place.get("lat"), place.get("lon"))
+
+    features = _read_json(
+        os.path.join(world_dir, "world_features.geojson"), {})
+    for feature in features.get("features") or []:
+        geometry = feature.get("geometry") or {}
+        properties = feature.get("properties") or {}
+        feature_type = str(properties.get("type") or "").lower()
+        if "road" not in feature_type and "highway" not in feature_type:
+            continue
+        coordinates = geometry.get("coordinates") or []
+        lines = [coordinates] if geometry.get("type") == "LineString" else (
+            coordinates if geometry.get("type") == "MultiLineString" else [])
+        for line in lines:
+            cells = []
+            for point in line:
+                try:
+                    lon, lat = float(point[0]), float(point[1])
+                except (IndexError, TypeError, ValueError):
+                    continue
+                row = int(np.clip(
+                    (90.0 - lat) / 180.0 * height, 0, height - 1))
+                col = int(((lon + 180.0) / 360.0 * width) % width)
+                cells.append((row, col))
+            for (r0, c0), (r1, c1) in zip(cells, cells[1:]):
+                delta_col = ((c1 - c0 + width // 2) % width) - width // 2
+                steps = max(abs(r1 - r0), abs(delta_col), 1)
+                for step in range(steps + 1):
+                    fraction = step / steps
+                    row = int(round(r0 + (r1 - r0) * fraction))
+                    col = int(round(c0 + delta_col * fraction)) % width
+                    if 0 <= row < height:
+                        mask[row, col] = True
+    return mask
+
+
+def floodplain_exposure_fields(
+        fields: Mapping[str, np.ndarray], *, world_dir: str | None = None,
+        radius_km: float = 6371.0) -> dict[str, np.ndarray]:
+    """Compose solver-scale flood signals with durable story-asset proximity."""
+    land = np.asarray(fields["land"], dtype=bool)
+    if land.ndim != 2 or min(land.shape) < 1:
+        raise ValueError("floodplain-exposure land field must be two-dimensional")
+    shape = land.shape
+
+    def field(name: str) -> np.ndarray:
+        return _resize(np.asarray(fields[name]), shape)
+
+    grid = Grid(shape[1], shape[0], float(radius_km))
+    floodplain_width = np.maximum(field("floodplain_width_km"), 0.0)
+    peak_discharge = np.maximum(field("discharge_peak_m3s"), 0.0)
+    stream_order = np.maximum(field("stream_order"), 0.0)
+    elevation = field("elevation")
+    neighbors = grid.neighbors8(elevation)
+    local_relief = np.maximum(
+        neighbors.max(axis=0), elevation) - np.minimum(
+            neighbors.min(axis=0), elevation)
+    low_relief = 1.0 - np.clip(local_relief / 500.0, 0.0, 1.0)
+
+    runoff = np.stack([
+        np.maximum(field(f"runoff_{season}_mm"), 0.0)
+        for season in SEASONS
+    ])
+    runoff_mean = np.mean(runoff, axis=0)
+    runoff_seasonality = np.divide(
+        np.max(runoff, axis=0) - np.min(runoff, axis=0),
+        np.maximum(runoff_mean, 1e-6),
+        out=np.zeros(shape, dtype=float), where=runoff_mean > 0.0)
+    runoff_seasonality = np.clip(runoff_seasonality / 2.0, 0.0, 1.0)
+
+    surface_distance = _surface_water_distance(fields, shape, grid)
+    water_adjacency = np.exp(-surface_distance / 100.0)
+    asset_mask = _asset_mask(world_dir, shape)
+    if asset_mask.any():
+        asset_distance, _seed = jump_flood_distance(grid, asset_mask)
+        asset_proximity = np.exp(-asset_distance / 180.0)
+    else:
+        asset_distance = np.full(shape, np.pi * float(radius_km))
+        asset_proximity = np.zeros(shape, dtype=float)
+
+    width_index = np.clip(floodplain_width / 25.0, 0.0, 1.0)
+    discharge_index = np.clip(
+        np.log1p(peak_discharge) / np.log1p(10000.0), 0.0, 1.0)
+    order_index = np.clip(stream_order / 6.0, 0.0, 1.0)
+    hazard = np.clip(
+        0.30 * width_index + 0.20 * discharge_index
+        + 0.15 * order_index + 0.15 * low_relief
+        + 0.10 * runoff_seasonality + 0.10 * water_adjacency,
+        0.0, 1.0)
+    exposure = np.clip(
+        hazard * (0.35 + 0.65 * asset_proximity), 0.0, 1.0)
+
+    def land_only(values: np.ndarray) -> np.ndarray:
+        return np.where(land, np.asarray(values, dtype=np.float32), np.nan)
+
+    return {
+        "floodplain_exposure_index": land_only(exposure),
+        "flood_hazard_proxy": land_only(hazard),
+        "floodplain_width_km_component": land_only(floodplain_width),
+        "peak_discharge_m3s_component": land_only(peak_discharge),
+        "local_relief_m": land_only(local_relief),
+        "runoff_seasonality": land_only(runoff_seasonality),
+        "surface_water_distance_km_flood": land_only(surface_distance),
+        "story_asset_distance_km": land_only(asset_distance),
+    }
+
+
 def calculate_derived_map_fields(
         view_id: str, fields: Mapping[str, np.ndarray], *,
-        radius_km: float = 6371.0) -> dict[str, np.ndarray]:
+        radius_km: float = 6371.0,
+        world_dir: str | None = None) -> dict[str, np.ndarray]:
     if view_id == "water_security":
         return water_security_fields(fields, radius_km=radius_km)
     if view_id == "agricultural_calendar":
         return agricultural_calendar_fields(fields, radius_km=radius_km)
+    if view_id == "floodplain_exposure":
+        return floodplain_exposure_fields(
+            fields, world_dir=world_dir, radius_km=radius_km)
     raise ValueError(f"unknown derived map recipe: {view_id}")

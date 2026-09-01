@@ -3,7 +3,9 @@
 import numpy as np
 
 from world.decision_maps import (agricultural_calendar_fields,
-                                 derived_map_recipe, water_security_fields)
+                                 derived_map_recipe,
+                                 floodplain_exposure_fields,
+                                 water_security_fields)
 
 
 def _fields(shape=(6, 12)):
@@ -105,3 +107,50 @@ def test_agricultural_recipe_is_explicitly_four_sample_not_monthly():
     assert any("not a monthly planting calendar" in row
                for row in recipe["limitations"])
     assert any("not crop yields" in row for row in recipe["limitations"])
+
+
+def test_floodplain_exposure_uses_saved_assets_and_keeps_components(tmp_path):
+    fields = _fields()
+    shape = fields["land"].shape
+    river = fields["is_river"]
+    fields.update({
+        "elevation": np.tile(np.linspace(50, 650, shape[1]), (shape[0], 1)),
+        "floodplain_width_km": np.where(river, 18.0, 0.0),
+        "discharge_peak_m3s": np.where(river, 4200.0, 0.0),
+        "stream_order": np.where(river, 5, 0),
+    })
+    for season, value in (
+            ("midwinter", 30.0), ("spring", 220.0),
+            ("midsummer", 70.0), ("autumn", 50.0)):
+        fields[f"runoff_{season}_mm"] = np.full(shape, value)
+    (tmp_path / "world_summary.json").write_text(
+        '{"cradles":[{"row":3,"col":2}],"towns":[],"secondary_centres":[]}',
+        encoding="utf-8")
+    (tmp_path / "world_features.geojson").write_text(
+        '{"features":[{"geometry":{"type":"LineString","coordinates":[[-120,0],[120,0]]},"properties":{"type":"Road"}}]}',
+        encoding="utf-8")
+    (tmp_path / "overrides.json").write_text(
+        '{"custom_pois":[{"name":"River Gate","lat":0,"lon":0}]}',
+        encoding="utf-8")
+    result = floodplain_exposure_fields(
+        fields, world_dir=str(tmp_path), radius_km=1000.0)
+    assert set(result) == {
+        "floodplain_exposure_index", "flood_hazard_proxy",
+        "floodplain_width_km_component", "peak_discharge_m3s_component",
+        "local_relief_m", "runoff_seasonality",
+        "surface_water_distance_km_flood", "story_asset_distance_km",
+    }
+    assert result["story_asset_distance_km"][3, 2] == 0.0
+    assert np.nanmax(result["floodplain_exposure_index"]) <= 1.0
+    assert np.nanmax(result["flood_hazard_proxy"]) <= 1.0
+    assert np.nanmax(result["runoff_seasonality"]) <= 1.0
+
+
+def test_floodplain_recipe_is_exposure_not_engineering_probability():
+    recipe = derived_map_recipe("floodplain_exposure")
+    assert recipe["classification"] \
+        == "deterministic exposure authoring proxy"
+    assert sum(recipe["composite"]["hazard_weights"].values()) == 1.0
+    assert any("not an engineering flood-frequency model" in row
+               for row in recipe["limitations"])
+    assert "return-period probability" in recipe["uncertainty"]["status"]

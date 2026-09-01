@@ -53,7 +53,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
-SCALED_RENDER_VERSION = 13
+SCALED_RENDER_VERSION = 14
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -342,6 +342,78 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             },
         ),
     },
+    "floodplain_exposure": {
+        "output": "__scaled_floodplain_exposure.png", "renderer": "dynamic",
+        "required_fields": (
+            "elevation", "land", "floodplain_width_km",
+            "discharge_peak_m3s", "stream_order", "is_river", "lake",
+            "runoff_midwinter_mm", "runoff_spring_mm",
+            "runoff_midsummer_mm", "runoff_autumn_mm"),
+        "primary_field": "floodplain_exposure_index", "dynamic_filter": True,
+        "dynamic_mode": "variants", "computed": "floodplain_exposure",
+        "recipe_version": 1,
+        "cache_dependencies": (
+            "world_summary.json", "world_features.geojson", "overrides.json"),
+        "variants": (
+            {
+                "key": "exposure", "label": "Floodplain & story-asset exposure",
+                "field": "floodplain_exposure_index", "unit": "authoring index",
+                "scalar": {"cmap": "YlOrRd", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#ffffcc", "#fd8d3c", "#800026"),
+            },
+            {
+                "key": "hazard", "label": "Flood-signal hazard proxy",
+                "field": "flood_hazard_proxy", "unit": "authoring index",
+                "scalar": {"cmap": "OrRd", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#fff7ec", "#fc8d59", "#7f0000"),
+            },
+            {
+                "key": "floodplain_width", "label": "Active floodplain width",
+                "field": "floodplain_width_km_component", "unit": "km",
+                "scalar": {"cmap": "Blues", "vmin": 0.0, "vmax": 25.0,
+                           "mask_ocean": True},
+                "gradient": ("#f7fbff", "#6baed6", "#08306b"),
+            },
+            {
+                "key": "peak_discharge", "label": "Peak channel discharge",
+                "field": "peak_discharge_m3s_component", "unit": "m3/s",
+                "scalar": {"cmap": "PuBu", "vmin": 0.0, "vmax": 10000.0,
+                           "mask_ocean": True},
+                "gradient": ("#fff7fb", "#74a9cf", "#023858"),
+            },
+            {
+                "key": "local_relief", "label": "Local relief",
+                "field": "local_relief_m", "unit": "m",
+                "scalar": {"cmap": "copper", "vmin": 0.0, "vmax": 1000.0,
+                           "mask_ocean": True},
+                "gradient": ("#160b07", "#b36f45", "#ffc77f"),
+            },
+            {
+                "key": "runoff_seasonality", "label": "Runoff seasonality",
+                "field": "runoff_seasonality", "unit": "normalized range",
+                "scalar": {"cmap": "magma", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#000004", "#b63679", "#fcfdbf"),
+            },
+            {
+                "key": "water_distance", "label": "Distance to river or lake",
+                "field": "surface_water_distance_km_flood", "unit": "km",
+                "scalar": {"cmap": "cividis", "vmin": 0.0, "vmax": 1000.0,
+                           "mask_ocean": True},
+                "gradient": ("#00224e", "#7d7c78", "#fee838"),
+            },
+            {
+                "key": "asset_distance",
+                "label": "Distance to settlement, road, or author landmark",
+                "field": "story_asset_distance_km", "unit": "km",
+                "scalar": {"cmap": "viridis_r", "vmin": 0.0, "vmax": 1000.0,
+                           "mask_ocean": True},
+                "gradient": ("#fde725", "#21918c", "#440154"),
+            },
+        ),
+    },
     "precipitation": {
         "output": "__scaled_precipitation.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "precip_annual"),
@@ -482,6 +554,20 @@ FIELD_RESAMPLING = MappingProxyType({
     "moisture_constraint": "continuous",
     "soil_terrain_constraint": "continuous",
     "domestication_context": "continuous",
+    "discharge_peak_m3s": "continuous",
+    "floodplain_width_km": "continuous",
+    "runoff_midwinter_mm": "continuous",
+    "runoff_spring_mm": "continuous",
+    "runoff_midsummer_mm": "continuous",
+    "runoff_autumn_mm": "continuous",
+    "floodplain_exposure_index": "continuous",
+    "flood_hazard_proxy": "continuous",
+    "floodplain_width_km_component": "continuous",
+    "peak_discharge_m3s_component": "continuous",
+    "local_relief_m": "continuous",
+    "runoff_seasonality": "continuous",
+    "surface_water_distance_km_flood": "continuous",
+    "story_asset_distance_km": "continuous",
     "surface_crust_age_myr": "continuous",
     "igneous_province_intensity": "continuous",
     "soil_fertility": "continuous",

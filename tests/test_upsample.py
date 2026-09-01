@@ -148,6 +148,20 @@ class ResolutionContractTests(unittest.TestCase):
             "moisture_constraint": "continuous",
             "soil_terrain_constraint": "continuous",
             "domestication_context": "continuous",
+            "discharge_peak_m3s": "continuous",
+            "floodplain_width_km": "continuous",
+            "runoff_midwinter_mm": "continuous",
+            "runoff_spring_mm": "continuous",
+            "runoff_midsummer_mm": "continuous",
+            "runoff_autumn_mm": "continuous",
+            "floodplain_exposure_index": "continuous",
+            "flood_hazard_proxy": "continuous",
+            "floodplain_width_km_component": "continuous",
+            "peak_discharge_m3s_component": "continuous",
+            "local_relief_m": "continuous",
+            "runoff_seasonality": "continuous",
+            "surface_water_distance_km_flood": "continuous",
+            "story_asset_distance_km": "continuous",
             "surface_crust_age_myr": "continuous",
             "igneous_province_intensity": "continuous",
             "soil_fertility": "continuous",
@@ -237,6 +251,9 @@ class ResolutionContractTests(unittest.TestCase):
         self.assertEqual(
             SCALED_VIEW_REGISTRY["agricultural_calendar"]["computed"],
             "agricultural_calendar")
+        self.assertEqual(
+            SCALED_VIEW_REGISTRY["floodplain_exposure"]["computed"],
+            "floodplain_exposure")
         self.assertEqual(
             {row["key"] for row in SCALED_VIEW_REGISTRY[
                 "soil_properties"]["variants"]},

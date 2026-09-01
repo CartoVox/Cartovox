@@ -91,6 +91,10 @@ def _saved_world(world_dir):
         "channel_regime_id": np.where(river, 1, 0).astype(np.int8),
         "stream_order": np.where(river, np.maximum(
             1, np.indices(shape)[0] // 4), 0).astype(np.int16),
+        "floodplain_width_km": np.where(
+            river, 4.0 + np.indices(shape)[0] * 1.5, 0.0).astype(np.float32),
+        "discharge_peak_m3s": np.where(
+            river, 700.0 + np.indices(shape)[0] * 320.0, 0.0).astype(np.float32),
         "lake_regime_id": np.where(lake, 1, 0).astype(np.int8),
         "drainage_basin_id": np.where(
             land, np.where(np.indices(shape)[1] < 12, 1, 2), 0).astype(np.int32),
@@ -110,6 +114,11 @@ def _saved_world(world_dir):
             seasonal_shape, temperature, dtype=np.float16)
         fields[f"season_{season}_precip_raw"] = np.ones(
             seasonal_shape, dtype=np.float16)
+    for season, runoff in (
+            ("midwinter", 35.0), ("spring", 180.0),
+            ("midsummer", 90.0), ("autumn", 65.0)):
+        fields[f"runoff_{season}_mm"] = np.where(
+            land, runoff * (0.5 + columns), 0.0).astype(np.float32)
     for key in RESOURCE_KEYS:
         fields[f"resource_{key}"] = np.zeros(shape, dtype=np.float32)
     fields["resource_iron"][:, 4:12] = 0.84
@@ -117,7 +126,23 @@ def _saved_world(world_dir):
     np.savez_compressed(os.path.join(world_dir, "world_data.npz"), **fields)
     with open(os.path.join(world_dir, "world_summary.json"), "w",
               encoding="utf-8") as handle:
-        json.dump({"names": {"realms": {"C1": "The Ember Crown"}}}, handle)
+        json.dump({
+            "names": {"realms": {"C1": "The Ember Crown"}},
+            "cradles": [{"row": 6, "col": 11, "lat": -7.5, "lon": -7.5}],
+            "secondary_centres": [], "towns": [],
+        }, handle)
+    with open(os.path.join(world_dir, "world_features.geojson"), "w",
+              encoding="utf-8") as handle:
+        json.dump({"features": [{
+            "geometry": {"type": "LineString",
+                         "coordinates": [[-75, -7.5], [75, -7.5]]},
+            "properties": {"id": "road_1", "type": "Road"},
+        }]}, handle)
+    with open(os.path.join(world_dir, "overrides.json"), "w",
+              encoding="utf-8") as handle:
+        json.dump({"custom_pois": [{
+            "name": "River Gate", "lat": -7.5, "lon": 67.5,
+        }]}, handle)
     with open(os.path.join(world_dir, "physiography.json"), "w",
               encoding="utf-8") as handle:
         json.dump({
@@ -223,6 +248,8 @@ class DynamicMapTests(unittest.TestCase):
             water_security = dynamic_map_spec(world_dir, "water_security")
             agriculture = dynamic_map_spec(
                 world_dir, "agricultural_calendar")
+            floodplain = dynamic_map_spec(
+                world_dir, "floodplain_exposure")
 
             self.assertIn("rivers", {
                 row["key"] for row in bedrock["overlays"]
@@ -301,6 +328,14 @@ class DynamicMapTests(unittest.TestCase):
                 agriculture["derived_recipe"]["provenance"][
                     "temporal_resolution"],
                 "four named seasonal samples per local year")
+            self.assertEqual(
+                [row["key"] for row in floodplain["variants"]],
+                ["exposure", "hazard", "floodplain_width", "peak_discharge",
+                 "local_relief", "runoff_seasonality", "water_distance",
+                 "asset_distance"])
+            self.assertIn(
+                "not an engineering flood-frequency model",
+                floodplain["derived_recipe"]["limitations"][0])
             river_overlay = {
                 row["key"]: row for row in regimes["overlays"]
             }["rivers"]
@@ -432,6 +467,28 @@ class DynamicMapTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "map property"):
                 render_dynamic_map(
                     world_dir, "agricultural_calendar", variant="monthly")
+
+    def test_floodplain_exposure_separates_hazard_assets_and_physical_fields(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            exposure = _image(render_dynamic_map(
+                world_dir, "floodplain_exposure", variant="exposure",
+                scale=2))
+            hazard = _image(render_dynamic_map(
+                world_dir, "floodplain_exposure", variant="hazard", scale=2))
+            width = _image(render_dynamic_map(
+                world_dir, "floodplain_exposure",
+                variant="floodplain_width", scale=2))
+            assets = _image(render_dynamic_map(
+                world_dir, "floodplain_exposure",
+                variant="asset_distance", scale=2))
+            self.assertEqual(exposure.shape[:2], (24, 48))
+            self.assertFalse(np.array_equal(exposure, hazard))
+            self.assertFalse(np.array_equal(width, assets))
+            with self.assertRaisesRegex(ValueError, "map property"):
+                render_dynamic_map(
+                    world_dir, "floodplain_exposure",
+                    variant="hundred_year_flood")
 
     def test_domestication_separates_potential_reach_crops_and_cradles(self):
         with tempfile.TemporaryDirectory() as world_dir:
