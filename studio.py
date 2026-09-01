@@ -348,6 +348,11 @@ def _dynamic_map_options(query, control_spec: dict) -> dict:
         "selected_keys": selected,
         "variant": (query.get("variant") or [None])[0],
     }
+    for parameter in control_spec.get("parameters") or []:
+        key = str(parameter.get("key") or "")
+        if key not in {"origin", "season", "direction"}:
+            continue
+        options[key] = (query.get(key) or [parameter.get("default")])[0]
     options.update({
         key: _query_flag(query, key, bool(overlay_defaults.get(key, False)))
         for key in DYNAMIC_MAP_OVERLAY_KEYS

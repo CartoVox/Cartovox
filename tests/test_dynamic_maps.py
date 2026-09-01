@@ -84,6 +84,12 @@ def _saved_world(world_dir):
         "groundwater_storage_mm": np.where(
             land, 150.0 + (1.0 - columns) * 1100.0, 0.0).astype(np.float32),
         "suitability": np.where(land, columns, 0.0).astype(np.float32),
+        "wind_u": np.where(land, 0.0, 8.0).astype(np.float32),
+        "wind_v": np.zeros(shape, dtype=np.float32),
+        "current_u": np.where(land, 0.0, 0.30).astype(np.float32),
+        "current_v": np.zeros(shape, dtype=np.float32),
+        "resource_prospectivity": np.where(
+            land, 0.25 + columns * 0.70, 0.0).astype(np.float32),
         "ice_fraction": ice_fraction,
         "is_river": river,
         "drainage_km2": np.where(river, 8000.0, 1.0).astype(np.float32),
@@ -114,6 +120,11 @@ def _saved_world(world_dir):
             seasonal_shape, temperature, dtype=np.float16)
         fields[f"season_{season}_precip_raw"] = np.ones(
             seasonal_shape, dtype=np.float16)
+        fields[f"season_{season}_wind_u"] = np.full(
+            seasonal_shape, 8.0 if season != "midwinter" else -6.0,
+            dtype=np.float16)
+        fields[f"season_{season}_wind_v"] = np.zeros(
+            seasonal_shape, dtype=np.float16)
     for season, runoff in (
             ("midwinter", 35.0), ("spring", 180.0),
             ("midsummer", 90.0), ("autumn", 65.0)):
@@ -127,9 +138,19 @@ def _saved_world(world_dir):
     with open(os.path.join(world_dir, "world_summary.json"), "w",
               encoding="utf-8") as handle:
         json.dump({
-            "names": {"realms": {"C1": "The Ember Crown"}},
-            "cradles": [{"row": 6, "col": 11, "lat": -7.5, "lon": -7.5}],
-            "secondary_centres": [], "towns": [],
+            "names": {
+                "realms": {"C1": "The Ember Crown"},
+                "cities": {"C1": "Westhaven", "s1": "Eastbay"},
+            },
+            "cradles": [{
+                "row": 6, "col": 4, "lat": -7.5, "lon": -112.5,
+                "port": True, "coast_distance_km": 0,
+            }],
+            "secondary_centres": [{
+                "row": 6, "col": 19, "lat": -7.5, "lon": 112.5,
+                "port": True, "coast_distance_km": 0,
+            }],
+            "towns": [],
         }, handle)
     with open(os.path.join(world_dir, "world_features.geojson"), "w",
               encoding="utf-8") as handle:
@@ -250,6 +271,8 @@ class DynamicMapTests(unittest.TestCase):
                 world_dir, "agricultural_calendar")
             floodplain = dynamic_map_spec(
                 world_dir, "floodplain_exposure")
+            maritime = dynamic_map_spec(
+                world_dir, "maritime_accessibility")
 
             self.assertIn("rivers", {
                 row["key"] for row in bedrock["overlays"]
@@ -333,6 +356,18 @@ class DynamicMapTests(unittest.TestCase):
                 ["exposure", "hazard", "floodplain_width", "peak_discharge",
                  "local_relief", "runoff_seasonality", "water_distance",
                  "asset_distance"])
+            self.assertEqual(
+                [row["key"] for row in maritime["variants"]],
+                ["catchment", "travel_days", "wind", "current", "sea_ice",
+                 "shelf", "port_connection", "opportunity"])
+            self.assertEqual(
+                [row["key"] for row in maritime["parameters"]],
+                ["origin", "season", "direction"])
+            self.assertEqual(
+                {row["key"] for row in maritime["parameters"][0]["options"]},
+                {"C1", "s1"})
+            self.assertIn(
+                "separately", maritime["derived_recipe"]["limitations"][1])
             self.assertIn(
                 "not an engineering flood-frequency model",
                 floodplain["derived_recipe"]["limitations"][0])
@@ -489,6 +524,32 @@ class DynamicMapTests(unittest.TestCase):
                 render_dynamic_map(
                     world_dir, "floodplain_exposure",
                     variant="hundred_year_flood")
+
+    def test_maritime_accessibility_exposes_direction_season_and_components(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            outbound = _image(render_dynamic_map(
+                world_dir, "maritime_accessibility", variant="travel_days",
+                origin="C1", season="spring", direction="outbound", scale=2))
+            inbound = _image(render_dynamic_map(
+                world_dir, "maritime_accessibility", variant="travel_days",
+                origin="C1", season="spring", direction="inbound", scale=2))
+            ice = _image(render_dynamic_map(
+                world_dir, "maritime_accessibility", variant="sea_ice",
+                origin="C1", season="midwinter", direction="outbound",
+                scale=2))
+            opportunity = _image(render_dynamic_map(
+                world_dir, "maritime_accessibility", variant="opportunity",
+                origin="s1", season="annual", direction="inbound", scale=2))
+            self.assertEqual(outbound.shape[:2], (24, 48))
+            self.assertFalse(np.array_equal(outbound, inbound))
+            self.assertFalse(np.array_equal(ice, opportunity))
+            with self.assertRaisesRegex(ValueError, "origin must be one of"):
+                render_dynamic_map(
+                    world_dir, "maritime_accessibility", origin="missing")
+            with self.assertRaisesRegex(ValueError, "season must be one of"):
+                render_dynamic_map(
+                    world_dir, "maritime_accessibility", season="monsoon")
 
     def test_domestication_separates_potential_reach_crops_and_cradles(self):
         with tempfile.TemporaryDirectory() as world_dir:

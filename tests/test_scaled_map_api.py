@@ -119,6 +119,33 @@ class ScaledMapEndpointTests(unittest.TestCase):
         self.assertIn("map property must be one of",
                       invalid.json_responses[-1][0]["error"])
 
+    def test_directional_map_parameters_reach_the_shared_renderer(self):
+        body = b"directional maritime catchment"
+        controls = {
+            "mode": "variants", "overlays": [],
+            "parameters": [
+                {"key": "origin", "default": "C1"},
+                {"key": "season", "default": "annual"},
+                {"key": "direction", "default": "outbound"},
+            ],
+        }
+        with patch(
+            "world.dynamic_maps.dynamic_map_spec", return_value=controls,
+        ), patch(
+            "world.dynamic_maps.render_dynamic_map", return_value=body,
+        ) as render:
+            handler = self._dispatch(
+                "?view=maritime_accessibility&scale=2&variant=travel_days"
+                "&origin=s1&season=spring&direction=inbound")
+
+        _args, kwargs = render.call_args
+        self.assertEqual(kwargs["origin"], "s1")
+        self.assertEqual(kwargs["season"], "spring")
+        self.assertEqual(kwargs["direction"], "inbound")
+        self.assertEqual(kwargs["variant"], "travel_days")
+        self.assertEqual(kwargs["scale"], 2)
+        self.assertEqual(handler.byte_responses[0][0], body)
+
     def test_only_registered_saved_field_views_are_supported(self):
         from world.upsample import SCALED_SOURCE_FILES
 

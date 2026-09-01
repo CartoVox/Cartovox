@@ -84,6 +84,7 @@
         if (view?.dynamic?.mode === 'variants') {
           const filter = context.dynamicMapFilter?.(view) || {};
           const variants = view.dynamic.variants || [];
+          const parameters = view.dynamic.parameters || [];
           const active = variants.find(row => row.key === filter.variant)
             || variants[0];
           if (!active) {
@@ -100,14 +101,30 @@
               <strong>Property</strong>
               <span>${escape(active.label)} · ${escape(range)} ${escape(display.unit)}</span>
             </div>
-            <div class="map-property-options" role="radiogroup"
-                 aria-label="${escape(view.title)} property shown">
-              ${variants.map(variant => `
-                <label class="map-filter-chip map-property-chip">
-                  <input type="radio" name="map-property" data-map-variant="${escape(variant.key)}"
-                         ${variant.key === active.key ? 'checked' : ''}>
-                  <span>${escape(variant.label)}</span>
-                </label>`).join('')}
+            <div class="map-property-controls">
+              ${parameters.length ? `
+                <div class="map-parameter-options" aria-label="Map calculation controls">
+                  ${parameters.map(parameter => `
+                    <label>
+                      <span>${escape(parameter.label)}</span>
+                      <select data-map-parameter="${escape(parameter.key)}"
+                              aria-label="${escape(parameter.label)}">
+                        ${(parameter.options || []).map(option => `
+                          <option value="${escape(option.key)}"
+                                  ${option.key === filter.parameters?.[parameter.key]
+                                    ? 'selected' : ''}>${escape(option.label)}</option>`).join('')}
+                      </select>
+                    </label>`).join('')}
+                </div>` : ''}
+              <div class="map-property-options" role="radiogroup"
+                   aria-label="${escape(view.title)} property shown">
+                ${variants.map(variant => `
+                  <label class="map-filter-chip map-property-chip">
+                    <input type="radio" name="map-property" data-map-variant="${escape(variant.key)}"
+                           ${variant.key === active.key ? 'checked' : ''}>
+                    <span>${escape(variant.label)}</span>
+                  </label>`).join('')}
+              </div>
             </div>
             <div class="map-property-scale" aria-label="${escape(active.label)} colour scale">
               <span>${number(active.minimum)}</span>

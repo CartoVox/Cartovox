@@ -162,6 +162,19 @@ class ResolutionContractTests(unittest.TestCase):
             "runoff_seasonality": "continuous",
             "surface_water_distance_km_flood": "continuous",
             "story_asset_distance_km": "continuous",
+            "wind_u": "continuous",
+            "wind_v": "continuous",
+            "current_u": "continuous",
+            "current_v": "continuous",
+            "resource_prospectivity": "continuous",
+            "maritime_catchment_index": "continuous",
+            "sailing_travel_days": "continuous",
+            "wind_route_assistance": "continuous",
+            "current_route_assistance": "continuous",
+            "sea_ice_navigation_constraint": "continuous",
+            "shelf_accessibility": "continuous",
+            "coastal_port_connection": "continuous",
+            "reachable_settlement_resource_opportunity": "continuous",
             "surface_crust_age_myr": "continuous",
             "igneous_province_intensity": "continuous",
             "soil_fertility": "continuous",
@@ -178,6 +191,14 @@ class ResolutionContractTests(unittest.TestCase):
             "season_spring_precip_raw": "continuous",
             "season_midsummer_precip_raw": "continuous",
             "season_autumn_precip_raw": "continuous",
+            "season_midwinter_wind_u": "continuous",
+            "season_midwinter_wind_v": "continuous",
+            "season_spring_wind_u": "continuous",
+            "season_spring_wind_v": "continuous",
+            "season_midsummer_wind_u": "continuous",
+            "season_midsummer_wind_v": "continuous",
+            "season_autumn_wind_u": "continuous",
+            "season_autumn_wind_v": "continuous",
             "soil_id": "categorical",
             "bedrock_id": "categorical",
             "biome_id": "categorical",
@@ -254,6 +275,9 @@ class ResolutionContractTests(unittest.TestCase):
         self.assertEqual(
             SCALED_VIEW_REGISTRY["floodplain_exposure"]["computed"],
             "floodplain_exposure")
+        self.assertEqual(
+            SCALED_VIEW_REGISTRY["maritime_accessibility"]["computed"],
+            "maritime_accessibility")
         self.assertEqual(
             {row["key"] for row in SCALED_VIEW_REGISTRY[
                 "soil_properties"]["variants"]},

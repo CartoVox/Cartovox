@@ -5,6 +5,7 @@ import numpy as np
 from world.decision_maps import (agricultural_calendar_fields,
                                  derived_map_recipe,
                                  floodplain_exposure_fields,
+                                 maritime_accessibility_fields,
                                  water_security_fields)
 
 
@@ -154,3 +155,64 @@ def test_floodplain_recipe_is_exposure_not_engineering_probability():
     assert any("not an engineering flood-frequency model" in row
                for row in recipe["limitations"])
     assert "return-period probability" in recipe["uncertainty"]["status"]
+
+
+def test_maritime_accessibility_separates_outbound_and_inbound_passages(tmp_path):
+    shape = (12, 24)
+    land = np.zeros(shape, dtype=bool)
+    land[1:3, 8:16] = True
+    elevation = np.where(land, 180.0, -900.0)
+    fields = {
+        "land": land,
+        "elevation": elevation,
+        "temp_annual": np.full(shape, 12.0),
+        "wind_u": np.where(land, 0.0, 10.0),
+        "wind_v": np.zeros(shape),
+        "current_u": np.where(land, 0.0, 0.35),
+        "current_v": np.zeros(shape),
+        "ice_fraction": np.zeros(shape),
+        "suitability": np.where(land, 0.7, 0.0),
+        "resource_prospectivity": np.where(land, 0.8, 0.0),
+    }
+    (tmp_path / "world_summary.json").write_text(
+        '{"names":{"cities":{"C1":"Westhaven","s1":"Eastbay"}},'
+        '"cradles":[{"row":3,"col":8,"port":true,"coast_distance_km":0}],'
+        '"secondary_centres":[{"row":3,"col":15,"port":true,"coast_distance_km":0}],'
+        '"towns":[]}', encoding="utf-8")
+    outbound = maritime_accessibility_fields(
+        fields, world_dir=str(tmp_path), origin_id="C1",
+        direction="outbound", radius_km=1000.0)
+    inbound = maritime_accessibility_fields(
+        fields, world_dir=str(tmp_path), origin_id="C1",
+        direction="inbound", radius_km=1000.0)
+    assert set(outbound) == {
+        "maritime_catchment_index", "sailing_travel_days",
+        "wind_route_assistance", "current_route_assistance",
+        "sea_ice_navigation_constraint", "shelf_accessibility",
+        "coastal_port_connection",
+        "reachable_settlement_resource_opportunity",
+    }
+    for name, values in outbound.items():
+        assert values.shape == shape, name
+        assert np.isnan(values[land]).all(), name
+    assert outbound["sailing_travel_days"][6, 17] \
+        < inbound["sailing_travel_days"][6, 17]
+    assert outbound["wind_route_assistance"][6, 17] > 0.0
+    assert outbound["wind_route_assistance"][6, 17] != \
+        inbound["wind_route_assistance"][6, 17]
+    assert outbound["current_route_assistance"][6, 17] != \
+        inbound["current_route_assistance"][6, 17]
+    assert np.nanmax(outbound["maritime_catchment_index"]) <= 1.0
+    assert np.nanmax(
+        outbound["reachable_settlement_resource_opportunity"]) <= 1.0
+
+
+def test_maritime_recipe_states_population_and_navigation_boundaries():
+    recipe = derived_map_recipe("maritime_accessibility")
+    assert recipe["classification"] == "directional travel authoring proxy"
+    assert recipe["composite"]["direction"].startswith("outbound solves")
+    assert recipe["provenance"]["temporal_resolution"].startswith(
+        "annual conditions")
+    assert any("not a nautical navigation chart" in row
+               for row in recipe["limitations"])
+    assert any("not population" in row for row in recipe["limitations"])

@@ -29,7 +29,8 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
                        scaled_view_required_files)
 
 
-# Schema 21 adds floodplain/story-asset exposure. Schema 20 adds the four-
+# Schema 22 adds directional seasonal maritime catchments. Schema 21 adds
+# floodplain/story-asset exposure. Schema 20 adds the four-
 # sample agricultural calendar and limiting-factor views. Schema 19 adds the
 # inspectable water-security decision map. Schema 18 adds
 # the dedicated landmarks-and-routes planning sheet. Schema 17
@@ -47,7 +48,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 21
+MAP_CATALOG_SCHEMA_VERSION = 22
 MAP_CONTRACT_SCHEMA_VERSION = 1
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -255,6 +256,13 @@ STATIC_MAP_VIEWS = (
         "description": "Typical low-to-high tidal range after astronomical and coastal amplification.",
     },
     {
+        "id": "maritime_accessibility", "group": "water_air",
+        "title": "Maritime access & port catchments",
+        "filename": "__dynamic_maritime_accessibility.png",
+        "inspectable": True,
+        "description": "Select a port, season, and outbound or inbound passage to compare sailing time, wind/current assistance, sea-ice constraints, shelf/coast connection, and reachable settlement/resource opportunity. This is an authoring aid, not a navigation chart or population model.",
+    },
+    {
         "id": "wind_midwinter", "group": "water_air", "title": "Midwinter winds",
         "filename": "15_winds_1_midwinter.png", "framed": True,
         "description": "Midwinter pressure field and prevailing surface winds.",
@@ -411,7 +419,8 @@ MAP_FIELD_UNITS = {
     "boundary_intensity": "relative index",
     "plate_velocity_east": "°/Myr", "plate_velocity_north": "°/Myr",
     "glacial_intensity": "relative index", "current_u": "relative vector",
-    "current_v": "relative vector", "sst_anomaly": "°C",
+    "current_v": "relative vector", "wind_u": "m/s", "wind_v": "m/s",
+    "sst_anomaly": "°C",
     "coastal_tidal_range_m": "m", "biome_id": "biome class",
     "suitability": "relative index", "canopy": "fraction",
     "realm": "realm ID", "fantasy_id": "feature class",
@@ -461,6 +470,15 @@ MAP_FIELD_UNITS = {
     "runoff_seasonality": "normalized range",
     "surface_water_distance_km_flood": "km",
     "story_asset_distance_km": "km",
+    "resource_prospectivity": "relative prospectivity",
+    "maritime_catchment_index": "authoring index",
+    "sailing_travel_days": "days",
+    "wind_route_assistance": "-1 headwind to +1 following",
+    "current_route_assistance": "-1 adverse to +1 favorable",
+    "sea_ice_navigation_constraint": "constraint index",
+    "shelf_accessibility": "morphology index",
+    "coastal_port_connection": "connection index",
+    "reachable_settlement_resource_opportunity": "opportunity proxy",
     "stream_order": "Strahler order", "lake_regime_id": "regime class",
     "drainage_basin_id": "basin ID",
 }
@@ -515,6 +533,9 @@ VIEW_INVALIDATION_STAGES = {
         "climate", "hydrology", "surface", "domestication", "render"),
     "floodplain_exposure": (
         "hydrology", "civilization", "settlement", "lore", "render"),
+    "maritime_accessibility": (
+        "climate", "hydrology", "resources", "civilization", "settlement",
+        "render"),
 }
 
 UNAVAILABLE_REASON_MESSAGES = {
@@ -1150,6 +1171,7 @@ def _cache_contract(view: dict, stages: tuple[str, ...]) -> dict:
             *tuple(spec.get("cache_dependencies") or ()),
             *sorted(scaled_view_required_files(view_id)),
             "view_id", "scale", "variant", "dynamic_filters",
+            "origin", "season", "direction",
             f"scaled_render_version:{SCALED_RENDER_VERSION}",
         ]
         mode = "content-addressed+parameterized" if dynamic else "content-addressed"

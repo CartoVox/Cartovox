@@ -160,12 +160,15 @@ def test_dynamic_map_url_is_stable_and_keeps_variants_and_overlays():
       const view={id:'biomes',dynamic:{endpoint:'/dynamic?view=biomes',
         categories:[{key:'b'},{key:'hidden',default:false},{key:'a'}],
         variants:[{key:'plain'},{key:'named',default:true}],
+        parameters:[{key:'season',default:'spring',options:[
+          {key:'spring'},{key:'autumn'}]},{key:'direction',default:'outbound',
+          options:[{key:'outbound'},{key:'inbound'}]}],
         overlays:[{key:'rivers'},{key:'lakes',default:false}]}};
       process.stdout.write(JSON.stringify({url:controller.mapViewUrl(view),
         selected:[...controller.dynamicMapFilter(view).selected]}));
     """)
     assert result == {
-        "url": "/dynamic?view=biomes&include=a%2Cb&variant=named&rivers=1&lakes=0",
+        "url": "/dynamic?view=biomes&include=a%2Cb&variant=named&season=spring&direction=outbound&rivers=1&lakes=0",
         "selected": ["b", "a"],
     }
 

@@ -45,7 +45,7 @@ from .upsample import (
 )
 
 
-DYNAMIC_MAP_SCHEMA_VERSION = 4
+DYNAMIC_MAP_SCHEMA_VERSION = 5
 DYNAMIC_VIEW_IDS = frozenset(
     view_id for view_id, spec in SCALED_VIEW_REGISTRY.items()
     if spec.get("dynamic_filter")
@@ -505,6 +505,41 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             recipe = derived_map_recipe(view_id)
             if recipe:
                 result["derived_recipe"] = recipe
+            if view_id == "maritime_accessibility":
+                from .decision_maps import maritime_ports
+                from .travel import SEASONS
+                ports = maritime_ports(world_dir)
+                if not ports:
+                    return None
+                result["parameters"] = [
+                    {
+                        "key": "origin", "label": "Port",
+                        "default": str(ports[0]["id"]),
+                        "options": [
+                            {
+                                "key": str(port["id"]),
+                                "label": f"{port['name']} · {port['tier']}",
+                            }
+                            for port in ports
+                        ],
+                    },
+                    {
+                        "key": "season", "label": "Season",
+                        "default": "annual",
+                        "options": [
+                            {"key": key, "label": label}
+                            for key, label in SEASONS.items()
+                        ],
+                    },
+                    {
+                        "key": "direction", "label": "Passage",
+                        "default": "outbound",
+                        "options": [
+                            {"key": "outbound", "label": "Outbound from port"},
+                            {"key": "inbound", "label": "Inbound to port"},
+                        ],
+                    },
+                ]
         return result
     if view_id == "domestication":
         overlays.extend([
@@ -1009,6 +1044,36 @@ def _draw_groundwater_labels(image: Image.Image, aquifer_ids: np.ndarray,
             )
 
 
+def _draw_maritime_ports(image: Image.Image, world_dir: str,
+                         origin_key: str, scale: int) -> None:
+    """Mark every sailing endpoint and name the selected catchment origin."""
+    from .decision_maps import maritime_ports
+    ports = maritime_ports(world_dir)
+    if not ports:
+        return
+    draw = ImageDraw.Draw(image)
+    font = _region_label_font(max(10, 11 * scale))
+    width, height = image.size
+    for port in ports:
+        x = (float(port.get("col") or 0) + 0.5) * scale
+        y = (float(port.get("row") or 0) + 0.5) * scale
+        x %= width
+        y = float(np.clip(y, 0, height - 1))
+        selected = str(port.get("id")) == str(origin_key)
+        radius = (4.5 if selected else 2.4) * scale
+        fill = (248, 189, 67) if selected else (230, 244, 242)
+        outline = (45, 55, 69) if selected else (39, 92, 111)
+        draw.ellipse(
+            (x - radius, y - radius, x + radius, y + radius),
+            fill=fill, outline=outline, width=max(1, scale))
+        if selected:
+            label = str(port.get("name") or port.get("id") or "Port")
+            draw.text(
+                (x + 7 * scale, y - 7 * scale), label, font=font,
+                fill=(248, 246, 235), stroke_width=max(1, scale),
+                stroke_fill=(22, 30, 42))
+
+
 def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
                   land: np.ndarray,
                   variant_key: str | None = None) -> np.ndarray:
@@ -1040,6 +1105,11 @@ def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
     painted = np.asarray(
         colormaps[str(scalar.get("cmap") or "viridis")](normalized)[..., :3]
     ) * 255.0
+    valid = np.isfinite(values)
+    if scalar.get("mask_ocean"):
+        valid &= land
+    if scalar.get("mask_land"):
+        valid &= ~land
     if scalar.get("blend_start") is not None:
         blend_start = float(scalar["blend_start"])
         blend_full = float(scalar.get("blend_full", blend_start + 1.0))
@@ -1048,10 +1118,9 @@ def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
         alpha = np.nan_to_num(np.clip(
             (values - blend_start) / (blend_full - blend_start), 0.0, 1.0
         ), nan=0.0)[..., None]
-        return rgb * (1.0 - alpha) + painted * alpha
-    if scalar.get("mask_ocean"):
-        return np.where(land[..., None], painted, rgb)
-    return painted
+        blended = rgb * (1.0 - alpha) + painted * alpha
+        return np.where(valid[..., None], blended, rgb)
+    return np.where(valid[..., None], painted, rgb)
 
 
 def _paint_lakes(rgb: np.ndarray, data: np.lib.npyio.NpzFile,
@@ -1132,7 +1201,10 @@ def _variant_spec(view_id: str, variant_key: str | None) -> dict | None:
 
 def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
                       scale: int, world_dir: str | None = None,
-                      variant_key: str | None = None) -> _FieldBundle:
+                      variant_key: str | None = None,
+                      origin_key: str | None = None,
+                      season_key: str = "annual",
+                      direction_key: str = "outbound") -> _FieldBundle:
     """Load only fields used by one dynamic drawing under the central rules."""
     scale = validate_scale(scale)
     computed = SCALED_VIEW_REGISTRY[view_id].get("computed")
@@ -1154,7 +1226,7 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
 
     if computed in {
             "water_security", "agricultural_calendar",
-            "floodplain_exposure"}:
+            "floodplain_exposure", "maritime_accessibility"}:
         from .decision_maps import calculate_derived_map_fields
         if not variant:
             raise ValueError(f"{view_id} requires a component variant")
@@ -1163,8 +1235,20 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
             for name in _REQUIRED_FIELDS[view_id]
         }
         component = str(variant["field"])
+        radius_km = 6371.0
+        if world_dir:
+            try:
+                with open(os.path.join(world_dir, "world_config.json"),
+                          "r", encoding="utf-8") as handle:
+                    radius_km = float(
+                        (json.load(handle) or {}).get("radius_km") or radius_km)
+            except (OSError, TypeError, ValueError):
+                pass
         calculated = calculate_derived_map_fields(
-            view_id, native, world_dir=world_dir)
+            view_id, native, world_dir=world_dir,
+            radius_km=radius_km,
+            origin_id=origin_key, season=season_key,
+            direction=direction_key)
         fields[component] = upsample_continuous(
             np.asarray(calculated[component], dtype=float), scale)
         return _FieldBundle(fields)
@@ -1227,6 +1311,7 @@ def _dynamic_dependency_stamps(world_dir: str,
 def _render_cached(data_path: str, data_mtime_ns: int,
                    dependency_stamps: tuple[tuple, ...],
                    view_id: str, variant_key: str,
+                   origin_key: str, season_key: str, direction_key: str,
                    selected_keys: tuple[str, ...],
                    river_enabled: bool, lake_enabled: bool,
                    graticule_enabled: bool, label_enabled: bool,
@@ -1247,7 +1332,8 @@ def _render_cached(data_path: str, data_mtime_ns: int,
             raise ValueError("unknown map classes: " + ", ".join(sorted(unknown)))
 
         render_data = _resampled_fields(
-            data, view_id, scale, world_dir, variant_key or None)
+            data, view_id, scale, world_dir, variant_key or None,
+            origin_key or None, season_key, direction_key)
         elevation = np.asarray(render_data["elevation"], dtype=float)
         land = np.asarray(render_data["land"], dtype=bool)
         if elevation.ndim != 2 or land.shape != elevation.shape:
@@ -1307,6 +1393,8 @@ def _render_cached(data_path: str, data_mtime_ns: int,
                 image, values, selected, world_dir, scale)
         if view_id == "domestication" and cradles_enabled:
             _draw_domestication_cradles(image, world_dir, scale)
+        if view_id == "maritime_accessibility":
+            _draw_maritime_ports(image, world_dir, origin_key, scale)
 
     output = BytesIO()
     image.save(output, format="PNG", compress_level=4)
@@ -1324,6 +1412,9 @@ def render_dynamic_map(world_dir: str, view_id: str,
                        cradles: bool | None = None,
                        arid_support: bool | None = None,
                        variant: str | None = None,
+                       origin: str | None = None,
+                       season: str | None = None,
+                       direction: str | None = None,
                        scale: int = 1) -> bytes:
     """Render one filtered PNG without mutating the saved world."""
     if view_id not in DYNAMIC_VIEW_IDS:
@@ -1336,6 +1427,23 @@ def render_dynamic_map(world_dir: str, view_id: str,
     if not spec:
         raise ValueError(f"{view_id} is unavailable for this saved world")
     variant_key = str(validate_view_variant(view_id, variant) or "")
+    supplied_parameters = {
+        "origin": origin, "season": season, "direction": direction,
+    }
+    parameter_values = {"origin": "", "season": "annual",
+                        "direction": "outbound"}
+    for parameter in spec.get("parameters") or []:
+        key = str(parameter.get("key") or "")
+        options = {
+            str(row.get("key")) for row in parameter.get("options") or []
+        }
+        chosen = supplied_parameters.get(key)
+        chosen = str(chosen if chosen not in (None, "")
+                     else parameter.get("default") or "")
+        if chosen not in options:
+            raise ValueError(
+                f"{key} must be one of " + ", ".join(sorted(options)))
+        parameter_values[key] = chosen
     overlay_defaults = {
         row["key"]: row.get("default", True)
         for row in spec.get("overlays", [])
@@ -1369,6 +1477,8 @@ def render_dynamic_map(world_dir: str, view_id: str,
     return _render_cached(
         data_path, os.stat(data_path).st_mtime_ns,
         _dynamic_dependency_stamps(world_dir, view_id), view_id, variant_key,
+        parameter_values["origin"], parameter_values["season"],
+        parameter_values["direction"],
         selected,
         bool(rivers), bool(lakes), bool(graticule), bool(labels),
         bool(spread), bool(wild_crops), bool(cradles), bool(arid_support),

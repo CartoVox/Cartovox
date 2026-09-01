@@ -155,6 +155,10 @@
         if (input.matches?.('[data-map-variant]')) {
           filter.variant = input.dataset.mapVariant;
           refreshActiveDynamicMap();
+        } else if (input.matches?.('[data-map-parameter]')) {
+          if (!filter.parameters) filter.parameters = {};
+          filter.parameters[input.dataset.mapParameter] = input.value;
+          refreshActiveDynamicMap();
         } else if (input.matches?.('[data-map-class]')) {
           if (input.checked) filter.selected.add(input.dataset.mapClass);
           else filter.selected.delete(input.dataset.mapClass);
@@ -485,10 +489,23 @@
               ])),
             variant: (variants.find(row => row.default) || variants[0])?.key
               || null,
+            parameters: Object.fromEntries(
+              (view.dynamic.parameters || []).map(parameter => [
+                parameter.key, parameter.default
+                  || parameter.options?.[0]?.key || '',
+              ])),
             expanded: false,
           };
         }
-        return state.dynamicMapFilters[key];
+        const filter = state.dynamicMapFilters[key];
+        if (!filter.parameters) filter.parameters = {};
+        for (const parameter of view.dynamic.parameters || []) {
+          if (!filter.parameters[parameter.key]) {
+            filter.parameters[parameter.key] = parameter.default
+              || parameter.options?.[0]?.key || '';
+          }
+        }
+        return filter;
       }
 
       function mapClassesAreCollapsed() {
@@ -522,6 +539,10 @@
         url.searchParams.set(
           'include', selected.length ? selected.join(',') : '_none');
         if (filter.variant) url.searchParams.set('variant', filter.variant);
+        for (const parameter of view.dynamic.parameters || []) {
+          const value = filter.parameters?.[parameter.key];
+          if (value) url.searchParams.set(parameter.key, value);
+        }
         for (const overlay of view.dynamic.overlays || []) {
           url.searchParams.set(
             overlay.key, filter.overlays[overlay.key] ? '1' : '0');

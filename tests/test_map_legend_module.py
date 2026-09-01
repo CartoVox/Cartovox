@@ -68,8 +68,10 @@ def test_variant_category_static_and_missing_legends_keep_distinct_contracts():
         variants:[
           {key:'a',label:'Potential',minimum:0,maximum:1,gradient:['#000','#fff']},
           {key:'b',label:'Diversity',minimum:1,maximum:9,gradient:['#123','#abc']}
-        ]}};
-      filters.set('resources',{variant:'b'});controller.render(variants);
+        ],parameters:[{key:'season',label:'Season',default:'annual',options:[
+          {key:'annual',label:'Typical year'},{key:'spring',label:'Spring'}]}]}};
+      filters.set('resources',{variant:'b',parameters:{season:'spring'}});
+      controller.render(variants);
       const variantHtml=target.innerHTML;
       const categories={id:'biomes',title:'Biomes',dynamic:{mode:'categories',
         categories:[{key:'forest',label:'Forest',color:'#183'}],
@@ -84,6 +86,9 @@ def test_variant_category_static_and_missing_legends_keep_distinct_contracts():
         missingHidden:classes.has('hidden')}));
     """)
     assert 'data-map-variant="b"' in result["variantHtml"]
+    assert 'data-map-parameter="season"' in result["variantHtml"]
+    assert 'value="spring"' in result["variantHtml"]
+    assert "Spring" in result["variantHtml"]
     assert "Diversity" in result["variantHtml"]
     assert 'data-map-class="forest"' in result["categoryHtml"]
     assert 'data-map-overlay="rivers"' in result["categoryHtml"]
