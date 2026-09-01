@@ -43,6 +43,7 @@ def _run(script):
         const evidenceFilter=control('map-evidence-filter');
         const activeEvidence=control('active-map-evidence');
         const evidenceClass=control('active-map-evidence-class');
+        const evidenceDefinition=control('active-map-evidence-definition');
         const projectionBadge=control('active-map-projection');
         const evidenceScale=control('active-map-evidence-scale');
         const evidenceLimit=control('active-map-evidence-limitation');
@@ -62,6 +63,7 @@ def _run(script):
         const elements={{layerBar,mapCategoryBar:categoryBar,
           mapEvidenceFilter:evidenceFilter,activeMapEvidence:activeEvidence,
           activeMapEvidenceClass:evidenceClass,
+          activeMapEvidenceDefinition:evidenceDefinition,
           activeMapProjection:projectionBadge,
           activeMapEvidenceScale:evidenceScale,
           activeMapEvidenceLimitation:evidenceLimit,
@@ -193,19 +195,22 @@ def test_evidence_filter_selects_a_matching_map_and_renders_scale_and_limit():
         {id:'simulated_field',label:'Simulated field',description:'Solved'},
         {id:'proxy',label:'Proxy',description:'Authoring aid'},
         {id:'scenario',label:'Scenario',description:'What if'}];
-      const evidence=(id,label,limit)=>({primary_class:id,primary_label:label,
+      const evidence=(id,label,summary,limit)=>({primary_class:id,primary_label:label,
+        classification_summary:summary,
         included_classes:[id],known_limitations:[limit],
         scale:{statement:'8×4 simulation · ~10 km/cell'}});
       const state={...baseState,mapEvidenceClasses:classes,mapCatalog:[
         {id:'relief',group:'terrain',title:'Relief',description:'Relief',
           available:true,url:'/relief.png',inspectable:true,
-          contract:{evidence:evidence('simulated_field','Simulated field','Grid scale'),
+          contract:{evidence:evidence('simulated_field','Simulated field',
+            'Saved numeric output from the world model.','Grid scale'),
             visual_encoding:{accessibility:{alt_text:'Relief map'}}}},
         {id:'resources',group:'terrain',title:'Resources',description:'Resources',
           available:true,url:'/resources.png',inspectable:true,
           projection:{id:'equal-earth',label:'Equal Earth',property:'equal-area',
             coverage:'whole world',distortion:'Shapes vary'},
-          contract:{evidence:evidence('proxy','Proxy','Not a reserve'),
+          contract:{evidence:evidence('proxy','Proxy',
+            'A decision aid, not a direct simulated measurement.','Not a reserve'),
             visual_encoding:{accessibility:{alt_text:'Resources map'}}}},
       ],mapCatalogGroups:[{id:'terrain',title:'Terrain',description:'Ground'}]};
       const workspace={catalogueEntries:(views,group)=>views
@@ -219,6 +224,7 @@ def test_evidence_filter_selects_a_matching_map_and_renders_scale_and_limit():
       process.stdout.write(JSON.stringify({active:state.activeLayer,
         filter:state.mapEvidenceFilter,layers:layerBar.innerHTML,
         filterMarkup:evidenceFilter.innerHTML,classLabel:evidenceClass.textContent,
+        definition:evidenceDefinition.textContent,
         projection:projectionBadge.textContent,
         scale:evidenceScale.textContent,limit:evidenceLimit.textContent}));
     """)
@@ -228,6 +234,8 @@ def test_evidence_filter_selects_a_matching_map_and_renders_scale_and_limit():
     assert "Relief" not in result["layers"]
     assert 'value="scenario" disabled' in result["filterMarkup"]
     assert result["classLabel"] == "Proxy"
+    assert result["definition"] == (
+        "A decision aid, not a direct simulated measurement.")
     assert result["projection"] == "Projection: Equal Earth"
     assert "10 km/cell" in result["scale"]
     assert result["limit"] == "Not a reserve"

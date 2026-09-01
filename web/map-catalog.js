@@ -235,6 +235,7 @@
           elements.mapEvidenceFilter.disabled = true;
         }
         renderActiveMapEvidence(null);
+        context.renderMapInteractionPoints?.(null);
         if (elements.layerBar) {
           elements.layerBar.innerHTML = '<button class="layer-btn active" data-layer="relief">Physical relief</button>';
           elements.layerBar.scrollLeft = 0;
@@ -479,7 +480,12 @@
         const projection = view?.projection || view?.contract?.projection;
         if (elements.activeMapEvidenceClass) {
           elements.activeMapEvidenceClass.textContent = evidence?.primary_label
-            || 'Evidence unavailable';
+            || 'Unavailable';
+        }
+        if (elements.activeMapEvidenceDefinition) {
+          elements.activeMapEvidenceDefinition.textContent =
+            evidence?.classification_summary
+            || 'This map does not yet publish an evidence classification.';
         }
         if (elements.activeMapEvidenceScale) {
           elements.activeMapEvidenceScale.textContent = evidence?.scale?.statement
@@ -695,6 +701,7 @@
         updateMapViewDetails(view, activeUrl);
         context.updateMapDetailControl?.(view);
         context.renderMapLayerLegend?.(view);
+        context.renderMapInteractionPoints?.(view);
         const image = elements.activeMapImg;
         if (!image) return;
         setMapFiltering(image, Boolean(view.dynamic));

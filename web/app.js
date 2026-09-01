@@ -175,6 +175,7 @@ const elements = {
   btnMeasureUndo: document.getElementById('btn-measure-undo'),
   btnMeasureClear: document.getElementById('btn-measure-clear'),
   loreMapOverlay: document.getElementById('lore-map-overlay'),
+  mapPointOverlay: document.getElementById('map-point-overlay'),
   loreOverlayPanel: document.getElementById('lore-overlay-panel'),
   loreOverlayCategories: document.getElementById('lore-overlay-categories'),
   loreFeatureCard: document.getElementById('lore-feature-card'),
@@ -193,6 +194,7 @@ const elements = {
   mapEvidenceFilter: document.getElementById('map-evidence-filter'),
   activeMapEvidence: document.getElementById('active-map-evidence'),
   activeMapEvidenceClass: document.getElementById('active-map-evidence-class'),
+  activeMapEvidenceDefinition: document.getElementById('active-map-evidence-definition'),
   activeMapProjection: document.getElementById('active-map-projection'),
   activeMapEvidenceScale: document.getElementById('active-map-evidence-scale'),
   activeMapEvidenceLimitation: document.getElementById('active-map-evidence-limitation'),
@@ -894,6 +896,7 @@ const mapCatalogDomain = window.AtlasMapCatalog.create({
     mapEvidenceFilter: elements.mapEvidenceFilter,
     activeMapEvidence: elements.activeMapEvidence,
     activeMapEvidenceClass: elements.activeMapEvidenceClass,
+    activeMapEvidenceDefinition: elements.activeMapEvidenceDefinition,
     activeMapProjection: elements.activeMapProjection,
     activeMapEvidenceScale: elements.activeMapEvidenceScale,
     activeMapEvidenceLimitation: elements.activeMapEvidenceLimitation,
@@ -918,6 +921,7 @@ const mapCatalogDomain = window.AtlasMapCatalog.create({
   },
   cancelMapDetailRequest,
   renderMapLayerLegend,
+  renderMapInteractionPoints,
   updateMapResolutionBadge,
   mapDetailOriginalScale,
   updateMapDrawingActions,
@@ -1028,9 +1032,11 @@ const mapInteractionsDomain = window.AtlasMapInteractions.create({
     cellInspector: elements.cellInspector,
     measureMapOverlay: elements.measureMapOverlay,
     loreMapOverlay: elements.loreMapOverlay,
+    mapPointOverlay: elements.mapPointOverlay,
   },
   mapGeometry: window.AtlasMapGeometry,
   mapWorkspace: window.AtlasMapWorkspace,
+  escapeHtml,
   ResizeObserver: window.ResizeObserver,
   requestAnimationFrame: callback => window.requestAnimationFrame(callback),
   currentMapCanMeasure,
@@ -2108,6 +2114,10 @@ async function explainCellClimate(lat, lon) {
 
 function clampPan(...args) {
   return mapInteractionsDomain.clampPan(...args);
+}
+
+function renderMapInteractionPoints(view) {
+  return mapInteractionsDomain.renderMapInteractionPoints(view);
 }
 
 function updateMapTransform(...args) {

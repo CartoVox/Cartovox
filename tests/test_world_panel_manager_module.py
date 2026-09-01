@@ -183,3 +183,11 @@ def test_module_loads_before_app_and_keeps_private_compatibility_shims():
         assert f"function {name}" in app
         assert "worldPanelDomain." in app[app.index(f"function {name}"):][:180]
     assert "removeEventListener?.(" in source
+
+
+def test_focus_map_hides_the_visible_classes_legend_without_losing_its_state():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    styles = (WEB / "styles.css").read_text(encoding="utf-8")
+    focus_button = index[index.index('id="btn-focus-map"'):][:900]
+    assert "map-layer-legend" in focus_button.split(">", 1)[0]
+    assert "body.world-map-focused #tab-studio #map-layer-legend" in styles

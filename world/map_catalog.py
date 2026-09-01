@@ -29,6 +29,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
                        scaled_view_required_files)
 
 
+# Schema 27 adds inspectable coordinate targets for numbered map markers.
 # Schema 26 identifies the projection/frame of every map view. Schema 25 adds a reversible sea-level scenario view and its governed
 # parameter evidence. Schema 24 adds evidence classes, limitations, and
 # provenance-sidecar contracts. Schema 23 adds border-friction/trade-dependence
@@ -52,7 +53,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 26
+MAP_CATALOG_SCHEMA_VERSION = 27
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -1165,6 +1166,44 @@ def _projection_contract(view: dict) -> dict:
     return row
 
 
+def _domestication_interaction_points(world_dir: str) -> list[dict]:
+    """Return the real hit targets behind numbered agricultural cradles."""
+    report = read_json(os.path.join(world_dir, "domestication.json"), {}) or {}
+    crop_names = {
+        str(row.get("id")): str(row.get("name") or row.get("id"))
+        for row in (report.get("crops") or [])
+        if isinstance(row, dict) and row.get("id")
+    }
+    points = []
+    for index, centre in enumerate(report.get("centres") or [], 1):
+        if not isinstance(centre, dict):
+            continue
+        try:
+            latitude = float(centre["latitude_deg"])
+            longitude = float(centre["longitude_deg"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (math.isfinite(latitude) and math.isfinite(longitude)
+                and -90.0 <= latitude <= 90.0):
+            continue
+        crops = [
+            crop_names.get(str(crop), str(crop).replace("_", " ").title())
+            for crop in (centre.get("founder_crops") or [])
+        ]
+        points.append({
+            "id": str(centre.get("id") or f"cradle_{index:02d}"),
+            "kind": "agricultural_cradle",
+            "number": index,
+            "label": f"Agricultural cradle #{index}",
+            "detail": (f"Founder crops: {', '.join(crops)}" if crops
+                       else "Open the saved farming evidence for this cell."),
+            "latitude": round(latitude, 6),
+            "longitude": round((longitude + 180.0) % 360.0 - 180.0, 6),
+            "inspector_section": "cell-section-story",
+        })
+    return points
+
+
 def _source_field_names(view: dict) -> tuple[str, ...]:
     view_id = str(view.get("id") or "")
     if view_id in SCALED_VIEW_REGISTRY:
@@ -1834,9 +1873,14 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
                     "_source_file": relative,
                 })
 
+    interaction_points = _domestication_interaction_points(world_dir)
+
     # A numeric world can rebuild the clean 1x relief even when an old or
     # partial project lost its durable PNG. Make that recovery path visible.
     for view in views:
+        if view.get("id") == "domestication":
+            view["interaction_points"] = [
+                dict(point) for point in interaction_points]
         capability = _resolution_capability(
             world_id, world_dir, view, resolution_context)
         if (capability["mode"] == "saved_field_rerender"

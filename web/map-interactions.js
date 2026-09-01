@@ -12,6 +12,7 @@
       '.map-fullscreen-toggle',
       '.cell-inspector',
       '.lore-marker',
+      '.map-point-marker',
       '.lore-overlay-panel',
       '.lore-feature-card',
       '.region-explorer',
@@ -29,6 +30,7 @@
       const elements = context.elements || {};
       const geometry = context.mapGeometry || {};
       const workspace = context.mapWorkspace || {};
+      const escape = context.escapeHtml || (value => String(value ?? ''));
       const requestFrame = context.requestAnimationFrame
         || (callback => callback());
       const listeners = [];
@@ -75,6 +77,14 @@
         listen(image, 'mousemove', handleImageMouseMove);
         listen(image, 'mouseleave', handleImageMouseLeave);
         listen(image, 'click', handleImageClick);
+        listen(elements.mapPointOverlay, 'pointerdown', event =>
+          event.stopPropagation?.());
+        listen(elements.mapPointOverlay, 'click', activateMapPoint);
+        listen(elements.mapPointOverlay, 'keydown', event => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          activateMapPoint(event);
+        });
         listen(elements.btnCloseCellInspector, 'click', closeCellInspector);
         const ResizeObserverClass = context.ResizeObserver;
         if (ResizeObserverClass && image) {
@@ -150,6 +160,63 @@
 
       function handleOverlaySync() {
         context.syncMapOverlays?.();
+        syncMapPointOverlay();
+      }
+
+      function renderMapInteractionPoints(view) {
+        const overlay = elements.mapPointOverlay;
+        if (!overlay) return;
+        const points = (view?.interaction_points || []).filter(point =>
+          Number.isFinite(Number(point.latitude))
+          && Number.isFinite(Number(point.longitude)));
+        const visible = Boolean(
+          points.length && view?.layout === 'world-map'
+          && view.inspectable !== false);
+        overlay.classList?.toggle('hidden', !visible);
+        overlay.innerHTML = visible ? points.map(point => `
+          <g class="map-point-marker" tabindex="0" role="button"
+             data-map-point="${escape(point.id)}"
+             data-lat="${Number(point.latitude)}"
+             data-lon="${Number(point.longitude)}"
+             data-inspector-section="${escape(point.inspector_section || '')}"
+             aria-label="${escape(point.label)}. ${escape(point.detail || '')}">
+            <circle class="map-point-hit" r="13"></circle>
+            <title>${escape(point.label)} — ${escape(point.detail || 'Open details')}</title>
+          </g>`).join('') : '';
+        if (visible) syncMapPointOverlay();
+      }
+
+      function syncMapPointOverlay() {
+        const overlay = elements.mapPointOverlay;
+        const image = elements.activeMapImg;
+        if (!overlay || overlay.classList?.contains('hidden') || !image) return;
+        const plate = geometry.geoRectInLayout?.(image, currentGeoFrame());
+        if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
+        overlay.style.left = `${plate.left}px`;
+        overlay.style.top = `${plate.top}px`;
+        overlay.style.width = `${plate.width}px`;
+        overlay.style.height = `${plate.height}px`;
+        overlay.setAttribute?.(
+          'viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
+        overlay.querySelectorAll?.('.map-point-marker').forEach(marker => {
+          const fraction = geometry.latLonToFraction?.(
+            Number(marker.dataset.lat), Number(marker.dataset.lon));
+          if (!fraction) return;
+          marker.setAttribute?.(
+            'transform', `translate(${(fraction.x * plate.width).toFixed(3)} `
+              + `${(fraction.y * plate.height).toFixed(3)})`);
+        });
+      }
+
+      function activateMapPoint(event) {
+        const marker = event.target?.closest?.('[data-map-point]');
+        if (!marker) return;
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        context.inspectMapCell?.(
+          Number(marker.dataset.lat), Number(marker.dataset.lon), {
+            focusSection: marker.dataset.inspectorSection || '',
+          });
       }
 
       function handleMouseDown(event) {
@@ -423,6 +490,9 @@
         currentGeoFrame,
         currentGeoRect,
         mapEventTargetsInterface,
+        renderMapInteractionPoints,
+        syncMapPointOverlay,
+        activateMapPoint,
         clampPan,
         updateTransform,
         focusCoordinate,

@@ -1711,18 +1711,24 @@
               </div>
               <div class="map-evidence-toolbar">
                 <label for="map-evidence-filter">
-                  <span>Evidence class</span>
+                  <span>Filter by evidence</span>
                   <select id="map-evidence-filter" aria-label="Filter maps by evidence class">
                     <option value="all">All evidence classes</option>
                   </select>
                 </label>
-                <div id="active-map-evidence" class="active-map-evidence"
-                     role="status" aria-live="polite">
-                  <span id="active-map-evidence-class" class="map-evidence-class">Evidence unavailable</span>
-                  <span id="active-map-projection" class="map-projection-badge">Projection unavailable</span>
-                  <strong id="active-map-evidence-scale">Open a saved map to see scale.</strong>
-                  <p id="active-map-evidence-limitation">Known limitations will appear here.</p>
-                </div>
+                <details id="active-map-evidence" class="active-map-evidence">
+                  <summary>
+                    <span class="map-evidence-kicker">Evidence</span>
+                    <span id="active-map-evidence-class" class="map-evidence-class">Unavailable</span>
+                    <span id="active-map-projection" class="map-projection-badge">Projection unavailable</span>
+                    <span class="map-evidence-disclosure">Details</span>
+                  </summary>
+                  <div class="map-evidence-details" role="status" aria-live="polite">
+                    <strong id="active-map-evidence-definition">What this map represents will appear here.</strong>
+                    <span id="active-map-evidence-scale">Open a saved map to see scale.</span>
+                    <p id="active-map-evidence-limitation">Known limitations will appear here.</p>
+                  </div>
+                </details>
               </div>
               <div id="map-category-bar" class="map-category-bar" role="tablist"
                    aria-label="Map categories"></div>
@@ -2128,6 +2134,9 @@
                 <svg id="lore-map-overlay" class="lore-map-overlay hidden"
                      viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet"
                      role="group" aria-label="Interactive lore markers"></svg>
+                <svg id="map-point-overlay" class="map-point-overlay hidden"
+                     viewBox="0 0 1000 500" preserveAspectRatio="none"
+                     role="group" aria-label="Inspectable numbered map markers"></svg>
               </div>
               <div id="map-loading-state"
                    class="map-loading-state interaction-state is-loading hidden"
@@ -2345,7 +2354,7 @@
                 <div class="map-hud-tools">
                   <button id="btn-focus-map" class="hud-action map-focus-action"
                           type="button" aria-pressed="false"
-                          aria-controls="world-context-panel world-planet generated-map-library editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel director-audit-panel erosion-lab-panel map-measure-panel"
+                          aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel director-audit-panel erosion-lab-panel map-measure-panel"
                           title="Temporarily put panels away without losing their state">
                     Focus map
                   </button>

@@ -337,6 +337,11 @@
             return;
           }
           renderCell(data);
+          if (options.focusSection) {
+            const section = doc.getElementById?.(options.focusSection);
+            section?.focus?.({ preventScroll: true });
+            section?.scrollIntoView?.({ block: 'nearest' });
+          }
           if (options.explainClimate) await explainClimate(lat, lon);
         } catch (error) {
           if (version !== inspectVersion || state.activeWorldId !== worldId) return;

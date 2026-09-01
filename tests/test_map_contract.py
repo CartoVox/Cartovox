@@ -45,12 +45,19 @@ def _catalog(tmp_path: Path) -> dict:
     _png(tmp_path / "01_relief.png")
     _png(tmp_path / "03_globes.png")
     _png(tmp_path / "projections" / "mercator" / "01_relief.png")
+    (tmp_path / "domestication.json").write_text(json.dumps({
+        "crops": [{"id": "ember_wheat", "name": "Ember wheat"}],
+        "centres": [{
+            "id": "cradle_00", "latitude_deg": 12.5,
+            "longitude_deg": -24.0, "founder_crops": ["ember_wheat"],
+        }],
+    }), encoding="utf-8")
     return build_map_catalog("world_contract", str(tmp_path))
 
 
 def test_catalog_schema_is_extended_without_removing_any_map(tmp_path):
     catalog = _catalog(tmp_path)
-    assert MAP_CATALOG_SCHEMA_VERSION == 26
+    assert MAP_CATALOG_SCHEMA_VERSION == 27
     assert MAP_CONTRACT_SCHEMA_VERSION == 2
     assert catalog["schema_version"] == MAP_CATALOG_SCHEMA_VERSION
     assert catalog["contract_schema_version"] == MAP_CONTRACT_SCHEMA_VERSION
@@ -61,6 +68,22 @@ def test_catalog_schema_is_extended_without_removing_any_map(tmp_path):
             "atlas_world_unlabelled"} <= catalog_ids
     assert any(view_id.startswith("style_") for view_id in catalog_ids)
     assert any(view_id.startswith("projection_") for view_id in catalog_ids)
+
+
+def test_numbered_domestication_cradles_publish_inspectable_hit_targets(tmp_path):
+    catalog = _catalog(tmp_path)
+    by_id = {view["id"]: view for view in catalog["views"]}
+    assert by_id["domestication"]["interaction_points"] == [{
+        "id": "cradle_00",
+        "kind": "agricultural_cradle",
+        "number": 1,
+        "label": "Agricultural cradle #1",
+        "detail": "Founder crops: Ember wheat",
+        "latitude": 12.5,
+        "longitude": -24.0,
+        "inspector_section": "cell-section-story",
+    }]
+    assert "interaction_points" not in by_id["relief"]
 
 
 def test_every_map_entry_has_one_complete_contract(tmp_path):

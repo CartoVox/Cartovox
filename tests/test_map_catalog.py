@@ -198,7 +198,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 26)
+            self.assertEqual(captured["data"]["schema_version"], 27)
             self.assertEqual(
                 captured["data"]["resolution_contract"]["supported_scales"],
                 [1, 2, 3, 4])
@@ -419,6 +419,16 @@ class MapCatalogTests(unittest.TestCase):
             self.assertIn("cradles", {
                 row["key"] for row in view["dynamic"]["overlays"]
             })
+            self.assertEqual(view["interaction_points"], [{
+                "id": "cradle_00",
+                "kind": "agricultural_cradle",
+                "number": 1,
+                "label": "Agricultural cradle #1",
+                "detail": "Open the saved farming evidence for this cell.",
+                "latitude": 0.0,
+                "longitude": 0.0,
+                "inspector_section": "cell-section-story",
+            }])
 
             report_path.unlink()
             unavailable = next(
@@ -573,7 +583,7 @@ class MapCatalogTests(unittest.TestCase):
             relief = views["relief"]["resolution"]
             biomes = views["biomes"]["resolution"]
 
-            self.assertEqual(catalog["schema_version"], 26)
+            self.assertEqual(catalog["schema_version"], 27)
             self.assertEqual(relief["mode"], "saved_field_rerender")
             self.assertTrue(relief["selector"])
             self.assertEqual(relief["supported_scales"], [1, 2, 3, 4])

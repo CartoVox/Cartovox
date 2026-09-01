@@ -173,6 +173,19 @@ def test_natural_region_route_uses_the_same_validated_cell_response():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_numbered_map_marker_focuses_the_requested_farming_section():
+    cell = json.dumps(_cell())
+    result = _run(f"""
+      const fetch=async()=>({{ok:true,json:async()=>({cell})}});
+      const controller=cellInspector.create({{...baseContext,fetch}});
+      await controller.inspect(12.5,-24,{{focusSection:'cell-section-story'}});
+      process.stdout.write(JSON.stringify({{focused:storySection.focused,
+        scrolled:storySection.scrolled}}));
+    """)
+    assert result == {"focused": True, "scrolled": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_cell_names_use_the_canonical_rename_path_and_refresh_the_reading():
     payload = _cell()
     payload["civilization"] = {

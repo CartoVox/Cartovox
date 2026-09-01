@@ -22,15 +22,20 @@ def _run(script):
           const listeners=new Map(),classes=new Set(),attrs=new Map();
           return {{id,listeners,classes,attrs,style:{{
               removeProperty(name){{delete this[name];}}}},dataset:{{}},
+            innerHTML:'',markers:[],
             naturalWidth:100,naturalHeight:50,complete:true,clientWidth:800,
             clientHeight:400,draggable:true,
             classList:{{add:name=>classes.add(name),remove:name=>classes.delete(name),
-              contains:name=>classes.has(name)}},
+              contains:name=>classes.has(name),
+              toggle(name,on){{if(on)classes.add(name);else classes.delete(name);}}}},
             addEventListener(name,handler){{
               if(!listeners.has(name)) listeners.set(name,new Set());
               listeners.get(name).add(handler);
             }},
             removeEventListener(name,handler){{listeners.get(name)?.delete(handler);}},
+            setAttribute(name,value){{attrs.set(name,String(value));}},
+            querySelectorAll(selector){{
+              return selector==='.map-point-marker'?this.markers:[];}},
             getBoundingClientRect(){{return {{left:10,top:20,width:800,height:400}};}},
           }};
         }}
@@ -40,10 +45,12 @@ def _run(script):
         const zoomReset=control('btn-zoom-reset'),close=control('close');
         const inspector=control('cell-inspector'),measure=control('measure');
         const lore=control('lore');
+        const pointOverlay=control('map-point-overlay');
         const elements={{activeMapImg:image,mapContainer:stage,mapMouseCoords:coords,
           btnZoomIn:zoomIn,btnZoomOut:zoomOut,btnZoomReset:zoomReset,
           btnCloseCellInspector:close,cellInspector:inspector,
-          measureMapOverlay:measure,loreMapOverlay:lore}};
+          measureMapOverlay:measure,loreMapOverlay:lore,
+          mapPointOverlay:pointOverlay}};
         const document=control('document');
         document.getElementById=id=>id==='map-viewport'?viewport:
           id==='map-container'?stage:null;
@@ -79,11 +86,13 @@ def test_init_is_idempotent_and_dispose_removes_every_listener_and_observer():
         document:[...document.listeners].map(([name,set])=>[name,set.size]),
         buttons:[zoomIn,zoomOut,zoomReset,close].map(node=>
           [...node.listeners.values()].reduce((n,set)=>n+set.size,0)),
+        pointOverlay:[...pointOverlay.listeners].map(([name,set])=>[name,set.size]),
         observers:observers.length,observed:observers[0].target.id,
         draggable:image.draggable};
       state.isPanning=true;viewport.classes.add('is-panning');
       controller.dispose();controller.dispose();
-      const owned=[image,viewport,windowTarget,document,zoomIn,zoomOut,zoomReset,close];
+      const owned=[image,viewport,windowTarget,document,zoomIn,zoomOut,zoomReset,
+        close,pointOverlay];
       process.stdout.write(JSON.stringify({before,after:owned.map(node=>
         [...node.listeners.values()].reduce((n,set)=>n+set.size,0)),
         disconnected:observers[0].disconnected,panning:state.isPanning,
@@ -97,6 +106,7 @@ def test_init_is_idempotent_and_dispose_removes_every_listener_and_observer():
         "window": [["resize", 3], ["mouseup", 1], ["mousemove", 1]],
         "document": [["visibilitychange", 1]],
         "buttons": [1, 1, 1, 1],
+        "pointOverlay": [["pointerdown", 1], ["click", 1], ["keydown", 1]],
         "observers": 1,
         "observed": "active-map-img",
         "draggable": False,
@@ -106,6 +116,44 @@ def test_init_is_idempotent_and_dispose_removes_every_listener_and_observer():
     assert result["panning"] is False
     assert result["classStillThere"] is False
     assert result["initialized"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_numbered_map_points_align_to_the_plate_and_open_farming_details():
+    result = _run("""
+      const calls=[];
+      const marker=control('cradle-marker');
+      marker.dataset={mapPoint:'cradle_00',lat:'12.5',lon:'-24',
+        inspectorSection:'cell-section-story'};
+      marker.closest=selector=>selector==='[data-map-point]'?marker:null;
+      pointOverlay.markers=[marker];
+      const geometry={geoRectInLayout:()=>({left:20,top:30,width:720,height:360}),
+        latLonToFraction:()=>({x:0.25,y:0.75})};
+      const controller=mapInteractions.create({document,window:windowTarget,state,
+        elements,mapGeometry:geometry,inspectMapCell:(...args)=>calls.push(args)});
+      controller.init();
+      controller.renderMapInteractionPoints({id:'domestication',layout:'world-map',
+        inspectable:true,interaction_points:[{id:'cradle_00',latitude:12.5,
+          longitude:-24,label:'Agricultural cradle #1',detail:'Founder crops: wheat',
+          inspector_section:'cell-section-story'}]});
+      const click=[...pointOverlay.listeners.get('click')][0];
+      click({target:marker,preventDefault(){},stopPropagation(){}});
+      process.stdout.write(JSON.stringify({hidden:pointOverlay.classes.has('hidden'),
+        markup:pointOverlay.innerHTML,left:pointOverlay.style.left,
+        top:pointOverlay.style.top,width:pointOverlay.style.width,
+        viewBox:pointOverlay.attrs.get('viewBox'),
+        transform:marker.attrs.get('transform'),calls}));
+    """)
+    assert result["hidden"] is False
+    assert "Agricultural cradle #1" in result["markup"]
+    assert result["left"] == "20px"
+    assert result["top"] == "30px"
+    assert result["width"] == "720px"
+    assert result["viewBox"] == "0 0 720.000 360.000"
+    assert result["transform"] == "translate(180.000 270.000)"
+    assert result["calls"] == [
+        [12.5, -24, {"focusSection": "cell-section-story"}]
+    ]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -258,6 +306,7 @@ def test_module_loads_before_app_and_keeps_private_compatibility_shims():
         ("clampPan", "clampPan"),
         ("updateMapTransform", "updateTransform"),
         ("focusWorldMapCoordinate", "focusCoordinate"),
+        ("renderMapInteractionPoints", "renderMapInteractionPoints"),
     ):
         assert f"function {name}" in app
         assert f"mapInteractionsDomain.{owner}" in app
