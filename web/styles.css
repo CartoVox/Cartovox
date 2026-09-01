@@ -1535,13 +1535,17 @@ a { color: inherit; text-decoration: none; }
 }
 .map-evidence-toolbar {
   display: grid;
-  grid-template-columns: minmax(112px, 140px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   padding: 7px 14px 9px;
   border-bottom: 1px solid var(--line);
 }
-.map-evidence-toolbar > label { display: grid; gap: 3px; }
+.map-evidence-toolbar > label {
+  display: grid;
+  gap: 3px;
+  max-width: 180px;
+}
 .map-evidence-toolbar > label > span {
   color: var(--ink-3); font-size: 0.53125rem; font-weight: 750;
   letter-spacing: .07em; text-transform: uppercase;
@@ -1619,9 +1623,6 @@ a { color: inherit; text-decoration: none; }
   margin: 0;
   color: var(--ink-3);
   font-size: 0.59375rem; line-height: 1.35;
-}
-@media (max-width: 760px) {
-  .map-evidence-toolbar { grid-template-columns: 1fr; }
 }
 .map-category-bar {
   display: flex;

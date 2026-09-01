@@ -462,7 +462,7 @@
           state.mapEvidenceFilter = 'all';
         }
         select.innerHTML = [
-          `<option value="all">All evidence classes (${state.mapCatalog.length})</option>`,
+          `<option value="all">All maps (${state.mapCatalog.length})</option>`,
           ...(state.mapEvidenceClasses || []).map(row => {
             const count = counts.get(row.id) || 0;
             return `<option value="${escapeHtml(row.id)}" ${count ? '' : 'disabled'}
@@ -492,8 +492,9 @@
             || 'Open a saved map to see scale.';
         }
         if (elements.activeMapProjection) {
-          elements.activeMapProjection.textContent = projection?.label
-            ? `Projection: ${projection.label}` : 'Projection unavailable';
+          const shortProjection = String(projection?.label || '').split(' (')[0];
+          elements.activeMapProjection.textContent = shortProjection
+            ? `Projection · ${shortProjection}` : 'Projection unavailable';
           elements.activeMapProjection.title = projection
             ? `${projection.property}. ${projection.coverage}. ${projection.distortion}`
             : '';

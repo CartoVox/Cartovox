@@ -236,7 +236,7 @@ def test_evidence_filter_selects_a_matching_map_and_renders_scale_and_limit():
     assert result["classLabel"] == "Proxy"
     assert result["definition"] == (
         "A decision aid, not a direct simulated measurement.")
-    assert result["projection"] == "Projection: Equal Earth"
+    assert result["projection"] == "Projection · Equal Earth"
     assert "10 km/cell" in result["scale"]
     assert result["limit"] == "Not a reserve"
 
