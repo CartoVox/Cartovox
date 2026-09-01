@@ -12,6 +12,8 @@
     "studio_routes/request.py": 109,
     "studio_routes/settings.py": 88,
     "world/calibration.py": 328,
+    "world/reference_worlds.py": 182,
+    "world/scientific_validation.py": 317,
     "world/sea_level_scenario.py": 168,
     "web/advanced-settings.js": 615,
     "web/app-settings.js": 1308,

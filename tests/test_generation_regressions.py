@@ -5,6 +5,7 @@ from dataclasses import replace
 
 from generate import build_world
 from world.config import CONFIG
+from world.scientific_validation import validate_saved_archive
 
 
 def test_generated_world_lake_topology_matches_health_report(tmp_path):
@@ -23,6 +24,9 @@ def test_generated_world_lake_topology_matches_health_report(tmp_path):
         fantasy_enabled=False,
     )
     build_world(cfg, atlas_enabled=False)
+
+    validation = validate_saved_archive(tmp_path / "world_data.npz")
+    assert validation["passed"], validation
 
     health = json.loads(
         (tmp_path / "simulation_health.json").read_text(encoding="utf-8"))

@@ -1,0 +1,182 @@
+"""Small analytical terrains used to validate scientific relationships."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Callable
+
+import numpy as np
+
+from .tectonics import COLLIDE, RIDGE
+
+
+REFERENCE_WORLD_SCHEMA_VERSION = 1
+
+
+@dataclass(frozen=True)
+class ReferenceWorld:
+    id: str
+    description: str
+    fields: dict[str, np.ndarray]
+    exact: tuple[str, ...]
+    qualitative: tuple[str, ...]
+    tolerances: dict[str, float]
+
+
+def _coordinates(width: int, height: int) -> tuple[np.ndarray, np.ndarray]:
+    x = np.linspace(-1.0, 1.0, width)
+    y = np.linspace(-1.0, 1.0, height)
+    return np.meshgrid(x, y)
+
+
+def _world(identifier: str, description: str, fields: dict[str, np.ndarray],
+           *, exact: tuple[str, ...], qualitative: tuple[str, ...] = (),
+           tolerances: dict[str, float] | None = None) -> ReferenceWorld:
+    shape = next(iter(fields.values())).shape
+    if not all(np.asarray(value).shape == shape for value in fields.values()):
+        raise ValueError(f"Reference world {identifier} fields do not share a shape")
+    return ReferenceWorld(
+        identifier, description, fields, exact, qualitative, tolerances or {})
+
+
+def tilted_plane(width: int = 65, height: int = 33) -> ReferenceWorld:
+    x, y = _coordinates(width, height)
+    elevation = 1200.0 * x + 300.0 * y
+    return _world(
+        "tilted-plane", "A planar surface with an exact eastward/northward grade.",
+        {"elevation": elevation, "land": np.ones(elevation.shape, dtype=bool)},
+        exact=("constant positive east gradient", "constant positive north gradient"),
+        tolerances={"gradient_m": 1e-9})
+
+
+def cone(width: int = 65, height: int = 33) -> ReferenceWorld:
+    x, y = _coordinates(width, height)
+    radius = np.hypot(x, y)
+    elevation = 2600.0 - 2200.0 * radius
+    return _world(
+        "cone", "A radially symmetric mountain with one exact summit.",
+        {"elevation": elevation, "land": elevation > 0},
+        exact=("centre is global maximum", "elevation decreases with radius"),
+        qualitative=("radial drainage diverges from the summit",),
+        tolerances={"radial_symmetry_m": 1e-8})
+
+
+def two_sided_ridge(width: int = 65, height: int = 33) -> ReferenceWorld:
+    x, _y = _coordinates(width, height)
+    elevation = 2400.0 * np.exp(-((x / 0.16) ** 2)) - 200.0
+    return _world(
+        "two-sided-ridge", "A north-south ridge dividing two drainage sides.",
+        {"elevation": elevation, "land": elevation > 0},
+        exact=("centre column is the crest", "elevation falls on both sides"),
+        qualitative=("receivers split east and west away from the crest",),
+        tolerances={"crest_column": 1.0})
+
+
+def closed_bowl(width: int = 65, height: int = 33) -> ReferenceWorld:
+    x, y = _coordinates(width, height)
+    elevation = -900.0 + 1800.0 * (x * x + y * y)
+    return _world(
+        "closed-bowl", "A symmetric depression with no lower edge outlet.",
+        {"elevation": elevation, "land": np.ones(elevation.shape, dtype=bool)},
+        exact=("centre is global minimum", "boundary is higher than centre"),
+        qualitative=("flow converges to one closed basin",),
+        tolerances={"centre_offset_cells": 1.0})
+
+
+def saddle_pass(width: int = 65, height: int = 33) -> ReferenceWorld:
+    x, y = _coordinates(width, height)
+    elevation = 1500.0 + 1200.0 * (x * x - y * y)
+    return _world(
+        "saddle-pass", "A mathematical saddle representing a mountain pass.",
+        {"elevation": elevation, "land": np.ones(elevation.shape, dtype=bool)},
+        exact=("centre curves upward east-west", "centre curves downward north-south"),
+        qualitative=("least-cost crossing selects the central pass",),
+        tolerances={"centre_offset_cells": 1.0})
+
+
+def island_chain(width: int = 65, height: int = 33) -> ReferenceWorld:
+    x, y = _coordinates(width, height)
+    elevation = np.full(x.shape, -1000.0)
+    centres = ((-0.72, -0.28), (-0.38, -0.12), (0.0, 0.02),
+               (0.38, 0.16), (0.72, 0.30))
+    for cx, cy in centres:
+        elevation = np.maximum(
+            elevation, 900.0 - 30000.0 * ((x - cx) ** 2 + (y - cy) ** 2))
+    return _world(
+        "island-chain", "Five separated Gaussian volcanic islands.",
+        {"elevation": elevation, "land": elevation > 0},
+        exact=("five prescribed island centres", "open water separates islands"),
+        qualitative=("island-aware connectivity does not invent land bridges",),
+        tolerances={"component_count": 0.0})
+
+
+def rain_shadow_transect(width: int = 65, height: int = 33) -> ReferenceWorld:
+    x, _y = _coordinates(width, height)
+    ridge = 3000.0 * np.exp(-((x / 0.12) ** 2))
+    moisture_source = np.clip((-x + 1.0) / 2.0, 0.0, 1.0)
+    return _world(
+        "rain-shadow-transect", "A western moisture source crossing one ridge.",
+        {"elevation": ridge, "land": np.ones(ridge.shape, dtype=bool),
+         "moisture_source": moisture_source},
+        exact=("ridge lies at transect centre", "source is greatest at west edge"),
+        qualitative=("windward precipitation exceeds leeward precipitation",),
+        tolerances={"transect_band_cells": 2.0})
+
+
+def zonal_ocean_continent_strips(width: int = 65,
+                                 height: int = 33) -> ReferenceWorld:
+    x, _y = _coordinates(width, height)
+    land = ((x > -0.55) & (x < -0.08)) | ((x > 0.25) & (x < 0.72))
+    elevation = np.where(land, 400.0, -2500.0)
+    return _world(
+        "zonal-strips", "Alternating ocean and continent strips for moisture transport.",
+        {"elevation": elevation, "land": land},
+        exact=("two land strips", "three ocean source regions"),
+        qualitative=("moisture provenance resets across each ocean strip",),
+        tolerances={"boundary_cells": 1.0})
+
+
+def signed_plate_boundaries(width: int = 65,
+                            height: int = 33) -> ReferenceWorld:
+    x, _y = _coordinates(width, height)
+    boundary = np.zeros(x.shape, dtype=np.int8)
+    boundary[:, width // 3] = COLLIDE
+    boundary[:, 2 * width // 3] = RIDGE
+    elevation_response = np.zeros(x.shape, dtype=float)
+    elevation_response[:, width // 3] = 1200.0
+    elevation_response[:, 2 * width // 3] = 450.0
+    return _world(
+        "signed-plate-boundaries",
+        "Known collision and spreading boundaries with positive relief signs.",
+        {"boundary_type": boundary, "elevation_response": elevation_response,
+         "land": np.ones(x.shape, dtype=bool)},
+        exact=("collision uplift is positive", "ridge swell is positive"),
+        qualitative=("collision response exceeds spreading-ridge response",),
+        tolerances={"minimum_signal_m": 1.0})
+
+
+BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
+    "tilted-plane": tilted_plane,
+    "cone": cone,
+    "two-sided-ridge": two_sided_ridge,
+    "closed-bowl": closed_bowl,
+    "saddle-pass": saddle_pass,
+    "island-chain": island_chain,
+    "rain-shadow-transect": rain_shadow_transect,
+    "zonal-strips": zonal_ocean_continent_strips,
+    "signed-plate-boundaries": signed_plate_boundaries,
+}
+
+
+def catalog(width: int = 65, height: int = 33) -> dict[str, Any]:
+    worlds = [builder(width, height) for builder in BUILDERS.values()]
+    return {
+        "schema_version": REFERENCE_WORLD_SCHEMA_VERSION,
+        "worlds": [
+            {"id": world.id, "description": world.description,
+             "fields": sorted(world.fields), "exact": list(world.exact),
+             "qualitative": list(world.qualitative),
+             "tolerances": world.tolerances}
+            for world in worlds
+        ],
+    }
