@@ -27,6 +27,7 @@
       let inspectVersion = 0;
       let explanationVersion = 0;
       let activeCoordinates = null;
+      let activeWhyHere = null;
 
       function listen(target, type, handler, options) {
         if (!target?.addEventListener) return;
@@ -41,6 +42,7 @@
         // keeps one owned listener instead of attaching an untracked callback
         // to each transient button node.
         listen(doc, 'click', handleDocumentClick);
+        listen(doc, 'change', handleDocumentChange);
         return controller;
       }
 
@@ -54,6 +56,7 @@
         inspectVersion += 1;
         explanationVersion += 1;
         activeCoordinates = null;
+        activeWhyHere = null;
       }
 
       function cellValue(value, suffix = '', digits = null) {
@@ -104,11 +107,185 @@
           }
           return;
         }
+        const sourceMap = event.target?.closest?.('[data-why-source-map]');
+        if (sourceMap) {
+          context.selectMapView?.(sourceMap.dataset.whySourceMap);
+          return;
+        }
+        const inspectorLink = event.target?.closest?.(
+          '[data-why-inspector-section]');
+        if (inspectorLink) {
+          const section = doc.getElementById?.(
+            inspectorLink.dataset.whyInspectorSection);
+          section?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+          section?.focus?.({ preventScroll: true });
+          return;
+        }
+        const whyAction = event.target?.closest?.('[data-why-action]');
+        if (whyAction) {
+          await persistWhyHere(
+            whyAction.dataset.whyAction, whyAction.dataset.whyTarget);
+          return;
+        }
         const button = event.target?.closest?.('#cell-why-run');
         if (!button || !activeCoordinates) return;
         if (state.activeWorldId !== activeCoordinates.worldId) return;
         explainClimate(
           activeCoordinates.latitude, activeCoordinates.longitude);
+      }
+
+      function handleDocumentChange(event) {
+        const selector = event.target?.closest?.('#cell-why-target');
+        if (!selector) return;
+        renderWhyHereSelection(selector.value);
+      }
+
+      function whyHereTarget(targetId) {
+        return (activeWhyHere?.targets || []).find(
+          target => target.id === targetId) || null;
+      }
+
+      function whyHereDetail(target) {
+        if (!target) return '<p class="cell-empty">No saved evidence is available for this subject.</p>';
+        const evidence = (target.evidence || []).map(factor => `
+          <article class="cell-causal-factor" data-evidence-role="${escapeHtml(factor.role)}">
+            <div class="cell-causal-factor-head">
+              <span class="cell-evidence-role">${escapeHtml(factor.role)}</span>
+              <strong>${escapeHtml(factor.label)}</strong>
+              <span>${escapeHtml(factor.value)}</span>
+            </div>
+            <p>${escapeHtml(factor.note || '')}</p>
+            <div class="cell-causal-links">
+              <button type="button" class="btn btn-ghost btn-sm"
+                data-why-source-map="${escapeHtml(factor.source_map)}">
+                ${escapeHtml(factor.source_map_label)} map
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm"
+                data-why-inspector-section="${escapeHtml(factor.inspector_section)}">
+                ${escapeHtml(factor.inspector_label)} reading
+              </button>
+            </div>
+          </article>`).join('');
+        return `
+          <div class="cell-why-summary">
+            <span class="cell-evidence-class">${escapeHtml(target.classification)}</span>
+            <p>${escapeHtml(target.summary)}</p>
+          </div>
+          <div class="cell-causal-evidence">${evidence}</div>
+          <p class="cell-grid-note"><strong>Boundary:</strong> ${escapeHtml(target.limitation)}</p>
+          <div class="cell-why-actions" aria-label="Why-here author actions">
+            <button type="button" class="btn btn-ghost btn-sm"
+              data-why-action="accept" data-why-target="${escapeHtml(target.id)}">
+              Accept evidence
+            </button>
+            <button type="button" class="btn btn-primary btn-sm"
+              data-why-action="canon" data-why-target="${escapeHtml(target.id)}">
+              Add to Codex
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm"
+              data-why-action="override" data-why-target="${escapeHtml(target.id)}">
+              Override wording
+            </button>
+          </div>`;
+      }
+
+      function renderWhyHereSelection(targetId) {
+        const target = whyHereTarget(targetId);
+        const content = doc.getElementById?.('cell-why-here-content');
+        if (content) content.innerHTML = whyHereDetail(target);
+      }
+
+      function renderWhyHere(data) {
+        const whyHere = data?.why_here;
+        const targets = whyHere?.targets || [];
+        activeWhyHere = targets.length ? whyHere : null;
+        if (!targets.length) return '';
+        const preferred = whyHereTarget(whyHere.preferred_target) || targets[0];
+        const options = targets.map(target => `
+          <option value="${escapeHtml(target.id)}"
+            ${target.id === preferred.id ? 'selected' : ''}>
+            ${escapeHtml(target.label)}
+          </option>`).join('');
+        return `
+          <section id="cell-section-why-here" class="cell-why-here" tabindex="-1">
+            <h4>Why here?</h4>
+            <label class="cell-why-target-label" for="cell-why-target">
+              Explain selected subject
+            </label>
+            <select id="cell-why-target" class="input">${options}</select>
+            <div id="cell-why-here-content">${whyHereDetail(preferred)}</div>
+            <p id="cell-why-here-status" class="cell-grid-note" role="status">
+              ${escapeHtml(whyHere.persistence || '')}
+            </p>
+          </section>`;
+      }
+
+      async function persistWhyHere(action, targetId) {
+        const target = whyHereTarget(targetId);
+        if (!target || !['accept', 'canon', 'override'].includes(action)
+            || !state.activeWorldId || !activeCoordinates) return;
+        const worldId = state.activeWorldId;
+        let authorText = '';
+        if (action === 'canon') {
+          authorText = await context.requestTextInput?.({
+            title: `Add canon for ${target.subject}`,
+            description: 'Add your interpretation. Atlas will keep the measured evidence beneath it.',
+            initial: '', confirmLabel: 'Add to Codex', multiline: true,
+          });
+          if (authorText == null) return;
+        } else if (action === 'override') {
+          authorText = await context.requestTextInput?.({
+            title: `Override presentation for ${target.subject}`,
+            description: 'Write the author-facing explanation. The measured evidence remains attached and simulation data is unchanged.',
+            initial: target.summary || '', confirmLabel: 'Save wording',
+            multiline: true,
+          });
+          if (authorText == null) return;
+        }
+        const status = doc.getElementById?.('cell-why-here-status');
+        if (status) status.textContent = 'Saving to the regeneration-safe Codex layer…';
+        try {
+          const endpoint = `/api/worlds/${encodeURIComponent(worldId)}/lore_overrides`;
+          const currentResponse = await fetchRequest(endpoint);
+          const current = await currentResponse.json();
+          if (!currentResponse.ok) {
+            throw new Error(current.error || 'could not read the Codex layer');
+          }
+          const overrides = current.overrides || {};
+          overrides.notes = overrides.notes || {};
+          const note = action === 'accept'
+            ? '> Evidence status: accepted as a working explanation.\n\n'
+              + target.provenance_markdown
+            : action === 'override'
+              ? `> Presentation override: ${authorText.trim()}\n\n`
+                + '## Measured evidence retained\n\n'
+                + target.provenance_markdown
+              : `# Canon decision — ${target.subject}\n\n${authorText.trim()}\n\n`
+                + target.provenance_markdown;
+          overrides.notes[target.canon_slug] = note;
+          const saveResponse = await fetchRequest(endpoint, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ overrides }),
+          });
+          const saved = await saveResponse.json();
+          if (!saveResponse.ok) {
+            throw new Error(saved.error || 'could not save the evidence');
+          }
+          if (state.activeWorldId !== worldId) return;
+          context.onLoreChanged?.(saved);
+          const message = action === 'accept'
+            ? 'Evidence accepted in Codex notes.'
+            : action === 'override'
+              ? 'Author wording saved with measured evidence attached.'
+              : 'Evidence and author canon added to Codex notes.';
+          if (status) status.textContent = `${message} Simulation fields were not changed.`;
+          context.announce?.('completed', 'Why-here evidence saved', message);
+        } catch (error) {
+          if (state.activeWorldId !== worldId) return;
+          if (status) status.textContent = `Could not save: ${error.message}`;
+          context.announce?.('failed', 'Why-here evidence was not saved', error.message);
+        }
       }
 
       async function inspect(lat, lon, options = {}) {
@@ -121,6 +298,7 @@
           latitude: Number(lat),
           longitude: Number(lon),
         };
+        activeWhyHere = null;
         // Remembered so "Report this place" reports the cell being looked at,
         // rather than asking the tester to type the coordinates back in.
         state.reportPlace = {
@@ -200,7 +378,7 @@
         }
         if (!elements.cellInspectorBody) return;
         elements.cellInspectorBody.innerHTML = `
-          <section><h4>Ground &amp; plate</h4>${cellRows([
+          <section id="cell-section-ground" tabindex="-1"><h4>Ground &amp; plate</h4>${cellRows([
             ...(nr.name || nr.label ? [
               ['Natural region', naturalRegionValue],
               ['Region type', cellValue(nr.label)],
@@ -212,7 +390,7 @@
             ['Boundary', cellValue(s.boundary?.name)],
             ['Crust', s.continental_crust ? 'Continental' : 'Oceanic'],
           ])}</section>
-          <section><h4>Climate &amp; ecology</h4>${cellRows([
+          <section id="cell-section-climate" tabindex="-1"><h4>Climate &amp; ecology</h4>${cellRows([
             ['Biome', cellValue(e.biome)],
             ['Köppen climate', cellValue(c.koppen?.code ? `${c.koppen.code} · ${c.koppen.name}` : null)],
             ['Sea ice', cellValue(c.sea_ice?.name)],
@@ -222,7 +400,7 @@
             ['Ice cover', cellValue(c.ice_fraction == null ? null : c.ice_fraction * 100, '%', 1)],
             ['Canopy', cellValue(e.canopy_fraction == null ? null : e.canopy_fraction * 100, '%', 0)],
           ])}</section>
-          <section><h4>Soil &amp; substrate</h4>${cellRows([
+          <section id="cell-section-soil" tabindex="-1"><h4>Soil &amp; substrate</h4>${cellRows([
             ['Soil', cellValue(sg.soil)],
             ['Bedrock', cellValue(sg.bedrock)],
             ['Profile depth', cellMeasurement('length-m', sg.soil_depth_m, 2)],
@@ -233,14 +411,14 @@
             ['Surface-parent crust age', cellValue(sg.surface_crust_age_myr, ' Myr', 0)],
             ['Flood-basalt intensity', cellValue(sg.flood_basalt_intensity, '', 3)],
           ])}</section>
-          <section><h4>Glacial history</h4>${cellRows([
+          <section id="cell-section-glacial" tabindex="-1"><h4>Glacial history</h4>${cellRows([
             ['Legacy strength', cellValue(gh.legacy_intensity == null ? null : gh.legacy_intensity * 100, '%', 0)],
             ['Maximum ice', cellMeasurement('length-m', gh.maximum_ice_thickness_m, 0)],
             ['Terrain scoured', cellMeasurement('length-m', gh.erosion_m, 1)],
             ['Till deposited', cellMeasurement('length-m', gh.deposition_m, 1)],
             ['Small-lake density', cellMeasurement('density-per-10000-km2', gh.subgrid_lakes_per_10000_km2, 1)],
           ])}</section>
-          <section><h4>Geological resources</h4>${cellRows([
+          <section id="cell-section-resources" tabindex="-1"><h4>Geological resources</h4>${cellRows([
             ['Primary province', cellValue(gr.primary)],
             ['Prospectivity', cellValue(gr.prospectivity == null ? null : gr.prospectivity * 100, '%', 0)],
             ['Hydrocarbons', cellValue(gr.potentials?.hydrocarbons == null ? null : gr.potentials.hydrocarbons * 100, '%', 0)],
@@ -249,7 +427,7 @@
             ['Precious metals', cellValue(gr.potentials?.precious_metals == null ? null : gr.potentials.precious_metals * 100, '%', 0)],
             ['Salt / evaporites', cellValue(gr.potentials?.evaporites == null ? null : gr.potentials.evaporites * 100, '%', 0)],
           ])}<p class="cell-grid-note">Prospectivity estimates favourable geology; it is not a proven reserve.</p></section>
-          <section><h4>Water</h4>${cellRows([
+          <section id="cell-section-water" tabindex="-1"><h4>Water</h4>${cellRows([
             ['Drainage area', cellMeasurement('area-km2', h.drainage_km2, 0)],
             ['Watershed', cellValue(h.drainage_basin_id == null ? null : `#${h.drainage_basin_id}`)],
             ['Feature', cellValue([h.river && 'River', h.lake && 'Lake', h.salt_pan && 'Salt pan'].filter(Boolean).join(', ') || 'None')],
@@ -264,7 +442,7 @@
             ['Solved outlet', (h.lake || h.salt_pan) ? (h.lake_outlet ? 'This cell' : 'Elsewhere or closed') : cellValue(null)],
             ['Tidal range', cellMeasurement('length-m', h.coastal_tidal_range_m ?? h.tidal_range_m, 2)],
           ])}</section>
-          <section><h4>Runoff &amp; storage</h4>${cellRows([
+          <section id="cell-section-runoff" tabindex="-1"><h4>Runoff &amp; storage</h4>${cellRows([
             ['Aquifer', cellValue(h.aquifer?.id ? h.aquifer.id.toUpperCase().replace('_', '-') : null)],
             ['Recharge status', cellValue(h.aquifer ? (h.aquifer.renewable === true ? 'Renewable' : h.aquifer.renewable === false ? 'Fossil' : 'Unknown') : null)],
             ['Water-table depth', cellMeasurement('length-m', h.depth_to_water_m, 1)],
@@ -281,7 +459,7 @@
             ['Substrate permeability', cellValue(h.substrate_permeability == null ? null : h.substrate_permeability * 100, '%', 0)],
             ['Permafrost', cellValue(h.permafrost_fraction == null ? null : h.permafrost_fraction * 100, '%', 0)],
           ])}<p class="cell-grid-note">Seasonal values are midwinter / spring / midsummer / autumn.</p></section>
-          <section><h4>Story layer</h4>${cellRows([
+          <section id="cell-section-story" tabindex="-1"><h4>Story layer</h4>${cellRows([
             ...(civ.settlement ? [[
               civ.settlement.tier || 'Settlement',
               renameControl(
@@ -301,7 +479,8 @@
             ] : []),
             ['Fantasy intensity', cellValue(f.intensity == null ? null : f.intensity * 100, '%', 0)],
           ])}${d ? '<p class="cell-grid-note">First farming source is spread ancestry; numbered cradle cells are the modelled origins.</p>' : ''}</section>
-          <section id="cell-why" class="cell-why">
+          ${renderWhyHere(data)}
+          <section id="cell-why" class="cell-why" tabindex="-1">
             <h4>Why is the climate here?</h4>
             <button type="button" id="cell-why-run" class="btn btn-ghost btn-sm">Explain this cell</button>
           </section>
@@ -433,6 +612,9 @@
         cellRows,
         inspect,
         renderCell,
+        renderWhyHere,
+        renderWhyHereSelection,
+        persistWhyHere,
         renderClimateWhy,
         renderClimateContext,
         explainClimate,

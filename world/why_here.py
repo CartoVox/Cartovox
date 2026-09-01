@@ -1,0 +1,400 @@
+"""Inspectable causal evidence for an author-selected saved-world cell.
+
+The feature deliberately explains only what Atlas has actually saved.  It
+connects a selected subject to measured fields, their source maps, and the
+matching inspector section; it does not turn local correlation into a claim
+about human intention or future events.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Mapping
+
+
+WHY_HERE_SCHEMA_VERSION = 1
+VALID_ROLES = {"decisive", "supporting", "uncertain"}
+
+
+def _percent(value: Any) -> str:
+    try:
+        return f"{round(float(value) * 100):.0f}%"
+    except (TypeError, ValueError):
+        return "not recorded"
+
+
+def _number(value: Any, suffix: str = "", digits: int = 0) -> str:
+    try:
+        return f"{float(value):.{digits}f}{suffix}"
+    except (TypeError, ValueError):
+        return "not recorded"
+
+
+def _evidence(label: str, value: str, role: str, *, source_map: str,
+              source_map_label: str, inspector_section: str,
+              inspector_label: str, source_field: str,
+              note: str) -> dict[str, str]:
+    if role not in VALID_ROLES:
+        raise ValueError(f"invalid why-here evidence role: {role}")
+    return {
+        "label": label,
+        "value": value,
+        "role": role,
+        "source_map": source_map,
+        "source_map_label": source_map_label,
+        "inspector_section": inspector_section,
+        "inspector_label": inspector_label,
+        "source_field": source_field,
+        "note": note,
+    }
+
+
+def _slug(text: str) -> str:
+    value = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return value[:64] or "place"
+
+
+def _target(target_id: str, label: str, subject: str, summary: str,
+            classification: str, evidence: list[dict[str, str]], *,
+            row: int, column: int, latitude: Any, longitude: Any,
+            limitation: str) -> dict[str, Any]:
+    role_label = {
+        "decisive": "Decisive",
+        "supporting": "Supporting",
+        "uncertain": "Uncertain",
+    }
+    lines = [
+        f"# Why here? — {subject}",
+        "",
+        f"**Subject:** {label}",
+        f"**Location:** {_number(latitude, '°', 3)}, "
+        f"{_number(longitude, '°', 3)} · grid cell {row + 1}, {column + 1}",
+        f"**Evidence class:** {classification}",
+        "",
+        summary,
+        "",
+        "## Measured evidence",
+        "",
+    ]
+    for factor in evidence:
+        lines.append(
+            f"- **{role_label[factor['role']]} — {factor['label']}:** "
+            f"{factor['value']}. {factor['note']} "
+            f"Source: {factor['source_map_label']} map / "
+            f"{factor['inspector_label']} inspector "
+            f"(`{factor['source_field']}`).")
+    lines.extend(["", f"> Limitation: {limitation}"])
+    return {
+        "id": target_id,
+        "label": label,
+        "subject": subject,
+        "summary": summary,
+        "classification": classification,
+        "evidence": evidence,
+        "limitation": limitation,
+        "canon_slug": (
+            f"why-here-{target_id}-{row + 1}-{column + 1}-"
+            f"{_slug(subject)}"),
+        "provenance_markdown": "\n".join(lines),
+    }
+
+
+def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
+    """Build selectable, source-linked evidence from one cell response."""
+    coordinates = cell.get("coordinates") or {}
+    row = int(coordinates.get("row") or 0)
+    column = int(coordinates.get("column") or 0)
+    latitude = coordinates.get("cell_center_latitude")
+    longitude = coordinates.get("cell_center_longitude")
+    surface = cell.get("surface") or {}
+    climate = cell.get("climate") or {}
+    ecology = cell.get("ecology") or {}
+    geology = cell.get("surface_geology") or {}
+    resources = cell.get("geological_resources") or {}
+    civilization = cell.get("civilization") or {}
+    fantasy = cell.get("fantasy") or {}
+    features = [row for row in (cell.get("editable_features") or [])
+                if isinstance(row, Mapping)]
+    targets: list[dict[str, Any]] = []
+
+    settlement = civilization.get("settlement")
+    if isinstance(settlement, Mapping):
+        subject = str(settlement.get("name") or "Settlement")
+        targets.append(_target(
+            "settlement", f"Settlement · {subject}", subject,
+            "The saved settlement location is explained by its local modelled "
+            "fit and physical context; author intent and future growth remain separate.",
+            "deterministic placement proxy",
+            [
+                _evidence(
+                    "Settlement fit",
+                    _percent(civilization.get("settlement_suitability")),
+                    "decisive", source_map="civilization",
+                    source_map_label="Settlement",
+                    inspector_section="cell-section-story",
+                    inspector_label="Story layer", source_field="suitability",
+                    note="This saved score directly informed generated placement."),
+                _evidence(
+                    "Annual rainfall",
+                    _number(climate.get("precipitation_annual_mm"), " mm"),
+                    "supporting", source_map="precipitation",
+                    source_map_label="Annual rainfall",
+                    inspector_section="cell-section-climate",
+                    inspector_label="Climate & ecology",
+                    source_field="precip_annual",
+                    note="Water availability contributes context but is not the full suitability model."),
+                _evidence(
+                    "Terrain elevation",
+                    _number(surface.get("elevation_m"), " m"),
+                    "supporting", source_map="relief",
+                    source_map_label="Physical relief",
+                    inspector_section="cell-section-ground",
+                    inspector_label="Ground & plate", source_field="elevation",
+                    note="Terrain affects access, climate, and usable ground."),
+                _evidence(
+                    "Population, policy, and author intent", "not simulated",
+                    "uncertain", source_map="civilization",
+                    source_map_label="Settlement",
+                    inspector_section="cell-section-story",
+                    inspector_label="Story layer", source_field="author canon",
+                    note="Atlas does not infer demographics or a human reason for founding this place."),
+            ], row=row, column=column, latitude=latitude,
+            longitude=longitude,
+            limitation="Placement fit is not population, prosperity, or historical inevitability."))
+
+    biome_id = ecology.get("biome_id")
+    if biome_id is not None:
+        subject = str(ecology.get("biome") or "Biome")
+        koppen = climate.get("koppen") or {}
+        targets.append(_target(
+            "biome", f"Biome · {subject}", subject,
+            "This biome is a deterministic classification of the saved climate "
+            "and vegetation fields at the simulation grid scale.",
+            "deterministic derivative",
+            [
+                _evidence(
+                    "Köppen climate", str(koppen.get("code") or "not recorded"),
+                    "decisive", source_map="koppen",
+                    source_map_label="Köppen climate",
+                    inspector_section="cell-section-climate",
+                    inspector_label="Climate & ecology", source_field="koppen",
+                    note="The climate class is the primary biome-classification input."),
+                _evidence(
+                    "Annual temperature",
+                    _number(climate.get("temperature_annual_c"), " °C", 1),
+                    "decisive", source_map="temperature",
+                    source_map_label="Annual temperature",
+                    inspector_section="cell-section-climate",
+                    inspector_label="Climate & ecology", source_field="temp_annual",
+                    note="Saved thermal conditions constrain the biome class."),
+                _evidence(
+                    "Annual rainfall",
+                    _number(climate.get("precipitation_annual_mm"), " mm"),
+                    "decisive", source_map="precipitation",
+                    source_map_label="Annual rainfall",
+                    inspector_section="cell-section-climate",
+                    inspector_label="Climate & ecology", source_field="precip_annual",
+                    note="Saved moisture conditions constrain the biome class."),
+                _evidence(
+                    "Canopy cover", _percent(ecology.get("canopy_fraction")),
+                    "supporting", source_map="biomes",
+                    source_map_label="Biomes",
+                    inspector_section="cell-section-climate",
+                    inspector_label="Climate & ecology", source_field="canopy",
+                    note="Vegetation density supports the displayed ecological character."),
+                _evidence(
+                    "Sub-cell ecology and disturbance", "not resolved",
+                    "uncertain", source_map="biomes",
+                    source_map_label="Biomes",
+                    inspector_section="cell-section-climate",
+                    inspector_label="Climate & ecology", source_field="grid scale",
+                    note="Fire, succession, land use, and local habitat mosaics are not resolved here."),
+            ], row=row, column=column, latitude=latitude,
+            longitude=longitude,
+            limitation="A grid-cell biome is not a field survey or a claim of uniform local habitat."))
+
+    if (resources.get("primary_id") is not None
+            and int(resources.get("primary_id")) > 0):
+        subject = str(resources.get("primary") or "Resource province")
+        targets.append(_target(
+            "resource", f"Resource province · {subject}", subject,
+            "The province identifies the strongest saved geological potential, "
+            "with its substrate evidence kept separate from commercial interpretation.",
+            "geological prospectivity proxy",
+            [
+                _evidence(
+                    "Dominant prospectivity", _percent(resources.get("prospectivity")),
+                    "decisive", source_map="resources",
+                    source_map_label="Resource prospectivity",
+                    inspector_section="cell-section-resources",
+                    inspector_label="Geological resources",
+                    source_field="resource_prospectivity",
+                    note="The strongest normalized geological potential selects the displayed province."),
+                _evidence(
+                    "Bedrock", str(geology.get("bedrock") or "not recorded"),
+                    "supporting", source_map="bedrock",
+                    source_map_label="Bedrock",
+                    inspector_section="cell-section-soil",
+                    inspector_label="Soil & substrate", source_field="bedrock_id",
+                    note="The substrate supplies part of the geological context."),
+                _evidence(
+                    "Surface-parent crust age",
+                    _number(geology.get("surface_crust_age_myr"), " Myr"),
+                    "supporting", source_map="crust_history",
+                    source_map_label="Crust age & igneous provinces",
+                    inspector_section="cell-section-soil",
+                    inspector_label="Soil & substrate",
+                    source_field="surface_crust_age_myr",
+                    note="Crustal history helps distinguish plausible deposit families."),
+                _evidence(
+                    "Commercial reserve and extraction", "not simulated",
+                    "uncertain", source_map="resources",
+                    source_map_label="Resource prospectivity",
+                    inspector_section="cell-section-resources",
+                    inspector_label="Geological resources",
+                    source_field="economic evidence",
+                    note="No discovery, grade, reserve, price, infrastructure, or permitting data exists."),
+            ], row=row, column=column, latitude=latitude,
+            longitude=longitude,
+            limitation="Prospectivity is favourable geology, not a proven or economic reserve."))
+
+    rainfall = _number(climate.get("precipitation_annual_mm"), " mm")
+    targets.append(_target(
+        "rainfall", f"Rainfall area · {rainfall} annually", "Local rainfall",
+        "The saved rainfall reading can be traced to the climate maps and its "
+        "local physical context; the fitted climate explanation remains available separately.",
+        "simulated climate field",
+        [
+            _evidence(
+                "Annual rainfall", rainfall, "decisive",
+                source_map="precipitation", source_map_label="Annual rainfall",
+                inspector_section="cell-section-climate",
+                inspector_label="Climate & ecology", source_field="precip_annual",
+                note="This is the saved value represented by the selected rainfall area."),
+            _evidence(
+                "Terrain elevation", _number(surface.get("elevation_m"), " m"),
+                "supporting", source_map="relief",
+                source_map_label="Physical relief",
+                inspector_section="cell-section-ground",
+                inspector_label="Ground & plate", source_field="elevation",
+                note="Relief can lift air or place a cell in a rain shadow."),
+            _evidence(
+                "Prevailing wind speed",
+                _number(climate.get("wind_speed"), " m/s", 1),
+                "supporting", source_map="wind_midsummer",
+                source_map_label="Seasonal winds",
+                inspector_section="cell-section-climate",
+                inspector_label="Climate & ecology", source_field="wind_u/wind_v",
+                note="Saved winds provide transport context; use Explain climate for fitted attribution."),
+            _evidence(
+                "Storms and sub-grid moisture recycling", "not resolved",
+                "uncertain", source_map="precipitation",
+                source_map_label="Annual rainfall",
+                inspector_section="cell-section-climate",
+                inspector_label="Climate & ecology", source_field="grid scale",
+                note="Individual storms and local evapotranspiration are below this model's resolution."),
+        ], row=row, column=column, latitude=latitude,
+        longitude=longitude,
+        limitation="Annual grid rainfall is not a weather forecast or a local precipitation record."))
+
+    route = next((feature for feature in features
+                  if str(feature.get("type") or "") in {"road", "sea_lane"}), None)
+    if route:
+        subject = str(route.get("name") or "Saved route")
+        targets.append(_target(
+            "route", f"Route · {subject}", subject,
+            "This cell intersects a saved least-cost route; local going and "
+            "network context are evidence, while political motives remain authored.",
+            "deterministic route solution",
+            [
+                _evidence(
+                    "Saved network intersection", str(route.get("detail") or route.get("type")),
+                    "decisive", source_map="landmarks_routes",
+                    source_map_label="Landmarks & routes",
+                    inspector_section="cell-section-story",
+                    inspector_label="Story layer", source_field="world_features route",
+                    note="The route geometry itself crosses this inspected grid cell."),
+                _evidence(
+                    "Terrain elevation", _number(surface.get("elevation_m"), " m"),
+                    "supporting", source_map="relief",
+                    source_map_label="Physical relief",
+                    inspector_section="cell-section-ground",
+                    inspector_label="Ground & plate", source_field="elevation",
+                    note="Local relief contributes to travel cost and passability."),
+                _evidence(
+                    "Local settlement fit",
+                    _percent(civilization.get("settlement_suitability")),
+                    "supporting", source_map="civilization",
+                    source_map_label="Settlement",
+                    inspector_section="cell-section-story",
+                    inspector_label="Story layer", source_field="suitability",
+                    note="Settled corridors are useful network context but do not alone determine the route."),
+                _evidence(
+                    "Maintenance, tolls, and political purpose", "not simulated",
+                    "uncertain", source_map="landmarks_routes",
+                    source_map_label="Landmarks & routes",
+                    inspector_section="cell-section-story",
+                    inspector_label="Story layer", source_field="author canon",
+                    note="The solver finds a path; the author decides why people maintain and use it."),
+            ], row=row, column=column, latitude=latitude,
+            longitude=longitude,
+            limitation="A least-cost path is not observed traffic, capacity, safety, or historical inevitability."))
+
+    power = next((feature for feature in features
+                  if str(feature.get("type") or "") == "magical_region"), None)
+    if power or fantasy.get("classification_id") is not None:
+        subject = str((power or {}).get("name") or "Place of power")
+        targets.append(_target(
+            "place_of_power", f"Place of power · {subject}", subject,
+            "The site occupies a saved magical region whose footprint and local "
+            "physical context are measurable; its meaning and wider effects remain canon choices.",
+            "simulated footprint plus generated suggestion",
+            [
+                _evidence(
+                    "Magical-region intensity", _percent(fantasy.get("intensity")),
+                    "decisive", source_map="landmarks_routes",
+                    source_map_label="Landmarks & routes",
+                    inspector_section="cell-section-story",
+                    inspector_label="Story layer", source_field="fantasy_intensity",
+                    note="The saved magical footprint is the direct spatial basis for the site."),
+                _evidence(
+                    "Local biome", str(ecology.get("biome") or "not recorded"),
+                    "supporting", source_map="biomes",
+                    source_map_label="Biomes",
+                    inspector_section="cell-section-climate",
+                    inspector_label="Climate & ecology", source_field="biome_id",
+                    note="Ecological context constrains how the site appears and is approached."),
+                _evidence(
+                    "Local geology", str(geology.get("bedrock") or "not recorded"),
+                    "supporting", source_map="bedrock",
+                    source_map_label="Bedrock",
+                    inspector_section="cell-section-soil",
+                    inspector_label="Soil & substrate", source_field="bedrock_id",
+                    note="Physical substrate provides a grounded setting for authored consequences."),
+                _evidence(
+                    "Meaning and effects beyond the footprint", "author decision",
+                    "uncertain", source_map="landmarks_routes",
+                    source_map_label="Landmarks & routes",
+                    inspector_section="cell-section-story",
+                    inspector_label="Story layer", source_field="lore canon",
+                    note="Atlas does not extend supernatural effects beyond the saved region without author canon."),
+            ], row=row, column=column, latitude=latitude,
+            longitude=longitude,
+            limitation="The footprint is saved evidence; supernatural interpretation is generated or authored lore."))
+
+    preferred = next((kind for kind in (
+        "settlement", "route", "place_of_power", "biome", "resource", "rainfall")
+        if any(target["id"] == kind for target in targets)), "rainfall")
+    return {
+        "schema_version": WHY_HERE_SCHEMA_VERSION,
+        "preferred_target": preferred,
+        "targets": targets,
+        "role_definitions": {
+            "decisive": "Directly selects or defines the displayed result.",
+            "supporting": "Contributes relevant measured context.",
+            "uncertain": "Not resolved by the saved model or requires author canon.",
+        },
+        "persistence": (
+            "Accepting or exporting evidence writes only to the regeneration-safe "
+            "Lore/Codex override layer; simulation fields are unchanged."),
+    }

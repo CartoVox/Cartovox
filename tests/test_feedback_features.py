@@ -165,7 +165,7 @@ class FeedbackFeatureTests(unittest.TestCase):
                     "estimated_well_yield_m3_day": 440.0,
                 }]}, handle)
             cell = inspect_world_cell(root, 67.5, -157.5)
-            self.assertEqual(cell["schema_version"], 14)
+            self.assertEqual(cell["schema_version"], 15)
             self.assertEqual(cell["coordinates"]["row"], 0)
             self.assertEqual(cell["coordinates"]["column"], 0)
             self.assertEqual(cell["civilization"]["realm"], "Aster")

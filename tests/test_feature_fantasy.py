@@ -64,7 +64,7 @@ def test_magical_region_is_named_selectable_and_highlights_all_fragments(tmp_pat
     reading = inspect_world_cell(str(tmp_path), 15.0, -105.0)
     feature = next(row for row in reading["editable_features"]
                    if row["type"] == "magical_region")
-    assert reading["schema_version"] == 14
+    assert reading["schema_version"] == 15
     assert feature == {
         "id": "fantasy:magical_region:4:2-2",
         "domain": "fantasy",

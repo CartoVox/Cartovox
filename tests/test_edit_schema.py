@@ -183,6 +183,11 @@ def test_cell_query_returns_typed_editor_targets_with_geographic_anchor(tmp_path
     assert "remove" in by_type["river"]["actions"]
     assert "remove" in by_type["lake"]["actions"]
     assert "reshape" in by_type["river"]["actions"]
+    why_targets = {
+        target["id"]: target for target in result["why_here"]["targets"]}
+    assert {"settlement", "biome", "rainfall"} <= set(why_targets)
+    assert why_targets["settlement"]["subject"] == "Namar"
+    assert result["why_here"]["preferred_target"] == "settlement"
     assert "reshape" in by_type["lake"]["actions"]
     assert "remove" not in by_type["biome"]["actions"]
     dry_land = inspect_world_cell(str(tmp_path), 22.5, -157.5)

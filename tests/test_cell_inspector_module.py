@@ -34,12 +34,20 @@ def _run(script):
         const inspector=control('cell-inspector'),title=control('title');
         const body=control('body'),why=control('cell-why');
         const extra=control('cell-why-extra');
+        const whyHereContent=control('cell-why-here-content');
+        const whyHereStatus=control('cell-why-here-status');
+        const storySection=control('cell-section-story');
+        storySection.scrollIntoView=()=>{{storySection.scrolled=true;}};
+        storySection.focus=()=>{{storySection.focused=true;}};
         document.getElementById=id=>id==='cell-why'?why:
-          id==='cell-why-extra'?extra:null;
+          id==='cell-why-extra'?extra:
+          id==='cell-why-here-content'?whyHereContent:
+          id==='cell-why-here-status'?whyHereStatus:
+          id==='cell-section-story'?storySection:null;
         const elements={{cellInspector:inspector,cellInspectorTitle:title,
           cellInspectorBody:body}};
         const state={{activeWorldId:'world-a',activeLayer:'relief'}};
-        const baseContext={{document,state,elements,cellResponseSchemaVersion:14,
+        const baseContext={{document,state,elements,cellResponseSchemaVersion:15,
           escapeHtml:value=>String(value).replaceAll('<','&lt;'),
           displayUnit:(kind,value)=>`${{kind}}:${{value}}`,
           displayUnitRange:(kind,values)=>`${{kind}}:${{values.join('/')}}`,
@@ -56,7 +64,7 @@ def _run(script):
 
 def _cell(region_name="Second Vale"):
     return {
-        "schema_version": 14,
+        "schema_version": 15,
         "coordinates": {
             "row": 2,
             "column": 3,
@@ -80,6 +88,33 @@ def _cell(region_name="Second Vale"):
     }
 
 
+def _why_here():
+    return {
+        "schema_version": 1,
+        "preferred_target": "biome",
+        "persistence": "Lore only; simulation fields are unchanged.",
+        "targets": [{
+            "id": "biome",
+            "label": "Biome · Woodland",
+            "subject": "Woodland",
+            "summary": "Saved climate fields determine this classification.",
+            "classification": "deterministic derivative",
+            "limitation": "This is not a field survey.",
+            "canon_slug": "why-here-biome-3-4-woodland",
+            "provenance_markdown": "# Why here? — Woodland\n\n## Measured evidence",
+            "evidence": [{
+                "label": "Köppen climate", "value": "Cfb",
+                "role": "decisive", "note": "Primary input.",
+                "source_map": "koppen",
+                "source_map_label": "Köppen climate",
+                "inspector_section": "cell-section-story",
+                "inspector_label": "Story layer",
+                "source_field": "koppen",
+            }],
+        }],
+    }
+
+
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_init_is_idempotent_and_dispose_removes_the_delegated_listener():
     result = _run("""
@@ -89,9 +124,11 @@ def test_init_is_idempotent_and_dispose_removes_the_delegated_listener():
       controller.dispose();controller.dispose();
       process.stdout.write(JSON.stringify({before,
         after:document.listeners.get('click').size,
+        changeAfter:document.listeners.get('change').size,
         initialized:controller.isInitialized()}));
     """)
-    assert result == {"before": 1, "after": 0, "initialized": False}
+    assert result == {
+        "before": 1, "after": 0, "changeAfter": 0, "initialized": False}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -165,6 +202,54 @@ def test_cell_names_use_the_canonical_rename_path_and_refresh_the_reading():
     assert "Old City" in result["before"]
     assert result["renames"] == [["cities:C1", "Old City"]]
     assert result["reads"] == 2
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_why_here_links_sources_and_exports_evidence_to_codex_without_simulation_write():
+    payload = _cell()
+    payload["why_here"] = _why_here()
+    cell = json.dumps(payload)
+    result = _run(f"""
+      const requests=[],maps=[],changed=[];
+      const fetch=async (url,options={{}})=>{{
+        requests.push([url,options]);
+        if(url.includes('/cell?')) return {{ok:true,json:async()=>({cell})}};
+        if(!options.method) return {{ok:true,json:async()=>({{
+          overrides:{{notes:{{existing:'keep me'}}}}
+        }})}};
+        const saved=JSON.parse(options.body).overrides;
+        return {{ok:true,json:async()=>({{overrides:saved,lore:{{notes:[]}}}})}};
+      }};
+      const controller=cellInspector.create({{...baseContext,fetch,
+        selectMapView:id=>maps.push(id),
+        requestTextInput:async()=> 'A sacred grove protected by local law.',
+        onLoreChanged:value=>changed.push(value)}});
+      controller.init();await controller.inspect(7,8);
+      const rendered=body.innerHTML;
+      const click=[...document.listeners.get('click')][0];
+      await click({{target:{{closest:selector=>
+        selector==='[data-why-source-map]'?{{dataset:{{whySourceMap:'koppen'}}}}:null}}}});
+      await click({{target:{{closest:selector=>
+        selector==='[data-why-inspector-section]'?{{dataset:{{whyInspectorSection:'cell-section-story'}}}}:null}}}});
+      await controller.persistWhyHere('canon','biome');
+      const patch=requests.find(row=>row[1].method==='PATCH');
+      const notes=JSON.parse(patch[1].body).overrides.notes;
+      process.stdout.write(JSON.stringify({{rendered,maps,notes,
+        changed:changed.length,scrolled:storySection.scrolled,
+        focused:storySection.focused,status:whyHereStatus.textContent}}));
+    """)
+    assert 'id="cell-why-target"' in result["rendered"]
+    assert 'data-evidence-role="decisive"' in result["rendered"]
+    assert 'data-why-source-map="koppen"' in result["rendered"]
+    assert result["maps"] == ["koppen"]
+    assert result["scrolled"] is True
+    assert result["focused"] is True
+    assert result["notes"]["existing"] == "keep me"
+    exported = result["notes"]["why-here-biome-3-4-woodland"]
+    assert "A sacred grove protected by local law." in exported
+    assert "## Measured evidence" in exported
+    assert result["changed"] == 1
+    assert "Simulation fields were not changed" in result["status"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

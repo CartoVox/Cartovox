@@ -24,7 +24,7 @@ from .hydrology import (
 )
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 14
+CELL_RESPONSE_SCHEMA_VERSION = 15
 
 # One source of truth for the editor's generated-feature affordances.  The
 # inspector uses this matrix directly and tests assert the complete public
@@ -458,7 +458,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             "actions": _feature_actions("island" if is_island else "surface"),
         })
 
-        return {
+        result = {
             "schema_version": CELL_RESPONSE_SCHEMA_VERSION,
             "coordinates": {
                 "latitude": _round(latitude, 4),
@@ -680,3 +680,6 @@ def inspect_world_cell(world_dir: str, latitude: float,
             },
             "editable_features": editable_features,
         }
+        from .why_here import build_why_here
+        result["why_here"] = build_why_here(result)
+        return result

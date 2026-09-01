@@ -5910,6 +5910,43 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 }
 
 /* "Why is the climate here?" — attribution, with its residual shown. */
+.cell-why-target-label {
+  display: block; margin-bottom: 5px; color: var(--ink-3);
+  font-size: 0.6875rem; font-weight: 650;
+}
+.cell-why-here select { width: 100%; margin-bottom: 9px; }
+.cell-why-summary { margin: 0 0 8px; }
+.cell-why-summary p,
+.cell-causal-factor p { margin: 5px 0; font-size: 0.71875rem; line-height: 1.45; }
+.cell-evidence-class,
+.cell-evidence-role {
+  display: inline-flex; align-items: center; padding: 2px 6px;
+  border: 1px solid var(--line); border-radius: 999px;
+  color: var(--ink-2); background: var(--bg-raised);
+  font-size: 0.59375rem; font-weight: 750; letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.cell-causal-factor {
+  margin: 7px 0; padding: 8px 9px;
+  border: 1px solid var(--line); border-left: 3px solid var(--ink-3);
+  border-radius: var(--r-sm); background: color-mix(in srgb, var(--bg-raised) 82%, transparent);
+}
+.cell-causal-factor[data-evidence-role="decisive"] { border-left-color: var(--accent); }
+.cell-causal-factor[data-evidence-role="supporting"] { border-left-color: var(--ok); }
+.cell-causal-factor[data-evidence-role="uncertain"] { border-left-color: var(--warning); }
+.cell-causal-factor-head {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center; gap: 6px; font-size: 0.6875rem;
+}
+.cell-causal-factor-head strong { overflow-wrap: anywhere; }
+.cell-causal-factor-head > span:last-child { color: var(--ink-2); text-align: right; }
+.cell-causal-links,
+.cell-why-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.cell-causal-links .btn { min-height: 28px; padding: 3px 7px; font-size: 0.625rem; }
+.cell-why-actions { margin-top: 9px; }
+.cell-inspector-body section[tabindex="-1"]:focus {
+  outline: 2px solid var(--accent); outline-offset: -2px;
+}
 .cell-why-block { margin: 8px 0 12px; }
 .cell-why-head strong { font-size: 1rem; }
 .cell-why-base, .cell-why-residual { opacity: 0.72; }
