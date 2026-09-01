@@ -143,15 +143,20 @@ def test_numbered_map_points_align_to_the_plate_and_open_farming_details():
         markup:pointOverlay.innerHTML,left:pointOverlay.style.left,
         top:pointOverlay.style.top,width:pointOverlay.style.width,
         viewBox:pointOverlay.attrs.get('viewBox'),
-        transform:marker.attrs.get('transform'),calls}));
+        transform:marker.attrs.get('transform'),active:marker.classes.has('is-active'),
+        pressed:marker.attrs.get('aria-pressed'),calls}));
     """)
     assert result["hidden"] is False
     assert "Agricultural cradle #1" in result["markup"]
+    assert 'class="map-point-affordance" r="11"' in result["markup"]
+    assert 'class="map-point-hit" r="18"' in result["markup"]
     assert result["left"] == "20px"
     assert result["top"] == "30px"
     assert result["width"] == "720px"
     assert result["viewBox"] == "0 0 720.000 360.000"
     assert result["transform"] == "translate(180.000 270.000)"
+    assert result["active"] is True
+    assert result["pressed"] == "true"
     assert result["calls"] == [
         [12.5, -24, {"focusSection": "cell-section-story"}]
     ]

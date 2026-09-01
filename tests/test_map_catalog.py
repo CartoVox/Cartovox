@@ -428,6 +428,7 @@ class MapCatalogTests(unittest.TestCase):
                 "detail": "Open the saved farming evidence for this cell.",
                 "latitude": 0.0,
                 "longitude": 0.0,
+                "overlay_key": "cradles",
                 "inspector_section": "cell-section-story",
             }])
 

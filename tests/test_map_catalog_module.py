@@ -189,6 +189,35 @@ def test_dynamic_map_url_is_stable_and_keeps_variants_and_overlays():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_numbered_markers_follow_their_dynamic_overlay_and_explain_the_action():
+    result = _run("""
+      const rendered=[];
+      const point={id:'cradle_00',overlay_key:'cradles',latitude:12.5,
+        longitude:-24,label:'Agricultural cradle #1'};
+      const view={id:'domestication',group:'life_society',title:'Domestication',
+        description:'Farming',available:true,url:'/domestication.png',
+        inspectable:true,layout:'world-map',interaction_points:[point],
+        dynamic:{endpoint:'/dynamic?view=domestication',categories:[],
+          overlays:[{key:'cradles',default:true}]}};
+      const state={...baseState,activeLayer:'domestication',mapCatalog:[view]};
+      const controller=mapCatalog.create({document,window:windowTarget,state,
+        elements,URL,origin:'http://localhost:8125',requestAnimationFrame:()=>{},
+        renderMapInteractionPoints:value=>rendered.push(
+          (value?.interaction_points||[]).map(row=>row.id))});
+      controller.displayMapView(view);
+      const before=coords.textContent;
+      controller.dynamicMapFilter(view).overlays.cradles=false;
+      controller.refreshActiveDynamicMap();
+      process.stdout.write(JSON.stringify({rendered,before,after:coords.textContent}));
+    """)
+    assert result == {
+        "rendered": [["cradle_00"], []],
+        "before": "1 clickable pin",
+        "after": "Hover for coordinates · click to inspect",
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_evidence_filter_selects_a_matching_map_and_renders_scale_and_limit():
     result = _run("""
       const classes=[

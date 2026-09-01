@@ -1534,50 +1534,59 @@ a { color: inherit; text-decoration: none; }
   pointer-events: none;
 }
 .map-evidence-toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  padding: 7px 14px 9px;
+  padding: 8px 14px 10px;
   border-bottom: 1px solid var(--line);
-}
-.map-evidence-toolbar > label {
-  display: grid;
-  gap: 3px;
-  max-width: 180px;
-}
-.map-evidence-toolbar > label > span {
-  color: var(--ink-3); font-size: 0.53125rem; font-weight: 750;
-  letter-spacing: .07em; text-transform: uppercase;
-}
-.map-evidence-toolbar select {
-  width: 100%; height: 27px; padding: 0 25px 0 7px;
-  border: 1px solid var(--line-strong); border-radius: var(--r-sm);
-  background: var(--bg-sunken); color: var(--ink-3);
-  font: 600 0.59375rem var(--sans);
+  background: color-mix(in srgb, var(--bg-sunken) 48%, transparent);
 }
 .active-map-evidence {
   min-width: 0;
-  border: 1px solid transparent;
+  overflow: hidden;
+  border: 1px solid var(--line);
   border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--bg-raised) 76%, transparent);
+  --map-evidence-colour: var(--accent-hi);
+  --map-evidence-tint: var(--accent-dim);
 }
-.active-map-evidence[open] {
-  padding: 6px 8px 7px;
-  border-color: var(--line);
-  background: var(--bg-raised);
+.active-map-evidence[data-evidence-class="simulated_field"] {
+  --map-evidence-colour: #8ed5bd;
+  --map-evidence-tint: rgba(76, 164, 134, .18);
+}
+.active-map-evidence[data-evidence-class="deterministic_derivative"] {
+  --map-evidence-colour: #98c9e7;
+  --map-evidence-tint: rgba(74, 143, 181, .18);
+}
+.active-map-evidence[data-evidence-class="proxy"],
+.active-map-evidence[data-evidence-class="heuristic"] {
+  --map-evidence-colour: #e4c47e;
+  --map-evidence-tint: rgba(190, 143, 58, .18);
+}
+.active-map-evidence[data-evidence-class="authored_override"],
+.active-map-evidence[data-evidence-class="scenario"] {
+  --map-evidence-colour: #d9afe6;
+  --map-evidence-tint: rgba(157, 87, 179, .18);
 }
 .active-map-evidence summary {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
+  min-height: 34px;
+  padding: 6px 9px;
   list-style: none;
   cursor: pointer;
 }
+.active-map-evidence summary:hover {
+  background: color-mix(in srgb, var(--map-evidence-tint) 50%, transparent);
+}
+.active-map-evidence summary:focus-visible {
+  outline: 2px solid var(--map-evidence-colour);
+  outline-offset: -2px;
+}
+.active-map-evidence[open] summary { border-bottom: 1px solid var(--line); }
 .active-map-evidence summary::-webkit-details-marker { display: none; }
 .map-evidence-kicker {
-  color: var(--ink-3);
-  font-size: 0.53125rem;
+  color: var(--ink-2);
+  font-size: 0.5625rem;
   font-weight: 750;
   letter-spacing: .07em;
   text-transform: uppercase;
@@ -1592,9 +1601,10 @@ a { color: inherit; text-decoration: none; }
   white-space: nowrap;
 }
 .map-evidence-class {
-  padding: 2px 6px; border: 1px solid var(--accent-line);
-  border-radius: var(--r-pill); color: var(--accent-hi);
-  background: color-mix(in srgb, var(--accent-dim) 70%, transparent);
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--map-evidence-colour) 48%, transparent);
+  border-radius: var(--r-pill); color: var(--map-evidence-colour);
+  background: var(--map-evidence-tint);
   font-size: 0.53125rem; font-weight: 750; letter-spacing: .035em;
   white-space: nowrap;
 }
@@ -1602,15 +1612,14 @@ a { color: inherit; text-decoration: none; }
   margin-left: auto;
   color: var(--ink-3);
   font-size: 0.53125rem;
+  font-weight: 700;
 }
-.map-evidence-disclosure::after { content: ' +'; }
-.active-map-evidence[open] .map-evidence-disclosure::after { content: ' −'; }
+.map-evidence-disclosure::after { content: '  +'; color: var(--map-evidence-colour); }
+.active-map-evidence[open] .map-evidence-disclosure::after { content: '  −'; }
 .map-evidence-details {
   display: grid;
-  gap: 3px;
-  margin-top: 7px;
-  padding-top: 6px;
-  border-top: 1px solid var(--line);
+  gap: 9px;
+  padding: 9px 10px 10px;
 }
 .map-evidence-details strong {
   color: var(--ink-2);
@@ -1618,11 +1627,46 @@ a { color: inherit; text-decoration: none; }
   font-weight: 650;
   line-height: 1.35;
 }
-.map-evidence-details > span,
-.map-evidence-details p {
+.map-evidence-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.map-evidence-facts > div {
+  display: grid;
+  grid-template-columns: 75px minmax(0, 1fr);
+  gap: 8px;
+}
+.map-evidence-facts dt {
+  color: var(--ink-3);
+  font-size: 0.53125rem;
+  font-weight: 750;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+.map-evidence-facts dd {
   margin: 0;
   color: var(--ink-3);
   font-size: 0.59375rem; line-height: 1.35;
+}
+.map-evidence-filter-control {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.map-evidence-filter-control > span {
+  color: var(--ink-3);
+  font-size: 0.5625rem;
+  font-weight: 700;
+}
+.map-evidence-filter-control select {
+  width: 100%; height: 29px; padding: 0 27px 0 8px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm);
+  background: var(--bg-sunken); color: var(--ink-2);
+  font: 600 0.59375rem var(--sans);
 }
 .map-category-bar {
   display: flex;
@@ -1971,7 +2015,7 @@ a { color: inherit; text-decoration: none; }
   align-content: start;
   gap: 2px;
 }
-.map-scenario-evidence strong { color: var(--ink-1); font-size: .72rem; }
+.map-scenario-evidence strong { color: var(--ink); font-size: .72rem; }
 .map-scenario-evidence span { color: var(--ink-3); font-size: .65rem; line-height: 1.35; }
 .map-scenario-evidence dl {
   display: grid;
@@ -1988,7 +2032,7 @@ a { color: inherit; text-decoration: none; }
 }
 .map-scenario-evidence dd {
   margin: 2px 0 0;
-  color: var(--ink-1);
+  color: var(--ink);
   font-size: .72rem;
   font-variant-numeric: tabular-nums;
 }
@@ -2575,6 +2619,16 @@ input[type=range]::-moz-range-thumb {
   cursor: pointer;
   outline: none;
 }
+.map-point-affordance {
+  fill: rgba(12, 14, 18, .08);
+  pointer-events: none;
+  stroke: rgba(255, 230, 166, .74);
+  stroke-width: 1.5;
+  stroke-dasharray: 2.5 2.5;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .9));
+  transition: fill .12s, r .12s, stroke .12s, stroke-width .12s;
+}
 .map-point-hit {
   fill: rgba(255, 255, 255, .001);
   pointer-events: all;
@@ -2587,6 +2641,15 @@ input[type=range]::-moz-range-thumb {
 .map-point-marker:focus .map-point-hit {
   fill: rgba(242, 200, 109, .14);
   stroke: rgba(255, 230, 166, .96);
+}
+.map-point-marker:hover .map-point-affordance,
+.map-point-marker:focus-visible .map-point-affordance,
+.map-point-marker.is-active .map-point-affordance {
+  r: 14px;
+  fill: rgba(242, 200, 109, .18);
+  stroke: rgba(255, 236, 187, 1);
+  stroke-width: 2;
+  stroke-dasharray: none;
 }
 .measure-map-overlay {
   position: absolute;
@@ -2663,13 +2726,6 @@ input[type=range]::-moz-range-thumb {
 /* The library has an external toolbar handle, so its collapsed element does
    not need to leave an empty panel shell behind in the compact stack. */
 #tab-studio #generated-map-library.is-panel-collapsed { display: none; }
-/* Focus is a temporary presentation state, not an editor reset. The panels
-   and overlays remain live underneath it, so restoring the workspace also
-   restores measurement points and every in-panel draft exactly as it was. */
-body.world-map-focused #tab-studio #world-planet,
-body.world-map-focused #tab-studio #map-measure-panel,
-body.world-map-focused #tab-studio #measure-map-overlay,
-body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 .hud-action {
   min-height: 30px;
   padding: 0 10px;
@@ -7714,3 +7770,12 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   cursor: pointer;
 }
 .preflight-notice-close:hover { color: var(--ink); }
+
+/* Focus is a temporary presentation state, not an editor reset. Keep this
+   after the responsive workspace rules so the hidden reading key cannot be
+   reintroduced by a later layout declaration. Restoring the workspace also
+   restores measurement points, visible classes, and in-panel drafts. */
+body.world-map-focused #tab-studio #world-planet,
+body.world-map-focused #tab-studio #map-measure-panel,
+body.world-map-focused #tab-studio #measure-map-overlay,
+body.world-map-focused #tab-studio #map-layer-legend { display: none; }

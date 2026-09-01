@@ -81,6 +81,7 @@ def test_numbered_domestication_cradles_publish_inspectable_hit_targets(tmp_path
         "detail": "Founder crops: Ember wheat",
         "latitude": 12.5,
         "longitude": -24.0,
+        "overlay_key": "cradles",
         "inspector_section": "cell-section-story",
     }]
     assert "interaction_points" not in by_id["relief"]

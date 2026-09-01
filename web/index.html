@@ -1710,23 +1710,31 @@
                 </div>
               </div>
               <div class="map-evidence-toolbar">
-                <label for="map-evidence-filter">
-                  <span>Filter by evidence</span>
-                  <select id="map-evidence-filter" aria-label="Filter maps by evidence class">
-                    <option value="all">All evidence classes</option>
-                  </select>
-                </label>
                 <details id="active-map-evidence" class="active-map-evidence">
                   <summary>
-                    <span class="map-evidence-kicker">Evidence</span>
+                    <span class="map-evidence-kicker">Map source</span>
                     <span id="active-map-evidence-class" class="map-evidence-class">Unavailable</span>
                     <span id="active-map-projection" class="map-projection-badge">Projection unavailable</span>
-                    <span class="map-evidence-disclosure">Details</span>
+                    <span class="map-evidence-disclosure">About</span>
                   </summary>
                   <div class="map-evidence-details" role="status" aria-live="polite">
                     <strong id="active-map-evidence-definition">What this map represents will appear here.</strong>
-                    <span id="active-map-evidence-scale">Open a saved map to see scale.</span>
-                    <p id="active-map-evidence-limitation">Known limitations will appear here.</p>
+                    <dl class="map-evidence-facts">
+                      <div>
+                        <dt>Working scale</dt>
+                        <dd id="active-map-evidence-scale">Open a saved map to see scale.</dd>
+                      </div>
+                      <div>
+                        <dt>Known limits</dt>
+                        <dd id="active-map-evidence-limitation">Known limitations will appear here.</dd>
+                      </div>
+                    </dl>
+                    <label class="map-evidence-filter-control" for="map-evidence-filter">
+                      <span>Show maps by source</span>
+                      <select id="map-evidence-filter" aria-label="Filter maps by evidence source">
+                        <option value="all">All map sources</option>
+                      </select>
+                    </label>
                   </div>
                 </details>
               </div>

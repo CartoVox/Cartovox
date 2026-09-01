@@ -63,6 +63,9 @@ HOME = {
     # --- the map library -------------------------------------------------
     "layer-scroll-prev": "MODE:library",
     "layer-scroll-next": "MODE:library",
+    "active-map-evidence": "MODE:library",
+    "map-evidence-filter": "MODE:library",
+    "btn-download-map-provenance": "MODE:library",
 
     # --- map tools, each armed from the HUD ------------------------------
     "btn-map-measure": PERSISTENT,
@@ -151,6 +154,9 @@ HOME = {
     "btn-download-current-map": "MODE:export",
     "btn-open-current-map": "MODE:export",
     "btn-dl-mercator": "MODE:export",
+    "btn-dl-robinson": "MODE:export",
+    "btn-dl-mollweide": "MODE:export",
+    "btn-dl-equal-earth": "MODE:export",
     "btn-dl-svg": "MODE:export",
     "btn-dl-vector-zip": "MODE:export",
     "btn-dl-geojson": "MODE:export",

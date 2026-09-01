@@ -1199,6 +1199,7 @@ def _domestication_interaction_points(world_dir: str) -> list[dict]:
                        else "Open the saved farming evidence for this cell."),
             "latitude": round(latitude, 6),
             "longitude": round((longitude + 180.0) % 360.0 - 180.0, 6),
+            "overlay_key": "cradles",
             "inspector_section": "cell-section-story",
         })
     return points

@@ -179,8 +179,10 @@
              data-lat="${Number(point.latitude)}"
              data-lon="${Number(point.longitude)}"
              data-inspector-section="${escape(point.inspector_section || '')}"
+             aria-pressed="false"
              aria-label="${escape(point.label)}. ${escape(point.detail || '')}">
-            <circle class="map-point-hit" r="13"></circle>
+            <circle class="map-point-affordance" r="11"></circle>
+            <circle class="map-point-hit" r="18"></circle>
             <title>${escape(point.label)} — ${escape(point.detail || 'Open details')}</title>
           </g>`).join('') : '';
         if (visible) syncMapPointOverlay();
@@ -213,6 +215,12 @@
         if (!marker) return;
         event.preventDefault?.();
         event.stopPropagation?.();
+        elements.mapPointOverlay?.querySelectorAll?.('.map-point-marker')
+          .forEach(candidate => {
+            const active = candidate === marker;
+            candidate.classList?.toggle?.('is-active', active);
+            candidate.setAttribute?.('aria-pressed', String(active));
+          });
         context.inspectMapCell?.(
           Number(marker.dataset.lat), Number(marker.dataset.lon), {
             focusSection: marker.dataset.inspectorSection || '',

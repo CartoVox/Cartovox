@@ -230,7 +230,7 @@
         if (elements.mapCategoryBar) elements.mapCategoryBar.innerHTML = '';
         if (elements.mapEvidenceFilter) {
           elements.mapEvidenceFilter.innerHTML =
-            '<option value="all">All evidence classes</option>';
+            '<option value="all">All map sources</option>';
           elements.mapEvidenceFilter.value = 'all';
           elements.mapEvidenceFilter.disabled = true;
         }
@@ -481,6 +481,8 @@
         if (elements.activeMapEvidenceClass) {
           elements.activeMapEvidenceClass.textContent = evidence?.primary_label
             || 'Unavailable';
+          elements.activeMapEvidenceClass.title =
+            evidence?.classification_summary || '';
         }
         if (elements.activeMapEvidenceDefinition) {
           elements.activeMapEvidenceDefinition.textContent =
@@ -508,6 +510,25 @@
           elements.activeMapEvidence.dataset.evidenceClass =
             evidence?.primary_class || 'unavailable';
         }
+      }
+
+      function visibleInteractionPoints(view) {
+        const points = view?.interaction_points || [];
+        if (!view?.dynamic || !points.length) return points;
+        const filter = dynamicMapFilter(view);
+        return points.filter(point => !point.overlay_key
+          || filter?.overlays?.[point.overlay_key] !== false);
+      }
+
+      function renderInteractionPoints(view) {
+        if (!view) {
+          context.renderMapInteractionPoints?.(null);
+          return;
+        }
+        context.renderMapInteractionPoints?.({
+          ...view,
+          interaction_points: visibleInteractionPoints(view),
+        });
       }
 
       function renderMapCatalog() {
@@ -683,9 +704,15 @@
             || `${view.title} map for the active world`;
         }
         if (elements.mapMouseCoords) {
+          const points = visibleInteractionPoints(view);
           elements.mapMouseCoords.textContent = view.inspectable === false
             ? 'Composite or illustrated sheet · cell inspection is unavailable'
-            : 'Hover for coordinates · click to inspect';
+            : (points.length
+              ? `${points.length} clickable pin${points.length === 1 ? '' : 's'}`
+              : 'Hover for coordinates · click to inspect');
+          elements.mapMouseCoords.title = points.length
+            ? 'Select any numbered pin to open its saved farming details.'
+            : '';
         }
       }
 
@@ -702,7 +729,7 @@
         updateMapViewDetails(view, activeUrl);
         context.updateMapDetailControl?.(view);
         context.renderMapLayerLegend?.(view);
-        context.renderMapInteractionPoints?.(view);
+        renderInteractionPoints(view);
         const image = elements.activeMapImg;
         if (!image) return;
         setMapFiltering(image, Boolean(view.dynamic));
@@ -757,6 +784,7 @@
         state.mapDetailFailedUrl = null;
         updateMapViewDetails(view, activeUrl);
         context.renderMapLayerLegend?.(view);
+        renderInteractionPoints(view);
         context.updateMapDetailControl?.(view);
         const image = elements.activeMapImg;
         if (!image) return;
@@ -993,6 +1021,8 @@
         renderMapLibraryEntry,
         renderEvidenceFilter,
         renderActiveMapEvidence,
+        visibleInteractionPoints,
+        renderInteractionPoints,
         renderMapCatalog,
         selectMapGroup,
         dynamicMapFilterKey,
