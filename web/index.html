@@ -1809,16 +1809,20 @@
                         <input type="range" id="editor-strength-slider" min="0.05" max="1" step="0.05" value="0.8">
                         <output id="editor-strength-val">80%</output>
                       </label>
-                      <label class="settlement-authoring-control"
-                             data-sculpt-control="settlement" hidden>
-                        <span>Settlement rank</span>
+                      <div class="settlement-authoring-control"
+                           data-sculpt-control="settlement" hidden>
+                        <label for="editor-settlement-tier">Settlement rank</label>
                         <select id="editor-settlement-tier">
+                          <option value="auto">Auto · fit + regional spacing</option>
                           <option value="town">Town</option>
                           <option value="regional">Regional centre</option>
                           <option value="capital">Capital / hearth</option>
                         </select>
+                        <label for="editor-settlement-name">Name</label>
+                        <input id="editor-settlement-name" type="text"
+                               maxlength="80" placeholder="Generate automatically">
                         <small>Sites below 20% suitability are protected from accidental placement.</small>
-                      </label>
+                      </div>
                     </div>
                     <section id="feature-selection-panel" class="feature-selection-panel" hidden
                              aria-live="polite" aria-labelledby="feature-selection-name">
@@ -1869,6 +1873,14 @@
                         <div role="group" aria-label="Move selected settlement">
                           <button type="button" id="feature-selection-move"
                                   class="btn btn-secondary btn-sm">Choose new location</button>
+                        </div>
+                      </div>
+                      <div id="feature-selection-naming-actions"
+                           class="feature-selection-reshape-actions" hidden>
+                        <span>Canonical name</span>
+                        <div role="group" aria-label="Rename selected feature">
+                          <button type="button" id="feature-selection-rename"
+                                  class="btn btn-secondary btn-sm">Rename everywhere</button>
                         </div>
                       </div>
                       <p id="feature-selection-next">Choose a generated feature to see the actions available for it.</p>

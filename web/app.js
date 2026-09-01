@@ -6,7 +6,7 @@ const SIMULATION_HEALTH_SCHEMA_VERSION = 3;
 // Keep this in lockstep with world.cell_inspector.CELL_RESPONSE_SCHEMA_VERSION.
 // The desktop bundle owns both halves of this contract; a focused regression
 // test fails the build if one changes without the other.
-const CELL_RESPONSE_SCHEMA_VERSION = 13;
+const CELL_RESPONSE_SCHEMA_VERSION = 14;
 const WORLD_PANEL_COLLAPSE_KEY = 'atlasStudio.worldPanelCollapsed';
 const BEST_MAP_DRAWING_KEY_PREFIX = 'atlasStudio.bestMapDrawing.';
 const Formatting = window.AtlasFormatting;
@@ -966,6 +966,7 @@ const cellInspectorDomain = window.AtlasCellInspector.create({
   cellResponseSchemaVersion: CELL_RESPONSE_SCHEMA_VERSION,
   claimWorldPanel,
   showLandRegionPage,
+  renameCanonicalName: renameCanonicalNameFromMap,
 });
 
 const mapInteractionsDomain = window.AtlasMapInteractions.create({
@@ -2537,6 +2538,18 @@ async function lockName(entityId, suggested) {
   return codexContentDomain.lockName(entityId, suggested);
 }
 
+async function renameCanonicalNameFromMap(entityId, currentName) {
+  const selected = await codexContentDomain.lockName(
+    entityId, undefined, {
+      title: `Rename ${currentName || 'feature'}`,
+      description: 'This becomes the canonical name in maps, lore, search, handbooks and exports. Labelled raster maps are marked for refresh.',
+      initial: currentName || '',
+      confirmLabel: 'Rename everywhere',
+    });
+  if (selected && currentMapView()?.dynamic) refreshActiveDynamicMap();
+  return selected;
+}
+
 // ==========================================================================
 // Deep-Time Geological Foundry
 // ==========================================================================
@@ -2695,6 +2708,7 @@ window.AtlasEditorBridge = Object.freeze({
   setMapMeasureEnabled,
   requestTextInput,
   requestConfirmation,
+  renameCanonicalName: renameCanonicalNameFromMap,
   notify: announceInteraction,
   pollGenerationLogs,
 });

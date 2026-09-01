@@ -64,7 +64,7 @@ def test_magical_region_is_named_selectable_and_highlights_all_fragments(tmp_pat
     reading = inspect_world_cell(str(tmp_path), 15.0, -105.0)
     feature = next(row for row in reading["editable_features"]
                    if row["type"] == "magical_region")
-    assert reading["schema_version"] == 13
+    assert reading["schema_version"] == 14
     assert feature == {
         "id": "fantasy:magical_region:4:2-2",
         "domain": "fantasy",
@@ -149,9 +149,9 @@ def test_fantasy_edits_refresh_metadata_and_the_derived_leyline_network(tmp_path
 
 def test_edit_capability_matrix_covers_every_generated_feature_family():
     assert FEATURE_EDIT_ACTIONS == {
-        "settlement": ("select", "remove", "reshape"),
+        "settlement": ("select", "rename", "remove", "reshape"),
         "route": ("select", "remove", "reshape"),
-        "realm": ("select", "reshape"),
+        "realm": ("select", "rename", "reshape"),
         "river": ("select", "remove", "reshape"),
         "lake": ("select", "remove", "reshape"),
         "natural_region": ("select", "reshape"),

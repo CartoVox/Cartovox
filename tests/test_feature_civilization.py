@@ -76,13 +76,15 @@ def test_author_can_place_ranked_settlement_only_on_viable_land(tmp_path):
     _world(tmp_path)
     result = build_settlement_feature_operation(
         str(tmp_path), None, "add", settlement_tier="regional",
+        settlement_name="Merewatch",
         target_latitude=-36.0, target_longitude=67.5,
         expected_revision="r0004")
     operation = result["operation"]
     assert operation["action"] == "add"
     assert operation["feature_role"] == "s"
     assert operation["settlement_tier"] == "regional"
-    assert operation["feature_action_label"] == "Place new regional centre"
+    assert operation["author_name"] == "Merewatch"
+    assert operation["feature_action_label"] == "Place Merewatch"
     assert result["summary"]["source"] is None
     assert result["summary"]["target_suitability"] >= 0.2
     assert int((_pixels(result["preview_overlay"])[:, :, 3] > 0).sum()) > 1
@@ -91,6 +93,20 @@ def test_author_can_place_ranked_settlement_only_on_viable_land(tmp_path):
         build_settlement_feature_operation(
             str(tmp_path), None, "add", settlement_tier="town",
             target_latitude=72.0, target_longitude=-157.5)
+
+
+def test_auto_rank_uses_suitability_and_major_centre_spacing(tmp_path):
+    _world(tmp_path)
+    result = build_settlement_feature_operation(
+        str(tmp_path), None, "add", settlement_tier="auto",
+        target_latitude=-36.0, target_longitude=67.5)
+    operation = result["operation"]
+    basis = result["summary"]["placement_basis"]
+    assert operation["settlement_tier"] == "regional"
+    assert operation["feature_role"] == "s"
+    assert basis["rule"] == "suitability_and_major_centre_spacing"
+    assert basis["resolved_tier"] == "regional"
+    assert basis["nearest_major_centre_degrees"] > 0
 
 
 class _Civilization:
@@ -132,6 +148,7 @@ def test_civilization_changes_move_and_remove_before_settlement_build(tmp_path):
         "feature_type": "settlement",
         "feature_id": "civilization:settlement:author",
         "feature_role": "s", "settlement_tier": "regional",
+        "author_name": "Merewatch",
         "lat": -36.0, "lon": 22.5,
         "target_lat": -36.0, "target_lon": 22.5,
     }]
@@ -145,4 +162,5 @@ def test_civilization_changes_move_and_remove_before_settlement_build(tmp_path):
     assert len(civilization.secondary) == 1
     assert civilization.secondary[0]["author_placed"] is True
     assert civilization.secondary[0]["author_tier"] == "regional"
+    assert civilization.secondary[0]["author_name"] == "Merewatch"
     assert civilization.port_refreshes == 1

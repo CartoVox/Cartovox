@@ -638,14 +638,16 @@ async function applySuggestedNameBatch() {
   }
 };
 
-async function lockName(entityId, suggested) {
+async function lockName(entityId, suggested, options = {}) {
   if (!state.activeWorldId) return;
   const selected = suggested || await requestTextInput({
-    title: 'Lock a canonical name',
-    description: 'Choose the name that every lore and text export should use.',
-    confirmLabel: 'Lock name',
+    title: options.title || 'Lock a canonical name',
+    description: options.description
+      || 'Choose the name that every lore and text export should use.',
+    initial: options.initial || '',
+    confirmLabel: options.confirmLabel || 'Lock name',
   });
-  if (!selected) return;
+  if (!selected) return null;
   try {
     const response = await request(`/api/worlds/${state.activeWorldId}/names`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
@@ -656,10 +658,12 @@ async function lockName(entityId, suggested) {
     state.activeCodexView = 'names';
     renderActiveCodexView();
     renderWorldDashboard(state.activeWorldData);
+    return selected;
   } catch (error) {
     announceInteraction(
       'failed', 'Name was not locked', error.message,
       'The current canonical name remains unchanged.');
+    return null;
   }
 };
 

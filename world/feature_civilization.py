@@ -103,6 +103,7 @@ def build_settlement_feature_operation(
         target_latitude: float | None = None,
         target_longitude: float | None = None,
         settlement_tier: str = "town",
+        settlement_name: str | None = None,
         expected_revision: str | None = None) -> dict[str, Any]:
     """Return one durable settlement placement and its exact point preview."""
     manifest = load_manifest(world_dir) or {}
@@ -121,10 +122,14 @@ def build_settlement_feature_operation(
             world_dir, str(feature_id or ""))
     else:
         tier_key = str(settlement_tier or "town").strip().lower()
-        if tier_key not in _AUTHOR_TIERS:
-            raise ValueError("Settlement tier must be capital, regional, or town")
-        prefix, tier = _AUTHOR_TIERS[tier_key]
+        if tier_key not in {"auto", *_AUTHOR_TIERS}:
+            raise ValueError(
+                "Settlement tier must be auto, capital, regional, or town")
+        prefix, tier = _AUTHOR_TIERS.get(tier_key, (None, None))
         number = 0
+        settlement_name = str(settlement_name or "").strip()
+        if len(settlement_name) > 80:
+            raise ValueError("Settlement name must be at most 80 characters")
 
     data_path = os.path.join(world_dir, "world_data.npz")
     with np.load(data_path, allow_pickle=False) as saved:
@@ -165,11 +170,44 @@ def build_settlement_feature_operation(
             "Settlement suitability must be at least 20%; "
             f"this location is {max(0.0, target_score) * 100:.0f}%")
 
+    placement_basis = None
+    if action == "add" and tier_key == "auto":
+        latitude, _longitude = _centre(*target, shape)
+        major_cells = []
+        for group in ("cradles", "secondary_centres"):
+            major_cells.extend(
+                (int(row.get("row", -1)), int(row.get("col", -1)))
+                for row in (summary.get(group) or [])
+                if isinstance(row, Mapping))
+        nearest_major_deg = 180.0
+        for other_row, other_col in major_cells:
+            row_degrees = abs(other_row - target[0]) * 180.0 / shape[0]
+            col_cells = min(
+                abs(other_col - target[1]),
+                shape[1] - abs(other_col - target[1]))
+            col_degrees = (col_cells * 360.0 / shape[1]
+                           * max(0.2, np.cos(np.deg2rad(latitude))))
+            nearest_major_deg = min(
+                nearest_major_deg,
+                float(np.hypot(row_degrees, col_degrees)))
+        if target_score >= 0.72 and nearest_major_deg >= 24.0:
+            tier_key = "capital"
+        elif target_score >= 0.42 or nearest_major_deg >= 16.0:
+            tier_key = "regional"
+        else:
+            tier_key = "town"
+        prefix, tier = _AUTHOR_TIERS[tier_key]
+        placement_basis = {
+            "rule": "suitability_and_major_centre_spacing",
+            "nearest_major_centre_degrees": round(nearest_major_deg, 2),
+            "resolved_tier": tier_key,
+        }
+
     source_lat, source_lon = (
         _centre(*source, shape) if source is not None else (None, None))
     target_lat, target_lon = _centre(*target, shape)
     name = (str(settlement["name"]) if settlement is not None
-            else f"New {tier.lower()}")
+            else settlement_name or f"New {tier.lower()}")
     role = f"{prefix}{number}" if number else prefix
     operation = {
         "domain": "civilization",
@@ -181,7 +219,8 @@ def build_settlement_feature_operation(
         "feature_detail": tier,
         "feature_action_label": (
             f"Move {name}" if action == "move"
-            else f"Place {name[:1].lower()}{name[1:]}"),
+            else (f"Place {name}" if settlement_name
+                  else f"Place {name[:1].lower()}{name[1:]}")),
         "feature_role": role,
         "settlement_tier": next(
             (key for key, value in _AUTHOR_TIERS.items()
@@ -193,6 +232,8 @@ def build_settlement_feature_operation(
         "target_row": target[0],
         "target_col": target[1],
     }
+    if action == "add" and settlement_name:
+        operation["author_name"] = settlement_name
     if source is not None:
         operation.update(source_row=source[0], source_col=source[1])
     return {
@@ -213,5 +254,6 @@ def build_settlement_feature_operation(
                 "Settlement-only preview; roads, realms, names, lore and maps "
                 f"rebuild after the {action} while terrain and climate stay "
                 "unchanged."),
+            "placement_basis": placement_basis,
         },
     }

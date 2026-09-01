@@ -175,7 +175,8 @@ def test_cell_query_returns_typed_editor_targets_with_geographic_anchor(tmp_path
     assert by_type["settlement"]["id"] == "civilization:settlement:C1"
     assert by_type["settlement"]["name"] == "Namar"
     assert by_type["settlement"]["actions"] == [
-        "select", "remove", "reshape"]
+        "select", "rename", "remove", "reshape"]
+    assert by_type["settlement"]["name_entity_id"] == "cities:C1"
     assert by_type["river"]["id"] == "hydrology:river:9"
     assert by_type["lake"]["id"] == "hydrology:lake:3"
     assert by_type["biome"]["domain"] == "ecology"

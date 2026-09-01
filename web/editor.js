@@ -331,6 +331,8 @@ class MapEditor {
       'click', () => this.stageRouteFeatureAction('reroute'));
     document.getElementById('feature-selection-move')?.addEventListener(
       'click', () => this.beginSettlementRelocation());
+    document.getElementById('feature-selection-rename')?.addEventListener(
+      'click', () => this.renameSelectedFeature());
     document.getElementById('applied-edits-list')?.addEventListener(
       'click', event => {
         const button = event.target.closest('[data-applied-action]');
@@ -658,6 +660,8 @@ class MapEditor {
     const routeActions = document.getElementById('feature-selection-route-actions');
     const civilizationActions = document.getElementById(
       'feature-selection-civilization-actions');
+    const namingActions = document.getElementById(
+      'feature-selection-naming-actions');
     const reshapeButtons = [...document.querySelectorAll(
       '#feature-selection-reshape-actions button')];
     const biomeButtons = [...document.querySelectorAll(
@@ -696,6 +700,7 @@ class MapEditor {
       if (biomeActions) biomeActions.hidden = true;
       if (routeActions) routeActions.hidden = true;
       if (civilizationActions) civilizationActions.hidden = true;
+      if (namingActions) namingActions.hidden = true;
       if (next) next.textContent = 'Choose a generated feature to see the actions available for it.';
       return;
     }
@@ -729,6 +734,8 @@ class MapEditor {
     const canReshapeSettlement = canReshape
       && this.selectedFeature.domain === 'civilization'
       && this.selectedFeature.type === 'settlement';
+    const canRename = (this.selectedFeature.actions || []).includes('rename')
+      && Boolean(this.selectedFeature.name_entity_id);
     const canReshapeElevation = canReshape
       && ['terrain', 'hydrology'].includes(this.selectedFeature.domain);
     const stagedRemoval = (this.pendingEdits.feature_removals || []).some(
@@ -762,6 +769,7 @@ class MapEditor {
     if (civilizationActions) {
       civilizationActions.hidden = !canReshapeSettlement;
     }
+    if (namingActions) namingActions.hidden = !canRename;
     reshapeButtons.forEach(button => {
       button.disabled = staged || this.featureTerrainPending
         || this.featureClassPending || this.featureCivilizationPending;
@@ -789,6 +797,10 @@ class MapEditor {
       button.textContent = this.relocatingFeature
         ? 'Cancel move' : 'Choose new location';
     });
+    const renameButton = document.getElementById('feature-selection-rename');
+    if (renameButton) {
+      renameButton.disabled = !canRename || this.featureCivilizationPending;
+    }
     if ((this.featureTerrainPending || this.featureClassPending
          || this.featureCivilizationPending) && next) {
       next.textContent = this.featureCivilizationPending
@@ -1121,7 +1133,9 @@ class MapEditor {
     const worldId = this.currentWorldId;
     if (this.featureCivilizationPending || !worldId) return;
     const tier = String(
-      document.getElementById('editor-settlement-tier')?.value || 'town');
+      document.getElementById('editor-settlement-tier')?.value || 'auto');
+    const settlementName = String(
+      document.getElementById('editor-settlement-name')?.value || '').trim();
     const revision = String(
       editorAppBridge().state?.activeWorldData?.active_revision || 'legacy');
     const sequence = ++this._featureCivilizationSequence;
@@ -1135,6 +1149,7 @@ class MapEditor {
           body: JSON.stringify({
             action: 'add',
             settlement_tier: tier,
+            settlement_name: settlementName,
             target_latitude: targetLatitude,
             target_longitude: targetLongitude,
             active_revision: revision,
@@ -1162,6 +1177,33 @@ class MapEditor {
         this.featureCivilizationPending = false;
         this.updateToolControls();
       }
+    }
+  }
+
+  async renameSelectedFeature() {
+    const feature = this.selectedFeature;
+    const worldId = this.currentWorldId;
+    const entityId = String(feature?.name_entity_id || '');
+    const app = editorAppBridge();
+    if (!worldId || !entityId
+        || !(feature?.actions || []).includes('rename')
+        || typeof app.renameCanonicalName !== 'function') return;
+    this.featureCivilizationPending = true;
+    this.renderFeatureSelection();
+    try {
+      const selected = String(await app.renameCanonicalName(
+        entityId, feature.name || '') || '').trim();
+      if (!selected || selected === feature.name) return;
+      const renamed = { ...feature, name: selected };
+      this.selectedFeature = renamed;
+      this.featureCandidates = this.featureCandidates.map(candidate =>
+        candidate.id === feature.id ? renamed : candidate);
+      this.flashFeedback(`Renamed ${feature.name} to ${selected} everywhere`);
+    } catch (error) {
+      this.flashFeedback(error.message || 'Could not rename that feature');
+    } finally {
+      this.featureCivilizationPending = false;
+      this.renderFeatureSelection();
     }
   }
 

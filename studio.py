@@ -3738,6 +3738,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     target_latitude=body.get("target_latitude"),
                     target_longitude=body.get("target_longitude"),
                     settlement_tier=body.get("settlement_tier", "town"),
+                    settlement_name=body.get("settlement_name"),
                     expected_revision=body.get("active_revision"),
                 )
                 return self._send_json(payload)

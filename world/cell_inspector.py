@@ -24,16 +24,16 @@ from .hydrology import (
 )
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 13
+CELL_RESPONSE_SCHEMA_VERSION = 14
 
 # One source of truth for the editor's generated-feature affordances.  The
 # inspector uses this matrix directly and tests assert the complete public
 # surface, so adding a rendered class cannot quietly create another selectable
 # but uneditable dead end.
 FEATURE_EDIT_ACTIONS = {
-    "settlement": ("select", "remove", "reshape"),
+    "settlement": ("select", "rename", "remove", "reshape"),
     "route": ("select", "remove", "reshape"),
-    "realm": ("select", "reshape"),
+    "realm": ("select", "rename", "reshape"),
     "river": ("select", "remove", "reshape"),
     "lake": ("select", "remove", "reshape"),
     "natural_region": ("select", "reshape"),
@@ -297,6 +297,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             "column": col,
         }
         editable_features = []
+        settlement_at_cell = None
         for prefix, group, tier in (
                 ("C", "cradles", "Capital"),
                 ("s", "secondary_centres", "Regional centre"),
@@ -324,7 +325,15 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     "anchor": anchor,
                     "actions": _feature_actions("settlement"),
                     "role": place_id,
+                    "name_entity_id": f"cities:{place_id}",
                 })
+                settlement_at_cell = {
+                    "id": place_id,
+                    "name": str(city_names.get(place_id)
+                                or settlement.get("name") or place_id),
+                    "tier": tier,
+                    "name_entity_id": f"cities:{place_id}",
+                }
         try:
             from .feature_routes import route_name, routes_at_cell
             for route in routes_at_cell(world_dir, row, col, shape):
@@ -354,6 +363,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "detail": "Connected generated realm territory",
                 "anchor": anchor,
                 "actions": _feature_actions("realm"),
+                "name_entity_id": f"realms:{realm_key}",
             })
         if fantasy_id > 0:
             try:
@@ -659,6 +669,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "suitability", row, col, shape), 3),
                 "realm_id": realm_id if realm_id >= 0 else None,
                 "realm": realm_names.get(realm_key) if realm_key else None,
+                "realm_entity_id": (
+                    f"realms:{realm_key}" if realm_key else None),
+                "settlement": settlement_at_cell,
             },
             "fantasy": {
                 "classification_id": fantasy_id if fantasy_id > 0 else None,

@@ -39,7 +39,7 @@ def _run(script):
         const elements={{cellInspector:inspector,cellInspectorTitle:title,
           cellInspectorBody:body}};
         const state={{activeWorldId:'world-a',activeLayer:'relief'}};
-        const baseContext={{document,state,elements,cellResponseSchemaVersion:13,
+        const baseContext={{document,state,elements,cellResponseSchemaVersion:14,
           escapeHtml:value=>String(value).replaceAll('<','&lt;'),
           displayUnit:(kind,value)=>`${{kind}}:${{value}}`,
           displayUnitRange:(kind,values)=>`${{kind}}:${{values.join('/')}}`,
@@ -56,7 +56,7 @@ def _run(script):
 
 def _cell(region_name="Second Vale"):
     return {
-        "schema_version": 13,
+        "schema_version": 14,
         "coordinates": {
             "row": 2,
             "column": 3,
@@ -133,6 +133,38 @@ def test_natural_region_route_uses_the_same_validated_cell_response():
         hidden:inspector.classes.has('hidden')}}));
     """)
     assert result == {"routes": ["phys_2"], "hidden": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_cell_names_use_the_canonical_rename_path_and_refresh_the_reading():
+    payload = _cell()
+    payload["civilization"] = {
+        "realm": "Old Realm", "realm_entity_id": "realms:C1",
+        "settlement": {
+            "name": "Old City", "tier": "Capital",
+            "name_entity_id": "cities:C1",
+        },
+    }
+    cell = json.dumps(payload)
+    result = _run(f"""
+      let reads=0;const renames=[];
+      const fetch=async()=>{{reads+=1;return {{ok:true,json:async()=>({cell})}}}};
+      const controller=cellInspector.create({{...baseContext,fetch,
+        renameCanonicalName:async(id,current)=>{{
+          renames.push([id,current]);return 'New City';
+        }}}});
+      controller.init();await controller.inspect(4,5);
+      const before=body.innerHTML;
+      const click=[...document.listeners.get('click')][0];
+      await click({{target:{{closest:selector=>
+        selector==='[data-cell-name-entity]'?{{dataset:{{
+          cellNameEntity:'cities:C1',cellCurrentName:'Old City'}}}}:null}}}});
+      process.stdout.write(JSON.stringify({{before,renames,reads}}));
+    """)
+    assert 'data-cell-name-entity="cities:C1"' in result["before"]
+    assert "Old City" in result["before"]
+    assert result["renames"] == [["cities:C1", "Old City"]]
+    assert result["reads"] == 2
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

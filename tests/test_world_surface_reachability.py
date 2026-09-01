@@ -117,6 +117,7 @@ HOME = {
     "editor-aspect-slider": "MODE:sculpt",
     "editor-irregularity-slider": "MODE:sculpt",
     "editor-settlement-tier": "MODE:sculpt",
+    "editor-settlement-name": "MODE:sculpt",
     "btn-undo-edit": "MODE:sculpt",
     "btn-redo-edit": "MODE:sculpt",
     "btn-clear-edits": "MODE:sculpt",
@@ -132,6 +133,7 @@ HOME = {
     "feature-selection-expand": "MODE:sculpt",
     "feature-selection-shrink": "MODE:sculpt",
     "feature-selection-move": "MODE:sculpt",
+    "feature-selection-rename": "MODE:sculpt",
     "feature-selection-reroute": "MODE:sculpt",
     "applied-edits-panel": "MODE:sculpt",
 

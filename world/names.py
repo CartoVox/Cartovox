@@ -2299,7 +2299,8 @@ class NameForge:
         for i, c in enumerate(self.civ.cradles, 1):
             lang = self.hearth_lang[i - 1]
             crec = self._fresh(lang, ("city", f"C{i}"), "city")
-            city = crec["name"]
+            city = str(c.get("author_name") or crec["name"]).strip()
+            crec["name"] = city
             out["cities"][f"C{i}"] = city
             self._record("cities", f"C{i}", crec)
             rrec = self._fresh(lang, ("realm", f"C{i}"), "realm")
@@ -2330,11 +2331,19 @@ class NameForge:
             out["languages"][key] = lang.key
             self._record("realms", key, rrec)
         for i, c in enumerate(self.civ.secondary, 1):
-            out["cities"][f"s{i}"] = self.name("city", f"s{i}", c["row"], c["col"],
-                                               bucket="cities")
+            key = f"s{i}"
+            lang = self.lang_at(c["row"], c["col"])
+            rec = self._fresh(lang, ("city", key), "city")
+            rec["name"] = str(c.get("author_name") or rec["name"]).strip()
+            out["cities"][key] = rec["name"]
+            self._record("cities", key, rec)
         for i, c in enumerate(getattr(self.civ, "towns", []), 1):
-            out["cities"][f"t{i}"] = self.name("city", f"t{i}", c["row"], c["col"],
-                                               bucket="cities")
+            key = f"t{i}"
+            lang = self.lang_at(c["row"], c["col"])
+            rec = self._fresh(lang, ("city", key), "city")
+            rec["name"] = str(c.get("author_name") or rec["name"]).strip()
+            out["cities"][key] = rec["name"]
+            self._record("cities", key, rec)
 
         if fantasy is not None:
             for i, r in enumerate(getattr(fantasy, "regions", []), 1):

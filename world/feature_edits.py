@@ -325,6 +325,9 @@ def apply_civilization_feature_changes(
             placed["author_placed"] = True
             placed["author_tier"] = str(
                 operation.get("settlement_tier") or "town")
+            author_name = str(operation.get("author_name") or "").strip()
+            if author_name:
+                placed["author_name"] = author_name
             rows.append(placed)
             changed = True
             reports.append(_result(

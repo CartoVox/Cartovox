@@ -90,7 +90,20 @@
         ).join('');
       }
 
-      function handleDocumentClick(event) {
+      async function handleDocumentClick(event) {
+        const rename = event.target?.closest?.('[data-cell-name-entity]');
+        if (rename && activeCoordinates
+            && state.activeWorldId === activeCoordinates.worldId
+            && typeof context.renameCanonicalName === 'function') {
+          const selected = await context.renameCanonicalName(
+            rename.dataset.cellNameEntity,
+            rename.dataset.cellCurrentName || '');
+          if (selected && state.activeWorldId === activeCoordinates.worldId) {
+            await inspect(
+              activeCoordinates.latitude, activeCoordinates.longitude);
+          }
+          return;
+        }
         const button = event.target?.closest?.('#cell-why-run');
         if (!button || !activeCoordinates) return;
         if (state.activeWorldId !== activeCoordinates.worldId) return;
@@ -168,6 +181,15 @@
         const civ = data.civilization || {};
         const d = data.domestication || null;
         const f = data.fantasy || {};
+        const renameControl = (name, entityId) => {
+          if (!name || !entityId) return cellValue(name);
+          return `<button type="button" class="cell-name-button"
+                    data-cell-name-entity="${escapeHtml(entityId)}"
+                    data-cell-current-name="${escapeHtml(name)}"
+                    title="Rename this canonical feature everywhere">
+                    <span>${escapeHtml(name)}</span><small>Rename</small>
+                  </button>`;
+        };
         const naturalRegionName = nr.name || nr.label;
         const naturalRegionValue = nr.id && naturalRegionName
           ? `<a href="#" class="cell-region-link" data-ui-action="open-land-region" data-land-region="${escapeHtml(nr.id)}">${escapeHtml(nr.name || nr.label)}</a>`
@@ -260,7 +282,12 @@
             ['Permafrost', cellValue(h.permafrost_fraction == null ? null : h.permafrost_fraction * 100, '%', 0)],
           ])}<p class="cell-grid-note">Seasonal values are midwinter / spring / midsummer / autumn.</p></section>
           <section><h4>Story layer</h4>${cellRows([
-            ['Realm', cellValue(civ.realm)],
+            ...(civ.settlement ? [[
+              civ.settlement.tier || 'Settlement',
+              renameControl(
+                civ.settlement.name, civ.settlement.name_entity_id),
+            ]] : []),
+            ['Realm', renameControl(civ.realm, civ.realm_entity_id)],
             ['Settlement fit', cellValue(civ.settlement_suitability == null ? null : civ.settlement_suitability * 100, '%', 0)],
             ...(d ? [
               ['Wild crop ancestors', cellValue(d.wild_crop_count)],

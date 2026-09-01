@@ -1969,6 +1969,10 @@ a { color: inherit; text-decoration: none; }
   width: 100%; padding: 6px 8px; border: 1px solid var(--line);
   border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink);
 }
+.settlement-authoring-control input {
+  width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--line);
+  border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink);
+}
 .settlement-authoring-control small {
   grid-column: 1 / -1; color: var(--ink-3); font-size: .625rem; line-height: 1.4;
 }
@@ -2711,6 +2715,20 @@ body.world-map-focused #tab-studio #measure-map-overlay { display: none; }
 .cell-reading { display: flex; justify-content: space-between; gap: 14px; padding: 2px 0; font-size: 0.71875rem; }
 .cell-reading > span { color: var(--ink-3); }
 .cell-reading > strong { color: var(--ink); font-weight: 500; text-align: right; }
+.cell-name-button {
+  display: inline-flex; align-items: baseline; justify-content: flex-end;
+  gap: 6px; padding: 2px 5px; border: 1px solid transparent;
+  border-radius: var(--r-sm); background: transparent; color: var(--ink);
+  font: inherit; text-align: right; cursor: pointer;
+}
+.cell-name-button small {
+  color: var(--accent-hi); font-size: .5625rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .04em;
+}
+.cell-name-button:hover,
+.cell-name-button:focus-visible {
+  border-color: var(--accent-line); background: var(--accent-dim);
+}
 .cell-region-link {
   color: var(--accent);
   text-decoration: none;

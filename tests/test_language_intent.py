@@ -69,6 +69,24 @@ class WorldBriefLanguageTests(unittest.TestCase):
 
 
 class AssignmentTests(unittest.TestCase):
+    def test_authored_settlement_names_remain_canonical_and_auditable(self):
+        forge = forge_for(CONFIG, columns=(4,))
+        forge.civ.cradles[0]["author_name"] = "Merewatch"
+        forge.civ.secondary = [{
+            "row": 6, "col": 10, "author_name": "Low Lantern",
+        }]
+        forge.civ.towns = [{
+            "row": 7, "col": 14, "author_name": "Foxbridge",
+        }]
+        named = forge.name_world({}, SimpleNamespace(rivers=[]))
+        self.assertEqual(named["cities"], {
+            "C1": "Merewatch", "s1": "Low Lantern", "t1": "Foxbridge",
+        })
+        self.assertEqual(
+            forge.etymology["cities"]["s1"]["name"], "Low Lantern")
+        self.assertEqual(
+            forge.etymology["cities"]["t1"]["name"], "Foxbridge")
+
     def test_default_assignment_is_deterministic_and_bounded(self):
         first = forge_for(CONFIG)
         second = forge_for(CONFIG)
