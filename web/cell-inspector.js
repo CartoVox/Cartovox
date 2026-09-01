@@ -337,6 +337,21 @@
             return;
           }
           renderCell(data);
+          if (options.selectionLabel) {
+            if (elements.cellInspectorTitle) {
+              elements.cellInspectorTitle.textContent =
+                String(options.selectionLabel);
+            }
+            if (elements.cellInspectorBody) {
+              const detail = String(options.selectionDetail || '').trim();
+              elements.cellInspectorBody.innerHTML = `
+                <aside class="cell-map-selection" aria-label="Selected map marker">
+                  <span>Selected numbered place</span>
+                  <strong>${escapeHtml(options.selectionLabel)}</strong>
+                  ${detail ? `<p>${escapeHtml(detail)}</p>` : ''}
+                </aside>${elements.cellInspectorBody.innerHTML}`;
+            }
+          }
           if (options.focusSection) {
             const section = doc.getElementById?.(options.focusSection);
             section?.focus?.({ preventScroll: true });

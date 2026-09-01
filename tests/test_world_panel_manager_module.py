@@ -191,3 +191,5 @@ def test_focus_map_hides_the_visible_classes_legend_without_losing_its_state():
     focus_button = index[index.index('id="btn-focus-map"'):][:900]
     assert "map-layer-legend" in focus_button.split(">", 1)[0]
     assert "body.world-map-focused #tab-studio #map-layer-legend" in styles
+    assert "visible-classes key" in (
+        WEB / "world-panel-manager.js").read_text(encoding="utf-8")

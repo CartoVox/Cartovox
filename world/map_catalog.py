@@ -104,32 +104,46 @@ MAP_GROUPS = (
 
 MAP_EVIDENCE_CLASSES = (
     {
-        "id": "simulated_field", "label": "Simulated field",
-        "description": "A value solved or saved by the world simulation.",
+        "id": "simulated_field", "label": "Simulation output",
+        "description": (
+            "A numeric value solved and saved by the world simulation."),
     },
     {
-        "id": "deterministic_derivative", "label": "Deterministic derivative",
-        "description": "A reproducible classification or calculation from saved fields.",
+        "id": "deterministic_derivative",
+        "label": "Calculated from simulation",
+        "description": (
+            "A repeatable calculation or classification made from saved "
+            "simulation values."),
     },
     {
-        "id": "proxy", "label": "Proxy",
-        "description": "A comparative authoring aid built from measurable inputs.",
+        "id": "proxy", "label": "Planning estimate",
+        "description": (
+            "A comparative worldbuilding estimate built from measurable "
+            "inputs, not a literal forecast."),
     },
     {
-        "id": "heuristic", "label": "Heuristic",
-        "description": "A structured model rule that organizes plausible world content.",
+        "id": "heuristic", "label": "Rule-based interpretation",
+        "description": (
+            "A structured plausibility rule that interprets saved world data; "
+            "it is not an observed fact."),
     },
     {
-        "id": "render_only_detail", "label": "Render-only detail",
-        "description": "Presentation, projection, or illustration that adds no simulated evidence.",
+        "id": "render_only_detail", "label": "Visual presentation",
+        "description": (
+            "A projection or illustration of existing data that adds no new "
+            "simulated geography."),
     },
     {
-        "id": "authored_override", "label": "Authored override",
-        "description": "Author-owned state layered over generated content without masquerading as simulation.",
+        "id": "authored_override", "label": "Author-edited layer",
+        "description": (
+            "Author-owned content layered over generated material and kept "
+            "separate from simulation output."),
     },
     {
-        "id": "scenario", "label": "Scenario",
-        "description": "A reversible what-if result kept separate from the canonical world.",
+        "id": "scenario", "label": "What-if preview",
+        "description": (
+            "A reversible what-if result kept separate from the canonical "
+            "world until it is adopted."),
     },
 )
 

@@ -230,7 +230,7 @@
         if (elements.mapCategoryBar) elements.mapCategoryBar.innerHTML = '';
         if (elements.mapEvidenceFilter) {
           elements.mapEvidenceFilter.innerHTML =
-            '<option value="all">All map sources</option>';
+            '<option value="all">All map methods</option>';
           elements.mapEvidenceFilter.value = 'all';
           elements.mapEvidenceFilter.disabled = true;
         }
@@ -462,7 +462,7 @@
           state.mapEvidenceFilter = 'all';
         }
         select.innerHTML = [
-          `<option value="all">All maps (${state.mapCatalog.length})</option>`,
+          `<option value="all">All methods (${state.mapCatalog.length})</option>`,
           ...(state.mapEvidenceClasses || []).map(row => {
             const count = counts.get(row.id) || 0;
             return `<option value="${escapeHtml(row.id)}" ${count ? '' : 'disabled'}

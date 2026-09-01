@@ -269,8 +269,8 @@
         button.textContent = focused ? 'Restore workspace' : 'Focus map';
         button.setAttribute?.('aria-pressed', String(focused));
         button.title = focused
-          ? 'Restore the panels that were open before focusing the map'
-          : 'Temporarily put panels away without losing their state';
+          ? 'Restore the panels, map key, and planet that were visible before focusing'
+          : 'Hide panels, the visible-classes key, and the planet without losing their state';
         doc.body?.classList?.toggle('world-map-focused', focused);
       }
 

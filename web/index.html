@@ -1712,29 +1712,44 @@
               <div class="map-evidence-toolbar">
                 <details id="active-map-evidence" class="active-map-evidence">
                   <summary>
-                    <span class="map-evidence-kicker">Map source</span>
-                    <span id="active-map-evidence-class" class="map-evidence-class">Unavailable</span>
-                    <span id="active-map-projection" class="map-projection-badge">Projection unavailable</span>
-                    <span class="map-evidence-disclosure">About</span>
+                    <span class="map-evidence-symbol" aria-hidden="true">
+                      <svg class="icon"><use href="#i-atlas"/></svg>
+                    </span>
+                    <span class="map-evidence-summary-copy">
+                      <span class="map-evidence-kicker">How this map was made</span>
+                      <span class="map-evidence-method-row">
+                        <span id="active-map-evidence-class" class="map-evidence-class">Unavailable</span>
+                        <span id="active-map-projection" class="map-projection-badge">Projection unavailable</span>
+                      </span>
+                    </span>
+                    <span class="map-evidence-disclosure">
+                      <span>Details</span>
+                      <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+                    </span>
                   </summary>
                   <div class="map-evidence-details" role="status" aria-live="polite">
-                    <strong id="active-map-evidence-definition">What this map represents will appear here.</strong>
+                    <p id="active-map-evidence-definition" class="map-evidence-definition">
+                      What this map represents will appear here.
+                    </p>
                     <dl class="map-evidence-facts">
                       <div>
-                        <dt>Working scale</dt>
+                        <dt>Working resolution</dt>
                         <dd id="active-map-evidence-scale">Open a saved map to see scale.</dd>
                       </div>
                       <div>
-                        <dt>Known limits</dt>
+                        <dt>Use with care</dt>
                         <dd id="active-map-evidence-limitation">Known limitations will appear here.</dd>
                       </div>
                     </dl>
                     <label class="map-evidence-filter-control" for="map-evidence-filter">
-                      <span>Show maps by source</span>
-                      <select id="map-evidence-filter" aria-label="Filter maps by evidence source">
-                        <option value="all">All map sources</option>
+                      <span>Filter library by method</span>
+                      <select id="map-evidence-filter" aria-label="Filter maps by how they were made">
+                        <option value="all">All map methods</option>
                       </select>
                     </label>
+                    <p class="map-evidence-footnote">
+                      Method describes provenance, not a quality or confidence score.
+                    </p>
                   </div>
                 </details>
               </div>

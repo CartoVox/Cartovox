@@ -178,11 +178,15 @@
              data-map-point="${escape(point.id)}"
              data-lat="${Number(point.latitude)}"
              data-lon="${Number(point.longitude)}"
+             data-map-point-label="${escape(point.label || '')}"
+             data-map-point-detail="${escape(point.detail || '')}"
              data-inspector-section="${escape(point.inspector_section || '')}"
              aria-pressed="false"
-             aria-label="${escape(point.label)}. ${escape(point.detail || '')}">
-            <circle class="map-point-affordance" r="11"></circle>
-            <circle class="map-point-hit" r="18"></circle>
+             aria-label="${escape(point.label)}. ${escape(point.detail || '')}. Open details">
+            <circle class="map-point-hit" r="20"></circle>
+            <circle class="map-point-affordance" r="12"></circle>
+            <text class="map-point-label" aria-hidden="true">${escape(
+              point.number == null ? '' : point.number)}</text>
             <title>${escape(point.label)} — ${escape(point.detail || 'Open details')}</title>
           </g>`).join('') : '';
         if (visible) syncMapPointOverlay();
@@ -224,6 +228,8 @@
         context.inspectMapCell?.(
           Number(marker.dataset.lat), Number(marker.dataset.lon), {
             focusSection: marker.dataset.inspectorSection || '',
+            selectionLabel: marker.dataset.mapPointLabel || '',
+            selectionDetail: marker.dataset.mapPointDetail || '',
           });
       }
 

@@ -110,6 +110,18 @@ def test_every_map_entry_has_one_complete_contract(tmp_path):
         assert contract["availability"]["prerequisites"]["any_of"]
 
 
+def test_evidence_classes_use_plain_language_without_changing_stable_ids():
+    assert {row["id"]: row["label"] for row in MAP_EVIDENCE_CLASSES} == {
+        "simulated_field": "Simulation output",
+        "deterministic_derivative": "Calculated from simulation",
+        "proxy": "Planning estimate",
+        "heuristic": "Rule-based interpretation",
+        "render_only_detail": "Visual presentation",
+        "authored_override": "Author-edited layer",
+        "scenario": "What-if preview",
+    }
+
+
 def test_static_products_missing_from_the_scaled_registry_declare_sources():
     static_ids = {row["id"] for row in STATIC_MAP_VIEWS}
     expected = static_ids - set(SCALED_VIEW_REGISTRY)

@@ -125,7 +125,9 @@ def test_numbered_map_points_align_to_the_plate_and_open_farming_details():
       const calls=[];
       const marker=control('cradle-marker');
       marker.dataset={mapPoint:'cradle_00',lat:'12.5',lon:'-24',
-        inspectorSection:'cell-section-story'};
+        inspectorSection:'cell-section-story',
+        mapPointLabel:'Agricultural cradle #1',
+        mapPointDetail:'Founder crops: wheat'};
       marker.closest=selector=>selector==='[data-map-point]'?marker:null;
       pointOverlay.markers=[marker];
       const geometry={geoRectInLayout:()=>({left:20,top:30,width:720,height:360}),
@@ -135,7 +137,7 @@ def test_numbered_map_points_align_to_the_plate_and_open_farming_details():
       controller.init();
       controller.renderMapInteractionPoints({id:'domestication',layout:'world-map',
         inspectable:true,interaction_points:[{id:'cradle_00',latitude:12.5,
-          longitude:-24,label:'Agricultural cradle #1',detail:'Founder crops: wheat',
+          longitude:-24,number:1,label:'Agricultural cradle #1',detail:'Founder crops: wheat',
           inspector_section:'cell-section-story'}]});
       const click=[...pointOverlay.listeners.get('click')][0];
       click({target:marker,preventDefault(){},stopPropagation(){}});
@@ -148,8 +150,9 @@ def test_numbered_map_points_align_to_the_plate_and_open_farming_details():
     """)
     assert result["hidden"] is False
     assert "Agricultural cradle #1" in result["markup"]
-    assert 'class="map-point-affordance" r="11"' in result["markup"]
-    assert 'class="map-point-hit" r="18"' in result["markup"]
+    assert 'class="map-point-hit" r="20"' in result["markup"]
+    assert 'class="map-point-affordance" r="12"' in result["markup"]
+    assert 'class="map-point-label" aria-hidden="true">1</text>' in result["markup"]
     assert result["left"] == "20px"
     assert result["top"] == "30px"
     assert result["width"] == "720px"
@@ -158,7 +161,11 @@ def test_numbered_map_points_align_to_the_plate_and_open_farming_details():
     assert result["active"] is True
     assert result["pressed"] == "true"
     assert result["calls"] == [
-        [12.5, -24, {"focusSection": "cell-section-story"}]
+        [12.5, -24, {
+            "focusSection": "cell-section-story",
+            "selectionLabel": "Agricultural cradle #1",
+            "selectionDetail": "Founder crops: wheat",
+        }]
     ]
 
 

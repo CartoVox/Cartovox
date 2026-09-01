@@ -178,11 +178,18 @@ def test_numbered_map_marker_focuses_the_requested_farming_section():
     result = _run(f"""
       const fetch=async()=>({{ok:true,json:async()=>({cell})}});
       const controller=cellInspector.create({{...baseContext,fetch}});
-      await controller.inspect(12.5,-24,{{focusSection:'cell-section-story'}});
+      await controller.inspect(12.5,-24,{{focusSection:'cell-section-story',
+        selectionLabel:'Agricultural cradle #1',
+        selectionDetail:'Founder crops: Ember wheat'}});
       process.stdout.write(JSON.stringify({{focused:storySection.focused,
-        scrolled:storySection.scrolled}}));
+        scrolled:storySection.scrolled,title:title.textContent,
+        body:body.innerHTML}}));
     """)
-    assert result == {"focused": True, "scrolled": True}
+    assert result["focused"] is True
+    assert result["scrolled"] is True
+    assert result["title"] == "Agricultural cradle #1"
+    assert 'class="cell-map-selection"' in result["body"]
+    assert "Founder crops: Ember wheat" in result["body"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
