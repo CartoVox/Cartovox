@@ -105,7 +105,7 @@ def test_request_parsers_authorization_and_body_limits_match_runtime():
         "path_parser": "urllib.parse.urlparse",
         "query_parser": "none",
         "body_parser": "bounded-raw-atlas-stream",
-        "max_body_bytes": 4 * 1024 * 1024 * 1024,
+        "max_body_bytes": 20 * 1024 * 1024 * 1024,
     }
 
 

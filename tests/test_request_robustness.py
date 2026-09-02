@@ -155,6 +155,18 @@ class RequestParsingTests(unittest.TestCase):
         self.assertIn("Request body is not valid JSON", policy)
         self.assertIn("Request body must be a JSON object", policy)
 
+    def test_project_backup_import_uses_the_shared_twenty_gb_limit(self):
+        block = self.source.split("def _receive_project_backup")[1].split(
+            "\n    def ")[0]
+        self.assertIn("content_len > MAX_PROJECT_BACKUP_BYTES", block)
+        self.assertIn("Project backup is larger than 20 GB", block)
+        policy = (REPO / "studio_routes" / "request.py").read_text(
+            encoding="utf-8")
+        self.assertIn(
+            "MAX_PROJECT_BACKUP_BYTES = 20 * 1024 * 1024 * 1024",
+            policy,
+        )
+
     def test_numeric_request_fields_go_through_the_checked_helper(self):
         # /api/generate, /api/preview and /api/variations all called int()
         # or passed a raw string straight into the simulator.

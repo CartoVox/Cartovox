@@ -50,6 +50,7 @@ from studio_routes.registry import (
 )
 from studio_routes.request import (
     MAX_JSON_BODY_BYTES,
+    MAX_PROJECT_BACKUP_BYTES,
     SESSION_HEADER,
     content_length as parse_content_length,
     decode_json_object,
@@ -686,8 +687,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         """Stream a bounded ``.atlas`` upload to disk, then adopt it."""
         if content_len <= 0:
             return self._send_json({"error": "Choose an .atlas project backup"}, 400)
-        if content_len > 4 * 1024 * 1024 * 1024:
-            return self._send_json({"error": "Project backup is larger than 4 GB"}, 413)
+        if content_len > MAX_PROJECT_BACKUP_BYTES:
+            return self._send_json({"error": "Project backup is larger than 20 GB"}, 413)
         os.makedirs(worlds_dir(), exist_ok=True)
         fd, upload_path = tempfile.mkstemp(
             prefix=".upload-", suffix=".atlas", dir=worlds_dir())

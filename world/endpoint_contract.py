@@ -13,11 +13,14 @@ from pathlib import Path
 import re
 from typing import Any, Iterable
 
+from studio_routes.request import (
+    MAX_JSON_BODY_BYTES,
+    MAX_PROJECT_BACKUP_BYTES,
+)
+
 
 ROOT = Path(__file__).resolve().parents[1]
 ENDPOINT_CONTRACT_SCHEMA_VERSION = 1
-MAX_JSON_BODY_BYTES = 36 * 1024 * 1024
-MAX_PROJECT_BACKUP_BYTES = 4 * 1024 * 1024 * 1024
 
 # The AST inventory cannot infer path shapes assembled through ``split`` and
 # length checks.  These are actual branches in studio.py, not proposed routes.
