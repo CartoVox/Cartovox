@@ -173,3 +173,115 @@ def test_module_loads_before_create_presets_and_app_keeps_compatibility_shims():
         assert f"function {name}" in app
         assert f"generationRecipesDomain.{name}" in app
     assert "function dispose()" in source
+
+
+WORLD = {
+    "seed": 4471, "brief": {"thesis": "A warm inner sea."},
+    "nation_brief": {"realms": [{"name": "Ashford"}]},
+    "tectonic_intent": {"plates": [{"id": "p1"}]},
+    "quick": True, "atlas": False, "atlas_options": {"quality": "draft"},
+    "terrain_import": {"name": "map.png", "data_url": "data:image/png;base64,AAAA",
+                       "interpretation": {"kind": "heightfield", "confirmed": True},
+                       "drawn": {"strokes": 2}},
+}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_save_keeps_the_whole_sheet_and_export_writes_the_world_recipe_file():
+    result = _run(f"""
+      const world={json.dumps(WORLD)};
+      class CapturingBlob extends base.Blob {{constructor(parts,options){{super(parts,options);globalThis.blob=this;}}}}
+      const controller=recipeModule.create({{...base,Blob:CapturingBlob,collectWorldRecipe:()=>({{...world,
+        preset:'balanced',overrides:{{width:120}}}})}});
+      overrides={{width:120}};
+      await controller.saveCurrentRecipe();
+      const saved=controller.readRecipes()[0];
+      select.value=saved.id;
+      controller.exportCurrentRecipe();
+      const big={{...world,terrain_import:{{...world.terrain_import,
+        data_url:'data:image/png;base64,'+'A'.repeat(2*1024*1024)}}}};
+      const bigController=recipeModule.create({{...base,collectWorldRecipe:()=>big,
+        requestTextInput:async options=>{{globalThis.prompt=options.description;return 'Big';}}}});
+      await bigController.saveCurrentRecipe();
+      const bigSaved=controller.readRecipes().find(row=>row.name==='Big');
+      process.stdout.write(JSON.stringify({{saved,exported:JSON.parse(globalThis.blob.parts[0]),
+        file:links[0].download,prompt:globalThis.prompt,bigTerrain:bigSaved.world.terrain_import,
+        status:nodes.get('settings-recipe-status').textContent}}));
+    """)
+    saved = result["saved"]
+    assert saved["schemaVersion"] == 2 and saved["overrides"] == {"width": 120}
+    assert saved["world"]["seed"] == 4471
+    assert saved["world"]["nation_brief"]["realms"][0]["name"] == "Ashford"
+    assert saved["world"]["terrain_import"]["interpretation"]["confirmed"] is False, \
+        "a kept map is confirmed again when it is loaded"
+    assert saved["world"]["terrain_import"]["drawn"] == {"strokes": 2}
+    exported = result["exported"]
+    assert exported["kind"] == "atlas-world-recipe"
+    assert exported["world_name"] == "My recipe" and exported["seed"] == 4471
+    assert exported["overrides"] == {"width": 120}
+    assert exported["terrain_import"]["data_url"] == "data:image/png;base64,AAAA"
+    assert result["file"] == "my-recipe.atlas-recipe.json"
+    assert "too large to keep in the list" in result["prompt"]
+    assert result["bigTerrain"]["data_url"] == "" and result["bigTerrain"]["interpretation"]["kind"] == "heightfield"
+    assert "was not kept in the list" in result["status"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_saved_world_recipe_is_applied_whole_and_the_tab_stays_put():
+    result = _run(f"""
+      const world={json.dumps(WORLD)};
+      const applied=[];
+      values.set('atlasStudio.recipes.v1',JSON.stringify([
+        {{id:'recipe-1',name:'Whole',preset:'islands',overrides:{{width:144}},world}},
+        {{id:'recipe-2',name:'Settings only',preset:'balanced',overrides:{{width:99}}}}]));
+      const controller=recipeModule.create({{...base,
+        applyWorldRecipe:async(recipe,options)=>{{applied.push({{recipe,options}});}}}});
+      const whole=await controller.applyRecipe('recipe-1');
+      const wholeStatus=nodes.get('settings-recipe-status').textContent;
+      const selection=select.value;
+      const legacy=await controller.applyRecipe('recipe-2');
+      process.stdout.write(JSON.stringify({{whole,legacy,applied,wholeStatus,selection,calls}}));
+    """)
+    assert result["whole"] is True and result["legacy"] is True
+    (call,) = result["applied"]
+    assert call["options"] == {"includeSeed": True, "stay": True}
+    assert call["recipe"]["kind"] == "atlas-world-recipe"
+    assert call["recipe"]["seed"] == 4471 and call["recipe"]["preset"] == "islands"
+    assert call["recipe"]["overrides"] == {"width": 144}
+    assert result["selection"] == "recipe-1"
+    assert "seed 4471" in result["wholeStatus"] and "1 nation" in result["wholeStatus"]
+    # The settings-only record still takes the old road.
+    assert ["preset", "balanced"] in result["calls"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_one_import_routes_by_file_kind_and_keeps_a_world_recipe_in_the_list():
+    result = _run(f"""
+      const world={json.dumps(WORLD)};
+      const imported=[];
+      const controller=recipeModule.create({{...base,
+        importWorldRecipe:async(raw,options)=>{{imported.push(options);
+          return {{applied:['x'],recipe:{{...raw,overrides:{{width:7}},preset:'islands'}},summary:{{}},notes:[]}};}}}});
+      const worldFile=JSON.stringify({{kind:'atlas-world-recipe',schema_version:1,world_name:'Shared',
+        seed:9,preset:'islands',overrides:{{width:7}},...world}});
+      const fromWorld=await controller.importRecipeText(worldFile,'shared.atlas-recipe.json');
+      const afterWorld=controller.readRecipes();
+      const legacy=await controller.importRecipeText(JSON.stringify({{name:'Old',preset:'balanced',
+        overrides:{{width:3}}}}),'old.json');
+      const afterLegacy=controller.readRecipes();
+      const bad=await controller.importRecipeText('{{nope','x.json');
+      process.stdout.write(JSON.stringify({{fromWorld:Boolean(fromWorld),imported,
+        stored:afterWorld.map(row=>({{name:row.name,seed:row.world?.seed,preset:row.preset}})),
+        legacy:Boolean(legacy),afterLegacy:afterLegacy.map(row=>row.name),bad,
+        confirmed:calls.filter(call=>call[0]==='confirm').map(call=>call[1]),
+        status:nodes.get('settings-recipe-status').textContent}}));
+    """)
+    assert result["fromWorld"] is True
+    assert result["imported"][0]["eyebrow"] == "Import recipe"
+    assert result["imported"][0]["label"] == "Shared"
+    assert result["stored"] == [{"name": "Shared", "seed": 4471, "preset": "islands"}]
+    assert result["legacy"] is True
+    assert result["afterLegacy"] == ["Shared", "Old"]
+    assert result["confirmed"] == ['Import "Old"?'], "only the settings-only road confirms here; the world road confirms inside its importer"
+    assert result["bad"] is None
+    assert result["status"] == "That file is not valid JSON."

@@ -1,4 +1,11 @@
-/* Atlas Studio saved generation recipes and recoverable settings drafts. */
+/* Atlas Studio saved generation recipes and recoverable settings drafts.
+
+   A recipe is the Create sheet as it stood: the preset and the settings
+   changed from it, and — since world recipes — the seed, World Brief,
+   described nations, tectonic intent, foundation map and output choices
+   saved with them. One Save keeps all of it in the World shape list, one
+   Export writes the world-recipe file, and one Import reads either that
+   file or the older settings-only file. */
 (function attachAtlasGenerationRecipes(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -10,10 +17,20 @@
 
     const RECIPE_KEY = 'atlasStudio.recipes.v1';
     const SETTINGS_DRAFT_KEY = 'atlasStudio.settingsDraft.v1';
-    const RECIPE_SCHEMA = 1;
+    const RECIPE_SCHEMA = 2;
     const MAX_RECIPES = 24;
     const MAX_RECIPE_NAME = 60;
-    const MAX_RECIPE_BYTES = 64 * 1024;
+    /* A settings-only file is a few kilobytes; a world recipe can carry a
+       foundation map, so the file bound matches the world-recipe importer. */
+    const MAX_RECIPE_BYTES = 48 * 1024 * 1024;
+    /* The saved list lives in localStorage, so a map larger than this is
+       not kept in the list; the recipe still holds everything else. */
+    const MAX_STORED_TERRAIN_BYTES = 1024 * 1024;
+    const WORLD_RECIPE_KIND = 'atlas-world-recipe';
+    const WORLD_KEYS = Object.freeze([
+      'seed', 'brief', 'nation_brief', 'tectonic_intent', 'quick', 'atlas',
+      'atlas_options', 'terrain_import',
+    ]);
     const AUTO_RECIPE_ID = 'recipe-auto';
 
     function create(context = {}) {
@@ -35,6 +52,9 @@
       const switchTab = context.switchTab || (() => {});
       const requestConfirmation = context.requestConfirmation
         || (async () => false);
+      const collectWorldRecipe = context.collectWorldRecipe || null;
+      const applyWorldRecipe = context.applyWorldRecipe || null;
+      const importWorldRecipe = context.importWorldRecipe || null;
       let settingsDraftReady = false;
       let settingsDraftTimer = null;
       const lifecycleListeners = [];
@@ -78,6 +98,9 @@
               schemaVersion: RECIPE_SCHEMA,
               id: entry.id,
               name: cleanRecipeName(entry.name),
+              ...(entry.world && typeof entry.world === 'object'
+                && !Array.isArray(entry.world)
+                ? { world: storedWorld(entry.world) } : {}),
               preset: typeof entry.preset === 'string'
                 ? entry.preset : 'balanced',
               overrides: entry.overrides,
@@ -102,6 +125,14 @@
         return `recipe-${index}`;
       }
 
+      /* Point the World shape picker at a saved recipe. Only after its
+         preset has been synced and the schema loaded under that preset. */
+      function selectRecipeInPicker(recipe) {
+        if (elements.headerPresetSelect) {
+          elements.headerPresetSelect.value = recipe.id;
+        }
+      }
+
       function currentRecipe() {
         const id = elements.headerPresetSelect?.value;
         return id ? readRecipes().find(entry => entry.id === id) || null : null;
@@ -114,6 +145,97 @@
             const button = doc.getElementById?.(id);
             if (button) button.hidden = !mine;
           });
+      }
+
+      /* The world part of a record, bounded for localStorage. A map above
+         the stored limit is dropped from the list only; the interpretation
+         stays so the sheet can say what is missing. */
+      function storedWorld(world) {
+        const source = world && typeof world === 'object' ? world : {};
+        const out = {};
+        if (Number.isInteger(source.seed)) out.seed = source.seed;
+        ['brief', 'nation_brief', 'tectonic_intent', 'atlas_options'].forEach((key) => {
+          if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {
+            out[key] = JSON.parse(JSON.stringify(source[key]));
+          }
+        });
+        if (typeof source.quick === 'boolean') out.quick = source.quick;
+        if (typeof source.atlas === 'boolean') out.atlas = source.atlas;
+        const terrain = source.terrain_import;
+        if (terrain && typeof terrain === 'object') {
+          const dataUrl = typeof terrain.data_url === 'string'
+            && terrain.data_url.length <= MAX_STORED_TERRAIN_BYTES
+            ? terrain.data_url : '';
+          out.terrain_import = {
+            name: String(terrain.name || ''),
+            size: dataUrl.length,
+            data_url: dataUrl,
+            interpretation: {
+              ...(terrain.interpretation && typeof terrain.interpretation === 'object'
+                ? terrain.interpretation : {}),
+              confirmed: false,
+            },
+            ...(terrain.drawn && typeof terrain.drawn === 'object'
+              ? { drawn: JSON.parse(JSON.stringify(terrain.drawn)) } : {}),
+            ...(terrain.traced && typeof terrain.traced === 'object'
+              ? { traced: JSON.parse(JSON.stringify(terrain.traced)) } : {}),
+          };
+        }
+        return out;
+      }
+
+      /* A saved record as the world-recipe document the server and the
+         world-recipe importer both understand. */
+      function worldFromRecord(record) {
+        const world = record.world || {};
+        return {
+          kind: WORLD_RECIPE_KIND,
+          schema_version: 1,
+          world_name: record.name,
+          seed: Number.isInteger(world.seed) ? world.seed : null,
+          preset: record.preset,
+          overrides: { ...(record.overrides || {}) },
+          brief: world.brief || null,
+          nation_brief: world.nation_brief || null,
+          tectonic_intent: world.tectonic_intent || null,
+          quick: Boolean(world.quick),
+          atlas: world.atlas !== false,
+          atlas_options: world.atlas_options || {},
+          terrain_import: world.terrain_import?.data_url ? world.terrain_import : null,
+          notes: [],
+        };
+      }
+
+      function recordFromWorld(recipe, name, id) {
+        return {
+          schemaVersion: RECIPE_SCHEMA,
+          id,
+          name,
+          preset: recipe.preset || 'balanced',
+          overrides: { ...(recipe.overrides || {}) },
+          world: storedWorld(recipe),
+        };
+      }
+
+      /* One line for a save prompt or a status: what the sheet holds. */
+      function describeWorld(world, count) {
+        const parts = [];
+        if (Number.isInteger(world?.seed)) parts.push(`seed ${world.seed}`);
+        parts.push(`${count} setting${count === 1 ? '' : 's'}`);
+        if (world?.brief) {
+          parts.push(String(world.brief.thesis || '').trim()
+            ? 'the brief and thesis' : 'the brief');
+        }
+        const realms = world?.nation_brief?.realms?.length || 0;
+        if (realms) parts.push(`${realms} nation${realms === 1 ? '' : 's'}`);
+        if (world?.tectonic_intent) parts.push('a tectonic intent');
+        if (world?.terrain_import?.data_url) {
+          parts.push(world.terrain_import.drawn ? 'the drawn map' : 'the imported map');
+        } else if (world?.terrain_import) {
+          parts.push('the map interpretation (map not kept)');
+        }
+        if (world) parts.push(world.quick ? 'Quick output' : 'full output');
+        return parts.join(', ');
       }
 
       function validateRecipe(raw, existing) {
@@ -202,21 +324,21 @@
           return;
         }
         try {
-          const blob = new BlobClass([JSON.stringify({
-            schemaVersion: RECIPE_SCHEMA,
-            name: recipe.name,
-            preset: recipe.preset,
-            overrides: recipe.overrides,
-          }, null, 2)], { type: 'application/json' });
+          const payload = worldFromRecord(recipe);
+          payload.exported_at = Math.floor(Date.now() / 1000);
+          const blob = new BlobClass([JSON.stringify(payload, null, 2)],
+            { type: 'application/json' });
           const url = urlApi.createObjectURL(blob);
           const link = doc.createElement?.('a');
           link.href = url;
           link.download = `${recipe.name.replace(/[^a-z0-9]+/gi, '-')
-            .toLowerCase() || 'atlas-recipe'}.json`;
+            .replace(/^-+|-+$/g, '').toLowerCase() || 'atlas-recipe'}.atlas-recipe.json`;
           link.click?.();
           urlApi.revokeObjectURL?.(url);
-          setRecipeStatus(`Exported "${recipe.name}". The file holds its `
-            + 'preset and the settings you changed — no worlds, no paths, '
+          const count = Object.keys(recipe.overrides || {}).length;
+          setRecipeStatus(`Exported "${recipe.name}": ${
+            describeWorld(recipe.world, count)} on the ${recipe.preset} preset. `
+            + 'Anyone with Atlas can import it in Create — no worlds, no paths, '
             + 'nothing else.');
         } catch (_error) {
           setRecipeStatus('Could not start the download.');
@@ -226,7 +348,8 @@
       async function saveCurrentRecipe() {
         const overrides = collectSettingsOverrides();
         const count = Object.keys(overrides).length;
-        if (!count) {
+        const world = collectWorldRecipe ? collectWorldRecipe() : null;
+        if (!count && !world) {
           setRecipeStatus('Nothing to save yet — this is the preset unchanged. '
             + 'Adjust a setting first.');
           return;
@@ -242,12 +365,23 @@
           .find(row => row.id === preset)?.name || preset;
         const suggested = `${presetName} · ${count} change${
           count === 1 ? '' : 's'}`;
+        const stored = world ? storedWorld(world) : null;
+        const mapDropped = Boolean(world?.terrain_import?.data_url
+          && !stored?.terrain_import?.data_url);
         const name = cleanRecipeName(await requestTextInput({
           title: 'Name this recipe',
-          description: `${count} setting${count === 1 ? '' : 's'} changed `
-            + `from ${presetName}. The recipe stores those changes, not the `
-            + 'whole configuration, so it keeps working if the preset itself '
-            + 'is updated.',
+          description: world
+            ? `Saves the whole Create sheet: ${describeWorld(stored, count)} on `
+              + `${presetName}. The settings are stored as changes, not the `
+              + 'whole configuration, so the recipe keeps working if the '
+              + 'preset itself is updated. Loading it later restores all of it; '
+              + 'nothing generates until you ask.'
+              + (mapDropped ? ' The foundation map is too large to keep in the '
+                + 'list; export the world itself to share it.' : '')
+            : `${count} setting${count === 1 ? '' : 's'} changed `
+              + `from ${presetName}. The recipe stores those changes, not the `
+              + 'whole configuration, so it keeps working if the preset itself '
+              + 'is updated.',
           initial: suggested,
           confirmLabel: 'Save recipe',
         }));
@@ -260,6 +394,7 @@
           name,
           preset,
           overrides,
+          ...(stored ? { world: stored } : {}),
         };
         if (existing >= 0) recipes[existing] = record;
         else recipes.push(record);
@@ -270,7 +405,92 @@
         }
         syncRecipeControls();
         setRecipeStatus(`Saved "${name}". It is in the World shape list, `
-          + 'under Your recipes.');
+          + 'under Your recipes, and Export recipe writes it as a file.'
+          + (mapDropped ? ' The foundation map was not kept in the list.' : ''));
+      }
+
+      /* ---- one Import for both kinds of file ---------------------------- */
+
+      async function importSettingsRecipe(raw) {
+        const recipes = readRecipes();
+        const check = validateRecipe(raw, authoredRecipes());
+        if (!check.recipe) {
+          setRecipeStatus(['That recipe was not imported:', ...check.problems]
+            .join(' '));
+          return null;
+        }
+        const fields = Object.keys(check.recipe.overrides).length;
+        if (!await requestConfirmation({
+          eyebrow: 'Import recipe',
+          title: `Import "${check.recipe.name}"?`,
+          description: `${fields} setting${fields === 1 ? '' : 's'} on top of `
+            + `the ${check.recipe.preset} preset. It is saved to your list and `
+            + 'loaded onto the sheet; nothing generates until you ask.'
+            + (check.notes.length ? ` ${check.notes.join(' ')}` : ''),
+          // Distinct from the toolbar button that opened the picker, so
+          // the two are never the same word in two places at once.
+          confirmLabel: 'Import and load',
+        })) return null;
+        recipes.push(check.recipe);
+        writeRecipes(recipes);
+        renderPresetOptions();
+        await applyRecipe(check.recipe.id);
+        return check;
+      }
+
+      async function importWorldRecipeRaw(raw, fileName) {
+        if (!importWorldRecipe) {
+          setRecipeStatus('World recipes cannot be loaded here.');
+          return null;
+        }
+        const label = cleanRecipeName(raw.world_name)
+          || cleanRecipeName(String(fileName || '').replace(/\.[^.]*$/, ''))
+          || 'Imported recipe';
+        // The world-recipe importer validates on the server, confirms, and
+        // applies. Only then is the recipe kept in the list.
+        const result = await importWorldRecipe(raw, {
+          includeSeed: true, label, eyebrow: 'Import recipe',
+          confirmLabel: 'Import and load',
+        });
+        if (!result?.recipe) return null;
+        const recipes = readRecipes();
+        if (authoredRecipes().length < MAX_RECIPES) {
+          const record = recordFromWorld(result.recipe, label, newRecipeId(recipes));
+          writeRecipes(recipes.concat([record]));
+          renderPresetOptions();
+          if (elements.headerPresetSelect) {
+            elements.headerPresetSelect.value = record.id;
+          }
+          syncRecipeControls();
+        } else {
+          setRecipeStatus(`Loaded "${label}". Your recipe list is full, so it `
+            + 'was not saved as a recipe.');
+        }
+        return result;
+      }
+
+      /* Parsed as data, then routed by what it is: a world recipe goes
+         through the world-recipe importer, an older settings-only file
+         through the settings validator. Choosing a file never changes the
+         sheet on its own; both paths confirm first. */
+      async function importRecipeText(text, fileName = '') {
+        if (typeof text === 'string' && text.length > MAX_RECIPE_BYTES) {
+          setRecipeStatus(`That file is larger than the ${Math.round(
+            MAX_RECIPE_BYTES / 1024 / 1024)} MB a recipe may be.`);
+          return null;
+        }
+        let raw;
+        try {
+          raw = JSON.parse(String(text));
+        } catch (_error) {
+          setRecipeStatus('That file is not valid JSON.');
+          return null;
+        }
+        const isWorld = raw && typeof raw === 'object' && !Array.isArray(raw)
+          && raw.kind === WORLD_RECIPE_KIND;
+        return isWorld
+          ? importWorldRecipeRaw(raw, fileName)
+          : importSettingsRecipe(raw);
       }
 
       function rememberGenerationRecipe(preset) {
@@ -421,6 +641,18 @@
       async function applyRecipe(recipeId) {
         const recipe = readRecipes().find(entry => entry.id === recipeId);
         if (!recipe) return false;
+        if (recipe.world && applyWorldRecipe) {
+          // Everything the recipe was saved with, in the order the sheet
+          // expects; the current tab stays put.
+          await applyWorldRecipe(worldFromRecord(recipe),
+            { includeSeed: true, stay: true });
+          selectRecipeInPicker(recipe);
+          syncRecipeControls();
+          const count = Object.keys(collectSettingsOverrides()).length;
+          setRecipeStatus(`Loaded "${recipe.name}" — ${
+            describeWorld(recipe.world, count)}.`);
+          return true;
+        }
         syncPresetUI(recipe.preset);
         await loadSettingsSchema({
           reset: true, values: recipe.overrides,
@@ -497,6 +729,11 @@
         exportCurrentRecipe,
         setRecipeStatus,
         saveCurrentRecipe,
+        importRecipeText,
+        importSettingsRecipe,
+        worldFromRecord,
+        storedWorld,
+        describeWorld,
         rememberGenerationRecipe,
         writeSettingsDraft,
         queueSettingsDraft,

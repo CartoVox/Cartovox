@@ -165,7 +165,7 @@
       async function apply(recipe, options = {}) {
         const includeSeed = options.includeSeed !== false;
         const applied = [];
-        hooks.switchTab?.('explorer');
+        if (!options.stay) hooks.switchTab?.('explorer');
         hooks.syncPresetUI?.(recipe.preset);
         await hooks.loadSettingsSchema?.({ reset: true, values: recipe.overrides || {} });
         applied.push(`${recipe.preset} preset`);
@@ -269,6 +269,33 @@
         });
       }
 
+      /* A parsed recipe object: shape check, server validation, confirm,
+         apply. Returns what was applied and the validated recipe. */
+      async function importRaw(raw, options = {}) {
+        if (busy) return null;
+        const shape = shapeProblems(raw);
+        if (shape.length) {
+          setStatus(shape[0]);
+          return null;
+        }
+        let result;
+        try {
+          result = await inspect(raw);
+        } catch (error) {
+          setStatus(error.message);
+          return null;
+        }
+        const applied = await confirmAndApply(result, {
+          includeSeed: options.includeSeed !== false,
+          label: options.label || raw.world_name || 'this recipe',
+          eyebrow: options.eyebrow || 'Import recipe',
+          confirmLabel: options.confirmLabel || 'Load into Create',
+        });
+        return applied
+          ? { applied, recipe: result.recipe, summary: result.summary, notes: result.notes }
+          : null;
+      }
+
       async function importFile(file) {
         if (!file || busy) return null;
         if (file.size > MAX_RECIPE_BYTES) {
@@ -283,38 +310,18 @@
             ? error.message : 'That file is not valid JSON.');
           return null;
         }
-        const shape = shapeProblems(raw);
-        if (shape.length) {
-          setStatus(shape[0]);
-          return null;
-        }
-        let result;
-        try {
-          result = await inspect(raw);
-        } catch (error) {
-          setStatus(error.message);
-          return null;
-        }
-        return confirmAndApply(result, {
+        return importRaw(raw, {
           includeSeed: true,
           label: raw.world_name || file.name,
-          eyebrow: 'Import world recipe',
+          eyebrow: 'Import recipe',
           confirmLabel: 'Load into Create',
         });
       }
 
+      /* The Create sheet's single Import button lives with the saved
+         recipes; this domain owns no controls of its own. */
       function init() {
-        if (initialized) return true;
-        const button = node('btn-settings-import-world-recipe');
-        const input = node('settings-world-recipe-file');
-        if (!button || !input) return false;
         initialized = true;
-        listen(button, 'click', () => input.click?.());
-        listen(input, 'change', async () => {
-          const file = input.files?.[0];
-          input.value = '';
-          await importFile(file);
-        });
         return true;
       }
 
@@ -329,6 +336,7 @@
         exportWorld,
         replicateWorld,
         importFile,
+        importRaw,
         inspect,
         apply,
         confirmAndApply,

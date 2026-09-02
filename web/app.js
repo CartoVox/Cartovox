@@ -647,6 +647,9 @@ const generationRecipesDomain = window.AtlasGenerationRecipes.create({
   loadSettingsSchema,
   switchTab,
   requestConfirmation,
+  collectWorldRecipe,
+  applyWorldRecipe: (recipe, options) => worldRecipeDomain.apply(recipe, options),
+  importWorldRecipe: (raw, options) => worldRecipeDomain.importRaw(raw, options),
 });
 
 const createPresetsDomain = window.AtlasCreatePresets.create({
@@ -1696,6 +1699,35 @@ function syncBriefFamilyRange() {
 
 function collectBrief() {
   return worldBriefDomain.collect();
+}
+
+// The whole Create sheet as a world recipe: what Save as recipe keeps and
+// what a saved world's recipe file holds.
+function collectWorldRecipe() {
+  const seed = Number(elements.headerSeedInput?.value);
+  const atlasNode = document.getElementById('header-atlas');
+  const upload = state.terrainImportUpload;
+  return {
+    kind: 'atlas-world-recipe',
+    schema_version: 1,
+    seed: Number.isInteger(seed) && seed >= 0 ? seed : null,
+    preset: state.activePreset || 'balanced',
+    overrides: collectSettingsOverrides(),
+    brief: collectBrief() || null,
+    nation_brief: nationBriefDomain.payload(),
+    tectonic_intent: tectonicDirectorDomain.payload(),
+    quick: Boolean(document.getElementById('header-quick')?.checked),
+    atlas: atlasNode ? Boolean(atlasNode.checked) : true,
+    atlas_options: createGenerationControlsDomain.atlasOptions(),
+    terrain_import: upload ? {
+      name: upload.name,
+      size: upload.size,
+      data_url: upload.data_url,
+      interpretation: { ...(upload.interpretation || {}), confirmed: false },
+      ...(upload.drawn ? { drawn: upload.drawn } : {}),
+      ...(upload.traced ? { traced: upload.traced } : {}),
+    } : null,
+  };
 }
 
 function saveBrief() {
@@ -3463,38 +3495,18 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!file) return;
       if (file.size > generationRecipesDomain.maxRecipeBytes) {
         setRecipeStatus(`That file is larger than the ${
-          Math.round(generationRecipesDomain.maxRecipeBytes / 1024)
-        } KB a recipe may be.`);
+          Math.round(generationRecipesDomain.maxRecipeBytes / 1024 / 1024)
+        } MB a recipe may be.`);
         return;
       }
       const reader = new FileReader();
       reader.onerror = () => setRecipeStatus('That file could not be read.');
       reader.onload = async () => {
-        // Parsed as data, then confirmed. Choosing a file never changes the
-        // sheet on its own.
-        const recipes = readRecipes();
-        const check = validateRecipe(String(reader.result), authoredRecipes());
-        if (!check.recipe) {
-          setRecipeStatus(['That recipe was not imported:', ...check.problems]
-            .join(' '));
-          return;
-        }
-        const fields = Object.keys(check.recipe.overrides).length;
-        if (!await requestConfirmation({
-          eyebrow: 'Import recipe',
-          title: `Import "${check.recipe.name}"?`,
-          description: `${fields} setting${fields === 1 ? '' : 's'} on top of `
-            + `the ${check.recipe.preset} preset. It is saved to your list and `
-            + 'loaded onto the sheet; nothing generates until you ask.'
-            + (check.notes.length ? ` ${check.notes.join(' ')}` : ''),
-          // Distinct from the toolbar button that opened the picker, so
-          // the two are never the same word in two places at once.
-          confirmLabel: 'Import and load',
-        })) return;
-        recipes.push(check.recipe);
-        writeRecipes(recipes);
-        renderPresetOptions();
-        await applyRecipe(check.recipe.id);
+        // Parsed as data, then confirmed, inside the recipe domain: a world
+        // recipe and an older settings-only file take different roads to
+        // the same list. Choosing a file never changes the sheet on its own.
+        await generationRecipesDomain.importRecipeText(
+          String(reader.result), file.name);
       };
       reader.readAsText(file);
     });

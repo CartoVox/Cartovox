@@ -228,23 +228,44 @@ class RecipeTransferTests(unittest.TestCase):
         self.assertIn("is not one this Atlas has", block)
 
     def test_choosing_a_file_never_changes_the_sheet_on_its_own(self):
+        # The picker hands the text to the recipe domain, which parses it as
+        # data and routes it by what it is.
         block = APP[APP.index("if (recipeFile) {"):]
         block = block[:block.index("const btnDeleteRecipe")]
-        self.assertIn("requestConfirmation", block)
-        # The confirmation happens before anything is written or applied.
-        confirm = block.index("requestConfirmation")
-        self.assertLess(confirm, block.index("writeRecipes"))
-        self.assertLess(confirm, block.index("applyRecipe"))
+        self.assertIn("generationRecipesDomain.importRecipeText(", block)
+        router = _fn("importRecipeText", "\n}")
+        self.assertIn("JSON.parse(String(text))", router)
+        self.assertIn("raw.kind === WORLD_RECIPE_KIND", router)
+        self.assertLess(router.index("importWorldRecipeRaw(raw"),
+                        router.index("importSettingsRecipe(raw)"))
+        # A settings-only file: confirmation before anything is written or
+        # applied.
+        settings = _fn("importSettingsRecipe", "\n}")
+        confirm = settings.index("requestConfirmation")
+        self.assertLess(confirm, settings.index("writeRecipes"))
+        self.assertLess(confirm, settings.index("applyRecipe"))
+        # A world recipe: the world-recipe importer validates and confirms
+        # before the list is touched.
+        world = _fn("importWorldRecipeRaw", "\n}")
+        self.assertLess(world.index("importWorldRecipe(raw"),
+                        world.index("writeRecipes"))
+        self.assertIn("if (!result?.recipe) return null;", world)
 
     def test_an_export_carries_the_recipe_and_nothing_else(self):
-        # Assert on the serialised object, not the whole function: the status
-        # message says "no worlds, no paths", which is prose about the absence
-        # rather than the presence of either.
+        # One file format everywhere: the world recipe. Its fields are the
+        # generation's inputs and nothing derived — no worlds, no paths.
         block = _fn("exportCurrentRecipe", "\n}")
-        payload = block[block.index("JSON.stringify({"):block.index("}, null, 2)")]
+        self.assertIn("worldFromRecord(recipe)", block)
+        self.assertIn(".atlas-recipe.json", block)
+        payload = _fn("worldFromRecord", "\n}")
+        payload = payload[payload.index("return {"):]
         self.assertEqual(
             sorted(re.findall(r"^\s*(\w+):", payload, re.M)),
-            ["name", "overrides", "preset", "schemaVersion"])
+            ["atlas", "atlas_options", "brief", "kind", "nation_brief", "notes",
+             "overrides", "preset", "quick", "schema_version", "seed",
+             "tectonic_intent", "terrain_import", "world_name"])
+        self.assertNotIn("settingsValues", payload)
+        self.assertNotIn("out_dir", payload)
 
     def test_transfer_out_is_offered_only_for_the_authors_own_recipes(self):
         block = _fn("syncRecipeControls", "\n}")

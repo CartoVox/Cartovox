@@ -125,10 +125,11 @@ editable atlas, naming system, history, and writing workspace.
 - Writes a **world recipe** beside every generated world: the seed, preset,
   every changed setting, the World Brief and thesis, described nations,
   tectonic intent, output options, and the imported or drawn foundation map.
-  Export it as one JSON file to share, import someone else's in Create, or
-  replicate a saved world with one click. Imports are re-validated with the
-  same rules as live input, and an embedded map is confirmed again before it
-  is simulated.
+  One Save keeps the whole Create sheet as a named recipe, one Export writes
+  it as a file, one Import reads that file (or an older settings-only file),
+  and a saved world can be replicated with one click. Imports are
+  re-validated with the same rules as live input, and an embedded map is
+  confirmed again before it is simulated.
 - Reads the World thesis as you write it: landforms, climates and ways of
   life it names are checked against the structured brief, each with a
   one-click Apply, alongside a worked example thesis for every silhouette.

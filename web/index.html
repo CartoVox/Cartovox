@@ -2908,21 +2908,19 @@
                    identical buttons, one of them named as though it restored
                    something, at exactly the spot an author goes looking for
                    Save. -->
-              <button id="btn-settings-save-recipe" class="btn btn-ghost btn-block">Save as recipe</button>
+              <button id="btn-settings-save-recipe" class="btn btn-ghost btn-block"
+                      title="Keeps the whole Create sheet: seed, changed settings, brief, nations, tectonic intent, map and output choices">Save as recipe</button>
               <button id="btn-settings-reset" class="btn btn-ghost btn-block">Clear overrides</button>
               <button id="btn-settings-delete-recipe" class="btn btn-ghost btn-block" hidden>Delete this recipe</button>
               <div class="recipe-transfer">
                 <button id="btn-settings-export-recipe" class="btn btn-ghost btn-sm" hidden>Export recipe</button>
-                <button id="btn-settings-import-recipe" class="btn btn-ghost btn-sm">Import recipe</button>
+                <!-- One Import for both kinds of file: a recipe exported here
+                     or from a saved world (seed, brief, nations, plates, map
+                     and output choices), or an older settings-only file. -->
+                <button id="btn-settings-import-recipe" class="btn btn-ghost btn-sm"
+                        title="A recipe exported from Create or from a saved world, or an older settings-only recipe file">Import recipe</button>
                 <input type="file" id="settings-recipe-file" accept="application/json,.json"
                        aria-label="Choose a recipe file to import" hidden>
-                <!-- A world recipe is the whole generation, not just the
-                     settings sheet: seed, brief, nations, plates, foundation
-                     map and output options, from one saved world. -->
-                <button id="btn-settings-import-world-recipe" class="btn btn-ghost btn-sm"
-                        title="Load a shared world recipe: seed, settings, brief, nations, tectonic intent and foundation map">Import world recipe</button>
-                <input type="file" id="settings-world-recipe-file" accept="application/json,.json"
-                       aria-label="Choose a world recipe file to import" hidden>
               </div>
               <p id="settings-recipe-status" class="side-note" role="status" aria-live="polite"></p>
             </div>

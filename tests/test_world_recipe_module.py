@@ -195,17 +195,14 @@ def test_importing_a_file_checks_shape_first_and_a_refused_recipe_changes_nothin
           notes:[],problems:['The embedded foundation map could not be decoded.'],summary:{}})}),
         requestConfirmation:async()=>{calls.push('confirm');return true;},
         setStatus:message=>statuses.push(message)});
-      controller.init();
+      const initialised=controller.init();
       const notJson=await controller.importFile({name:'a.json',size:10,text:'{nope'});
-      const settings=await controller.importFile({name:'b.json',size:10,
-        text:JSON.stringify({name:'x',preset:'balanced',overrides:{relief_scale:2}})});
-      const refused=await controller.importFile({name:'c.json',size:10,
-        text:JSON.stringify({kind:'atlas-world-recipe',seed:1})});
+      const settings=await controller.importRaw({name:'x',preset:'balanced',overrides:{relief_scale:2}});
+      const refused=await controller.importRaw({kind:'atlas-world-recipe',seed:1});
       const huge=await controller.importFile({name:'d.json',size:recipeModule.MAX_RECIPE_BYTES+1,text:'{}'});
-      nodes['btn-settings-import-world-recipe'].listeners.click({});
-      process.stdout.write(JSON.stringify({notJson,settings,refused,huge,calls,statuses,
-        picker:nodes['settings-world-recipe-file'].clicked}));
+      process.stdout.write(JSON.stringify({initialised,notJson,settings,refused,huge,calls,statuses}));
     """)
+    assert result["initialised"] is True, "the domain owns no controls but stays initialisable"
     assert result["notJson"] is None and result["settings"] is None
     assert result["refused"] is None and result["huge"] is None
     assert result["calls"] == [], "nothing touched the sheet"
@@ -213,7 +210,6 @@ def test_importing_a_file_checks_shape_first_and_a_refused_recipe_changes_nothin
     assert "settings recipe" in result["statuses"][1]
     assert "could not be decoded" in result["statuses"][2]
     assert "larger than" in result["statuses"][3]
-    assert result["picker"] == 1
 
 
 def test_exporting_downloads_the_recipe_as_one_json_file():
@@ -373,11 +369,16 @@ def test_the_recipe_module_is_wired_into_the_app_and_the_markup():
     dashboard = (WEB / "world-dashboard.js").read_text(encoding="utf-8")
     assert index.index('src="generation-recipes.js"') < index.index('src="world-recipe.js"')
     assert index.index('src="world-recipe.js"') < index.index('src="app.js"')
-    for identifier in ("btn-settings-import-world-recipe", "settings-world-recipe-file",
+    for identifier in ("btn-settings-import-recipe", "settings-recipe-file",
                        "brief-thesis-reading", "btn-brief-example"):
         assert f'id="{identifier}"' in index, identifier
+    # One Import button: the separate world-recipe picker is gone.
+    assert 'id="btn-settings-import-world-recipe"' not in index
+    assert 'id="settings-world-recipe-file"' not in index
     assert "window.AtlasWorldRecipe.create({" in app
-    assert "worldRecipeDomain.init();" in app
+    assert "importWorldRecipe: (raw, options) => worldRecipeDomain.importRaw(raw, options)," in app
+    assert "applyWorldRecipe: (recipe, options) => worldRecipeDomain.apply(recipe, options)," in app
+    assert "collectWorldRecipe," in app
     for action in ("replicate-world", "export-world-recipe", "reuse-world-recipe"):
         assert f'data-ui-action="{action}"' in dashboard, action
         assert f"case '{action}':" in app, action
