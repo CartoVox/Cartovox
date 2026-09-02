@@ -97,6 +97,13 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "biome_id": {"title": "Biome identifier", "units": "category"},
     "canopy": {"title": "Vegetation canopy fraction", "units": "0 to 1"},
     "aridity": {"title": "Aridity index", "units": "dimensionless"},
+    "ridge_evidence": {
+        "title": "Mountain-range ridge evidence", "units": "0 to 1",
+        "note": "descriptive crest evidence; never edits elevation"},
+    "ridge_skeleton_id": {
+        "title": "Ridge centerline system identifier",
+        "units": "category, zero is none",
+        "categories": "metadata/ridge_skeleton.json::systems"},
     "physiographic_region": {
         "title": "Natural physiographic region identifier",
         "units": "category, negative is none",
@@ -150,7 +157,7 @@ _CATEGORICAL = {
     "resource_primary_id", "resource_diversity",
     "drainage_basin_id", "depression_id", "lake_id", "lake_regime_id",
     "channel_regime_id", "stream_order", "channel_morphology_id", "aquifer_id",
-    "physiographic_region",
+    "physiographic_region", "ridge_skeleton_id",
 }
 _BOOLEAN = {
     "land", "continental_crust", "is_river", "lake", "salt_pan",

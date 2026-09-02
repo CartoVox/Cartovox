@@ -78,7 +78,10 @@
           && job.status !== 'running') return;
       dock.worldId = job.world_id;
       dock.status = job.status;
-      const running = job.status === 'running';
+      // A queued job is waiting behind other high-memory work; it has not
+      // started, but it is live and can still be cancelled.
+      const queued = job.status === 'queued';
+      const running = job.status === 'running' || queued;
       el.root.dataset.interactionState = running ? 'loading'
         : job.status === 'failed' ? 'failed'
           : job.status === 'cancelled' ? 'deferred' : 'completed';
@@ -89,7 +92,9 @@
       el.root.classList.toggle('is-done', job.status === 'completed');
       body?.classList.add('has-generation-dock');
 
-      el.title.textContent = running
+      el.title.textContent = queued
+        ? `Waiting to build ${job.world_id || 'a world'}`
+        : running
         ? `Building ${job.world_id || 'a world'}`
         : job.status === 'completed' ? 'World generated'
         : job.status === 'cancelled' ? 'Run cancelled'

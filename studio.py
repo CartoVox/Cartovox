@@ -11,17 +11,12 @@ Usage:
 """
 
 import argparse
-import base64
-import binascii
-import dataclasses
 import hashlib
 import html
-import io
 import json
 import math
 import mimetypes
 import os
-import re
 import secrets
 import socketserver
 import tempfile
@@ -29,22 +24,29 @@ import threading
 import time
 import traceback
 import urllib.parse
-import uuid
-import zipfile
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from typing import Dict, Any
 
-from PIL import Image
-
+from studio_routes.actions import import_project_backup_upload
 from studio_routes.creation import studio_grid as creation_studio_grid
+from studio_routes.geologic_history import (
+    history_dir as _route_history_dir,
+    history_response as _route_history_response,
+    list_geologic_histories as _route_list_geologic_histories,
+)
+from studio_routes.jobs import (
+    atlas_source_missing_response as _route_atlas_source_missing_response,
+    saved_world_seed as _route_saved_world_seed,
+)
 from studio_routes.parsers import (
     BinaryResponse, FileResponse, JsonResponse,
     query_flag as parse_query_flag,
 )
 from studio_routes.registry import (
-    dispatch_exact_route, dispatch_library_route, dispatch_world_export_route,
-    dispatch_world_mutation_route, dispatch_world_read_route,
-    dispatch_world_tool_route,
+    dispatch_action_route, dispatch_exact_route, dispatch_history_route,
+    dispatch_job_route, dispatch_library_route, dispatch_world_action_route,
+    dispatch_world_export_route, dispatch_world_mutation_route,
+    dispatch_world_read_route, dispatch_world_tool_route,
 )
 from studio_routes.request import (
     MAX_JSON_BODY_BYTES,
@@ -56,26 +58,14 @@ from studio_routes.request import (
     resolve_world_directory,
     trusted_host,
 )
-from world.config import CONFIG, apply_dict_overrides
-from world.presets import get_preset_config
-from world.preview import generate_preview, scan_batch
-from world.brief import compile_brief, normalize_brief
-from world.search import search_candidates, controlled_variations
-from world.metrics import evaluate_brief_contract, story_affordances
-from world.manager import (list_worlds, get_world, register_world,
-                           update_world, delete_world, create_world_identity,
-                           rebuild_index, invalidate_search_index,
-                           migrate_legacy_world, worlds_dir)
-from world.manifest import (ensure_manifest, json_safe, load_manifest, read_json,
-                            record_revision, restore_revision_files,
-                            atomic_write_json, update_manifest)
-from world.geologic_history import (
-    CycleConfig, GeologicCycle, load_initial_mask, save_history,
-    select_saved_foundation, ensure_saved_history_frame,
-    render_initial_continent_preview, with_tectonic_tempo)
-from world.generation_quality import enforce_studio_quality
+from world import jobs as job_registry
+from world.jobs import (
+    GenerationCancelled, JobLaunch, REGISTRY, RENDER_REGISTRY,
+    explain_interrupted_job,
+)
+from world.manager import (delete_world, get_world, worlds_dir)
+from world.manifest import json_safe, load_manifest, update_manifest
 from world.paths import resource_root, resource_path
-from generate import build_world
 
 
 BASE_DIR = str(resource_root())
@@ -101,12 +91,21 @@ STATIC_CONTENT_TYPES = {
     ".ttf": "font/ttf",
     ".webmanifest": "application/manifest+json; charset=utf-8",
 }
+
 # Every JSON request body except the .atlas upload, which streams to disk.
 CLIENT_DISCONNECTS = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
 
-# In-memory generation jobs tracker
-JOBS: Dict[str, Dict[str, Any]] = {}
-JOBS_LOCK = threading.Lock()
+# In-memory generation jobs tracker.  ``world.jobs`` owns the registry; these
+# names remain the compatibility surface for tests and the desktop shell.
+JOBS: Dict[str, Dict[str, Any]] = REGISTRY.jobs
+JOBS_LOCK = REGISTRY.lock
+
+# Renders get their own registry rather than sharing the generation one. A
+# render only ever writes into the world's ``renders/`` folder, so it is not
+# work that makes closing the app unsafe, and it must not make the studio
+# report "generation in progress" for a world that is merely being drawn.
+RENDER_JOBS: Dict[str, Dict[str, Any]] = RENDER_REGISTRY.jobs
+RENDER_JOBS_LOCK = RENDER_REGISTRY.lock
 
 
 def _reconcile_interrupted_generations(world_id=None):
@@ -123,11 +122,15 @@ def _reconcile_interrupted_generations(world_id=None):
     run.  The one exception is the tiny commit window where the first revision
     was already written but the final status was not; preserve that completed
     work instead of demoting it.
+
+    When the interrupted worker left a checkpoint, the manifest also records
+    which stage it reached, what outputs exist, and whether a saved-world
+    action can resume the remaining work.
     """
     with JOBS_LOCK:
         live_world_ids = {
             key for key, job in JOBS.items()
-            if job.get("status") == "running"
+            if job.get("status") in ("running", "queued")
         }
 
     root = os.path.realpath(worlds_dir())
@@ -149,7 +152,11 @@ def _reconcile_interrupted_generations(world_id=None):
             continue
         next_status = ("completed" if manifest.get("active_revision")
                        else "interrupted")
-        update_manifest(candidate_dir, {"project_status": next_status})
+        updates = {"project_status": next_status}
+        explanation = explain_interrupted_job(candidate_dir)
+        if explanation is not None:
+            updates["interrupted_job"] = explanation
+        update_manifest(candidate_dir, updates)
         reconciled.append({"world_id": candidate_id, "status": next_status})
     return reconciled
 
@@ -167,147 +174,44 @@ def static_content_type(file_path: str) -> str:
     mime_type, _ = mimetypes.guess_type(file_path)
     return mime_type or "application/octet-stream"
 
-# Renders get their own registry rather than sharing the generation one. A
-# render only ever writes into the world's ``renders/`` folder, so it is not
-# work that makes closing the app unsafe, and it must not make the studio
-# report "generation in progress" for a world that is merely being drawn.
-RENDER_JOBS: Dict[str, Dict[str, Any]] = {}
-RENDER_JOBS_LOCK = threading.Lock()
 
-
-def _retire_finished_jobs(keep: int = 12) -> None:
-    """Drop the oldest finished jobs, keeping the log the studio still polls.
-
-    Every job held its whole transcript for the life of the process, and the
-    desktop shell is meant to stay open for days. Running jobs are never
-    touched, and the most recent finished ones stay so a client that reconnects
-    can still read how the last run ended.
-
-    Callers must already hold JOBS_LOCK.
-    """
-    finished = [(job.get("started_at") or 0.0, world_id)
-                for world_id, job in JOBS.items()
-                if job.get("status") != "running"]
-    if len(finished) <= keep:
-        return
-    finished.sort()
-    for _started, world_id in finished[:len(finished) - keep]:
-        JOBS.pop(world_id, None)
+def _retire_finished_jobs(keep: int = job_registry.FINISHED_JOBS_TO_KEEP) -> None:
+    """Drop the oldest finished jobs.  Callers must already hold JOBS_LOCK."""
+    REGISTRY.retire_finished(keep)
 
 
 def _job_card(world_id, job):
-    """One job as the progress dock needs it — never its transcript.
-
-    The dock is drawn from this on every workspace and after every reload, so
-    it carries what it takes to say *what* is running and *how far in*, and
-    stops short of the logs, which are the detail view's job and are large.
-    """
-    return {
-        "world_id": world_id,
-        "status": job.get("status"),
-        "current_step": job.get("current_step"),
-        "progress": job.get("progress"),
-        "cancellable": bool(job.get("cancellable")),
-        "atlas_phase": bool(job.get("atlas_phase")),
-        "seed": job.get("seed"),
-        "preset": job.get("preset"),
-        "elapsed": job.get("elapsed"),
-        "eta": job.get("eta"),
-        "started_at": job.get("started_at"),
-        "error": job.get("error") or "",
-    }
+    """One job as the progress dock needs it — never its transcript."""
+    return job_registry.job_card(world_id, job)
 
 
 def active_jobs_snapshot():
-    """Return a small, immutable view of work unsafe to interrupt on app close.
-
-    The desktop shell reads this to decide whether closing is safe, so the
-    original four keys stay exactly where they were; the rest are additions the
-    progress dock needs.
-    """
-    with JOBS_LOCK:
-        return [_job_card(world_id, job)
-                for world_id, job in JOBS.items()
-                if job.get("status") == "running"]
+    """Return a small, immutable view of work unsafe to interrupt on app close."""
+    return REGISTRY.active_snapshot()
 
 
 def generation_in_progress():
     """The running generation, if there is one, as ``(world_id, job)``.
 
-    One full simulation at a time: two of them compete for memory and CPU and
-    make an already-long build unpredictable. The client has its own guard, but
-    that guard is a variable a page reload resets — which is exactly the moment
-    an author has most reason to believe nothing is running — so the rule is
-    kept here too.
-
-    Callers must already hold JOBS_LOCK.
+    One full simulation at a time.  Callers must already hold JOBS_LOCK.
     """
-    for world_id, job in JOBS.items():
-        if job.get("status") == "running":
-            return world_id, job
-    return None
+    return REGISTRY.generation_in_progress()
 
 
 def generation_jobs_snapshot():
-    """Running jobs, and the ones that finished recently enough to still report.
-
-    A build can outlive the page that started it — that is the entire point of
-    UX4 — so a client coming back has two questions, not one: is something
-    running, and did the thing I started finish while I was away? Finished jobs
-    are already retained (``_retire_finished_jobs`` keeps the last twelve), so
-    answering the second costs nothing.
-    """
-    with JOBS_LOCK:
-        running, finished = [], []
-        for world_id, job in JOBS.items():
-            card = _job_card(world_id, job)
-            (running if job.get("status") == "running" else finished).append(card)
-    finished.sort(key=lambda row: row.get("started_at") or 0.0, reverse=True)
-    return {
-        "running": running,
-        "finished": finished,
-        "busy": bool(running),
-        "note": "One full simulation at a time. Everything else in Atlas stays "
-                "usable while it runs, and navigating away will not stop it.",
-    }
+    """Running jobs, and the ones that finished recently enough to report."""
+    return REGISTRY.jobs_snapshot()
 
 
 def render_job_snapshot(world_id: str) -> Dict[str, Any]:
     """Return one immutable Render Studio job state for a GET adapter."""
-
-    with RENDER_JOBS_LOCK:
-        job = RENDER_JOBS.get(world_id)
-        return dict(job) if job else {"status": "idle"}
+    return RENDER_REGISTRY.snapshot(world_id)
 
 
 def generation_status_snapshot(
         world_id: str, seed: str, since: int) -> Dict[str, Any]:
     """Return one immutable, incrementally paged generation job status."""
-
-    idle = {"status": "idle", "logs": [], "log_total": 0, "progress": 0}
-    with JOBS_LOCK:
-        if world_id and world_id in JOBS:
-            job = JOBS[world_id]
-        elif seed:
-            try:
-                seed_id = int(seed)
-            except ValueError:
-                seed_id = None
-            job = next(
-                (row for row in JOBS.values() if row.get("seed") == seed_id),
-                idle,
-            )
-        else:
-            job = idle
-        snapshot = dict(job)
-        logs = snapshot.pop("logs", [])
-        snapshot["log_total"] = len(logs)
-        snapshot["logs"] = logs[since:] if since <= len(logs) else logs
-        snapshot["log_from"] = since if since <= len(logs) else 0
-        if snapshot.get("status") == "running" and snapshot.get("started_at"):
-            snapshot["elapsed"] = round(
-                time.time() - snapshot["started_at"], 1)
-    return snapshot
+    return REGISTRY.status_snapshot(world_id, seed, since)
 
 
 def delete_world_if_idle(world_id: str) -> tuple[bool, bool]:
@@ -315,232 +219,66 @@ def delete_world_if_idle(world_id: str) -> tuple[bool, bool]:
 
     with JOBS_LOCK:
         job = JOBS.get(world_id)
-        active = bool(job and job.get("status") == "running")
+        active = bool(job and job.get("status") in ("running", "queued"))
         success = False if active else delete_world(world_id)
     return active, success
 
 
-def _query_flag(query, name: str, default: bool = False) -> bool:
-    """One reading of a boolean query parameter, for every endpoint.
+def _launch_job(spec: JobLaunch) -> tuple[Dict[str, Any], int]:
+    """Start or queue one validated background job through the registry."""
+    return REGISTRY.launch(spec)
 
-    This existed twice with two different spellings — ``== "true"`` on the
-    creation checklist and ``== "1"`` on the search index — so `?quick=1`
-    silently meant *not* quick and returned a confidently wrong preflight with
-    a 200. A caller that spells a flag the other way now gets what it asked
-    for rather than the opposite, and an unrecognised value falls back to the
-    endpoint's own default instead of quietly reading as false.
-    """
+
+def _launch_render_job(world_id: str, name: str, statement: str, runner, *,
+                       memory_estimate_bytes: int | None = None):
+    return RENDER_REGISTRY.launch(
+        world_id, name, statement, runner,
+        memory_estimate_bytes=memory_estimate_bytes)
+
+
+def _query_flag(query, name: str, default: bool = False) -> bool:
+    """One reading of a boolean query parameter, for every endpoint."""
     return parse_query_flag(query, name, default)
 
 
 def _saved_world_seed(world_dir: str):
-    """The seed a saved world was built with, or None if it cannot be known.
-
-    The manifest is authoritative, and `world_config.json` answers for a world
-    that has not been adopted yet — the same fallback `world.manager` uses to
-    list one. This used to fall back to the shipped default seed whenever the
-    manifest could not answer, for a world whose real seed was sitting on disk
-    all along. Re-deriving an existing world under a different seed is exactly
-    the silent change of geography Atlas promises not to make, so a caller
-    that cannot establish the seed is expected to refuse rather than guess.
-    """
-    manifest = load_manifest(world_dir) or {}
-    seed = manifest.get("seed")
-    if seed is None:
-        from world.manager import _saved_seed
-        seed = _saved_seed(world_dir)
-    try:
-        return None if seed is None else int(seed)
-    except (TypeError, ValueError):
-        return None
+    """The seed a saved world was built with, or None if it cannot be known."""
+    return _route_saved_world_seed(world_dir)
 
 
 def _atlas_source_missing_response(world_dir: str):
-    """The precondition both later-plate routes share, checked before starting.
-
-    Both used to answer `200 started` and then fail the job on this, so the
-    client was told a rebuild had begun for something that could never work.
-    """
-    if os.path.isfile(os.path.join(world_dir, "atlas_source.json")):
-        return None
-    return {
-        "error": ("This world predates deferred-atlas sources; re-simulate it "
-                  "once to enable later plate rendering"),
-        "reason": "no_atlas_source",
-    }
+    """The later-plate precondition, answered before any job starts."""
+    return _route_atlas_source_missing_response(world_dir)
 
 
 def _studio_grid(cfg, quick: bool):
-    """The grid a committed Studio run would actually use.
-
-    A build time is mostly a function of how many cells there are, so the
-    runtime estimate compares against builds of the same grid. Studio floors
-    every committed run at one of two sizes, which is also what keeps the
-    project's own 180x90 test fixtures out of an author's estimate.
-    """
+    """The grid a committed Studio run would actually use."""
     return creation_studio_grid(cfg, quick)
 
 
 def _history_dir(history_id: str) -> str:
     """Resolve an opaque history id without permitting path traversal."""
-    clean = str(history_id or "")
-    if not clean.startswith("history_") or not clean.replace("_", "").isalnum():
-        raise ValueError("invalid geological history id")
-    return os.path.join(_histories_dir(), clean)
+    return _route_history_dir(worlds_dir(), history_id)
 
 
 def _history_response(history_id: str, manifest: Dict[str, Any]):
     """Add local HTTP frame URLs to a durable history manifest."""
-    public = dict(manifest)
-    public["id"] = history_id
-    public["snapshots"] = []
-    for snapshot in manifest.get("snapshots") or []:
-        row = dict(snapshot)
-        if row.get("frame"):
-            filename = os.path.basename(str(row["frame"]))
-            row["frame_url"] = (
-                f"/api/geologic-history/{urllib.parse.quote(history_id)}/frame/"
-                f"{urllib.parse.quote(filename)}")
-        public["snapshots"].append(row)
-    return public
+    return _route_history_response(history_id, manifest)
 
 
 def _list_geologic_histories():
-    if not os.path.isdir(_histories_dir()):
-        return []
-    rows = []
-    for history_id in sorted(os.listdir(_histories_dir()), reverse=True):
-        try:
-            history_dir = _history_dir(history_id)
-        except ValueError:
-            continue
-        manifest = read_json(os.path.join(history_dir, "history.json"), {})
-        if manifest.get("kind") != "geologic-cycle-history":
-            continue
-        config = manifest.get("config") or {}
-        selected = manifest.get("selected_foundation") or {}
-        rows.append({
-            "id": history_id,
-            "seed": config.get("seed"),
-            "duration_myr": config.get("duration_myr"),
-            "snapshot_count": len(manifest.get("snapshots") or []),
-            "selected_age_myr": selected.get("selected_age_myr"),
-            "modified_at": os.path.getmtime(
-                os.path.join(history_dir, "history.json")),
-        })
-    return sorted(rows, key=lambda row: row["modified_at"], reverse=True)
+    return _route_list_geologic_histories(worlds_dir())
 
 
-class GenerationCancelled(RuntimeError):
-    """Raised cooperatively at the next reported pipeline boundary."""
-
-
-def _pct(fraction):
-    """A fraction as a percentage, or None if it was never measured."""
-    return None if fraction is None else round(float(fraction) * 100.0, 1)
-
-
-def _new_job(world_id, seed, preset, first_line, first_step, *, cancellable=False):
-    return {
-        "status": "running",
-        "world_id": world_id,
-        "seed": seed,
-        "preset": preset,
-        "logs": [first_line],
-        "progress": 0.0,
-        "current_step": first_step,
-        "started_at": time.time(),
-        "elapsed": 0.0,
-        "eta": None,
-        "cancellable": bool(cancellable),
-        "atlas_phase": False,
-        "atlas_completed": 0,
-        "atlas_total": 0,
-        "atlas_plate_times": [],
-        "skip_remaining_atlas": False,
-    }
+def _new_job(world_id, seed, preset, first_line, first_step, *,
+             cancellable=False):
+    return job_registry.new_job(world_id, seed, preset, first_line,
+                                first_step, cancellable=cancellable)
 
 
 def _job_reporters(world_id):
-    """
-    The log sink and the progress sink for one job.
-
-    These are deliberately separate. Logs are the transcript; progress is the
-    pipeline telling us where it is. Inferring the second from the first is
-    what used to leave the bar parked at 90% for ten minutes.
-    """
-
-    def log_cb(line):
-        with JOBS_LOCK:
-            job = JOBS.get(world_id)
-            if job is not None:
-                if job.get("cancellable") and job.get("cancel_requested"):
-                    raise GenerationCancelled("Cancelled by the author")
-                job["logs"].append(line)
-                job["elapsed"] = time.time() - job["started_at"]
-
-    def progress_cb(fraction, label):
-        with JOBS_LOCK:
-            job = JOBS.get(world_id)
-            if job is None:
-                return
-            if job.get("cancellable") and job.get("cancel_requested"):
-                raise GenerationCancelled("Cancelled by the author")
-            pct = max(0.0, min(100.0, float(fraction) * 100.0))
-            job["progress"] = round(max(job["progress"], pct), 1)
-            job["current_step"] = label
-            elapsed = time.time() - job["started_at"]
-            job["elapsed"] = round(elapsed, 1)
-            now = time.time()
-            plate = re.search(r"(?<!completed )plate (\d+) of (\d+)", label)
-            completed_plate = re.search(r"completed plate (\d+) of (\d+)", label)
-            if plate:
-                job["atlas_phase"] = True
-                job["atlas_total"] = int(plate.group(2))
-                if job.get("atlas_active_plate") != int(plate.group(1)):
-                    job["atlas_active_plate"] = int(plate.group(1))
-                    job["atlas_plate_started_at"] = now
-            elif completed_plate:
-                job["atlas_phase"] = True
-                done = int(completed_plate.group(1))
-                job["atlas_completed"] = done
-                job["atlas_total"] = int(completed_plate.group(2))
-                started = float(job.get("atlas_plate_started_at") or now)
-                duration = max(0.0, now - started)
-                if duration > 0.05 and len(job["atlas_plate_times"]) < done:
-                    job["atlas_plate_times"].append(round(duration, 2))
-                job["atlas_active_plate"] = None
-            elif job.get("atlas_phase"):
-                job["atlas_phase"] = False
-            # Straight-line extrapolation on the weighted fraction. It is only
-            # honest once there is enough of the run behind it to divide by.
-            if job.get("atlas_phase") and job.get("atlas_plate_times"):
-                samples = job["atlas_plate_times"][-4:]
-                average = sum(samples) / len(samples)
-                remaining = max(0, int(job.get("atlas_total", 0))
-                                - int(job.get("atlas_completed", 0)))
-                # The dossier/lore/style tail is small beside plate rendering,
-                # but include a measured allowance rather than declaring the
-                # run done when the last plate finishes.
-                job["eta"] = round(average * remaining + max(20.0, elapsed * 0.06))
-            elif job["progress"] >= 3.0 and elapsed > 5.0:
-                total = elapsed / (job["progress"] / 100.0)
-                job["eta"] = round(max(0.0, total - elapsed))
-            else:
-                job["eta"] = None
-
-    def cancel_cb():
-        # This intentionally has its own small lock acquisition. Long-running
-        # numerical phases can invoke it without first writing a log line or
-        # progress update, making Cancel responsive inside tectonics rather
-        # than only after tectonics has finished.
-        with JOBS_LOCK:
-            job = JOBS.get(world_id)
-            if (job is not None and job.get("cancellable")
-                    and job.get("cancel_requested")):
-                raise GenerationCancelled("Cancelled by the author")
-
-    return log_cb, progress_cb, cancel_cb
+    """The log sink, the progress sink, and the cancel probe for one job."""
+    return REGISTRY.reporters(world_id)
 
 
 class StudioHandler(BaseHTTPRequestHandler):
@@ -922,51 +660,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         if response is not None:
             return self._send_registered_response(response)
 
-        if path == "/api/geologic-histories":
-            return self._send_json({"histories": _list_geologic_histories()})
-
-        elif path == "/api/geologic-history/initial-continent":
-            seed = max(-2147483648, min(
-                2147483647, int(query.get("seed", ["60613"])[0])))
-            height = max(48, min(
-                180, int(query.get("height", ["180"])[0])))
-            continent_fraction = max(0.08, min(
-                0.65, float(query.get("continental_fraction", ["0.36"])[0])))
-            cfg = dataclasses.replace(
-                CycleConfig(), seed=seed, width=height * 2, height=height,
-                continental_fraction=continent_fraction)
-            body = render_initial_continent_preview(cfg)
-            return self._send_bytes(
-                body, "image/png", etag=self._body_etag(body),
-                cache_control="private, max-age=300")
-
-        elif path.startswith("/api/geologic-history/"):
-            parts = path.strip("/").split("/")
-            if len(parts) < 3:
-                return self._send_json({"error": "Geological history not found"}, 404)
-            try:
-                history_id = urllib.parse.unquote(parts[2])
-                history_dir = _history_dir(history_id)
-            except ValueError as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            if len(parts) == 5 and parts[3] == "frame":
-                filename = os.path.basename(urllib.parse.unquote(parts[4]))
-                if filename != urllib.parse.unquote(parts[4]):
-                    return self._send_json({"error": "Invalid frame path"}, 400)
-                frame_path = os.path.join(history_dir, "frames", filename)
-                try:
-                    frame_path = ensure_saved_history_frame(history_dir, filename)
-                except (FileNotFoundError, OSError, ValueError, KeyError):
-                    # Histories created by very early prototypes may not retain
-                    # every numeric layer. Their original frame remains usable.
-                    pass
-                return self._send_file(frame_path)
-            if len(parts) == 3:
-                manifest = read_json(os.path.join(history_dir, "history.json"), {})
-                if manifest.get("kind") == "geologic-cycle-history":
-                    return self._send_json(_history_response(history_id, manifest))
-                return self._send_json({"error": "Geological history not found"}, 404)
-            return self._send_json({"error": "Geological history route not found"}, 404)
+        response = dispatch_history_route(
+            "GET", path, query=query, worlds_root=worlds_dir())
+        if response is not None:
+            return self._send_registered_response(response)
 
         # -------------------------------------------------------------
         # Static Web UI Files
@@ -985,6 +682,39 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         self.send_error(404, "Page Not Found")
 
+    def _receive_project_backup(self, content_len: int):
+        """Stream a bounded ``.atlas`` upload to disk, then adopt it."""
+        if content_len <= 0:
+            return self._send_json({"error": "Choose an .atlas project backup"}, 400)
+        if content_len > 4 * 1024 * 1024 * 1024:
+            return self._send_json({"error": "Project backup is larger than 4 GB"}, 413)
+        os.makedirs(worlds_dir(), exist_ok=True)
+        fd, upload_path = tempfile.mkstemp(
+            prefix=".upload-", suffix=".atlas", dir=worlds_dir())
+        try:
+            remaining = content_len
+            with os.fdopen(fd, "wb") as output:
+                while remaining:
+                    chunk = self.rfile.read(min(1024 * 1024, remaining))
+                    if not chunk:
+                        raise ValueError("Project backup upload ended early")
+                    output.write(chunk)
+                    remaining -= len(chunk)
+        except (OSError, ValueError) as exc:
+            try:
+                os.unlink(upload_path)
+            except OSError:
+                pass
+            return self._send_json({"error": str(exc)}, 400)
+        try:
+            return self._send_registered_response(
+                import_project_backup_upload(upload_path, worlds_dir()))
+        finally:
+            try:
+                os.unlink(upload_path)
+            except OSError:
+                pass
+
     def _dispatch_post(self):
         if not self._authorize_mutation():
             return
@@ -995,35 +725,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         if content_len is None:
             return
         if path == "/api/project-backup/import":
-            if content_len <= 0:
-                return self._send_json({"error": "Choose an .atlas project backup"}, 400)
-            if content_len > 4 * 1024 * 1024 * 1024:
-                return self._send_json({"error": "Project backup is larger than 4 GB"}, 413)
-            os.makedirs(worlds_dir(), exist_ok=True)
-            fd, upload_path = tempfile.mkstemp(
-                prefix=".upload-", suffix=".atlas", dir=worlds_dir())
-            try:
-                remaining = content_len
-                with os.fdopen(fd, "wb") as output:
-                    while remaining:
-                        chunk = self.rfile.read(min(1024 * 1024, remaining))
-                        if not chunk:
-                            raise ValueError("Project backup upload ended early")
-                        output.write(chunk)
-                        remaining -= len(chunk)
-                from world.project_backup import import_project_backup
-                imported = import_project_backup(upload_path, worlds_dir())
-                rebuild_index()
-                invalidate_search_index()
-                world = get_world(imported["world_id"])
-                return self._send_json({"world": world, **imported}, 201)
-            except (OSError, ValueError, zipfile.BadZipFile) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            finally:
-                try:
-                    os.unlink(upload_path)
-                except OSError:
-                    pass
+            return self._receive_project_backup(content_len)
         json_limit = MAX_JSON_BODY_BYTES
         if path in ("/api/import-workshop/inspect", "/api/generate"):
             from world.import_limits import import_limit
@@ -1038,1943 +740,34 @@ class StudioHandler(BaseHTTPRequestHandler):
         if response is not None:
             return self._send_json(response.body, response.status)
 
-        if (path.startswith("/api/worlds/")
-                and path.endswith("/writing/import")):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.writing_interchange import (
-                    decode_data_url, import_writing_file)
-                raw = decode_data_url(body.get("data_url") or "")
-                result = import_writing_file(
-                    world_dir, raw, body.get("filename") or "",
-                    body.get("source") or "")
-                invalidate_search_index()
-                return self._send_json({"imported": result}, 201)
-            except (OSError, TypeError, ValueError, zipfile.BadZipFile) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        # -------------------------------------------------------------
-        # API Scan Batch
-        # -------------------------------------------------------------
-        if path == "/api/geologic-history/run":
-            try:
-                seed = int(body.get("seed", 60613))
-                height = max(48, min(180, int(body.get("height", 120))))
-                duration = max(100.0, min(800.0, float(body.get("duration_myr", 420))))
-                step = max(2.0, min(15.0, float(body.get("step_myr", 5))))
-                snapshot_interval = max(
-                    step, min(100.0, float(body.get("snapshot_interval_myr", 20))))
-                if duration / step > 400:
-                    raise ValueError("This run requests too many geological time steps")
-                if duration / snapshot_interval > 80:
-                    raise ValueError("This run requests too many timeline snapshots")
-                plates = max(3, min(36, int(body.get("n_plates", 12))))
-                continent_fraction = max(
-                    0.08, min(0.65, float(body.get("continental_fraction", 0.36))))
-                star_luminosity = max(
-                    0.05, min(20.0, float(body.get("star_luminosity_solar", 1.0))))
-                orbital_distance = max(
-                    0.05, min(50.0, float(body.get("orbital_distance_au", 1.0))))
-                cfg = dataclasses.replace(
-                    CycleConfig(), seed=seed, width=height * 2, height=height,
-                    duration_myr=duration, step_myr=step,
-                    snapshot_interval_myr=snapshot_interval, n_plates=plates,
-                    continental_fraction=continent_fraction,
-                    star_luminosity_solar=star_luminosity,
-                    orbital_distance_au=orbital_distance,
-                    milankovitch_enabled=bool(
-                        body.get("milankovitch_enabled", True)),
-                    breakup_end_myr=duration * 0.36,
-                    convergence_start_myr=duration * 0.46)
-                cfg = with_tectonic_tempo(
-                    cfg, str(body.get("tectonic_tempo", "measured")))
-
-                history_id = f"history_{uuid.uuid4().hex[:12]}"
-                history_dir = _history_dir(history_id)
-                os.makedirs(history_dir, exist_ok=False)
-                initial_mask = None
-                mask_data = body.get("initial_mask")
-                if mask_data:
-                    if not isinstance(mask_data, str) or "," not in mask_data:
-                        raise ValueError("initial continent drawing is not a valid image")
-                    header, encoded = mask_data.split(",", 1)
-                    if header != "data:image/png;base64":
-                        raise ValueError("initial continent drawing must be a PNG")
-                    raw = base64.b64decode(encoded, validate=True)
-                    if len(raw) > 8 * 1024 * 1024:
-                        raise ValueError("initial continent drawing is too large")
-                    with Image.open(io.BytesIO(raw)) as image:
-                        image.verify()
-                    mask_path = os.path.join(history_dir, "initial_continent.png")
-                    with open(mask_path, "wb") as handle:
-                        handle.write(raw)
-                    initial_mask = load_initial_mask(mask_path, cfg.width, cfg.height)
-
-                history = GeologicCycle(cfg, initial_mask).run()
-                selected_age = float(body.get("selected_age_myr", duration))
-                manifest = save_history(
-                    history, history_dir, selected_age_myr=selected_age,
-                    render_frames=True)
-                return self._send_json(_history_response(history_id, manifest), 201)
-            except Exception as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        if (path.startswith("/api/geologic-history/")
-                and path.endswith("/select")):
-            parts = path.strip("/").split("/")
-            if len(parts) != 4:
-                return self._send_json({"error": "Invalid geological history route"}, 404)
-            try:
-                history_id = urllib.parse.unquote(parts[2])
-                history_dir = _history_dir(history_id)
-                if not os.path.isdir(history_dir):
-                    return self._send_json({"error": "Geological history not found"}, 404)
-                foundation = select_saved_foundation(
-                    history_dir, body.get("age_myr", 0))
-                manifest = read_json(os.path.join(history_dir, "history.json"), {})
-                return self._send_json({
-                    "foundation": foundation,
-                    "history": _history_response(history_id, manifest),
-                })
-            except Exception as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        if path.startswith("/api/worlds/") and path.endswith("/travel/route"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.travel import solve_travel_route
-                result = solve_travel_route(
-                    world_dir,
-                    str(body.get("start_id") or ""),
-                    str(body.get("end_id") or ""),
-                    mode=str(body.get("mode") or "foot"),
-                    season=str(body.get("season") or "annual"),
-                    profile=str(body.get("profile") or "balanced"),
-                    party_size=body.get("party_size") or 4,
-                )
-                return self._send_json(result)
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, KeyError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        if path.startswith("/api/trash/"):
-            action = path[len("/api/trash/"):]
-            from world.trash import (delete_trash_entry, empty_trash,
-                                     restore_from_trash, trash_state)
-            entry_id = str(body.get("entry_id") or "")
-            try:
-                if action == "restore":
-                    result = restore_from_trash(entry_id)
-                    rebuild_index()
-                    invalidate_search_index()
-                    return self._send_json({
-                        **result, "world": get_world(result["world_id"]),
-                        "trash": trash_state(),
-                    })
-                if action == "delete":
-                    delete_trash_entry(entry_id)
-                    return self._send_json({"trash": trash_state()})
-                if action == "empty":
-                    result = empty_trash()
-                    return self._send_json({**result, "trash": trash_state()})
-            except KeyError as exc:
-                return self._send_json({"error": self._error_text(exc)}, 404)
-            except (OSError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            return self._send_json({"error": "Unknown trash action"}, 404)
-
-        if path == "/api/generate/cancel":
-            world_id = str(body.get("world_id") or "")
-            with JOBS_LOCK:
-                job = JOBS.get(world_id)
-                if not job:
-                    return self._send_json({"error": "Active job not found"}, 404)
-                if not job.get("cancellable"):
-                    return self._send_json(
-                        {"error": "This edit rebuild protects an existing world and cannot be cancelled mid-commit."},
-                        409)
-                if job.get("status") != "running":
-                    return self._send_json({"status": job.get("status")})
-                if body.get("mode") == "atlas" and job.get("atlas_phase"):
-                    job["skip_remaining_atlas"] = True
-                    job["current_step"] = "Finishing the current plate; remaining atlas sheets will be deferred…"
-                    return self._send_json({
-                        "status": "deferring_atlas", "world_id": world_id})
-                job["cancel_requested"] = True
-                job["current_step"] = "Cancellation requested; finishing the current safe unit…"
-            return self._send_json({"status": "cancelling", "world_id": world_id})
-
-        if path.startswith("/api/worlds/") and path.endswith("/atlas/render-variants"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            manifest = load_manifest(world_dir) or {}
-            blocked = _atlas_source_missing_response(world_dir)
-            if blocked:
-                return self._send_json(blocked, 409)
-            seed = _saved_world_seed(world_dir)
-            if seed is None:
-                return self._send_json({
-                    "error": ("This world does not record the seed it was built "
-                              "with, so its plates cannot be redrawn from it."),
-                    "reason": "no_seed",
-                }, 409)
-            refresh_labels = bool(body.get("refresh_labels"))
-            label_output = ("named" if refresh_labels else str(
-                body.get("label_output") or "both").strip().lower())
-            if label_output not in ("named", "unlabelled", "both"):
-                return self._send_json({
-                    "error": "Atlas lettering must be labeled, no labels, or both"
-                }, 400)
-            missing_only = bool(body.get("missing_only")) and not refresh_labels
-            retry_quality = ("draft" if str(
-                body.get("quality") or "").lower() == "draft" else "")
-            preset = str(manifest.get("preset") or "balanced")
-            with JOBS_LOCK:
-                existing = JOBS.get(world_id)
-                if existing and existing.get("status") == "running":
-                    return self._send_json(
-                        {"error": "This world already has an active job"}, 409)
-                _retire_finished_jobs()
-                JOBS[world_id] = _new_job(
-                    world_id, seed, preset,
-                    f"[   0.0s] redrawing atlas variants for {world_id}",
-                    "Loading the saved atlas source…", cancellable=True)
-            log_cb, progress_cb, _cancel_cb = _job_reporters(world_id)
-
-            def run_atlas_variants():
-                from world.deferred_atlas import render_saved_atlas_variants
-                started = time.time()
-
-                def stop_atlas():
-                    with JOBS_LOCK:
-                        job = JOBS.get(world_id)
-                        return bool(job and (job.get("skip_remaining_atlas")
-                                             or job.get("cancel_requested")))
-
-                try:
-                    result = render_saved_atlas_variants(
-                        world_dir, label_output=label_output,
-                        missing_only=missing_only,
-                        progress_callback=progress_cb,
-                        stop_callback=stop_atlas, log_callback=log_cb,
-                        quality=retry_quality)
-                    completed_count = int(
-                        result.get("completed_plate_count") or 0)
-                    requested_count = int(
-                        result.get("requested_plate_count") or 0)
-                    skipped_count = len(result.get("skipped") or [])
-                    stopped = bool(result.get("stopped"))
-                    refresh_complete = (
-                        refresh_labels and not stopped
-                        and completed_count == requested_count)
-                    if refresh_complete:
-                        update_manifest(world_dir, {"health": {
-                            "maps_stale": False,
-                            "reason": "Atlas labels match the current canon.",
-                        }})
-                    current = load_manifest(world_dir) or {}
-                    record_revision(
-                        world_dir, kind="atlas_render",
-                        label=("Refreshed atlas labels" if refresh_labels else
-                               "Created atlas lettering variants"),
-                        resolved_config=read_json(
-                            os.path.join(world_dir, "world_config.json"), {}),
-                        brief=current.get("brief"),
-                        extra={"atlas_render": result.get("atlas_render"),
-                               "label_output": label_output,
-                               "missing_only": missing_only},
-                    )
-                    with JOBS_LOCK:
-                        job = JOBS[world_id]
-                        job["status"] = "completed"
-                        job["progress"] = 100
-                        job["elapsed"] = round(time.time() - started, 1)
-                        job["eta"] = 0
-                        job["atlas_phase"] = False
-                        job["current_step"] = (
-                            "Atlas redraw paused; completed sheets were kept"
-                            if stopped else
-                            "Atlas labels now match the current canon"
-                            if refresh_complete else
-                            f"Updated {completed_count} atlas plate"
-                            f"{'s' if completed_count != 1 else ''}; "
-                            f"{skipped_count} already complete")
-                        job["outputs"] = {
-                            "atlas_requested": True,
-                            "atlas_render": result.get("atlas_render") or {},
-                        }
-                except Exception as exc:
-                    import traceback
-                    with JOBS_LOCK:
-                        job = JOBS[world_id]
-                        job["status"] = "failed"
-                        job["error"] = str(exc)
-                        job["eta"] = None
-                        job["atlas_phase"] = False
-                        job["current_step"] = f"Atlas redraw failed: {exc}"
-                        job["logs"].append(f"[ERROR] {traceback.format_exc()}")
-
-            threading.Thread(target=run_atlas_variants, daemon=True).start()
-            return self._send_json({"status": "started", "world_id": world_id})
-
-        if path.startswith("/api/worlds/") and path.endswith("/atlas/render-unlabelled"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            manifest = load_manifest(world_dir) or {}
-            blocked = _atlas_source_missing_response(world_dir)
-            if blocked:
-                return self._send_json(blocked, 409)
-            seed = _saved_world_seed(world_dir)
-            if seed is None:
-                return self._send_json({
-                    "error": ("This world does not record the seed it was built "
-                              "with, so its plates cannot be redrawn from it."),
-                    "reason": "no_seed",
-                }, 409)
-            preset = str(manifest.get("preset") or "balanced")
-            with JOBS_LOCK:
-                existing = JOBS.get(world_id)
-                if existing and existing.get("status") == "running":
-                    return self._send_json(
-                        {"error": "This world already has an active job"}, 409)
-                _retire_finished_jobs()
-                JOBS[world_id] = _new_job(
-                    world_id, seed, preset,
-                    f"[   0.0s] creating the no-label world plate for {world_id}",
-                    "Loading the saved atlas source…", cancellable=False)
-            log_cb, progress_cb, _cancel_cb = _job_reporters(world_id)
-
-            def run_unlabelled_atlas():
-                from world.deferred_atlas import render_unlabelled_world_plate
-                started = time.time()
-                try:
-                    result = render_unlabelled_world_plate(
-                        world_dir, progress_callback=progress_cb,
-                        log_callback=log_cb)
-                    log_cb("created plates/00-world-unlabelled.png")
-                    current = load_manifest(world_dir) or {}
-                    record_revision(
-                        world_dir, kind="atlas_render",
-                        label="Created no-label world plate",
-                        resolved_config=read_json(
-                            os.path.join(world_dir, "world_config.json"), {}),
-                        brief=current.get("brief"),
-                        extra={"atlas_render": result.get("atlas_render")},
-                    )
-                    with JOBS_LOCK:
-                        job = JOBS[world_id]
-                        job["status"] = "completed"
-                        job["progress"] = 100
-                        job["elapsed"] = round(time.time() - started, 1)
-                        job["eta"] = 0
-                        job["current_step"] = "The no-label world plate is ready"
-                        job["outputs"] = {
-                            "atlas_requested": True,
-                            "atlas_render": result.get("atlas_render") or {},
-                        }
-                except Exception as exc:
-                    import traceback
-                    with JOBS_LOCK:
-                        job = JOBS[world_id]
-                        job["status"] = "failed"
-                        job["error"] = str(exc)
-                        job["eta"] = None
-                        job["current_step"] = f"No-label plate failed: {exc}"
-                        job["logs"].append(f"[ERROR] {traceback.format_exc()}")
-
-            threading.Thread(target=run_unlabelled_atlas, daemon=True).start()
-            return self._send_json({"status": "started", "world_id": world_id})
-
-        if path.startswith("/api/worlds/") and path.endswith("/atlas/render-deferred"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            manifest = load_manifest(world_dir) or {}
-            blocked = _atlas_source_missing_response(world_dir)
-            if blocked:
-                return self._send_json(blocked, 409)
-            seed = _saved_world_seed(world_dir)
-            if seed is None:
-                return self._send_json({
-                    "error": ("This world does not record the seed it was built "
-                              "with, so its plates cannot be redrawn from it."),
-                    "reason": "no_seed",
-                }, 409)
-            preset = str(manifest.get("preset") or "balanced")
-            # A plate deferred for want of memory would fail identically if it
-            # were retried at the size that already failed, so the retry can
-            # ask for Draft.
-            retry_quality = ("draft" if str(body.get("quality") or "").lower() == "draft"
-                             else "")
-            label_output = str(body.get("label_output") or "").strip().lower()
-            if label_output and label_output not in (
-                    "named", "unlabelled", "both"):
-                return self._send_json({
-                    "error": "Atlas lettering must be labeled, no labels, or both"
-                }, 400)
-            with JOBS_LOCK:
-                existing = JOBS.get(world_id)
-                if existing and existing.get("status") == "running":
-                    return self._send_json({"error": "This world already has an active job"}, 409)
-                _retire_finished_jobs()
-                JOBS[world_id] = _new_job(
-                    world_id, seed, preset,
-                    f"[   0.0s] resuming deferred atlas plates for {world_id}"
-                    + (" at draft quality" if retry_quality else ""),
-                    "Loading the saved atlas source…", cancellable=True)
-            log_cb, progress_cb, _cancel_cb = _job_reporters(world_id)
-
-            def run_deferred_atlas():
-                from world.deferred_atlas import render_deferred_atlas
-                started = time.time()
-
-                def stop_atlas():
-                    with JOBS_LOCK:
-                        job = JOBS.get(world_id)
-                        return bool(job and (job.get("skip_remaining_atlas")
-                                             or job.get("cancel_requested")))
-
-                try:
-                    result = render_deferred_atlas(
-                        world_dir, progress_callback=progress_cb,
-                        stop_callback=stop_atlas, log_callback=log_cb,
-                        quality=retry_quality, label_output=label_output)
-                    remaining = len(result.get("deferred") or [])
-                    completed_count = int(result.get("completed_plate_count") or 0)
-                    log_cb(
-                        f"rendered {completed_count} deferred plate"
-                        f"{'s' if completed_count != 1 else ''}; "
-                        f"{remaining} remaining")
-                    current = load_manifest(world_dir) or {}
-                    record_revision(
-                        world_dir, kind="atlas_render",
-                        label="Rendered deferred atlas plates",
-                        resolved_config=read_json(
-                            os.path.join(world_dir, "world_config.json"), {}),
-                        brief=current.get("brief"),
-                        extra={"atlas_render": result.get("atlas_render")},
-                    )
-                    with JOBS_LOCK:
-                        job = JOBS[world_id]
-                        job["status"] = "completed"
-                        job["progress"] = 100
-                        job["elapsed"] = round(time.time() - started, 1)
-                        job["eta"] = 0
-                        job["atlas_phase"] = False
-                        job["current_step"] = (
-                            f"Atlas paused with {remaining} plates remaining"
-                            if remaining else "All requested atlas plates are ready")
-                        job["outputs"] = {
-                            "atlas_requested": True,
-                            "atlas_render": result.get("atlas_render") or {},
-                        }
-                except Exception as exc:
-                    import traceback
-                    with JOBS_LOCK:
-                        job = JOBS[world_id]
-                        job["status"] = "failed"
-                        job["error"] = str(exc)
-                        job["eta"] = None
-                        job["atlas_phase"] = False
-                        job["current_step"] = f"Deferred atlas failed: {exc}"
-                        job["logs"].append(f"[ERROR] {traceback.format_exc()}")
-
-            threading.Thread(target=run_deferred_atlas, daemon=True).start()
-            return self._send_json({"status": "started", "world_id": world_id})
-
-        if path == "/api/scan":
-            seeds = body.get("seeds", [60613])
-            preset = body.get("preset", "balanced")
-            width = body.get("width", 240)
-            height = body.get("height", 120)
-            overrides = body.get("overrides", None)
-            
-            results = scan_batch(seeds, preset=preset, width=width, height=height, overrides=overrides)
-            return self._send_json({"results": results})
-
-        elif path == "/api/search":
-            return self._send_json(search_candidates(
-                body.get("brief"),
-                count=body.get("count", 6),
-                budget=body.get("budget", 30),
-                search_seed=body.get("search_seed", 60613),
-                width=body.get("width", 240),
-                height=body.get("height", 120),
-                expert_overrides=body.get("overrides") or {},
-                taste_profile=body.get("taste_profile") or {},
-            ))
-
-        elif path == "/api/variations":
-            parent_seed, ok = self._number_field(body, "parent_seed", 60613)
-            if not ok:
-                return
-            return self._send_json(controlled_variations(
-                parent_seed, body.get("brief"),
-                count=body.get("count", 24),
-                width=body.get("width", 240),
-                height=body.get("height", 120),
-                expert_overrides=body.get("overrides") or {},
-                taste_profile=body.get("taste_profile") or {},
-            ))
-
-        # -------------------------------------------------------------
-        # API Single Preview
-        # -------------------------------------------------------------
-        elif path.startswith("/api/worlds/") and path.endswith(
-                "/nation-brief/check"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.nation_brief import check as check_brief
-                return self._send_json(
-                    check_brief(world_dir, body.get("brief") or body))
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith(
-                "/nation-brief"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.nation_brief import save_brief
-                saved = save_brief(world_dir, body.get("brief") or body)
-            except (OSError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            return self._send_json({"brief": saved, "saved": True,
-                                    "note": "Re-simulate this world to place "
-                                            "the realms it describes."})
-
-        elif path.startswith("/api/worlds/") and path.endswith(
-                "/climate-compare"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.climate_lab import compare_climate
-                return self._send_json(compare_climate(
-                    world_dir, body.get("changes") or {}))
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith(
-                "/climate-review"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.climate_lab import review_bundle
-                bundle = review_bundle(
-                    world_dir, body.get("locations") or [],
-                    body.get("note") or "")
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            # Written beside the world so the author chooses what to share.
-            # Nothing leaves this machine.
-            target = os.path.join(world_dir, "climate_review.json")
-            atomic_write_json(target, bundle)
-            return self._send_json({"written": "climate_review.json",
-                                    "review": bundle})
-
-        elif path.startswith("/api/worlds/") and (
-                path.endswith("/render-studio/plan")
-                or path.endswith("/render-studio/preview")
-                or path.endswith("/render-studio/render")):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            from world import render_studio as render_studio_mod
-
-            options = {
-                "resolution": body.get("resolution") or "4k",
-                "base": body.get("base") or "full",
-                "layers": body.get("layers"),
-                "textures": body.get("textures") or {},
-                "detail": float(body.get("detail") or 0.0),
-            }
-            try:
-                render_plan = render_studio_mod.plan(world_dir, **options)
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            public = {key: value for key, value in render_plan.items()
-                      if not key.startswith("_")}
-
-            if path.endswith("/render-studio/plan"):
-                return self._send_json(public)
-
-            if path.endswith("/render-studio/preview"):
-                # Small enough to answer inside the request, and drawn through
-                # the same code as the real sheet so it cannot flatter it.
-                # Beside the renders it previews, not loose in the world
-                # folder: it is scratch, and world folders are the project.
-                preview_dir = render_studio_mod.renders_dir(world_dir)
-                os.makedirs(preview_dir, exist_ok=True)
-                target = os.path.join(preview_dir, "_preview.png")
-                try:
-                    render_studio_mod.preview(world_dir, target, width=1024,
-                                              **options)
-                except (OSError, ValueError) as exc:
-                    return self._send_json({"error": str(exc)}, 400)
-                return self._send_file(target, content_type="image/png")
-
-            with RENDER_JOBS_LOCK:
-                running = RENDER_JOBS.get(world_id)
-                if running and running.get("status") == "running":
-                    return self._send_json({
-                        "error": "This world is already being rendered.",
-                        "status": "render_in_progress"}, 409)
-
-            name = render_studio_mod.render_dirname(
-                render_plan["base"], render_plan["resolution"]["width"])
-            try:
-                out_dir = render_studio_mod.resolve_render(world_dir, name)
-            except ValueError as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-            with RENDER_JOBS_LOCK:
-                RENDER_JOBS[world_id] = {
-                    "status": "running", "progress": 0, "name": name,
-                    "current_step": "Preparing", "error": "",
-                    "statement": render_plan["honesty"]["statement"],
-                }
-
-            def run_render_job():
-                started = time.time()
-
-                def report(done, total, message):
-                    with RENDER_JOBS_LOCK:
-                        job = RENDER_JOBS.get(world_id)
-                        if job is not None:
-                            job["progress"] = int(done * 100 / max(total, 1))
-                            job["current_step"] = message
-
-                try:
-                    manifest = render_studio_mod.render(
-                        world_dir, out_dir, plan=render_plan, progress=report)
-                    with RENDER_JOBS_LOCK:
-                        RENDER_JOBS[world_id] = {
-                            "status": "completed", "progress": 100,
-                            "name": name, "error": "",
-                            "current_step": (
-                                f"Finished in {time.time() - started:.1f}s"),
-                            "statement": manifest["honesty"]["statement"],
-                            "manifest": manifest,
-                        }
-                except Exception as exc:  # reported, never swallowed
-                    with RENDER_JOBS_LOCK:
-                        RENDER_JOBS[world_id] = {
-                            "status": "failed", "progress": 0, "name": name,
-                            "error": str(exc),
-                            "current_step": "Render failed",
-                        }
-
-            threading.Thread(target=run_render_job, daemon=True).start()
-            return self._send_json({
-                "status": "started", "name": name,
-                "tiles": render_plan["tiles"],
-                "honesty": render_plan["honesty"],
-                "empty_layers": render_plan["empty_layers"]})
-
-        elif path.startswith("/api/worlds/") and (
-                path.endswith("/tester-report/preview")
-                or path.endswith("/tester-report/write")):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            from world import tester_report as tester_report_mod
-
-            def _coordinate(key):
-                raw = body.get(key)
-                if raw in (None, ""):
-                    return None
-                try:
-                    value = float(raw)
-                except (TypeError, ValueError):
-                    return None
-                return value if math.isfinite(value) else None
-
-            share = body.get("share")
-            share = share if isinstance(share, dict) else {}
-            try:
-                report = tester_report_mod.build(
-                    world_dir,
-                    expected=body.get("expected") or "",
-                    observed=body.get("observed") or "",
-                    steps=body.get("steps") or "",
-                    latitude=_coordinate("latitude"),
-                    longitude=_coordinate("longitude"),
-                    layer=body.get("layer") or "",
-                    checklist_id=body.get("checklist") or "",
-                    answers=body.get("answers") or {},
-                    share={key: bool(value) for key, value in share.items()})
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-            if path.endswith("/tester-report/preview"):
-                # Read it before you write it: the whole privacy claim rests on
-                # the tester being able to see exactly what was collected.
-                return self._send_json({
-                    "report": report,
-                    "markdown": tester_report_mod.to_markdown(report)})
-
-            try:
-                written = tester_report_mod.write(
-                    world_dir, report, screenshot=body.get("screenshot") or None)
-            except (OSError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            return self._send_json({
-                "name": written["name"], "files": written["files"],
-                "markdown": written["markdown"],
-                "folder": f"{tester_report_mod.REPORTS_DIRNAME}/{written['name']}"})
-
-        elif path == "/api/edit-plan":
-            # What a batch of pending edits would rebuild, what it provably
-            # leaves alone, what it costs today, and what it would cost if
-            # Atlas could rebuild from partway through. Read-only: nothing here
-            # applies an edit.
-            edits = body.get("edits")
-            if edits is not None and not isinstance(edits, dict):
-                return self._send_json(
-                    {"error": "Pending edits must be an object"}, 400)
-            fields = body.get("settings_fields")
-            if fields is not None and not isinstance(fields, list):
-                return self._send_json(
-                    {"error": "Settings fields must be a list"}, 400)
-            quick = bool(body.get("quick"))
-            grid = _studio_grid(CONFIG, quick)
-            from world.build_history import load as load_build_history
-            from world.edit_plan import plan as edit_plan
-            return self._send_json(edit_plan(
-                edits or {},
-                settings_fields=[str(f) for f in (fields or [])],
-                history=load_build_history(),
-                width=grid[0], height=grid[1],
-                quick=quick, atlas=bool(body.get("atlas"))))
-
-        elif path == "/api/import-workshop/inspect":
-            # A data URL, the same shape the heightfield picker already
-            # produces, so the workshop reads what the client already sends.
-            payload = body.get("data_url") or ""
-            _, _, encoded = str(payload).partition(",")
-            try:
-                raw = base64.b64decode(encoded or "", validate=False)
-            except (ValueError, binascii.Error):
-                return self._send_json(
-                    {"error": "That upload could not be decoded"}, 400)
-            try:
-                from world.import_workshop import (inspect as inspect_source,
-                                                   json_safe)
-                from world.import_limits import import_limit
-                source_limit = int(import_limit(worlds_dir())["source_bytes"])
-                result = inspect_source(
-                    raw, body.get("filename") or "",
-                    body.get("operations") or [],
-                    kind=body.get("kind") or "",
-                    sea_level=float(body.get("sea_level", 0.5)),
-                    ocean_sensitivity=float(body.get(
-                        "ocean_sensitivity", 0.22)),
-                    intents=body.get("intents") or [],
-                    max_source_bytes=source_limit)
-            except (TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-            return self._send_json(json_safe(result))
-
-        elif path == "/api/tectonic-director/preflight":
-            # What this intent would do, and what it already cannot do, before
-            # a ten-minute simulation discovers it.
-            from world.tectonic_director import preflight
-
-            def _count(key, default=0):
-                try:
-                    return max(0, int(body.get(key) or default))
-                except (TypeError, ValueError):
-                    return default
-
-            try:
-                return self._send_json(preflight(
-                    body.get("tectonic_intent"),
-                    n_plates=_count("n_plates"),
-                    n_cratons=_count("n_cratons"),
-                    n_hotspots=_count("n_hotspots")))
-            except (TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        elif path == "/api/tectonic-intent/check":
-            # Validate an intent and say what it would pin, before a build.
-            from world.tectonic_intent import describe, is_empty, normalise
-            document = body.get("tectonic_intent")
-            intent = normalise(document if isinstance(document, dict) else body)
-            return self._send_json({
-                "intent": intent,
-                "empty": is_empty(intent),
-                "summary": describe(intent),
+        response = dispatch_action_route(
+            path, body=body,
+            context={
+                "worlds_root": worlds_dir,
+                "request_cancel": REGISTRY.request_cancel,
             })
+        if response is not None:
+            return self._send_registered_response(response)
 
-        elif path == "/api/preview":
-            seed, ok = self._number_field(body, "seed", 60613)
-            if not ok:
-                return
-            preset = body.get("preset", "balanced")
-            width = body.get("width", 720)
-            height = body.get("height", 360)
-            overrides = body.get("overrides", None)
-            brief = body.get("brief") if isinstance(body.get("brief"), dict) else None
-            if brief:
-                cfg, resolved, messages = compile_brief(
-                    brief, seed=seed, width=width, height=height,
-                    expert_overrides=overrides or {})
-                preset = resolved["topology"]["archetype"]
-                # ``generate_preview`` owns grid replacement; pass every other
-                # resolved value so the preview matches the committed recipe.
-                resolved_values = {field.name: getattr(cfg, field.name)
-                                   for field in dataclasses.fields(cfg)
-                                   if field.name not in ("seed", "width", "height", "out_dir")}
-                preview = generate_preview(seed, preset=preset, width=width,
-                                           height=height, overrides=resolved_values)
-                preview["contract"] = evaluate_brief_contract(
-                    brief, preview["metrics"])
-                preview["story_affordances"] = story_affordances(
-                    preview["metrics"], preset, brief.get("avoid"))
-                preview["brief_messages"] = messages
-            else:
-                preview = generate_preview(seed, preset=preset, width=width,
-                                           height=height, overrides=overrides)
-            return self._send_json(preview)
+        response = dispatch_history_route(
+            "POST", path, body=body, worlds_root=worlds_dir())
+        if response is not None:
+            return self._send_registered_response(response)
 
-        # -------------------------------------------------------------
-        # API Generate Full World (Background Thread)
-        # -------------------------------------------------------------
-        elif path == "/api/generate":
-            seed, ok = self._number_field(body, "seed", 60613)
-            if not ok:
-                return
-            preset = body.get("preset", "balanced")
-            atlas = bool(body.get("atlas", True))
-            raw_atlas_options = body.get("atlas_options") or {}
-            village_label_density = None
-            if "village_label_density" in raw_atlas_options:
-                try:
-                    village_label_density = max(0.0, min(
-                        1.0, float(raw_atlas_options["village_label_density"])))
-                except (TypeError, ValueError):
-                    return self._send_json(
-                        {"error": "Atlas village-label density must be between 0 and 1"},
-                        400)
-            if "label_profile" in raw_atlas_options:
-                label_profile = str(
-                    raw_atlas_options["label_profile"]).strip().lower()
-            elif village_label_density is not None:
-                # Compatibility for a cached pre-profile Studio client.
-                label_profile = ("quiet" if village_label_density <= 0.3 else
-                                 "reference" if village_label_density >= 0.8 else
-                                 "balanced")
-            else:
-                label_profile = "balanced"
-            if label_profile not in ("quiet", "balanced", "reference"):
-                return self._send_json(
-                    {"error": "Atlas label profile must be quiet, balanced, or reference"},
-                    400)
-            label_output = str(raw_atlas_options.get(
-                "label_output", "both")).strip().lower()
-            if label_output not in ("named", "unlabelled", "both"):
-                return self._send_json({
-                    "error": "Atlas lettering must be labeled, no labels, or both"
-                }, 400)
-            raw_lake_profile = str(raw_atlas_options.get(
-                "lake_profile", "balanced")).strip().lower()
-            if raw_lake_profile not in (
-                    "all", "scientific", "balanced", "major"):
-                return self._send_json({
-                    "error": "Lake detail must be scientific, balanced, or major"
-                }, 400)
-            from world.lake_display import normalise_lake_display_profile
-            lake_profile = normalise_lake_display_profile(raw_lake_profile)
-            atlas_options = {
-                "quality": ("draft" if raw_atlas_options.get("quality") == "draft"
-                            else "publication"),
-                "include_world": bool(raw_atlas_options.get("include_world", True)),
-                "include_continents": bool(raw_atlas_options.get("include_continents", True)),
-                "include_regions": bool(raw_atlas_options.get("include_regions", True)),
-                "label_output": label_output,
-                "label_profile": label_profile,
-                "lake_profile": lake_profile,
-                "village_label_density": village_label_density,
-            }
-            if atlas and not any(atlas_options[key] for key in (
-                    "include_world", "include_continents", "include_regions")):
-                return self._send_json(
-                    {"error": "Choose at least one atlas sheet type or turn Illustrated atlas off"},
-                    400)
-            quick = bool(body.get("quick", False))
-            world_name = body.get("name", "")
-            user_overrides = body.get("overrides") or {}
-            world_brief = body.get("brief") if isinstance(body.get("brief"), dict) else None
-            foundation_history_id = str(body.get("foundation_history_id") or "")
-            terrain_upload = body.get("terrain_import")
-            terrain_bytes = None
-            terrain_filename = ""
-            terrain_source_bytes = None
-            terrain_source_filename = ""
-            terrain_preparation = None
-            if terrain_upload:
-                if foundation_history_id:
-                    return self._send_json({
-                        "error": "Choose either a heightfield import or a selected deep-time era, not both"
-                    }, 400)
-                try:
-                    if not isinstance(terrain_upload, dict):
-                        raise ValueError("map upload is invalid")
-                    data_url = str(terrain_upload.get("data_url") or "")
-                    header, encoded = data_url.split(",", 1)
-                    if not header.startswith("data:") or not header.endswith(
-                            ";base64"):
-                        raise ValueError("map upload must use base64 file data")
-                    mime_extensions = {
-                        "data:image/png;base64": ".png",
-                        "data:image/jpeg;base64": ".jpg",
-                        "data:image/tiff;base64": ".tiff",
-                        "data:image/webp;base64": ".webp",
-                        "data:image/bmp;base64": ".bmp",
-                        "data:image/gif;base64": ".gif",
-                        "data:application/octet-stream;base64": ".npy",
-                        "data:application/x-npy;base64": ".npy",
-                        "data:text/csv;base64": ".csv",
-                        "data:text/plain;base64": ".txt",
-                    }
-                    from world.import_workshop import SUPPORTED_SOURCE_EXTENSIONS
-                    supplied_name = str(
-                        terrain_upload.get("name") or "source-map")
-                    supplied_extension = os.path.splitext(supplied_name)[1].lower()
-                    extension = (supplied_extension
-                                 if supplied_extension in SUPPORTED_SOURCE_EXTENSIONS
-                                 else mime_extensions.get(header))
-                    if extension not in SUPPORTED_SOURCE_EXTENSIONS:
-                        raise ValueError(
-                            "map must be PNG, JPEG, TIFF, WebP, BMP, GIF, NPY, "
-                            "NPZ, CSV, TSV, TXT, or ESRI ASCII Grid")
-                    terrain_source_bytes = base64.b64decode(encoded, validate=True)
-                    from world.import_limits import import_limit
-                    source_limit_report = import_limit(worlds_dir())
-                    source_limit = int(source_limit_report["source_bytes"])
-                    if len(terrain_source_bytes) > source_limit:
-                        raise ValueError(
-                            "map upload is larger than the current "
-                            f"{source_limit_report['source_mb']} MB limit")
-                    if extension not in {
-                            ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc"}:
-                        with Image.open(io.BytesIO(terrain_source_bytes)) as image:
-                            image.verify()
-                            if image.width < 16 or image.height < 8:
-                                raise ValueError("map image is too small")
-                            if image.width * image.height > 80_000_000:
-                                raise ValueError("map image has too many pixels")
-                    interpretation = terrain_upload.get("interpretation")
-                    if not isinstance(interpretation, dict) \
-                            or not interpretation.get("confirmed"):
-                        raise ValueError(
-                            "Review the interpreted coastline and choose Use "
-                            "this coastline before generating")
-                    operations = interpretation.get("operations") or []
-                    if not isinstance(operations, list):
-                        raise ValueError("map cleanup operations must be a list")
-                    from world.import_workshop import prepare_generation
-                    terrain_preparation = prepare_generation(
-                        terrain_source_bytes,
-                        supplied_name,
-                        operations,
-                        kind=str(interpretation.get("kind") or ""),
-                        sea_level=float(interpretation.get(
-                            "sea_level", 0.5)),
-                        ocean_sensitivity=float(interpretation.get(
-                            "ocean_sensitivity", 0.22)),
-                        max_source_bytes=source_limit,
-                        complete_world=bool(interpretation.get(
-                            "complete_world", False)),
-                        coverage_fraction=float(interpretation.get(
-                            "coverage_fraction", 0.68)))
-                    terrain_preparation["report"]["source_sha256"] = (
-                        hashlib.sha256(terrain_source_bytes).hexdigest())
-                    terrain_bytes = terrain_preparation["data"]
-                    terrain_filename = (
-                        f"source_heightfield{terrain_preparation['extension']}")
-                    terrain_source_filename = f"source_map_original{extension}"
-                except (ValueError, TypeError, binascii.Error, OSError,
-                        Image.DecompressionBombError) as exc:
-                    return self._send_json({"error": str(exc)}, 400)
-            # A nation brief may arrive inline, which is what makes it a
-            # *pre*-generation brief: it is written into the new world before
-            # the run rather than needing a world directory to exist first.
-            nation_brief = None
-            if isinstance(body.get("nation_brief"), dict):
-                from world.nation_brief import normalise as normalise_brief
-                candidate = normalise_brief(body["nation_brief"])
-                if candidate["realms"]:
-                    nation_brief = candidate
+        response = dispatch_world_action_route(
+            path, body=body, worlds_root=worlds_dir())
+        if response is not None:
+            return self._send_registered_response(response)
 
-            # An intent may arrive inline, so a client never has to write a
-            # file to place a plate seed or a shield.
-            tectonic_intent = None
-            if isinstance(body.get("tectonic_intent"), dict):
-                from world.tectonic_intent import is_empty, normalise
-                candidate = normalise(body["tectonic_intent"])
-                if not is_empty(candidate):
-                    tectonic_intent = candidate
-
-            foundation_path = ""
-            if foundation_history_id:
-                try:
-                    foundation_dir = _history_dir(foundation_history_id)
-                    foundation_path = os.path.join(
-                        foundation_dir, "selected_foundation.json")
-                except ValueError as exc:
-                    return self._send_json({"error": str(exc)}, 400)
-                if not os.path.isfile(foundation_path):
-                    return self._send_json(
-                        {"error": "Select an era from that geological history first"}, 400)
-            
-            # A seed is a recipe input, not a project identity. Every commit
-            # gets an opaque folder, so repeating a seed/preset is always safe.
-            world_id = create_world_identity()
-            out_dir = os.path.join(worlds_dir(), world_id)
-            
-            n_over = len(user_overrides)
-            opening = (f"[   0.0s] starting seed {seed}, preset {preset}"
-                       + (f", {n_over} custom setting{'' if n_over == 1 else 's'}"
-                          if n_over else "")
-                       + (", from selected deep-time era" if foundation_path else "")
-                       + (", from confirmed imported map" if terrain_bytes else "")
-                       + (", quick" if quick else "")
-                       + ((f", with {atlas_options['quality']} atlas") if atlas else ""))
-            with JOBS_LOCK:
-                busy = generation_in_progress()
-                if busy is not None:
-                    other_id, job = busy
-                    return self._send_json({
-                        "error": ("Atlas builds one world at a time. "
-                                  f"{other_id} is still running — wait for it "
-                                  "to finish, or cancel it first."),
-                        "world_id": other_id,
-                        "current_step": job.get("current_step"),
-                        "progress": job.get("progress"),
-                        "status": "generation_in_progress"}, 409)
-                _retire_finished_jobs()
-                JOBS[world_id] = _new_job(world_id, seed, preset, opening,
-                                          "Preparing the simulation…",
-                                          cancellable=True)
-            log_cb, progress_cb, cancel_cb = _job_reporters(world_id)
-
-            def run_job():
-                t0 = time.time()
-                if world_brief:
-                    cfg, resolved_brief, brief_messages = compile_brief(
-                        world_brief, seed=seed, expert_overrides=user_overrides)
-                    preset_name = resolved_brief["topology"]["archetype"]
-                else:
-                    cfg = get_preset_config(preset)
-                    cfg = apply_dict_overrides(cfg, user_overrides)
-                    cfg = dataclasses.replace(cfg, seed=seed)
-                    resolved_brief = None
-                    brief_messages = []
-                    preset_name = preset
-                if foundation_path:
-                    cfg = dataclasses.replace(
-                        cfg, geologic_foundation_path=foundation_path)
-                cfg = dataclasses.replace(cfg, out_dir=out_dir)
-                if nation_brief is not None:
-                    from world.nation_brief import BRIEF_FILE
-                    os.makedirs(out_dir, exist_ok=True)
-                    atomic_write_json(os.path.join(out_dir, BRIEF_FILE),
-                                      nation_brief)
-                if tectonic_intent is not None:
-                    os.makedirs(out_dir, exist_ok=True)
-                    atomic_write_json(
-                        os.path.join(out_dir, "tectonic_intent.json"),
-                        tectonic_intent)
-                    cfg = dataclasses.replace(
-                        cfg, tectonic_intent_path="tectonic_intent.json")
-                if terrain_bytes is not None:
-                    cfg = dataclasses.replace(
-                        cfg, terrain_heightmap_path=terrain_filename,
-                        terrain_image_mode=terrain_preparation[
-                            "terrain_image_mode"],
-                        terrain_sea_level_fraction=terrain_preparation[
-                            "terrain_sea_level_fraction"],
-                        terrain_complete_world=bool(
-                            terrain_preparation["report"]["world_completion"]
-                            ["enabled"]))
-                cfg, quality_adjustments = enforce_studio_quality(
-                    cfg, quick=quick)
-                # This is a renderer policy shared by relief and illustrated
-                # sheets, so it remains meaningful when the atlas itself is
-                # disabled.
-                cfg = dataclasses.replace(
-                    cfg, lake_display_profile=atlas_options["lake_profile"])
-                if atlas:
-                    atlas_updates = {
-                        "atlas_label_profile": atlas_options["label_profile"],
-                    }
-                    # Old clients may still send the former header value. It
-                    # remains a compatible Advanced multiplier, but is no
-                    # longer the product-level label policy.
-                    if atlas_options["village_label_density"] is not None:
-                        atlas_updates["atlas_village_label_density"] = (
-                            atlas_options["village_label_density"])
-                    cfg = dataclasses.replace(cfg, **atlas_updates)
-                if atlas:
-                    from world.generation_quality import apply_atlas_finish
-                    cfg = apply_atlas_finish(cfg, atlas_options["quality"])
-                for field, adjustment in quality_adjustments.items():
-                    log_cb(
-                        "[quality] "
-                        f"{field} {adjustment['requested']} -> "
-                        f"{adjustment['effective']} for the "
-                        f"{adjustment['tier']} tier")
-                if terrain_bytes is not None:
-                    os.makedirs(out_dir, exist_ok=True)
-                    terrain_path = os.path.join(out_dir, terrain_filename)
-                    with open(terrain_path + ".tmp", "wb") as handle:
-                        handle.write(terrain_bytes)
-                    os.replace(terrain_path + ".tmp", terrain_path)
-                    source_path = os.path.join(
-                        out_dir, terrain_source_filename)
-                    with open(source_path + ".tmp", "wb") as handle:
-                        handle.write(terrain_source_bytes)
-                    os.replace(source_path + ".tmp", source_path)
-                    atomic_write_json(
-                        os.path.join(out_dir, "terrain_import_recipe.json"),
-                        terrain_preparation["report"])
-                ensure_manifest(out_dir, world_id=world_id, seed=seed,
-                                preset=preset_name,
-                                name=world_name or f"World {seed}",
-                                brief=resolved_brief, resolved_config=cfg,
-                                project_status="generating")
-                rebuild_index()
-                if resolved_brief:
-                    atomic_write_json(os.path.join(out_dir, "world_brief.json"),
-                                      resolved_brief)
-                for message in brief_messages:
-                    log_cb(f"[brief:{message['level']}] {message['message']}")
-
-                try:
-                    def atlas_stop_cb():
-                        with JOBS_LOCK:
-                            job = JOBS.get(world_id)
-                            return bool(job and job.get("skip_remaining_atlas"))
-
-                    stats = build_world(cfg, atlas_enabled=atlas,
-                                        log_callback=log_cb,
-                                        progress_callback=progress_cb,
-                                        cancel_callback=cancel_cb,
-                                        atlas_plan=atlas_options,
-                                        atlas_stop_callback=atlas_stop_cb,
-                                        # Save the light renderer source and
-                                        # exact plate framing for non-atlas
-                                        # commits. Later atlas creation is a
-                                        # render batch, not a simulation.
-                                        prepare_deferred_atlas=not atlas)
-                    archive_cfg = (dataclasses.replace(
-                        cfg, geologic_foundation_path="geologic_foundation.json")
-                        if foundation_path else cfg)
-                    actual_name = (stats.get("names") or {}).get("world") or world_name or f"World {seed}"
-                    
-                    # Archive the FULL run's real measurements, not a low-res preview.
-                    p = stats.get("planet", {})
-                    landmasses = stats.get("landmasses", [])
-                    conts = [lm for lm in landmasses if lm.get("area_km2", 0) >= 2.0e6]
-                    reg_stats = {
-                        "continent_count": len(conts),
-                        "island_count": max(0, len(landmasses) - len(conts)),
-                        "largest_continent_mkm2": round(landmasses[0]["area_km2"]/1e6, 2) if landmasses else 0.0,
-                        "top_continents_mkm2": [round(lm["area_km2"]/1e6, 2) for lm in conts[:4]],
-                        "total_land_mkm2": round(p.get("land_area_km2", 0)/1e6, 2),
-                        "land_fraction_pct": round(p.get("land_fraction", 0)*100, 1),
-                        "polar_land_pct": _pct(p.get("polar_land_fraction")),
-                        "usable_land_pct": _pct(p.get("usable_land_fraction")),
-                        "northern_hemisphere_pct": _pct(p.get("northern_land_fraction")),
-                        "highest_peak_m": round(p.get("highest_point_m", 0)),
-                        "deepest_trench_m": round(p.get("deepest_point_m", 0)),
-                        # Which settings this world was actually built from.
-                        # The full resolved config is in world_config.json; the
-                        # overrides are kept here too so the library can show
-                        # at a glance that a world is not a plain preset run.
-                        "overrides": dict(user_overrides),
-                        "quick": quick,
-                        "quality": "quick" if quick else "full",
-                        "quality_adjustments": quality_adjustments,
-                    }
-                    register_world(world_id, seed=seed, name=actual_name,
-                                   preset=preset_name, stats=reg_stats,
-                                   resolved_config=archive_cfg, brief=resolved_brief)
-                    record_revision(
-                        out_dir, kind="generation", label="Initial generation",
-                        resolved_config=archive_cfg, brief=resolved_brief,
-                        extra={"atlas": atlas, "atlas_options": atlas_options,
-                               "atlas_render": stats.get("atlas_render"), "quick": quick,
-                               "overrides": dict(user_overrides),
-                               "quality_adjustments": quality_adjustments,
-                               "geologic_history_id": foundation_history_id or None,
-                               "terrain_import": (
-                                   terrain_preparation["report"]
-                                   if terrain_preparation else None)},
-                    )
-                    update_manifest(out_dir, {"project_status": "completed"})
-                    rebuild_index()
-                    
-                    with JOBS_LOCK:
-                        JOBS[world_id]["status"] = "completed"
-                        JOBS[world_id]["progress"] = 100
-                        JOBS[world_id]["elapsed"] = round(time.time() - t0, 1)
-                        JOBS[world_id]["eta"] = 0
-                        JOBS[world_id]["atlas_phase"] = False
-                        JOBS[world_id]["outputs"] = {
-                            "atlas_requested": atlas,
-                            "atlas_render": stats.get("atlas_render") or {},
-                        }
-                        JOBS[world_id]["current_step"] = f"Finished in {time.time() - t0:.1f}s"
-                except GenerationCancelled as exc:
-                    # A new world is built in its own opaque folder. Move the
-                    # incomplete folder to project-local trash so cancellation
-                    # can never leave a half-world in the Library.
-                    delete_world(world_id)
-                    with JOBS_LOCK:
-                        JOBS[world_id]["status"] = "cancelled"
-                        JOBS[world_id]["error"] = str(exc)
-                        JOBS[world_id]["elapsed"] = round(time.time() - t0, 1)
-                        JOBS[world_id]["eta"] = None
-                        JOBS[world_id]["current_step"] = "Cancelled safely; incomplete files moved to trash"
-                        JOBS[world_id]["logs"].append("[cancelled] The run stopped at a safe pipeline boundary.")
-                except Exception as e:
-                    import traceback
-                    err_msg = traceback.format_exc()
-                    if os.path.isdir(out_dir):
-                        try:
-                            update_manifest(out_dir, {"project_status": "failed"})
-                            rebuild_index()
-                        except OSError:
-                            pass
-                    with JOBS_LOCK:
-                        JOBS[world_id]["status"] = "failed"
-                        JOBS[world_id]["error"] = str(e)
-                        JOBS[world_id]["eta"] = None
-                        JOBS[world_id]["current_step"] = f"Failed: {e}"
-                        JOBS[world_id]["logs"].append(f"[ERROR] {err_msg}")
-
-            thread = threading.Thread(target=run_job, daemon=True)
-            thread.start()
-
-            return self._send_json({"status": "started", "world_id": world_id, "seed": seed})
-
-        elif path.startswith("/api/worlds/") and path.endswith("/migrate"):
-            world_id = path.split("/")[3]
-            migrated = migrate_legacy_world(world_id)
-            if migrated:
-                return self._send_json({"world": migrated})
-            return self._send_json({"error": "World not found"}, 404)
-
-        elif path.startswith("/api/worlds/") and path.endswith("/checkpoint"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            world = get_world(world_id)
-            if not world or world.get("legacy"):
-                return self._send_json(
-                    {"error": "Open or safely adopt this world before checkpointing"}, 404)
-            manifest = load_manifest(world_dir) or {}
-            label = str(body.get("label") or "Author checkpoint").strip()[:120]
-            revision = record_revision(
-                world_dir, kind="checkpoint", label=label,
-                resolved_config=read_json(
-                    os.path.join(world_dir, "world_config.json"), {}),
-                brief=manifest.get("brief"),
-            )
-            rebuild_index()
-            return self._send_json({"revision": revision,
-                                    "world": get_world(world_id)})
-
-        elif (path.startswith("/api/worlds/") and "/revisions/" in path
-              and path.endswith("/restore")):
-            parts = path.split("/")
-            world_id = parts[3]
-            revision_id = parts[5] if len(parts) > 6 else ""
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            manifest = load_manifest(world_dir)
-            if not manifest:
-                return self._send_json({"error": "World not found"}, 404)
-            if not any(item.get("id") == revision_id
-                       for item in manifest.get("revisions", [])):
-                return self._send_json({"error": "Revision not found"}, 404)
-            seed = _saved_world_seed(world_dir)
-            if seed is None:
-                # Restoring re-runs the whole cascade. Without the world's own
-                # seed that would rebuild a different planet under the same
-                # name, which is worse than declining to restore at all.
-                return self._send_json({
-                    "error": ("This world does not record the seed it was built "
-                              "with, so a revision cannot be restored without "
-                              "rebuilding a different world."),
-                    "reason": "no_seed",
-                }, 409)
-            preset = manifest.get("preset") or "balanced"
-            with JOBS_LOCK:
-                _retire_finished_jobs()
-                JOBS[world_id] = _new_job(
-                    world_id, seed, preset,
-                    f"[   0.0s] restoring {revision_id} into {world_id}",
-                    "Checkpointing the current canon…")
-            log_cb, progress_cb, cancel_cb = _job_reporters(world_id)
-
-            def run_restore_job():
-                from world.override import resimulate_with_overrides
-                t0 = time.time()
-                try:
-                    current = load_manifest(world_dir) or {}
-                    record_revision(
-                        world_dir, kind="pre_restore", label=f"Before restoring {revision_id}",
-                        resolved_config=read_json(
-                            os.path.join(world_dir, "world_config.json"), {}),
-                        brief=current.get("brief"),
-                    )
-                    restored = restore_revision_files(world_dir, revision_id)
-                    log_cb(f"restored {len(restored['files'])} authoritative files from {revision_id}")
-                    resimulate_with_overrides(
-                        world_id, seed, preset, {}, log_callback=log_cb,
-                        progress_callback=progress_cb,
-                        cancel_callback=cancel_cb)
-                    restored_brief = read_json(
-                        os.path.join(world_dir, "world_brief.json"), None)
-                    record_revision(
-                        world_dir, kind="restore", label=f"Restored {revision_id}",
-                        resolved_config=read_json(
-                            os.path.join(world_dir, "world_config.json"), {}),
-                        brief=restored_brief,
-                        extra={"restored_from": revision_id},
-                    )
-                    with JOBS_LOCK:
-                        JOBS[world_id]["status"] = "completed"
-                        JOBS[world_id]["progress"] = 100
-                        JOBS[world_id]["elapsed"] = round(time.time() - t0, 1)
-                        JOBS[world_id]["current_step"] = f"Restored {revision_id}"
-                except GenerationCancelled as exc:
-                    with JOBS_LOCK:
-                        JOBS[world_id]["status"] = "cancelled"
-                        JOBS[world_id]["error"] = str(exc)
-                        JOBS[world_id]["elapsed"] = round(time.time() - t0, 1)
-                        JOBS[world_id]["eta"] = None
-                        JOBS[world_id]["current_step"] = "Restore cancelled"
-                        JOBS[world_id]["logs"].append("[cancelled] Restore stopped at a safe pipeline boundary.")
-                except Exception as exc:
-                    import traceback
-                    with JOBS_LOCK:
-                        JOBS[world_id]["status"] = "failed"
-                        JOBS[world_id]["error"] = str(exc)
-                        JOBS[world_id]["logs"].append(f"[ERROR] {traceback.format_exc()}")
-
-            threading.Thread(target=run_restore_job, daemon=True).start()
-            return self._send_json({"status": "started", "world_id": world_id,
-                                    "revision": revision_id})
-
-        elif path.startswith("/api/worlds/") and path.endswith(
-                "/erosion-lab/preview"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.erosion_lab import preview as erosion_preview
-                divisor = int(body.get("divisor") or 4)
-                return self._send_json(erosion_preview(
-                    world_dir, body.get("settings") or {}, divisor=divisor))
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 404)
-            except (OSError, TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith(
-                "/erosion-lab/accept"):
-            # Accepting is the only destructive step, and it is the ordinary
-            # re-simulation path: the settings are merged into the world's own
-            # config and the whole cascade runs again, exactly as a sculpt does.
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            from world.erosion_lab import overrides_for, revision_label
-
-            settings = body.get("settings") or {}
-            if not isinstance(settings, dict):
-                return self._send_json(
-                    {"error": "Erosion settings must be an object"}, 400)
-            saved = read_json(os.path.join(world_dir, "world_config.json"), {})
-            if not isinstance(saved, dict) or not saved:
-                return self._send_json(
-                    {"error": "This world has no saved configuration to "
-                              "re-simulate from"}, 400)
-            try:
-                seed = int(saved.get("seed", body.get("seed", 60613)))
-            except (TypeError, ValueError):
-                return self._send_json({"error": "Seed must be a whole number"}, 400)
-            manifest = load_manifest(world_dir) or {}
-            preset = manifest.get("preset") or body.get("preset") or "balanced"
-            label = revision_label(settings)
-
-            with JOBS_LOCK:
-                running = JOBS.get(world_id)
-                if running and running.get("status") == "running":
-                    return self._send_json({
-                        "error": ("This project already has a job running. "
-                                  "Wait for it to finish or cancel it first."),
-                        "world_id": world_id,
-                        "status": "generation_in_progress"}, 409)
-                _retire_finished_jobs()
-                JOBS[world_id] = _new_job(
-                    world_id, seed, preset,
-                    f"[   0.0s] re-simulating {world_id} — {label}", label)
-            log_cb, progress_cb, cancel_cb = _job_reporters(world_id)
-
-            updated = dict(saved)
-            updated.update(overrides_for(settings))
-            atomic_write_json(
-                os.path.join(world_dir, "world_config.json"), updated)
-
-            def run_erosion_job():
-                from world.override import resimulate_with_overrides
-                started = time.time()
-                try:
-                    resimulate_with_overrides(
-                        world_id, seed, preset, {},
-                        log_callback=log_cb, progress_callback=progress_cb,
-                        cancel_callback=cancel_cb)
-                    record_revision(
-                        world_dir, kind="erosion", label=label,
-                        resolved_config=read_json(
-                            os.path.join(world_dir, "world_config.json"), {}),
-                        brief=(load_manifest(world_dir) or {}).get("brief"),
-                        extra={"erosion_settings": dict(settings)})
-                    with JOBS_LOCK:
-                        JOBS[world_id]["status"] = "completed"
-                        JOBS[world_id]["progress"] = 100
-                        JOBS[world_id]["current_step"] = (
-                            f"Finished in {time.time() - started:.1f}s")
-                except GenerationCancelled as exc:
-                    with JOBS_LOCK:
-                        JOBS[world_id]["status"] = "cancelled"
-                        JOBS[world_id]["error"] = str(exc)
-                        JOBS[world_id]["current_step"] = "Erosion run cancelled"
-                except Exception as exc:
-                    import traceback
-                    with JOBS_LOCK:
-                        JOBS[world_id]["status"] = "failed"
-                        JOBS[world_id]["error"] = str(exc)
-                        JOBS[world_id]["logs"].append(
-                            f"[ERROR] {traceback.format_exc()}")
-
-            threading.Thread(target=run_erosion_job, daemon=True).start()
-            return self._send_json({"status": "started", "world_id": world_id,
-                                    "label": label,
-                                    "settings": overrides_for(settings)})
-
-        elif path.startswith("/api/worlds/") and path.endswith(
-                "/feature-civilization-operation"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.feature_civilization import (
-                    build_settlement_feature_operation,
-                )
-                payload = build_settlement_feature_operation(
-                    world_dir,
-                    body.get("feature_id"),
-                    body.get("action"),
-                    target_latitude=body.get("target_latitude"),
-                    target_longitude=body.get("target_longitude"),
-                    settlement_tier=body.get("settlement_tier", "town"),
-                    settlement_name=body.get("settlement_name"),
-                    expected_revision=body.get("active_revision"),
-                )
-                return self._send_json(payload)
-            except RuntimeError as exc:
-                return self._send_json({"error": str(exc)}, 409)
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 409)
-            except (KeyError, TypeError, ValueError) as exc:
-                return self._send_json({"error": self._error_text(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith(
-                "/feature-class-operation"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.feature_classification import (
-                    build_biome_feature_operation,
-                )
-                payload = build_biome_feature_operation(
-                    world_dir,
-                    body.get("feature_id"),
-                    body.get("action"),
-                    expected_revision=body.get("active_revision"),
-                )
-                return self._send_json(payload)
-            except RuntimeError as exc:
-                return self._send_json({"error": str(exc)}, 409)
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 409)
-            except (KeyError, TypeError, ValueError) as exc:
-                return self._send_json({"error": self._error_text(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith(
-                "/feature-realm-operation"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.feature_realm import build_realm_feature_operation
-                payload = build_realm_feature_operation(
-                    world_dir,
-                    body.get("feature_id"),
-                    body.get("action"),
-                    expected_revision=body.get("active_revision"),
-                )
-                return self._send_json(payload)
-            except RuntimeError as exc:
-                return self._send_json({"error": str(exc)}, 409)
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 409)
-            except (KeyError, TypeError, ValueError) as exc:
-                return self._send_json({"error": self._error_text(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith(
-                "/feature-fantasy-operation"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.feature_fantasy import (
-                    build_fantasy_feature_operation,
-                )
-                payload = build_fantasy_feature_operation(
-                    world_dir,
-                    body.get("feature_id"),
-                    body.get("action"),
-                    expected_revision=body.get("active_revision"),
-                )
-                return self._send_json(payload)
-            except RuntimeError as exc:
-                return self._send_json({"error": str(exc)}, 409)
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 409)
-            except (KeyError, TypeError, ValueError) as exc:
-                return self._send_json({"error": self._error_text(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith(
-                "/feature-route-operation"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.feature_routes import build_route_feature_operation
-                payload = build_route_feature_operation(
-                    world_dir,
-                    body.get("feature_id"),
-                    body.get("action"),
-                    latitude=body.get("latitude"),
-                    longitude=body.get("longitude"),
-                    expected_revision=body.get("active_revision"),
-                )
-                return self._send_json(payload)
-            except RuntimeError as exc:
-                return self._send_json({"error": str(exc)}, 409)
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 409)
-            except (KeyError, TypeError, ValueError) as exc:
-                return self._send_json({"error": self._error_text(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith(
-                "/feature-terrain-operation"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                from world.feature_terrain import (
-                    build_feature_terrain_operation,
-                )
-                payload = build_feature_terrain_operation(
-                    world_dir,
-                    body.get("feature_id"),
-                    body.get("action"),
-                    amount_m=body.get("amount_m", 1200),
-                    strength=body.get("strength", 0.8),
-                    expected_revision=body.get("active_revision"),
-                )
-                return self._send_json(payload)
-            except RuntimeError as exc:
-                return self._send_json({"error": str(exc)}, 409)
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 409)
-            except (KeyError, TypeError, ValueError) as exc:
-                return self._send_json({"error": self._error_text(exc)}, 400)
-
-        elif path.startswith("/api/worlds/") and path.endswith(
-                "/sculpt-preview"):
-            world_id = path.split("/")[3]
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            # A body that carries the edits under some other name previewed
-            # nothing and answered 200, so a mistyped field looked exactly like
-            # a world the brushes did not touch. An empty body still means "no
-            # pending edits", which is how the editor clears the overlay.
-            if "elevation_nudges" not in body and any(
-                    key != "active_revision" for key in body):
-                return self._send_json({
-                    "error": ("Pending terrain edits must be sent as "
-                              "'elevation_nudges'."),
-                    "received": sorted(str(key) for key in body),
-                }, 400)
-            try:
-                from world.sculpt_preview import preview_world
-                payload = preview_world(
-                    world_dir,
-                    world_id,
-                    body.get("elevation_nudges", []),
-                    expected_revision=body.get("active_revision"),
-                )
-                return self._send_json(payload)
-            except RuntimeError as exc:
-                # The client asked about a revision that is no longer active.
-                # It will reload the project rather than drawing stale terrain.
-                return self._send_json({"error": str(exc)}, 409)
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, 409)
-            except (KeyError, TypeError, ValueError) as exc:
-                return self._send_json({"error": self._error_text(exc)}, 400)
-            except (EOFError, OSError, zipfile.BadZipFile) as exc:
-                return self._send_json({
-                    "error": "The saved terrain could not be read for preview.",
-                    "detail": str(exc),
-                }, 422)
-
-        elif (path.startswith("/api/worlds/")
-              and path.endswith("/upgrade-resolution")):
-            source_world_id = path.split("/")[3]
-            source_dir = self._resolve_world_dir(source_world_id)
-            if source_dir is None:
-                return
-            try:
-                from world.resolution_upgrade import resolution_upgrade_plan
-                upgrade_plan = resolution_upgrade_plan(source_dir)
-                seed = _saved_world_seed(source_dir)
-                if seed is None:
-                    raise ValueError(
-                        "This world does not record the seed needed for a full rebuild.")
-                source_manifest = load_manifest(source_dir) or {}
-                preset = str(source_manifest.get("preset") or "balanced")
-            except (OSError, TypeError, ValueError) as exc:
-                return self._send_json({"error": str(exc)}, 409)
-
-            # A finer grid changes simulated results, so it gets a new opaque
-            # project identity.  The Quick world remains an exact, untouched
-            # fallback rather than being treated as a rendering cache.
-            target_world_id = create_world_identity()
-            target_dir = os.path.join(worlds_dir(), target_world_id)
-            with JOBS_LOCK:
-                busy = generation_in_progress()
-                if busy is not None:
-                    other_id, job = busy
-                    return self._send_json({
-                        "error": ("Atlas builds one world at a time. "
-                                  f"{other_id} is still running — wait for it "
-                                  "to finish, or cancel it first."),
-                        "world_id": other_id,
-                        "current_step": job.get("current_step"),
-                        "status": "generation_in_progress",
-                    }, 409)
-                _retire_finished_jobs()
-                JOBS[target_world_id] = _new_job(
-                    target_world_id, seed, preset,
-                    (f"[   0.0s] rebuilding {source_world_id} at full "
-                     "simulation resolution"),
-                    "Copying the saved world recipe…", cancellable=True)
-            log_cb, progress_cb, cancel_cb = _job_reporters(target_world_id)
-
-            def run_resolution_upgrade():
-                from world.override import resimulate_with_overrides
-                from world.resolution_upgrade import prepare_resolution_upgrade
-                started = time.time()
-                try:
-                    _cfg, prepared = prepare_resolution_upgrade(
-                        source_dir, target_dir, target_world_id)
-                    log_cb(
-                        "[upgrade] Quick project left untouched; rebuilding a "
-                        "separate full-simulation project")
-                    log_cb(
-                        f"[upgrade] grid {prepared['source']['width']}x"
-                        f"{prepared['source']['height']} -> "
-                        f"{prepared['target']['width']}x"
-                        f"{prepared['target']['height']}")
-                    stats = resimulate_with_overrides(
-                        target_world_id, seed, preset, {},
-                        log_callback=log_cb, progress_callback=progress_cb,
-                        cancel_callback=cancel_cb)
-                    target_manifest = load_manifest(target_dir) or {}
-                    update_manifest(target_dir, {
-                        "name": prepared["target_name"],
-                        "project_status": "completed",
-                    })
-                    record_revision(
-                        target_dir, kind="resolution_upgrade",
-                        label="Full-resolution rebuild",
-                        resolved_config=read_json(
-                            os.path.join(target_dir, "world_config.json"), {}),
-                        brief=target_manifest.get("brief"),
-                        extra={
-                            "source_world_id": source_world_id,
-                            "source_resolution": prepared["source"],
-                            "target_resolution": prepared["target"],
-                            "continuity_notice": prepared["notice"],
-                        },
-                    )
-                    rebuild_index()
-                    invalidate_search_index()
-                    try:
-                        from world.build_history import (directory_size,
-                                                         record as record_build)
-                        atlas_render = stats.get("atlas_render") or {}
-                        record_build(
-                            time.time() - started, quick=False,
-                            atlas=bool(atlas_render.get("requested")),
-                            width=prepared["target"]["width"],
-                            height=prepared["target"]["height"],
-                            samples_per_year=int(getattr(_cfg, "samples_per_year", 4)),
-                            label_output=(atlas_render.get("selection") or {}).get(
-                                "label_output", "both"),
-                            requested_plate_count=int(
-                                atlas_render.get("requested_count") or 0),
-                            completed_plate_count=int(
-                                atlas_render.get("completed_count") or 0),
-                            atlas_source=os.path.isfile(os.path.join(
-                                target_dir, "atlas_source.json")),
-                            output_bytes=directory_size(target_dir),
-                        )
-                    except Exception:
-                        pass
-                    with JOBS_LOCK:
-                        JOBS[target_world_id]["status"] = "completed"
-                        JOBS[target_world_id]["progress"] = 100
-                        JOBS[target_world_id]["elapsed"] = round(
-                            time.time() - started, 1)
-                        JOBS[target_world_id]["eta"] = 0
-                        JOBS[target_world_id]["outputs"] = {
-                            "resolution_upgrade": prepared,
-                            "atlas_render": stats.get("atlas_render") or {},
-                        }
-                        JOBS[target_world_id]["current_step"] = (
-                            f"Finished full-resolution rebuild in "
-                            f"{time.time() - started:.1f}s")
-                except GenerationCancelled as exc:
-                    if os.path.isdir(target_dir):
-                        delete_world(target_world_id)
-                    with JOBS_LOCK:
-                        JOBS[target_world_id]["status"] = "cancelled"
-                        JOBS[target_world_id]["error"] = str(exc)
-                        JOBS[target_world_id]["elapsed"] = round(
-                            time.time() - started, 1)
-                        JOBS[target_world_id]["eta"] = None
-                        JOBS[target_world_id]["current_step"] = (
-                            "Cancelled safely; the Quick project was not changed")
-                        JOBS[target_world_id]["logs"].append(
-                            "[cancelled] The incomplete full-resolution copy "
-                            "was moved to trash.")
-                except Exception as exc:
-                    err_msg = traceback.format_exc()
-                    if os.path.isdir(target_dir):
-                        try:
-                            update_manifest(target_dir, {"project_status": "failed"})
-                            rebuild_index()
-                        except OSError:
-                            pass
-                    with JOBS_LOCK:
-                        JOBS[target_world_id]["status"] = "failed"
-                        JOBS[target_world_id]["error"] = str(exc)
-                        JOBS[target_world_id]["eta"] = None
-                        JOBS[target_world_id]["current_step"] = f"Failed: {exc}"
-                        JOBS[target_world_id]["logs"].append(
-                            f"[ERROR] {err_msg}")
-
-            threading.Thread(
-                target=run_resolution_upgrade, daemon=True).start()
-            return self._send_json({
-                "status": "started",
-                "world_id": target_world_id,
-                "source_world_id": source_world_id,
-                "seed": seed,
-                "resolution_upgrade": upgrade_plan,
+        response = dispatch_job_route(
+            path, body=body, worlds_root=worlds_dir(),
+            context={
+                "worlds_root": worlds_dir,
+                "launch": _launch_job,
+                "launch_render": _launch_render_job,
             })
-
-        elif path.startswith("/api/worlds/") and path.endswith("/resimulate"):
-            world_id = path.split("/")[3]
-            # This was the one world-mutating endpoint that checked nothing.
-            # An unvalidated id reached os.makedirs() inside the worker, so a
-            # `..` segment ran a whole simulation into the project root, and
-            # any unknown id silently created a phantom world.
-            world_dir = self._resolve_world_dir(world_id)
-            if world_dir is None:
-                return
-            try:
-                seed = int(body.get("seed", 60613))
-            except (TypeError, ValueError):
-                return self._send_json({"error": "Seed must be a whole number"}, 400)
-            preset = body.get("preset", "balanced")
-            overrides = body.get("overrides") or {}
-            if not isinstance(overrides, dict):
-                return self._send_json(
-                    {"error": "Sculpt overrides must be an object"}, 400)
-            override_strategy = str(
-                body.get("override_strategy") or "append").strip().lower()
-            if override_strategy not in {"append", "replace"}:
-                return self._send_json({
-                    "error": "override_strategy must be append or replace",
-                }, 400)
-
-            # Replacing the durable operation list is safe only if the browser
-            # edited the same revision that is still active on disk.  Without
-            # this check, a second window or a restore could be overwritten by
-            # an older draft that happens to finish later.
-            manifest = load_manifest(world_dir) or {}
-            current_revision = str(
-                manifest.get("active_revision") or "legacy")
-            expected_revision = body.get("active_revision")
-            if override_strategy == "replace" and expected_revision is None:
-                return self._send_json({
-                    "error": ("Replacing applied edits requires the active "
-                              "revision that was loaded in the editor."),
-                    "active_revision": current_revision,
-                }, 400)
-            if (expected_revision is not None
-                    and str(expected_revision) != current_revision):
-                return self._send_json({
-                    "error": ("This world changed after the edit list was "
-                              "loaded. Reload it before applying changes."),
-                    "expected_revision": str(expected_revision),
-                    "active_revision": current_revision,
-                }, 409)
-
-            # Two re-simulations of one world write the same directory. Refuse
-            # the second rather than letting them interleave.
-            with JOBS_LOCK:
-                running = JOBS.get(world_id)
-                if running and running.get("status") == "running":
-                    return self._send_json({
-                        "error": ("This project already has a job running. "
-                                  "Wait for it to finish or cancel it first."),
-                        "world_id": world_id,
-                        "status": "generation_in_progress",
-                    }, 409)
-                _retire_finished_jobs()
-                JOBS[world_id] = _new_job(
-                    world_id, seed, preset,
-                    f"[   0.0s] re-simulating {world_id} with your edits",
-                    "Applying sculpt edits…")
-            log_cb, progress_cb, cancel_cb = _job_reporters(world_id)
-
-            def run_resim_job():
-                from world.override import resimulate_with_overrides
-                t0 = time.time()
-                try:
-                    resimulate_with_overrides(world_id, seed, preset, overrides,
-                                              log_callback=log_cb,
-                                              progress_callback=progress_cb,
-                                              cancel_callback=cancel_cb,
-                                              merge_existing=(
-                                                  override_strategy == "append"))
-                    manifest = load_manifest(world_dir) or {}
-                    record_revision(
-                        world_dir, kind="sculpt", label="Terrain sculpt",
-                        resolved_config=read_json(
-                            os.path.join(world_dir, "world_config.json"), {}),
-                        brief=manifest.get("brief"),
-                        extra={
-                            "operation_count": sum(
-                                len(value) for value in overrides.values()
-                                if isinstance(value, list)),
-                            "override_strategy": override_strategy,
-                        },
-                    )
-                    from world.diff import diff_world
-                    try:
-                        report = diff_world(world_dir)
-                    except Exception:
-                        report = ""
-                    with JOBS_LOCK:
-                        job = JOBS.get(world_id)
-                        if job and report:
-                            job["logs"].append("")
-                            job["logs"].append("— continuity diff —")
-                            for ln in report.splitlines():
-                                job["logs"].append(ln)
-                        JOBS[world_id]["status"] = "completed"
-                        JOBS[world_id]["progress"] = 100
-                        JOBS[world_id]["current_step"] = f"Finished in {time.time() - t0:.1f}s"
-                except GenerationCancelled as exc:
-                    with JOBS_LOCK:
-                        JOBS[world_id]["status"] = "cancelled"
-                        JOBS[world_id]["error"] = str(exc)
-                        JOBS[world_id]["elapsed"] = round(time.time() - t0, 1)
-                        JOBS[world_id]["eta"] = None
-                        JOBS[world_id]["current_step"] = "Re-simulation cancelled"
-                        JOBS[world_id]["logs"].append("[cancelled] Re-simulation stopped at a safe pipeline boundary.")
-                except Exception as e:
-                    import traceback
-                    err_msg = traceback.format_exc()
-                    with JOBS_LOCK:
-                        JOBS[world_id]["status"] = "failed"
-                        JOBS[world_id]["error"] = str(e)
-                        JOBS[world_id]["logs"].append(f"[ERROR] {err_msg}")
-
-            threading.Thread(target=run_resim_job, daemon=True).start()
-            return self._send_json({
-                "status": "started", "world_id": world_id, "seed": seed,
-                "override_strategy": override_strategy,
-            })
+        if response is not None:
+            return self._send_registered_response(response)
 
         self.send_error(404, "Unknown API endpoint")
 

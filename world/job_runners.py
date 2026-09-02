@@ -1,0 +1,640 @@
+"""Background job bodies for generation, re-simulation, and later rendering.
+
+Each runner receives a :class:`world.jobs.JobHandle` and a validated
+specification, performs the long-running work, and records the terminal
+outcome through the handle.  Runners never parse HTTP input and never touch
+the transport; the route adapters in ``studio_routes/jobs.py`` own that.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+import dataclasses
+from dataclasses import dataclass, field
+import os
+import time
+from typing import Any
+
+from .jobs import GenerationCancelled, JobHandle
+from .manifest import (atomic_write_json, load_manifest, read_json,
+                       record_revision, restore_revision_files,
+                       update_manifest)
+
+
+def _pct(fraction: Any) -> float | None:
+    """A fraction as a percentage, or None if it was never measured."""
+    return None if fraction is None else round(float(fraction) * 100.0, 1)
+
+
+def _saved_config(world_dir: str) -> dict[str, Any]:
+    return read_json(os.path.join(world_dir, "world_config.json"), {})
+
+
+# ---------------------------------------------------------------------------
+# Later atlas plates
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class AtlasVariantsSpec:
+    world_dir: str
+    label_output: str
+    missing_only: bool
+    refresh_labels: bool
+    quality: str
+
+
+def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
+    from .deferred_atlas import render_saved_atlas_variants
+
+    world_dir = spec.world_dir
+    try:
+        result = render_saved_atlas_variants(
+            world_dir, label_output=spec.label_output,
+            missing_only=spec.missing_only,
+            progress_callback=handle.progress,
+            stop_callback=handle.stop_requested, log_callback=handle.log,
+            quality=spec.quality)
+        completed_count = int(result.get("completed_plate_count") or 0)
+        requested_count = int(result.get("requested_plate_count") or 0)
+        skipped_count = len(result.get("skipped") or [])
+        stopped = bool(result.get("stopped"))
+        refresh_complete = (
+            spec.refresh_labels and not stopped
+            and completed_count == requested_count)
+        if refresh_complete:
+            update_manifest(world_dir, {"health": {
+                "maps_stale": False,
+                "reason": "Atlas labels match the current canon.",
+            }})
+        current = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="atlas_render",
+            label=("Refreshed atlas labels" if spec.refresh_labels else
+                   "Created atlas lettering variants"),
+            resolved_config=_saved_config(world_dir),
+            brief=current.get("brief"),
+            extra={"atlas_render": result.get("atlas_render"),
+                   "label_output": spec.label_output,
+                   "missing_only": spec.missing_only},
+        )
+        handle.complete(
+            "Atlas redraw paused; completed sheets were kept"
+            if stopped else
+            "Atlas labels now match the current canon"
+            if refresh_complete else
+            f"Updated {completed_count} atlas plate"
+            f"{'s' if completed_count != 1 else ''}; "
+            f"{skipped_count} already complete",
+            outputs={"atlas_requested": True,
+                     "atlas_render": result.get("atlas_render") or {}})
+    except Exception as exc:
+        handle.fail(exc, f"Atlas redraw failed: {exc}", clear_atlas_phase=True)
+
+
+@dataclass(frozen=True)
+class UnlabelledPlateSpec:
+    world_dir: str
+
+
+def run_unlabelled_plate(handle: JobHandle, spec: UnlabelledPlateSpec) -> None:
+    from .deferred_atlas import render_unlabelled_world_plate
+
+    world_dir = spec.world_dir
+    try:
+        result = render_unlabelled_world_plate(
+            world_dir, progress_callback=handle.progress,
+            log_callback=handle.log)
+        handle.log("created plates/00-world-unlabelled.png")
+        current = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="atlas_render",
+            label="Created no-label world plate",
+            resolved_config=_saved_config(world_dir),
+            brief=current.get("brief"),
+            extra={"atlas_render": result.get("atlas_render")},
+        )
+        handle.complete(
+            "The no-label world plate is ready",
+            outputs={"atlas_requested": True,
+                     "atlas_render": result.get("atlas_render") or {}},
+            clear_atlas_phase=False)
+    except Exception as exc:
+        handle.fail(exc, f"No-label plate failed: {exc}")
+
+
+@dataclass(frozen=True)
+class DeferredAtlasSpec:
+    world_dir: str
+    quality: str
+    label_output: str
+
+
+def run_deferred_atlas(handle: JobHandle, spec: DeferredAtlasSpec) -> None:
+    from .deferred_atlas import render_deferred_atlas
+
+    world_dir = spec.world_dir
+    try:
+        result = render_deferred_atlas(
+            world_dir, progress_callback=handle.progress,
+            stop_callback=handle.stop_requested, log_callback=handle.log,
+            quality=spec.quality, label_output=spec.label_output)
+        remaining = len(result.get("deferred") or [])
+        completed_count = int(result.get("completed_plate_count") or 0)
+        handle.log(
+            f"rendered {completed_count} deferred plate"
+            f"{'s' if completed_count != 1 else ''}; "
+            f"{remaining} remaining")
+        current = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="atlas_render",
+            label="Rendered deferred atlas plates",
+            resolved_config=_saved_config(world_dir),
+            brief=current.get("brief"),
+            extra={"atlas_render": result.get("atlas_render")},
+        )
+        handle.complete(
+            f"Atlas paused with {remaining} plates remaining"
+            if remaining else "All requested atlas plates are ready",
+            outputs={"atlas_requested": True,
+                     "atlas_render": result.get("atlas_render") or {}})
+    except Exception as exc:
+        handle.fail(exc, f"Deferred atlas failed: {exc}",
+                    clear_atlas_phase=True)
+
+
+# ---------------------------------------------------------------------------
+# Generation
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class GenerationSpec:
+    world_id: str
+    out_dir: str
+    seed: int
+    preset: str
+    atlas: bool
+    atlas_options: Mapping[str, Any]
+    quick: bool
+    world_name: str
+    user_overrides: Mapping[str, Any]
+    world_brief: Mapping[str, Any] | None
+    foundation_history_id: str
+    foundation_path: str
+    terrain_bytes: bytes | None
+    terrain_filename: str
+    terrain_source_bytes: bytes | None
+    terrain_source_filename: str
+    terrain_preparation: Mapping[str, Any] | None
+    nation_brief: Mapping[str, Any] | None
+    tectonic_intent: Mapping[str, Any] | None
+
+
+def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
+    from generate import build_world
+    from .brief import compile_brief
+    from .config import apply_dict_overrides
+    from .generation_quality import enforce_studio_quality
+    from .manager import delete_world, rebuild_index, register_world
+    from .manifest import ensure_manifest
+    from .presets import get_preset_config
+
+    world_id = spec.world_id
+    out_dir = spec.out_dir
+    seed = spec.seed
+    atlas = spec.atlas
+    atlas_options = dict(spec.atlas_options)
+    user_overrides = dict(spec.user_overrides)
+    t0 = time.time()
+    if spec.world_brief:
+        cfg, resolved_brief, brief_messages = compile_brief(
+            spec.world_brief, seed=seed, expert_overrides=user_overrides)
+        preset_name = resolved_brief["topology"]["archetype"]
+    else:
+        cfg = get_preset_config(spec.preset)
+        cfg = apply_dict_overrides(cfg, user_overrides)
+        cfg = dataclasses.replace(cfg, seed=seed)
+        resolved_brief = None
+        brief_messages = []
+        preset_name = spec.preset
+    if spec.foundation_path:
+        cfg = dataclasses.replace(
+            cfg, geologic_foundation_path=spec.foundation_path)
+    cfg = dataclasses.replace(cfg, out_dir=out_dir)
+    if spec.nation_brief is not None:
+        from .nation_brief import BRIEF_FILE
+        os.makedirs(out_dir, exist_ok=True)
+        atomic_write_json(os.path.join(out_dir, BRIEF_FILE),
+                          dict(spec.nation_brief))
+    if spec.tectonic_intent is not None:
+        os.makedirs(out_dir, exist_ok=True)
+        atomic_write_json(
+            os.path.join(out_dir, "tectonic_intent.json"),
+            dict(spec.tectonic_intent))
+        cfg = dataclasses.replace(
+            cfg, tectonic_intent_path="tectonic_intent.json")
+    terrain_preparation = spec.terrain_preparation
+    if spec.terrain_bytes is not None and terrain_preparation is not None:
+        cfg = dataclasses.replace(
+            cfg, terrain_heightmap_path=spec.terrain_filename,
+            terrain_image_mode=terrain_preparation["terrain_image_mode"],
+            terrain_sea_level_fraction=terrain_preparation[
+                "terrain_sea_level_fraction"],
+            terrain_complete_world=bool(
+                terrain_preparation["report"]["world_completion"]["enabled"]))
+    cfg, quality_adjustments = enforce_studio_quality(cfg, quick=spec.quick)
+    # This is a renderer policy shared by relief and illustrated sheets, so it
+    # remains meaningful when the atlas itself is disabled.
+    cfg = dataclasses.replace(
+        cfg, lake_display_profile=atlas_options["lake_profile"])
+    if atlas:
+        atlas_updates = {
+            "atlas_label_profile": atlas_options["label_profile"],
+        }
+        # Old clients may still send the former header value. It remains a
+        # compatible Advanced multiplier, but is no longer the product-level
+        # label policy.
+        if atlas_options["village_label_density"] is not None:
+            atlas_updates["atlas_village_label_density"] = (
+                atlas_options["village_label_density"])
+        cfg = dataclasses.replace(cfg, **atlas_updates)
+    if atlas:
+        from .generation_quality import apply_atlas_finish
+        cfg = apply_atlas_finish(cfg, atlas_options["quality"])
+    for field_name, adjustment in quality_adjustments.items():
+        handle.log(
+            "[quality] "
+            f"{field_name} {adjustment['requested']} -> "
+            f"{adjustment['effective']} for the "
+            f"{adjustment['tier']} tier")
+    if spec.terrain_bytes is not None and terrain_preparation is not None:
+        os.makedirs(out_dir, exist_ok=True)
+        terrain_path = os.path.join(out_dir, spec.terrain_filename)
+        with open(terrain_path + ".tmp", "wb") as handle_file:
+            handle_file.write(spec.terrain_bytes)
+        os.replace(terrain_path + ".tmp", terrain_path)
+        source_path = os.path.join(out_dir, spec.terrain_source_filename)
+        with open(source_path + ".tmp", "wb") as handle_file:
+            handle_file.write(spec.terrain_source_bytes or b"")
+        os.replace(source_path + ".tmp", source_path)
+        atomic_write_json(
+            os.path.join(out_dir, "terrain_import_recipe.json"),
+            terrain_preparation["report"])
+    ensure_manifest(out_dir, world_id=world_id, seed=seed,
+                    preset=preset_name,
+                    name=spec.world_name or f"World {seed}",
+                    brief=resolved_brief, resolved_config=cfg,
+                    project_status="generating")
+    rebuild_index()
+    handle.checkpoint.world_dir = out_dir
+    if resolved_brief:
+        atomic_write_json(os.path.join(out_dir, "world_brief.json"),
+                          resolved_brief)
+    for message in brief_messages:
+        handle.log(f"[brief:{message['level']}] {message['message']}")
+
+    try:
+        stats = build_world(cfg, atlas_enabled=atlas,
+                            log_callback=handle.log,
+                            progress_callback=handle.progress,
+                            cancel_callback=handle.cancel,
+                            atlas_plan=atlas_options,
+                            atlas_stop_callback=handle.skip_atlas_requested,
+                            # Save the light renderer source and exact plate
+                            # framing for non-atlas commits. Later atlas
+                            # creation is a render batch, not a simulation.
+                            prepare_deferred_atlas=not atlas)
+        archive_cfg = (dataclasses.replace(
+            cfg, geologic_foundation_path="geologic_foundation.json")
+            if spec.foundation_path else cfg)
+        actual_name = ((stats.get("names") or {}).get("world")
+                       or spec.world_name or f"World {seed}")
+
+        # Archive the FULL run's real measurements, not a low-res preview.
+        p = stats.get("planet", {})
+        landmasses = stats.get("landmasses", [])
+        conts = [lm for lm in landmasses if lm.get("area_km2", 0) >= 2.0e6]
+        reg_stats = {
+            "continent_count": len(conts),
+            "island_count": max(0, len(landmasses) - len(conts)),
+            "largest_continent_mkm2": round(
+                landmasses[0]["area_km2"] / 1e6, 2) if landmasses else 0.0,
+            "top_continents_mkm2": [
+                round(lm["area_km2"] / 1e6, 2) for lm in conts[:4]],
+            "total_land_mkm2": round(p.get("land_area_km2", 0) / 1e6, 2),
+            "land_fraction_pct": round(p.get("land_fraction", 0) * 100, 1),
+            "polar_land_pct": _pct(p.get("polar_land_fraction")),
+            "usable_land_pct": _pct(p.get("usable_land_fraction")),
+            "northern_hemisphere_pct": _pct(p.get("northern_land_fraction")),
+            "highest_peak_m": round(p.get("highest_point_m", 0)),
+            "deepest_trench_m": round(p.get("deepest_point_m", 0)),
+            # Which settings this world was actually built from. The full
+            # resolved config is in world_config.json; the overrides are kept
+            # here too so the library can show at a glance that a world is
+            # not a plain preset run.
+            "overrides": dict(user_overrides),
+            "quick": spec.quick,
+            "quality": "quick" if spec.quick else "full",
+            "quality_adjustments": quality_adjustments,
+        }
+        register_world(world_id, seed=seed, name=actual_name,
+                       preset=preset_name, stats=reg_stats,
+                       resolved_config=archive_cfg, brief=resolved_brief)
+        record_revision(
+            out_dir, kind="generation", label="Initial generation",
+            resolved_config=archive_cfg, brief=resolved_brief,
+            extra={"atlas": atlas, "atlas_options": atlas_options,
+                   "atlas_render": stats.get("atlas_render"),
+                   "quick": spec.quick,
+                   "overrides": dict(user_overrides),
+                   "quality_adjustments": quality_adjustments,
+                   "geologic_history_id": spec.foundation_history_id or None,
+                   "terrain_import": (
+                       terrain_preparation["report"]
+                       if terrain_preparation else None)},
+        )
+        update_manifest(out_dir, {"project_status": "completed"})
+        rebuild_index()
+        handle.complete(
+            f"Finished in {time.time() - t0:.1f}s",
+            outputs={"atlas_requested": atlas,
+                     "atlas_render": stats.get("atlas_render") or {}})
+    except GenerationCancelled as exc:
+        # A new world is built in its own opaque folder. Move the incomplete
+        # folder to project-local trash so cancellation can never leave a
+        # half-world in the Library.
+        delete_world(world_id)
+        handle.cancelled(
+            exc, "Cancelled safely; incomplete files moved to trash",
+            "[cancelled] The run stopped at a safe pipeline boundary.")
+    except Exception as exc:
+        if os.path.isdir(out_dir):
+            try:
+                update_manifest(out_dir, {"project_status": "failed"})
+                rebuild_index()
+            except OSError:
+                pass
+        handle.fail(exc, f"Failed: {exc}")
+
+
+# ---------------------------------------------------------------------------
+# Revision restore, erosion acceptance, resolution upgrade, re-simulation
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class RestoreSpec:
+    world_id: str
+    world_dir: str
+    seed: int
+    preset: str
+    revision_id: str
+
+
+def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
+    from .override import resimulate_with_overrides
+
+    world_dir = spec.world_dir
+    revision_id = spec.revision_id
+    try:
+        current = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="pre_restore",
+            label=f"Before restoring {revision_id}",
+            resolved_config=_saved_config(world_dir),
+            brief=current.get("brief"),
+        )
+        restored = restore_revision_files(world_dir, revision_id)
+        handle.log(f"restored {len(restored['files'])} authoritative files "
+                   f"from {revision_id}")
+        resimulate_with_overrides(
+            spec.world_id, spec.seed, spec.preset, {},
+            log_callback=handle.log, progress_callback=handle.progress,
+            cancel_callback=handle.cancel)
+        restored_brief = read_json(
+            os.path.join(world_dir, "world_brief.json"), None)
+        record_revision(
+            world_dir, kind="restore", label=f"Restored {revision_id}",
+            resolved_config=_saved_config(world_dir),
+            brief=restored_brief,
+            extra={"restored_from": revision_id},
+        )
+        handle.complete(f"Restored {revision_id}", eta=None,
+                        clear_atlas_phase=False)
+    except GenerationCancelled as exc:
+        handle.cancelled(
+            exc, "Restore cancelled",
+            "[cancelled] Restore stopped at a safe pipeline boundary.")
+    except Exception as exc:
+        handle.fail(exc)
+
+
+@dataclass(frozen=True)
+class ErosionAcceptSpec:
+    world_id: str
+    world_dir: str
+    seed: int
+    preset: str
+    label: str
+    settings: Mapping[str, Any]
+    updated_config: Mapping[str, Any]
+
+
+def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
+    from .override import resimulate_with_overrides
+
+    world_dir = spec.world_dir
+    started = time.time()
+    try:
+        atomic_write_json(
+            os.path.join(world_dir, "world_config.json"),
+            dict(spec.updated_config))
+        resimulate_with_overrides(
+            spec.world_id, spec.seed, spec.preset, {},
+            log_callback=handle.log, progress_callback=handle.progress,
+            cancel_callback=handle.cancel)
+        record_revision(
+            world_dir, kind="erosion", label=spec.label,
+            resolved_config=_saved_config(world_dir),
+            brief=(load_manifest(world_dir) or {}).get("brief"),
+            extra={"erosion_settings": dict(spec.settings)})
+        handle.complete(f"Finished in {time.time() - started:.1f}s",
+                        eta=None, clear_atlas_phase=False)
+    except GenerationCancelled as exc:
+        handle.cancelled(exc, "Erosion run cancelled",
+                         "[cancelled] Erosion run stopped at a safe boundary.")
+    except Exception as exc:
+        handle.fail(exc)
+
+
+@dataclass(frozen=True)
+class ResolutionUpgradeSpec:
+    source_world_id: str
+    source_dir: str
+    target_world_id: str
+    target_dir: str
+    seed: int
+    preset: str
+
+
+def run_resolution_upgrade(handle: JobHandle,
+                           spec: ResolutionUpgradeSpec) -> None:
+    from .manager import delete_world, invalidate_search_index, rebuild_index
+    from .override import resimulate_with_overrides
+    from .resolution_upgrade import prepare_resolution_upgrade
+
+    target_dir = spec.target_dir
+    started = time.time()
+    try:
+        _cfg, prepared = prepare_resolution_upgrade(
+            spec.source_dir, target_dir, spec.target_world_id)
+        handle.checkpoint.world_dir = target_dir
+        handle.log(
+            "[upgrade] Quick project left untouched; rebuilding a "
+            "separate full-simulation project")
+        handle.log(
+            f"[upgrade] grid {prepared['source']['width']}x"
+            f"{prepared['source']['height']} -> "
+            f"{prepared['target']['width']}x"
+            f"{prepared['target']['height']}")
+        stats = resimulate_with_overrides(
+            spec.target_world_id, spec.seed, spec.preset, {},
+            log_callback=handle.log, progress_callback=handle.progress,
+            cancel_callback=handle.cancel)
+        target_manifest = load_manifest(target_dir) or {}
+        update_manifest(target_dir, {
+            "name": prepared["target_name"],
+            "project_status": "completed",
+        })
+        record_revision(
+            target_dir, kind="resolution_upgrade",
+            label="Full-resolution rebuild",
+            resolved_config=_saved_config(target_dir),
+            brief=target_manifest.get("brief"),
+            extra={
+                "source_world_id": spec.source_world_id,
+                "source_resolution": prepared["source"],
+                "target_resolution": prepared["target"],
+                "continuity_notice": prepared["notice"],
+            },
+        )
+        rebuild_index()
+        invalidate_search_index()
+        try:
+            from .build_history import directory_size, record as record_build
+            atlas_render = stats.get("atlas_render") or {}
+            record_build(
+                time.time() - started, quick=False,
+                atlas=bool(atlas_render.get("requested")),
+                width=prepared["target"]["width"],
+                height=prepared["target"]["height"],
+                samples_per_year=int(getattr(_cfg, "samples_per_year", 4)),
+                label_output=(atlas_render.get("selection") or {}).get(
+                    "label_output", "both"),
+                requested_plate_count=int(
+                    atlas_render.get("requested_count") or 0),
+                completed_plate_count=int(
+                    atlas_render.get("completed_count") or 0),
+                atlas_source=os.path.isfile(os.path.join(
+                    target_dir, "atlas_source.json")),
+                output_bytes=directory_size(target_dir),
+            )
+        except Exception:
+            pass
+        handle.complete(
+            f"Finished full-resolution rebuild in "
+            f"{time.time() - started:.1f}s",
+            outputs={"resolution_upgrade": prepared,
+                     "atlas_render": stats.get("atlas_render") or {}},
+            clear_atlas_phase=False)
+    except GenerationCancelled as exc:
+        if os.path.isdir(target_dir):
+            delete_world(spec.target_world_id)
+        handle.cancelled(
+            exc, "Cancelled safely; the Quick project was not changed",
+            "[cancelled] The incomplete full-resolution copy was moved to "
+            "trash.")
+    except Exception as exc:
+        if os.path.isdir(target_dir):
+            try:
+                update_manifest(target_dir, {"project_status": "failed"})
+                rebuild_index()
+            except OSError:
+                pass
+        handle.fail(exc, f"Failed: {exc}")
+
+
+@dataclass(frozen=True)
+class ResimulateSpec:
+    world_id: str
+    world_dir: str
+    seed: int
+    preset: str
+    overrides: Mapping[str, Any]
+    override_strategy: str
+
+
+def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
+    from .override import resimulate_with_overrides
+
+    world_dir = spec.world_dir
+    overrides = dict(spec.overrides)
+    t0 = time.time()
+    try:
+        resimulate_with_overrides(
+            spec.world_id, spec.seed, spec.preset, overrides,
+            log_callback=handle.log, progress_callback=handle.progress,
+            cancel_callback=handle.cancel,
+            merge_existing=(spec.override_strategy == "append"))
+        manifest = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="sculpt", label="Terrain sculpt",
+            resolved_config=_saved_config(world_dir),
+            brief=manifest.get("brief"),
+            extra={
+                "operation_count": sum(
+                    len(value) for value in overrides.values()
+                    if isinstance(value, list)),
+                "override_strategy": spec.override_strategy,
+            },
+        )
+        from .diff import diff_world
+        try:
+            report = diff_world(world_dir)
+        except Exception:
+            report = ""
+        if report:
+            handle.append_logs(["", "— continuity diff —",
+                                *report.splitlines()])
+        handle.complete(f"Finished in {time.time() - t0:.1f}s", eta=None,
+                        clear_atlas_phase=False)
+    except GenerationCancelled as exc:
+        handle.cancelled(
+            exc, "Re-simulation cancelled",
+            "[cancelled] Re-simulation stopped at a safe pipeline boundary.")
+    except Exception as exc:
+        handle.fail(exc)
+
+
+# ---------------------------------------------------------------------------
+# Render Studio
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class RenderStudioSpec:
+    world_dir: str
+    out_dir: str
+    plan: Mapping[str, Any] = field(default_factory=dict)
+
+
+def render_studio_runner(
+        spec: RenderStudioSpec,
+) -> Callable[[Callable[[int, int, str], None]], dict[str, Any]]:
+    """Return the callable the render registry drives with a reporter."""
+
+    from . import render_studio as render_studio_mod
+
+    def run(report: Callable[[int, int, str], None]) -> dict[str, Any]:
+        return render_studio_mod.render(
+            spec.world_dir, spec.out_dir, plan=dict(spec.plan),
+            progress=report)
+
+    return run

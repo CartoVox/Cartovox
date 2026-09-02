@@ -250,6 +250,7 @@ SERVICE_OWNER_RULES = (
     ("/planet-classes", "world.planet_classes"),
     ("/celestial-summary", "world.celestial"),
     ("/app-", "studio.application"),
+    ("/storage", "world.storage"),
 )
 
 
@@ -344,6 +345,12 @@ def _side_effect(method: str, pattern: str) -> str:
         return "read-only-computation"
     if pattern == "/api/generate/cancel":
         return "job-control"
+    if pattern == "/api/storage/cleanup":
+        return "local-cache-eviction"
+    if pattern == "/api/storage/cleanup/preview":
+        return "read-only-computation"
+    if pattern == "/api/storage/policy":
+        return "local-preference-write"
     if pattern == "/api/generate" or pattern.endswith(JOB_CONTROL_SUFFIXES):
         return "background-job-and-world-write"
     if pattern.endswith(("/render-studio/preview", "/tester-report/write")):

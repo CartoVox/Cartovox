@@ -1131,6 +1131,14 @@ const candidatePreviewDomain = window.AtlasCandidatePreview.create({
   logError: (...args) => console.error(...args),
 });
 
+const storageManagerDomain = window.AtlasStorageManager.create({
+  document,
+  request: (url, options) => fetch(url, options),
+  formatting: Formatting,
+  logError: (...args) => console.error(...args),
+});
+storageManagerDomain.init();
+
 const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
   document,
   window,

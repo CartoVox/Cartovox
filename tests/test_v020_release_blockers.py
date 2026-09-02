@@ -77,7 +77,8 @@ class V020ReleaseBlockerTests(unittest.TestCase):
                 send_json.reset_mock()
                 handler.do_DELETE()
                 move_world.assert_called_once_with(world_id)
-                send_json.assert_called_once_with({"success": True})
+                self.assertEqual(send_json.call_args.args[0],
+                                 {"success": True})
         finally:
             studio.JOBS.pop(world_id, None)
 

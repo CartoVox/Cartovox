@@ -1,0 +1,503 @@
+"""Synchronous saved-world POST actions that answer inside the request."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+import math
+import os
+import re
+from typing import Any
+import zipfile
+
+from studio_routes.parsers import (
+    FileResponse, JsonResponse, RouteResponse, error_text,
+)
+from studio_routes.request import resolve_world_directory
+from world.manifest import atomic_write_json, load_manifest, read_json
+
+
+Body = Mapping[str, Any]
+Context = Mapping[str, Callable[..., Any]]
+RouteAdapter = Callable[[str, str, Body, Context], RouteResponse]
+
+
+@dataclass(frozen=True)
+class WorldActionRoute:
+    """One synchronous POST rooted at a validated saved world."""
+
+    pattern: str
+    expression: re.Pattern[str]
+    adapter: RouteAdapter
+    requires_world: bool = True
+
+
+def _world_route(pattern: str, suffix: str, adapter: RouteAdapter, *,
+                 requires_world: bool = True) -> WorldActionRoute:
+    return WorldActionRoute(
+        pattern,
+        re.compile(rf"^/api/worlds/(?P<world_id>[^/]+)/{re.escape(suffix)}$"),
+        adapter, requires_world)
+
+
+def post_writing_import(_world_id: str, world_dir: str, body: Body,
+                        _context: Context) -> JsonResponse:
+    from world.manager import invalidate_search_index
+    from world.writing_interchange import decode_data_url, import_writing_file
+
+    try:
+        raw = decode_data_url(body.get("data_url") or "")
+        result = import_writing_file(
+            world_dir, raw, body.get("filename") or "",
+            body.get("source") or "")
+        invalidate_search_index()
+        return JsonResponse({"imported": result}, 201)
+    except (OSError, TypeError, ValueError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def post_travel_route(_world_id: str, world_dir: str, body: Body,
+                      _context: Context) -> JsonResponse:
+    from world.travel import solve_travel_route
+
+    try:
+        result = solve_travel_route(
+            world_dir,
+            str(body.get("start_id") or ""),
+            str(body.get("end_id") or ""),
+            mode=str(body.get("mode") or "foot"),
+            season=str(body.get("season") or "annual"),
+            profile=str(body.get("profile") or "balanced"),
+            party_size=body.get("party_size") or 4,
+        )
+        return JsonResponse(result)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def post_nation_brief_check(_world_id: str, world_dir: str, body: Body,
+                            _context: Context) -> JsonResponse:
+    from world.nation_brief import check as check_brief
+
+    try:
+        return JsonResponse(check_brief(world_dir, body.get("brief") or body))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def post_nation_brief(_world_id: str, world_dir: str, body: Body,
+                      _context: Context) -> JsonResponse:
+    from world.nation_brief import save_brief
+
+    try:
+        saved = save_brief(world_dir, body.get("brief") or body)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return JsonResponse({"brief": saved, "saved": True,
+                         "note": "Re-simulate this world to place "
+                                 "the realms it describes."})
+
+
+def post_climate_compare(_world_id: str, world_dir: str, body: Body,
+                         _context: Context) -> JsonResponse:
+    from world.climate_lab import compare_climate
+
+    try:
+        return JsonResponse(compare_climate(
+            world_dir, body.get("changes") or {}))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def post_climate_review(_world_id: str, world_dir: str, body: Body,
+                        _context: Context) -> JsonResponse:
+    from world.climate_lab import review_bundle
+
+    try:
+        bundle = review_bundle(
+            world_dir, body.get("locations") or [], body.get("note") or "")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    # Written beside the world so the author chooses what to share.
+    # Nothing leaves this machine.
+    atomic_write_json(os.path.join(world_dir, "climate_review.json"), bundle)
+    return JsonResponse({"written": "climate_review.json", "review": bundle})
+
+
+def render_studio_options(body: Body) -> dict[str, Any]:
+    return {
+        "resolution": body.get("resolution") or "4k",
+        "base": body.get("base") or "full",
+        "layers": body.get("layers"),
+        "textures": body.get("textures") or {},
+        "detail": float(body.get("detail") or 0.0),
+    }
+
+
+def render_studio_plan(world_dir: str, body: Body
+                       ) -> tuple[dict[str, Any] | None, JsonResponse | None]:
+    """Return ``(plan, error_response)`` for the shared render-plan step."""
+
+    from world import render_studio as render_studio_mod
+
+    try:
+        return render_studio_mod.plan(
+            world_dir, **render_studio_options(body)), None
+    except FileNotFoundError as exc:
+        return None, JsonResponse({"error": str(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return None, JsonResponse({"error": str(exc)}, 400)
+
+
+def post_render_studio_plan(_world_id: str, world_dir: str, body: Body,
+                            _context: Context) -> JsonResponse:
+    render_plan, error = render_studio_plan(world_dir, body)
+    if error is not None:
+        return error
+    return JsonResponse({key: value for key, value in render_plan.items()
+                         if not key.startswith("_")})
+
+
+def post_render_studio_preview(_world_id: str, world_dir: str, body: Body,
+                               _context: Context) -> RouteResponse:
+    from world import render_studio as render_studio_mod
+
+    _plan, error = render_studio_plan(world_dir, body)
+    if error is not None:
+        return error
+    # Small enough to answer inside the request, and drawn through the same
+    # code as the real sheet so it cannot flatter it.  Beside the renders it
+    # previews, not loose in the world folder.
+    preview_dir = render_studio_mod.renders_dir(world_dir)
+    os.makedirs(preview_dir, exist_ok=True)
+    target = os.path.join(preview_dir, "_preview.png")
+    try:
+        render_studio_mod.preview(world_dir, target, width=1024,
+                                  **render_studio_options(body))
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return FileResponse(target, content_type="image/png")
+
+
+def _coordinate(body: Body, key: str) -> float | None:
+    raw = body.get(key)
+    if raw in (None, ""):
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def tester_report_build(world_dir: str, body: Body
+                        ) -> tuple[dict[str, Any] | None, JsonResponse | None]:
+    """Return ``(report, error_response)`` shared by preview and write."""
+
+    from world import tester_report as tester_report_mod
+
+    share = body.get("share")
+    share = share if isinstance(share, dict) else {}
+    try:
+        return tester_report_mod.build(
+            world_dir,
+            expected=body.get("expected") or "",
+            observed=body.get("observed") or "",
+            steps=body.get("steps") or "",
+            latitude=_coordinate(body, "latitude"),
+            longitude=_coordinate(body, "longitude"),
+            layer=body.get("layer") or "",
+            checklist_id=body.get("checklist") or "",
+            answers=body.get("answers") or {},
+            share={key: bool(value) for key, value in share.items()}), None
+    except FileNotFoundError as exc:
+        return None, JsonResponse({"error": str(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return None, JsonResponse({"error": str(exc)}, 400)
+
+
+def post_tester_report_preview(_world_id: str, world_dir: str, body: Body,
+                               _context: Context) -> JsonResponse:
+    from world import tester_report as tester_report_mod
+
+    report, error = tester_report_build(world_dir, body)
+    if error is not None:
+        return error
+    # Read it before you write it: the whole privacy claim rests on the
+    # tester being able to see exactly what was collected.
+    return JsonResponse({"report": report,
+                         "markdown": tester_report_mod.to_markdown(report)})
+
+
+def post_tester_report_write(_world_id: str, world_dir: str, body: Body,
+                             _context: Context) -> JsonResponse:
+    from world import tester_report as tester_report_mod
+
+    report, error = tester_report_build(world_dir, body)
+    if error is not None:
+        return error
+    try:
+        written = tester_report_mod.write(
+            world_dir, report, screenshot=body.get("screenshot") or None)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return JsonResponse({
+        "name": written["name"], "files": written["files"],
+        "markdown": written["markdown"],
+        "folder": f"{tester_report_mod.REPORTS_DIRNAME}/{written['name']}"})
+
+
+def post_migrate(world_id: str, _world_dir: str, _body: Body,
+                 _context: Context) -> JsonResponse:
+    from world.manager import migrate_legacy_world
+
+    migrated = migrate_legacy_world(world_id)
+    if migrated:
+        return JsonResponse({"world": migrated})
+    return JsonResponse({"error": "World not found"}, 404)
+
+
+def post_checkpoint(world_id: str, world_dir: str, body: Body,
+                    _context: Context) -> JsonResponse:
+    from world.manager import get_world, rebuild_index
+    from world.manifest import record_revision
+
+    world = get_world(world_id)
+    if not world or world.get("legacy"):
+        return JsonResponse(
+            {"error": "Open or safely adopt this world before checkpointing"},
+            404)
+    manifest = load_manifest(world_dir) or {}
+    label = str(body.get("label") or "Author checkpoint").strip()[:120]
+    revision = record_revision(
+        world_dir, kind="checkpoint", label=label,
+        resolved_config=read_json(
+            os.path.join(world_dir, "world_config.json"), {}),
+        brief=manifest.get("brief"),
+    )
+    rebuild_index()
+    return JsonResponse({"revision": revision, "world": get_world(world_id)})
+
+
+def post_erosion_preview(_world_id: str, world_dir: str, body: Body,
+                         _context: Context) -> JsonResponse:
+    from world.erosion_lab import preview as erosion_preview
+
+    try:
+        divisor = int(body.get("divisor") or 4)
+        return JsonResponse(erosion_preview(
+            world_dir, body.get("settings") or {}, divisor=divisor))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def _feature_operation(build: Callable[..., Any]) -> JsonResponse:
+    try:
+        return JsonResponse(build())
+    except RuntimeError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except (KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": error_text(exc)}, 400)
+
+
+def post_feature_civilization_operation(_world_id: str, world_dir: str,
+                                        body: Body,
+                                        _context: Context) -> JsonResponse:
+    from world.feature_civilization import build_settlement_feature_operation
+
+    return _feature_operation(lambda: build_settlement_feature_operation(
+        world_dir,
+        body.get("feature_id"),
+        body.get("action"),
+        target_latitude=body.get("target_latitude"),
+        target_longitude=body.get("target_longitude"),
+        settlement_tier=body.get("settlement_tier", "town"),
+        settlement_name=body.get("settlement_name"),
+        expected_revision=body.get("active_revision"),
+    ))
+
+
+def post_feature_class_operation(_world_id: str, world_dir: str, body: Body,
+                                 _context: Context) -> JsonResponse:
+    from world.feature_classification import build_biome_feature_operation
+
+    return _feature_operation(lambda: build_biome_feature_operation(
+        world_dir,
+        body.get("feature_id"),
+        body.get("action"),
+        expected_revision=body.get("active_revision"),
+    ))
+
+
+def post_feature_realm_operation(_world_id: str, world_dir: str, body: Body,
+                                 _context: Context) -> JsonResponse:
+    from world.feature_realm import build_realm_feature_operation
+
+    return _feature_operation(lambda: build_realm_feature_operation(
+        world_dir,
+        body.get("feature_id"),
+        body.get("action"),
+        expected_revision=body.get("active_revision"),
+    ))
+
+
+def post_feature_fantasy_operation(_world_id: str, world_dir: str,
+                                   body: Body,
+                                   _context: Context) -> JsonResponse:
+    from world.feature_fantasy import build_fantasy_feature_operation
+
+    return _feature_operation(lambda: build_fantasy_feature_operation(
+        world_dir,
+        body.get("feature_id"),
+        body.get("action"),
+        expected_revision=body.get("active_revision"),
+    ))
+
+
+def post_feature_route_operation(_world_id: str, world_dir: str, body: Body,
+                                 _context: Context) -> JsonResponse:
+    from world.feature_routes import build_route_feature_operation
+
+    return _feature_operation(lambda: build_route_feature_operation(
+        world_dir,
+        body.get("feature_id"),
+        body.get("action"),
+        latitude=body.get("latitude"),
+        longitude=body.get("longitude"),
+        expected_revision=body.get("active_revision"),
+    ))
+
+
+def post_feature_terrain_operation(_world_id: str, world_dir: str,
+                                   body: Body,
+                                   _context: Context) -> JsonResponse:
+    from world.feature_terrain import build_feature_terrain_operation
+
+    return _feature_operation(lambda: build_feature_terrain_operation(
+        world_dir,
+        body.get("feature_id"),
+        body.get("action"),
+        amount_m=body.get("amount_m", 1200),
+        strength=body.get("strength", 0.8),
+        expected_revision=body.get("active_revision"),
+    ))
+
+
+def post_sculpt_preview(world_id: str, world_dir: str, body: Body,
+                        _context: Context) -> JsonResponse:
+    # A body that carries the edits under some other name previewed nothing
+    # and answered 200, so a mistyped field looked exactly like a world the
+    # brushes did not touch. An empty body still means "no pending edits",
+    # which is how the editor clears the overlay.
+    if "elevation_nudges" not in body and any(
+            key != "active_revision" for key in body):
+        return JsonResponse({
+            "error": ("Pending terrain edits must be sent as "
+                      "'elevation_nudges'."),
+            "received": sorted(str(key) for key in body),
+        }, 400)
+    try:
+        from world.sculpt_preview import preview_world
+        payload = preview_world(
+            world_dir,
+            world_id,
+            body.get("elevation_nudges", []),
+            expected_revision=body.get("active_revision"),
+        )
+        return JsonResponse(payload)
+    except RuntimeError as exc:
+        # The client asked about a revision that is no longer active.
+        return JsonResponse({"error": str(exc)}, 409)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except (KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": error_text(exc)}, 400)
+    except (EOFError, OSError, zipfile.BadZipFile) as exc:
+        return JsonResponse({
+            "error": "The saved terrain could not be read for preview.",
+            "detail": str(exc),
+        }, 422)
+
+
+WORLD_ACTION_ROUTES = (
+    _world_route("/api/worlds/{world_id}/writing/import", "writing/import",
+                 post_writing_import),
+    _world_route("/api/worlds/{world_id}/travel/route", "travel/route",
+                 post_travel_route),
+    _world_route("/api/worlds/{world_id}/nation-brief/check",
+                 "nation-brief/check", post_nation_brief_check),
+    _world_route("/api/worlds/{world_id}/nation-brief", "nation-brief",
+                 post_nation_brief),
+    _world_route("/api/worlds/{world_id}/climate-compare", "climate-compare",
+                 post_climate_compare),
+    _world_route("/api/worlds/{world_id}/climate-review", "climate-review",
+                 post_climate_review),
+    _world_route("/api/worlds/{world_id}/render-studio/plan",
+                 "render-studio/plan", post_render_studio_plan),
+    _world_route("/api/worlds/{world_id}/render-studio/preview",
+                 "render-studio/preview", post_render_studio_preview),
+    _world_route("/api/worlds/{world_id}/tester-report/preview",
+                 "tester-report/preview", post_tester_report_preview),
+    _world_route("/api/worlds/{world_id}/tester-report/write",
+                 "tester-report/write", post_tester_report_write),
+    # Migration adopts a legacy folder, so it validates through the manager
+    # rather than requiring an already-adopted world directory.
+    _world_route("/api/worlds/{world_id}/migrate", "migrate", post_migrate,
+                 requires_world=False),
+    _world_route("/api/worlds/{world_id}/checkpoint", "checkpoint",
+                 post_checkpoint),
+    _world_route("/api/worlds/{world_id}/erosion-lab/preview",
+                 "erosion-lab/preview", post_erosion_preview),
+    _world_route("/api/worlds/{world_id}/feature-civilization-operation",
+                 "feature-civilization-operation",
+                 post_feature_civilization_operation),
+    _world_route("/api/worlds/{world_id}/feature-class-operation",
+                 "feature-class-operation", post_feature_class_operation),
+    _world_route("/api/worlds/{world_id}/feature-realm-operation",
+                 "feature-realm-operation", post_feature_realm_operation),
+    _world_route("/api/worlds/{world_id}/feature-fantasy-operation",
+                 "feature-fantasy-operation", post_feature_fantasy_operation),
+    _world_route("/api/worlds/{world_id}/feature-route-operation",
+                 "feature-route-operation", post_feature_route_operation),
+    _world_route("/api/worlds/{world_id}/feature-terrain-operation",
+                 "feature-terrain-operation", post_feature_terrain_operation),
+    _world_route("/api/worlds/{world_id}/sculpt-preview", "sculpt-preview",
+                 post_sculpt_preview),
+)
+
+
+def dispatch_world_action_route(
+    path: str,
+    *,
+    body: Body | None,
+    worlds_root: str,
+    context: Context | None = None,
+) -> RouteResponse | None:
+    """Dispatch a registered synchronous world POST, or return None."""
+
+    for route in WORLD_ACTION_ROUTES:
+        match = route.expression.fullmatch(path)
+        if match is None:
+            continue
+        world_id = match.group("world_id")
+        if route.requires_world:
+            world_dir, error = resolve_world_directory(worlds_root, world_id)
+            if error:
+                return JsonResponse(error.body, error.status)
+            assert world_dir is not None
+        else:
+            world_dir = os.path.join(worlds_root, world_id)
+        return route.adapter(world_id, world_dir, body or {}, context or {})
+    return None

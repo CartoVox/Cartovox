@@ -1,0 +1,14 @@
+{
+  "continent": {
+    "companion": "36172fa20f8840ec7b97b2fbff68bde13113244cf85b717d8fefc456d9c0a6ba",
+    "named": "06dd5dddd742c8d14735e69be34c125dd7255a9b469cc60a673ffa91956b4bfb"
+  },
+  "region": {
+    "companion": "65a4cbb727b6c7983b70826408ed51a95674e0bee56bd72ee5ccd18a8e8ae702",
+    "named": "5ed6a2e2838e385008c7bd554a409cc97424c0847c3a92263e25df396d5b3055"
+  },
+  "world": {
+    "companion": "efb9ea2f5fcf6fa2d65126e186c303acc64a4a43f2a05ca576794111db4058fc",
+    "named": "e56df1bfc27c03de7b6c67e1a3dca511da40c9b1699cb87d2dbab2cc9a949d0d"
+  }
+}

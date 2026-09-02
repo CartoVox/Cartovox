@@ -138,6 +138,8 @@ BRIEF = {
     "header-seed-input": PERSISTENT,
     "btn-quick-preview": PERSISTENT,
     "btn-generate-full": PERSISTENT,
+    # Priority fix 4: one control resets every pending Create input.
+    "btn-reset-create-defaults": PERSISTENT,
     "btn-roll-batch": PERSISTENT,
     "brief-budget": PERSISTENT,
     "composer-options": PERSISTENT,
@@ -245,6 +247,7 @@ DEEP_TIME = {
     "history-star-luminosity": PERSISTENT,
     "history-orbital-distance": PERSISTENT,
     "history-milankovitch": PERSISTENT,
+    "history-feedback-model": PERSISTENT,
     "btn-open-history-editor": PERSISTENT,
     "btn-open-history-editor-stage": PERSISTENT,
     "btn-run-history": PERSISTENT,
@@ -389,10 +392,11 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 114, (
+    assert controls <= 116, (
         f"Create now identifies {controls} controls; the plan was written "
-        "against 96, plus two contract disclosures and the two deliberate "
-        "celestial controls. Re-measure "
+        "against 96, plus two contract disclosures, the two deliberate "
+        "celestial controls, the Create-wide reset, and the Deep Time "
+        "feedback model. Re-measure "
         "before continuing.")
 
 

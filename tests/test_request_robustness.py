@@ -158,11 +158,15 @@ class RequestParsingTests(unittest.TestCase):
     def test_numeric_request_fields_go_through_the_checked_helper(self):
         # /api/generate, /api/preview and /api/variations all called int()
         # or passed a raw string straight into the simulator.
-        self.assertIn("def _number_field", self.source)
-        for endpoint in ('path == "/api/generate"', 'path == "/api/preview"',
-                         'path == "/api/variations"'):
-            block = self.source.split(endpoint)[1][:400]
-            self.assertIn("_number_field", block, endpoint)
+        actions = (REPO / "studio_routes" / "actions.py").read_text(
+            encoding="utf-8")
+        jobs = (REPO / "studio_routes" / "jobs.py").read_text(encoding="utf-8")
+        self.assertIn("def number_field", actions)
+        for source, endpoint in ((jobs, "def post_generate("),
+                                 (actions, "def post_preview("),
+                                 (actions, "def post_variations(")):
+            block = source.split(endpoint)[1][:600]
+            self.assertIn("number_field", block, endpoint)
 
 
 class CorruptAuthorDataTests(unittest.TestCase):

@@ -169,6 +169,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "styles": "render",
     "subcell": "render",
     "atlas": "atlas",
+    "atlas_stages": "atlas",
     "deferred_atlas": "atlas",
     "generation_quality": "atlas",
     "cartographer_packs": "atlas",
@@ -193,6 +194,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     # Coordinates a saved recipe's move between quality tiers; it does not
     # itself simulate any system or make a committed world stale.
     "resolution_upgrade": "generation_preflight",
+    # Builds compact calibration worlds at reviewed solver budgets; it reads
+    # the same recipe fields the generation preflight explains.
+    "calibration_world": "generation_preflight",
 }
 
 # A few modules legitimately own more than one domain. ``plates.py`` builds
@@ -582,6 +586,14 @@ GATE_EXEMPTIONS.update({
     ("build_roads", "road_coarsen", "atlas"):
         "Only sets the blur radius of the road overlay, and with roads off "
         "there are no roads to blur.",
+    # The same drawing code now lives in the stage module; the gates apply
+    # for exactly the same reasons.
+    ("fantasy_enabled", "draw_leylines", "atlas_stages"):
+        "The leyline stage draws only when it was handed a fantasy layer, and "
+        "with the flag off it is handed None.",
+    ("build_roads", "road_coarsen", "atlas_stages"):
+        "Only sets the blur radius of the realm frontier overlay, and with "
+        "roads off the realm solve is not coarsened.",
 })
 
 

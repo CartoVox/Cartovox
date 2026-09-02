@@ -184,10 +184,11 @@ def test_magical_edit_enters_before_routes_and_is_private_in_reports(tmp_path):
 
 def test_dashboard_wires_the_magical_region_preview_endpoint():
     editor = open("web/editor.js", encoding="utf-8").read()
-    server = open("studio.py", encoding="utf-8").read()
+    server = open("studio_routes/world_actions.py", encoding="utf-8").read()
     assert "/feature-fantasy-operation`" in editor
-    assert 'path.endswith(\n                "/feature-fantasy-operation")' in server
-    route = server[server.index('"/feature-fantasy-operation"'):
-                   server.index('"/feature-route-operation"')]
+    assert ('"feature-fantasy-operation", post_feature_fantasy_operation'
+            in server)
+    route = server[server.index("def post_feature_fantasy_operation"):
+                   server.index("def post_feature_route_operation")]
     assert "build_fantasy_feature_operation" in route
     assert "record_revision" not in route

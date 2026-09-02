@@ -706,6 +706,18 @@ Requires numpy, pillow and matplotlib. No other dependencies.
 
 ---
 
+#### Opt-in ice, isostasy, and sea-level feedbacks
+
+Deep Time runs default to the established model. **Feedback model → Ice,
+isostasy & sea level (v1)** adds, once per time step, glacial loading where
+the annual-mean climate is below the ice threshold, Airy isostatic depression
+and rebound, an ice-volume sea-level fall, the exposed-shelf coastline that
+follows, and a linear albedo cooling. The selected era's elevation is then
+saved relative to that era's sea level, so the world pipeline inherits the
+ice-age coastline. Every history records which model ran and its assumptions;
+it is not mantle physics or celestial mechanics. See
+`docs/DEEP-TIME-FEEDBACKS.md`.
+
 ## Why the map is rectangular
 
 The world is simulated **on a sphere** and drawn equirectangular: it wraps
@@ -1085,6 +1097,18 @@ era counter, and a concise narration of each era's dominant events. Playback is
 an inspection tool only: an era still becomes a finished world only when the
 author explicitly promotes it.
 
+### Moisture provenance and ridge systems
+
+Two descriptive maps read straight from saved fields. **Moisture provenance**
+shows, for each cell, the share of annual rain that came from ocean
+evaporation, from land evapotranspiration recycling, and the unresolved share
+no tracer explains — the last is the map's own uncertainty layer. **Mountain
+ridge systems** shows the crest, relief, height, and plate-boundary evidence
+behind each range and the thinned centerlines that make ranges read as
+continuous systems; the atlas places its peaks and range names along those
+centerlines. Neither map edits terrain or rainfall; worlds saved before these
+fields existed need one re-simulation.
+
 ## The impossible layer
 
 `world/fantasy.py` adds what physics never will — but places it by rule, so the
@@ -1213,6 +1237,18 @@ Three situations, and the panel distinguishes them:
 The last case covers worlds imported or built outside Atlas Studio, and worlds
 predating deferred-atlas sources. Atlas refuses those before starting a job
 rather than reporting a rebuild that could never work.
+
+### Validating a saved world
+
+`python validate_science.py --world worlds/<id>` checks the numerical
+archive, the moisture budget (source rasters must reproduce annual rainfall;
+older worlds report the legacy ocean-fetch method), the river reach graph
+(acyclic, known basin terminals, lake outlets that agree with openness), the
+road and sea-lane network among major settlements, and the hydrology metrics
+in `docs/HYDROLOGY-VALIDATION.md`. `python calibrate.py --worlds --cohort
+fast` generates six compact worlds and records climate, hydrology, ecology,
+society, health, runtime, memory, and artifact-size distributions against a
+reviewed baseline; the full source gate runs it.
 
 ## Recipes
 
@@ -1362,6 +1398,20 @@ Other limits worth knowing:
 Exporting writes the schema version, name, base and colours. No paths, no
 worlds, no other preferences, no tester identity.
 
+### Storage and display cache
+
+**Data & privacy → Storage and display cache** measures where Atlas keeps
+bytes on this computer: simulation fields and saved maps, author content,
+atlas plates, the rebuildable display cache, exports and renders, revisions,
+project backups, and the trash. Only the display cache — scaled sheets,
+derived style images, generated Codex pages, job checkpoints, and render
+previews — can be removed here, and only after a preview lists every file.
+Simulated fields, saved maps, and anything you wrote are never classified as
+cache. A retention preference bounds the cache by size and age; Atlas trims it
+automatically at most once an hour, and views rebuild their cache the next
+time they open. Project backups leave the display cache out unless you ask
+for it, because it is rebuilt after import.
+
 ### Updates and support
 
 Atlas checks published GitHub Releases at most once a day at startup. That
@@ -1414,7 +1464,16 @@ archive.
 | `world/tectonic_provenance.py` | inspectable plate motion, boundary and relief evidence |
 | `world/audit.py` | multi-seed distributions, repetition flags and contact sheets |
 | `world/render.py` | satellite-style map rendering |
-| `world/atlas.py` | illustrated hand-drawn atlas rendering |
+| `world/atlas.py` | illustrated hand-drawn atlas rendering (stage orchestration, labels, apparatus) |
+| `world/atlas_stages.py` | atlas render stages with immutable inputs and per-stage timing/memory diagnostics |
+| `world/ridge_skeleton.py` | evidence-backed mountain-range centerlines with provenance; never edits elevation |
+| `world/moisture.py` | saved moisture-provenance tracers and budget closure |
+| `world/hydrology_metrics.py` | river-network metrics measured before any retuning |
+| `world/calibration.py` | fixed structural calibration cohorts and drift evidence |
+| `world/calibration_world.py` | full saved-world collectors and compact-world cohorts |
+| `world/scientific_validation.py` | saved-archive and saved-world invariants |
+| `world/jobs.py` | background job registry, checkpoints, failure classes, memory-aware queueing |
+| `world/storage.py` | storage breakdown, evictable display cache, retention policy |
 | `world/brushes.py` | procedural painted sprite stamps |
 | `world/analysis.py` | connected components and measurement |
 | `world/lore.py` | the Lore Forge: cultures, realms, religion, trade, timeline, hooks |
@@ -1633,6 +1692,19 @@ Things that are approximated, in case you build lore that leans on them:
   there. These are separate from the licensed Inter, Newsreader, and Cinzel
   faces already bundled for the dashboard. Nothing is committed to the plate
   folder, because choosing illustrated-map lettering is the author's call.
+
+- **Ridge centerlines are evidence, not geology.** They are thinned from
+  crest, relief, height, and boundary proximity, and their provenance classes
+  are heuristics; they never change elevation.
+- **Moisture provenance is a solver diagnostic.** Source shares follow the
+  climatological moisture-proxy solver; a high unresolved share is a
+  numerical-transport signal, not proof of impossible geography. Measured
+  land recycling sits at the low edge of broad Earth-like ranges and is
+  recorded rather than retuned (`docs/MOISTURE-ACCOUNTING.md`).
+- **River networks are measured, not yet corrected.** Strahler bifurcation
+  ratios run above Earth's dendritic band because many first-order reaches
+  survive the channel threshold; the metric, its likely stage, and the
+  correction protocol are in `docs/HYDROLOGY-VALIDATION.md`.
 
 ## It doesn't have to obey Earth
 

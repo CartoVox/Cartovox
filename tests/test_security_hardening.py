@@ -112,37 +112,51 @@ class EndpointGuardTests(unittest.TestCase):
         )
 
     def test_generate_only_joins_a_server_minted_identity(self):
-        source = (REPO / "studio.py").read_text(encoding="utf-8")
-        block = source.split('path == "/api/generate"')[1]
+        source = (REPO / "studio_routes" / "jobs.py").read_text(
+            encoding="utf-8")
+        block = source.split("def post_generate(")[1]
         minted = block.index("world_id = create_world_identity()")
-        joined = block.index("out_dir = os.path.join(worlds_dir(), world_id)")
+        joined = block.index("out_dir = os.path.join(worlds_root, world_id)")
         self.assertLess(
             minted, joined,
             "the generate out_dir must come from create_world_identity()",
         )
 
     def test_resimulate_validates_its_world_before_starting_work(self):
-        source = (REPO / "studio.py").read_text(encoding="utf-8")
-        block = source.split('path.endswith("/resimulate")')[1]
-        block = block.split("def run_resim_job")[0]
-        self.assertIn("_resolve_world_dir", block)
+        source = (REPO / "studio_routes" / "jobs.py").read_text(
+            encoding="utf-8")
+        block = source.split("def post_resimulate(")[1]
+        block = block.split("def _restore_adapter")[0]
         # The seed reached int() unguarded and killed the connection.
         self.assertIn("Seed must be a whole number", block)
         # A second run must not overwrite a live job's record.
-        self.assertIn("generation_in_progress", block)
-        # The guard has to run before the job record is created.
+        self.assertIn("_project_conflict(world_id)", block)
+        self.assertIn('"generation_in_progress"', source.split(
+            "def _project_conflict(")[1].split("\ndef ")[0])
+        # The guard has to run before the job record is created: dispatch
+        # resolves the world directory before any adapter can launch.
+        dispatch = source.split("def dispatch_job_route(")[1]
         self.assertLess(
-            block.index("_resolve_world_dir"), block.index("_new_job"),
+            dispatch.index("resolve_world_directory("),
+            dispatch.index("route.adapter(world_id, world_dir"),
             "validate the world before registering a job for it",
+        )
+        registry = (REPO / "world" / "jobs.py").read_text(encoding="utf-8")
+        launch = registry.split("def launch(self")[1].split("def _start(")[0]
+        self.assertLess(
+            launch.index("spec.world_conflict"), launch.index("new_job("),
+            "refuse a busy world before creating its job record",
         )
 
     def test_style_key_cannot_escape_the_styles_folder(self):
-        self.assertIsNone(studio.STYLE_KEY_RE.fullmatch("../../etc/passwd"))
-        self.assertIsNone(studio.STYLE_KEY_RE.fullmatch("tolkien/../.."))
-        self.assertIsNone(studio.STYLE_KEY_RE.fullmatch(""))
+        from studio_routes.world_read import STYLE_KEY_RE
+
+        self.assertIsNone(STYLE_KEY_RE.fullmatch("../../etc/passwd"))
+        self.assertIsNone(STYLE_KEY_RE.fullmatch("tolkien/../.."))
+        self.assertIsNone(STYLE_KEY_RE.fullmatch(""))
         for key in ("tolkien", "ink", "political", "realms", "grimdark",
                     "nautical", "modern"):
-            self.assertTrue(studio.STYLE_KEY_RE.fullmatch(key), key)
+            self.assertTrue(STYLE_KEY_RE.fullmatch(key), key)
 
 
 class MarkdownRenderingTests(unittest.TestCase):

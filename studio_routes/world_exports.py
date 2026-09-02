@@ -9,7 +9,9 @@ import os
 import re
 import zipfile
 
-from studio_routes.parsers import FileResponse, JsonResponse, RouteResponse
+from studio_routes.parsers import (
+    FileResponse, JsonResponse, RouteResponse, query_flag,
+)
 from studio_routes.request import resolve_world_directory
 from world.manifest import load_manifest
 
@@ -163,14 +165,18 @@ def _is_committed(world_dir: str) -> bool:
         manifest.get("active_revision"))
 
 
-def get_project_backup(world_id: str, world_dir: str, _query: Query,
+def get_project_backup(world_id: str, world_dir: str, query: Query,
                        _params: Mapping[str, str]) -> RouteResponse:
     if not _is_committed(world_dir):
         return JsonResponse(
             {"error": "Only a committed world can be backed up"}, 409)
     try:
         from world.project_backup import export_project_backup
-        backup_path = export_project_backup(world_dir)
+        from world.storage import read_policy
+        include_cache = query_flag(
+            query, "include_cache", bool(read_policy()["backups_include_cache"]))
+        backup_path = export_project_backup(
+            world_dir, include_cache=include_cache)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return FileResponse(

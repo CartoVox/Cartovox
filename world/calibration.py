@@ -66,23 +66,31 @@ def _distribution(values: Sequence[float]) -> dict[str, float]:
 
 
 def summarize_records(records: Sequence[Mapping[str, Any]], *,
-                      cohort: Cohort, preset: str) -> dict[str, Any]:
+                      cohort: Cohort, preset: str,
+                      metric_labels: Mapping[str, str] | None = None
+                      ) -> dict[str, Any]:
     """Summarize every success and failure without curating the cohort."""
 
+    labels = dict(metric_labels) if metric_labels is not None else dict(METRICS)
     successes = [row for row in records if row.get("status") == "passed"]
     failures = [row for row in records if row.get("status") == "failed"]
     distributions = {}
-    for key, label in METRICS.items():
-        values = [float((row.get("metrics") or {}).get(key, 0.0))
-                  for row in successes]
+    for key, label in labels.items():
+        values = [float((row.get("metrics") or {})[key])
+                  for row in successes
+                  if (row.get("metrics") or {}).get(key) is not None]
         if values:
-            distributions[key] = {"label": label, **_distribution(values)}
+            distributions[key] = {"label": label, "count": len(values),
+                                  **_distribution(values)}
 
     scores = []
     for row in successes:
         components = []
         for key, distribution in distributions.items():
-            value = float((row.get("metrics") or {}).get(key, 0.0))
+            raw_value = (row.get("metrics") or {}).get(key)
+            if raw_value is None:
+                continue
+            value = float(raw_value)
             scale = max(float(distribution["mad"]) * 1.4826,
                         abs(float(distribution["p90"])
                             - float(distribution["p10"])) / 2.56,
@@ -197,8 +205,16 @@ def _decode_thumbnail(record: Mapping[str, Any], size: tuple[int, int]) -> Image
     return Image.new("RGB", size, colour)
 
 
+DEFAULT_CAPTION_METRICS = (
+    ("land_fraction", "land {:.1%}"),
+    ("major_continent_count", "continents {:.0f}"),
+)
+
+
 def render_contact_sheet(records: Sequence[Mapping[str, Any]], output: Path,
-                         *, columns: int = 3) -> Path:
+                         *, columns: int = 3,
+                         caption_metrics: Sequence[tuple[str, str]] = DEFAULT_CAPTION_METRICS,
+                         ) -> Path:
     """Render every requested seed, including failure cards, in input order."""
 
     tile = (360, 180)
@@ -220,9 +236,10 @@ def render_contact_sheet(records: Sequence[Mapping[str, Any]], output: Path,
             detail = "FAILED — " + str(record.get("error") or "unknown error")[:90]
         else:
             metrics = record.get("metrics") or {}
-            detail = (f"land {float(metrics.get('land_fraction', 0)):.1%}; "
-                      f"continents {int(metrics.get('major_continent_count', 0))}; "
-                      f"flags {len(record.get('warnings') or [])}")
+            parts = [template.format(float(metrics.get(key) or 0.0))
+                     for key, template in caption_metrics]
+            parts.append(f"flags {len(record.get('warnings') or [])}")
+            detail = "; ".join(parts)
         draw.multiline_text(
             (x + 5, y + tile[1] + 7), f"seed {record['seed']}\n{detail}",
             font=font, fill=(238, 240, 244), spacing=4)
@@ -232,9 +249,10 @@ def render_contact_sheet(records: Sequence[Mapping[str, Any]], output: Path,
 
 
 def format_summary(summary: Mapping[str, Any], comparison: Mapping[str, Any] | None,
-                   drift_note: str = "") -> str:
+                   drift_note: str = "",
+                   title: str = "Atlas structural calibration") -> str:
     lines = [
-        "# Atlas structural calibration",
+        f"# {title}",
         "",
         f"- Cohort: `{summary['cohort']}` — {summary['purpose']}",
         f"- Preset/grid: `{summary['preset']}` at "

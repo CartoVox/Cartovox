@@ -27,6 +27,8 @@ outputs/
 # measurement, useless to anyone else, and in the development layout it lands
 # in the repository root.
 build_history.json
+# storage-policy.json is this machine's display-cache retention preference.
+storage-policy.json
 .atlas-studio/
 .atlas-private/
 desktop/.build/

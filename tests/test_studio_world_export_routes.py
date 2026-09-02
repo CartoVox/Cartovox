@@ -143,7 +143,7 @@ def test_project_backup_requires_a_committed_revision(tmp_path):
             "world.project_backup.export_project_backup",
             return_value=str(archive)) as export:
         response = _dispatch(tmp_path, "export/project_backup")
-    export.assert_called_once_with(str(world))
+    export.assert_called_once_with(str(world), include_cache=False)
     assert isinstance(response, FileResponse)
     assert response.download_name == f"{WORLD_ID}_project.atlas"
     assert response.content_type == "application/zip"

@@ -1,0 +1,302 @@
+"""Phase 5.2 synchronous POST and geological-history route extraction."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+from studio_routes.actions import (
+    ACTION_ROUTES, dispatch_action_route, import_project_backup_upload,
+)
+from studio_routes.geologic_history import (
+    HISTORY_ROUTES, dispatch_history_route, history_dir,
+)
+from studio_routes.parsers import FileResponse, JsonResponse
+from studio_routes.registry import route_inventory
+from studio_routes.world_actions import (
+    WORLD_ACTION_ROUTES, dispatch_world_action_route,
+)
+
+
+WORLD_ID = "world_actions"
+
+
+def _world(root: Path) -> Path:
+    world = root / WORLD_ID
+    world.mkdir()
+    return world
+
+
+def _action(path: str, body=None, **context):
+    return dispatch_action_route(path, body=body or {}, context=context)
+
+
+def _world_action(root: Path, suffix: str, body=None):
+    return dispatch_world_action_route(
+        f"/api/worlds/{WORLD_ID}/{suffix}", body=body or {},
+        worlds_root=str(root))
+
+
+def test_registries_are_unique_governed_and_match_examples():
+    patterns = [route.pattern for route in ACTION_ROUTES]
+    assert len(patterns) == len(set(patterns)) == 10
+    world_patterns = [route.pattern for route in WORLD_ACTION_ROUTES]
+    assert len(world_patterns) == len(set(world_patterns)) == 20
+    history = [(route.method, route.pattern) for route in HISTORY_ROUTES]
+    assert len(history) == len(set(history)) == 6
+    inventory = {(row["method"], row["pattern"]) for row in route_inventory()}
+    assert {("POST", p) for p in patterns + world_patterns} <= inventory
+    assert set(history) <= inventory
+    for route in WORLD_ACTION_ROUTES:
+        assert route.expression.fullmatch(
+            route.pattern.replace("{world_id}", WORLD_ID)), route.pattern
+
+
+def test_global_actions_validate_numbers_and_delegate(tmp_path):
+    assert _action("/api/not-an-action") is None
+    bad = _action("/api/variations", {"parent_seed": "x"})
+    assert bad.status == 400
+    assert bad.body == {"error": "parent_seed must be a number"}
+    bad = _action("/api/preview", {"seed": float("inf")})
+    assert bad.status == 400
+
+    with patch("world.preview.scan_batch", return_value=[{"seed": 1}]) as scan:
+        response = _action("/api/scan", {"seeds": [1], "width": 60})
+    scan.assert_called_once_with(
+        [1], preset="balanced", width=60, height=120, overrides=None)
+    assert response.body == {"results": [{"seed": 1}]}
+
+    with patch("world.preview.generate_preview",
+               return_value={"metrics": {}}) as preview:
+        response = _action("/api/preview", {"seed": "7", "preset": "pangaea"})
+    preview.assert_called_once_with(
+        7, preset="pangaea", width=720, height=360, overrides=None)
+    assert response.body == {"metrics": {}}
+
+    with patch("world.tectonic_director.preflight",
+               return_value={"ok": True}) as preflight:
+        response = _action("/api/tectonic-director/preflight",
+                           {"n_plates": "bad", "n_cratons": 3})
+    preflight.assert_called_once_with(
+        None, n_plates=0, n_cratons=3, n_hotspots=0)
+    assert response.body == {"ok": True}
+
+    response = _action("/api/tectonic-intent/check", {"tectonic_intent": {}})
+    assert response.body["empty"] is True
+
+
+def test_edit_plan_validates_shapes_and_import_inspect_uses_limits(tmp_path):
+    bad = _action("/api/edit-plan", {"edits": []})
+    assert bad.status == 400 and "object" in bad.body["error"]
+    bad = _action("/api/edit-plan", {"settings_fields": "x"})
+    assert bad.status == 400 and "list" in bad.body["error"]
+    with patch("world.edit_plan.plan", return_value={"plan": True}) as plan, \
+            patch("world.build_history.load", return_value=[]):
+        response = _action("/api/edit-plan", {"quick": True, "atlas": True})
+    assert response.body == {"plan": True}
+    assert plan.call_args.kwargs["quick"] is True
+    assert plan.call_args.kwargs["width"] == 720
+
+    bad = _action("/api/import-workshop/inspect", {"data_url": "data:x,%%%"},
+                  worlds_root=lambda: str(tmp_path))
+    assert bad.status in (200, 400)
+    with patch("world.import_workshop.inspect",
+               return_value={"kind": "heightfield"}) as inspect, \
+            patch("world.import_limits.import_limit",
+                  return_value={"source_bytes": 1234}):
+        response = _action(
+            "/api/import-workshop/inspect",
+            {"data_url": "data:image/png;base64,QUJD", "filename": "a.png"},
+            worlds_root=lambda: str(tmp_path))
+    assert response.body == {"kind": "heightfield"}
+    assert inspect.call_args.kwargs["max_source_bytes"] == 1234
+
+
+def test_trash_and_cancel_actions_keep_their_status_semantics(tmp_path):
+    unknown = _action("/api/trash/shred", {"entry_id": "x"})
+    assert unknown.status == 404 and unknown.body == {"error": "Unknown trash action"}
+    with patch("world.trash.delete_trash_entry",
+               side_effect=KeyError("Trash entry not found")):
+        response = _action("/api/trash/delete", {"entry_id": "e1"})
+    assert response.status == 404
+    assert response.body == {"error": "Trash entry not found"}
+    with patch("world.trash.empty_trash", return_value={"removed": 2}), \
+            patch("world.trash.trash_state", return_value={"entries": []}):
+        response = _action("/api/trash/empty")
+    assert response.body == {"removed": 2, "trash": {"entries": []}}
+
+    calls = []
+
+    def request_cancel(world_id, *, mode=None):
+        calls.append((world_id, mode))
+        return {"status": "cancelling", "world_id": world_id}, 200
+
+    response = _action("/api/generate/cancel",
+                       {"world_id": "world_a", "mode": "atlas"},
+                       request_cancel=request_cancel)
+    assert calls == [("world_a", "atlas")]
+    assert response.body["status"] == "cancelling"
+
+
+def test_project_backup_upload_adopts_or_reports(tmp_path):
+    with patch("world.project_backup.import_project_backup",
+               return_value={"world_id": "world_new"}), \
+            patch("world.manager.rebuild_index"), \
+            patch("world.manager.invalidate_search_index"), \
+            patch("world.manager.get_world", return_value={"id": "world_new"}):
+        response = import_project_backup_upload(
+            str(tmp_path / "upload.atlas"), str(tmp_path))
+    assert response.status == 201
+    assert response.body == {"world": {"id": "world_new"},
+                             "world_id": "world_new"}
+    with patch("world.project_backup.import_project_backup",
+               side_effect=ValueError("not an archive")):
+        response = import_project_backup_upload(
+            str(tmp_path / "upload.atlas"), str(tmp_path))
+    assert response.status == 400 and response.body == {"error": "not an archive"}
+
+
+def test_world_actions_validate_the_world_and_keep_error_contracts(tmp_path):
+    missing = _world_action(tmp_path, "travel/route")
+    assert missing.status == 404 and missing.body == {"error": "World not found"}
+    assert dispatch_world_action_route(
+        "/api/worlds/x/unknown-action", body={},
+        worlds_root=str(tmp_path)) is None
+    world = _world(tmp_path)
+
+    with patch("world.travel.solve_travel_route",
+               side_effect=FileNotFoundError("no travel graph")):
+        response = _world_action(tmp_path, "travel/route", {"start_id": "a"})
+    assert response.status == 404
+    with patch("world.travel.solve_travel_route",
+               return_value={"legs": []}) as solve:
+        response = _world_action(
+            tmp_path, "travel/route",
+            {"start_id": "a", "end_id": "b", "mode": "ship", "party_size": 2})
+    solve.assert_called_once_with(
+        str(world), "a", "b", mode="ship", season="annual",
+        profile="balanced", party_size=2)
+    assert response.body == {"legs": []}
+
+    bad = _world_action(tmp_path, "sculpt-preview", {"nudges": []})
+    assert bad.status == 400 and bad.body["received"] == ["nudges"]
+    with patch("world.sculpt_preview.preview_world",
+               side_effect=RuntimeError("stale revision")):
+        response = _world_action(
+            tmp_path, "sculpt-preview", {"elevation_nudges": []})
+    assert response.status == 409
+
+    with patch("world.feature_terrain.build_feature_terrain_operation",
+               side_effect=KeyError("Feature not found")):
+        response = _world_action(
+            tmp_path, "feature-terrain-operation", {"feature_id": "f1"})
+    assert response.status == 400
+    assert response.body == {"error": "Feature not found"}
+
+    with patch("world.climate_lab.review_bundle",
+               return_value={"locations": []}):
+        response = _world_action(tmp_path, "climate-review", {"note": "n"})
+    assert response.body["written"] == "climate_review.json"
+    assert (world / "climate_review.json").is_file()
+
+    with patch("world.nation_brief.save_brief", return_value={"realms": []}):
+        response = _world_action(tmp_path, "nation-brief", {"realms": []})
+    assert response.body["saved"] is True
+
+    with patch("world.manager.migrate_legacy_world", return_value=None):
+        response = _world_action(tmp_path, "migrate")
+    assert response.status == 404
+
+
+def test_render_studio_and_tester_report_sync_actions(tmp_path):
+    world = _world(tmp_path)
+    plan = {"base": "full", "_private": 1, "honesty": {"statement": "s"}}
+    with patch("world.render_studio.plan", return_value=plan):
+        response = _world_action(tmp_path, "render-studio/plan", {})
+    assert response.body == {"base": "full", "honesty": {"statement": "s"}}
+    with patch("world.render_studio.plan",
+               side_effect=FileNotFoundError("no archive")):
+        response = _world_action(tmp_path, "render-studio/plan", {})
+    assert response.status == 404
+
+    renders = world / "renders"
+    with patch("world.render_studio.plan", return_value=plan), \
+            patch("world.render_studio.renders_dir",
+                  return_value=str(renders)), \
+            patch("world.render_studio.preview") as preview:
+        response = _world_action(tmp_path, "render-studio/preview",
+                                 {"resolution": "2k"})
+    assert isinstance(response, FileResponse)
+    assert response.content_type == "image/png"
+    assert preview.call_args.kwargs["resolution"] == "2k"
+
+    with patch("world.tester_report.build",
+               return_value={"expected": "x"}) as build, \
+            patch("world.tester_report.to_markdown", return_value="# r"):
+        response = _world_action(
+            tmp_path, "tester-report/preview",
+            {"expected": "x", "latitude": "12.5", "longitude": "bad",
+             "share": {"screenshot": 1}})
+    assert build.call_args.kwargs["latitude"] == 12.5
+    assert build.call_args.kwargs["longitude"] is None
+    assert build.call_args.kwargs["share"] == {"screenshot": True}
+    assert response.body == {"report": {"expected": "x"}, "markdown": "# r"}
+
+
+def test_history_routes_validate_ids_and_report_missing(tmp_path):
+    root = str(tmp_path)
+    listing = dispatch_history_route("GET", "/api/geologic-histories",
+                                     worlds_root=root)
+    assert listing.body == {"histories": []}
+    bad = dispatch_history_route(
+        "GET", "/api/geologic-history/../etc", worlds_root=root)
+    assert bad.status == 400
+    missing = dispatch_history_route(
+        "GET", "/api/geologic-history/history_abc123", worlds_root=root)
+    assert missing.status == 404
+    assert missing.body == {"error": "Geological history not found"}
+    odd = dispatch_history_route(
+        "GET", "/api/geologic-history/history_abc123/other", worlds_root=root)
+    assert odd.status == 404
+    assert odd.body == {"error": "Geological history route not found"}
+    frame = dispatch_history_route(
+        "GET", "/api/geologic-history/history_abc123/frame/..%2Fx",
+        worlds_root=root)
+    assert frame.status == 400 and frame.body == {"error": "Invalid frame path"}
+
+    directory = Path(history_dir(root, "history_abc123"))
+    directory.mkdir(parents=True)
+    (directory / "history.json").write_text(json.dumps({
+        "kind": "geologic-cycle-history", "config": {"seed": 3,
+                                                     "duration_myr": 400},
+        "snapshots": [{"frame": "frames/f1.png", "age_myr": 10}],
+    }), encoding="utf-8")
+    listing = dispatch_history_route("GET", "/api/geologic-histories",
+                                     worlds_root=root)
+    assert listing.body["histories"][0]["id"] == "history_abc123"
+    detail = dispatch_history_route(
+        "GET", "/api/geologic-history/history_abc123", worlds_root=root)
+    assert detail.body["snapshots"][0]["frame_url"] == (
+        "/api/geologic-history/history_abc123/frame/f1.png")
+    with patch("world.geologic_history.select_saved_foundation",
+               return_value={"age_myr": 10}):
+        selected = dispatch_history_route(
+            "POST", "/api/geologic-history/history_abc123/select",
+            worlds_root=root, body={"age_myr": 10})
+    assert selected.body["foundation"] == {"age_myr": 10}
+    assert selected.body["history"]["id"] == "history_abc123"
+    assert dispatch_history_route(
+        "POST", "/api/geologic-history/run/select", worlds_root=root,
+        body={}).status == 400
+    assert dispatch_history_route(
+        "GET", "/api/other", worlds_root=root) is None
+
+    with patch("world.geologic_history.render_initial_continent_preview",
+               return_value=b"png") as render:
+        preview = dispatch_history_route(
+            "GET", "/api/geologic-history/initial-continent", worlds_root=root,
+            query={"seed": ["99"], "height": ["900"]})
+    assert preview.body == b"png" and preview.body_etag is True
+    assert render.call_args.args[0].height == 180
+    assert isinstance(preview, JsonResponse) is False

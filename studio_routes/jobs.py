@@ -1,0 +1,715 @@
+"""Background-job POST adapters: validate, then hand a launch to the registry.
+
+Every adapter here answers synchronously with the same status semantics the
+compatibility dispatcher used, and delegates the long-running body to
+``world.job_runners`` through a :class:`world.jobs.JobLaunch`.  The registry
+decides whether the job starts now or waits behind conflicting high-memory
+work; the adapter never touches a thread.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+import hashlib
+import io
+import os
+import re
+from typing import Any
+
+from PIL import Image
+
+from studio_routes.actions import number_field
+from studio_routes.parsers import JsonResponse
+from studio_routes.request import resolve_world_directory
+from studio_routes.world_actions import render_studio_plan
+from world import job_runners
+from world.jobs import JobLaunch
+from world.manager import create_world_identity
+from world.manifest import load_manifest, read_json
+
+
+Body = Mapping[str, Any]
+Context = Mapping[str, Callable[..., Any]]
+Launcher = Callable[[JobLaunch], tuple[dict[str, Any], int]]
+JobAdapter = Callable[[str, str, Body, Context], JsonResponse]
+
+NO_SEED_ERROR = {
+    "error": ("This world does not record the seed it was built "
+              "with, so its plates cannot be redrawn from it."),
+    "reason": "no_seed",
+}
+LABEL_OUTPUT_ERROR = {
+    "error": "Atlas lettering must be labeled, no labels, or both"}
+ATLAS_MEMORY_FALLBACK_BYTES = 4 * 1024 ** 3
+
+
+@dataclass(frozen=True)
+class JobRoute:
+    """One background-job POST rooted at a validated saved world, or global."""
+
+    pattern: str
+    expression: re.Pattern[str]
+    adapter: JobAdapter
+    requires_world: bool = True
+
+
+def _world_route(pattern: str, suffix: str, adapter: JobAdapter) -> JobRoute:
+    return JobRoute(
+        pattern, re.compile(rf"^/api/worlds/(?P<world_id>[^/]+)/{suffix}$"),
+        adapter)
+
+
+def _context(context: Context, name: str) -> Callable[..., Any]:
+    callback = context.get(name)
+    if callback is None:
+        raise RuntimeError(f"Job route lacks context {name}")
+    return callback
+
+
+def saved_world_seed(world_dir: str) -> int | None:
+    """The seed a saved world was built with, or None if it cannot be known.
+
+    The manifest is authoritative, and ``world_config.json`` answers for a
+    world that has not been adopted yet.  A caller that cannot establish the
+    seed is expected to refuse rather than guess: re-deriving an existing
+    world under a different seed is exactly the silent change of geography
+    Atlas promises not to make.
+    """
+    manifest = load_manifest(world_dir) or {}
+    seed = manifest.get("seed")
+    if seed is None:
+        from world.manager import _saved_seed
+        seed = _saved_seed(world_dir)
+    try:
+        return None if seed is None else int(seed)
+    except (TypeError, ValueError):
+        return None
+
+
+def atlas_source_missing_response(world_dir: str) -> dict[str, Any] | None:
+    """The precondition every later-plate route shares, checked up front."""
+    if os.path.isfile(os.path.join(world_dir, "atlas_source.json")):
+        return None
+    return {
+        "error": ("This world predates deferred-atlas sources; re-simulate it "
+                  "once to enable later plate rendering"),
+        "reason": "no_atlas_source",
+    }
+
+
+def atlas_memory_estimate(world_dir: str) -> int | None:
+    """The recorded peak plate memory for this world, if a run measured it."""
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    memory = (summary.get("atlas_render") or {}).get("memory") or {}
+    try:
+        peak = int(memory.get("peak_bytes") or 0)
+    except (TypeError, ValueError):
+        peak = 0
+    return peak or ATLAS_MEMORY_FALLBACK_BYTES
+
+
+def _launch(context: Context, spec: JobLaunch) -> JsonResponse:
+    payload, status = _context(context, "launch")(spec)
+    return JsonResponse(payload, status)
+
+
+def _generation_conflict(other_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "error": ("Atlas builds one world at a time. "
+                  f"{other_id} is still running — wait for it "
+                  "to finish, or cancel it first."),
+        "world_id": other_id,
+        "current_step": job.get("current_step"),
+        "progress": job.get("progress"),
+        "status": "generation_in_progress",
+    }
+
+
+def _project_conflict(world_id: str) -> dict[str, Any]:
+    return {
+        "error": ("This project already has a job running. "
+                  "Wait for it to finish or cancel it first."),
+        "world_id": world_id,
+        "status": "generation_in_progress",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Later atlas plates
+# ---------------------------------------------------------------------------
+
+def _atlas_preconditions(world_dir: str
+                         ) -> tuple[int | None, str | None, JsonResponse | None]:
+    blocked = atlas_source_missing_response(world_dir)
+    if blocked:
+        return None, None, JsonResponse(blocked, 409)
+    seed = saved_world_seed(world_dir)
+    if seed is None:
+        return None, None, JsonResponse(dict(NO_SEED_ERROR), 409)
+    manifest = load_manifest(world_dir) or {}
+    return seed, str(manifest.get("preset") or "balanced"), None
+
+
+def post_atlas_render_variants(world_id: str, world_dir: str, body: Body,
+                               context: Context) -> JsonResponse:
+    seed, preset, error = _atlas_preconditions(world_dir)
+    if error is not None:
+        return error
+    refresh_labels = bool(body.get("refresh_labels"))
+    label_output = ("named" if refresh_labels else str(
+        body.get("label_output") or "both").strip().lower())
+    if label_output not in ("named", "unlabelled", "both"):
+        return JsonResponse(dict(LABEL_OUTPUT_ERROR), 400)
+    missing_only = bool(body.get("missing_only")) and not refresh_labels
+    retry_quality = ("draft" if str(
+        body.get("quality") or "").lower() == "draft" else "")
+    spec = job_runners.AtlasVariantsSpec(
+        world_dir, label_output, missing_only, refresh_labels, retry_quality)
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=f"[   0.0s] redrawing atlas variants for {world_id}",
+        first_step="Loading the saved atlas source…",
+        runner=lambda handle: job_runners.run_atlas_variants(handle, spec),
+        kind="atlas_variants", cancellable=True, world_dir=world_dir,
+        memory_estimate_bytes=atlas_memory_estimate(world_dir)))
+
+
+def post_atlas_render_unlabelled(world_id: str, world_dir: str, _body: Body,
+                                 context: Context) -> JsonResponse:
+    seed, preset, error = _atlas_preconditions(world_dir)
+    if error is not None:
+        return error
+    spec = job_runners.UnlabelledPlateSpec(world_dir)
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=(f"[   0.0s] creating the no-label world plate for "
+                    f"{world_id}"),
+        first_step="Loading the saved atlas source…",
+        runner=lambda handle: job_runners.run_unlabelled_plate(handle, spec),
+        kind="atlas_unlabelled", cancellable=False, world_dir=world_dir,
+        memory_estimate_bytes=atlas_memory_estimate(world_dir)))
+
+
+def post_atlas_render_deferred(world_id: str, world_dir: str, body: Body,
+                               context: Context) -> JsonResponse:
+    seed, preset, error = _atlas_preconditions(world_dir)
+    if error is not None:
+        return error
+    # A plate deferred for want of memory would fail identically if it were
+    # retried at the size that already failed, so the retry can ask for Draft.
+    retry_quality = ("draft" if str(body.get("quality") or "").lower() == "draft"
+                     else "")
+    label_output = str(body.get("label_output") or "").strip().lower()
+    if label_output and label_output not in ("named", "unlabelled", "both"):
+        return JsonResponse(dict(LABEL_OUTPUT_ERROR), 400)
+    spec = job_runners.DeferredAtlasSpec(world_dir, retry_quality, label_output)
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=(f"[   0.0s] resuming deferred atlas plates for {world_id}"
+                    + (" at draft quality" if retry_quality else "")),
+        first_step="Loading the saved atlas source…",
+        runner=lambda handle: job_runners.run_deferred_atlas(handle, spec),
+        kind="atlas_deferred", cancellable=True, world_dir=world_dir,
+        memory_estimate_bytes=atlas_memory_estimate(world_dir)))
+
+
+# ---------------------------------------------------------------------------
+# Render Studio
+# ---------------------------------------------------------------------------
+
+def post_render_studio_render(world_id: str, world_dir: str, body: Body,
+                              context: Context) -> JsonResponse:
+    from world import render_studio as render_studio_mod
+
+    render_plan, error = render_studio_plan(world_dir, body)
+    if error is not None:
+        return error
+    name = render_studio_mod.render_dirname(
+        render_plan["base"], render_plan["resolution"]["width"])
+    try:
+        out_dir = render_studio_mod.resolve_render(world_dir, name)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    spec = job_runners.RenderStudioSpec(world_dir, out_dir, render_plan)
+    payload, status = _context(context, "launch_render")(
+        world_id, name, render_plan["honesty"]["statement"],
+        job_runners.render_studio_runner(spec),
+        memory_estimate_bytes=int(render_plan.get("uncompressed_bytes") or 0))
+    if status >= 400:
+        return JsonResponse(payload, status)
+    payload = dict(payload)
+    payload.update({
+        "tiles": render_plan["tiles"],
+        "honesty": render_plan["honesty"],
+        "empty_layers": render_plan["empty_layers"]})
+    return JsonResponse(payload, status)
+
+
+# ---------------------------------------------------------------------------
+# Generation
+# ---------------------------------------------------------------------------
+
+MIME_EXTENSIONS = {
+    "data:image/png;base64": ".png",
+    "data:image/jpeg;base64": ".jpg",
+    "data:image/tiff;base64": ".tiff",
+    "data:image/webp;base64": ".webp",
+    "data:image/bmp;base64": ".bmp",
+    "data:image/gif;base64": ".gif",
+    "data:application/octet-stream;base64": ".npy",
+    "data:application/x-npy;base64": ".npy",
+    "data:text/csv;base64": ".csv",
+    "data:text/plain;base64": ".txt",
+}
+TEXT_OR_ARRAY_EXTENSIONS = frozenset({
+    ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc"})
+
+
+def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | None]:
+    raw_atlas_options = body.get("atlas_options") or {}
+    village_label_density = None
+    if "village_label_density" in raw_atlas_options:
+        try:
+            village_label_density = max(0.0, min(
+                1.0, float(raw_atlas_options["village_label_density"])))
+        except (TypeError, ValueError):
+            return None, JsonResponse(
+                {"error": "Atlas village-label density must be between 0 and 1"},
+                400)
+    if "label_profile" in raw_atlas_options:
+        label_profile = str(raw_atlas_options["label_profile"]).strip().lower()
+    elif village_label_density is not None:
+        # Compatibility for a cached pre-profile Studio client.
+        label_profile = ("quiet" if village_label_density <= 0.3 else
+                         "reference" if village_label_density >= 0.8 else
+                         "balanced")
+    else:
+        label_profile = "balanced"
+    if label_profile not in ("quiet", "balanced", "reference"):
+        return None, JsonResponse(
+            {"error": "Atlas label profile must be quiet, balanced, or reference"},
+            400)
+    label_output = str(raw_atlas_options.get(
+        "label_output", "both")).strip().lower()
+    if label_output not in ("named", "unlabelled", "both"):
+        return None, JsonResponse(dict(LABEL_OUTPUT_ERROR), 400)
+    raw_lake_profile = str(raw_atlas_options.get(
+        "lake_profile", "balanced")).strip().lower()
+    if raw_lake_profile not in ("all", "scientific", "balanced", "major"):
+        return None, JsonResponse({
+            "error": "Lake detail must be scientific, balanced, or major"
+        }, 400)
+    from world.lake_display import normalise_lake_display_profile
+    return {
+        "quality": ("draft" if raw_atlas_options.get("quality") == "draft"
+                    else "publication"),
+        "include_world": bool(raw_atlas_options.get("include_world", True)),
+        "include_continents": bool(
+            raw_atlas_options.get("include_continents", True)),
+        "include_regions": bool(raw_atlas_options.get("include_regions", True)),
+        "label_output": label_output,
+        "label_profile": label_profile,
+        "lake_profile": normalise_lake_display_profile(raw_lake_profile),
+        "village_label_density": village_label_density,
+    }, None
+
+
+def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
+    """Validate and prepare an imported map; raises ValueError on refusal."""
+
+    from world.import_limits import import_limit
+    from world.import_workshop import (SUPPORTED_SOURCE_EXTENSIONS,
+                                       prepare_generation)
+
+    if not isinstance(terrain_upload, dict):
+        raise ValueError("map upload is invalid")
+    data_url = str(terrain_upload.get("data_url") or "")
+    header, encoded = data_url.split(",", 1)
+    if not header.startswith("data:") or not header.endswith(";base64"):
+        raise ValueError("map upload must use base64 file data")
+    supplied_name = str(terrain_upload.get("name") or "source-map")
+    supplied_extension = os.path.splitext(supplied_name)[1].lower()
+    extension = (supplied_extension
+                 if supplied_extension in SUPPORTED_SOURCE_EXTENSIONS
+                 else MIME_EXTENSIONS.get(header))
+    if extension not in SUPPORTED_SOURCE_EXTENSIONS:
+        raise ValueError(
+            "map must be PNG, JPEG, TIFF, WebP, BMP, GIF, NPY, "
+            "NPZ, CSV, TSV, TXT, or ESRI ASCII Grid")
+    source_bytes = base64.b64decode(encoded, validate=True)
+    source_limit_report = import_limit(worlds_root)
+    source_limit = int(source_limit_report["source_bytes"])
+    if len(source_bytes) > source_limit:
+        raise ValueError(
+            "map upload is larger than the current "
+            f"{source_limit_report['source_mb']} MB limit")
+    if extension not in TEXT_OR_ARRAY_EXTENSIONS:
+        with Image.open(io.BytesIO(source_bytes)) as image:
+            image.verify()
+            if image.width < 16 or image.height < 8:
+                raise ValueError("map image is too small")
+            if image.width * image.height > 80_000_000:
+                raise ValueError("map image has too many pixels")
+    interpretation = terrain_upload.get("interpretation")
+    if not isinstance(interpretation, dict) \
+            or not interpretation.get("confirmed"):
+        raise ValueError(
+            "Review the interpreted coastline and choose Use "
+            "this coastline before generating")
+    operations = interpretation.get("operations") or []
+    if not isinstance(operations, list):
+        raise ValueError("map cleanup operations must be a list")
+    preparation = prepare_generation(
+        source_bytes,
+        supplied_name,
+        operations,
+        kind=str(interpretation.get("kind") or ""),
+        sea_level=float(interpretation.get("sea_level", 0.5)),
+        ocean_sensitivity=float(interpretation.get(
+            "ocean_sensitivity", 0.22)),
+        max_source_bytes=source_limit,
+        complete_world=bool(interpretation.get("complete_world", False)),
+        coverage_fraction=float(interpretation.get(
+            "coverage_fraction", 0.68)))
+    preparation["report"]["source_sha256"] = (
+        hashlib.sha256(source_bytes).hexdigest())
+    return {
+        "preparation": preparation,
+        "bytes": preparation["data"],
+        "filename": f"source_heightfield{preparation['extension']}",
+        "source_bytes": source_bytes,
+        "source_filename": f"source_map_original{extension}",
+    }
+
+
+def post_generate(body: Body, context: Context) -> JsonResponse:
+    from studio_routes.geologic_history import history_dir
+
+    worlds_root = str(_context(context, "worlds_root")())
+    seed, error = number_field(body, "seed", 60613)
+    if error is not None:
+        return error
+    preset = body.get("preset", "balanced")
+    atlas = bool(body.get("atlas", True))
+    atlas_options, error = _atlas_options(body)
+    if error is not None:
+        return error
+    assert atlas_options is not None
+    if atlas and not any(atlas_options[key] for key in (
+            "include_world", "include_continents", "include_regions")):
+        return JsonResponse(
+            {"error": ("Choose at least one atlas sheet type or turn "
+                       "Illustrated atlas off")},
+            400)
+    quick = bool(body.get("quick", False))
+    world_name = body.get("name", "")
+    user_overrides = body.get("overrides") or {}
+    world_brief = (body.get("brief")
+                   if isinstance(body.get("brief"), dict) else None)
+    foundation_history_id = str(body.get("foundation_history_id") or "")
+    terrain = None
+    if body.get("terrain_import"):
+        if foundation_history_id:
+            return JsonResponse({
+                "error": ("Choose either a heightfield import or a selected "
+                          "deep-time era, not both")
+            }, 400)
+        try:
+            terrain = _terrain_upload(body.get("terrain_import"), worlds_root)
+        except (ValueError, TypeError, binascii.Error, OSError,
+                Image.DecompressionBombError) as exc:
+            return JsonResponse({"error": str(exc)}, 400)
+
+    # A nation brief may arrive inline, which is what makes it a
+    # *pre*-generation brief: it is written into the new world before the run
+    # rather than needing a world directory to exist first.
+    nation_brief = None
+    if isinstance(body.get("nation_brief"), dict):
+        from world.nation_brief import normalise as normalise_brief
+        candidate = normalise_brief(body["nation_brief"])
+        if candidate["realms"]:
+            nation_brief = candidate
+
+    # An intent may arrive inline, so a client never has to write a file to
+    # place a plate seed or a shield.
+    tectonic_intent = None
+    if isinstance(body.get("tectonic_intent"), dict):
+        from world.tectonic_intent import is_empty, normalise
+        candidate = normalise(body["tectonic_intent"])
+        if not is_empty(candidate):
+            tectonic_intent = candidate
+
+    foundation_path = ""
+    if foundation_history_id:
+        try:
+            foundation_dir = history_dir(worlds_root, foundation_history_id)
+            foundation_path = os.path.join(
+                foundation_dir, "selected_foundation.json")
+        except ValueError as exc:
+            return JsonResponse({"error": str(exc)}, 400)
+        if not os.path.isfile(foundation_path):
+            return JsonResponse(
+                {"error": "Select an era from that geological history first"},
+                400)
+
+    # A seed is a recipe input, not a project identity. Every commit gets an
+    # opaque folder, so repeating a seed/preset is always safe.
+    world_id = create_world_identity()
+    out_dir = os.path.join(worlds_root, world_id)
+
+    n_over = len(user_overrides)
+    opening = (f"[   0.0s] starting seed {seed}, preset {preset}"
+               + (f", {n_over} custom setting{'' if n_over == 1 else 's'}"
+                  if n_over else "")
+               + (", from selected deep-time era" if foundation_path else "")
+               + (", from confirmed imported map" if terrain else "")
+               + (", quick" if quick else "")
+               + ((f", with {atlas_options['quality']} atlas") if atlas else ""))
+    spec = job_runners.GenerationSpec(
+        world_id=world_id, out_dir=out_dir, seed=seed, preset=preset,
+        atlas=atlas, atlas_options=atlas_options, quick=quick,
+        world_name=world_name, user_overrides=user_overrides,
+        world_brief=world_brief,
+        foundation_history_id=foundation_history_id,
+        foundation_path=foundation_path,
+        terrain_bytes=terrain["bytes"] if terrain else None,
+        terrain_filename=terrain["filename"] if terrain else "",
+        terrain_source_bytes=terrain["source_bytes"] if terrain else None,
+        terrain_source_filename=terrain["source_filename"] if terrain else "",
+        terrain_preparation=terrain["preparation"] if terrain else None,
+        nation_brief=nation_brief, tectonic_intent=tectonic_intent)
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset, first_line=opening,
+        first_step="Preparing the simulation…",
+        runner=lambda handle: job_runners.run_generation(handle, spec),
+        kind="generation", cancellable=True, world_dir=out_dir,
+        exclusive=True, exclusive_conflict=_generation_conflict,
+        started_response={"seed": seed}))
+
+
+# ---------------------------------------------------------------------------
+# Revision restore, erosion acceptance, resolution upgrade, re-simulation
+# ---------------------------------------------------------------------------
+
+def post_revision_restore(world_id: str, world_dir: str, _body: Body,
+                          context: Context, *, revision_id: str) -> JsonResponse:
+    manifest = load_manifest(world_dir)
+    if not manifest:
+        return JsonResponse({"error": "World not found"}, 404)
+    if not any(item.get("id") == revision_id
+               for item in manifest.get("revisions", [])):
+        return JsonResponse({"error": "Revision not found"}, 404)
+    seed = saved_world_seed(world_dir)
+    if seed is None:
+        # Restoring re-runs the whole cascade. Without the world's own seed
+        # that would rebuild a different planet under the same name, which
+        # is worse than declining to restore at all.
+        return JsonResponse({
+            "error": ("This world does not record the seed it was built "
+                      "with, so a revision cannot be restored without "
+                      "rebuilding a different world."),
+            "reason": "no_seed",
+        }, 409)
+    preset = manifest.get("preset") or "balanced"
+    spec = job_runners.RestoreSpec(world_id, world_dir, seed, preset,
+                                   revision_id)
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=f"[   0.0s] restoring {revision_id} into {world_id}",
+        first_step="Checkpointing the current canon…",
+        runner=lambda handle: job_runners.run_restore(handle, spec),
+        kind="restore", cancellable=False, world_dir=world_dir,
+        world_conflict=_project_conflict(world_id),
+        started_response={"revision": revision_id}))
+
+
+def post_erosion_accept(world_id: str, world_dir: str, body: Body,
+                        context: Context) -> JsonResponse:
+    # Accepting is the only destructive step, and it is the ordinary
+    # re-simulation path: the settings are merged into the world's own config
+    # and the whole cascade runs again, exactly as a sculpt does.
+    from world.erosion_lab import overrides_for, revision_label
+
+    settings = body.get("settings") or {}
+    if not isinstance(settings, dict):
+        return JsonResponse({"error": "Erosion settings must be an object"}, 400)
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {})
+    if not isinstance(saved, dict) or not saved:
+        return JsonResponse(
+            {"error": "This world has no saved configuration to "
+                      "re-simulate from"}, 400)
+    try:
+        seed = int(saved.get("seed", body.get("seed", 60613)))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "Seed must be a whole number"}, 400)
+    manifest = load_manifest(world_dir) or {}
+    preset = manifest.get("preset") or body.get("preset") or "balanced"
+    label = revision_label(settings)
+    updated = dict(saved)
+    updated.update(overrides_for(settings))
+    spec = job_runners.ErosionAcceptSpec(
+        world_id, world_dir, seed, preset, label, settings, updated)
+    # The worker merges the settings into the saved config before it
+    # re-simulates, so a refused launch never rewrites the recipe.
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=f"[   0.0s] re-simulating {world_id} — {label}",
+        first_step=label,
+        runner=lambda handle: job_runners.run_erosion_accept(handle, spec),
+        kind="erosion", cancellable=False, world_dir=world_dir,
+        world_conflict=_project_conflict(world_id),
+        started_response={"label": label,
+                          "settings": overrides_for(settings)}))
+
+
+def post_upgrade_resolution(source_world_id: str, source_dir: str, _body: Body,
+                            context: Context) -> JsonResponse:
+    from world.resolution_upgrade import resolution_upgrade_plan
+
+    worlds_root = str(_context(context, "worlds_root")())
+    try:
+        upgrade_plan = resolution_upgrade_plan(source_dir)
+        seed = saved_world_seed(source_dir)
+        if seed is None:
+            raise ValueError(
+                "This world does not record the seed needed for a full rebuild.")
+        source_manifest = load_manifest(source_dir) or {}
+        preset = str(source_manifest.get("preset") or "balanced")
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+
+    # A finer grid changes simulated results, so it gets a new opaque project
+    # identity.  The Quick world remains an exact, untouched fallback rather
+    # than being treated as a rendering cache.
+    target_world_id = create_world_identity()
+    target_dir = os.path.join(worlds_root, target_world_id)
+    spec = job_runners.ResolutionUpgradeSpec(
+        source_world_id, source_dir, target_world_id, target_dir, seed, preset)
+    return _launch(context, JobLaunch(
+        world_id=target_world_id, seed=seed, preset=preset,
+        first_line=(f"[   0.0s] rebuilding {source_world_id} at full "
+                    "simulation resolution"),
+        first_step="Copying the saved world recipe…",
+        runner=lambda handle: job_runners.run_resolution_upgrade(handle, spec),
+        kind="resolution_upgrade", cancellable=True, world_dir=target_dir,
+        exclusive=True, exclusive_conflict=_generation_conflict,
+        started_response={"source_world_id": source_world_id, "seed": seed,
+                          "resolution_upgrade": upgrade_plan}))
+
+
+def post_resimulate(world_id: str, world_dir: str, body: Body,
+                    context: Context) -> JsonResponse:
+    try:
+        seed = int(body.get("seed", 60613))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "Seed must be a whole number"}, 400)
+    preset = body.get("preset", "balanced")
+    overrides = body.get("overrides") or {}
+    if not isinstance(overrides, dict):
+        return JsonResponse({"error": "Sculpt overrides must be an object"}, 400)
+    override_strategy = str(
+        body.get("override_strategy") or "append").strip().lower()
+    if override_strategy not in {"append", "replace"}:
+        return JsonResponse({
+            "error": "override_strategy must be append or replace",
+        }, 400)
+
+    # Replacing the durable operation list is safe only if the browser edited
+    # the same revision that is still active on disk.
+    manifest = load_manifest(world_dir) or {}
+    current_revision = str(manifest.get("active_revision") or "legacy")
+    expected_revision = body.get("active_revision")
+    if override_strategy == "replace" and expected_revision is None:
+        return JsonResponse({
+            "error": ("Replacing applied edits requires the active "
+                      "revision that was loaded in the editor."),
+            "active_revision": current_revision,
+        }, 400)
+    if (expected_revision is not None
+            and str(expected_revision) != current_revision):
+        return JsonResponse({
+            "error": ("This world changed after the edit list was "
+                      "loaded. Reload it before applying changes."),
+            "expected_revision": str(expected_revision),
+            "active_revision": current_revision,
+        }, 409)
+    spec = job_runners.ResimulateSpec(
+        world_id, world_dir, seed, preset, overrides, override_strategy)
+    # Two re-simulations of one world write the same directory. The registry
+    # refuses the second rather than letting them interleave.
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=f"[   0.0s] re-simulating {world_id} with your edits",
+        first_step="Applying sculpt edits…",
+        runner=lambda handle: job_runners.run_resimulate(handle, spec),
+        kind="resimulate", cancellable=False, world_dir=world_dir,
+        world_conflict=_project_conflict(world_id),
+        started_response={"seed": seed,
+                          "override_strategy": override_strategy}))
+
+
+def _restore_adapter(world_id: str, world_dir: str, body: Body,
+                     context: Context) -> JsonResponse:
+    revision_id = str(context.get("_revision_id", lambda: "")())
+    return post_revision_restore(
+        world_id, world_dir, body, context, revision_id=revision_id)
+
+
+WORLD_JOB_ROUTES = (
+    _world_route("/api/worlds/{world_id}/atlas/render-variants",
+                 "atlas/render-variants", post_atlas_render_variants),
+    _world_route("/api/worlds/{world_id}/atlas/render-unlabelled",
+                 "atlas/render-unlabelled", post_atlas_render_unlabelled),
+    _world_route("/api/worlds/{world_id}/atlas/render-deferred",
+                 "atlas/render-deferred", post_atlas_render_deferred),
+    _world_route("/api/worlds/{world_id}/render-studio/render",
+                 "render-studio/render", post_render_studio_render),
+    JobRoute("/api/worlds/{world_id}/revisions/{path}/restore",
+             re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/revisions/"
+                        r"(?P<path>[^/]+)/restore$"),
+             _restore_adapter),
+    _world_route("/api/worlds/{world_id}/erosion-lab/accept",
+                 "erosion-lab/accept", post_erosion_accept),
+    _world_route("/api/worlds/{world_id}/upgrade-resolution",
+                 "upgrade-resolution", post_upgrade_resolution),
+    _world_route("/api/worlds/{world_id}/resimulate", "resimulate",
+                 post_resimulate),
+)
+GLOBAL_JOB_ROUTES = (
+    JobRoute("/api/generate", re.compile(r"^/api/generate$"),
+             lambda _world_id, _world_dir, body, context: post_generate(
+                 body, context), requires_world=False),
+)
+
+
+def dispatch_job_route(
+    path: str,
+    *,
+    body: Body | None,
+    worlds_root: str,
+    context: Context | None = None,
+) -> JsonResponse | None:
+    """Dispatch a registered background-job POST, or return None."""
+
+    for route in GLOBAL_JOB_ROUTES:
+        if route.expression.fullmatch(path):
+            return route.adapter("", "", body or {}, context or {})
+    for route in WORLD_JOB_ROUTES:
+        match = route.expression.fullmatch(path)
+        if match is None:
+            continue
+        params = match.groupdict()
+        world_id = params["world_id"]
+        world_dir, error = resolve_world_directory(worlds_root, world_id)
+        if error:
+            return JsonResponse(error.body, error.status)
+        assert world_dir is not None
+        adapter_context = dict(context or {})
+        if "path" in params:
+            revision = params["path"]
+            adapter_context["_revision_id"] = lambda: revision
+        return route.adapter(world_id, world_dir, body or {}, adapter_context)
+    return None

@@ -1,0 +1,185 @@
+"""Phase 5.3 — atlas stage decomposition must not move a single pixel.
+
+A rich synthetic plate exercises every render stage (painted base, terrain
+wash, coast and sea, realms, rivers, deltas, lakes, salt pans, roads, sea
+lanes, forests, mountains, volcanoes, fantasy ground, settlements, forts,
+leylines, labels, legend, cartouche, and the no-label companion).  The PNG
+bytes are hashed against a fixture recorded before the stages were split out
+of ``render_atlas``.  Set ``ATLAS_WRITE_PARITY=1`` to re-record after a
+*deliberate* cartographic change; never to make a structural refactor pass.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+import hashlib
+import json
+import os
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from world import atlas
+from world.biomes import BIOME_INDEX
+from world.config import CONFIG
+from world.fantasy import FANTASY_INDEX
+from world.sphere import Grid
+from world.tectonics import ARC, COLLIDE, SUBDUCT
+
+
+FIXTURE = (Path(__file__).resolve().parent / "fixtures" / "professionalization"
+           / "atlas-stage-parity.json")
+HEIGHT, WIDTH = 36, 72
+
+
+def _rich_plate_inputs():
+    grid = Grid(WIDTH, HEIGHT, 6371.0)
+    yy, xx = np.mgrid[:HEIGHT, :WIDTH]
+    land = ((yy >= 6) & (yy < 30) & (xx >= 10) & (xx < 60))
+    land[8:12, 12:16] = False                      # an inland sea
+    land[16:20, 62:68] = True                      # an island
+    elevation = np.where(land, 320.0, -2600.0)
+    ridge = land & (np.abs(yy - 18) <= 1) & (xx >= 20) & (xx <= 50)
+    elevation = np.where(ridge, 2900.0 - 400.0 * np.abs(yy - 18), elevation)
+    elevation = np.where(land & (xx >= 40) & (xx < 48) & (yy >= 22),
+                         1300.0, elevation)
+    elevation = np.where(~land & (xx >= 60) & (xx < 70), -900.0, elevation)
+    elevation = np.where(~land & (yy >= 31) & (yy < 34) & (xx >= 20) & (xx < 40),
+                         -4800.0, elevation)
+
+    biome = np.full((HEIGHT, WIDTH), BIOME_INDEX["ocean"], dtype=np.int16)
+    biome[land] = BIOME_INDEX["temperate_grass"]
+    biome[land & (yy < 12)] = BIOME_INDEX["taiga"]
+    biome[land & (yy >= 12) & (yy < 16) & (xx >= 30)] = BIOME_INDEX["temperate_forest"]
+    biome[land & (yy >= 22) & (xx < 30)] = BIOME_INDEX["hot_desert"]
+    biome[land & (yy >= 24) & (xx >= 48)] = BIOME_INDEX["tropical_rain"]
+    biome[land & (yy < 8)] = BIOME_INDEX["tundra"]
+    biome[land & (yy < 7) & (xx > 50)] = BIOME_INDEX["ice_cap"]
+    biome[land & (yy >= 26) & (yy < 28) & (xx >= 32) & (xx < 38)] = BIOME_INDEX["wetland"]
+    canopy = np.where(np.isin(biome, [BIOME_INDEX["taiga"],
+                                      BIOME_INDEX["temperate_forest"],
+                                      BIOME_INDEX["tropical_rain"]]),
+                      0.8, 0.15).astype(np.float32)
+
+    is_river = np.zeros_like(land)
+    is_river[19:30, 34] = True
+    is_river[24, 34:44] = True
+    drainage = np.where(is_river, 40000.0, np.where(land, 600.0, 0.0))
+    drainage[24, 44] = 260000.0
+    lake = np.zeros_like(land)
+    lake[14:16, 44:47] = True
+    salt_pan = np.zeros_like(land)
+    salt_pan[25:27, 20:23] = True
+    river_path = [int(r * WIDTH + 34) for r in range(19, 30)] + [
+        int(24 * WIDTH + c) for c in range(35, 45)]
+    hydrology = SimpleNamespace(
+        is_river=is_river, drainage_km2=drainage, lake=lake, salt_pan=salt_pan,
+        rivers=[{"path": river_path, "drainage_km2": 260000.0, "rank": 1,
+                 "length_km": 900.0}],
+        river_reaches=[], lake_nodes=[],
+        deltas=[{"row": 29, "col": 34, "dy": 1.0, "dx": 0.0,
+                 "drainage_km2": 260000.0, "reach_km": 90.0}],
+    )
+    civilization = SimpleNamespace(
+        cradles=[{"row": 20, "col": 30, "port": False},
+                 {"row": 28, "col": 52, "port": True}],
+        secondary=[{"row": 12, "col": 40, "port": False}],
+        towns=[{"row": 26, "col": 24, "port": False},
+               {"row": 17, "col": 64, "port": True}])
+    realm = np.full(land.shape, -1, dtype=np.int16)
+    realm[land & (xx < 38)] = 0
+    realm[land & (xx >= 38)] = 1
+    roads = [np.array([[20, 30], [20, 34], [16, 38], [12, 40]]),
+             np.array([[20, 30], [24, 26], [26, 24]]),
+             np.array([[12, 40], [18, 48], [28, 52]])]
+    settlement = SimpleNamespace(
+        realm=realm, roads=roads, road_class=["trunk", "spur", "track"],
+        sea_lanes=[np.array([[28, 52], [24, 58], [17, 64]])],
+        sea_lane_ends=[], sea_lane_roles=[],
+        forts=[{"row": 20, "col": 38}])
+    fantasy_id = np.zeros(land.shape, dtype=np.int16)
+    fantasy_id[land & (yy >= 8) & (yy < 12) & (xx >= 50) & (xx < 58)] = FANTASY_INDEX["feywood"]
+    fantasy_id[~land & (yy >= 30) & (yy < 34) & (xx >= 24) & (xx < 30)] = FANTASY_INDEX["maelstrom"]
+    fantasy = SimpleNamespace(
+        id_map=fantasy_id,
+        intensity=np.where(fantasy_id > 0, 0.9, 0.0).astype(np.float32),
+        regions=[{"kind": "feywood", "fantasy_id": FANTASY_INDEX["feywood"],
+                  "row": 10, "col": 54, "lat": 37.5, "lon": 92.5,
+                  "area_km2": 50000.0, "name": "Glimmerwood"},
+                 {"kind": "maelstrom", "fantasy_id": FANTASY_INDEX["maelstrom"],
+                  "row": 32, "col": 27, "lat": -72.5, "lon": -42.5,
+                  "area_km2": 30000.0, "name": "The Gyre"}],
+        leylines=[[(60.0 - 5 * k, -80.0 + 6 * k) for k in range(6)]])
+    boundary = np.zeros(land.shape, dtype=np.int8)
+    boundary[ridge] = COLLIDE
+    boundary[land & (xx >= 40) & (xx < 48) & (yy >= 22)] = SUBDUCT
+    boundary[16:20, 62:68] = ARC
+    tectonics = SimpleNamespace(btype=boundary, hotspot_mask=None)
+    names = {
+        "world": "Parity", "continents": {"L1": "Mainland", "L2": "Far Isle"},
+        "realms": {"C1": "Westmark", "C2": "Eastreach"},
+        "cities": {"C1": "Anchor", "C2": "Harbourhold"},
+        "ocean_sites": [], "water_sites": [], "lake_sites": [],
+        "ranges": {"M1": "The Spine"}, "rivers": {"R1": "Long River"},
+        "powers": {},
+    }
+    cfg = replace(
+        CONFIG, atlas_supersample=1, atlas_memory_guard=False,
+        atlas_margin=True, atlas_label_profile="balanced", draw_leylines=True)
+    return (grid, cfg, elevation, land, hydrology, biome, canopy,
+            civilization, settlement, fantasy, tectonics, names)
+
+
+def _render(path: Path, *, mode: str, companion: Path | None, region=None):
+    (grid, cfg, elevation, land, hydrology, biome, canopy, civilization,
+     settlement, fantasy, tectonics, names) = _rich_plate_inputs()
+    atlas.render_atlas(
+        grid, cfg, elevation, land, hydrology, biome, canopy, str(path),
+        civ=civilization, fantasy=fantasy, settle=settlement, tec=tectonics,
+        names=names, region=region, width_px=480, title="Parity plate",
+        seed=23, mode=mode, label_mode="full",
+        companion_path=str(companion) if companion else None)
+    digests = {"named": hashlib.sha256(path.read_bytes()).hexdigest()}
+    if companion:
+        digests["companion"] = hashlib.sha256(companion.read_bytes()).hexdigest()
+    return digests
+
+
+CASES = {
+    "world": {"mode": "world", "region": None},
+    "continent": {"mode": "continent", "region": (-40.0, 70.0, -120.0, 60.0)},
+    "region": {"mode": "region", "region": (-10.0, 40.0, -60.0, 20.0)},
+}
+
+
+def test_every_stage_renders_pixel_identical_to_the_recorded_plates(tmp_path):
+    results = {}
+    for name, case in CASES.items():
+        results[name] = _render(
+            tmp_path / f"{name}.png", mode=case["mode"],
+            companion=tmp_path / f"{name}-unlabelled.png",
+            region=case["region"])
+    if os.environ.get("ATLAS_WRITE_PARITY") == "1":
+        FIXTURE.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n",
+                           encoding="utf-8")
+    expected = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    assert results == expected, (
+        "atlas plates changed; a structural refactor must be pixel-identical")
+
+
+def test_stage_diagnostics_are_recorded_beside_the_label_audit(tmp_path):
+    path = tmp_path / "world.png"
+    _render(path, mode="world", companion=None)
+    audit = atlas.PLATE_AUDITS[str(path)]
+    stages = audit.get("stages")
+    assert stages, "per-stage timing and memory estimates are missing"
+    names = [row["stage"] for row in stages]
+    assert names[:3] == ["preflight", "fields", "base_paint"]
+    assert "hydrography" in names and "symbols" in names and "finalize" in names
+    for row in stages:
+        assert row["seconds"] >= 0.0
+        assert row["peak_rss_mb"] >= 0.0
+    assert audit["stage_total_seconds"] == pytest.approx(
+        sum(row["seconds"] for row in stages), rel=1e-6)

@@ -1,0 +1,330 @@
+"""Global synchronous POST actions: candidate search, previews, checks."""
+
+from __future__ import annotations
+
+import base64
+import binascii
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+import dataclasses
+import math
+import os
+import re
+from typing import Any
+import zipfile
+
+from studio_routes.parsers import JsonResponse, error_text
+
+
+Body = Mapping[str, Any]
+Context = Mapping[str, Callable[..., Any]]
+
+
+@dataclass(frozen=True)
+class ActionRoute:
+    pattern: str
+    expression: re.Pattern[str]
+    adapter: Callable[[Body, Mapping[str, str], Context], JsonResponse]
+
+
+def _context(context: Context, name: str) -> Callable[..., Any]:
+    callback = context.get(name)
+    if callback is None:
+        raise RuntimeError(f"Action route lacks context {name}")
+    return callback
+
+
+def number_field(body: Body, name: str, default: Any, *,
+                 cast: Callable[[Any], Any] = int) -> tuple[Any, JsonResponse | None]:
+    """Coerce one request field, or return the stable 400 answer.
+
+    Several endpoints called ``int()`` straight on a request field, which
+    raised out of the handler and left the client with a dropped connection
+    instead of a reason.
+    """
+    raw = body.get(name, default)
+    if raw is None:
+        raw = default
+    try:
+        value = cast(raw)
+    except (TypeError, ValueError, OverflowError):
+        return None, JsonResponse({"error": f"{name} must be a number"}, 400)
+    if cast is float and not math.isfinite(value):
+        return None, JsonResponse(
+            {"error": f"{name} must be a finite number"}, 400)
+    return value, None
+
+
+# ---------------------------------------------------------------------------
+# Candidate search and previews
+# ---------------------------------------------------------------------------
+
+def post_scan(body: Body, _params: Mapping[str, str],
+              _context: Context) -> JsonResponse:
+    from world.preview import scan_batch
+
+    seeds = body.get("seeds", [60613])
+    preset = body.get("preset", "balanced")
+    width = body.get("width", 240)
+    height = body.get("height", 120)
+    overrides = body.get("overrides", None)
+    results = scan_batch(seeds, preset=preset, width=width, height=height,
+                         overrides=overrides)
+    return JsonResponse({"results": results})
+
+
+def post_search(body: Body, _params: Mapping[str, str],
+                _context: Context) -> JsonResponse:
+    from world.search import search_candidates
+
+    return JsonResponse(search_candidates(
+        body.get("brief"),
+        count=body.get("count", 6),
+        budget=body.get("budget", 30),
+        search_seed=body.get("search_seed", 60613),
+        width=body.get("width", 240),
+        height=body.get("height", 120),
+        expert_overrides=body.get("overrides") or {},
+        taste_profile=body.get("taste_profile") or {},
+    ))
+
+
+def post_variations(body: Body, _params: Mapping[str, str],
+                    _context: Context) -> JsonResponse:
+    from world.search import controlled_variations
+
+    parent_seed, error = number_field(body, "parent_seed", 60613)
+    if error is not None:
+        return error
+    return JsonResponse(controlled_variations(
+        parent_seed, body.get("brief"),
+        count=body.get("count", 24),
+        width=body.get("width", 240),
+        height=body.get("height", 120),
+        expert_overrides=body.get("overrides") or {},
+        taste_profile=body.get("taste_profile") or {},
+    ))
+
+
+def post_preview(body: Body, _params: Mapping[str, str],
+                 _context: Context) -> JsonResponse:
+    from world.brief import compile_brief
+    from world.metrics import evaluate_brief_contract, story_affordances
+    from world.preview import generate_preview
+
+    seed, error = number_field(body, "seed", 60613)
+    if error is not None:
+        return error
+    preset = body.get("preset", "balanced")
+    width = body.get("width", 720)
+    height = body.get("height", 360)
+    overrides = body.get("overrides", None)
+    brief = body.get("brief") if isinstance(body.get("brief"), dict) else None
+    if brief:
+        cfg, resolved, messages = compile_brief(
+            brief, seed=seed, width=width, height=height,
+            expert_overrides=overrides or {})
+        preset = resolved["topology"]["archetype"]
+        # ``generate_preview`` owns grid replacement; pass every other
+        # resolved value so the preview matches the committed recipe.
+        resolved_values = {field.name: getattr(cfg, field.name)
+                           for field in dataclasses.fields(cfg)
+                           if field.name not in (
+                               "seed", "width", "height", "out_dir")}
+        preview = generate_preview(seed, preset=preset, width=width,
+                                   height=height, overrides=resolved_values)
+        preview["contract"] = evaluate_brief_contract(
+            brief, preview["metrics"])
+        preview["story_affordances"] = story_affordances(
+            preview["metrics"], preset, brief.get("avoid"))
+        preview["brief_messages"] = messages
+    else:
+        preview = generate_preview(seed, preset=preset, width=width,
+                                   height=height, overrides=overrides)
+    return JsonResponse(preview)
+
+
+# ---------------------------------------------------------------------------
+# Planning and inspection helpers
+# ---------------------------------------------------------------------------
+
+def post_edit_plan(body: Body, _params: Mapping[str, str],
+                   context: Context) -> JsonResponse:
+    """What a batch of pending edits would rebuild.  Read-only."""
+
+    from world.build_history import load as load_build_history
+    from world.config import CONFIG
+    from world.edit_plan import plan as edit_plan
+    from studio_routes.creation import studio_grid
+
+    edits = body.get("edits")
+    if edits is not None and not isinstance(edits, dict):
+        return JsonResponse({"error": "Pending edits must be an object"}, 400)
+    fields = body.get("settings_fields")
+    if fields is not None and not isinstance(fields, list):
+        return JsonResponse({"error": "Settings fields must be a list"}, 400)
+    quick = bool(body.get("quick"))
+    grid = studio_grid(CONFIG, quick)
+    return JsonResponse(edit_plan(
+        edits or {},
+        settings_fields=[str(f) for f in (fields or [])],
+        history=load_build_history(),
+        width=grid[0], height=grid[1],
+        quick=quick, atlas=bool(body.get("atlas"))))
+
+
+def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
+                                 context: Context) -> JsonResponse:
+    # A data URL, the same shape the heightfield picker already produces.
+    payload = body.get("data_url") or ""
+    _, _, encoded = str(payload).partition(",")
+    try:
+        raw = base64.b64decode(encoded or "", validate=False)
+    except (ValueError, binascii.Error):
+        return JsonResponse({"error": "That upload could not be decoded"}, 400)
+    try:
+        from world.import_workshop import inspect as inspect_source, json_safe
+        from world.import_limits import import_limit
+        worlds_root = str(_context(context, "worlds_root")())
+        source_limit = int(import_limit(worlds_root)["source_bytes"])
+        result = inspect_source(
+            raw, body.get("filename") or "",
+            body.get("operations") or [],
+            kind=body.get("kind") or "",
+            sea_level=float(body.get("sea_level", 0.5)),
+            ocean_sensitivity=float(body.get("ocean_sensitivity", 0.22)),
+            intents=body.get("intents") or [],
+            max_source_bytes=source_limit)
+    except (TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return JsonResponse(json_safe(result))
+
+
+def post_tectonic_director_preflight(body: Body, _params: Mapping[str, str],
+                                     _context: Context) -> JsonResponse:
+    from world.tectonic_director import preflight
+
+    def _count(key: str, default: int = 0) -> int:
+        try:
+            return max(0, int(body.get(key) or default))
+        except (TypeError, ValueError):
+            return default
+
+    try:
+        return JsonResponse(preflight(
+            body.get("tectonic_intent"),
+            n_plates=_count("n_plates"),
+            n_cratons=_count("n_cratons"),
+            n_hotspots=_count("n_hotspots")))
+    except (TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def post_tectonic_intent_check(body: Body, _params: Mapping[str, str],
+                               _context: Context) -> JsonResponse:
+    from world.tectonic_intent import describe, is_empty, normalise
+
+    document = body.get("tectonic_intent")
+    intent = normalise(document if isinstance(document, dict) else body)
+    return JsonResponse({
+        "intent": intent,
+        "empty": is_empty(intent),
+        "summary": describe(intent),
+    })
+
+
+# ---------------------------------------------------------------------------
+# Trash and job control
+# ---------------------------------------------------------------------------
+
+def post_trash_action(body: Body, params: Mapping[str, str],
+                      _context: Context) -> JsonResponse:
+    from world.manager import get_world, invalidate_search_index, rebuild_index
+    from world.trash import (delete_trash_entry, empty_trash,
+                             restore_from_trash, trash_state)
+
+    action = params.get("entry_id", "")
+    entry_id = str(body.get("entry_id") or "")
+    try:
+        if action == "restore":
+            result = restore_from_trash(entry_id)
+            rebuild_index()
+            invalidate_search_index()
+            return JsonResponse({
+                **result, "world": get_world(result["world_id"]),
+                "trash": trash_state(),
+            })
+        if action == "delete":
+            delete_trash_entry(entry_id)
+            return JsonResponse({"trash": trash_state()})
+        if action == "empty":
+            result = empty_trash()
+            return JsonResponse({**result, "trash": trash_state()})
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return JsonResponse({"error": "Unknown trash action"}, 404)
+
+
+def post_generate_cancel(body: Body, _params: Mapping[str, str],
+                         context: Context) -> JsonResponse:
+    request_cancel = _context(context, "request_cancel")
+    world_id = str(body.get("world_id") or "")
+    payload, status = request_cancel(
+        world_id, mode=body.get("mode"))
+    return JsonResponse(payload, status)
+
+
+def import_project_backup_upload(upload_path: str,
+                                 worlds_root: str) -> JsonResponse:
+    """Finish a streamed ``.atlas`` upload once the bytes are on disk."""
+
+    from world.manager import get_world, invalidate_search_index, rebuild_index
+    from world.project_backup import import_project_backup
+
+    try:
+        imported = import_project_backup(upload_path, worlds_root)
+        rebuild_index()
+        invalidate_search_index()
+        world = get_world(imported["world_id"])
+        return JsonResponse({"world": world, **imported}, 201)
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def _exact(path: str, adapter: Callable[..., JsonResponse]) -> ActionRoute:
+    return ActionRoute(path, re.compile(f"^{re.escape(path)}$"), adapter)
+
+
+ACTION_ROUTES = (
+    _exact("/api/scan", post_scan),
+    _exact("/api/search", post_search),
+    _exact("/api/variations", post_variations),
+    _exact("/api/preview", post_preview),
+    _exact("/api/edit-plan", post_edit_plan),
+    _exact("/api/import-workshop/inspect", post_import_workshop_inspect),
+    _exact("/api/tectonic-director/preflight",
+           post_tectonic_director_preflight),
+    _exact("/api/tectonic-intent/check", post_tectonic_intent_check),
+    _exact("/api/generate/cancel", post_generate_cancel),
+    ActionRoute("/api/trash/{entry_id}",
+                re.compile(r"^/api/trash/(?P<entry_id>[^/]*)$"),
+                post_trash_action),
+)
+
+
+def dispatch_action_route(
+    path: str,
+    *,
+    body: Body | None,
+    context: Context | None = None,
+) -> JsonResponse | None:
+    """Dispatch a registered global POST action, or return None."""
+
+    for route in ACTION_ROUTES:
+        match = route.expression.fullmatch(path)
+        if match is None:
+            continue
+        return route.adapter(body or {}, match.groupdict(), context or {})
+    return None

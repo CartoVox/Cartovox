@@ -177,7 +177,11 @@ def get_build_record(world_id: str | None, world_dir: str | None,
 def get_worlds(_world_id: str | None, _world_dir: str | None, _query: Query,
                _params: Mapping[str, str], context: Context) -> JsonResponse:
     from world.manager import list_worlds
+    from world.storage import maybe_enforce_retention
     _context(context, "reconcile")()
+    # Bounded display cache: the retention preference is applied at most
+    # once an hour, on the listing every Library visit already makes.
+    maybe_enforce_retention()
     return JsonResponse({"worlds": list_worlds()})
 
 

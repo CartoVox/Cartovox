@@ -139,20 +139,20 @@ PRODUCER_EVIDENCE = {
 
 PRODUCT_EVIDENCE = {
     "physiography.json": {
-        "api:physiography": ("studio.py", "physiography.json"),
+        "api:physiography": ("studio_routes/world_read.py", "physiography.json"),
         "cell inspector": ("world/cell_inspector.py", "physiography.json"),
         "codex:lands": ("world/codex.py", "physiography.json"),
         "map:natural_regions": ("world/dynamic_maps.py", "physiography.json"),
         "search:lands": ("world/search_index.py", "physiography.json"),
     },
     "aquifers.json": {
-        "api:aquifers": ("studio.py", "aquifers.json"),
+        "api:aquifers": ("studio_routes/world_read.py", "aquifers.json"),
         "cell inspector": ("world/cell_inspector.py", "aquifers.json"),
         "map:groundwater": ("world/dynamic_maps.py", "aquifers.json"),
         "search:aquifers": ("world/search_index.py", "aquifers.json"),
     },
     "domestication.json": {
-        "api:domestication": ("studio.py", "domestication.json"),
+        "api:domestication": ("studio_routes/world_read.py", "domestication.json"),
         "cell inspector": ("world/cell_inspector.py", "domestication.json"),
         "map:domestication": ("world/dynamic_maps.py", "domestication.json"),
         "search:domestication": ("world/search_index.py", "domestication.json"),
@@ -173,10 +173,11 @@ PRODUCT_EVIDENCE = {
     "simulation_health.json": {
         "download:simulation health": (
             "web/map-exports.js", "simulation_health"),
-        "health dashboard": ("studio.py", "load_or_build_simulation_health"),
+        "health dashboard": ("studio_routes/world_read.py",
+                             "load_or_build_simulation_health"),
     },
     "name_registry.json": {
-        "api:names": ("studio.py", "name_registry.json"),
+        "api:names": ("studio_routes/world_read.py", "name_registry.json"),
         "naming studio": ("web/codex-content.js", "generateNamingStudio"),
     },
 }

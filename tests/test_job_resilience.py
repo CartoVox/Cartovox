@@ -1,0 +1,332 @@
+"""Phase 6.4 — job resilience: checkpoints, failure classes, output state,
+memory budgets, and queueing of conflicting high-memory jobs."""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+
+import studio
+from world import jobs
+from world.jobs import (
+    GenerationCancelled, JobLaunch, JobRegistry, MemoryGate, classify_failure,
+    explain_interrupted_job, output_state, read_checkpoint,
+)
+from world.manifest import ensure_manifest, load_manifest
+
+
+def _registry() -> JobRegistry:
+    return JobRegistry("test", gate=MemoryGate())
+
+
+def _launch(registry, world_id, runner, **overrides):
+    spec = JobLaunch(
+        world_id=world_id, seed=1, preset="balanced",
+        first_line="[   0.0s] start", first_step="Starting",
+        runner=runner, **overrides)
+    return registry.launch(spec)
+
+
+def _wait(predicate, timeout=5.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def test_failure_classification_distinguishes_render_from_simulation():
+    simulation = classify_failure(RuntimeError("tectonics diverged"))
+    assert simulation["kind"] == "simulation" and not simulation["retryable"]
+
+    render = classify_failure(RuntimeError("font"), kind="atlas_deferred")
+    assert render["kind"] == "render" and render["retryable"]
+
+    plate = classify_failure(RuntimeError("plate"), atlas_phase=True)
+    assert plate["kind"] == "render"
+
+    memory = classify_failure(MemoryError("1.89 GiB"), kind="atlas_variants")
+    assert memory["kind"] == "memory" and "Draft" in memory["advice"]
+
+    cancelled = classify_failure(GenerationCancelled("by the author"))
+    assert cancelled["kind"] == "cancelled"
+
+
+def test_output_state_reports_what_exists_on_disk(tmp_path):
+    missing = output_state(str(tmp_path / "nowhere"))
+    assert missing["world_dir_exists"] is False
+
+    world = tmp_path / "world_x"
+    world.mkdir()
+    (world / "01_relief.png").write_bytes(b"png")
+    (world / "02_biomes.png").write_bytes(b"png")
+    np.savez(world / "world_data.npz", elevation=np.zeros((2, 2)))
+    (world / "plates").mkdir()
+    (world / "plates" / "00-world.png").write_bytes(b"png")
+    (world / "world_summary.json").write_text(json.dumps({
+        "atlas_render": {"deferred": [{"file": "a"}, {"file": "b"}]}}))
+    ensure_manifest(str(world), world_id="world_x", seed=1,
+                    project_status="generating")
+    state = output_state(str(world))
+    assert state["numerical_archive"] is True
+    assert state["map_count"] == 2
+    assert state["plate_count"] == 1
+    assert state["deferred_plate_count"] == 2
+    assert state["manifest_status"] == "generating"
+    assert "2 saved maps" in state["summary"]
+    assert "2 deferred" in state["summary"]
+
+
+def test_completed_job_writes_checkpoint_and_output_state(tmp_path):
+    registry = _registry()
+    world = tmp_path / "world_done"
+    world.mkdir()
+    seen = {}
+
+    def runner(handle):
+        handle.progress(0.4, "Rendering the atlas plates — plate 1 of 2, world")
+        seen["running"] = read_checkpoint(str(world))
+        handle.complete("Finished", outputs={"atlas_requested": True})
+
+    payload, status = _launch(registry, "world_done", runner,
+                              world_dir=str(world), kind="atlas_deferred")
+    assert (payload["status"], status) == ("started", 200)
+    assert _wait(lambda: registry.jobs["world_done"]["status"] == "completed")
+    assert seen["running"]["status"] == "running"
+    assert seen["running"]["atlas"]["phase"] is True
+    checkpoint = read_checkpoint(str(world))
+    assert checkpoint["status"] == "completed"
+    assert checkpoint["kind"] == "atlas_deferred"
+    assert checkpoint["output_state"]["world_dir_exists"] is True
+    assert checkpoint["resume"]["route"].endswith("/atlas/render-deferred")
+    job = registry.jobs["world_done"]
+    assert job["outputs"]["atlas_requested"] is True
+    assert job["outputs"]["state"]["summary"]
+    assert job["memory"]["estimate_bytes"] == 0
+
+
+def test_failed_job_records_failure_class_and_cancel_records_state(tmp_path):
+    registry = _registry()
+    world = tmp_path / "world_fail"
+    world.mkdir()
+
+    def failing(handle):
+        raise MemoryError("Unable to allocate 1.89 GiB")
+
+    _launch(registry, "world_fail", failing, world_dir=str(world),
+            kind="atlas_variants")
+    assert _wait(lambda: registry.jobs["world_fail"]["status"] == "failed")
+    job = registry.jobs["world_fail"]
+    assert job["failure"]["kind"] == "memory"
+    assert job["failure"]["retryable"] is True
+    assert job["outputs"]["state"]["world_dir_exists"] is True
+    card = registry.jobs_snapshot()["finished"][0]
+    assert card["failure"]["kind"] == "memory"
+
+    def cancelling(handle):
+        handle.cancelled(GenerationCancelled("stop"), "Cancelled safely",
+                         "[cancelled] stopped")
+
+    _launch(registry, "world_cancel", cancelling, world_dir=str(world))
+    assert _wait(lambda: registry.jobs["world_cancel"]["status"] == "cancelled")
+    cancelled = registry.jobs["world_cancel"]
+    assert cancelled["failure"]["kind"] == "cancelled"
+    assert cancelled["outputs"]["state"]["summary"]
+
+
+def test_conflicting_high_memory_jobs_queue_instead_of_competing(tmp_path):
+    registry = _registry()
+    release = threading.Event()
+    order = []
+
+    def slow(handle):
+        order.append("first-start")
+        release.wait(5)
+        order.append("first-end")
+        handle.complete("done")
+
+    def second(handle):
+        order.append("second-start")
+        handle.complete("done")
+
+    first, status = _launch(registry, "world_a", slow)
+    assert status == 200
+    queued, status = _launch(registry, "world_b", second)
+    assert status == 202
+    assert queued["status"] == "queued" and queued["queued_behind"] == "world_a"
+    job_b = registry.jobs["world_b"]
+    assert job_b["status"] == "queued"
+    assert "Waiting for world_a" in job_b["current_step"]
+    snapshot = registry.jobs_snapshot()
+    assert [row["world_id"] for row in snapshot["running"]] == [
+        "world_a", "world_b"]
+    assert snapshot["running"][1]["queued_behind"] == "world_a"
+    # The queued job has not started, so it does not block closing the app.
+    assert [row["world_id"] for row in registry.active_snapshot()] == [
+        "world_a"]
+
+    # Light jobs never wait behind the gate.
+    light, status = _launch(registry, "world_light",
+                            lambda handle: handle.complete("ok"),
+                            memory_class=jobs.LIGHT_MEMORY)
+    assert status == 200
+    assert _wait(lambda: registry.jobs["world_light"]["status"] == "completed")
+
+    assert order == ["first-start"]
+    release.set()
+    assert _wait(lambda: registry.jobs["world_b"]["status"] == "completed")
+    assert order == ["first-start", "first-end", "second-start"]
+    assert "queued_behind" not in registry.jobs["world_b"]
+
+
+def test_queued_job_can_be_cancelled_before_it_starts():
+    registry = _registry()
+    release = threading.Event()
+    started = []
+
+    def slow(handle):
+        release.wait(5)
+        handle.complete("done")
+
+    _launch(registry, "world_a", slow)
+    _launch(registry, "world_b", lambda handle: started.append("b") or
+            handle.complete("done"), cancellable=True)
+    payload, status = registry.request_cancel("world_b")
+    assert (payload["status"], status) == ("cancelled", 200)
+    release.set()
+    assert _wait(lambda: registry.jobs["world_a"]["status"] == "completed")
+    time.sleep(0.05)
+    assert started == []
+    assert registry.jobs["world_b"]["status"] == "cancelled"
+    # The gate is free again for the next job.
+    _launch(registry, "world_c", lambda handle: handle.complete("ok"))
+    assert _wait(lambda: registry.jobs["world_c"]["status"] == "completed")
+
+
+def test_same_world_conflict_and_exclusive_generation_rule():
+    registry = _registry()
+    release = threading.Event()
+
+    def slow(handle):
+        release.wait(5)
+        handle.complete("done")
+
+    _launch(registry, "world_a", slow)
+    payload, status = _launch(registry, "world_a", slow,
+                              world_conflict={"error": "busy world"})
+    assert (payload, status) == ({"error": "busy world"}, 409)
+
+    def conflict(other_id, job):
+        return {"error": f"{other_id} is running", "status": "generation_in_progress"}
+
+    payload, status = _launch(registry, "world_new", slow, exclusive=True,
+                              exclusive_conflict=conflict)
+    assert status == 409 and payload["status"] == "generation_in_progress"
+    release.set()
+    assert _wait(lambda: registry.jobs["world_a"]["status"] == "completed")
+
+
+def test_runner_exceptions_never_leave_a_job_running(tmp_path):
+    registry = _registry()
+
+    def broken(handle):
+        raise RuntimeError("unexpected")
+
+    _launch(registry, "world_broken", broken, world_dir=str(tmp_path))
+    assert _wait(lambda: registry.jobs["world_broken"]["status"] == "failed")
+    assert registry.jobs["world_broken"]["failure"]["kind"] == "simulation"
+    assert "[ERROR]" in registry.jobs["world_broken"]["logs"][-1]
+
+
+def test_memory_budget_reports_fit_or_honest_unknown():
+    with patch("world.plate_memory.machine_memory",
+               return_value=(8 * 1024 ** 3, 16 * 1024 ** 3)):
+        fits = jobs.memory_budget(4 * 1024 ** 3)
+        too_big = jobs.memory_budget(12 * 1024 ** 3)
+    assert fits["fits"] is True and too_big["fits"] is False
+    assert "GB free" in fits["note"]
+    with patch("world.plate_memory.machine_memory", return_value=(0, 0)):
+        unknown = jobs.memory_budget(4 * 1024 ** 3)
+    assert unknown["fits"] is None
+    assert jobs.memory_budget(None)["fits"] is None
+
+
+def test_interrupted_generation_is_explained_from_its_checkpoint(tmp_path):
+    root = tmp_path / "worlds"
+    world = root / "world_cut"
+    world.mkdir(parents=True)
+    ensure_manifest(str(world), world_id="world_cut", seed=3,
+                    project_status="generating")
+    checkpoint = jobs.Checkpoint("world_cut", "generation", str(world))
+    job = jobs.new_job("world_cut", 3, "balanced", "start", "Hydrology")
+    job["progress"] = 41.0
+    checkpoint.write(job, force=True)
+
+    explanation = explain_interrupted_job(str(world))
+    assert "stopped during Hydrology at 41%" in explanation["explanation"]
+    assert explanation["resume"]["resumable"] is False
+
+    with patch("world.paths.worlds_root", lambda: root):
+        changed = studio._reconcile_interrupted_generations()
+    assert changed == [{"world_id": "world_cut", "status": "interrupted"}]
+    manifest = load_manifest(str(world))
+    assert manifest["project_status"] == "interrupted"
+    assert manifest["interrupted_job"]["stage"] == "Hydrology"
+    # A finished checkpoint is not an interruption.
+    job["status"] = "completed"
+    checkpoint.write(job, force=True)
+    assert explain_interrupted_job(str(world)) is None
+
+
+def test_studio_keeps_its_compatibility_aliases_on_the_shared_registry():
+    assert studio.JOBS is jobs.REGISTRY.jobs
+    assert studio.JOBS_LOCK is jobs.REGISTRY.lock
+    assert studio.RENDER_JOBS is jobs.RENDER_REGISTRY.jobs
+    assert studio.GenerationCancelled is GenerationCancelled
+    with studio.JOBS_LOCK:
+        studio.JOBS["world_alias"] = studio._new_job(
+            "world_alias", 1, "balanced", "start", "start", cancellable=True)
+    try:
+        assert studio.generation_jobs_snapshot()["busy"] is True
+        payload, status = jobs.REGISTRY.request_cancel(
+            "world_alias", mode="atlas")
+        assert status == 200 and payload["status"] == "cancelling"
+    finally:
+        studio.JOBS.pop("world_alias", None)
+
+
+def test_render_registry_queues_behind_generation_and_reports_failure_class():
+    gate = MemoryGate()
+    generation = JobRegistry("generation", gate=gate)
+    renders = jobs.RenderJobRegistry(gate=gate)
+    release = threading.Event()
+
+    def slow(handle):
+        release.wait(5)
+        handle.complete("done")
+
+    _launch(generation, "world_a", slow)
+    payload, status = renders.launch(
+        "world_a", "full-4096", "statement",
+        lambda report: {"honesty": {"statement": "ok"}})
+    assert status == 202 and payload["status"] == "queued"
+    assert renders.snapshot("world_a")["status"] == "queued"
+    duplicate, status = renders.launch(
+        "world_a", "full-4096", "statement", lambda report: {})
+    assert status == 409 and duplicate["status"] == "render_in_progress"
+    release.set()
+    assert _wait(lambda: renders.snapshot("world_a")["status"] == "completed")
+
+    def failing(report):
+        raise MemoryError("layer")
+
+    payload, status = renders.launch("world_b", "full-16k", "s", failing)
+    assert status == 200
+    assert _wait(lambda: renders.snapshot("world_b")["status"] == "failed")
+    assert renders.snapshot("world_b")["failure"]["kind"] == "memory"

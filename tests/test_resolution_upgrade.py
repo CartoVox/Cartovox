@@ -29,7 +29,8 @@ WORLD_DASHBOARD = (ROOT / "web" / "world-dashboard.js").read_text(
     encoding="utf-8")
 GENERATION_RUNNER = (ROOT / "web" / "generation-runner.js").read_text(
     encoding="utf-8")
-SERVER = (ROOT / "studio.py").read_text(encoding="utf-8")
+SERVER = (ROOT / "studio_routes" / "jobs.py").read_text(encoding="utf-8")
+RUNNERS = (ROOT / "world" / "job_runners.py").read_text(encoding="utf-8")
 
 
 def _quick_world(directory: Path, *, width: int = 720, height: int = 360):
@@ -126,13 +127,17 @@ def test_client_confirmation_and_server_route_preserve_the_quick_project():
     assert "The Quick project remains untouched" in client
 
     route = SERVER[
-        SERVER.index('path.endswith("/upgrade-resolution")'):
-        SERVER.index('path.endswith("/resimulate")')]
+        SERVER.index("def post_upgrade_resolution("):
+        SERVER.index("def post_resimulate(")]
     assert "target_world_id = create_world_identity()" in route
-    assert "prepare_resolution_upgrade" in route
     assert "source_world_id" in route
     assert 'kind="resolution_upgrade"' in route
-    assert "delete_world(target_world_id)" in route
+    runner = RUNNERS[
+        RUNNERS.index("def run_resolution_upgrade("):
+        RUNNERS.index("class ResimulateSpec")]
+    assert "prepare_resolution_upgrade" in runner
+    assert 'kind="resolution_upgrade"' in runner
+    assert "delete_world(spec.target_world_id)" in runner
 
 
 def test_route_queues_the_derivative_under_a_new_identity(tmp_path):
@@ -152,14 +157,18 @@ def test_route_queues_the_derivative_under_a_new_identity(tmp_path):
     responses = []
     handler._send_json = lambda body, status=200: responses.append((body, status))
 
+    import studio_routes.jobs as job_routes
+    import world.jobs as job_registry
+
     studio.JOBS.clear()
     fake_thread = SimpleNamespace(start=lambda: None)
     with patch("world.paths.worlds_root", lambda: worlds), \
             patch.object(studio.StudioHandler, "_authorize_mutation",
                          return_value=True), \
-            patch.object(studio, "create_world_identity",
+            patch.object(job_routes, "create_world_identity",
                          return_value="world_full_copy"), \
-            patch.object(studio.threading, "Thread", return_value=fake_thread):
+            patch.object(job_registry.threading, "Thread",
+                         return_value=fake_thread):
         studio.StudioHandler._dispatch_post(handler)
 
     response, status = responses[-1]

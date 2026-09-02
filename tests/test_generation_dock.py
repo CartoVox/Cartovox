@@ -139,15 +139,24 @@ def test_the_generate_route_actually_consults_the_guard():
     """A guard nothing calls is a comment. This pins the route to it, and to
     naming the run in the way — "try again later" is not actionable."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "studio.py"), encoding="utf-8") as handle:
+    with open(os.path.join(root, "studio_routes", "jobs.py"),
+              encoding="utf-8") as handle:
         source = handle.read()
-    route = source.split('elif path == "/api/generate":', 1)[1].split(
-        "def run_job", 1)[0]
-    assert "generation_in_progress()" in route
-    assert "generation_in_progress\"" in route or \
-        '"generation_in_progress"' in route
-    assert "409" in route
-    assert "Atlas builds one world at a time" in route
+    with open(os.path.join(root, "world", "jobs.py"),
+              encoding="utf-8") as handle:
+        registry = handle.read()
+    route = source.split("def post_generate(", 1)[1].split(
+        "def post_revision_restore", 1)[0]
+    assert "exclusive=True" in route
+    assert "exclusive_conflict=_generation_conflict" in route
+    conflict = source.split("def _generation_conflict(", 1)[1].split(
+        "def _project_conflict", 1)[0]
+    assert '"generation_in_progress"' in conflict
+    assert "Atlas builds one world at a time" in conflict
+    launch = registry.split("def launch(self", 1)[1].split(
+        "def _start(self", 1)[0]
+    assert "generation_in_progress()" in launch
+    assert "409" in launch
 
 
 def test_a_finished_job_does_not_block_the_next_build():

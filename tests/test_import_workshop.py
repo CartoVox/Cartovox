@@ -566,7 +566,10 @@ class GenerationIntegrationTests(unittest.TestCase):
             encoding="utf-8", errors="replace")
         workshop = (REPO / "web" / "import-workshop.js").read_text(
             encoding="utf-8", errors="replace")
-        server = (REPO / "studio.py").read_text(encoding="utf-8")
+        server = (REPO / "studio_routes" / "jobs.py").read_text(
+            encoding="utf-8")
+        server += (REPO / "world" / "job_runners.py").read_text(
+            encoding="utf-8")
         self.assertIn("data-confirm-import", workshop)
         self.assertIn("interpretation.confirmed = true", workshop)
         self.assertIn("terrainImportUpload.interpretation?.confirmed", workshop)

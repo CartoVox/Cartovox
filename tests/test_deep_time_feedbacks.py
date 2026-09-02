@@ -1,0 +1,166 @@
+"""Phase 8.4 — opt-in, versioned Deep Time feedback progression."""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from world.geologic_history import (
+    FEEDBACK_MODELS, FEEDBACK_STEPS, CycleConfig, GeologicCycle,
+    feedback_description, load_foundation, save_history,
+)
+
+
+def _config(**overrides) -> CycleConfig:
+    return dataclasses.replace(
+        CycleConfig(), seed=4242, width=48, height=24, duration_myr=20.0,
+        step_myr=5.0, snapshot_interval_myr=10.0, n_plates=5, n_terranes=4,
+        **overrides)
+
+
+def _digest(array) -> str:
+    return hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()[:16]
+
+
+# Digests recorded from the Deep Time model before the feedback progression
+# existed.  The legacy model must keep reproducing them exactly.
+LEGACY_DIGESTS = {
+    "elevation": "1c89fc4186e5cc23",
+    "temperature": "41862ef6eff91ab3",
+    "precip": "44ded2324a2ed1b2",
+    "crust": "cbf5dd718bffb869",
+}
+
+
+def test_legacy_model_is_the_default_and_bit_identical_to_before():
+    assert CycleConfig().feedback_model == "legacy"
+    history = GeologicCycle(_config()).run()
+    last = history.snapshots[-1].state
+    assert len(history.snapshots) == 3
+    assert _digest(last.elevation_m) == LEGACY_DIGESTS["elevation"]
+    assert _digest(last.temperature_c) == LEGACY_DIGESTS["temperature"]
+    assert _digest(last.precipitation_mm) == LEGACY_DIGESTS["precip"]
+    assert _digest(last.crust_kind) == LEGACY_DIGESTS["crust"]
+    assert history.snapshots[-1].metrics["dry_land_fraction"] == pytest.approx(
+        0.322206, abs=1e-6)
+    assert last.ice_thickness_m is None and last.sea_level_m == 0.0
+    assert "ice_area_fraction" not in history.snapshots[-1].metrics
+
+
+def test_feedback_models_are_versioned_opt_in_and_validated():
+    assert set(FEEDBACK_MODELS) == {"legacy", "ice_isostasy_v1"}
+    assert FEEDBACK_MODELS["legacy"]["steps"] == ()
+    assert FEEDBACK_MODELS["ice_isostasy_v1"]["steps"] == FEEDBACK_STEPS
+    description = feedback_description(_config(feedback_model="ice_isostasy_v1"))
+    assert description["schema_version"] == 1
+    assert description["time_resolution_myr"] == 5.0
+    assert all(description["steps"].values())
+    assert any("not thermochemical mantle physics" in line
+               for line in description["assumptions"])
+    with pytest.raises(ValueError):
+        _config(feedback_model="mantle_convection").validate()
+
+
+def test_v1_grows_ice_where_cold_and_feeds_back_on_sea_level_and_crust():
+    # A cold, distant world grows ice; a warm one keeps the legacy result.
+    cold = _config(feedback_model="ice_isostasy_v1", orbital_distance_au=1.25)
+    history = GeologicCycle(cold).run()
+    last = history.snapshots[-1]
+    state = last.state
+    assert state.ice_thickness_m is not None
+    assert (state.ice_thickness_m > 0).any()
+    frozen = state.ice_thickness_m > 0
+    assert np.all(state.temperature_c[frozen] < cold.ice_threshold_c
+                  + cold.albedo_cooling_c + 1e-3)
+    assert state.sea_level_m < 0.0
+    depression = state.isostatic_depression_m
+    assert np.all(depression[frozen] > 0.0)
+    assert np.all(depression[~frozen] <= 1e-6)
+    metrics = last.metrics
+    assert metrics["feedback_model"] == "ice_isostasy_v1"
+    assert metrics["ice_area_fraction"] > 0.0
+    assert metrics["sea_level_m"] == pytest.approx(state.sea_level_m)
+    assert metrics["shelf_exposed_fraction"] >= 0.0
+    assert last.events["ice_cells"] >= 1
+    # Ice cools its own cells against the legacy climate of the same world.
+    legacy = GeologicCycle(_config(orbital_distance_au=1.25)).run()
+    legacy_state = legacy.snapshots[-1].state
+    assert np.all(state.temperature_c[frozen] < legacy_state.temperature_c[frozen])
+    assert np.array_equal(state.crust_kind, legacy_state.crust_kind)
+
+
+def test_v1_without_ice_matches_legacy_geology_exactly():
+    warm = _config(feedback_model="ice_isostasy_v1", star_luminosity_solar=1.6)
+    history = GeologicCycle(warm).run()
+    legacy = GeologicCycle(_config(star_luminosity_solar=1.6)).run()
+    state, reference = history.snapshots[-1].state, legacy.snapshots[-1].state
+    if not (state.ice_thickness_m > 0).any():
+        np.testing.assert_array_equal(state.elevation_m, reference.elevation_m)
+        np.testing.assert_array_equal(state.temperature_c, reference.temperature_c)
+        assert state.sea_level_m == 0.0
+
+
+def test_saved_history_and_foundation_record_the_feedback_contract(tmp_path):
+    cold = _config(feedback_model="ice_isostasy_v1", orbital_distance_au=1.25)
+    history = GeologicCycle(cold).run()
+    manifest = save_history(history, str(tmp_path), render_frames=True)
+    assert manifest["feedback"]["model"] == "ice_isostasy_v1"
+    assert manifest["model_scope"]["thermochemical_mantle_physics"] is False
+    assert manifest["model_scope"]["celestial_mechanics"] is False
+    foundation = manifest["selected_foundation"]
+    assert foundation["feedback"]["model"] == "ice_isostasy_v1"
+    assert foundation["elevation_reference"] == "era sea level"
+    assert foundation["sea_level_m"] < 0.0
+    with np.load(tmp_path / "history_data.npz") as saved:
+        assert any(name.endswith("_ice_thickness_m") for name in saved.files)
+    with np.load(tmp_path / "selected_foundation.npz") as saved:
+        assert "ice_thickness_m" in saved.files
+        relative = np.asarray(saved["elevation_m"])
+    last = history.snapshots[-1].state
+    np.testing.assert_allclose(relative, last.relative_elevation_m)
+    loaded = load_foundation(str(tmp_path / "selected_foundation.json"))
+    assert loaded.elevation_m.shape == relative.shape
+    # Legacy saves keep their previous shape: no ice arrays, datum elevation.
+    legacy = GeologicCycle(_config()).run()
+    legacy_dir = tmp_path / "legacy"
+    legacy_manifest = save_history(legacy, str(legacy_dir), render_frames=False)
+    assert legacy_manifest["feedback"]["model"] == "legacy"
+    assert legacy_manifest["selected_foundation"]["elevation_reference"] == (
+        "model datum")
+    with np.load(legacy_dir / "history_data.npz") as saved:
+        assert not any(name.endswith("_ice_thickness_m") for name in saved.files)
+
+
+def test_old_history_manifests_without_a_feedback_block_still_load(tmp_path):
+    legacy = GeologicCycle(_config()).run()
+    save_history(legacy, str(tmp_path), render_frames=False)
+    manifest_path = tmp_path / "history.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest.pop("feedback")
+    manifest["config"].pop("feedback_model")
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    from world.geologic_history import history_from_json, select_saved_foundation
+
+    loaded = history_from_json(str(manifest_path))
+    assert "feedback" not in loaded
+    config = dataclasses.replace(CycleConfig(), **{
+        key: value for key, value in loaded["config"].items()
+        if key in {field.name for field in dataclasses.fields(CycleConfig)}})
+    assert config.feedback_model == "legacy"
+    selected = select_saved_foundation(str(tmp_path), 10.0)
+    assert selected["selected_age_myr"] == pytest.approx(10.0)
+
+
+def test_route_validates_the_feedback_model(tmp_path):
+    from studio_routes.geologic_history import post_history_run
+
+    bad = post_history_run(str(tmp_path), {}, {}, {
+        "seed": 1, "height": 48, "duration_myr": 100, "step_myr": 10,
+        "snapshot_interval_myr": 50, "n_plates": 4,
+        "feedback_model": "mantle_convection"})
+    assert bad.status == 400 and "feedback_model" in bad.body["error"]

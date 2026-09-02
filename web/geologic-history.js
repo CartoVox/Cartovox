@@ -123,6 +123,12 @@
             metrics.mean_land_temperature_c, 'temperature')],
           ['Axial tilt', formatOrbitMetric(orbit.obliquity_deg, 2, '°')],
           ['Orbital eccentricity', formatOrbitMetric(orbit.eccentricity, 4)],
+          ...(metrics.feedback_model && metrics.feedback_model !== 'legacy' ? [
+            ['Ice cover', formatHistoryMetric(metrics.ice_area_fraction, 'percent')],
+            ['Sea level', formatOrbitMetric(metrics.sea_level_m, 0, ' m')],
+            ['Exposed shelf', formatHistoryMetric(
+              metrics.shelf_exposed_fraction, 'percent')],
+          ] : []),
         ].map(([label, value]) =>
           `<div class="history-metric"><span>${label}</span><strong>${value}</strong></div>`
         ).join('');
@@ -649,6 +655,8 @@
               doc.getElementById('history-milankovitch').checked,
             tectonic_tempo:
               doc.getElementById('history-tectonic-tempo').value || 'measured',
+            feedback_model:
+              doc.getElementById('history-feedback-model')?.value || 'legacy',
           };
           if (state.historyMaskDirty) {
             payload.initial_mask = canvas.toDataURL('image/png');

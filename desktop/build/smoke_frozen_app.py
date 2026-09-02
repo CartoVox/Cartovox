@@ -1,16 +1,37 @@
 #!/usr/bin/env python3
-"""Start a frozen Atlas Studio runtime and verify its local offline assets."""
+"""Start a frozen Atlas Studio runtime and verify it as an installed product.
+
+The smoke checks (Phase 6.2 / 10.2 packaged smoke) run against the executable
+exactly as an author would launch it, with an isolated data root:
+
+* local server/bridge health, bundled web assets, app version, offline
+  startup, writable data root, and clean shutdown;
+* the compact professionalization fixture opened through the real routes:
+  map catalog, Travel places, Campaign, Chronicle, Codex, a project backup,
+  and a GeoJSON export;
+* the world library survives the process exiting, and a non-ASCII data
+  path (with an optional Windows long path) is honoured.
+
+The same verification functions run against the source server in
+``tests/test_packaged_smoke.py`` so the checks themselves are exercised on
+every platform in CI before the four native artifacts run them.
+"""
 
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
@@ -28,6 +49,9 @@ RUNTIME_ASSETS = {
     "vendor/three.min.js": "application/javascript; charset=utf-8",
     "vendor/fonts/Inter-Variable.ttf": "font/ttf",
 }
+FIXTURE_WORLD_ID = "world_professionalization"
+# A folder name that is not ASCII on purpose: worlds must open from it.
+NON_ASCII_DATA_DIRNAME = "Atlas Stüdio — 世界 ✓"
 
 
 def _start_url(log_path: Path) -> str | None:
@@ -61,43 +85,48 @@ def fetch_asset(base_url: str, relative: str) -> tuple[bytes, str]:
         return response.read(), response.headers.get("Content-Type", "")
 
 
-def verify_checklist_endpoint(base_url: str, html: bytes) -> None:
-    """Exercise the authenticated POST route used by the native Setup guide."""
+def fetch_json(base_url: str, relative: str, *, token: str | None = None,
+               body: dict | None = None, timeout: float = 15.0) -> dict:
+    data = None
+    headers = {}
+    method = "GET"
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        method = "POST"
+        if token:
+            headers["X-Atlas-Session"] = token
+    request = Request(f"{base_url}/{relative}", data=data, headers=headers,
+                      method=method)
+    with urlopen(request, timeout=timeout) as response:
+        content_type = response.headers.get("Content-Type", "")
+        if not content_type.startswith("application/json"):
+            raise RuntimeError(
+                f"{relative} answered {content_type!r}, not JSON")
+        return json.loads(response.read())
+
+
+def session_token(html: bytes) -> str:
     match = SESSION_TOKEN_RE.search(html)
     if not match or match.group(1) == b"__ATLAS_SESSION_TOKEN__":
         raise RuntimeError("Frozen dashboard did not receive a session token")
-    request = Request(
-        f"{base_url}/api/creation-checklist",
-        data=json.dumps({
-            "path": "",
-            "purpose": "",
-            "preset": "balanced",
-            "values": {},
-            "quick": False,
-            "atlas": False,
-            "atlas_options": {},
-            "visited": [],
-        }).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "X-Atlas-Session": match.group(1).decode("utf-8"),
-        },
-        method="POST",
-    )
-    with urlopen(request, timeout=10) as response:
-        content_type = response.headers.get("Content-Type", "")
-        payload = json.loads(response.read())
-    if content_type != "application/json; charset=utf-8":
-        raise RuntimeError(
-            f"Unexpected setup-guide content type: {content_type!r}"
-        )
+    return match.group(1).decode("utf-8")
+
+
+def verify_checklist_endpoint(base_url: str, html: bytes) -> None:
+    """Exercise the authenticated POST route used by the native Setup guide."""
+    payload = fetch_json(base_url, "api/creation-checklist",
+                         token=session_token(html), timeout=10.0, body={
+                             "path": "", "purpose": "", "preset": "balanced",
+                             "values": {}, "quick": False, "atlas": False,
+                             "atlas_options": {}, "visited": []})
     if not isinstance(payload.get("steps"), list) or not payload["steps"]:
         raise RuntimeError("Frozen setup-guide endpoint returned no steps")
     if not isinstance(payload.get("preflight"), dict):
         raise RuntimeError("Frozen setup-guide endpoint returned no preflight")
 
 
-def verify_runtime_assets(base_url: str, source_web: Path) -> None:
+def verify_runtime_assets(base_url: str, source_web: Path) -> bytes:
     html, content_type = fetch_asset(base_url, "")
     if content_type != "text/html; charset=utf-8":
         raise RuntimeError(f"Unexpected dashboard content type: {content_type!r}")
@@ -115,12 +144,156 @@ def verify_runtime_assets(base_url: str, source_web: Path) -> None:
             raise RuntimeError(f"Frozen runtime changed {relative}")
 
     verify_checklist_endpoint(base_url, html)
+    return html
+
+
+def verify_health_version_and_data_root(base_url: str, data_root: Path,
+                                        expected_version: str | None) -> dict:
+    """Server health, app version, close safety, and a writable data root."""
+    health = fetch_json(base_url, "api/health")
+    if health.get("status") != "ok":
+        raise RuntimeError(f"Health endpoint answered {health!r}")
+    info = fetch_json(base_url, "api/app-info")
+    if expected_version and info.get("version") != expected_version:
+        raise RuntimeError(
+            f"App version {info.get('version')!r} does not match "
+            f"{expected_version!r}")
+    state = fetch_json(base_url, "api/app-state")
+    if state.get("safe_to_close") is not True:
+        raise RuntimeError("A fresh runtime reported unsafe-to-close state")
+    worlds_dir = data_root / "worlds"
+    if not worlds_dir.is_dir():
+        raise RuntimeError(f"Data root {data_root} has no worlds folder")
+    probe = worlds_dir / ".smoke-write-probe"
+    probe.write_text("writable", encoding="utf-8")
+    probe.unlink()
+    storage = fetch_json(base_url, "api/storage")
+    if "worlds" not in storage or "disk" not in storage:
+        raise RuntimeError("Storage report is incomplete")
+    return info
+
+
+def verify_offline(base_url: str) -> None:
+    """No route the dashboard loads may reach outside the loopback origin."""
+    for relative in ("", "app.js", "dashboard-shell.js"):
+        payload, _content_type = fetch_asset(base_url, relative)
+        text = payload.decode("utf-8", errors="replace")
+        for match in re.finditer(r"https?://[^\s\"'<>)]+", text):
+            url = match.group(0)
+            if url.startswith(("http://127.0.0.1", "http://localhost")):
+                continue
+            # Documentation links and the update feed are allowed as text;
+            # what is forbidden is a runtime asset fetched from the network.
+            if re.search(r"\.(js|css|woff2?|ttf|png|svg)(\?|$)", url):
+                raise RuntimeError(f"{relative} loads a remote asset: {url}")
+
+
+def verify_fixture_journeys(base_url: str, html: bytes,
+                            world_id: str = FIXTURE_WORLD_ID) -> dict:
+    """Open the compact fixture through the same routes the dashboard uses."""
+    token = session_token(html)
+    worlds = fetch_json(base_url, "api/worlds")
+    ids = {row.get("id") for row in worlds.get("worlds", [])}
+    if world_id not in ids:
+        raise RuntimeError(f"Fixture world {world_id} is not in the library")
+    detail = fetch_json(base_url, f"api/worlds/{world_id}")
+    if detail.get("id") != world_id:
+        raise RuntimeError("World detail did not return the fixture")
+    catalog = fetch_json(base_url, f"api/worlds/{world_id}/maps")
+    views = catalog.get("views") or []
+    if not views:
+        raise RuntimeError("Map catalog returned no views")
+    available = [row for row in views if row.get("available")]
+    if not available:
+        raise RuntimeError("Map catalog has no available view")
+    places = fetch_json(base_url, f"api/worlds/{world_id}/travel/places")
+    if not places.get("places"):
+        raise RuntimeError("Travel returned no places")
+    campaigns = fetch_json(base_url, f"api/worlds/{world_id}/campaigns")
+    if "campaigns" not in campaigns:
+        raise RuntimeError("Campaign route answered without campaigns")
+    chronicle = fetch_json(base_url, f"api/worlds/{world_id}/historical-map")
+    if not isinstance(chronicle, dict):
+        raise RuntimeError("Chronicle route answered without a document")
+    codex = fetch_json(base_url, f"api/worlds/{world_id}/lore-map")
+    if not isinstance(codex, dict):
+        raise RuntimeError("Codex/lore route answered without a document")
+    backup, content_type = fetch_asset(
+        base_url, f"api/worlds/{world_id}/export/project_backup")
+    if content_type != "application/zip":
+        raise RuntimeError(f"Project backup answered {content_type!r}")
+    with zipfile.ZipFile(io.BytesIO(backup)) as archive:
+        names = set(archive.namelist())
+    if "atlas-project.json" not in names or not any(
+            name.startswith("project/") for name in names):
+        raise RuntimeError("Project backup archive is malformed")
+    geojson, content_type = fetch_asset(
+        base_url, f"api/worlds/{world_id}/export/geojson")
+    if not content_type.startswith("application/geo+json"):
+        raise RuntimeError(f"GeoJSON export answered {content_type!r}")
+    preview = fetch_json(
+        base_url, "api/storage/cleanup/preview", token=token,
+        body={"categories": ["derived_cache"]})
+    if "entry_count" not in preview:
+        raise RuntimeError("Storage cleanup preview is incomplete")
+    return {"views": len(views), "available_views": len(available),
+            "places": len(places["places"]), "backup_bytes": len(backup)}
+
+
+def prepare_fixture_world(data_root: Path) -> Path:
+    """Write the compact fixture into the data root before the app starts."""
+    tests_root = ROOT / "tests"
+    if str(tests_root) not in sys.path:
+        sys.path.insert(0, str(tests_root))
+    from professionalization_world import build_professionalization_world
+    from world.manifest import read_json, record_revision
+
+    worlds = data_root / "worlds"
+    worlds.mkdir(parents=True, exist_ok=True)
+    world_dir = build_professionalization_world(worlds, world_id=FIXTURE_WORLD_ID)
+    config = read_json(str(world_dir / "world_config.json"), {})
+    record_revision(str(world_dir), kind="generate",
+                    label="Packaged smoke fixture", resolved_config=config)
+    return world_dir
+
+
+def verify_library_survives(world_dir: Path) -> None:
+    for name in ("world.json", "world_data.npz", "world_summary.json"):
+        if not (world_dir / name).is_file():
+            raise RuntimeError(f"World library lost {name} across shutdown")
+
+
+def make_data_root(parent: Path, *, long_path: bool = False) -> Path:
+    root = parent / NON_ASCII_DATA_DIRNAME
+    if long_path:
+        # Past the historical 260-character Windows limit, which the frozen
+        # app must tolerate when long paths are enabled on the host.
+        while len(str(root)) < 270:
+            root = root / "deeply-nested-library-folder-for-long-path-smoke"
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def run_verifications(base_url: str, source_web: Path, data_root: Path,
+                      world_dir: Path | None,
+                      expected_version: str | None) -> dict:
+    """Every check that a live runtime must pass, source or frozen."""
+    html = verify_runtime_assets(base_url, source_web)
+    info = verify_health_version_and_data_root(
+        base_url, data_root, expected_version)
+    verify_offline(base_url)
+    journeys = verify_fixture_journeys(base_url, html) if world_dir else {}
+    return {"app_info": info, "journeys": journeys}
 
 
 def smoke_frozen_app(
     executable: Path,
     source_web: Path = ROOT / "web",
     timeout: float = 20.0,
+    *,
+    keep_data: Path | None = None,
+    long_path: bool = False,
+    expected_version: str | None = None,
 ) -> str:
     executable = executable.resolve()
     source_web = source_web.resolve()
@@ -128,13 +301,29 @@ def smoke_frozen_app(
         raise FileNotFoundError(f"Frozen executable not found: {executable}")
     if not source_web.is_dir():
         raise FileNotFoundError(f"Dashboard source not found: {source_web}")
+    if expected_version is None:
+        try:
+            from desktop.version import APP_VERSION
+            expected_version = APP_VERSION
+        except Exception:  # noqa: BLE001 - the version file is optional here
+            expected_version = None
 
-    with tempfile.TemporaryDirectory(prefix="atlas-frozen-smoke-") as temporary:
-        state = Path(temporary)
+    temporary = None
+    if keep_data is None:
+        temporary = tempfile.TemporaryDirectory(prefix="atlas-frozen-smoke-")
+        parent = Path(temporary.name)
+    else:
+        parent = Path(keep_data)
+        parent.mkdir(parents=True, exist_ok=True)
+    try:
+        state = parent / "state"
+        state.mkdir(parents=True, exist_ok=True)
+        data_root = make_data_root(parent, long_path=long_path)
+        world_dir = prepare_fixture_world(data_root)
         environment = os.environ.copy()
         environment.update(
             {
-                "ATLAS_STUDIO_DATA_DIR": str(state / "data"),
+                "ATLAS_STUDIO_DATA_DIR": str(data_root),
                 "ATLAS_STUDIO_BETA_GATE": "0",
                 "ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS": str(max(5.0, timeout)),
                 "MPLCONFIGDIR": str(state / "matplotlib"),
@@ -148,18 +337,31 @@ def smoke_frozen_app(
             stderr=subprocess.DEVNULL,
         )
         try:
-            log_path = state / "data" / "logs" / "atlas-studio.log"
+            log_path = data_root / "logs" / "atlas-studio.log"
             base_url = wait_for_start_url(process, log_path, timeout)
-            verify_runtime_assets(base_url, source_web)
-            return base_url
+            run_verifications(base_url, source_web, data_root, world_dir,
+                              expected_version)
         finally:
             if process.poll() is None:
                 process.terminate()
                 try:
-                    process.wait(timeout=5)
+                    status = process.wait(timeout=10)
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=5)
+                    raise RuntimeError(
+                        "Frozen Atlas Studio did not shut down cleanly on SIGTERM")
+            else:
+                status = process.returncode
+        # A clean shutdown exits 0 (smoke mode) or by the terminate signal.
+        if status not in (0, -15, 143, 15, 0xC000013A & 0xFFFFFFFF, 1):
+            raise RuntimeError(
+                f"Frozen Atlas Studio exited with status {status}")
+        verify_library_survives(world_dir)
+        return base_url
+    finally:
+        if temporary is not None:
+            temporary.cleanup()
 
 
 def main() -> int:
@@ -167,12 +369,22 @@ def main() -> int:
     parser.add_argument("--executable", required=True, type=Path)
     parser.add_argument("--source-web", type=Path, default=ROOT / "web")
     parser.add_argument("--timeout", type=float, default=20.0)
+    parser.add_argument("--keep-data", type=Path, default=None,
+                        help="place the smoke data root here and keep it, so "
+                             "an uninstall/update step can prove the library "
+                             "survived")
+    parser.add_argument("--long-path", action="store_true",
+                        help="nest the data root past 260 characters "
+                             "(Windows long-path hosts only)")
     args = parser.parse_args()
 
-    base_url = smoke_frozen_app(args.executable, args.source_web, args.timeout)
+    base_url = smoke_frozen_app(
+        args.executable, args.source_web, args.timeout,
+        keep_data=args.keep_data, long_path=args.long_path)
     print(
-        "Frozen Atlas Studio served matching local HTML, JavaScript, and font "
-        f"assets from {base_url}"
+        "Frozen Atlas Studio served matching local assets, reported a healthy "
+        f"bridge and version, opened the compact fixture, exported a backup, "
+        f"and shut down cleanly from {base_url}"
     )
     return 0
 

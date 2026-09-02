@@ -1,0 +1,322 @@
+"""Deep Time geological-history reads, previews, runs, and era selection."""
+
+from __future__ import annotations
+
+import base64
+from collections.abc import Callable, Mapping, Sequence
+import dataclasses
+from dataclasses import dataclass
+import io
+import os
+import re
+from typing import Any, Literal
+import urllib.parse
+import uuid
+
+from PIL import Image
+
+from studio_routes.parsers import (
+    BinaryResponse, FileResponse, JsonResponse, RouteResponse, query_value,
+)
+from world.manifest import read_json
+
+
+Query = Mapping[str, Sequence[str]]
+Context = Mapping[str, Callable[..., Any]]
+HISTORIES_DIRNAME = ".geologic-history"
+
+
+@dataclass(frozen=True)
+class HistoryRoute:
+    method: Literal["GET", "POST"]
+    pattern: str
+    expression: re.Pattern[str]
+    adapter: Callable[..., RouteResponse]
+
+
+def histories_dir(worlds_root: str) -> str:
+    """Resolved per call, like every other Atlas data path."""
+    return os.path.join(worlds_root, HISTORIES_DIRNAME)
+
+
+def history_dir(worlds_root: str, history_id: str) -> str:
+    """Resolve an opaque history id without permitting path traversal."""
+    clean = str(history_id or "")
+    if not clean.startswith("history_") or not clean.replace("_", "").isalnum():
+        raise ValueError("invalid geological history id")
+    return os.path.join(histories_dir(worlds_root), clean)
+
+
+def history_response(history_id: str,
+                     manifest: Mapping[str, Any]) -> dict[str, Any]:
+    """Add local HTTP frame URLs to a durable history manifest."""
+    public = dict(manifest)
+    public["id"] = history_id
+    public["snapshots"] = []
+    for snapshot in manifest.get("snapshots") or []:
+        row = dict(snapshot)
+        if row.get("frame"):
+            filename = os.path.basename(str(row["frame"]))
+            row["frame_url"] = (
+                f"/api/geologic-history/{urllib.parse.quote(history_id)}/frame/"
+                f"{urllib.parse.quote(filename)}")
+        public["snapshots"].append(row)
+    return public
+
+
+def list_geologic_histories(worlds_root: str) -> list[dict[str, Any]]:
+    root = histories_dir(worlds_root)
+    if not os.path.isdir(root):
+        return []
+    rows = []
+    for history_id in sorted(os.listdir(root), reverse=True):
+        try:
+            directory = history_dir(worlds_root, history_id)
+        except ValueError:
+            continue
+        manifest = read_json(os.path.join(directory, "history.json"), {})
+        if manifest.get("kind") != "geologic-cycle-history":
+            continue
+        config = manifest.get("config") or {}
+        selected = manifest.get("selected_foundation") or {}
+        rows.append({
+            "id": history_id,
+            "seed": config.get("seed"),
+            "duration_myr": config.get("duration_myr"),
+            "snapshot_count": len(manifest.get("snapshots") or []),
+            "selected_age_myr": selected.get("selected_age_myr"),
+            "modified_at": os.path.getmtime(
+                os.path.join(directory, "history.json")),
+        })
+    return sorted(rows, key=lambda row: row["modified_at"], reverse=True)
+
+
+# ---------------------------------------------------------------------------
+# GET adapters
+# ---------------------------------------------------------------------------
+
+def get_histories(worlds_root: str, _query: Query,
+                  _params: Mapping[str, str], _body: Mapping[str, Any]) -> JsonResponse:
+    return JsonResponse({"histories": list_geologic_histories(worlds_root)})
+
+
+def get_initial_continent(_worlds_root: str, query: Query,
+                          _params: Mapping[str, str],
+                          _body: Mapping[str, Any]) -> BinaryResponse:
+    from world.geologic_history import (CycleConfig,
+                                        render_initial_continent_preview)
+
+    seed = max(-2147483648, min(
+        2147483647, int(query_value(query, "seed", "60613") or "60613")))
+    height = max(48, min(
+        180, int(query_value(query, "height", "180") or "180")))
+    continent_fraction = max(0.08, min(
+        0.65, float(query_value(query, "continental_fraction", "0.36")
+                    or "0.36")))
+    cfg = dataclasses.replace(
+        CycleConfig(), seed=seed, width=height * 2, height=height,
+        continental_fraction=continent_fraction)
+    body = render_initial_continent_preview(cfg)
+    return BinaryResponse(
+        body, "image/png", body_etag=True,
+        cache_control="private, max-age=300")
+
+
+def get_history(worlds_root: str, _query: Query, params: Mapping[str, str],
+                _body: Mapping[str, Any]) -> JsonResponse:
+    try:
+        history_id = urllib.parse.unquote(params["history_id"])
+        directory = history_dir(worlds_root, history_id)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    manifest = read_json(os.path.join(directory, "history.json"), {})
+    if manifest.get("kind") == "geologic-cycle-history":
+        return JsonResponse(history_response(history_id, manifest))
+    return JsonResponse({"error": "Geological history not found"}, 404)
+
+
+def get_history_frame(worlds_root: str, _query: Query,
+                      params: Mapping[str, str],
+                      _body: Mapping[str, Any]) -> RouteResponse:
+    from world.geologic_history import ensure_saved_history_frame
+
+    try:
+        history_id = urllib.parse.unquote(params["history_id"])
+        directory = history_dir(worlds_root, history_id)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    raw_name = urllib.parse.unquote(params["path"])
+    filename = os.path.basename(raw_name)
+    if filename != raw_name:
+        return JsonResponse({"error": "Invalid frame path"}, 400)
+    frame_path = os.path.join(directory, "frames", filename)
+    try:
+        frame_path = ensure_saved_history_frame(directory, filename)
+    except (FileNotFoundError, OSError, ValueError, KeyError):
+        # Histories created by very early prototypes may not retain every
+        # numeric layer. Their original frame remains usable.
+        pass
+    return FileResponse(frame_path)
+
+
+def get_unknown_history_route(_worlds_root: str, _query: Query,
+                              _params: Mapping[str, str],
+                              _body: Mapping[str, Any]) -> JsonResponse:
+    return JsonResponse({"error": "Geological history route not found"}, 404)
+
+
+# ---------------------------------------------------------------------------
+# POST adapters
+# ---------------------------------------------------------------------------
+
+def post_history_run(worlds_root: str, _query: Query,
+                     _params: Mapping[str, str],
+                     body: Mapping[str, Any]) -> JsonResponse:
+    from world.geologic_history import (
+        CycleConfig, GeologicCycle, load_initial_mask, save_history,
+        with_tectonic_tempo)
+
+    try:
+        seed = int(body.get("seed", 60613))
+        height = max(48, min(180, int(body.get("height", 120))))
+        duration = max(100.0, min(800.0, float(body.get("duration_myr", 420))))
+        step = max(2.0, min(15.0, float(body.get("step_myr", 5))))
+        snapshot_interval = max(
+            step, min(100.0, float(body.get("snapshot_interval_myr", 20))))
+        if duration / step > 400:
+            raise ValueError("This run requests too many geological time steps")
+        if duration / snapshot_interval > 80:
+            raise ValueError("This run requests too many timeline snapshots")
+        plates = max(3, min(36, int(body.get("n_plates", 12))))
+        continent_fraction = max(
+            0.08, min(0.65, float(body.get("continental_fraction", 0.36))))
+        star_luminosity = max(
+            0.05, min(20.0, float(body.get("star_luminosity_solar", 1.0))))
+        orbital_distance = max(
+            0.05, min(50.0, float(body.get("orbital_distance_au", 1.0))))
+        cfg = dataclasses.replace(
+            CycleConfig(), seed=seed, width=height * 2, height=height,
+            duration_myr=duration, step_myr=step,
+            snapshot_interval_myr=snapshot_interval, n_plates=plates,
+            continental_fraction=continent_fraction,
+            star_luminosity_solar=star_luminosity,
+            orbital_distance_au=orbital_distance,
+            milankovitch_enabled=bool(
+                body.get("milankovitch_enabled", True)),
+            breakup_end_myr=duration * 0.36,
+            convergence_start_myr=duration * 0.46)
+        cfg = with_tectonic_tempo(
+            cfg, str(body.get("tectonic_tempo", "measured")))
+        feedback_model = str(body.get("feedback_model") or "legacy").strip()
+        cfg = dataclasses.replace(cfg, feedback_model=feedback_model).validate()
+
+        history_id = f"history_{uuid.uuid4().hex[:12]}"
+        directory = history_dir(worlds_root, history_id)
+        os.makedirs(directory, exist_ok=False)
+        initial_mask = None
+        mask_data = body.get("initial_mask")
+        if mask_data:
+            if not isinstance(mask_data, str) or "," not in mask_data:
+                raise ValueError("initial continent drawing is not a valid image")
+            header, encoded = mask_data.split(",", 1)
+            if header != "data:image/png;base64":
+                raise ValueError("initial continent drawing must be a PNG")
+            raw = base64.b64decode(encoded, validate=True)
+            if len(raw) > 8 * 1024 * 1024:
+                raise ValueError("initial continent drawing is too large")
+            with Image.open(io.BytesIO(raw)) as image:
+                image.verify()
+            mask_path = os.path.join(directory, "initial_continent.png")
+            with open(mask_path, "wb") as handle:
+                handle.write(raw)
+            initial_mask = load_initial_mask(mask_path, cfg.width, cfg.height)
+
+        history = GeologicCycle(cfg, initial_mask).run()
+        selected_age = float(body.get("selected_age_myr", duration))
+        manifest = save_history(
+            history, directory, selected_age_myr=selected_age,
+            render_frames=True)
+        return JsonResponse(history_response(history_id, manifest), 201)
+    except Exception as exc:  # the historical route reported every failure
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def post_history_select(worlds_root: str, _query: Query,
+                        params: Mapping[str, str],
+                        body: Mapping[str, Any]) -> JsonResponse:
+    from world.geologic_history import select_saved_foundation
+
+    try:
+        history_id = urllib.parse.unquote(params["history_id"])
+        directory = history_dir(worlds_root, history_id)
+        if not os.path.isdir(directory):
+            return JsonResponse({"error": "Geological history not found"}, 404)
+        foundation = select_saved_foundation(
+            directory, body.get("age_myr", 0))
+        manifest = read_json(os.path.join(directory, "history.json"), {})
+        return JsonResponse({
+            "foundation": foundation,
+            "history": history_response(history_id, manifest),
+        })
+    except Exception as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def _route(method: Literal["GET", "POST"], pattern: str, expression: str,
+           adapter: Callable[..., RouteResponse]) -> HistoryRoute:
+    return HistoryRoute(method, pattern, re.compile(expression), adapter)
+
+
+HISTORY_ROUTES = (
+    _route("GET", "/api/geologic-histories", r"^/api/geologic-histories$",
+           get_histories),
+    _route("GET", "/api/geologic-history/initial-continent",
+           r"^/api/geologic-history/initial-continent$",
+           get_initial_continent),
+    _route("GET", "/api/geologic-history/{history_id}",
+           r"^/api/geologic-history/(?P<history_id>[^/]+)$", get_history),
+    _route("GET", "/api/geologic-history/{history_id}/frame/{path}",
+           r"^/api/geologic-history/(?P<history_id>[^/]+)/frame/(?P<path>[^/]+)$",
+           get_history_frame),
+    _route("POST", "/api/geologic-history/run",
+           r"^/api/geologic-history/run$", post_history_run),
+    _route("POST", "/api/geologic-history/{history_id}/select",
+           r"^/api/geologic-history/(?P<history_id>[^/]+)/select$",
+           post_history_select),
+)
+
+
+def dispatch_history_route(
+    method: str,
+    path: str,
+    *,
+    worlds_root: str,
+    query: Query | None = None,
+    body: Mapping[str, Any] | None = None,
+) -> RouteResponse | None:
+    """Dispatch a geological-history route, or return None."""
+
+    for route in HISTORY_ROUTES:
+        if route.method != method:
+            continue
+        match = route.expression.fullmatch(path)
+        if match is None:
+            continue
+        return route.adapter(
+            worlds_root, query or {}, match.groupdict(), body or {})
+    if method == "GET" and path.startswith("/api/geologic-history/"):
+        # The historical dispatcher answered every other shape under this
+        # prefix with a governed 404 rather than falling through to static
+        # file lookup.
+        parts = path.strip("/").split("/")
+        if len(parts) < 3:
+            return JsonResponse({"error": "Geological history not found"}, 404)
+        try:
+            history_dir(worlds_root, urllib.parse.unquote(parts[2]))
+        except ValueError as exc:
+            return JsonResponse({"error": str(exc)}, 400)
+        return get_unknown_history_route(worlds_root, {}, {}, {})
+    if method == "POST" and path.startswith("/api/geologic-history/") and (
+            path.endswith("/select")):
+        return JsonResponse({"error": "Invalid geological history route"}, 404)
+    return None

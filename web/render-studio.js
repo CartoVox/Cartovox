@@ -419,8 +419,10 @@
               `/api/worlds/${encodeURIComponent(worldId)}/render-studio/job`);
             const job = await response.json();
             if (!currentWorld(version, pollVersion, worldId)) return;
-            if (job.status === 'running') {
-              progress.textContent = `${job.progress}% — ${job.current_step}`;
+            if (job.status === 'running' || job.status === 'queued') {
+              progress.textContent = job.status === 'queued'
+                ? `Queued — ${job.current_step}`
+                : `${job.progress}% — ${job.current_step}`;
               return;
             }
             stopPolling();

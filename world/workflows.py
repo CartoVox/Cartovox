@@ -60,9 +60,18 @@ MAP_LIBRARY_VIEWS = (
     "civilization",
 )
 
+# Decision-oriented maps and the landmark/route sheet joined after the
+# scientific tour; they are routed through their own concise tour task.
+DECISION_MAP_VIEWS = (
+    "water_security", "agricultural_calendar", "floodplain_exposure",
+    "maritime_accessibility", "border_trade", "sea_level_scenario",
+    "landmarks_routes", "moisture_provenance", "ridge_systems",
+)
+
 MAP_VIEW_ROUTES = {
     **{view: "map_library" for view in MAP_LIBRARY_VIEWS},
     **{view: "capability_tour:scientific_maps" for view in LATE_MAP_VIEWS},
+    **{view: "capability_tour:decision_maps" for view in DECISION_MAP_VIEWS},
 }
 
 # Runtime-discovered catalogue products are families rather than a finite
@@ -299,6 +308,20 @@ CAPABILITY_TOUR: tuple = (
         "element": "layer-bar",
         "prepare": "map_views",
         "map_views": LATE_MAP_VIEWS,
+        "requires_world": True,
+    },
+    {
+        "id": "decision_maps",
+        "label": "Explore the decision maps",
+        "summary": "Open water security, growing windows, floodplain "
+                   "exposure, maritime accessibility, border friction, the "
+                   "sea-level scenario, moisture provenance, ridge systems, "
+                   "and the landmark and route sheet from the live map "
+                   "library.",
+        "tab": "studio",
+        "element": "layer-bar",
+        "prepare": "map_views",
+        "map_views": DECISION_MAP_VIEWS,
         "requires_world": True,
     },
     {

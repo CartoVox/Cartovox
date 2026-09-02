@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 from world.calibration import COHORTS, run_calibration
+from world.calibration_world import WORLD_COHORTS, run_world_calibration
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -18,11 +19,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--drift-note", default="")
     parser.add_argument("--write-baseline", type=Path)
+    parser.add_argument("--worlds", action="store_true",
+                        help="generate compact saved worlds and record the "
+                             "full climate/hydrology/ecology/society/health/"
+                             "performance collectors instead of the fast "
+                             "structural preview")
+    parser.add_argument("--keep-worlds", action="store_true",
+                        help="keep the generated cohort worlds on disk")
+    parser.add_argument("--seeds", type=int, nargs="*",
+                        help="override the cohort seeds (full-world runs only)")
     args = parser.parse_args(argv)
 
-    result = run_calibration(
-        args.cohort, preset=args.preset, out_dir=args.out,
-        baseline_path=args.baseline, drift_note=args.drift_note)
+    if args.worlds:
+        result = run_world_calibration(
+            args.cohort, preset=args.preset, out_dir=args.out,
+            baseline_path=args.baseline, drift_note=args.drift_note,
+            keep_worlds=args.keep_worlds, seeds=args.seeds)
+    else:
+        result = run_calibration(
+            args.cohort, preset=args.preset, out_dir=args.out,
+            baseline_path=args.baseline, drift_note=args.drift_note)
     if args.write_baseline:
         args.write_baseline.parent.mkdir(parents=True, exist_ok=True)
         args.write_baseline.write_text(

@@ -10,7 +10,7 @@ CANDIDATES = (ROOT / "web" / "candidate-workspace.js").read_text(
 CREATE_CONTROLS = (
     ROOT / "web" / "create-generation-controls.js").read_text(encoding="utf-8")
 MARKUP = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
-SERVER = (ROOT / "studio.py").read_text(encoding="utf-8")
+SERVER = (ROOT / "studio_routes" / "actions.py").read_text(encoding="utf-8")
 
 
 def test_controlled_variations_request_and_describe_all_24_cards():

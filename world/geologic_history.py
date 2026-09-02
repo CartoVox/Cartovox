@@ -18,6 +18,7 @@ from __future__ import annotations
 import dataclasses
 import io
 import json
+import math
 import os
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
@@ -107,6 +108,15 @@ class CycleConfig:
     eccentricity_long_amplitude: float = 0.012
     eccentricity_long_period_myr: float = 0.405
     precession_period_myr: float = 0.023
+    # Opt-in feedback progression (Phase 8.4).  ``legacy`` reproduces the
+    # established Deep Time model exactly; each named model enables a
+    # documented, versioned set of feedback steps.
+    feedback_model: str = "legacy"
+    ice_threshold_c: float = -6.0
+    ice_thickness_per_degree_m: float = 160.0
+    ice_max_thickness_m: float = 3400.0
+    albedo_cooling_c: float = 5.0
+    albedo_global_cooling_c: float = 10.0
 
     def validate(self) -> "CycleConfig":
         if self.width < 24 or self.height < 12:
@@ -129,7 +139,62 @@ class CycleConfig:
                self.eccentricity_long_period_myr,
                self.precession_period_myr) <= 0.0:
             raise ValueError("Milankovitch periods must be positive")
+        if self.feedback_model not in FEEDBACK_MODELS:
+            choices = ", ".join(FEEDBACK_MODELS)
+            raise ValueError(f"feedback_model must be one of: {choices}")
+        if self.ice_thickness_per_degree_m < 0 or self.ice_max_thickness_m < 0:
+            raise ValueError("ice thickness controls must be non-negative")
         return self
+
+
+FEEDBACK_SCHEMA_VERSION = 1
+FEEDBACK_STEPS = (
+    "glacial_loading", "isostatic_rebound", "ice_sea_level",
+    "coastline_shelf_response", "albedo_feedback",
+)
+FEEDBACK_MODELS = {
+    "legacy": {
+        "label": "Current Deep Time model (no ice feedbacks)",
+        "steps": (),
+    },
+    "ice_isostasy_v1": {
+        "label": "Ice, isostasy, and sea level (v1)",
+        "steps": FEEDBACK_STEPS,
+    },
+}
+ICE_DENSITY = 917.0
+WATER_DENSITY = 1027.0
+MANTLE_DENSITY = 3300.0
+ISOSTATIC_RESPONSE_MYR = 0.01
+
+
+def feedback_description(config: "CycleConfig") -> Dict[str, object]:
+    """The versioned, author-facing statement of what a run fed back."""
+    model = FEEDBACK_MODELS[config.feedback_model]
+    return {
+        "schema_version": FEEDBACK_SCHEMA_VERSION,
+        "model": config.feedback_model,
+        "label": model["label"],
+        "steps": {step: step in model["steps"] for step in FEEDBACK_STEPS},
+        "time_resolution_myr": float(config.step_myr),
+        "assumptions": [
+            "One explicit feedback iteration per time step; ice sheets and "
+            "isostasy are treated as in equilibrium with the step's climate "
+            "because both respond in tens of thousands of years, far below "
+            "the step resolution.",
+            "Ice thickness grows linearly with annual-mean cold below the ice "
+            "threshold and is capped; it is a proxy, not an ice-sheet model.",
+            "Isostatic depression is the Airy ratio of ice to mantle density; "
+            "no flexural rigidity or mantle viscosity is modelled.",
+            "Sea level falls by the ice volume spread over the ocean area; no "
+            "thermal expansion, no geoid change.",
+            "Coastline and shelf response is the exposure of crust between the "
+            "lowered sea level and the datum; no shelf sedimentation.",
+            "Albedo feedback is a linear cooling where ice sits plus a global "
+            "term scaled by ice area; no radiative transfer.",
+            "This is not thermochemical mantle physics or celestial mechanics.",
+        ],
+    }
 
 
 TECTONIC_TEMPO_PROFILES = {
@@ -176,6 +241,9 @@ class GeologicState:
     last_event_myr: np.ndarray
     temperature_c: np.ndarray
     precipitation_mm: np.ndarray
+    ice_thickness_m: Optional[np.ndarray] = None
+    isostatic_depression_m: Optional[np.ndarray] = None
+    sea_level_m: float = 0.0
 
     def copy(self) -> "GeologicState":
         return GeologicState(
@@ -191,7 +259,20 @@ class GeologicState:
             last_event_myr=self.last_event_myr.copy(),
             temperature_c=self.temperature_c.copy(),
             precipitation_mm=self.precipitation_mm.copy(),
+            ice_thickness_m=(None if self.ice_thickness_m is None
+                             else self.ice_thickness_m.copy()),
+            isostatic_depression_m=(
+                None if self.isostatic_depression_m is None
+                else self.isostatic_depression_m.copy()),
+            sea_level_m=float(self.sea_level_m),
         )
+
+    @property
+    def relative_elevation_m(self) -> np.ndarray:
+        """Elevation against the era's sea level (identical when it is zero)."""
+        if not self.sea_level_m:
+            return self.elevation_m
+        return self.elevation_m - np.float32(self.sea_level_m)
 
 
 @dataclass
@@ -851,8 +932,11 @@ class GeologicCycle:
             "terrane_suture": int(suture.sum()),
         }
 
-    def _climate(self, time_myr: float, elevation_m: np.ndarray):
+    def _climate(self, time_myr: float, elevation_m: np.ndarray,
+                 sea_level_m: float = 0.0):
         cfg, g = self.cfg, self.grid
+        if sea_level_m:
+            elevation_m = elevation_m - np.float32(sea_level_m)
         orbit = milankovitch_state(cfg, time_myr)
         self._last_orbital_state = orbit.to_dict()
         progress = np.clip(time_myr / max(cfg.duration_myr, 1e-9), 0.0, 1.0)
@@ -914,20 +998,92 @@ class GeologicCycle:
         fields, events = self._transport(dt)
         self._apply_sutures()
         new_time = self.state.time_myr + dt
-        temperature, precipitation = self._climate(new_time, fields["elevation_m"])
+        if not FEEDBACK_MODELS[self.cfg.feedback_model]["steps"]:
+            temperature, precipitation = self._climate(
+                new_time, fields["elevation_m"])
+            self.state = GeologicState(
+                time_myr=new_time,
+                temperature_c=temperature.astype(np.float32),
+                precipitation_mm=precipitation.astype(np.float32),
+                **fields)
+            return events
+        sea_level = float(self.state.sea_level_m)
+        temperature, precipitation = self._climate(
+            new_time, fields["elevation_m"], sea_level)
+        feedback = self._feedbacks(dt, fields["elevation_m"], temperature,
+                                   sea_level)
         self.state = GeologicState(
             time_myr=new_time,
-            temperature_c=temperature.astype(np.float32),
+            temperature_c=feedback["temperature_c"].astype(np.float32),
             precipitation_mm=precipitation.astype(np.float32),
-            **fields)
+            ice_thickness_m=feedback["ice_thickness_m"],
+            isostatic_depression_m=feedback["isostatic_depression_m"],
+            sea_level_m=feedback["sea_level_m"],
+            **{**fields, "elevation_m": feedback["elevation_m"]})
+        events["ice_cells"] = int(np.count_nonzero(feedback["ice_thickness_m"] > 0))
         return events
+
+    def _feedbacks(self, dt_myr: float, elevation_m: np.ndarray,
+                   temperature_c: np.ndarray,
+                   sea_level_m: float) -> Dict[str, object]:
+        """One explicit feedback iteration at the step's time resolution."""
+        cfg, g = self.cfg, self.grid
+        steps = FEEDBACK_MODELS[cfg.feedback_model]["steps"]
+        elevation = np.asarray(elevation_m, dtype=np.float32).copy()
+        temperature = np.asarray(temperature_c, dtype=np.float32).copy()
+        land = (elevation - np.float32(sea_level_m)) > 0.0
+        previous_ice = (self.state.ice_thickness_m
+                        if self.state.ice_thickness_m is not None
+                        else np.zeros(elevation.shape, dtype=np.float32))
+        previous_depression = (
+            self.state.isostatic_depression_m
+            if self.state.isostatic_depression_m is not None
+            else np.zeros(elevation.shape, dtype=np.float32))
+
+        ice = np.zeros(elevation.shape, dtype=np.float32)
+        if "glacial_loading" in steps:
+            cold = np.clip(cfg.ice_threshold_c - temperature, 0.0, None)
+            ice = np.where(land, np.minimum(
+                cold * cfg.ice_thickness_per_degree_m,
+                cfg.ice_max_thickness_m), 0.0).astype(np.float32)
+
+        if "albedo_feedback" in steps and ice.any():
+            ice_area = float(g.cell_area_km2[ice > 0].sum() / g.total_area_km2)
+            temperature -= np.float32(cfg.albedo_cooling_c) * (ice > 0)
+            temperature -= np.float32(cfg.albedo_global_cooling_c * ice_area)
+
+        depression = previous_depression
+        if "isostatic_rebound" in steps:
+            target = (ice * (ICE_DENSITY / MANTLE_DENSITY)).astype(np.float32)
+            response = 1.0 - math.exp(-dt_myr / ISOSTATIC_RESPONSE_MYR)
+            depression = (previous_depression
+                          + (target - previous_depression) * response
+                          ).astype(np.float32)
+            elevation -= depression - previous_depression
+
+        new_sea_level = float(sea_level_m)
+        if "ice_sea_level" in steps:
+            ice_volume_km3 = float(np.sum(ice * 1e-3 * g.cell_area_km2))
+            ocean_area = max(float(g.cell_area_km2[~land].sum()), 1e-9)
+            drop_m = ice_volume_km3 * (ICE_DENSITY / WATER_DENSITY) / ocean_area * 1e3
+            new_sea_level = -drop_m
+        # ``coastline_shelf_response`` is the exposure of crust between the
+        # lowered sea level and the datum; it needs no state beyond the sea
+        # level itself and is reported in the metrics.
+        return {
+            "temperature_c": temperature,
+            "elevation_m": elevation,
+            "ice_thickness_m": ice,
+            "isostatic_depression_m": depression.astype(np.float32),
+            "sea_level_m": new_sea_level,
+        }
 
     # -- snapshots and metrics ---------------------------------------
 
     def _metrics(self, state: GeologicState) -> Dict[str, object]:
         g = self.grid
         continental = state.crust_kind == CONTINENTAL
-        land = state.elevation_m > 0.0
+        land = state.relative_elevation_m > 0.0
         continental_area = float(g.cell_area_km2[continental].sum())
         # Raster crumbs remain in the numerical state but are not promoted to
         # named continents in timeline metrics.
@@ -953,6 +1109,29 @@ class GeologicCycle:
             "mean_land_precipitation_mm": float(
                 np.mean(state.precipitation_mm[land])) if land.any() else 0.0,
             "orbital_state": dict(getattr(self, "_last_orbital_state", {})),
+            **self._feedback_metrics(state),
+        }
+
+    def _feedback_metrics(self, state: GeologicState) -> Dict[str, object]:
+        if not FEEDBACK_MODELS[self.cfg.feedback_model]["steps"]:
+            return {}
+        g = self.grid
+        ice = (state.ice_thickness_m if state.ice_thickness_m is not None
+               else np.zeros(state.elevation_m.shape, dtype=np.float32))
+        depression = (state.isostatic_depression_m
+                      if state.isostatic_depression_m is not None
+                      else np.zeros(state.elevation_m.shape, dtype=np.float32))
+        shelf = (state.elevation_m <= 0.0) & (state.relative_elevation_m > 0.0)
+        return {
+            "feedback_model": self.cfg.feedback_model,
+            "ice_area_fraction": float(g.cell_area_km2[ice > 0].sum()
+                                       / g.total_area_km2),
+            "ice_volume_km3": float(np.sum(ice * 1e-3 * g.cell_area_km2)),
+            "sea_level_m": float(state.sea_level_m),
+            "mean_isostatic_depression_m": float(np.mean(depression[ice > 0]))
+            if (ice > 0).any() else 0.0,
+            "shelf_exposed_fraction": float(
+                g.cell_area_km2[shelf].sum() / g.total_area_km2),
         }
 
     def _snapshot(self, events: Optional[Dict[str, int]] = None) -> GeologicSnapshot:
@@ -979,7 +1158,7 @@ class GeologicCycle:
                      self.cfg.duration_myr - self.state.time_myr)
             events = self.step(dt)
             for name, value in events.items():
-                cumulative[name] += int(value)
+                cumulative[name] = cumulative.get(name, 0) + int(value)
             history.event_ledger.append({
                 "age_myr": round(float(self.state.time_myr), 6),
                 **{name: int(value) for name, value in events.items()},
@@ -1243,7 +1422,8 @@ def _snapshot_colours(snapshot: GeologicSnapshot) -> np.ndarray:
 
     cold = np.clip((8.0 - temperature) / 28.0, 0.0, 1.0)
     wet = np.clip((precipitation - 250.0) / 1700.0, 0.0, 1.0)
-    high = np.clip(np.maximum(elevation, 0.0) / 5000.0, 0.0, 1.0)
+    relative = state.relative_elevation_m
+    high = np.clip(np.maximum(relative, 0.0) / 5000.0, 0.0, 1.0)
     land_r = 174.0 - wet * 78.0 + high * 55.0 + cold * 42.0
     land_g = 145.0 + wet * 68.0 - high * 54.0 + cold * 30.0
     land_b = 83.0 + wet * 22.0 + high * 32.0 + cold * 105.0
@@ -1251,6 +1431,11 @@ def _snapshot_colours(snapshot: GeologicSnapshot) -> np.ndarray:
     image[..., 0] = np.where(land, land_r, image[..., 0])
     image[..., 1] = np.where(land, land_g, image[..., 1])
     image[..., 2] = np.where(land, land_b, image[..., 2])
+    if state.ice_thickness_m is not None:
+        # Ice sheets are drawn where the feedback model placed them; legacy
+        # histories carry no ice field and render exactly as before.
+        ice = state.ice_thickness_m > 0.0
+        image[ice] = image[ice] * 0.25 + np.array([236.0, 244.0, 252.0]) * 0.75
 
     pid = state.plate_id
     boundary = np.any(np.stack([
@@ -1379,6 +1564,9 @@ def save_foundation(snapshot: GeologicSnapshot, config: CycleConfig,
     os.makedirs(output_dir, exist_ok=True)
     data_path = os.path.join(output_dir, "selected_foundation.npz")
     state = snapshot.state
+    extra_arrays = {}
+    if state.ice_thickness_m is not None:
+        extra_arrays["ice_thickness_m"] = state.ice_thickness_m
     np.savez_compressed(
         data_path,
         plate_id=state.plate_id,
@@ -1387,7 +1575,10 @@ def save_foundation(snapshot: GeologicSnapshot, config: CycleConfig,
         crust_age_myr=state.crust_age_myr,
         crust_thickness_km=state.crust_thickness_km,
         rift_progress=state.rift_progress,
-        elevation_m=state.elevation_m,
+        # A lowered ice-age sea level is baked into the era's datum so the
+        # exposed shelf coastline is what the world pipeline inherits.
+        elevation_m=state.relative_elevation_m,
+        **extra_arrays,
         temperature_c=state.temperature_c,
         precipitation_mm=state.precipitation_mm,
         plate_seed_xyz=snapshot.plate_seed_xyz,
@@ -1405,6 +1596,10 @@ def save_foundation(snapshot: GeologicSnapshot, config: CycleConfig,
         "metrics": snapshot.metrics,
         "events_since_previous_snapshot": snapshot.events,
         "data_file": os.path.basename(data_path),
+        "feedback": feedback_description(config),
+        "elevation_reference": ("era sea level" if state.sea_level_m
+                                else "model datum"),
+        "sea_level_m": float(state.sea_level_m),
     }
     atomic_write_json(os.path.join(output_dir, "selected_foundation.json"), manifest)
     return manifest
@@ -1424,6 +1619,11 @@ def save_history(history: GeologicHistory, output_dir: str,
                 "crust_thickness_km", "rift_progress", "elevation_m", "last_event",
                 "last_event_myr", "temperature_c", "precipitation_mm"):
             arrays[f"{prefix}_{name}"] = getattr(snapshot.state, name)
+        if snapshot.state.ice_thickness_m is not None:
+            arrays[f"{prefix}_ice_thickness_m"] = snapshot.state.ice_thickness_m
+        if snapshot.state.isostatic_depression_m is not None:
+            arrays[f"{prefix}_isostatic_depression_m"] = (
+                snapshot.state.isostatic_depression_m)
         arrays[f"{prefix}_plate_seed_xyz"] = snapshot.plate_seed_xyz
         arrays[f"{prefix}_plate_euler_xyz"] = snapshot.plate_euler_xyz
         arrays[f"{prefix}_plate_speed_deg_myr"] = snapshot.plate_speed_deg_myr
@@ -1455,10 +1655,13 @@ def save_history(history: GeologicHistory, output_dir: str,
         "event_ledger": history.event_ledger,
         "history_data_file": "history_data.npz",
         "selected_foundation": foundation,
+        "feedback": feedback_description(history.config),
         "model_scope": {
             "persistent_crust_transport": True,
             "persistent_plate_identity": True,
             "dynamic_mantle_convection": False,
+            "thermochemical_mantle_physics": False,
+            "celestial_mechanics": False,
             "climate": "geological proxy; selected eras receive the full climate model later",
         },
     }

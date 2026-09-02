@@ -71,6 +71,83 @@ WATER_SECURITY_RECIPE = MappingProxyType({
     ],
 })
 
+MOISTURE_PROVENANCE_RECIPE = MappingProxyType({
+    "schema_version": DERIVED_MAP_SCHEMA_VERSION,
+    "id": "moisture_provenance",
+    "title": "Moisture provenance",
+    "classification": "deterministic derivative of saved source tracers",
+    "question": "Where does each cell's rain come from, and how much is unresolved?",
+    "inputs": [
+        {"field": "precip_ocean_source_mm", "units": "mm/year",
+         "role": "rain attributed to ocean evaporation",
+         "normalization": "share of annual precipitation"},
+        {"field": "precip_recycled_source_mm", "units": "mm/year",
+         "role": "rain attributed to terrestrial evapotranspiration recycling",
+         "normalization": "share of annual precipitation"},
+        {"field": "precip_unresolved_source_mm", "units": "mm/year",
+         "role": "rain produced by numerical transport that no tracer explains",
+         "normalization": "share of annual precipitation"},
+        {"field": "precip_annual", "units": "mm/year",
+         "role": "denominator", "normalization": "none"},
+    ],
+    "composite": {
+        "formula": "each share = source_mm / max(precip_annual, 0.5 mm)",
+        "range": [0.0, 1.0],
+        "closure": "the three shares sum to 1 within the health-check tolerance",
+    },
+    "provenance": {
+        "source": "saved world_data.npz moisture provenance fields (schema 1)",
+        "calculation": "deterministic and revision-local",
+        "cache": "dynamic-map cache keyed by archive timestamp and recipe version",
+        "invalidation_stages": ["climate", "render"],
+    },
+    "uncertainty": {
+        "status": ("the unresolved share is itself the uncertainty layer; "
+                   "moisture_provenance.json records the global closure residual"),
+        "missing": "worlds saved before moisture provenance carry no source tracers",
+    },
+    "limitations": [
+        "Source attribution follows the climatological moisture-proxy solver, not atmospheric CFD.",
+        "A high unresolved share flags numerical transport behavior, not impossible geography.",
+        "Shares describe annual climatology; individual storms and years are not modeled.",
+        "Older worlds must be re-simulated once before this map is available.",
+    ],
+})
+
+RIDGE_SYSTEMS_RECIPE = MappingProxyType({
+    "schema_version": DERIVED_MAP_SCHEMA_VERSION,
+    "id": "ridge_systems",
+    "title": "Mountain ridge systems",
+    "classification": "deterministic derivative of saved ridge evidence",
+    "question": "Which crests read as continuous structural mountain systems?",
+    "inputs": [
+        {"field": "ridge_evidence", "units": "0 to 1",
+         "role": "crest, relief, height, and boundary evidence",
+         "normalization": "saved evidence raster"},
+        {"field": "ridge_skeleton_id", "units": "system identifier",
+         "role": "thinned centerline membership", "normalization": "presence"},
+    ],
+    "composite": {
+        "formula": "evidence shown as saved; centerline = skeleton id > 0",
+        "range": [0.0, 1.0],
+    },
+    "provenance": {
+        "source": "saved world_data.npz ridge fields plus ridge_skeleton.json",
+        "calculation": "deterministic and revision-local",
+        "cache": "dynamic-map cache keyed by archive timestamp and recipe version",
+        "invalidation_stages": ["tectonics", "render"],
+    },
+    "uncertainty": {
+        "status": "each system carries a provenance class; uncertain origins are labelled uplifted_interior",
+        "missing": "worlds saved before ridge skeletons carry no evidence raster",
+    },
+    "limitations": [
+        "Centerlines describe solved relief and geological evidence; they do not alter terrain.",
+        "Provenance classes are boundary-proximity heuristics, not a unique tectonic history.",
+        "Older worlds must be re-simulated once before this map is available.",
+    ],
+})
+
 AGRICULTURAL_CALENDAR_RECIPE = MappingProxyType({
     "schema_version": DERIVED_MAP_SCHEMA_VERSION,
     "id": "agricultural_calendar",
@@ -260,6 +337,8 @@ BORDER_TRADE_RECIPE = MappingProxyType({
 
 DERIVED_MAP_RECIPES = MappingProxyType({
     "water_security": WATER_SECURITY_RECIPE,
+    "moisture_provenance": MOISTURE_PROVENANCE_RECIPE,
+    "ridge_systems": RIDGE_SYSTEMS_RECIPE,
     "agricultural_calendar": AGRICULTURAL_CALENDAR_RECIPE,
     "floodplain_exposure": FLOODPLAIN_EXPOSURE_RECIPE,
     "maritime_accessibility": MARITIME_ACCESSIBILITY_RECIPE,
@@ -1165,6 +1244,29 @@ def border_trade_fields(
     }
 
 
+def moisture_provenance_fields(
+        fields: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """Share of annual rain from each saved source tracer, land and sea."""
+
+    precip = np.maximum(np.asarray(fields["precip_annual"], dtype=float), 0.0)
+    shape = precip.shape
+    denominator = np.maximum(precip, 0.5)
+    wet = precip > 0.0
+
+    def share(name: str) -> np.ndarray:
+        source = np.maximum(np.asarray(fields[name], dtype=float), 0.0)
+        if source.shape != shape:
+            raise ValueError(f"{name} does not match the precipitation grid")
+        values = np.clip(source / denominator, 0.0, 1.0)
+        return np.where(wet, values, np.nan).astype(np.float32)
+
+    return {
+        "moisture_ocean_share": share("precip_ocean_source_mm"),
+        "moisture_recycled_share": share("precip_recycled_source_mm"),
+        "moisture_unresolved_share": share("precip_unresolved_source_mm"),
+    }
+
+
 def calculate_derived_map_fields(
         view_id: str, fields: Mapping[str, np.ndarray], *,
         radius_km: float = 6371.0,
@@ -1173,6 +1275,11 @@ def calculate_derived_map_fields(
         direction: str = "outbound") -> dict[str, np.ndarray]:
     if view_id == "water_security":
         return water_security_fields(fields, radius_km=radius_km)
+    if view_id == "moisture_provenance":
+        return moisture_provenance_fields(fields)
+    if view_id == "ridge_systems":
+        from .ridge_skeleton import ridge_systems_fields
+        return ridge_systems_fields(fields)
     if view_id == "agricultural_calendar":
         return agricultural_calendar_fields(fields, radius_km=radius_km)
     if view_id == "floodplain_exposure":

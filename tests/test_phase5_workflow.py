@@ -26,6 +26,8 @@ WORLD_DASHBOARD = (ROOT / "web" / "world-dashboard.js").read_text(
 ATLAS_BROWSER = (ROOT / "web" / "atlas-browser.js").read_text(
     encoding="utf-8")
 STUDIO = (ROOT / "studio.py").read_text(encoding="utf-8")
+JOB_ROUTES = (ROOT / "studio_routes" / "jobs.py").read_text(encoding="utf-8")
+JOB_RUNNERS = (ROOT / "world" / "job_runners.py").read_text(encoding="utf-8")
 OVERRIDE = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
 
 
@@ -223,12 +225,17 @@ def test_quick_world_surfaces_a_saved_world_atlas_action():
 
 
 def test_studio_prepares_later_atlas_source_without_a_second_simulation():
-    assert "prepare_deferred_atlas=not atlas" in STUDIO
-    deferred_route = STUDIO.split(
-        'path.endswith("/atlas/render-deferred")', 1)[1].split(
-            'if path == "/api/scan"', 1)[0]
-    assert "render_deferred_atlas" in deferred_route
-    assert "label_output=label_output" in deferred_route
+    assert "prepare_deferred_atlas=not atlas" in JOB_RUNNERS
+    deferred_route = JOB_ROUTES.split(
+        "def post_atlas_render_deferred(", 1)[1].split(
+            "def post_render_studio_render(", 1)[0]
+    assert "job_runners.run_deferred_atlas" in deferred_route
+    assert "label_output" in deferred_route
     assert "build_world(" not in deferred_route
+    deferred_runner = JOB_RUNNERS.split(
+        "def run_deferred_atlas(", 1)[1].split("class GenerationSpec", 1)[0]
+    assert "render_deferred_atlas" in deferred_runner
+    assert "label_output=spec.label_output" in deferred_runner
+    assert "build_world(" not in deferred_runner
     assert "write_atlas_source(out_dir, hyd, civ, settle, fant)" in OVERRIDE
     assert "available_later" in OVERRIDE

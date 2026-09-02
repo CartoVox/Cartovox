@@ -80,7 +80,10 @@ def test_companion_shares_the_expensive_base_and_sheet_dimensions(tmp_path):
         assert named_image.size == bare_image.size == returned.size
         assert ImageChops.difference(named_image, bare_image).getbbox() is not None
     assert atlas.PLATE_AUDITS[str(named)]["label_mode"] == "full"
-    assert atlas.PLATE_AUDITS[str(unlabelled)] == {
+    companion_audit = {
+        key: value for key, value in atlas.PLATE_AUDITS[str(unlabelled)].items()
+        if key not in ("stages", "stage_total_seconds")}
+    assert companion_audit == {
         "schema_version": 1,
         "profile": "balanced",
         "mode": "world",

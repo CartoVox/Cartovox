@@ -29,7 +29,15 @@ REQUIRED = {"world.json", "world_summary.json", "world_data.npz"}
 DERIVED_DIRS = {"renders"}
 
 
-def _world_files(world_dir: str):
+def _world_files(world_dir: str, *, include_cache: bool = False):
+    """Yield backup members; regenerable display cache stays out by default.
+
+    Scaled display sheets, derived style images, generated Codex pages, job
+    checkpoints, and render previews are rebuilt automatically when a view
+    asks for them, so a portable backup carries only the project itself
+    unless the author explicitly asks for the cache too.
+    """
+    from .storage import backup_excludes
     from .upsample import is_rebuildable_scaled_cache_path
 
     for root, directories, files in os.walk(world_dir):
@@ -42,13 +50,16 @@ def _world_files(world_dir: str):
                 continue
             source = os.path.join(root, filename)
             relative = os.path.relpath(source, world_dir).replace(os.sep, "/")
-            if is_rebuildable_scaled_cache_path(relative):
+            if not include_cache and is_rebuildable_scaled_cache_path(relative):
+                continue
+            if backup_excludes(relative, include_cache=include_cache):
                 continue
             if os.path.isfile(source) and not os.path.islink(source):
                 yield source, relative
 
 
-def export_project_backup(world_dir: str) -> str:
+def export_project_backup(world_dir: str, *,
+                          include_cache: bool = False) -> str:
     """Package the complete committed project, including author state."""
     manifest = load_manifest(world_dir)
     if not manifest or not manifest.get("active_revision"):
@@ -64,13 +75,17 @@ def export_project_backup(world_dir: str) -> str:
         "source_world_id": manifest.get("id") or os.path.basename(world_dir),
         "source_revision": manifest.get("active_revision"),
         "project_name": manifest.get("name"),
+        "includes_display_cache": bool(include_cache),
+        "cache_note": ("Display cache is rebuilt automatically after "
+                       "import; it is omitted unless requested."),
     }
     try:
         with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED,
                              compresslevel=6, allowZip64=True) as archive:
             archive.writestr("atlas-project.json",
                              json.dumps(metadata, indent=2, ensure_ascii=False) + "\n")
-            for source, relative in _world_files(world_dir):
+            for source, relative in _world_files(
+                    world_dir, include_cache=include_cache):
                 archive.write(source, f"project/{relative}")
         os.replace(temporary, output)
     except Exception:

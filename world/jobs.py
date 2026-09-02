@@ -1,0 +1,933 @@
+"""Background job registry, resilience metadata, and memory-aware queueing.
+
+Atlas Studio runs generation, re-simulation, revision restore, resolution
+upgrades, later atlas plates, and Render Studio sheets on daemon threads that
+live only inside the local server process.  This module owns the shared job
+records those threads report into, so the HTTP layer can authorize, validate,
+and serialize while the job vocabulary stays in one place.
+
+Resilience additions (Phase 6.4) are additive to the existing job record:
+
+* ``checkpoint`` metadata is persisted beside the world so an interrupted run
+  can explain where it stopped and whether a saved-world action can resume it;
+* failures are classified as simulation, render, memory, storage, or cancelled
+  so a retryable plate/render problem is never mistaken for a broken model;
+* terminal jobs record the actual output state of the world directory;
+* high-memory jobs declare a memory class and estimate, and conflicting
+  high-memory work is queued behind the running job instead of competing.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+import errno
+import json
+import os
+import re
+import threading
+import time
+import traceback
+from typing import Any
+
+from .manifest import atomic_write_json, read_json
+
+
+JOB_SCHEMA_VERSION = 1
+CHECKPOINT_DIRNAME = ".atlas-jobs"
+CHECKPOINT_FILENAME = "checkpoint.json"
+CHECKPOINT_WRITE_INTERVAL_SECONDS = 1.5
+FINISHED_JOBS_TO_KEEP = 12
+HIGH_MEMORY = "high"
+LIGHT_MEMORY = "light"
+RENDER_KINDS = frozenset({
+    "atlas_variants", "atlas_unlabelled", "atlas_deferred", "render_studio",
+})
+
+
+class GenerationCancelled(RuntimeError):
+    """Raised cooperatively at the next reported pipeline boundary."""
+
+
+# ---------------------------------------------------------------------------
+# Job records
+# ---------------------------------------------------------------------------
+
+def new_job(world_id: str, seed: Any, preset: Any, first_line: str,
+            first_step: str, *, cancellable: bool = False,
+            kind: str = "generation",
+            memory_class: str = HIGH_MEMORY) -> dict[str, Any]:
+    """Return one job record with the fields every Studio client polls."""
+
+    return {
+        "status": "running",
+        "world_id": world_id,
+        "seed": seed,
+        "preset": preset,
+        "logs": [first_line],
+        "progress": 0.0,
+        "current_step": first_step,
+        "started_at": time.time(),
+        "elapsed": 0.0,
+        "eta": None,
+        "cancellable": bool(cancellable),
+        "atlas_phase": False,
+        "atlas_completed": 0,
+        "atlas_total": 0,
+        "atlas_plate_times": [],
+        "skip_remaining_atlas": False,
+        "kind": kind,
+        "memory_class": memory_class,
+    }
+
+
+def job_card(world_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
+    """One job as the progress dock needs it, never its transcript."""
+
+    card = {
+        "world_id": world_id,
+        "status": job.get("status"),
+        "current_step": job.get("current_step"),
+        "progress": job.get("progress"),
+        "cancellable": bool(job.get("cancellable")),
+        "atlas_phase": bool(job.get("atlas_phase")),
+        "seed": job.get("seed"),
+        "preset": job.get("preset"),
+        "elapsed": job.get("elapsed"),
+        "eta": job.get("eta"),
+        "started_at": job.get("started_at"),
+        "error": job.get("error") or "",
+    }
+    if job.get("kind"):
+        card["kind"] = job["kind"]
+    if job.get("queued_behind"):
+        card["queued_behind"] = job["queued_behind"]
+    if job.get("failure"):
+        card["failure"] = dict(job["failure"])
+    return card
+
+
+# ---------------------------------------------------------------------------
+# Failure classification and output state
+# ---------------------------------------------------------------------------
+
+def classify_failure(error: BaseException, *, kind: str = "generation",
+                     atlas_phase: bool = False) -> dict[str, Any]:
+    """Explain a failed job in terms of what an author can do next.
+
+    A plate or render problem is retryable from the saved world; a simulation
+    failure is not, and saying so keeps a memory-starved plate from reading
+    as a broken model.
+    """
+
+    if isinstance(error, GenerationCancelled):
+        return {"kind": "cancelled", "retryable": True,
+                "advice": "The run stopped at a safe boundary."}
+    render_context = kind in RENDER_KINDS or atlas_phase
+    if isinstance(error, MemoryError):
+        return {
+            "kind": "memory", "retryable": True,
+            "advice": ("Not enough memory for this drawing. Retry the "
+                       "deferred plates at Draft quality, or close other "
+                       "large applications first."
+                       if render_context else
+                       "Not enough memory for this simulation. Try Quick "
+                       "quality or a smaller grid."),
+        }
+    if isinstance(error, OSError) and getattr(error, "errno", None) in (
+            errno.ENOSPC, errno.EDQUOT):
+        return {"kind": "storage", "retryable": True,
+                "advice": "The save folder is full. Free space and retry."}
+    if render_context:
+        return {
+            "kind": "render", "retryable": True,
+            "advice": ("The simulation is intact. Retry the plates from the "
+                       "saved world; Draft quality uses less memory."),
+        }
+    return {
+        "kind": "simulation", "retryable": False,
+        "advice": ("The simulation itself failed. Review the transcript; "
+                   "your remembered recipe remains available in Create."),
+    }
+
+
+_MAP_FILE_RE = re.compile(r"^\d{2}_.+\.png$")
+
+
+def output_state(world_dir: str | None) -> dict[str, Any]:
+    """Report what actually exists on disk for a world after a job ends."""
+
+    state: dict[str, Any] = {
+        "world_dir_exists": bool(world_dir and os.path.isdir(world_dir)),
+        "numerical_archive": False,
+        "manifest_status": None,
+        "active_revision": None,
+        "map_count": 0,
+        "plate_count": 0,
+        "deferred_plate_count": 0,
+        "summary": "No project folder was written.",
+    }
+    if not state["world_dir_exists"]:
+        return state
+    assert world_dir is not None
+    try:
+        names = os.listdir(world_dir)
+    except OSError:
+        names = []
+    state["numerical_archive"] = "world_data.npz" in names
+    state["map_count"] = sum(1 for name in names if _MAP_FILE_RE.match(name))
+    plates_dir = os.path.join(world_dir, "plates")
+    if os.path.isdir(plates_dir):
+        try:
+            state["plate_count"] = sum(
+                1 for name in os.listdir(plates_dir) if name.endswith(".png"))
+        except OSError:
+            state["plate_count"] = 0
+    manifest = read_json(os.path.join(world_dir, "world.json"), {}) or {}
+    state["manifest_status"] = manifest.get("project_status")
+    state["active_revision"] = manifest.get("active_revision")
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    render = summary.get("atlas_render") or {}
+    state["deferred_plate_count"] = len(render.get("deferred") or [])
+    parts = []
+    parts.append("numerical archive saved" if state["numerical_archive"]
+                 else "no numerical archive")
+    parts.append(f"{state['map_count']} saved map"
+                 f"{'' if state['map_count'] == 1 else 's'}")
+    if state["plate_count"] or state["deferred_plate_count"]:
+        parts.append(f"{state['plate_count']} atlas plate"
+                     f"{'' if state['plate_count'] == 1 else 's'}"
+                     + (f", {state['deferred_plate_count']} deferred"
+                        if state["deferred_plate_count"] else ""))
+    if state["manifest_status"]:
+        parts.append(f"project status {state['manifest_status']}")
+    state["summary"] = "; ".join(parts) + "."
+    return state
+
+
+# ---------------------------------------------------------------------------
+# Checkpoints
+# ---------------------------------------------------------------------------
+
+def checkpoint_path(world_dir: str) -> str:
+    return os.path.join(world_dir, CHECKPOINT_DIRNAME, CHECKPOINT_FILENAME)
+
+
+def read_checkpoint(world_dir: str) -> dict[str, Any] | None:
+    payload = read_json(checkpoint_path(world_dir), None)
+    return payload if isinstance(payload, dict) else None
+
+
+def _resume_action(kind: str, world_id: str,
+                   state: Mapping[str, Any]) -> dict[str, Any]:
+    """Name the saved-world action that safely continues interrupted work."""
+
+    if kind in {"atlas_variants", "atlas_unlabelled", "atlas_deferred"} or (
+            kind == "generation" and state.get("numerical_archive")):
+        if state.get("deferred_plate_count") or kind != "generation":
+            return {
+                "resumable": True,
+                "route": f"/api/worlds/{world_id}/atlas/render-deferred",
+                "note": ("Completed plates were kept; deferred plates can be "
+                         "rendered from the saved world."),
+            }
+    if kind == "render_studio":
+        return {
+            "resumable": True,
+            "route": f"/api/worlds/{world_id}/render-studio/render",
+            "note": "Start the render again; finished sheets are not reused.",
+        }
+    return {
+        "resumable": False,
+        "route": None,
+        "note": ("This run cannot be resumed from partway; start it again "
+                 "from the saved recipe."),
+    }
+
+
+class Checkpoint:
+    """Throttled stage/checkpoint persistence for one job."""
+
+    def __init__(self, world_id: str, kind: str,
+                 world_dir: str | None) -> None:
+        self.world_id = world_id
+        self.kind = kind
+        self.world_dir = world_dir
+        self._last_write = 0.0
+        self._last_stage = None
+
+    def write(self, job: Mapping[str, Any], *, force: bool = False) -> None:
+        if not self.world_dir or not os.path.isdir(self.world_dir):
+            return
+        now = time.time()
+        stage = job.get("current_step")
+        if (not force and stage == self._last_stage
+                and now - self._last_write < CHECKPOINT_WRITE_INTERVAL_SECONDS):
+            return
+        self._last_write = now
+        self._last_stage = stage
+        state = (output_state(self.world_dir)
+                 if job.get("status") != "running" else None)
+        payload = {
+            "schema_version": JOB_SCHEMA_VERSION,
+            "kind": self.kind,
+            "world_id": self.world_id,
+            "status": job.get("status"),
+            "stage": stage,
+            "progress": job.get("progress"),
+            "started_at": job.get("started_at"),
+            "updated_at": now,
+            "atlas": {
+                "phase": bool(job.get("atlas_phase")),
+                "completed": job.get("atlas_completed"),
+                "total": job.get("atlas_total"),
+                "active_plate": job.get("atlas_active_plate"),
+            },
+            "cancellable": bool(job.get("cancellable")),
+            "failure": job.get("failure"),
+            "output_state": state,
+            "resume": _resume_action(
+                self.kind, self.world_id, state or {}),
+        }
+        try:
+            atomic_write_json(checkpoint_path(self.world_dir), payload)
+        except OSError:
+            # A checkpoint is explanatory metadata; never let it fail a run.
+            pass
+
+
+def explain_interrupted_job(world_dir: str) -> dict[str, Any] | None:
+    """Summarize a checkpoint left by a process that never finished."""
+
+    checkpoint = read_checkpoint(world_dir)
+    if not checkpoint or checkpoint.get("status") not in ("running", "queued"):
+        return None
+    state = output_state(world_dir)
+    resume = _resume_action(
+        str(checkpoint.get("kind") or "generation"),
+        str(checkpoint.get("world_id") or os.path.basename(world_dir)), state)
+    progress = checkpoint.get("progress")
+    stage = checkpoint.get("stage") or "an unknown stage"
+    return {
+        "kind": checkpoint.get("kind"),
+        "stage": stage,
+        "progress": progress,
+        "interrupted_at": checkpoint.get("updated_at"),
+        "explanation": (
+            f"The local Atlas process stopped during {stage}"
+            + (f" at {float(progress):.0f}%" if isinstance(
+                progress, (int, float)) else "")
+            + f". {state['summary']}"),
+        "output_state": state,
+        "resume": resume,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Memory budgets
+# ---------------------------------------------------------------------------
+
+def memory_budget(estimate_bytes: int | None) -> dict[str, Any]:
+    """Compare a job's declared peak estimate with the machine right now."""
+
+    from .plate_memory import machine_memory
+
+    try:
+        available, total = machine_memory()
+    except Exception:  # platform readers are best-effort by design
+        available, total = 0, 0
+    estimate = int(estimate_bytes or 0)
+    fits: bool | None
+    if not estimate or not total:
+        fits = None
+    else:
+        fits = estimate <= available
+    return {
+        "estimate_bytes": estimate,
+        "available_bytes": int(available),
+        "total_bytes": int(total),
+        "fits": fits,
+        "note": (
+            "peak memory could not be estimated" if not estimate else
+            "free memory could not be read on this platform" if not total
+            else f"needs about {estimate / 1e9:.1f} GB; "
+                 f"{available / 1e9:.1f} GB free of {total / 1e9:.1f} GB"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Launch specification and handle
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class JobLaunch:
+    """Everything a validated route needs to start one background job."""
+
+    world_id: str
+    seed: Any
+    preset: Any
+    first_line: str
+    first_step: str
+    runner: Callable[["JobHandle"], None]
+    kind: str = "generation"
+    cancellable: bool = False
+    memory_class: str = HIGH_MEMORY
+    memory_estimate_bytes: int | None = None
+    world_dir: str | None = None
+    exclusive: bool = False
+    exclusive_conflict: Callable[[str, Mapping[str, Any]], dict[str, Any]] | None = None
+    world_conflict: dict[str, Any] = field(default_factory=lambda: {
+        "error": "This world already has an active job"})
+    started_response: dict[str, Any] = field(default_factory=dict)
+
+
+class JobHandle:
+    """What a runner may do to its own job record, under the registry lock."""
+
+    def __init__(self, registry: "JobRegistry", world_id: str,
+                 checkpoint: Checkpoint) -> None:
+        self.registry = registry
+        self.world_id = world_id
+        self.checkpoint = checkpoint
+        self.started = time.time()
+        self.log, self.progress, self.cancel = registry.reporters(world_id)
+
+    @property
+    def lock(self) -> threading.Lock:
+        return self.registry.lock
+
+    def job(self) -> dict[str, Any] | None:
+        """The live record; callers must hold ``lock``."""
+        return self.registry.jobs.get(self.world_id)
+
+    def stop_requested(self) -> bool:
+        with self.lock:
+            job = self.job()
+            return bool(job and (job.get("skip_remaining_atlas")
+                                 or job.get("cancel_requested")))
+
+    def skip_atlas_requested(self) -> bool:
+        with self.lock:
+            job = self.job()
+            return bool(job and job.get("skip_remaining_atlas"))
+
+    def update(self, **fields: Any) -> None:
+        with self.lock:
+            job = self.job()
+            if job is not None:
+                job.update(fields)
+
+    def append_logs(self, lines: list[str]) -> None:
+        with self.lock:
+            job = self.job()
+            if job is not None:
+                job["logs"].extend(lines)
+
+    def complete(self, current_step: str, *, outputs: Mapping[str, Any] | None = None,
+                 progress: float = 100, eta: int | None = 0,
+                 clear_atlas_phase: bool = True) -> None:
+        with self.lock:
+            job = self.job()
+            if job is None:
+                return
+            job["progress"] = progress
+            job["elapsed"] = round(time.time() - self.started, 1)
+            job["eta"] = eta
+            if clear_atlas_phase:
+                job["atlas_phase"] = False
+            job["current_step"] = current_step
+            job["outputs"] = dict(outputs or {})
+            job["outputs"]["state"] = output_state(self.checkpoint.world_dir)
+            # Status last: a poller reading without the lock must never see a
+            # terminal status before its outputs exist.
+            job["status"] = "completed"
+            self.checkpoint.write(job, force=True)
+        self.registry.release(self.world_id)
+
+    def cancelled(self, error: BaseException, current_step: str,
+                  log_line: str, *, eta: int | None = None) -> None:
+        with self.lock:
+            job = self.job()
+            if job is None:
+                return
+            job["error"] = str(error)
+            job["elapsed"] = round(time.time() - self.started, 1)
+            job["eta"] = eta
+            job["current_step"] = current_step
+            job["logs"].append(log_line)
+            job["failure"] = classify_failure(error, kind=job.get("kind", ""))
+            job["outputs"] = dict(job.get("outputs") or {})
+            job["outputs"]["state"] = output_state(self.checkpoint.world_dir)
+            job["status"] = "cancelled"
+            self.checkpoint.write(job, force=True)
+        self.registry.release(self.world_id)
+
+    def fail(self, error: BaseException, current_step: str | None = None, *,
+             log_traceback: bool = True, eta: int | None = None,
+             clear_atlas_phase: bool = False) -> None:
+        with self.lock:
+            job = self.job()
+            if job is None:
+                return
+            job["error"] = str(error)
+            job["eta"] = eta
+            if current_step is not None:
+                job["current_step"] = current_step
+            if log_traceback:
+                job["logs"].append(f"[ERROR] {traceback.format_exc()}")
+            job["failure"] = classify_failure(
+                error, kind=str(job.get("kind") or ""),
+                atlas_phase=bool(job.get("atlas_phase")))
+            if clear_atlas_phase:
+                job["atlas_phase"] = False
+            job["outputs"] = dict(job.get("outputs") or {})
+            job["outputs"]["state"] = output_state(self.checkpoint.world_dir)
+            job["status"] = "failed"
+            self.checkpoint.write(job, force=True)
+        self.registry.release(self.world_id)
+
+
+# ---------------------------------------------------------------------------
+# Registry
+# ---------------------------------------------------------------------------
+
+class MemoryGate:
+    """Shared occupancy of high-memory work across job registries."""
+
+    def __init__(self) -> None:
+        self.lock = threading.RLock()
+        self._running: dict[tuple[str, str], str] = {}
+        self._pending: list[tuple[str, str, Callable[[], None]]] = []
+
+    def occupant(self) -> str | None:
+        with self.lock:
+            for (_registry, world_id), _kind in self._running.items():
+                return world_id
+        return None
+
+    def acquire(self, registry: str, world_id: str, kind: str) -> None:
+        with self.lock:
+            self._running[(registry, world_id)] = kind
+
+    def enqueue(self, registry: str, world_id: str,
+                start: Callable[[], None]) -> None:
+        with self.lock:
+            self._pending.append((registry, world_id, start))
+
+    def release(self, registry: str, world_id: str) -> None:
+        with self.lock:
+            self._running.pop((registry, world_id), None)
+            if self._running or not self._pending:
+                return
+            next_registry, next_world_id, start = self._pending.pop(0)
+            # Mark the successor as the occupant before its thread exists so
+            # a second release racing this one cannot start a third job.
+            self._running[(next_registry, next_world_id)] = "starting"
+        start()
+
+    def pending(self) -> list[tuple[str, str]]:
+        with self.lock:
+            return [(registry, world_id)
+                    for registry, world_id, _start in self._pending]
+
+
+MEMORY_GATE = MemoryGate()
+
+
+class JobRegistry:
+    """The job records one Studio process reports into."""
+
+    def __init__(self, name: str = "generation",
+                 gate: MemoryGate | None = None) -> None:
+        self.name = name
+        self.jobs: dict[str, dict[str, Any]] = {}
+        self.lock = threading.Lock()
+        self.gate = gate or MEMORY_GATE
+        self._checkpoints: dict[str, Checkpoint] = {}
+
+    # -- records ----------------------------------------------------------
+
+    def retire_finished(self, keep: int = FINISHED_JOBS_TO_KEEP) -> None:
+        """Drop the oldest finished jobs.  Callers must hold ``lock``."""
+
+        finished = [(job.get("started_at") or 0.0, world_id)
+                    for world_id, job in self.jobs.items()
+                    if job.get("status") not in ("running", "queued")]
+        if len(finished) <= keep:
+            return
+        finished.sort()
+        for _started, world_id in finished[:len(finished) - keep]:
+            self.jobs.pop(world_id, None)
+            self._checkpoints.pop(world_id, None)
+
+    def active_snapshot(self) -> list[dict[str, Any]]:
+        with self.lock:
+            return [job_card(world_id, job)
+                    for world_id, job in self.jobs.items()
+                    if job.get("status") == "running"]
+
+    def generation_in_progress(self) -> tuple[str, dict[str, Any]] | None:
+        """The running job, if any.  Callers must hold ``lock``."""
+
+        for world_id, job in self.jobs.items():
+            if job.get("status") == "running":
+                return world_id, job
+        return None
+
+    def jobs_snapshot(self) -> dict[str, Any]:
+        with self.lock:
+            running, finished = [], []
+            for world_id, job in self.jobs.items():
+                card = job_card(world_id, job)
+                (running if job.get("status") in ("running", "queued")
+                 else finished).append(card)
+        finished.sort(key=lambda row: row.get("started_at") or 0.0,
+                      reverse=True)
+        return {
+            "running": running,
+            "finished": finished,
+            "busy": any(row["status"] == "running" for row in running),
+            "note": ("One full simulation at a time. Everything else in Atlas "
+                     "stays usable while it runs, and navigating away will "
+                     "not stop it."),
+        }
+
+    def status_snapshot(self, world_id: str, seed: str,
+                        since: int) -> dict[str, Any]:
+        idle = {"status": "idle", "logs": [], "log_total": 0, "progress": 0}
+        with self.lock:
+            if world_id and world_id in self.jobs:
+                job = self.jobs[world_id]
+            elif seed:
+                try:
+                    seed_id = int(seed)
+                except ValueError:
+                    seed_id = None
+                job = next(
+                    (row for row in self.jobs.values()
+                     if row.get("seed") == seed_id),
+                    idle,
+                )
+            else:
+                job = idle
+            snapshot = dict(job)
+            logs = snapshot.pop("logs", [])
+            snapshot["log_total"] = len(logs)
+            snapshot["logs"] = logs[since:] if since <= len(logs) else logs
+            snapshot["log_from"] = since if since <= len(logs) else 0
+            if (snapshot.get("status") == "running"
+                    and snapshot.get("started_at")):
+                snapshot["elapsed"] = round(
+                    time.time() - snapshot["started_at"], 1)
+        return snapshot
+
+    def running(self, world_id: str) -> bool:
+        with self.lock:
+            job = self.jobs.get(world_id)
+            return bool(job and job.get("status") == "running")
+
+    # -- reporters --------------------------------------------------------
+
+    def reporters(self, world_id: str) -> tuple[
+            Callable[[str], None], Callable[[float, str], None],
+            Callable[[], None]]:
+        """The log sink, progress sink, and cancel probe for one job."""
+
+        jobs = self.jobs
+        lock = self.lock
+        checkpoint = self._checkpoints.get(world_id)
+
+        def log_cb(line: str) -> None:
+            with lock:
+                job = jobs.get(world_id)
+                if job is not None:
+                    if job.get("cancellable") and job.get("cancel_requested"):
+                        raise GenerationCancelled("Cancelled by the author")
+                    job["logs"].append(line)
+                    job["elapsed"] = time.time() - job["started_at"]
+
+        def progress_cb(fraction: float, label: str) -> None:
+            with lock:
+                job = jobs.get(world_id)
+                if job is None:
+                    return
+                if job.get("cancellable") and job.get("cancel_requested"):
+                    raise GenerationCancelled("Cancelled by the author")
+                pct = max(0.0, min(100.0, float(fraction) * 100.0))
+                job["progress"] = round(max(job["progress"], pct), 1)
+                job["current_step"] = label
+                elapsed = time.time() - job["started_at"]
+                job["elapsed"] = round(elapsed, 1)
+                now = time.time()
+                plate = re.search(r"(?<!completed )plate (\d+) of (\d+)", label)
+                completed_plate = re.search(
+                    r"completed plate (\d+) of (\d+)", label)
+                if plate:
+                    job["atlas_phase"] = True
+                    job["atlas_total"] = int(plate.group(2))
+                    if job.get("atlas_active_plate") != int(plate.group(1)):
+                        job["atlas_active_plate"] = int(plate.group(1))
+                        job["atlas_plate_started_at"] = now
+                elif completed_plate:
+                    job["atlas_phase"] = True
+                    done = int(completed_plate.group(1))
+                    job["atlas_completed"] = done
+                    job["atlas_total"] = int(completed_plate.group(2))
+                    started = float(job.get("atlas_plate_started_at") or now)
+                    duration = max(0.0, now - started)
+                    if duration > 0.05 and len(job["atlas_plate_times"]) < done:
+                        job["atlas_plate_times"].append(round(duration, 2))
+                    job["atlas_active_plate"] = None
+                elif job.get("atlas_phase"):
+                    job["atlas_phase"] = False
+                # Straight-line extrapolation on the weighted fraction. It is
+                # only honest once there is enough of the run behind it.
+                if job.get("atlas_phase") and job.get("atlas_plate_times"):
+                    samples = job["atlas_plate_times"][-4:]
+                    average = sum(samples) / len(samples)
+                    remaining = max(0, int(job.get("atlas_total", 0))
+                                    - int(job.get("atlas_completed", 0)))
+                    job["eta"] = round(
+                        average * remaining + max(20.0, elapsed * 0.06))
+                elif job["progress"] >= 3.0 and elapsed > 5.0:
+                    total = elapsed / (job["progress"] / 100.0)
+                    job["eta"] = round(max(0.0, total - elapsed))
+                else:
+                    job["eta"] = None
+                if checkpoint is not None:
+                    checkpoint.write(job)
+
+        def cancel_cb() -> None:
+            with lock:
+                job = jobs.get(world_id)
+                if (job is not None and job.get("cancellable")
+                        and job.get("cancel_requested")):
+                    raise GenerationCancelled("Cancelled by the author")
+
+        return log_cb, progress_cb, cancel_cb
+
+    # -- cancellation -----------------------------------------------------
+
+    def request_cancel(self, world_id: str, *,
+                       mode: str | None = None) -> tuple[dict[str, Any], int]:
+        """Ask a job to stop, answering exactly as the historical route did."""
+
+        with self.lock:
+            job = self.jobs.get(world_id)
+            if not job:
+                return {"error": "Active job not found"}, 404
+            if not job.get("cancellable"):
+                return {"error": ("This edit rebuild protects an existing "
+                                  "world and cannot be cancelled mid-commit.")}, 409
+            if job.get("status") == "queued":
+                job["status"] = "cancelled"
+                job["error"] = "Cancelled before it started"
+                job["current_step"] = "Cancelled while waiting in the queue"
+                job["logs"].append("[cancelled] Removed from the job queue.")
+                self._drop_pending(world_id)
+                return {"status": "cancelled", "world_id": world_id}, 200
+            if job.get("status") != "running":
+                return {"status": job.get("status")}, 200
+            if mode == "atlas" and job.get("atlas_phase"):
+                job["skip_remaining_atlas"] = True
+                job["current_step"] = (
+                    "Finishing the current plate; remaining atlas sheets "
+                    "will be deferred…")
+                return {"status": "deferring_atlas", "world_id": world_id}, 200
+            job["cancel_requested"] = True
+            job["current_step"] = (
+                "Cancellation requested; finishing the current safe unit…")
+        return {"status": "cancelling", "world_id": world_id}, 200
+
+    def _drop_pending(self, world_id: str) -> None:
+        with self.gate.lock:
+            self.gate._pending = [
+                row for row in self.gate._pending
+                if not (row[0] == self.name and row[1] == world_id)]
+
+    # -- launching --------------------------------------------------------
+
+    def launch(self, spec: JobLaunch) -> tuple[dict[str, Any], int]:
+        """Register and start (or queue) one job atomically."""
+
+        with self.lock:
+            if spec.exclusive:
+                busy = self.generation_in_progress()
+                if busy is not None:
+                    other_id, other = busy
+                    if spec.exclusive_conflict is not None:
+                        return spec.exclusive_conflict(other_id, other), 409
+                    return {"error": "Another job is already running",
+                            "world_id": other_id}, 409
+            existing = self.jobs.get(spec.world_id)
+            if existing and existing.get("status") in ("running", "queued"):
+                return dict(spec.world_conflict), 409
+            self.retire_finished()
+            job = new_job(
+                spec.world_id, spec.seed, spec.preset, spec.first_line,
+                spec.first_step, cancellable=spec.cancellable,
+                kind=spec.kind, memory_class=spec.memory_class)
+            job["memory"] = memory_budget(spec.memory_estimate_bytes)
+            self.jobs[spec.world_id] = job
+            checkpoint = Checkpoint(spec.world_id, spec.kind, spec.world_dir)
+            self._checkpoints[spec.world_id] = checkpoint
+            occupant = None
+            if spec.memory_class == HIGH_MEMORY:
+                occupant = self.gate.occupant()
+            if occupant is not None:
+                job["status"] = "queued"
+                job["queued_behind"] = occupant
+                job["current_step"] = (
+                    f"Waiting for {occupant} to finish; this job starts "
+                    "automatically and does not compete for memory")
+                job["logs"].append(
+                    f"[queue] queued behind {occupant} ({job['memory']['note']})")
+                self.gate.enqueue(
+                    self.name, spec.world_id,
+                    lambda: self._start(spec, checkpoint))
+                checkpoint.write(job, force=True)
+                response = {"status": "queued", "world_id": spec.world_id,
+                            "queued_behind": occupant}
+                response.update(spec.started_response)
+                return response, 202
+            job["logs"].append(f"[memory] {job['memory']['note']}")
+            checkpoint.write(job, force=True)
+        self._start(spec, checkpoint)
+        response = {"status": "started", "world_id": spec.world_id}
+        response.update(spec.started_response)
+        return response, 200
+
+    def _start(self, spec: JobLaunch, checkpoint: Checkpoint) -> None:
+        with self.lock:
+            job = self.jobs.get(spec.world_id)
+            if job is None or job.get("status") == "cancelled":
+                self.gate.release(self.name, spec.world_id)
+                return
+            if job.get("status") == "queued":
+                job["status"] = "running"
+                job.pop("queued_behind", None)
+                job["started_at"] = time.time()
+                job["current_step"] = spec.first_step
+                job["logs"].append("[queue] starting now")
+        if spec.memory_class == HIGH_MEMORY:
+            self.gate.acquire(self.name, spec.world_id, spec.kind)
+        handle = JobHandle(self, spec.world_id, checkpoint)
+        handle.started = time.time()
+
+        def run() -> None:
+            try:
+                spec.runner(handle)
+            except Exception as error:  # a runner must never die silently
+                handle.fail(error, f"Failed: {error}")
+            finally:
+                self.release(spec.world_id)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def release(self, world_id: str) -> None:
+        """Free the memory gate once a job is terminal (idempotent)."""
+
+        with self.lock:
+            job = self.jobs.get(world_id)
+            if job is not None and job.get("status") == "running":
+                return
+        self.gate.release(self.name, world_id)
+
+
+REGISTRY = JobRegistry("generation")
+
+
+def render_registry() -> "RenderJobRegistry":
+    return RENDER_REGISTRY
+
+
+class RenderJobRegistry:
+    """Render Studio jobs, kept apart from generation so drawing never reads
+    as work that makes closing the app unsafe."""
+
+    def __init__(self, gate: MemoryGate | None = None) -> None:
+        self.jobs: dict[str, dict[str, Any]] = {}
+        self.lock = threading.Lock()
+        self.gate = gate or MEMORY_GATE
+        self.name = "render_studio"
+
+    def snapshot(self, world_id: str) -> dict[str, Any]:
+        with self.lock:
+            job = self.jobs.get(world_id)
+            return dict(job) if job else {"status": "idle"}
+
+    def launch(self, world_id: str, name: str, statement: str,
+               runner: Callable[[Callable[[int, int, str], None]], dict[str, Any]],
+               *, memory_estimate_bytes: int | None = None) -> tuple[dict[str, Any], int]:
+        with self.lock:
+            running = self.jobs.get(world_id)
+            if running and running.get("status") in ("running", "queued"):
+                return {"error": "This world is already being rendered.",
+                        "status": "render_in_progress"}, 409
+            self.jobs[world_id] = {
+                "status": "running", "progress": 0, "name": name,
+                "current_step": "Preparing", "error": "",
+                "statement": statement,
+                "memory": memory_budget(memory_estimate_bytes),
+            }
+            occupant = self.gate.occupant()
+        if occupant is not None:
+            with self.lock:
+                job = self.jobs[world_id]
+                job["status"] = "queued"
+                job["queued_behind"] = occupant
+                job["current_step"] = f"Waiting for {occupant} to finish"
+            self.gate.enqueue(
+                self.name, world_id, lambda: self._start(world_id, name, runner))
+            return {"status": "queued", "name": name,
+                    "queued_behind": occupant}, 202
+        self._start(world_id, name, runner)
+        return {"status": "started", "name": name}, 200
+
+    def _start(self, world_id: str, name: str,
+               runner: Callable[[Callable[[int, int, str], None]], dict[str, Any]]) -> None:
+        with self.lock:
+            job = self.jobs.get(world_id)
+            if job is None or job.get("status") == "cancelled":
+                self.gate.release(self.name, world_id)
+                return
+            job["status"] = "running"
+            job.pop("queued_behind", None)
+        self.gate.acquire(self.name, world_id, "render_studio")
+        started = time.time()
+
+        def report(done: int, total: int, message: str) -> None:
+            with self.lock:
+                job = self.jobs.get(world_id)
+                if job is not None:
+                    job["progress"] = int(done * 100 / max(total, 1))
+                    job["current_step"] = message
+
+        def run() -> None:
+            try:
+                manifest = runner(report)
+                with self.lock:
+                    self.jobs[world_id] = {
+                        "status": "completed", "progress": 100,
+                        "name": name, "error": "",
+                        "current_step": (
+                            f"Finished in {time.time() - started:.1f}s"),
+                        "statement": manifest["honesty"]["statement"],
+                        "manifest": manifest,
+                    }
+            except Exception as error:  # reported, never swallowed
+                with self.lock:
+                    self.jobs[world_id] = {
+                        "status": "failed", "progress": 0, "name": name,
+                        "error": str(error),
+                        "current_step": "Render failed",
+                        "failure": classify_failure(
+                            error, kind="render_studio"),
+                    }
+            finally:
+                self.gate.release(self.name, world_id)
+
+        threading.Thread(target=run, daemon=True).start()
+
+
+RENDER_REGISTRY = RenderJobRegistry()

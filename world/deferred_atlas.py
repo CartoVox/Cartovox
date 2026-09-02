@@ -160,8 +160,10 @@ def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
             regions=list(fantasy_source.get("regions") or []),
             leylines=list(fantasy_source.get("leylines") or []),
         )
+        from .ridge_skeleton import saved_skeleton_mask
         tectonics = SimpleNamespace(
-            btype=np.asarray(saved["boundary_type"]), hotspot_mask=None)
+            btype=np.asarray(saved["boundary_type"]), hotspot_mask=None,
+            ridge_skeleton_mask=saved_skeleton_mask(saved))
         return {
             "summary": summary,
             "cfg": cfg,

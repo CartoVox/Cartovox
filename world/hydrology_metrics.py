@@ -1,0 +1,377 @@
+"""Hydrology validation metrics measured before any retuning (Phase 8.3).
+
+Every metric here is descriptive.  None of them changes routing, carving, or
+display extraction; they exist so a change to the river model can be argued
+from measurements rather than from a prettier map.  Earth reference ranges
+are quoted only as broad plausibility bands for a regional, non-CFD model.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+import json
+import math
+import os
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from .manifest import read_json
+
+
+HYDROLOGY_METRICS_SCHEMA_VERSION = 1
+SEASONS = ("midwinter", "spring", "midsummer", "autumn")
+
+#: Broad Earth-like plausibility bands used only to label a measurement.
+REFERENCE_RANGES = {
+    "bifurcation_ratio_mean": (3.0, 5.0),
+    "hack_exponent": (0.5, 0.7),
+    "hypsometric_integral_mean": (0.2, 0.6),
+    "reach_uphill_share": (0.0, 0.05),
+    "seasonal_flow_closure": (0.0, 0.05),
+    "water_balance_ratio": (0.5, 1.5),
+}
+
+HYDROLOGY_METRIC_LABELS = {
+    "bifurcation_ratio_mean": "mean Strahler bifurcation ratio",
+    "hack_exponent": "Hack's law exponent (length vs basin area)",
+    "hypsometric_integral_mean": "mean basin hypsometric integral",
+    "reach_uphill_share": "share of reaches ending higher than they start",
+    "seasonal_flow_closure": "seasonal discharge closure (relative)",
+    "water_balance_ratio": "outlet discharge / land runoff volume",
+    "delta_coastal_share": "deltas whose mouth touches the sea",
+    "stream_order_max": "maximum Strahler order",
+}
+
+
+def _cell_of(value: Any) -> int:
+    if isinstance(value, Mapping):
+        value = value.get("cell", -1)
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return -1
+
+
+def stream_order_distribution(reaches: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Counts per Strahler order and the ratios between consecutive orders."""
+
+    counts: dict[int, int] = {}
+    for reach in reaches:
+        try:
+            order = int(reach.get("stream_order") or 0)
+        except (TypeError, ValueError):
+            continue
+        if order > 0:
+            counts[order] = counts.get(order, 0) + 1
+    orders = sorted(counts)
+    ratios = []
+    for lower, upper in zip(orders, orders[1:]):
+        if upper == lower + 1 and counts[upper] > 0:
+            ratios.append(counts[lower] / counts[upper])
+    return {
+        "counts": {str(order): counts[order] for order in orders},
+        "maximum_order": max(orders) if orders else 0,
+        "bifurcation_ratios": [round(value, 4) for value in ratios],
+        "bifurcation_ratio_mean": (
+            float(np.mean(ratios)) if ratios else None),
+    }
+
+
+def main_stem_lengths(reaches: Sequence[Mapping[str, Any]],
+                      drainage_km2: np.ndarray | None) -> list[tuple[float, float]]:
+    """Return ``(basin_area_km2, main_stem_km)`` for every terminal reach.
+
+    The main stem is the longest upstream chain of reach lengths draining to
+    the terminal reach; the basin area is the drainage area saved at the
+    terminal reach's end cell.
+    """
+
+    by_id = {}
+    for reach in reaches:
+        try:
+            by_id[int(reach.get("id"))] = reach
+        except (TypeError, ValueError):
+            continue
+    terminal_of: dict[int, int] = {}
+    distance: dict[int, float] = {}
+
+    def resolve(reach_id: int, depth: int = 0) -> tuple[int, float]:
+        if reach_id in terminal_of:
+            return terminal_of[reach_id], distance[reach_id]
+        reach = by_id[reach_id]
+        length = float(reach.get("length_km") or 0.0)
+        downstream = reach.get("downstream_reach")
+        try:
+            downstream = int(downstream) if downstream is not None else -1
+        except (TypeError, ValueError):
+            downstream = -1
+        if downstream < 0 or downstream not in by_id or depth > len(by_id):
+            terminal_of[reach_id] = reach_id
+            distance[reach_id] = length
+        else:
+            terminal, below = resolve(downstream, depth + 1)
+            terminal_of[reach_id] = terminal
+            distance[reach_id] = length + below
+        return terminal_of[reach_id], distance[reach_id]
+
+    longest: dict[int, float] = {}
+    for reach_id in by_id:
+        terminal, total = resolve(reach_id)
+        longest[terminal] = max(longest.get(terminal, 0.0), total)
+    flat = (np.asarray(drainage_km2, dtype=float).reshape(-1)
+            if drainage_km2 is not None else None)
+    pairs = []
+    for terminal, length in longest.items():
+        end = _cell_of(by_id[terminal].get("end"))
+        if flat is None or not (0 <= end < flat.size):
+            continue
+        area = float(flat[end])
+        if area > 0 and length > 0:
+            pairs.append((area, length))
+    return pairs
+
+
+def hack_exponent(pairs: Sequence[tuple[float, float]], *,
+                  minimum_area_km2: float = 0.0) -> dict[str, Any]:
+    """Fit L = c * A^h across basins (log-log regression)."""
+
+    areas = [area for area, length in pairs if area >= minimum_area_km2]
+    lengths = [length for area, length in pairs if area >= minimum_area_km2]
+    if len(lengths) < 8:
+        return {"exponent": None, "coefficient": None, "sample": len(lengths)}
+    x = np.log(np.asarray(areas))
+    y = np.log(np.asarray(lengths))
+    if float(np.ptp(x)) <= 1e-9:
+        return {"exponent": None, "coefficient": None, "sample": len(lengths)}
+    slope, intercept = np.polyfit(x, y, 1)
+    return {"exponent": float(slope), "coefficient": float(math.exp(intercept)),
+            "sample": len(lengths)}
+
+
+def basin_hypsometry(elevation: np.ndarray, basin_id: np.ndarray, land: np.ndarray,
+                     *, largest: int = 12) -> dict[str, Any]:
+    """Hypsometric integral (mean-min)/(max-min) for the largest basins."""
+
+    ids = np.asarray(basin_id).reshape(-1)
+    heights = np.asarray(elevation, dtype=float).reshape(-1)
+    mask = np.asarray(land, dtype=bool).reshape(-1) & (ids >= 0)
+    if not mask.any():
+        return {"integrals": [], "mean": None}
+    unique, counts = np.unique(ids[mask], return_counts=True)
+    order = np.argsort(-counts)[:largest]
+    integrals = []
+    for index in order:
+        basin = unique[index]
+        values = heights[mask & (ids == basin)]
+        span = float(values.max() - values.min())
+        if values.size < 8 or span <= 1e-6:
+            continue
+        integrals.append(float((values.mean() - values.min()) / span))
+    return {"integrals": [round(value, 4) for value in integrals],
+            "mean": float(np.mean(integrals)) if integrals else None}
+
+
+def reach_monotonicity(reaches: Sequence[Mapping[str, Any]],
+                       elevation: np.ndarray) -> dict[str, Any]:
+    """Share of reaches whose end cell sits above their start cell."""
+
+    heights = np.asarray(elevation, dtype=float).reshape(-1)
+    uphill = total = 0
+    worst = 0.0
+    for reach in reaches:
+        start, end = _cell_of(reach.get("start")), _cell_of(reach.get("end"))
+        if not (0 <= start < heights.size and 0 <= end < heights.size):
+            continue
+        total += 1
+        rise = float(heights[end] - heights[start])
+        if rise > 1e-6:
+            uphill += 1
+            worst = max(worst, rise)
+    return {"reach_count": total, "uphill_count": uphill,
+            "uphill_share": (uphill / total) if total else None,
+            "maximum_rise_m": worst}
+
+
+def seasonal_flow_closure(fields: Mapping[str, np.ndarray]) -> dict[str, Any]:
+    """Relative gap between the seasonal mean and the saved annual mean."""
+
+    if "discharge_mean_m3s" not in fields or any(
+            f"discharge_{season}_m3s" not in fields for season in SEASONS):
+        return {"closure": None, "note": "seasonal discharge fields not saved"}
+    annual = np.asarray(fields["discharge_mean_m3s"], dtype=float)
+    seasonal = np.mean([np.asarray(fields[f"discharge_{season}_m3s"], dtype=float)
+                        for season in SEASONS], axis=0)
+    scale = max(float(np.sum(np.abs(annual))), 1e-9)
+    return {"closure": float(np.sum(np.abs(seasonal - annual)) / scale),
+            "annual_total_m3s": float(np.sum(annual)),
+            "seasonal_total_m3s": float(np.sum(seasonal))}
+
+
+def water_balance(fields: Mapping[str, np.ndarray], basins: Sequence[Mapping[str, Any]],
+                  *, radius_km: float = 6371.0) -> dict[str, Any]:
+    """Outlet discharge volume against land runoff volume (dimensionless)."""
+
+    if "runoff_annual_mm" not in fields or "discharge_mean_m3s" not in fields:
+        return {"ratio": None, "note": "runoff or discharge not saved"}
+    runoff = np.asarray(fields["runoff_annual_mm"], dtype=float)
+    land = np.asarray(fields["land"], dtype=bool)
+    height, width = runoff.shape
+    latitudes = np.radians(90.0 - (np.arange(height) + 0.5) * 180.0 / height)
+    cell_area_km2 = ((2 * math.pi * radius_km / width)
+                     * (math.pi * radius_km / height)
+                     * np.cos(latitudes))[:, None]
+    runoff_m3 = float(np.sum(np.where(land, runoff, 0.0) * 1e-3 * cell_area_km2 * 1e6))
+    discharge = np.asarray(fields["discharge_mean_m3s"], dtype=float).reshape(-1)
+    outlets = [_cell_of(row.get("terminal_cell")) for row in basins
+               if str(row.get("terminal_kind") or "") == "ocean"]
+    outlets = [cell for cell in outlets if 0 <= cell < discharge.size]
+    outlet_m3 = float(np.sum(discharge[outlets]) * 365.25 * 86400.0)
+    return {"ratio": (outlet_m3 / runoff_m3) if runoff_m3 > 0 else None,
+            "land_runoff_m3_per_year": runoff_m3,
+            "ocean_outlet_m3_per_year": outlet_m3,
+            "outlet_count": len(outlets)}
+
+
+def delta_placement(deltas: Sequence[Mapping[str, Any]], land: np.ndarray) -> dict[str, Any]:
+    """Every delta mouth must sit on a coast: land within one cell of sea."""
+
+    land = np.asarray(land, dtype=bool)
+    height, width = land.shape
+    coastal = 0
+    for delta in deltas:
+        try:
+            row, col = int(delta["row"]), int(delta["col"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (0 <= row < height):
+            continue
+        window = land[max(0, row - 1):row + 2, :]
+        cols = [(col + d) % width for d in (-1, 0, 1)]
+        if (~window[:, cols]).any():
+            coastal += 1
+    return {"count": len(deltas), "coastal": coastal,
+            "coastal_share": (coastal / len(deltas)) if deltas else None}
+
+
+def diagnose(metrics: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Name the most likely pipeline stage behind each out-of-band metric.
+
+    This is a documented heuristic for the change protocol, not a proof:
+    it tells a maintainer where to look first.
+    """
+
+    findings = []
+
+    def outside(key: str) -> bool:
+        value = metrics.get(key)
+        if value is None:
+            return False
+        low, high = REFERENCE_RANGES[key]
+        return not (low <= float(value) <= high)
+
+    if outside("reach_uphill_share"):
+        findings.append({"metric": "reach_uphill_share",
+                         "stage": "terrain conditioning",
+                         "why": "reaches climb on the saved elevation, so "
+                                "carving or filling diverged from the field"})
+    if outside("bifurcation_ratio_mean"):
+        findings.append({"metric": "bifurcation_ratio_mean",
+                         "stage": "thresholding",
+                         "why": "order counts fall outside the dendritic band, "
+                                "which the channel threshold controls"})
+    if outside("hack_exponent"):
+        findings.append({"metric": "hack_exponent",
+                         "stage": "flow routing",
+                         "why": "main-stem length scales unusually with basin "
+                                "area, pointing at routing or basin delineation"})
+    if outside("hypsometric_integral_mean"):
+        findings.append({"metric": "hypsometric_integral_mean",
+                         "stage": "terrain conditioning",
+                         "why": "basin relief distribution is outside the "
+                                "mature/young landscape band"})
+    if outside("seasonal_flow_closure"):
+        findings.append({"metric": "seasonal_flow_closure",
+                         "stage": "lake handling",
+                         "why": "seasonal discharge does not average to the "
+                                "annual mean; lake storage routing is the usual "
+                                "source"})
+    if outside("water_balance_ratio"):
+        findings.append({"metric": "water_balance_ratio",
+                         "stage": "flow routing",
+                         "why": "ocean outlet discharge does not match land "
+                                "runoff volume"})
+    coastal = metrics.get("delta_coastal_share")
+    if coastal is not None and coastal < 1.0:
+        findings.append({"metric": "delta_coastal_share",
+                         "stage": "display extraction",
+                         "why": "a delta fan was placed away from the coast"})
+    return findings
+
+
+def hydrology_metrics(world_dir: str | Path) -> dict[str, Any]:
+    """Measure every 8.3 metric from a saved world without changing it."""
+
+    root = Path(world_dir)
+    config = read_json(str(root / "world_config.json"), {}) or {}
+    radius_km = float(config.get("radius_km") or 6371.0)
+    graph = read_json(str(root / "hydrology_graph.json"), {}) or {}
+    summary = read_json(str(root / "world_summary.json"), {}) or {}
+    source = read_json(str(root / "atlas_source.json"), {}) or {}
+    fields: dict[str, np.ndarray] = {}
+    archive = root / "world_data.npz"
+    if archive.is_file():
+        with np.load(archive, allow_pickle=False) as saved:
+            for name in ("elevation", "land", "drainage_basin_id",
+                         "drainage_km2",
+                         "runoff_annual_mm", "discharge_mean_m3s",
+                         *(f"discharge_{season}_m3s" for season in SEASONS)):
+                if name in saved.files:
+                    fields[name] = np.asarray(saved[name])
+    reaches = graph.get("river_reaches") or []
+    basins = graph.get("drainage_basins") or []
+    orders = stream_order_distribution(reaches)
+    cell_km2 = (2 * math.pi * radius_km) ** 2 / max(
+        1, 2 * (fields["land"].shape[1] ** 2)) if "land" in fields else 0.0
+    hack = hack_exponent(
+        main_stem_lengths(reaches, fields.get("drainage_km2")),
+        minimum_area_km2=25.0 * cell_km2)
+    hypsometry = (basin_hypsometry(fields["elevation"], fields["drainage_basin_id"],
+                                   fields["land"])
+                  if {"elevation", "drainage_basin_id", "land"} <= set(fields)
+                  else {"integrals": [], "mean": None})
+    monotonic = (reach_monotonicity(reaches, fields["elevation"])
+                 if "elevation" in fields else
+                 {"reach_count": 0, "uphill_count": 0, "uphill_share": None,
+                  "maximum_rise_m": 0.0})
+    seasonal = seasonal_flow_closure(fields)
+    balance = (water_balance(fields, basins, radius_km=radius_km)
+               if "land" in fields else {"ratio": None})
+    deltas = ((source.get("hydrology") or {}).get("deltas") or [])
+    placement = (delta_placement(deltas, fields["land"])
+                 if "land" in fields else {"count": len(deltas), "coastal": 0,
+                                           "coastal_share": None})
+    metrics = {
+        "bifurcation_ratio_mean": orders["bifurcation_ratio_mean"],
+        "hack_exponent": hack["exponent"],
+        "hypsometric_integral_mean": hypsometry["mean"],
+        "reach_uphill_share": monotonic["uphill_share"],
+        "seasonal_flow_closure": seasonal["closure"],
+        "water_balance_ratio": balance["ratio"],
+        "delta_coastal_share": placement["coastal_share"],
+        "stream_order_max": float(orders["maximum_order"]) if reaches else None,
+    }
+    return {
+        "schema_version": HYDROLOGY_METRICS_SCHEMA_VERSION,
+        "scope": ("Regional, non-CFD river routing measured on the saved "
+                  "world; author-carved rivers are part of the measured field."),
+        "metrics": metrics,
+        "reference_ranges": {key: list(value) for key, value in REFERENCE_RANGES.items()},
+        "detail": {
+            "stream_orders": orders, "hack": hack, "hypsometry": hypsometry,
+            "monotonicity": monotonic, "seasonal": seasonal,
+            "water_balance": balance, "deltas": placement,
+        },
+        "diagnosis": diagnose(metrics),
+    }

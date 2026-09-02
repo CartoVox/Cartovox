@@ -294,7 +294,8 @@
             if (!current()) return;
 
             setCancellationAvailable(
-              Boolean(data.cancellable && data.status === 'running'),
+              Boolean(data.cancellable
+                && (data.status === 'running' || data.status === 'queued')),
               Boolean(data.atlas_phase));
             state.generationAtlasPhase = Boolean(data.atlas_phase);
 

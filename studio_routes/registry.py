@@ -1,4 +1,4 @@
-"""Declarative exact-route registry for extracted Studio adapters."""
+"""Declarative route registry for every extracted Studio adapter family."""
 
 from __future__ import annotations
 
@@ -22,7 +22,21 @@ from studio_routes.read import (
 from studio_routes.settings import (
     get_config, get_setting_preview, get_settings_help, post_settings_help,
 )
+from studio_routes.storage import (
+    get_storage, get_storage_policy, post_storage_cleanup,
+    post_storage_cleanup_preview, post_storage_policy,
+)
+from studio_routes.actions import ACTION_ROUTES, dispatch_action_route
+from studio_routes.geologic_history import (
+    HISTORY_ROUTES, dispatch_history_route,
+)
+from studio_routes.jobs import (
+    GLOBAL_JOB_ROUTES, WORLD_JOB_ROUTES, dispatch_job_route,
+)
 from studio_routes.library import LIBRARY_ROUTES, dispatch_library_route
+from studio_routes.world_actions import (
+    WORLD_ACTION_ROUTES, dispatch_world_action_route,
+)
 from studio_routes.world_read import (
     WORLD_READ_ROUTES, dispatch_world_read_route,
 )
@@ -78,6 +92,12 @@ EXACT_ROUTES = (
     ExactRoute("POST", "/api/settings-help", post_settings_help, "body"),
     ExactRoute("POST", "/api/planet-classes/resolve",
                post_planet_class_resolution, "body"),
+    ExactRoute("GET", "/api/storage", get_storage, "query"),
+    ExactRoute("GET", "/api/storage/policy", get_storage_policy),
+    ExactRoute("POST", "/api/storage/policy", post_storage_policy, "body"),
+    ExactRoute("POST", "/api/storage/cleanup/preview",
+               post_storage_cleanup_preview, "body"),
+    ExactRoute("POST", "/api/storage/cleanup", post_storage_cleanup, "body"),
 )
 _BY_KEY = {(route.method, route.path): route for route in EXACT_ROUTES}
 
@@ -101,6 +121,19 @@ def route_inventory() -> list[dict[str, str]]:
         "identity": f"{route.method} {route.pattern}",
         "method": route.method, "pattern": route.pattern,
     } for route in LIBRARY_ROUTES)
+    routes.extend({
+        "identity": f"{route.method} {route.pattern}",
+        "method": route.method, "pattern": route.pattern,
+    } for route in HISTORY_ROUTES)
+    routes.extend({
+        "identity": f"POST {route.pattern}",
+        "method": "POST", "pattern": route.pattern,
+    } for route in (*ACTION_ROUTES, *WORLD_ACTION_ROUTES,
+                    *GLOBAL_JOB_ROUTES, *WORLD_JOB_ROUTES))
+    routes.append({
+        "identity": "POST /api/project-backup/import",
+        "method": "POST", "pattern": "/api/project-backup/import",
+    })
     return sorted(routes, key=lambda row: row["identity"])
 
 

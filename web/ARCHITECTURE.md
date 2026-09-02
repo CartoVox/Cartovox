@@ -23,6 +23,10 @@ ES modules are not mixed into this phase: doing so would introduce a second
 loading lifecycle and different local-file/package behavior. A future build
 system can replace this contract only as an intentional compatibility change.
 
+`storage-manager.js` follows the same contract: it owns the Storage and
+display-cache disclosure inside App settings, receives `request` and
+`formatting` explicitly, and exposes `init`/`dispose`.
+
 ## Domain lifecycle contract
 
 A stateful domain should own a single lifecycle object:

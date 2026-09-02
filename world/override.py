@@ -466,6 +466,16 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     hyd.tides = Tides(
         grid, cfg, elev, land, orbital_state=clim.orbital_state).run()
 
+    step("mountain structure: rebuilding ridge evidence and centerlines")
+    from .ridge_skeleton import build_ridge_skeleton, write_ridge_skeleton
+    ridge_analysis = build_ridge_skeleton(
+        grid, elev, land, boundary_type=tec.btype,
+        boundary_intensity=tec.b_intensity,
+        igneous_intensity=getattr(tec, "igneous_province_intensity", None))
+    tec.ridge_analysis = ridge_analysis
+    tec.ridge_skeleton_mask = ridge_analysis["skeleton"]
+    write_ridge_skeleton(out_dir, ridge_analysis)
+
     # 5. Biomes
     step("biomes: updating vegetation & canopy...", phase="biomes")
     biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd)
@@ -611,6 +621,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     stats = write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                             biome_id, canopy, aridity, f"{out_dir}/WORLDBOOK.md",
                             fantasy=fant, settle=settle, names=named)
+    stats["ridge_skeleton"] = ridge_analysis["report"]
     stats["names"] = named
     stats["name_registry"] = name_registry
     stats["generation_intent"] = {
@@ -888,6 +899,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # sculpted world too.
     if cfg.save_npz:
         from .moisture import moisture_export_fields
+        from .ridge_skeleton import ridge_export_fields
         geologic_arrays = {}
         if tec.foundation is not None:
             geologic_arrays = {
@@ -912,6 +924,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             temp_coldest=clim.temp_coldest.astype(np.float32),
             precip_annual=clim.precip_annual.astype(np.float32),
             **moisture_export_fields(clim),
+            **ridge_export_fields(ridge_analysis),
             wind_u=clim.wind_u_annual.astype(np.float32),
             wind_v=clim.wind_v_annual.astype(np.float32),
             current_u=clim.current_u.astype(np.float32),

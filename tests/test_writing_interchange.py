@@ -3,6 +3,7 @@
 import io
 import json
 import zipfile
+import re
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -127,9 +128,9 @@ def test_data_url_decoder_is_bounded_and_strict():
 
 def test_studio_exposes_both_transfer_exports_and_import_route():
     root = Path(__file__).resolve().parents[1]
-    source = (root / "studio.py").read_text(
+    source = (root / "studio_routes" / "world_actions.py").read_text(
         encoding="utf-8")
-    assert 'path.endswith("/writing/import")' in source
+    assert re.search(r'"writing/import",\s*post_writing_import', source)
     exports = (root / "studio_routes" / "world_exports.py").read_text(
         encoding="utf-8")
     assert '"/api/worlds/{world_id}/export/scrivener"' in exports

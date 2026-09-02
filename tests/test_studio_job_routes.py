@@ -1,0 +1,291 @@
+"""Phase 5.2 background-job route extraction: validate, then launch."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+from studio_routes.jobs import (
+    GLOBAL_JOB_ROUTES, WORLD_JOB_ROUTES, dispatch_job_route,
+)
+from studio_routes.registry import route_inventory
+from world.jobs import JobLaunch
+from world.manifest import ensure_manifest, update_manifest
+
+
+WORLD_ID = "world_jobs"
+
+
+class Launcher:
+    """Records every launch instead of starting a thread."""
+
+    def __init__(self, status: int = 200, payload=None):
+        self.launches: list[JobLaunch] = []
+        self.status = status
+        self.payload = payload
+
+    def __call__(self, spec: JobLaunch):
+        self.launches.append(spec)
+        if self.payload is not None:
+            return dict(self.payload), self.status
+        response = {"status": "started", "world_id": spec.world_id}
+        response.update(spec.started_response)
+        return response, self.status
+
+
+def _world(root: Path, *, seed: int = 991, atlas_source: bool = True) -> Path:
+    world = root / WORLD_ID
+    world.mkdir()
+    (world / "world_config.json").write_text(
+        json.dumps({"seed": seed, "width": 720, "height": 360}),
+        encoding="utf-8")
+    if atlas_source:
+        (world / "atlas_source.json").write_text("{}", encoding="utf-8")
+    return world
+
+
+def _dispatch(root: Path, path: str, body=None, launcher=None, **context):
+    launcher = launcher or Launcher()
+    response = dispatch_job_route(
+        path, body=body or {}, worlds_root=str(root),
+        context={"worlds_root": lambda: str(root), "launch": launcher,
+                 **context})
+    return response, launcher
+
+
+def test_job_registry_is_unique_governed_and_matches_examples():
+    keys = [route.pattern for route in (*GLOBAL_JOB_ROUTES, *WORLD_JOB_ROUTES)]
+    assert len(keys) == len(set(keys)) == 9
+    inventory = {row["pattern"] for row in route_inventory()
+                 if row["method"] == "POST"}
+    assert set(keys) <= inventory
+    for route in WORLD_JOB_ROUTES:
+        path = route.pattern.replace("{world_id}", WORLD_ID).replace(
+            "{path}", "r0001")
+        assert route.expression.fullmatch(path), route.pattern
+
+
+def test_dispatch_validates_the_world_before_any_adapter_runs(tmp_path):
+    response, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/resimulate")
+    assert response.status == 404 and response.body == {"error": "World not found"}
+    traversal, _ = _dispatch(tmp_path, "/api/worlds/../resimulate")
+    assert traversal.status == 400
+    assert launcher.launches == []
+    assert dispatch_job_route(
+        "/api/not-a-job", body={}, worlds_root=str(tmp_path)) is None
+
+
+def test_later_plate_routes_refuse_before_launching(tmp_path):
+    _world(tmp_path, atlas_source=False)
+    for suffix in ("atlas/render-variants", "atlas/render-unlabelled",
+                   "atlas/render-deferred"):
+        response, launcher = _dispatch(
+            tmp_path, f"/api/worlds/{WORLD_ID}/{suffix}")
+        assert response.status == 409, suffix
+        assert response.body["reason"] == "no_atlas_source"
+        assert launcher.launches == []
+
+    world = tmp_path / WORLD_ID
+    (world / "atlas_source.json").write_text("{}", encoding="utf-8")
+    (world / "world_config.json").write_text(
+        json.dumps({"seed": "not a number"}), encoding="utf-8")
+    response, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/atlas/render-deferred")
+    assert response.status == 409 and response.body["reason"] == "no_seed"
+    assert launcher.launches == []
+
+
+def test_atlas_variant_launch_carries_validated_options(tmp_path):
+    _world(tmp_path)
+    bad, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/atlas/render-variants",
+        {"label_output": "sideways"})
+    assert bad.status == 400 and launcher.launches == []
+
+    response, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/atlas/render-variants",
+        {"refresh_labels": True, "missing_only": True, "quality": "draft"})
+    assert response.status == 200
+    assert response.body == {"status": "started", "world_id": WORLD_ID}
+    spec = launcher.launches[0]
+    assert spec.kind == "atlas_variants"
+    assert spec.cancellable is True
+    assert spec.seed == 991 and spec.preset == "balanced"
+    assert spec.world_dir == str(tmp_path / WORLD_ID)
+    assert spec.memory_estimate_bytes > 0
+    with patch("world.job_runners.run_atlas_variants") as run:
+        spec.runner("handle")
+    variants = run.call_args.args[1]
+    assert variants.label_output == "named"
+    assert variants.missing_only is False  # refresh wins over missing_only
+    assert variants.quality == "draft"
+
+    deferred, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/atlas/render-deferred",
+        {"quality": "draft", "label_output": "both"})
+    assert deferred.status == 200
+    assert "draft quality" in launcher.launches[0].first_line
+    unlabelled, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/atlas/render-unlabelled")
+    assert unlabelled.status == 200
+    assert launcher.launches[0].cancellable is False
+
+
+def test_generation_validates_options_and_mints_its_own_identity(tmp_path):
+    bad, launcher = _dispatch(tmp_path, "/api/generate", {"seed": "x"})
+    assert bad.status == 400 and bad.body == {"error": "seed must be a number"}
+    bad, _ = _dispatch(tmp_path, "/api/generate", {
+        "atlas_options": {"label_profile": "loud"}})
+    assert bad.status == 400 and "label profile" in bad.body["error"]
+    bad, _ = _dispatch(tmp_path, "/api/generate", {
+        "atlas_options": {"include_world": False, "include_continents": False,
+                          "include_regions": False}})
+    assert bad.status == 400 and "at least one atlas sheet" in bad.body["error"]
+    bad, _ = _dispatch(tmp_path, "/api/generate", {
+        "foundation_history_id": "history_missing00"})
+    assert bad.status == 400 and "Select an era" in bad.body["error"]
+    bad, _ = _dispatch(tmp_path, "/api/generate", {
+        "foundation_history_id": "history_x", "terrain_import": {"data_url": "d"}})
+    assert bad.status == 400 and "not both" in bad.body["error"]
+
+    with patch("studio_routes.jobs.create_world_identity",
+               return_value="world_minted"):
+        response, launcher = _dispatch(
+            tmp_path, "/api/generate",
+            {"seed": 42, "preset": "pangaea", "quick": True,
+             "overrides": {"n_plates": 9},
+             "atlas_options": {"village_label_density": 0.9,
+                               "lake_profile": "major"}})
+    assert response.status == 200
+    assert response.body == {"status": "started", "world_id": "world_minted",
+                             "seed": 42}
+    spec = launcher.launches[0]
+    assert spec.exclusive is True and spec.kind == "generation"
+    assert spec.world_dir == str(tmp_path / "world_minted")
+    assert "1 custom setting" in spec.first_line and "quick" in spec.first_line
+    conflict = spec.exclusive_conflict("world_other", {"progress": 5})
+    assert conflict["status"] == "generation_in_progress"
+    assert "Atlas builds one world at a time" in conflict["error"]
+    with patch("world.job_runners.run_generation") as run:
+        spec.runner("handle")
+    generation = run.call_args.args[1]
+    assert generation.atlas_options["label_profile"] == "reference"
+    assert generation.atlas_options["lake_profile"] == "major"
+    assert generation.user_overrides == {"n_plates": 9}
+
+
+def test_resimulate_and_erosion_validate_before_launching(tmp_path):
+    world = _world(tmp_path)
+    update_manifest(str(world), {"active_revision": "r0002"})
+    stale, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/resimulate",
+        {"override_strategy": "replace", "active_revision": "r0001",
+         "overrides": {}})
+    assert stale.status == 409 and stale.body["active_revision"] == "r0002"
+    assert launcher.launches == []
+    bad, _ = _dispatch(tmp_path, f"/api/worlds/{WORLD_ID}/resimulate",
+                       {"seed": "many"})
+    assert bad.status == 400 and bad.body["error"] == "Seed must be a whole number"
+
+    response, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/resimulate",
+        {"seed": 5, "overrides": {"elevation_nudges": [1, 2]},
+         "active_revision": "r0002"})
+    assert response.status == 200
+    assert response.body["override_strategy"] == "append"
+    assert launcher.launches[0].world_conflict["status"] == (
+        "generation_in_progress")
+
+    bad, _ = _dispatch(tmp_path, f"/api/worlds/{WORLD_ID}/erosion-lab/accept",
+                       {"settings": "loud"})
+    assert bad.status == 400
+    with patch("world.erosion_lab.revision_label", return_value="Erosion x"), \
+            patch("world.erosion_lab.overrides_for",
+                  return_value={"erosion_strength": 2.0}):
+        response, launcher = _dispatch(
+            tmp_path, f"/api/worlds/{WORLD_ID}/erosion-lab/accept",
+            {"settings": {"strength": 2.0}})
+    assert response.status == 200
+    assert response.body["settings"] == {"erosion_strength": 2.0}
+    spec = launcher.launches[0]
+    assert spec.kind == "erosion" and spec.first_step == "Erosion x"
+    # The saved recipe is untouched until the worker runs.
+    assert "erosion_strength" not in json.loads(
+        (world / "world_config.json").read_text(encoding="utf-8"))
+    with patch("world.job_runners.run_erosion_accept") as run:
+        spec.runner("handle")
+    assert run.call_args.args[1].updated_config["erosion_strength"] == 2.0
+
+
+def test_restore_checks_revision_and_seed_and_upgrade_mints_identity(tmp_path):
+    world = _world(tmp_path)
+    ensure_manifest(str(world), world_id=WORLD_ID, seed=991,
+                    project_status="completed")
+    missing, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/revisions/r0009/restore")
+    assert missing.status == 404 and missing.body == {"error": "Revision not found"}
+    manifest = json.loads((world / "world.json").read_text(encoding="utf-8"))
+    manifest["revisions"] = [{"id": "r0001"}]
+    (world / "world.json").write_text(json.dumps(manifest), encoding="utf-8")
+    response, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/revisions/r0001/restore")
+    assert response.status == 200
+    assert response.body["revision"] == "r0001"
+    assert launcher.launches[0].kind == "restore"
+
+    with patch("studio_routes.jobs.create_world_identity",
+               return_value="world_full"), \
+            patch("world.resolution_upgrade.resolution_upgrade_plan",
+                  return_value={"target": {"width": 1440}}):
+        response, launcher = _dispatch(
+            tmp_path, f"/api/worlds/{WORLD_ID}/upgrade-resolution")
+    assert response.status == 200
+    assert response.body["world_id"] == "world_full"
+    assert response.body["source_world_id"] == WORLD_ID
+    spec = launcher.launches[0]
+    assert spec.exclusive is True and spec.world_id == "world_full"
+    assert spec.world_dir == str(tmp_path / "world_full")
+
+
+def test_render_studio_launch_goes_through_the_render_registry(tmp_path):
+    _world(tmp_path)
+    calls = []
+
+    def launch_render(world_id, name, statement, runner, *,
+                      memory_estimate_bytes=None):
+        calls.append((world_id, name, statement, memory_estimate_bytes))
+        return {"status": "started", "name": name}, 200
+
+    plan = {"base": "full", "resolution": {"width": 4096},
+            "honesty": {"statement": "honest"}, "tiles": [[0, 0]],
+            "empty_layers": [], "uncompressed_bytes": 12345}
+    with patch("world.render_studio.plan", return_value=plan), \
+            patch("world.render_studio.render_dirname",
+                  return_value="full-4096"), \
+            patch("world.render_studio.resolve_render",
+                  return_value=str(tmp_path / WORLD_ID / "renders" / "x")):
+        response, _ = _dispatch(
+            tmp_path, f"/api/worlds/{WORLD_ID}/render-studio/render",
+            {"resolution": "4k"}, launch_render=launch_render)
+    assert response.status == 200
+    assert response.body["status"] == "started"
+    assert response.body["tiles"] == [[0, 0]]
+    assert response.body["honesty"] == {"statement": "honest"}
+    assert calls == [(WORLD_ID, "full-4096", "honest", 12345)]
+
+
+def test_launch_conflicts_are_passed_through_verbatim(tmp_path):
+    _world(tmp_path)
+    launcher = Launcher(status=409, payload={"error": "busy"})
+    response, _ = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/atlas/render-deferred",
+        launcher=launcher)
+    assert response.status == 409 and response.body == {"error": "busy"}
+    queued = Launcher(status=202, payload={"status": "queued",
+                                           "queued_behind": "world_z"})
+    response, _ = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/atlas/render-deferred",
+        launcher=queued)
+    assert response.status == 202 and response.body["status"] == "queued"

@@ -1,0 +1,1108 @@
+"""Illustrated-atlas render stages with explicit inputs and diagnostics.
+
+``world.atlas.render_atlas`` used to be one 900-line function whose stages
+shared a dozen closures.  The stages now live here with immutable inputs
+(:class:`PlateWindow`, :class:`PlateGeometry`, :class:`PlateFields`) and one
+mutable :class:`Canvas` that the raster stages paint into.  Every stage is a
+verbatim move of the previous drawing code: ``tests/test_atlas_stage_parity``
+hashes rendered plates against a fixture recorded before the split, so the
+decomposition cannot change a pixel.
+
+:class:`StageTimer` records wall time and peak resident memory per stage;
+``render_atlas`` stores the rows beside the label audit for local diagnostics.
+"""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from dataclasses import dataclass
+import resource
+import sys
+import time
+from typing import Any, Iterator
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+
+# ---------------------------------------------------------------------------
+# Immutable stage inputs
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class PlateWindow:
+    """The cell window one plate crops to."""
+
+    r0: int
+    r1: int
+    c0: int
+    c1: int
+
+    @property
+    def nrow(self) -> int:
+        return self.r1 - self.r0
+
+    @property
+    def ncol(self) -> int:
+        return self.c1 - self.c0
+
+
+@dataclass(frozen=True)
+class PlateGeometry:
+    """Delivered and working pixel geometry plus the drawing language."""
+
+    W: int
+    H: int
+    SS: int
+    Wp: int
+    Hp: int
+    px_per_cell: float
+    sym: float
+    km_per_px: float
+    mode: str
+
+    @property
+    def unit_px(self) -> int:
+        return self.SS
+
+    @property
+    def unit(self) -> float:
+        return self.sym * self.SS
+
+    @property
+    def stamped(self) -> bool:
+        return self.mode in ("continent", "region")
+
+
+class Resampler:
+    """Crop grid fields to the window and lift them to working pixels."""
+
+    def __init__(self, window: PlateWindow, Wp: int, Hp: int) -> None:
+        self.window = window
+        self.Wp = int(Wp)
+        self.Hp = int(Hp)
+
+    def crop(self, a: np.ndarray) -> np.ndarray:
+        w = self.window
+        return a[w.r0:w.r1, w.c0:w.c1]
+
+    def up(self, a: np.ndarray, mode: int = Image.BICUBIC) -> np.ndarray:
+        arr = np.asarray(a, dtype=np.float32)
+        return np.asarray(
+            Image.fromarray(arr, mode="F").resize((self.Wp, self.Hp), mode),
+            dtype=np.float32)
+
+    def nearest_int(self, a: np.ndarray) -> np.ndarray:
+        return np.asarray(Image.fromarray(a.astype(np.int32), mode="I")
+                          .resize((self.Wp, self.Hp), Image.NEAREST),
+                          dtype=np.int32)
+
+    def nearest_mask(self, m: np.ndarray) -> np.ndarray:
+        return np.asarray(Image.fromarray(m.astype(np.uint8) * 255)
+                          .resize((self.Wp, self.Hp), Image.NEAREST)) > 127
+
+
+@dataclass(frozen=True)
+class PlateFields:
+    """Cropped simulation fields and their working-pixel counterparts."""
+
+    E: np.ndarray
+    L: np.ndarray
+    B: np.ndarray
+    C: np.ndarray
+    RIV: np.ndarray
+    DRAIN: np.ndarray
+    LAKE: np.ndarray
+    PAN: np.ndarray
+    LAKE_DRAW: np.ndarray
+    PAN_DRAW: np.ndarray
+    FID: np.ndarray
+    FIN: np.ndarray
+    REALM: np.ndarray
+    Ep: np.ndarray
+    Lf: np.ndarray
+    Lp: np.ndarray
+    Cp: np.ndarray
+    FINp: np.ndarray
+
+
+class Canvas:
+    """The float32 plate the raster stages paint into, in place."""
+
+    def __init__(self, rgb: np.ndarray) -> None:
+        self.rgb = rgb
+        self.sd: np.ndarray | None = None
+        self.drift: np.ndarray | None = None
+
+    def tint(self, mask_a: np.ndarray, colour: tuple) -> None:
+        """Alpha-blend a flat colour into the canvas, in place."""
+        rgb = self.rgb
+        a = np.asarray(mask_a, np.float32) * (colour[3] / 255.0)
+        np.clip(a, 0.0, 1.0, out=a)
+        a = a[..., None]
+        np.multiply(rgb, 1.0 - a, out=rgb)
+        np.add(rgb, np.asarray(colour[:3], np.float32) * a, out=rgb)
+
+    def over(self, layer: np.ndarray) -> None:
+        """Composite a full-size RGBA layer onto the canvas, in place."""
+        rgb = self.rgb
+        a = layer[..., 3:4].astype(np.float32) / 255.0
+        np.multiply(rgb, 1.0 - a, out=rgb)
+        np.add(rgb, layer[..., :3].astype(np.float32) * a, out=rgb)
+
+    def band(self, centre: float, width: float, feather: float = 0.9) -> np.ndarray:
+        """Antialiased alpha for a stroke centred `centre` px from the shore."""
+        t = np.abs(self.sd - centre)
+        return np.clip((width * 0.5 + feather - t) / max(feather, 1e-3), 0, 1)
+
+    def to_image(self) -> Image.Image:
+        return Image.fromarray(
+            np.clip(self.rgb, 0, 255).astype(np.uint8)).convert("RGBA")
+
+
+# ---------------------------------------------------------------------------
+# Diagnostics
+# ---------------------------------------------------------------------------
+
+def _peak_rss_mb() -> float:
+    usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return float(usage) / (1024 ** 2 if sys.platform == "darwin" else 1024)
+
+
+class StageTimer:
+    """Per-stage wall time and peak-resident-memory estimate."""
+
+    def __init__(self) -> None:
+        self.rows: list[dict[str, Any]] = []
+
+    @contextmanager
+    def stage(self, name: str) -> Iterator[None]:
+        started = time.perf_counter()
+        try:
+            yield
+        finally:
+            self.rows.append({
+                "stage": name,
+                "seconds": round(time.perf_counter() - started, 4),
+                "peak_rss_mb": round(_peak_rss_mb(), 1),
+            })
+
+    def total_seconds(self) -> float:
+        return float(sum(row["seconds"] for row in self.rows))
+
+    def report(self) -> dict[str, Any]:
+        return {"stages": [dict(row) for row in self.rows],
+                "stage_total_seconds": round(self.total_seconds(), 4)}
+
+
+# ---------------------------------------------------------------------------
+# Stage 1 — fields
+# ---------------------------------------------------------------------------
+
+def prepare_fields(resampler: Resampler, geometry: PlateGeometry, cfg: Any,
+                   grid: Any, elev: np.ndarray, land: np.ndarray,
+                   hydro: Any, biome_id: np.ndarray, canopy: np.ndarray,
+                   fantasy: Any, settle: Any, names: Any,
+                   rng: np.random.Generator) -> PlateFields:
+    from .atlas import _soft, _value_noise
+    from .lake_display import select_lakes_for_display
+
+    crop, up = resampler.crop, resampler.up
+    Wp, Hp = geometry.Wp, geometry.Hp
+    px_per_cell = geometry.px_per_cell
+
+    E, L, B, C = crop(elev), crop(land), crop(biome_id), crop(canopy)
+    RIV, DRAIN = crop(hydro.is_river), crop(hydro.drainage_km2)
+    LAKE, PAN = crop(hydro.lake), crop(hydro.salt_pan)
+    displayed_lakes = select_lakes_for_display(
+        grid, hydro, names=names,
+        profile=getattr(cfg, "lake_display_profile", "balanced"))
+    LAKE_DRAW = crop(displayed_lakes.lake)
+    PAN_DRAW = crop(displayed_lakes.salt_pan)
+    FID = crop(fantasy.id_map) if fantasy is not None else np.zeros_like(B)
+    FIN = crop(fantasy.intensity) if fantasy is not None else np.zeros(B.shape, np.float32)
+    REALM = crop(settle.realm) if settle is not None else np.full(B.shape, -1, np.int16)
+
+    Ep = up(E)
+
+    # The land mask, resolved to something a pen could have drawn.
+    #
+    # A bilinear upsample of a square grid gives a coastline of 45-degree
+    # chamfers -- the shape of the sampling, not the shape of a coast. Bicubic
+    # plus a sub-cell blur rounds that off. The crinkle then puts the detail
+    # back: the simulation knows where the shore is to about one cell and no
+    # better, so within its own tolerance the line may as well behave the way a
+    # coast does, which is fractal at every scale. The window keeps the noise on
+    # the transition, where the mask is genuinely uncertain, and off the open
+    # ocean and the deep interior, where it is not.
+    Lf = up(L.astype(np.float32), Image.BICUBIC)
+    Lf = _soft(Lf, max(1.0, px_per_cell * 0.28), exact=True)
+    if cfg.atlas_coast_detail > 0:
+        crink = _value_noise(rng, (Hp, Wp), max(3.0, px_per_cell * 0.85), 4)
+        Lf = Lf + crink * cfg.atlas_coast_detail * np.clip(4.0 * Lf * (1 - Lf), 0, 1)
+    Lp = Lf > 0.5
+    Cp = np.clip(up(C), 0, 1)
+    FINp = np.clip(up(FIN), 0, 1)
+    return PlateFields(E, L, B, C, RIV, DRAIN, LAKE, PAN, LAKE_DRAW, PAN_DRAW,
+                       FID, FIN, REALM, Ep, Lf, Lp, Cp, FINp)
+
+
+# ---------------------------------------------------------------------------
+# Stage 2 — painted base
+# ---------------------------------------------------------------------------
+
+def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
+                     resampler: Resampler, cfg: Any) -> Canvas:
+    from .atlas import BIOME_NAMES, SEA_DEEP, SEA_MID, SEA_SHALLOW, _paint_for, _soft
+    from .fantasy import FANTASY_COLOR
+
+    up = resampler.up
+    E, L, B, FID, FIN = fields.E, fields.L, fields.B, fields.FID, fields.FIN
+    nrow, ncol = resampler.window.nrow, resampler.window.ncol
+    Wp = geometry.Wp
+
+    base = np.zeros((nrow, ncol, 3), np.float32)
+    for i, name in enumerate(BIOME_NAMES):
+        m = (B == i) & L
+        if m.any():
+            base[m] = _paint_for(name)
+
+    sea = ~L
+    dep = np.clip(-E / 4000.0, 0, 1)
+    stops = np.array([0.0, 0.025, 0.13, 1.0])
+    cols = np.array([SEA_SHALLOW, SEA_SHALLOW, SEA_MID, SEA_DEEP], dtype=np.float32)
+    for k in range(3):
+        base[..., k] = np.where(sea, np.interp(dep, stops, cols[:, k]), base[..., k])
+
+    # Magical ground repaints whatever was under it.
+    for fid, col in FANTASY_COLOR.items():
+        m = FID == fid
+        if m.any():
+            w = np.clip(FIN[m], 0, 1)[..., None] * 0.88
+            base[m] = base[m] * (1 - w) + np.array(col, np.float32) * w
+
+    rgb = np.stack([up(base[..., k]) for k in range(3)], axis=-1)
+    # Soften the ground to sub-cell scale.
+    #
+    # Biomes are a categorical field at one value per grid cell, so however it
+    # is interpolated the boundary between two of them is a step a whole cell
+    # wide -- and once a plate is four thousand pixels across, the reader sees
+    # the simulation's grid: axis-aligned staircases and isolated square
+    # patches. A soft transition is not a fudge here, it is the more truthful
+    # picture: the model does not know where the treeline is to better than one
+    # cell, and a painted map does not have hard biome edges anyway. The
+    # coastline is unaffected -- it is inked afterwards from its own distance
+    # field, at its own weight.
+    if cfg.atlas_ground_softness > 0:
+        r = max(1.0, (Wp / max(ncol, 1)) * cfg.atlas_ground_softness)
+        for k in range(3):
+            rgb[..., k] = _soft(rgb[..., k], r, exact=True)
+    return Canvas(rgb)
+
+
+# ---------------------------------------------------------------------------
+# Stage 3 — painterly terrain wash
+# ---------------------------------------------------------------------------
+
+def stage_terrain_wash(canvas: Canvas, fields: PlateFields,
+                       geometry: PlateGeometry,
+                       rng: np.random.Generator) -> None:
+    from .atlas import _brush, _value_noise
+
+    rgb = canvas.rgb
+    Ep, Lp = fields.Ep, fields.Lp
+    Wp, Hp = geometry.Wp, geometry.Hp
+
+    # Three separate things, because one noise field does not read as paint:
+    # broad tonal drift, directional brush drag, and fine paper tooth.
+    drift = _value_noise(rng, (Hp, Wp), max(8, Wp / 26), octaves=4)
+    tooth = _value_noise(rng, (Hp, Wp), 3.0, octaves=2)
+    strokes = _brush(rng, (Hp, Wp), max(3.0, Wp / 900.0))
+
+    land_f = Lp.astype(np.float32)
+    # Kept deliberately faint. Brush texture is meant to be felt rather than
+    # seen; at full strength the streaks read as weather over the whole sheet
+    # and fight every symbol drawn on top of them.
+    #
+    # Each of these fields is a full supersampled plane -- on a large plate,
+    # several hundred megabytes each -- so they are dropped the moment the wash
+    # they contribute to has been applied. Holding all of them to the end of
+    # the function is most of the renderer's peak.
+    rgb *= (1.0 + (0.055 * drift + 0.016 * strokes) * land_f)[..., None]
+    del strokes
+    rgb *= (1.0 + 0.018 * tooth)[..., None]
+    del tooth
+    rgb *= (1.0 + 0.035 * drift * (1 - land_f))[..., None]
+
+    # Elevation gradient: highlands warm and pale, lowlands deeper.
+    hi = np.clip((Ep - 200.0) / 3200.0, 0, 1) * land_f
+    rgb[..., 0] += hi * 26
+    rgb[..., 1] += hi * 16
+    rgb[..., 2] += hi * 4
+    del hi
+    low = np.clip((300.0 - Ep) / 600.0, 0, 1) * land_f
+    rgb *= (1.0 - 0.06 * low)[..., None]
+    del low, land_f
+
+    # Relief shading, soft.
+    gy, gx = np.gradient(Ep)
+    shade = np.clip(1.0 + (gx - gy) / 420.0, 0.80, 1.22)
+    del gy, gx
+    rgb *= np.where(Lp, shade, 1.0)[..., None]
+    del shade
+    canvas.drift = drift
+
+
+# ---------------------------------------------------------------------------
+# Stage 4 — coast and sea
+# ---------------------------------------------------------------------------
+
+def signed_px(resampler: Resampler, geometry: PlateGeometry,
+              cell_mask: np.ndarray,
+              ramp: np.ndarray | None = None) -> np.ndarray | None:
+    """Signed distance to a mask's edge in output pixels, positive inside."""
+    from .atlas import _soft
+    from .labels import depth_inside
+
+    up = resampler.up
+    px_per_cell = geometry.px_per_cell
+    cm = np.asarray(cell_mask, bool)
+    if not cm.any():
+        return None
+    far = up(depth_inside(cm, border_is_outside=False)
+             - depth_inside(~cm, border_is_outside=False),
+             Image.BICUBIC) * px_per_cell
+    if ramp is None:
+        ramp = _soft(up(cm.astype(np.float32), Image.BICUBIC),
+                     max(1.0, px_per_cell * 0.28), exact=True)
+    lf = ramp
+    gy_, gx_ = np.gradient(lf)
+    near = (lf - 0.5) / np.maximum(np.hypot(gx_, gy_), 1e-4)
+    take = np.clip((px_per_cell * 0.55 - np.abs(near))
+                   / (px_per_cell * 0.25), 0, 1)
+    # Only trust the near field where the far field agrees we are at an
+    # edge; well inside, the mask gradient is zero and its reciprocal is
+    # meaningless.
+    take *= (np.abs(far) < px_per_cell * 1.2)
+    return np.where(np.isfinite(near), near, 0.0) * take + far * (1 - take)
+
+
+def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
+                        geometry: PlateGeometry, resampler: Resampler,
+                        cfg: Any) -> None:
+    from .atlas import INK, _shade
+
+    _tint, _over, _band = canvas.tint, canvas.over, canvas.band
+    Ep, Lp, L, Lf = fields.Ep, fields.Lp, fields.L, fields.Lf
+    Wp, Hp, mode = geometry.Wp, geometry.Hp, geometry.mode
+    unit_px = geometry.unit_px             # one final-image pixel, in working px
+
+    canvas.sd = signed_px(resampler, geometry, L, ramp=Lf)
+    sd = canvas.sd
+
+    # Coastal hachures first, so the inked line lands on top of them. Concentric
+    # offshore strokes fading outward are the oldest trick in the engraver's
+    # book and the single cheapest thing that makes water read as water.
+    for k in range(1, int(cfg.atlas_coast_hachures) + 1):
+        off = -unit_px * cfg.atlas_coast_weight_px * (3.6 + 4.4 * k)
+        a = _band(off, unit_px * cfg.atlas_coast_weight_px * 0.7,
+                  feather=unit_px * 0.7)
+        _tint(a * (~Lp), (246, 251, 252, int(96 * (0.55 ** (k - 1)))))
+
+    # The shelf break: one firmer line where the sea floor drops away. It is not
+    # decoration -- the shelf is in the elevation field, so this is the map
+    # naming a real edge.
+    if cfg.atlas_shelf_stroke:
+        shelf = np.clip((Ep + 1500.0) / 900.0, 0, 1) * (~Lp)
+        edge = np.abs(np.gradient(shelf)[0]) + np.abs(np.gradient(shelf)[1])
+        a = np.clip(edge * (unit_px * 2.2), 0, 1) * (Ep < -200.0) * (~Lp)
+        _tint(a, (40, 66, 84, 80))
+
+    # Depth contours: three engraved isobaths rather than a stipple.
+    if cfg.atlas_depth_contours:
+        for depth_m, alpha in ((-2200.0, 38), (-4400.0, 30)):
+            f = (Ep - depth_m)
+            gyD, gxD = np.gradient(f)
+            dist = np.abs(f) / np.maximum(np.hypot(gxD, gyD), 1e-3)
+            a = np.clip((unit_px * 0.8 - dist) / max(unit_px * 0.8, 1e-3), 0, 1)
+            _tint(a * (~Lp), (236, 246, 250, alpha))
+
+    # Rhumb lines: a faint compass web over open water, the way a portolan
+    # carries one. Anchored on the deepest point in frame so the rosette never
+    # lands on a continent, and kept below the threshold where it competes with
+    # type.
+    if cfg.atlas_sea_rhumbs and mode != "region" and not Lp.all():
+        deep_idx = int(np.argmax(np.where(~Lp, -Ep, -1e9)))
+        ry0, rx0 = divmod(deep_idx, Wp)
+        ov = Image.new("RGBA", (Wp, Hp), (0, 0, 0, 0))
+        od = ImageDraw.Draw(ov, "RGBA")
+        reach = float(np.hypot(Wp, Hp))
+        for k in range(16):
+            ang = 2 * np.pi * k / 16
+            od.line([(rx0, ry0),
+                     (rx0 + np.cos(ang) * reach, ry0 + np.sin(ang) * reach)],
+                    fill=(232, 242, 248, 26 if k % 4 else 40),
+                    width=max(1, int(unit_px * 0.8)))
+        rr = min(Wp, Hp) * 0.075
+        od.ellipse([rx0 - rr, ry0 - rr, rx0 + rr, ry0 + rr],
+                   outline=(232, 242, 248, 46), width=max(1, int(unit_px)))
+        _over(np.where(Lp[..., None], 0, np.asarray(ov)).astype(np.uint8))
+        del ov, od
+
+    # Inner halo: a narrow pale shelf inside the shore, not the wide fog that
+    # made the old coast read as soft.
+    inner = np.clip((unit_px * 3.2 - sd) / (unit_px * 3.2), 0, 1) * Lp
+    _tint(inner ** 1.6, (250, 250, 240, 92))
+
+    # The coastline itself: one crisp dark stroke, drawn last so nothing
+    # muddies it.
+    coast = _band(0.0, unit_px * cfg.atlas_coast_weight_px, feather=unit_px * 0.6)
+    _tint(coast, (*_shade(INK, 0.82), 245))
+
+
+# ---------------------------------------------------------------------------
+# Stage 5 — realms
+# ---------------------------------------------------------------------------
+
+def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
+                 resampler: Resampler, cfg: Any, settle: Any,
+                 rng: np.random.Generator) -> None:
+    from .atlas import _soft, _value_noise
+
+    _tint, _over = canvas.tint, canvas.over
+    up = resampler.up
+    Lp, REALM, sd = fields.Lp, fields.REALM, canvas.sd
+    Wp, Hp = geometry.Wp, geometry.Hp
+    px_per_cell, unit_px = geometry.px_per_cell, geometry.unit_px
+
+    if settle is not None and (REALM >= 0).any():
+        pal = [(158, 62, 54), (66, 92, 138), (108, 84, 140), (146, 106, 44),
+               (58, 110, 92), (128, 66, 100), (86, 96, 58), (94, 78, 132),
+               (150, 92, 60), (72, 104, 112), (126, 110, 52), (110, 62, 74)]
+        # A soft territorial wash plus a broken frontier line. A saturated
+        # one-pixel Voronoi edge reads as a political GIS layer dropped on top
+        # of a painting; a period map tints the province and breaks the border.
+        #
+        # Both are taken from one smoothed ownership field per realm rather than
+        # from a nearest-neighbour upsample of the realm map. The realm solve
+        # runs on a grid coarsened by `road_coarsen`, so that upsample is blocky
+        # at four cells -- which showed up as a staircase frontier and a wash
+        # made of visible tan rectangles once the plates grew past a few
+        # thousand pixels. Smoothing at the scale the solve actually resolves is
+        # the honest fix: the border is not known any more precisely than that.
+        dash = (_value_noise(rng, (Hp, Wp), max(2.0, Wp / 900.0), 2) > -0.15)
+        wid = unit_px * 1.5
+        rblur = max(1.0, px_per_cell * max(1, int(cfg.road_coarsen)) * 0.55)
+        # A political line laid along a shore is just a second coastline.
+        # Frontiers are drawn inland, where they say something the coast does
+        # not.
+        inland = sd > px_per_cell * 0.7
+        land_f2 = Lp.astype(np.float32)
+        bimg = np.zeros((Hp, Wp, 4), np.uint8)
+        for rid in [int(v) for v in np.unique(REALM) if v >= 0]:
+            col = pal[rid % len(pal)]
+            v = _soft(up((REALM == rid).astype(np.float32), Image.BICUBIC), rblur)
+
+            # Wash: the smoothed ownership itself is the coverage, so a province
+            # fades out at its frontier instead of ending on a square edge.
+            _tint(np.clip(v * 1.35 - 0.18, 0, 1) * land_f2, (*col, 40))
+
+            gy_, gx_ = np.gradient(v)
+            dist = (v - 0.5) / np.maximum(np.hypot(gx_, gy_), 1e-6)
+            del v, gy_, gx_
+            a = (np.abs(dist) < wid) & inland & dash
+            del dist
+            if a.any():
+                bimg[a] = (*col, 205)
+            del a
+        _over(bimg)
+        del bimg, dash, inland, land_f2
+
+
+# ---------------------------------------------------------------------------
+# Stage 6 — hydrography (rivers, deltas, lakes)
+# ---------------------------------------------------------------------------
+
+def stage_hydrography(img: Image.Image, fields: PlateFields,
+                      geometry: PlateGeometry, resampler: Resampler, cfg: Any,
+                      grid: Any, hydro: Any, drift: np.ndarray,
+                      rng: np.random.Generator) -> Image.Image:
+    from .atlas import _soft, _stroke, _value_noise
+
+    up = resampler.up
+    window = resampler.window
+    r0, r1, c0, c1 = window.r0, window.r1, window.c0, window.c1
+    ncol = window.ncol
+    Wp, Hp, SS = geometry.Wp, geometry.Hp, geometry.SS
+    px_per_cell, unit_px, mode = geometry.px_per_cell, geometry.unit_px, geometry.mode
+    km_per_px = geometry.km_per_px
+    LAKE_DRAW, PAN_DRAW = fields.LAKE_DRAW, fields.PAN_DRAW
+    d = ImageDraw.Draw(img, "RGBA")
+
+    # Width comes from drainage area, which is the only honest source for it,
+    # but the ramp is steeper than it was and it is measured against the plate's
+    # own symbol size. The old ramp put a trunk carrying a hundred times the
+    # water of a creek at barely twice its width, so every channel on the sheet
+    # looked the same and none of them read as the main stem.
+    drain_full = hydro.drainage_km2
+    gw = grid.w
+    # Both in final-image pixels, so a channel keeps its weight from a world
+    # sheet to a river valley. A trunk at four or five pixels against a
+    # tributary at one is the ratio a published plate uses; wider than that and
+    # the drainage reads as flooding rather than as a river.
+    thin = max(1.0, unit_px * 0.85)
+    fat = unit_px * (4.0 if mode == "world" else 5.4)
+    reach_records = getattr(hydro, "river_reaches", None) or getattr(hydro, "rivers", [])
+    for riv in reach_records:
+        pts, widths = [], []
+        mean_q = float(riv.get("mean_discharge_m3s", 0.0))
+        trunk = (int(riv.get("stream_order", 1)) >= 4
+                 or riv.get("drainage_km2", 0.0) >= cfg.major_river_threshold_km2)
+
+        # No decorative meander here, deliberately. A reach arrives with
+        # `geometry_xy` -- a cubic curve through the flow field whose sinuosity
+        # the simulation solved from morphology, confinement and
+        # `channel_meander_scale`. Adding a second sine on top of a measured
+        # one would be inventing curvature over a curve that was earned. That
+        # is what `_meander` is for, and why `styles.py` is its only caller:
+        # the style sheets still draw the raw D8 `path`, which genuinely is a
+        # 45-degree staircase.
+        def flush() -> None:
+            if len(pts) >= 2:
+                _stroke(d, pts, widths,
+                        case_extra=(unit_px * 1.5 if trunk else 0.0),
+                        refine="geometry_xy" not in riv)
+
+        prev_col = None
+        if riv.get("geometry_xy") is not None:
+            routed_points = [
+                (float(point[1]), float(point[0]) % gw, None)
+                for point in np.asarray(riv["geometry_xy"], dtype=float)]
+        else:
+            routed_points = [
+                (float(divmod(int(fi), gw)[0]), float(divmod(int(fi), gw)[1]), int(fi))
+                for fi in riv["path"]]
+        for ryf, rxf, fi in routed_points:
+            ry = int(np.clip(np.floor(ryf), 0, grid.h - 1))
+            rx = int(np.floor(rxf)) % gw
+            # A lake receives a river at its shore and, if it overflows, emits a
+            # distinct outlet reach.  Never draw the legacy raster centreline
+            # across the standing-water polygon itself.
+            if bool(hydro.lake[ry, rx]) or bool(hydro.salt_pan[ry, rx]):
+                flush()
+                pts, widths = [], []
+                prev_col = None
+                continue
+            if not (r0 <= ry < r1 and c0 <= rx < c1):
+                flush()
+                pts, widths = [], []
+                prev_col = None
+                continue
+            # Flow routing wraps in longitude, so a channel can leave one edge
+            # of the sheet and arrive at the other. Drawn as one polyline that
+            # is a straight line across the whole map.
+            if prev_col is not None and abs(int(rx) - prev_col) > ncol // 2:
+                flush()
+                pts, widths = [], []
+            prev_col = int(rx)
+            if riv.get("geometry_xy") is not None:
+                pts.append(((rxf - c0) * px_per_cell, (ryf - r0) * px_per_cell))
+                lv = np.log10(max(mean_q, 0.01)) - np.log10(max(
+                    float(cfg.river_min_mean_discharge_m3s), 0.01))
+            else:
+                pts.append(((rx - c0 + 0.5) * px_per_cell,
+                            (ry - r0 + 0.5) * px_per_cell))
+                lv = np.log10(max(drain_full[ry, rx], 1.0)) - np.log10(
+                    max(cfg.river_threshold_km2, 1.0))
+            widths.append(float(np.clip(thin + lv * (fat - thin) / 3.1, thin, fat)))
+        flush()
+
+    # Distributaries where the simulation found a delta. Only channels are
+    # drawn, never new ground: the fan spreads over water that is already
+    # there, which is what a delta looks like on a plate and costs the map no
+    # invented geography.
+    for dl in getattr(hydro, "deltas", []) or []:
+        if not (r0 <= dl["row"] < r1 and c0 <= dl["col"] < c1):
+            continue
+        x0 = (dl["col"] - c0 + 0.5) * px_per_cell
+        y0 = (dl["row"] - r0 + 0.5) * px_per_cell
+        reach_px = dl["reach_km"] / max(km_per_px, 1e-6) * SS
+        base = float(np.arctan2(dl["dy"], dl["dx"]))
+        lv = np.log10(max(dl["drainage_km2"], 1.0)) - np.log10(
+            max(cfg.river_threshold_km2, 1.0))
+        w0 = float(np.clip(thin + lv * (fat - thin) / 3.1, thin, fat))
+        for k, spread in enumerate((-0.40, 0.0, 0.40)):
+            ang = base + spread
+            n = 7
+            arm, wid = [], []
+            for t in np.linspace(0.0, 1.0, n):
+                # Distributaries bow outward as they prograde, which is what
+                # separates a delta from a spray of straight lines.
+                bow = spread * 0.55 * t * t
+                arm.append((x0 + np.cos(ang + bow) * reach_px * t,
+                            y0 + np.sin(ang + bow) * reach_px * t))
+                wid.append(max(thin * 0.7, w0 * (0.62 - 0.42 * t)
+                               * (1.0 - 0.25 * abs(spread) * 2)))
+            _stroke(d, arm, wid, fill=(76, 118, 146, 165))
+
+    # Lakes are filled as a resampled mask. Stamping a circle per cell leaves
+    # the individual circle edges showing along every shore.
+    for m, shallow, deep, rim in (
+            (LAKE_DRAW, (132, 174, 192), (58, 104, 134), (44, 74, 92)),
+            (PAN_DRAW, (242, 238, 224), (206, 198, 176), (150, 140, 118))):
+        if not m.any():
+            continue
+        # Off the same signed-distance field the coast uses. Thresholding the
+        # upsampled cell mask instead gave every lake a staircase shore with
+        # 45-degree chamfers -- the shape of the grid, not the shape of a lake.
+        lake_ramp = _soft(
+            up(m.astype(np.float32), Image.BICUBIC),
+            max(1.0, px_per_cell * 0.24), exact=True)
+        lake_detail = float(getattr(cfg, "atlas_lake_shore_detail", 0.0))
+        if lake_detail > 0.0:
+            shore_noise = _value_noise(
+                rng, (Hp, Wp), max(3.0, px_per_cell * 0.68), octaves=3)
+            uncertainty = np.clip(4.0 * lake_ramp * (1.0 - lake_ramp), 0, 1)
+            lake_ramp = lake_ramp + shore_noise * lake_detail * uncertainty
+        sdl = signed_px(resampler, geometry, m, ramp=lake_ramp)
+        if sdl is None or not (sdl > 0).any():
+            continue
+        # Depth from how far inside the shore a pixel is. A flat fill with a
+        # hard outline reads as a cut-out pasted over the painting; a body of
+        # water wants to darken toward the middle like everything else here.
+        prox = np.clip(sdl / max(px_per_cell * 2.2, unit_px * 8.0), 0, 1) ** 0.7
+        col = (np.array(shallow, np.float32)[None, None, :] * (1 - prox[..., None])
+               + np.array(deep, np.float32)[None, None, :] * prox[..., None])
+        col *= (1.0 + 0.05 * drift)[..., None]
+        lay = np.zeros((Hp, Wp, 4), np.float32)
+        lay[..., :3] = col
+        lay[..., 3] = np.clip(sdl / max(unit_px, 1.0) + 0.5, 0, 1) * 255
+        rim_w = unit_px * cfg.atlas_coast_weight_px * 0.85
+        edge = np.clip((rim_w - np.abs(sdl)) / max(rim_w, 1e-3), 0, 1)
+        lay[..., :3] = (lay[..., :3] * (1 - edge[..., None] * 0.85)
+                        + np.array(rim, np.float32) * edge[..., None] * 0.85)
+        lay[..., 3] = np.maximum(lay[..., 3], edge * 235)
+        img = Image.alpha_composite(img, Image.fromarray(
+            np.clip(lay, 0, 255).astype(np.uint8)))
+    return img
+
+
+# ---------------------------------------------------------------------------
+# Stage 7 — roads and sea lanes
+# ---------------------------------------------------------------------------
+
+def stage_roads(img: Image.Image, geometry: PlateGeometry,
+                resampler: Resampler, settle: Any) -> None:
+    from .atlas import _chaikin, _dashed
+
+    if settle is None:
+        return
+    d = ImageDraw.Draw(img, "RGBA")
+    window = resampler.window
+    r0, r1, c0, c1 = window.r0, window.r1, window.c0, window.c1
+    ncol = window.ncol
+    px_per_cell, sym, SS, mode = (geometry.px_per_cell, geometry.sym,
+                                  geometry.SS, geometry.mode)
+
+    # Three weights, because a road network with one weight is a web. The
+    # rank comes from what each route joins, which the settlement layer
+    # already knows.
+    road_weights = {"trunk": (0.20, 0.115), "spur": (0.14, 0.075),
+                    "track": (0.09, 0.040)}
+    classes = getattr(settle, "road_class", None) or []
+
+    def runs_of(path: Any) -> list:
+        """
+        Split a path into pieces that stay inside the frame *and* do not
+        jump the map seam.
+
+        Routes are solved on a grid whose longitude wraps, so a road may
+        legitimately leave column 719 and arrive at column 0. Both ends are
+        inside a world plate's window, so appending them to one polyline
+        drew a dead-straight line from one edge of the sheet to the other,
+        across whatever lay between. On a world plate that is a road ruled
+        across an ocean.
+        """
+        out, cur, prev_col = [], [], None
+        for ry, rx in path:
+            if not (r0 <= ry < r1 and c0 <= rx < c1):
+                if cur:
+                    out.append(cur)
+                    cur = []
+                prev_col = None
+                continue
+            if prev_col is not None and abs(int(rx) - prev_col) > ncol // 2:
+                out.append(cur)
+                cur = []
+            cur.append(((rx - c0 + 0.5) * px_per_cell,
+                        (ry - r0 + 0.5) * px_per_cell))
+            prev_col = int(rx)
+        if cur:
+            out.append(cur)
+        return out
+    for ri, road in enumerate(getattr(settle, "roads", [])):
+        cls = classes[ri] if ri < len(classes) else "spur"
+        if mode == "world" and cls == "track":
+            continue                    # a cart track is not a world-sheet fact
+        casing_w, fill_w = road_weights.get(cls, road_weights["spur"])
+        for pts in runs_of(road):
+            if len(pts) <= 2:
+                continue
+            pts = _chaikin(pts, 2)
+            d.line(pts, fill=(74, 56, 40, 220),
+                   width=max(2, int(sym * SS * casing_w)))
+            if cls == "track":
+                _dashed(d, pts, (222, 204, 166, 210),
+                        max(1, int(sym * SS * fill_w)),
+                        dash=max(6, int(sym * SS * 0.22)),
+                        gap=max(4, int(sym * SS * 0.16)))
+            else:
+                d.line(pts, fill=(226, 208, 170, 235),
+                       width=max(2, int(sym * SS * fill_w)))
+
+    # Sea lanes: dashed ochre, the maritime counterpart of the road, and
+    # subject to the same seam.
+    for lane in getattr(settle, "sea_lanes", []) or []:
+        for pts in runs_of(lane):
+            if len(pts) <= 2:
+                continue
+            _dashed(d, pts, (196, 168, 96, 200),
+                    max(2, int(sym * SS * 0.11)),
+                    dash=max(10, int(sym * SS * 0.55)),
+                    gap=max(7, int(sym * SS * 0.35)))
+
+
+# ---------------------------------------------------------------------------
+# Stage 8 — symbols and settlements
+# ---------------------------------------------------------------------------
+
+def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry,
+                  resampler: Resampler, cfg: Any, seed: int,
+                  rng: np.random.Generator, tec: Any, civ: Any, settle: Any,
+                  fantasy: Any) -> tuple:
+    """Stamp every symbol; return the image and a world sheet's town marks.
+
+    The body is the original drawing code moved verbatim; only the names it
+    closed over are bound explicitly at the top.
+    """
+    from .atlas import (BIOME_NAMES, _library, _mask_edge, _poisson,
+                        _ridge_points, _soft, _value_noise)
+
+    crop = resampler.crop
+    window = resampler.window
+    r0, r1, c0, c1 = window.r0, window.r1, window.c0, window.c1
+    Wp, Hp, SS = geometry.Wp, geometry.Hp, geometry.SS
+    px_per_cell, mode, sym = geometry.px_per_cell, geometry.mode, geometry.sym
+    Ep, Lp, Cp, FINp, B, FID = (fields.Ep, fields.Lp, fields.Cp, fields.FINp,
+                                fields.B, fields.FID)
+    RIV, LAKE, PAN = fields.RIV, fields.LAKE, fields.PAN
+    d = ImageDraw.Draw(img, "RGBA")
+
+    stamped = mode in ("continent", "region")
+
+    Bp = np.asarray(Image.fromarray(B.astype(np.int32), mode="I")
+                    .resize((Wp, Hp), Image.NEAREST), dtype=np.int32)
+    FIDp = np.asarray(Image.fromarray(FID.astype(np.int32), mode="I")
+                      .resize((Wp, Hp), Image.NEAREST), dtype=np.int32)
+    water_p = np.zeros((Hp, Wp), bool)
+    for m in (RIV, LAKE, PAN):
+        water_p |= np.asarray(Image.fromarray(m.astype(np.uint8) * 255)
+                              .resize((Wp, Hp), Image.NEAREST)) > 127
+    free = Lp & ~water_p
+    plain = free & (FIDp == 0)
+    name_of = {n: i for i, n in enumerate(BIOME_NAMES)}
+    ones = np.ones((Hp, Wp), np.float32)
+
+    lib = _library(seed, cfg.brush_variants)
+    stamps = []
+    unit = sym * SS
+
+    forest_names = ("Boreal forest", "Temperate rainforest",
+                    "Temperate broadleaf forest", "Monsoon forest",
+                    "Tropical rainforest", "Mangrove coast",
+                    "Mediterranean woodland")
+    forest_ids = [name_of[k] for k in forest_names if k in name_of]
+
+    # ---- forest as a mass, not a tree per cell ------------------------
+    # A hand-drawn forest is a filled shape with a decorated edge. Stamping a
+    # crown on every cell of the canopy produces wallpaper.
+    if forest_ids:
+        fmask = Lp & np.isin(Bp, forest_ids) & (FIDp == 0)
+        if fmask.any():
+            wash = np.zeros((Hp, Wp, 4), np.float32)
+            deep = np.array([46, 74, 48], np.float32)
+            # Smoothed by a fraction of a *cell*, not of the sheet. The mask
+            # comes from a nearest-neighbour biome grid, so the thing being
+            # hidden is the cell grid itself: keyed to plate width instead, the
+            # radius fell below one cell as the plates grew and the wash came
+            # out with the staircase edges it exists to conceal.
+            body = np.clip(_soft(fmask.astype(np.float32),
+                                 max(3.0, px_per_cell * 0.85)), 0, 1)
+            stipple = np.clip(_value_noise(rng, (Hp, Wp), max(3.0, Wp / 620.0), 3), -1, 1)
+            wash[..., :3] = deep
+            wash[..., 3] = np.clip(body * (0.30 + 0.20 * Cp) * 255
+                                   * (0.75 + 0.35 * stipple), 0, 150)
+            img = Image.alpha_composite(img, Image.fromarray(
+                np.clip(wash, 0, 255).astype(np.uint8)))
+            d = ImageDraw.Draw(img, "RGBA")
+
+    if stamped:
+        def add(pts: Any, kind: str, args: tuple, size_of: Any,
+                jitter: float = 0.26) -> None:
+            for y, x in pts:
+                j = 1.0 + (rng.random() - 0.5) * 2.0 * jitter
+                stamps.append((int(y), int(x), kind, args,
+                               float(size_of(int(y), int(x))) * j,
+                               int(rng.integers(0, 999)), bool(rng.random() < 0.5)))
+
+        relief = np.clip((Ep - 850.0) / 2500.0, 0, 1)
+        desert_ids = {name_of[k] for k in
+                      ("Subtropical desert", "Semi-arid scrub", "Cold desert")
+                      if k in name_of}
+
+        # --- mountains walk the ridgeline
+        # Continent plates want a line of peaks, not a sausage of identical
+        # triangles. Wider spacing and one fewer tier leaves the shoulders empty.
+        # Peaks close enough to touch along the crest and well apart across it:
+        # a range is read as a chain because its symbols overlap into a ridge,
+        # not because there are more of them. Spaced at nearly two symbol
+        # widths they came out as a field of separate triangles.
+        mrange = plain & (Ep > 780.0)
+        crest_sep = unit * (1.35 if mode == "continent" else 0.80)
+        crest_tiers = (1.0, 0.56) if mode == "continent" else (1.0, 0.66, 0.44)
+        crest_px = None
+        skeleton_mask = (getattr(tec, "ridge_skeleton_mask", None)
+                         if tec is not None else None)
+        if skeleton_mask is not None:
+            crest_cells = crop(np.asarray(skeleton_mask, dtype=bool))
+            crest_p = np.asarray(Image.fromarray(
+                crest_cells.astype(np.uint8) * 255).resize(
+                    (Wp, Hp), Image.NEAREST)) > 127
+            if crest_p.any():
+                crest_px = (_soft(crest_p.astype(np.float32),
+                                  max(1, int(unit * 0.35))) > 0.02) & mrange
+        peaks = _ridge_points(Ep, mrange, rng, min_sep_px=crest_sep,
+                              tiers=crest_tiers,
+                              broad_px=max(8, int(unit * 5)),
+                              crest=crest_px)
+        cap = 150 if mode == "continent" else 420
+        if len(peaks) > cap:
+            peaks = peaks[:cap]
+        for y, x, frac in peaks:
+            snow_raw = float(np.clip((Ep[y, x] - 2500.0) / 1800.0, 0, 1))
+            snow = 0.0 if snow_raw < 0.18 else (0.6 if snow_raw < 0.62 else 1.0)
+            warm = bool(Bp[y, x] in desert_ids)
+            stamps.append((y, x, "mountain", (snow, warm),
+                           unit * (1.25 + 2.4 * relief[y, x]) * frac
+                           * (1.0 + (rng.random() - 0.5) * 0.5),
+                           int(rng.integers(0, 999)), bool(rng.random() < 0.5)))
+
+        # --- hills as a foothill belt outside the range, not everywhere
+        high = Ep > 1150.0
+        near_range = _soft(high.astype(np.float32), max(3.0, unit * 2.2)) > 0.06
+        foot = plain & ~high & near_range & (Ep > 220.0)
+        add(_poisson(rng, foot, ones * 0.55, unit * 1.5), "hill", (),
+            lambda y, x: unit * 1.35)
+
+        # --- volcanoes on the actual volcanic field
+        if tec is not None:
+            from .tectonics import ARC, SUBDUCT
+            volc_cell = (np.isin(tec.btype, (ARC, SUBDUCT))
+                         | (getattr(tec, "hotspot_mask", None) is not None
+                            and tec.hotspot_mask))
+            if np.ndim(volc_cell) == 0:
+                volc_cell = np.isin(tec.btype, (ARC, SUBDUCT))
+            vc = crop(volc_cell)
+            vnear = _soft(np.asarray(Image.fromarray((vc * 255).astype(np.uint8))
+                                     .resize((Wp, Hp), Image.NEAREST)).astype(np.float32) / 255.0,
+                          max(2.0, unit * 1.5)) > 0.05
+            vmask = plain & vnear & (Ep > 900.0)
+        else:
+            vmask = plain & (Ep > 1500.0)
+        add(_poisson(rng, vmask, ones * 0.30, unit * 6.0), "volcano", (),
+            lambda y, x: unit * 2.6)
+
+        # --- trees: edge row always, interior only at regional scale
+        kinds = {
+            "Boreal forest": ("conifer", (84, 114, 96), 1.0),
+            "Temperate rainforest": ("conifer", (70, 114, 92), 1.0),
+            "Temperate broadleaf forest": ("broad", (100, 140, 80), 1.0),
+            "Monsoon forest": ("broad", (108, 148, 72), 0.9),
+            "Tropical rainforest": ("broad", (76, 126, 70), 1.0),
+            "Mangrove coast": ("palm", (90, 126, 88), 0.8),
+            "Mediterranean woodland": ("broad", (138, 148, 82), 0.5),
+            "Tropical savanna": ("broad", (148, 154, 76), 0.22),
+            "Wetland / marsh": ("marsh", (120, 144, 102), 0.8),
+            "Tundra": ("conifer", (138, 148, 128), 0.25),
+        }
+        for bname, (kind, col, mult) in kinds.items():
+            bi = name_of.get(bname)
+            if bi is None:
+                continue
+            m = plain & (Bp == bi)
+            if not m.any():
+                continue
+            # The biome grid is speckled at pixel resolution, so the boundary
+            # of the raw mask is very nearly the whole mask -- which is how the
+            # "decorated edge" treatment turned into a carpet of identical
+            # conifers across a continent. Closing the mass first gives the
+            # forest a real outline to decorate, and leaves the body to the
+            # wash underneath.
+            solid = _soft(m.astype(np.float32), max(2.0, unit * 0.55)) > 0.42
+            edge = _mask_edge(solid, width=max(2, int(unit * 0.6))) & m
+            interior = m & ~edge
+            add(_poisson(rng, edge, np.clip(0.40 + Cp * mult * 0.5, 0.08, 0.85),
+                         unit * 1.25),
+                kind, (col,), lambda y, x: unit * (0.95 + 0.55 * Cp[y, x]))
+            if mode == "region":
+                # Interior stamps are accents on the wash, not a fill. Dense
+                # enough to cover the mass and the forest is wallpaper again --
+                # which is the thing the edge-row treatment exists to avoid.
+                dens = np.clip(0.02 + Cp * 0.11 * mult, 0.015, 0.10)
+                add(_poisson(rng, interior, dens, unit * 3.1),
+                    kind, (col,), lambda y, x: unit * (0.9 + 0.5 * Cp[y, x]))
+
+        for bname in ("Subtropical desert", "Semi-arid scrub", "Cold desert"):
+            bi = name_of.get(bname)
+            if bi is None:
+                continue
+            # Ergs are patches in the deep desert, not a mound on every arid cell.
+            deep = 0.30 if "desert" in bname.lower() else 0.12
+            m = plain & (Bp == bi) & (Ep < 900.0)
+            # Ergs are fields, not a uniform sprinkle: the sand seas sit in the
+            # driest hollows, so the scatter is concentrated by a slow noise
+            # field rather than spread evenly over every arid cell. Evenly
+            # spread at this size they read as a flock of clouds.
+            if m.any():
+                erg = _value_noise(rng, (Hp, Wp), max(6.0, Wp / 22.0), 3) > 0.25
+                add(_poisson(rng, m & erg, ones * deep, unit * 3.0), "dune", (),
+                    lambda y, x: unit * 1.55)
+
+        for bname in ("Ice cap", "Polar desert"):
+            bi = name_of.get(bname)
+            if bi is None:
+                continue
+            m = Lp & (Bp == bi) & (FIDp == 0)
+            if m.any():
+                add(_poisson(rng, m, ones * 0.4, unit * 1.7), "ice_floe", (),
+                    lambda y, x: unit * 1.4)
+
+        # --- fantasy stamps
+        from .fantasy import FANTASY_INDEX as _FI
+        fantasy_syms = [
+            ("fungal",     0.75, "mushroom",  ((196, 104, 188),), 1.00),
+            ("blightland", 1.05, "deadtree",  ((74, 64, 68),),    1.10),
+            ("ashland",    1.30, "deadtree",  ((92, 88, 86),),    1.05),
+            ("glasswaste", 0.95, "crystal",   ((206, 214, 236),), 1.05),
+            ("feywood",    0.78, "conifer",   ((158, 208, 196),), 1.00),
+            ("frostbound", 1.10, "ice_spire", (),                 1.10),
+            ("firelands",  1.40, "lava",      (),                 1.60),
+            ("skyland",    1.90, "floating",  ((128, 158, 116),), 1.90),
+            ("maelstrom",  2.60, "whirl",     (),                 2.60),
+            ("sunken",     1.55, "ruin",      (),                 1.40),
+        ]
+        for key, spacing_mul, kind, args, size_mul in fantasy_syms:
+            fid = _FI.get(key)
+            if fid is None:
+                continue
+            m = (FIDp == fid)
+            if key not in ("maelstrom", "sunken"):
+                m = m & ~water_p
+            if not m.any():
+                continue
+            add(_poisson(rng, m, np.clip(FINp * 1.3, 0.2, 0.9), unit * spacing_mul),
+                kind, args, lambda y, x, sm=size_mul: unit * sm)
+
+    # ---- settlements: dots at world scale, buildings closer in --------
+    # Four symbols, not one: seat of a realm, city, town, and the two that say
+    # something a dot cannot -- a port is where you can land, a fortress is
+    # where the road cannot go round. The third tier only exists on the
+    # close-in plates; on a world sheet it would be a rash of specks.
+    town_marks = []
+    if civ is not None:
+        rows = [(c, 3) for c in civ.cradles] + [(c, 2) for c in civ.secondary]
+        if stamped:
+            rows += [(c, 1) for c in getattr(civ, "towns", [])]
+        for rec, tier in rows:
+            ry, rx = rec["row"], rec["col"]
+            if not (r0 <= ry < r1 and c0 <= rx < c1):
+                continue
+            X = (rx - c0 + 0.5) * px_per_cell
+            Y = (ry - r0 + 0.5) * px_per_cell
+            town_marks.append((X, Y, tier, rec))
+            if stamped:
+                kind = "port" if rec.get("port") else "city"
+                stamps.append((int(Y), int(X), kind, (tier,),
+                               unit * (3.4 if tier >= 3 else 2.6 if tier == 2 else 1.9),
+                               int(rng.integers(0, 999)), False))
+
+    if stamped and settle is not None:
+        for f in getattr(settle, "forts", []) or []:
+            if not (r0 <= f["row"] < r1 and c0 <= f["col"] < c1):
+                continue
+            stamps.append((int((f["row"] - r0 + 0.5) * px_per_cell),
+                           int((f["col"] - c0 + 0.5) * px_per_cell),
+                           "fort", (), unit * 2.4,
+                           int(rng.integers(0, 999)), False))
+
+    # ---- one sorted paste sweep ---------------------------------------
+    stamps.sort(key=lambda t: t[0])
+    for y, x, kind, args, size, variant, flip in stamps:
+        spr = lib.get(kind, *args, size=size, variant=variant, flip=flip)
+        if spr is None:
+            continue
+        img.paste(spr, (int(x - spr.width * 0.5), int(y - spr.height * 0.86)), spr)
+
+    d = ImageDraw.Draw(img, "RGBA")
+
+    if not stamped:
+        # World plate: cities are dots with a ring, the way an atlas marks them.
+        for X, Y, tier, rec in town_marks:
+            r = SS * (5.0 if tier >= 3 else 3.4)
+            d.ellipse([X - r * 1.9, Y - r * 1.9, X + r * 1.9, Y + r * 1.9],
+                      fill=(250, 244, 226, 210))
+            d.ellipse([X - r, Y - r, X + r, Y + r], fill=(58, 46, 34, 255))
+            if tier >= 3:
+                d.ellipse([X - r * 2.6, Y - r * 2.6, X + r * 2.6, Y + r * 2.6],
+                          outline=(58, 46, 34, 220), width=max(1, int(SS * 1.4)))
+
+    return img, town_marks
+
+
+# ---------------------------------------------------------------------------
+# Stage 9 — leylines
+# ---------------------------------------------------------------------------
+
+def stage_leylines(img: Image.Image, geometry: PlateGeometry,
+                   resampler: Resampler, cfg: Any, grid: Any,
+                   fantasy: Any) -> None:
+    if not (fantasy is not None and cfg.draw_leylines and geometry.mode == 'region'):
+        return
+    d = ImageDraw.Draw(img, "RGBA")
+    window = resampler.window
+    r0, r1, c0, c1 = window.r0, window.r1, window.c0, window.c1
+    ncol = window.ncol
+    px_per_cell, sym, SS = geometry.px_per_cell, geometry.sym, geometry.SS
+    for line in getattr(fantasy, "leylines", []):
+        runs, pts, prev_x = [], [], None
+        for lat, lon in line:
+            x = (lon + 180) / 360 * grid.w
+            y = (90 - lat) / 180 * grid.h
+            if not (c0 <= x < c1 and r0 <= y < r1):
+                if pts:
+                    runs.append(pts)
+                    pts = []
+                prev_x = None
+                continue
+            if prev_x is not None and abs(x - prev_x) > ncol / 2:
+                runs.append(pts)
+                pts = []
+            prev_x = x
+            pts.append(((x - c0) * px_per_cell, (y - r0) * px_per_cell))
+        if pts:
+            runs.append(pts)
+        for pts in runs:
+            if len(pts) <= 2:
+                continue
+            d.line(pts, fill=(150, 120, 210, 90), width=max(2, int(sym * SS * 0.10)))
+            d.line(pts, fill=(220, 200, 255, 120), width=max(1, int(sym * SS * 0.035)))

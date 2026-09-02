@@ -22,7 +22,9 @@ FIELD_CONTRACTS = {
     "temp_warmest": {"units": "degC", "minimum": -150.0, "maximum": 110.0},
     "temp_coldest": {"units": "degC", "minimum": -170.0, "maximum": 100.0},
     "precip_annual": {"units": "mm/year", "minimum": 0.0, "maximum": 40000.0},
-    "aridity": {"units": "index", "minimum": 0.0, "maximum": 20.0},
+    # Hyper-arid basins legitimately reach PET/P ratios near 100; the bound
+    # rejects non-finite or corrupt values, not deserts.
+    "aridity": {"units": "index", "minimum": 0.0, "maximum": 1000.0},
     "runoff_annual_mm": {"units": "mm/year", "minimum": 0.0,
                          "maximum": 100000.0},
     "flow_angle_rad": {"units": "radian", "minimum": 0.0,
@@ -308,6 +310,418 @@ def validate_saved_archive(path: Path | str) -> dict[str, Any]:
     return {
         "schema_version": VALIDATION_SCHEMA_VERSION,
         "kind": "atlas-saved-scientific-invariants",
+        "checks": payload,
+        "counts": {
+            status: sum(row["status"] == status for row in payload)
+            for status in ("pass", "warning", "error")
+        },
+        "passed": all(row["status"] != "error" for row in payload),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Saved-world validation beyond the numerical archive
+# ---------------------------------------------------------------------------
+
+MOISTURE_SOURCE_FIELDS = (
+    "precip_ocean_source_mm", "precip_recycled_source_mm",
+    "precip_unresolved_source_mm",
+)
+MOISTURE_BUDGET_SOURCES = (
+    "initial_storage", "ocean_evaporation", "recycled_evapotranspiration",
+    "numerical_transport_adjustment",
+)
+MOISTURE_BUDGET_SINKS = ("precipitation", "final_storage")
+KNOWN_BASIN_TERMINALS = frozenset({
+    "ocean", "closed_lake", "closed_sink", "sink", "lake", "loop"})
+RIVER_RISE_WARNING_SHARE = 0.05
+
+
+def moisture_source_closure(precip: np.ndarray, sources: Mapping[str, np.ndarray],
+                            *, absolute_mm: float = 0.5,
+                            relative: float = 0.001) -> InvariantResult:
+    """Require the three source rasters to reproduce annual precipitation."""
+
+    total = np.zeros(np.asarray(precip).shape, dtype=float)
+    for name in MOISTURE_SOURCE_FIELDS:
+        total += np.asarray(sources[name], dtype=float)
+    reference = np.asarray(precip, dtype=float)
+    tolerance = np.maximum(absolute_mm, relative * np.abs(reference))
+    gap = np.abs(total - reference)
+    violation = gap > tolerance
+    return InvariantResult(
+        "budget.moisture_sources", "error" if violation.any() else "pass",
+        ("Moisture source rasters do not reproduce annual precipitation"
+         if violation.any() else
+         "Ocean, recycled, and unresolved sources reproduce precipitation"),
+        {"units": "mm/year", "violation_count": int(violation.sum()),
+         "maximum_gap_mm": float(gap.max()) if gap.size else 0.0,
+         "absolute_tolerance_mm": absolute_mm, "relative_tolerance": relative},
+        _first_location(violation))
+
+
+def moisture_budget_from_provenance(provenance: Mapping[str, Any]) -> InvariantResult:
+    """Check the saved global moisture budget with its declared tolerance."""
+
+    budget = provenance.get("budget") or {}
+    missing = [key for key in (*MOISTURE_BUDGET_SOURCES, *MOISTURE_BUDGET_SINKS)
+               if key not in budget]
+    if missing:
+        return InvariantResult(
+            "budget.moisture_global", "warning",
+            "The saved moisture budget lacks explicit source/sink terms",
+            {"missing": missing})
+    tolerance = float(provenance.get("closure_tolerance_relative") or 1e-8)
+    return budget_closure(
+        "moisture_global",
+        sources=[float(budget[key]) for key in MOISTURE_BUDGET_SOURCES],
+        sinks=[float(budget[key]) for key in MOISTURE_BUDGET_SINKS],
+        relative_tolerance=tolerance,
+        units=str((provenance.get("units") or {}).get("budget") or "mm/year"))
+
+
+def river_flow_against_saved_elevation(
+        elevation: np.ndarray, receivers: np.ndarray, *, land: np.ndarray,
+        is_river: np.ndarray | None, exception_mask: np.ndarray,
+        tolerance_m: float = 1e-5) -> InvariantResult:
+    """Report flow that rises on the *saved* elevation.
+
+    Routing runs on conditioned (filled and carved) elevation that the archive
+    does not store, so a rise against the raw field is evidence about
+    conditioning strength rather than a routing failure.  Rises inside
+    documented lake/depression cells are excluded; the remaining share among
+    river cells is warned about above ``RIVER_RISE_WARNING_SHARE``.
+    """
+
+    elevation = np.asarray(elevation, dtype=float).reshape(-1)
+    receiver = np.asarray(receivers, dtype=np.int64).reshape(-1)
+    active = (np.asarray(land, dtype=bool).reshape(-1) & (receiver >= 0)
+              & (receiver < receiver.size))
+    exceptions = np.asarray(exception_mask, dtype=bool).reshape(-1)
+    rise = np.zeros(elevation.size, dtype=float)
+    rise[active] = elevation[receiver[active]] - elevation[active]
+    violation = active & ~exceptions & (rise > tolerance_m)
+    river = (np.asarray(is_river, dtype=bool).reshape(-1)
+             if is_river is not None else active)
+    river_active = river & active & ~exceptions
+    river_share = (float((violation & river).sum()) / float(river_active.sum())
+                   if river_active.any() else 0.0)
+    status = "warning" if river_share > RIVER_RISE_WARNING_SHARE else "pass"
+    return InvariantResult(
+        "hydrology.downhill_flow_saved_elevation", status,
+        ("Many river cells flow uphill on the saved elevation; conditioning "
+         "carved deeper than the archive shows" if status == "warning" else
+         "River flow follows the saved elevation outside documented "
+         "lake and depression handling"),
+        {"units": "m", "active_count": int(active.sum()),
+         "violation_count": int(violation.sum()),
+         "river_violation_share": river_share,
+         "maximum_rise_m": float(rise[violation].max()) if violation.any() else 0.0,
+         "exception_count": int(exceptions.sum()),
+         "warning_share": RIVER_RISE_WARNING_SHARE,
+         "note": ("Routing uses conditioned elevation that is not saved; "
+                  "this compares against the raw field.")},
+        _first_location(violation))
+
+
+def _cell_of(value: Any) -> int:
+    """Read a saved cell reference that may be an index or a location record."""
+
+    if value is None:
+        return -1
+    if isinstance(value, Mapping):
+        value = value.get("cell", -1)
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return -1
+
+
+def basin_outlet_consistency(graph: Mapping[str, Any]) -> InvariantResult:
+    """Require known basin terminals and outlet/openness agreement for lakes."""
+
+    basins = graph.get("drainage_basins") or []
+    lakes = graph.get("lakes") or []
+    unknown = [row.get("terminal_kind") for row in basins
+               if str(row.get("terminal_kind") or "") not in KNOWN_BASIN_TERMINALS]
+    loops = sum(1 for row in basins if row.get("terminal_kind") == "loop")
+    reach_result = reach_graph_consistency(graph)
+    open_without_outlet = [
+        row.get("id") for row in lakes
+        if row.get("hydrologically_open") and _cell_of(row.get("outlet")) < 0]
+    closed_with_outlet = [
+        row.get("id") for row in lakes
+        if not row.get("hydrologically_open") and _cell_of(row.get("outlet")) >= 0]
+    evidence = {
+        "basin_count": len(basins), "lake_count": len(lakes),
+        "unknown_terminal_count": len(unknown), "loop_terminal_count": loops,
+        "open_lakes_without_outlet": open_without_outlet[:20],
+        "closed_lakes_with_outlet": closed_with_outlet[:20],
+    }
+    evidence["reach_graph"] = reach_result.evidence
+    if unknown or open_without_outlet or closed_with_outlet:
+        return InvariantResult(
+            "hydrology.basin_outlets", "error",
+            "Basin terminals or lake outlets disagree with lake openness",
+            evidence)
+    if reach_result.status == "error":
+        return InvariantResult(
+            "hydrology.basin_outlets", "error",
+            "The saved river reach graph is not a downstream tree",
+            evidence)
+    if loops:
+        return InvariantResult(
+            "hydrology.basin_outlets", "warning",
+            f"{loops} basin(s) terminate in a routing loop",
+            evidence)
+    if not basins and not lakes:
+        return InvariantResult(
+            "hydrology.basin_outlets", "warning",
+            "No hydrology graph basins or lakes were saved", evidence)
+    return InvariantResult(
+        "hydrology.basin_outlets", "pass",
+        "Basin terminals are known and lake outlets agree with openness",
+        evidence)
+
+
+def reach_graph_consistency(graph: Mapping[str, Any]) -> InvariantResult:
+    """Require saved river reaches to form an in-range, acyclic downstream graph."""
+
+    reaches = graph.get("river_reaches") or []
+    if not reaches:
+        return InvariantResult(
+            "hydrology.reach_graph", "warning", "No river reaches were saved",
+            {"reach_count": 0})
+    positions = {int(row.get("id", index)): index
+                 for index, row in enumerate(reaches)}
+    receivers = np.full(len(reaches), -1, dtype=np.int64)
+    invalid = 0
+    for index, row in enumerate(reaches):
+        downstream = row.get("downstream_reach")
+        if downstream is None or int(downstream) < 0:
+            continue
+        target = positions.get(int(downstream))
+        if target is None:
+            invalid += 1
+            continue
+        receivers[index] = target
+    if invalid:
+        return InvariantResult(
+            "hydrology.reach_graph", "error",
+            "A reach points downstream to a reach that was not saved",
+            {"reach_count": len(reaches), "invalid_downstream_count": invalid})
+    result = downstream_graph(receivers)
+    return InvariantResult(
+        "hydrology.reach_graph", result.status,
+        ("The river reach graph is acyclic" if result.status == "pass"
+         else "The river reach graph contains a cycle"),
+        {"reach_count": len(reaches), **dict(result.evidence)}, result.location)
+
+
+def _settlement_key(row: Mapping[str, Any]) -> str:
+    return f"cell:{int(row.get('index', -1))}"
+
+
+def settlement_route_graph(atlas_source: Mapping[str, Any], *,
+                           width: int | None = None) -> tuple[list[str], list[tuple[str, str]]]:
+    """Build the Travel-facing settlement graph from saved roads and lanes."""
+
+    civilization = atlas_source.get("civilization") or {}
+    settlement = atlas_source.get("settlement") or {}
+    network = [*(civilization.get("cradles") or []),
+               *(civilization.get("secondary") or [])]
+    places = [*network, *(civilization.get("towns") or [])]
+    nodes = [_settlement_key(row) for row in network if "index" in row]
+    by_cell = {}
+    for row in places:
+        if "row" in row and "col" in row and "index" in row:
+            by_cell[(int(row["row"]), int(row["col"]))] = _settlement_key(row)
+    edges: list[tuple[str, str]] = []
+    for lane in settlement.get("sea_lane_ends") or []:
+        if isinstance(lane, (list, tuple)) and len(lane) >= 2 and all(
+                isinstance(end, Mapping) for end in lane[:2]):
+            edges.append((_settlement_key(lane[0]), _settlement_key(lane[1])))
+
+    def nearest(cell: Sequence[int]) -> str | None:
+        row, col = int(cell[0]), int(cell[1])
+        for radius in range(0, 4):
+            for d_row in range(-radius, radius + 1):
+                for d_col in range(-radius, radius + 1):
+                    key = by_cell.get((row + d_row, (col + d_col) % width
+                                       if width else col + d_col))
+                    if key is not None:
+                        return key
+        return None
+
+    for road in settlement.get("roads") or []:
+        if not isinstance(road, (list, tuple)) or len(road) < 2:
+            continue
+        start, end = nearest(road[0]), nearest(road[-1])
+        if start and end and start != end:
+            edges.append((start, end))
+    return nodes, edges
+
+
+def settlement_reachability(atlas_source: Mapping[str, Any], *,
+                            width: int | None = None) -> InvariantResult:
+    """Describe the saved road/sea-lane network among major settlements.
+
+    Worlds legitimately contain several landmasses without lanes between
+    them, so a split network is a warning with its component structure, not
+    a failure.  Edges that name unsaved settlements are the only error.
+    """
+
+    nodes, edges = settlement_route_graph(atlas_source, width=width)
+    town_count = len((atlas_source.get("civilization") or {}).get("towns") or [])
+    if not nodes:
+        return InvariantResult(
+            "routes.connectivity", "warning",
+            "No settlements were saved in the atlas source",
+            {"node_count": 0, "edge_count": 0, "towns_off_network": town_count})
+    parent = {node: node for node in nodes}
+
+    def find(node: str) -> str:
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    invalid_edges = []
+    degree = {node: 0 for node in nodes}
+    for left, right in edges:
+        if left not in parent or right not in parent:
+            invalid_edges.append((left, right))
+            continue
+        degree[left] += 1
+        degree[right] += 1
+        parent[find(left)] = find(right)
+    components: dict[str, int] = {}
+    for node in nodes:
+        root = find(node)
+        components[root] = components.get(root, 0) + 1
+    largest = max(components.values())
+    isolated = sum(1 for node in nodes if degree[node] == 0)
+    evidence = {
+        "node_count": len(nodes), "edge_count": len(edges),
+        "component_count": len(components),
+        "largest_component_share": largest / len(nodes),
+        "isolated_count": isolated,
+        "invalid_edges": invalid_edges[:20],
+        "towns_off_network": town_count,
+    }
+    if invalid_edges:
+        return InvariantResult(
+            "routes.connectivity", "error",
+            "A saved road or sea lane names a settlement that was not saved",
+            evidence)
+    if len(components) > 1:
+        return InvariantResult(
+            "routes.connectivity", "warning",
+            f"Major settlements form {len(components)} separate road/sea-lane "
+            f"networks ({isolated} with no link); Travel still solves "
+            "cross-country routes",
+            evidence)
+    return InvariantResult(
+        "routes.connectivity", "pass",
+        "Every major settlement is linked by road or sea lane", evidence)
+
+
+def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
+    """Validate a saved world directory: archive, moisture, hydrology, routes."""
+
+    import json
+
+    root = Path(world_dir)
+    archive_path = root / "world_data.npz"
+    if not archive_path.is_file():
+        raise FileNotFoundError(f"{archive_path} is missing")
+    report = validate_saved_archive(archive_path)
+    checks: list[InvariantResult] = []
+    with np.load(archive_path, allow_pickle=False) as archive:
+        names = set(archive.files)
+        if all(name in names for name in MOISTURE_SOURCE_FIELDS) and (
+                "precip_annual" in names):
+            checks.append(moisture_source_closure(
+                archive["precip_annual"],
+                {name: archive[name] for name in MOISTURE_SOURCE_FIELDS}))
+        else:
+            checks.append(InvariantResult(
+                "budget.moisture_sources", "warning",
+                "This world predates moisture provenance; the legacy "
+                "ocean-fetch diagnostic applies (legacy_ocean_fetch)",
+                {"method": "legacy_ocean_fetch"}))
+        if {"flow_receiver_a", "elevation", "land"} <= names:
+            receivers = np.asarray(archive["flow_receiver_a"])
+            land = np.asarray(archive["land"]).astype(bool)
+            active = land.reshape(-1) & (receivers.reshape(-1) >= 0)
+            cell_graph = downstream_graph(receivers, active=active)
+            if cell_graph.status == "error" and cell_graph.evidence.get(
+                    "cycle_node") is not None:
+                # ``flow_receiver_a`` is the primary of two partial-flow
+                # directions; a primary-only loop across a flat is documented
+                # multi-direction routing, not a routing failure.  The reach
+                # graph below is the acyclic contract.
+                cell_graph = InvariantResult(
+                    "hydrology.downstream_graph", "warning",
+                    "Primary partial-flow receivers loop across a flat; the "
+                    "reach graph carries the acyclic contract",
+                    dict(cell_graph.evidence), cell_graph.location)
+            checks.append(cell_graph)
+            exceptions = np.zeros(land.shape, dtype=bool)
+            if "lake" in names:
+                exceptions |= np.asarray(archive["lake"]).astype(bool)
+            if "depression_id" in names:
+                exceptions |= np.asarray(archive["depression_id"]) >= 0
+            checks.append(river_flow_against_saved_elevation(
+                archive["elevation"], receivers, land=land,
+                is_river=archive["is_river"] if "is_river" in names else None,
+                exception_mask=exceptions))
+        width = int(np.asarray(archive["elevation"]).shape[1]) \
+            if "elevation" in names else None
+    provenance_path = root / "moisture_provenance.json"
+    if provenance_path.is_file():
+        checks.append(moisture_budget_from_provenance(
+            json.loads(provenance_path.read_text(encoding="utf-8"))))
+    graph_path = root / "hydrology_graph.json"
+    if graph_path.is_file():
+        checks.append(basin_outlet_consistency(
+            json.loads(graph_path.read_text(encoding="utf-8"))))
+    else:
+        checks.append(InvariantResult(
+            "hydrology.basin_outlets", "warning",
+            "No hydrology graph was saved", {"basin_count": 0}))
+    from .hydrology_metrics import hydrology_metrics
+    try:
+        measured = hydrology_metrics(root)
+    except (OSError, ValueError, KeyError) as error:
+        checks.append(InvariantResult(
+            "hydrology.metrics", "warning",
+            f"Hydrology metrics could not be measured: {error}", {}))
+    else:
+        diagnosis = measured["diagnosis"]
+        checks.append(InvariantResult(
+            "hydrology.metrics", "warning" if diagnosis else "pass",
+            (f"{len(diagnosis)} hydrology metric(s) sit outside their "
+             "broad Earth-like band; see the named pipeline stages"
+             if diagnosis else
+             "Every measured hydrology metric sits inside its broad band"),
+            {"metrics": measured["metrics"],
+             "reference_ranges": measured["reference_ranges"],
+             "diagnosis": diagnosis, "scope": measured["scope"]}))
+    source_path = root / "atlas_source.json"
+    if source_path.is_file():
+        checks.append(settlement_reachability(
+            json.loads(source_path.read_text(encoding="utf-8")), width=width))
+    else:
+        checks.append(InvariantResult(
+            "routes.connectivity", "warning",
+            "No atlas source was saved, so the settlement graph is unknown",
+            {"node_count": 0, "edge_count": 0}))
+    payload = report["checks"] + [result.to_dict() for result in checks]
+    return {
+        "schema_version": VALIDATION_SCHEMA_VERSION,
+        "kind": "atlas-saved-world-invariants",
+        "world_dir": str(root),
         "checks": payload,
         "counts": {
             status: sum(row["status"] == status for row in payload)
