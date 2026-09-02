@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 import os
 import threading
 
@@ -146,3 +147,62 @@ def test_configure_logging_does_not_duplicate_same_file_handler(tmp_path):
         for handler in logger.handlers:
             handler.close()
         logger.handlers[:] = original_handlers
+
+
+def test_process_mode_serves_from_a_worker_and_stops_it(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+    import urllib.request
+
+    from desktop.lifecycle import DATA_DIR_ENV, WORKER_ENV, worker_command
+
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path / "data"))
+    monkeypatch.delenv(WORKER_ENV, raising=False)
+    session = DesktopSession(app_data_dir=tmp_path, startup_timeout=60)
+    assert session.server_mode == "process"
+    assert worker_command()[0] == sys.executable
+
+    session.start()
+    try:
+        assert session.running
+        assert session.worker_pid not in (None, os.getpid())
+        with urllib.request.urlopen(f"{session.url}/api/health", timeout=5) as response:
+            assert response.status == 200
+        assert session.server_log_path.exists()
+        pid = session.worker_pid
+    finally:
+        session.stop()
+
+    assert not session.running
+    assert session.worker_pid is None
+    # The worker is gone, not orphaned, and the lock is free again.
+    if os.name != "nt":
+        with pytest.raises((ProcessLookupError, PermissionError, OSError)):
+            os.kill(pid, 0)
+    with SingleInstanceLock(tmp_path / "atlas-studio.lock"):
+        pass
+
+
+def test_worker_shuts_down_when_the_lifeline_closes(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    from desktop.lifecycle import DATA_DIR_ENV, WORKER_ENV, WORKER_LOG_DIR_ENV
+
+    env = dict(os.environ, **{
+        DATA_DIR_ENV: str(tmp_path / "data"), WORKER_ENV: "1",
+        WORKER_LOG_DIR_ENV: str(tmp_path / "logs"),
+    })
+    process = subprocess.Popen(
+        [sys.executable, "-m", "desktop.launcher"], env=env,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        cwd=str(Path(__file__).resolve().parents[1]))
+    try:
+        line = process.stdout.readline().decode("utf-8")
+        assert '"port"' in line
+        process.stdin.close()
+        assert process.wait(timeout=20) == 0
+    finally:
+        if process.poll() is None:
+            process.kill()

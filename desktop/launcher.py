@@ -23,6 +23,8 @@ from desktop.lifecycle import (
     AlreadyRunningError,
     DesktopSession,
     LOGGER_NAME,
+    is_worker_process,
+    run_server_worker,
 )
 
 
@@ -243,13 +245,15 @@ def _confirm_close_if_busy(window, session: DesktopSession) -> bool:
 
 
 def main() -> int:
-    # Generation, re-simulation, and plate rendering run on daemon threads in
-    # this same process.  Long pure-Python stretches in those threads can
-    # starve the native window's event loop of the interpreter lock, which a
-    # tester saw as a frozen window and, on resize, a crash.  A shorter switch
-    # interval keeps the UI thread scheduled far more often at a negligible
-    # cost to throughput; moving heavy jobs to a subprocess is the durable fix.
-    sys.setswitchinterval(0.002)
+    # The same executable plays two parts.  Marked as the worker, it only
+    # serves: the local HTTP server and every generation, re-simulation, and
+    # render run here, in a process with no window.  Otherwise it is the
+    # window process, which spawns that worker and never runs a simulation,
+    # so a long pure-Python stretch can no longer hold the window's
+    # interpreter lock (a tester saw that as a frozen window and, on resize,
+    # a crash).
+    if is_worker_process():
+        return run_server_worker()
     session = DesktopSession()
     smoke_seconds = _smoke_test_seconds()
     if smoke_seconds is not None:
