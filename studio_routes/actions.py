@@ -173,6 +173,18 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
         quick=quick, atlas=bool(body.get("atlas"))))
 
 
+def post_recipe_inspect(body: Body, _params: Mapping[str, str],
+                        context: Context) -> JsonResponse:
+    """Validate a world recipe with the studio's own normalisers."""
+    from world.import_limits import import_limit
+    from world.world_recipe import MAX_EMBEDDED_TERRAIN_BYTES, normalise_recipe
+    worlds_root = str(_context(context, "worlds_root")())
+    source_limit = min(MAX_EMBEDDED_TERRAIN_BYTES,
+                       int(import_limit(worlds_root)["source_bytes"]))
+    result = normalise_recipe(body.get("recipe"), max_terrain_bytes=source_limit)
+    return JsonResponse(result, 200 if result["recipe"] else 422)
+
+
 def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
                                  context: Context) -> JsonResponse:
     # A data URL, the same shape the heightfield picker already produces.
@@ -304,6 +316,7 @@ ACTION_ROUTES = (
     _exact("/api/preview", post_preview),
     _exact("/api/edit-plan", post_edit_plan),
     _exact("/api/import-workshop/inspect", post_import_workshop_inspect),
+    _exact("/api/recipe/inspect", post_recipe_inspect),
     _exact("/api/tectonic-director/preflight",
            post_tectonic_director_preflight),
     _exact("/api/tectonic-intent/check", post_tectonic_intent_check),

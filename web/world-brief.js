@@ -21,6 +21,21 @@
     const LIVE_TEXT_FIELDS = Object.freeze([
       'brief-thesis', 'brief-must-have', 'brief-avoid',
     ]);
+    const READING_DELAY_MS = 450;
+    /* Which control a thesis cue lands in. The archetype is the header
+       silhouette, not a brief select, so it goes through the preset path. */
+    const CUE_CONTROLS = Object.freeze({
+      'climate.temperature': 'brief-temperature',
+      'climate.wetness': 'brief-wetness',
+      'climate.seasonality': 'brief-seasons',
+      'geology.age': 'brief-geology-age',
+      'geology.mountains': 'brief-mountains',
+      'geology.coasts': 'brief-coasts',
+      'civilisation.maritime': 'brief-maritime',
+      'civilisation.density': 'brief-density',
+      'hydrology.great_rivers': 'brief-rivers',
+      'magic.prevalence': 'brief-magic',
+    });
 
     function copy(value) {
       return value == null ? value : JSON.parse(JSON.stringify(value));
@@ -42,9 +57,17 @@
       const switchTab = context.switchTab || (() => {});
       const adjustGeneratedRecipe = context.adjustGeneratedRecipe || (() => {});
       const logError = context.logError || (() => {});
+      const escapeHtml = context.escapeHtml || (value => String(value));
+      const applyArchetype = context.applyArchetype || (() => {});
+      const requestConfirmation = context.requestConfirmation || (async () => true);
+      const schedule = context.setTimeout || setTimeout;
+      const cancel = context.clearTimeout || clearTimeout;
       const listeners = [];
       let initialized = false;
       let loadVersion = 0;
+      let readingTimer = null;
+      let readingVersion = 0;
+      let lastReading = null;
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -263,6 +286,7 @@
           }
           if (!state.activeBrief) applyStarter(state.activePreset, true);
           else fill(state.activeBrief);
+          scheduleReading();
           return state.activeBrief;
         } catch (error) {
           if (initialized && version === loadVersion) {
@@ -270,6 +294,138 @@
           }
           return null;
         }
+      }
+
+      /* ---- the thesis reading ------------------------------------------- */
+
+      function scheduleReading() {
+        if (readingTimer) cancel(readingTimer);
+        readingTimer = schedule(() => {
+          readingTimer = null;
+          readThesis();
+        }, READING_DELAY_MS);
+      }
+
+      function renderReading(host, data) {
+        if (!host) return;
+        if (data.strength === 'empty') {
+          host.innerHTML = '<p class="thesis-reading-empty">Two or three sentences: '
+            + 'what the world is, what is scarce or contested, and what the map '
+            + 'must show. <button type="button" class="text-btn" data-thesis-example>'
+            + 'Use an example</button></p>';
+          return;
+        }
+        const strength = { thin: 'Thin', workable: 'Workable', strong: 'Strong' }[
+          data.strength] || 'Read';
+        const cues = (data.cues || []).map(cue => `
+          <li class="thesis-cue ${cue.agrees ? 'agrees' : 'differs'}">
+            <span>“${escapeHtml(cue.evidence)}” reads as ${escapeHtml(cue.label)}</span>
+            ${cue.agrees
+              ? '<em>set</em>'
+              : `<button type="button" class="text-btn" data-thesis-apply="${
+                escapeHtml(cue.field)}" data-thesis-value="${escapeHtml(cue.value)}">Apply</button>`}
+          </li>`).join('');
+        const conflicts = Number(data.conflict_count) || 0;
+        host.innerHTML = `
+          <div class="thesis-reading-head">
+            <strong>${strength} thesis</strong>
+            <span>${data.word_count} word${data.word_count === 1 ? '' : 's'} · ${
+              (data.cues || []).length} cue${(data.cues || []).length === 1 ? '' : 's'} read${
+              conflicts ? ` · ${conflicts} differ${conflicts === 1 ? 's' : ''} from the controls` : ''}</span>
+            ${conflicts > 1 ? '<button type="button" class="text-btn" data-thesis-apply-all>Apply all</button>' : ''}
+          </div>
+          ${cues ? `<ul class="thesis-cues">${cues}</ul>` : ''}
+          ${(data.advice || []).length
+            ? `<ul class="thesis-advice">${data.advice.map(line =>
+              `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}`;
+      }
+
+      async function readThesis() {
+        const host = doc.getElementById?.('brief-thesis-reading');
+        if (!host || !request) return null;
+        const thesis = doc.getElementById?.('brief-thesis')?.value || '';
+        const version = ++readingVersion;
+        try {
+          const response = await request('/api/brief/reading', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ thesis, brief: state.activeBrief || null }),
+          });
+          const data = await response.json();
+          if (!initialized || version !== readingVersion) return null;
+          if (!response.ok) throw new Error(data.error || 'could not read the thesis');
+          lastReading = data;
+          renderReading(host, data);
+          return data;
+        } catch (error) {
+          if (initialized && version === readingVersion) host.innerHTML = '';
+          return null;
+        }
+      }
+
+      function applyCue(field, value) {
+        if (field === 'topology.archetype') {
+          applyArchetype(value);
+        } else {
+          const control = doc.getElementById?.(CUE_CONTROLS[field] || '');
+          if (!control) return false;
+          control.value = value;
+        }
+        collect();
+        updateOverrideCount();
+        loadCreationChecklist();
+        scheduleReading();
+        return true;
+      }
+
+      function applyAllCues() {
+        (lastReading?.cues || [])
+          .filter(cue => !cue.agrees)
+          .forEach(cue => applyCue(cue.field, cue.value));
+      }
+
+      function exampleThesis() {
+        const archetype = state.activeBrief?.topology?.archetype
+          || state.activePreset || 'balanced';
+        const starter = (state.briefStarters || []).find(item => item.id === archetype)
+          || (state.briefStarters || [])[0];
+        return starter?.example_thesis || '';
+      }
+
+      async function useExample() {
+        const thesisNode = doc.getElementById?.('brief-thesis');
+        const example = exampleThesis();
+        if (!thesisNode || !example) return false;
+        if (String(thesisNode.value || '').trim()) {
+          const confirmed = await requestConfirmation({
+            eyebrow: 'World thesis',
+            title: 'Replace your thesis with the example?',
+            description: 'The example is a worked starting point for the current '
+              + 'silhouette. Your current sentences are discarded.',
+            confirmLabel: 'Use the example',
+          });
+          if (!confirmed) return false;
+        }
+        thesisNode.value = example;
+        collect();
+        updateOverrideCount();
+        loadCreationChecklist();
+        scheduleReading();
+        return true;
+      }
+
+      function onReadingClick(event) {
+        const target = event.target;
+        const apply = target?.closest?.('[data-thesis-apply]');
+        if (apply) {
+          applyCue(apply.dataset.thesisApply, apply.dataset.thesisValue);
+          return;
+        }
+        if (target?.closest?.('[data-thesis-apply-all]')) {
+          applyAllCues();
+          return;
+        }
+        if (target?.closest?.('[data-thesis-example]')) useExample();
       }
 
       function onDomesticationChange() {
@@ -287,6 +443,12 @@
         // Capture text before a silhouette click can replace focused input.
         LIVE_TEXT_FIELDS.forEach(id =>
           listen(doc.getElementById?.(id), 'input', collect));
+        // The reading follows the thesis and the controls it is read against.
+        CHANGE_FIELDS.forEach(id =>
+          listen(doc.getElementById?.(id), 'change', scheduleReading));
+        listen(doc.getElementById?.('brief-thesis'), 'input', scheduleReading);
+        listen(doc.getElementById?.('brief-thesis-reading'), 'click', onReadingClick);
+        listen(doc.getElementById?.('btn-brief-example'), 'click', useExample);
         listen(doc.getElementById?.('brief-domestication-hearths'), 'change',
           onDomesticationChange);
         listen(doc.getElementById?.('btn-advanced-settings'), 'click',
@@ -298,6 +460,9 @@
 
       function dispose() {
         if (!initialized) return;
+        if (readingTimer) cancel(readingTimer);
+        readingTimer = null;
+        readingVersion += 1;
         initialized = false;
         loadVersion += 1;
         while (listeners.length) {
@@ -309,6 +474,9 @@
 
       const controller = Object.freeze({
         init,
+        readThesis,
+        applyCue,
+        useExample,
         dispose,
         load,
         applyStarter,

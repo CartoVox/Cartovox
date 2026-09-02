@@ -32,7 +32,7 @@
     { key: 'home.library-heading', selector: '#tab-archive .page-head', label: 'World Library heading', note: 'Library title and project import action' },
     { key: 'home.library', selector: '#archive-grid', label: 'Saved world library', note: 'Committed worlds and project actions' },
     { key: 'home.trash', selector: '#tab-archive .trash-section', label: 'Recoverable trash', note: 'Recently removed worlds and recovery actions' },
-    { key: 'create.start', selector: '#create-start', label: 'Starting route chooser', note: 'Generate, import, or begin with Deep Time' },
+    { key: 'create.start', selector: '#create-start', label: 'Starting route chooser', note: 'Generate, import, draw on a blank canvas, or begin with Deep Time' },
     { key: 'create.route', selector: '#create-route', label: 'Purpose and creation path', note: 'The selected workflow and its next steps' },
     { key: 'create.checklist', selector: '#creation-checklist', label: 'Optional setup guide', note: 'Guided creation steps and expert-mode entry' },
     { key: 'create.generation', selector: '#tab-explorer .create-toolbar', label: 'Generation contract', note: 'Seed, shape, output, and measured run cost' },

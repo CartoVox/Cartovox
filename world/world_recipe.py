@@ -1,0 +1,542 @@
+"""A world recipe: everything a world was built from, in one shareable file.
+
+A saved world already keeps its full resolved configuration, its World
+Brief, the overrides its author changed, its nation brief, its tectonic
+intent and the map it was imported or drawn from. What it did not have was
+one document an author could hand to someone else and say "build this".
+
+That is what a recipe is. It carries the *inputs* to a generation, nothing
+derived: seed, preset, the settings changed from that preset, the brief, the
+authored nations and plates, the output options, and the foundation map
+(embedded, with the same interpretation the author confirmed) when there
+was one. Anything that cannot travel — a deep-time history, a foundation
+larger than the embed limit — is named in `notes` rather than silently
+dropped, so the person opening the recipe knows what they will and will not
+get back.
+
+Two rules keep it honest on the way back in:
+
+* the import side re-validates every part with the same normalisers the
+  studio uses for live input, so a hand-edited or hostile file can lose a
+  field, never take the session with it;
+* an embedded map returns as an *unconfirmed* upload, so the coastline check
+  runs again on the machine that will simulate it.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import dataclasses
+import json
+import os
+import time
+from typing import Any, Dict, List, Mapping, Optional
+
+from .manifest import atomic_write_json, load_manifest, read_json
+
+RECIPE_KIND = "atlas-world-recipe"
+RECIPE_SCHEMA_VERSION = 1
+RECIPE_FILE = "world_recipe.json"
+
+#: The largest foundation map a recipe will carry inline. A drawn world is a
+#: few hundred kilobytes; a scanned atlas can be tens of megabytes, and past
+#: this it belongs in a project backup, not a text file.
+MAX_EMBEDDED_TERRAIN_BYTES = 16 * 1024 * 1024
+
+TERRAIN_MIME = {
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+    ".tif": "image/tiff", ".tiff": "image/tiff", ".webp": "image/webp",
+    ".bmp": "image/bmp", ".gif": "image/gif",
+    ".npy": "application/octet-stream", ".npz": "application/octet-stream",
+    ".csv": "text/csv", ".tsv": "text/tab-separated-values",
+    ".txt": "text/plain", ".asc": "text/plain",
+}
+
+TERRAIN_KINDS = (
+    "heightfield", "land-water", "colour-map", "elevation-metres",
+    "transparent-mask", "hypsometric-map", "contour-map",
+)
+
+ATLAS_QUALITIES = ('draft', 'publication')
+ATLAS_LABEL_OUTPUTS = ('named', 'unlabelled', 'both')
+ATLAS_LABEL_PROFILES = ('quiet', 'balanced', 'reference')
+LAKE_PROFILES = ('scientific', 'balanced', 'major')
+
+MAX_WORLD_NAME = 120
+MAX_NOTE = 400
+
+
+# ---------------------------------------------------------------------------
+# Building a recipe from a saved world
+# ---------------------------------------------------------------------------
+
+def _generation_revision(manifest: Mapping[str, Any]) -> Dict[str, Any]:
+    """The revision that made the world, or the first one with metadata."""
+    revisions = [row for row in manifest.get("revisions") or []
+                 if isinstance(row, Mapping)]
+    for row in revisions:
+        if row.get("kind") == "generation":
+            return dict(row)
+    return dict(revisions[0]) if revisions else {}
+
+
+def _find_file(world_dir: str, stem: str) -> Optional[str]:
+    try:
+        names = sorted(os.listdir(world_dir))
+    except OSError:
+        return None
+    for name in names:
+        base, extension = os.path.splitext(name)
+        if base == stem and extension.lower() in TERRAIN_MIME:
+            return os.path.join(world_dir, name)
+    return None
+
+
+def _data_url(path: str) -> Optional[str]:
+    extension = os.path.splitext(path)[1].lower()
+    mime = TERRAIN_MIME.get(extension)
+    if not mime:
+        return None
+    with open(path, "rb") as handle:
+        payload = handle.read()
+    return f"data:{mime};base64,{base64.b64encode(payload).decode('ascii')}"
+
+
+def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
+                        notes: List[str], *, embed: bool) -> Optional[Dict[str, Any]]:
+    """The foundation map as the upload the studio would need to rebuild it."""
+    report = read_json(os.path.join(world_dir, "terrain_import_recipe.json"), None)
+    if not isinstance(report, Mapping):
+        report = revision.get("metadata", {}).get("terrain_import") \
+            if isinstance(revision.get("metadata"), Mapping) else None
+    if not isinstance(report, Mapping):
+        return None
+    completion = report.get("world_completion") or {}
+    complete_world = bool(completion.get("enabled"))
+    interpretation: Dict[str, Any] = {
+        "kind": str(report.get("using_kind") or ""),
+        "sea_level": float(report.get("sea_level", 0.5) or 0.5),
+        "ocean_sensitivity": float(
+            (report.get("interpretation") or {}).get("ocean_sensitivity")
+            or 0.22),
+        "operations": [dict(step) for step in report.get("operations") or []
+                       if isinstance(step, Mapping)],
+        "complete_world": complete_world,
+        "coverage_fraction": float(
+            completion.get("requested_longitude_fraction") or 0.68),
+        "confirmed": False,
+    }
+    original = _find_file(world_dir, "source_map_original")
+    prepared = _find_file(world_dir, "source_heightfield")
+    source = original or prepared
+    if source is None:
+        notes.append("The foundation map this world was built on is not in "
+                     "the world folder, so the recipe carries its "
+                     "interpretation but not the map itself.")
+        return {"name": str(report.get("source_filename") or ""),
+                "data_url": "", "interpretation": interpretation,
+                "available": False}
+    if source is prepared and original is None:
+        # The prepared foundation is the exact mask or surface generation
+        # used, already placed on the world canvas. Reading it back is a
+        # plain mask or heightfield read, without a second placement.
+        interpretation["complete_world"] = False
+        if interpretation["kind"] in ("colour-map", "hypsometric-map",
+                                      "contour-map", "transparent-mask"):
+            interpretation["kind"] = "land-water"
+        interpretation["operations"] = []
+        notes.append("Only the prepared foundation survived, so it is "
+                     "carried as-is rather than as the original picture.")
+    terrain: Dict[str, Any] = {
+        "name": os.path.basename(source),
+        "source_name": str(report.get("source_filename") or ""),
+        "interpretation": interpretation,
+        "available": True,
+    }
+    drawn = report.get("drawn_canvas")
+    if isinstance(drawn, Mapping):
+        terrain["drawn"] = {
+            "width": drawn.get("canvas_width"),
+            "height": drawn.get("canvas_height"),
+            "strokes": drawn.get("strokes"),
+            "tools": list(drawn.get("tools_used") or []),
+            "starter_seed": drawn.get("starter_seed"),
+            "land_share": drawn.get("land_share"),
+            "rivers": list(drawn.get("rivers") or []),
+            "labels": list(drawn.get("labels") or []),
+        }
+    traced = report.get("traced_outline")
+    if isinstance(traced, Mapping):
+        terrain["traced"] = {
+            "source": traced.get("source"),
+            "land_outlines": traced.get("land_outlines"),
+            "water_outlines": traced.get("water_outlines"),
+            "width": traced.get("mask_width"),
+            "height": traced.get("mask_height"),
+        }
+    size = os.path.getsize(source)
+    terrain["size_bytes"] = int(size)
+    if not embed:
+        terrain["data_url"] = ""
+        terrain["file"] = os.path.basename(source)
+        return terrain
+    if size > MAX_EMBEDDED_TERRAIN_BYTES:
+        notes.append(
+            f"The foundation map is {size / 1024 / 1024:.1f} MB, above the "
+            f"{MAX_EMBEDDED_TERRAIN_BYTES // 1024 // 1024} MB a recipe "
+            "embeds. Share a project backup alongside it to rebuild the "
+            "same coastline.")
+        terrain["data_url"] = ""
+        terrain["available"] = False
+        return terrain
+    terrain["data_url"] = _data_url(source) or ""
+    if not terrain["data_url"]:
+        terrain["available"] = False
+    return terrain
+
+
+def build_recipe(world_dir: str, *, embed_terrain: bool = True) -> Dict[str, Any]:
+    """Everything needed to build this world again, as one document."""
+    manifest = load_manifest(world_dir)
+    if not manifest:
+        raise FileNotFoundError("This world has no manifest to read a recipe from")
+    revision = _generation_revision(manifest)
+    metadata = revision.get("metadata") if isinstance(revision.get("metadata"), Mapping) else {}
+    saved_config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    notes: List[str] = []
+
+    seed = manifest.get("seed")
+    if seed is None and isinstance(saved_config, Mapping):
+        seed = saved_config.get("seed")
+    overrides = dict(metadata.get("overrides") or {})
+    brief = manifest.get("brief") if isinstance(manifest.get("brief"), Mapping) else None
+    nation_brief = read_json(os.path.join(world_dir, "nation_brief.json"), None)
+    if not (isinstance(nation_brief, Mapping) and nation_brief.get("realms")):
+        nation_brief = None
+    tectonic_intent = read_json(os.path.join(world_dir, "tectonic_intent.json"), None)
+    if isinstance(tectonic_intent, Mapping):
+        from .tectonic_intent import is_empty
+        if is_empty(tectonic_intent):
+            tectonic_intent = None
+    else:
+        tectonic_intent = None
+    terrain = _terrain_from_world(world_dir, revision, notes, embed=embed_terrain)
+    history_id = metadata.get("geologic_history_id") or None
+    if history_id:
+        notes.append("This world was promoted from a deep-time history. A "
+                     "recipe cannot carry that history, so a rebuild from it "
+                     "starts from the seed and settings alone.")
+    atlas_options = metadata.get("atlas_options") \
+        if isinstance(metadata.get("atlas_options"), Mapping) else {}
+
+    return {
+        "kind": RECIPE_KIND,
+        "schema_version": RECIPE_SCHEMA_VERSION,
+        "exported_at": int(time.time()),
+        "source_world": {
+            "id": str(manifest.get("world_id") or os.path.basename(world_dir)),
+            "name": str(manifest.get("name") or ""),
+            "created_at": manifest.get("created_at"),
+            "revision": revision.get("id"),
+        },
+        "world_name": str(manifest.get("name") or "")[:MAX_WORLD_NAME],
+        "seed": int(seed) if isinstance(seed, (int, float)) else None,
+        "preset": str(manifest.get("preset") or "balanced"),
+        "quick": bool(metadata.get("quick", False)),
+        "atlas": bool(metadata.get("atlas", True)),
+        "atlas_options": {
+            key: value for key, value in atlas_options.items()
+            if isinstance(value, (str, bool, int, float)) or value is None
+        },
+        "overrides": overrides,
+        "brief": dict(brief) if brief else None,
+        "nation_brief": dict(nation_brief) if nation_brief else None,
+        "tectonic_intent": dict(tectonic_intent) if tectonic_intent else None,
+        "terrain_import": terrain,
+        "geologic_history_id": history_id,
+        "resolved_config": dict(saved_config) if isinstance(saved_config, Mapping) else {},
+        "notes": notes,
+    }
+
+
+def write_world_recipe(world_dir: str) -> str:
+    """Write the world's own recipe beside it, referencing its files."""
+    recipe = build_recipe(world_dir, embed_terrain=False)
+    path = os.path.join(world_dir, RECIPE_FILE)
+    atomic_write_json(path, recipe)
+    return path
+
+
+# ---------------------------------------------------------------------------
+# Reading a recipe back in
+# ---------------------------------------------------------------------------
+
+def _scalar(value: Any) -> bool:
+    return isinstance(value, (str, bool, int, float)) and not (
+        isinstance(value, float) and value != value)
+
+
+def _normalise_overrides(raw: Any, notes: List[str]) -> Dict[str, Any]:
+    from .config import PlanetConfig
+    known = {field.name: field for field in dataclasses.fields(PlanetConfig)}
+    overrides: Dict[str, Any] = {}
+    if not isinstance(raw, Mapping):
+        if raw not in (None, {}):
+            notes.append("The settings block was not an object and was ignored.")
+        return overrides
+    dropped: List[str] = []
+    for name, value in raw.items():
+        key = str(name)
+        if key not in known or key in ("seed", "out_dir") or key.endswith("_path"):
+            dropped.append(key)
+            continue
+        if _scalar(value):
+            overrides[key] = value
+        elif isinstance(value, (list, tuple)) and all(_scalar(v) for v in value):
+            overrides[key] = list(value)
+        else:
+            dropped.append(key)
+    if dropped:
+        shown = ", ".join(sorted(dropped)[:6])
+        more = len(dropped) - min(len(dropped), 6)
+        notes.append(f"{len(dropped)} setting{'s' if len(dropped) != 1 else ''} "
+                     f"this Atlas does not have ({shown}"
+                     f"{f' and {more} more' if more > 0 else ''}) were left out.")
+    return overrides
+
+
+def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
+                       max_bytes: int) -> Optional[Dict[str, Any]]:
+    if not isinstance(raw, Mapping):
+        return None
+    data_url = str(raw.get("data_url") or "")
+    if not data_url:
+        if raw.get("interpretation"):
+            notes.append("The recipe describes a foundation map but does not "
+                         "carry it. Import that map by hand, or generate "
+                         "without it.")
+        return None
+    header, _, encoded = data_url.partition(",")
+    if not header.startswith("data:") or not header.endswith(";base64"):
+        problems.append("The embedded foundation map is not a base64 data URL.")
+        return None
+    try:
+        payload = base64.b64decode(encoded, validate=True)
+    except (ValueError, binascii.Error):
+        problems.append("The embedded foundation map could not be decoded.")
+        return None
+    if len(payload) > max_bytes:
+        problems.append(f"The embedded foundation map is larger than the "
+                        f"{max_bytes // 1024 // 1024} MB limit.")
+        return None
+    interpretation_raw = raw.get("interpretation") \
+        if isinstance(raw.get("interpretation"), Mapping) else {}
+    kind = str(interpretation_raw.get("kind") or "")
+    if kind and kind not in TERRAIN_KINDS:
+        notes.append(f"The map interpretation {kind!r} is unknown here; Atlas "
+                     "will detect the kind instead.")
+        kind = ""
+    try:
+        sea_level = float(interpretation_raw.get("sea_level", 0.5))
+    except (TypeError, ValueError):
+        sea_level = 0.5
+    try:
+        ocean = float(interpretation_raw.get("ocean_sensitivity", 0.22))
+    except (TypeError, ValueError):
+        ocean = 0.22
+    try:
+        coverage = float(interpretation_raw.get("coverage_fraction", 0.68))
+    except (TypeError, ValueError):
+        coverage = 0.68
+    operations = [dict(step) for step in interpretation_raw.get("operations") or []
+                  if isinstance(step, Mapping) and isinstance(step.get("op"), str)]
+    terrain: Dict[str, Any] = {
+        "name": str(raw.get("name") or "recipe-foundation.png")[:160],
+        "size": len(payload),
+        "data_url": data_url,
+        "interpretation": {
+            "kind": kind,
+            "sea_level": min(0.99, max(0.01, sea_level)),
+            "ocean_sensitivity": min(0.45, max(0.08, ocean)),
+            "operations": operations,
+            "complete_world": bool(interpretation_raw.get("complete_world", False)),
+            "coverage_fraction": min(0.9, max(0.2, coverage)),
+            # The person building this world confirms the coastline again.
+            "confirmed": False,
+        },
+    }
+    for key in ("drawn", "traced"):
+        if isinstance(raw.get(key), Mapping):
+            terrain[key] = dict(raw[key])
+    return terrain
+
+
+def _normalise_atlas_options(raw: Any) -> Dict[str, Any]:
+    source = raw if isinstance(raw, Mapping) else {}
+    quality = str(source.get("quality") or "publication")
+    label_output = str(source.get("label_output") or "both")
+    label_profile = str(source.get("label_profile") or "balanced")
+    lake_profile = str(source.get("lake_profile") or "balanced")
+    return {
+        "quality": quality if quality in ATLAS_QUALITIES else "publication",
+        "include_world": bool(source.get("include_world", True)),
+        "include_continents": bool(source.get("include_continents", True)),
+        "include_regions": bool(source.get("include_regions", True)),
+        "label_output": (label_output if label_output in ATLAS_LABEL_OUTPUTS
+                         else "both"),
+        "label_profile": (label_profile if label_profile in ATLAS_LABEL_PROFILES
+                          else "balanced"),
+        "lake_profile": (lake_profile if lake_profile in LAKE_PROFILES
+                         else "balanced"),
+    }
+
+
+def normalise_recipe(raw: Any, *,
+                     max_terrain_bytes: int = MAX_EMBEDDED_TERRAIN_BYTES
+                     ) -> Dict[str, Any]:
+    """Validate a recipe file; return what can be applied and what could not."""
+    notes: List[str] = []
+    problems: List[str] = []
+    if isinstance(raw, (str, bytes)):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return {"recipe": None, "notes": notes,
+                    "problems": ["That file is not valid JSON."], "summary": {}}
+    if not isinstance(raw, Mapping):
+        return {"recipe": None, "notes": notes,
+                "problems": ["A world recipe must be a JSON object."], "summary": {}}
+    if raw.get("kind") != RECIPE_KIND:
+        if isinstance(raw.get("overrides"), Mapping) and "seed" not in raw:
+            problems.append("This is a settings recipe, not a world recipe. "
+                            "Use Import recipe for it.")
+        else:
+            problems.append("This file is not an Atlas world recipe.")
+    try:
+        schema = int(raw.get("schema_version", 0))
+    except (TypeError, ValueError):
+        schema = 0
+    if schema > RECIPE_SCHEMA_VERSION:
+        notes.append(f"This recipe was written by a newer Atlas (schema "
+                     f"{schema}); parts it added are ignored.")
+
+    from .presets import PRESETS
+    preset = str(raw.get("preset") or "balanced")
+    if preset not in PRESETS:
+        notes.append(f"Its preset {preset!r} is not one this Atlas has, so "
+                     "Balanced is used instead.")
+        preset = "balanced"
+    seed = raw.get("seed")
+    if isinstance(seed, bool) or not isinstance(seed, (int, float)):
+        seed = None
+        notes.append("The recipe has no seed; a rebuild uses a new one.")
+    else:
+        seed = int(seed)
+
+    overrides = _normalise_overrides(raw.get("overrides"), notes)
+
+    brief = None
+    if isinstance(raw.get("brief"), Mapping):
+        from .brief import normalize_brief, validate_brief
+        brief = normalize_brief(dict(raw["brief"]))
+        brief["topology"]["archetype"] = preset if brief["topology"].get(
+            "archetype") not in PRESETS else brief["topology"]["archetype"]
+        for message in validate_brief(brief):
+            if message.get("level") == "error":
+                notes.append(f"World Brief: {message.get('message')}")
+
+    nation_brief = None
+    if isinstance(raw.get("nation_brief"), Mapping):
+        from .nation_brief import normalise as normalise_nations
+        candidate = normalise_nations(dict(raw["nation_brief"]))
+        if candidate["realms"]:
+            nation_brief = candidate
+            skipped = candidate.get("skipped_records")
+            skipped_count = (skipped if isinstance(skipped, int)
+                             else len(skipped) if isinstance(skipped, (list, tuple))
+                             else 0)
+            if skipped_count:
+                notes.append(f"{skipped_count} described nation"
+                             f"{'s' if skipped_count != 1 else ''} could not be "
+                             "read and were left out.")
+
+    tectonic_intent = None
+    if isinstance(raw.get("tectonic_intent"), Mapping):
+        from .tectonic_intent import is_empty, normalise as normalise_intent
+        candidate = normalise_intent(dict(raw["tectonic_intent"]))
+        if not is_empty(candidate):
+            tectonic_intent = candidate
+
+    terrain = _normalise_terrain(raw.get("terrain_import"), notes, problems,
+                                 max_terrain_bytes)
+    if raw.get("geologic_history_id"):
+        notes.append("The source world came from a deep-time history that a "
+                     "recipe cannot carry; this rebuild starts from the seed "
+                     "and settings.")
+    for note in raw.get("notes") or []:
+        if isinstance(note, str) and note.strip() and len(notes) < 12:
+            notes.append(note.strip()[:MAX_NOTE])
+
+    recipe = None if problems else {
+        "kind": RECIPE_KIND,
+        "schema_version": RECIPE_SCHEMA_VERSION,
+        "world_name": str(raw.get("world_name") or "").strip()[:MAX_WORLD_NAME],
+        "source_world": (dict(raw["source_world"])
+                         if isinstance(raw.get("source_world"), Mapping) else {}),
+        "seed": seed,
+        "preset": preset,
+        "quick": bool(raw.get("quick", False)),
+        "atlas": bool(raw.get("atlas", True)),
+        "atlas_options": _normalise_atlas_options(raw.get("atlas_options")),
+        "overrides": overrides,
+        "brief": brief,
+        "nation_brief": nation_brief,
+        "tectonic_intent": tectonic_intent,
+        "terrain_import": terrain,
+    }
+    return {
+        "recipe": recipe,
+        "notes": notes,
+        "problems": problems,
+        "summary": summarise(recipe) if recipe else {},
+    }
+
+
+def summarise(recipe: Mapping[str, Any]) -> Dict[str, Any]:
+    """Counts and one-line facts a confirmation dialog can show."""
+    terrain = recipe.get("terrain_import") or {}
+    drawn = terrain.get("drawn") if isinstance(terrain, Mapping) else None
+    parts: List[str] = []
+    parts.append(f"seed {recipe['seed']}" if recipe.get("seed") is not None
+                 else "no seed")
+    parts.append(f"{recipe.get('preset', 'balanced')} preset")
+    count = len(recipe.get("overrides") or {})
+    if count:
+        parts.append(f"{count} changed setting{'s' if count != 1 else ''}")
+    if recipe.get("brief"):
+        thesis = str(recipe["brief"].get("thesis") or "").strip()
+        parts.append("a World Brief with a thesis" if thesis else "a World Brief")
+    realms = len((recipe.get("nation_brief") or {}).get("realms") or [])
+    if realms:
+        parts.append(f"{realms} described nation{'s' if realms != 1 else ''}")
+    if recipe.get("tectonic_intent"):
+        parts.append("a tectonic intent")
+    if terrain:
+        parts.append("a hand-drawn foundation" if drawn
+                     else "an imported foundation map")
+    return {
+        "seed": recipe.get("seed"),
+        "preset": recipe.get("preset"),
+        "override_count": count,
+        "has_brief": bool(recipe.get("brief")),
+        "has_thesis": bool(str((recipe.get("brief") or {}).get("thesis") or "").strip()),
+        "realm_count": realms,
+        "has_tectonic_intent": bool(recipe.get("tectonic_intent")),
+        "has_terrain": bool(terrain),
+        "terrain_drawn": bool(drawn),
+        "quick": bool(recipe.get("quick")),
+        "atlas": bool(recipe.get("atlas", True)),
+        "world_name": recipe.get("world_name") or "",
+        "line": ", ".join(parts),
+    }

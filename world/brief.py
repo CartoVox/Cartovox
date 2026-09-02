@@ -57,6 +57,236 @@ DEFAULT_BRIEF: Dict[str, Any] = {
 }
 
 
+#: One worked thesis per silhouette. Each names a landform, a climate, how
+#: people live with it, and what the map must show — the four things the
+#: reading below looks for — so an author who starts from one starts well.
+EXAMPLE_THESES = {
+    "balanced": (
+        "Three continents share one temperate world, divided by a wide "
+        "ocean that only the western peoples have learned to cross. The "
+        "east is an old, dense heartland of river kingdoms; the west is a "
+        "sparse frontier under towering young mountains. The map must show "
+        "the one strait that joins them."),
+    "pangaea": (
+        "One great continent, ancient and eroded, with a vast arid interior "
+        "that no empire has ever held. Life clings to the fjorded coasts "
+        "and a few mighty rivers. The map must show how far the desert "
+        "reaches from the sea."),
+    "archipelago": (
+        "A shattered archipelago of volcanic islands under a warm, lush "
+        "monsoon sky. Seafaring cities trade and feud along the chains, "
+        "and magic is rare and costly, sworn to the sea. The map must show "
+        "which islands can see each other."),
+    "inland_sea": (
+        "A warm inner sea binds rival shores; the north is glaciated and "
+        "difficult, the south dry and old. Dense harbour cities ring the "
+        "sea while the interior stays a sparse frontier. The map must show "
+        "the narrow mouth where the sea meets the ocean."),
+    "twin_hemispheres": (
+        "Twin continents face each other across a cold, stormy ocean, one "
+        "young and volcanic, one ancient and worn down. Neither knows much "
+        "of the other. The map must show the island stepping-stones between "
+        "them."),
+    "ice_age": (
+        "A glaciated world in a long ice age: fjorded coasts, harsh winters, "
+        "and a thin belt of habitable land near the equator where every "
+        "realm is crowded together. The map must show where the ice ends."),
+    "tropical": (
+        "Verdant tropics laced with many rivers and drowned coasts, where "
+        "river kingdoms rise and fall with the floods. Magic is everywhere, "
+        "cheap and dangerous. The map must show the deltas."),
+    "high_obliquity": (
+        "A tilted world of extreme seasons: the poles bake under a summer "
+        "that never sets, then freeze for half a year. Caravan peoples "
+        "migrate overland with the light across a sparse frontier. The map "
+        "must show the two belts where anything can be farmed."),
+    "slow_rotator": (
+        "A world that turns once a month, its day a warm, sun-scorched "
+        "desert and its night a frozen dark. Dense old cities crowd the "
+        "twilight coasts, and seafaring fleets chase the terminator. The "
+        "map must show where dawn stands today."),
+    "eccentric_orbit": (
+        "An eccentric orbit gives this world a short lush summer and a long "
+        "killing winter. Great rivers carry the thaw; sparse frontier folk "
+        "follow the melt. The map must show the winter refuges."),
+    "greenhouse_ocean": (
+        "A hot greenhouse ocean world with drowned coasts and no ice at all, "
+        "where seafaring island cities trade across warm, humid seas. Magic "
+        "is rare and sworn to the deep. The map must show the few high "
+        "islands that stay above the storms."),
+    "thin_cold": (
+        "A small, thin-aired cold desert world, ancient and eroded, where "
+        "life survives in a few sheltered basins fed by a few great rivers. "
+        "Sparse frontier settlements guard the water. The map must show "
+        "which basins connect."),
+    "great_moon": (
+        "A great moon drags vast tides across broken coasts and fjorded "
+        "shores; harbour cities live by the tide table. Rivers are many and "
+        "short. The map must show the tidal flats the sea crosses twice a "
+        "day."),
+    "young_violent": (
+        "A young, violent planet of volcanoes, earthquakes and towering "
+        "ranges, warm and lush in the lowlands. Sparse frontier peoples "
+        "settle between eruptions; magic is world-defining and born of the "
+        "fire. The map must show the calderas."),
+}
+
+#: What a thesis can say that the structured controls can carry. Each entry
+#: is a phrase family, the brief field it implies, the value, and how to
+#: say that back to the author. Word boundaries keep "ports" out of
+#: "supports" and "hot" out of "hotel".
+THESIS_CUES = (
+    (r"\b(archipelag\w*|island chains?|scattered islands|thousand islands)\b",
+     "topology.archetype", "archipelago", "a shattered archipelago"),
+    (r"\b(inner sea|inland sea|enclosed sea|great gulf)\b",
+     "topology.archetype", "inland_sea", "an inner sea"),
+    (r"\b(supercontinent|one great continent|single continent|pangaea)\b",
+     "topology.archetype", "pangaea", "one great continent"),
+    (r"\b(twin continents?|two continents|two great continents|two worlds)\b",
+     "topology.archetype", "twin_hemispheres", "twin continents"),
+    (r"\b(ice age|glaciat\w*|glaciers?|frozen|tundra|permafrost)\b",
+     "climate.temperature", "cold", "a cold world"),
+    (r"\b(warm|hot|sultry|sun-?scorched|balmy)\b",
+     "climate.temperature", "warm", "a warm world"),
+    (r"\b(tropic\w*|jungles?|rain ?forests?|monsoons?|humid|lush)\b",
+     "climate.wetness", "lush", "lush, wet lands"),
+    (r"\b(deserts?|arid|droughts?|dry ?lands?|parched|dust ?bowl)\b",
+     "climate.wetness", "arid", "arid lands"),
+    (r"\b(harsh winters?|long winters?|brutal seasons?|extreme seasons?|killing frosts?)\b",
+     "climate.seasonality", "extreme", "extreme seasons"),
+    (r"\b(volcan\w*|young mountains|violent geology|earthquakes?|lava)\b",
+     "geology.age", "young", "young, violent geology"),
+    (r"\b(ancient|worn down|eroded|old mountains|weathered)\b",
+     "geology.age", "old", "old, eroded geology"),
+    (r"\b(towering|colossal peaks?|sky-?piercing|great ranges?|high ranges?)\b",
+     "geology.mountains", "towering", "towering mountains"),
+    (r"\b(fjords?|fjorded)\b", "geology.coasts", "fjorded", "fjorded coasts"),
+    (r"\b(drowned coasts?|sunken coasts?|flooded coasts?)\b",
+     "geology.coasts", "drowned", "drowned coasts"),
+    (r"\b(broken coasts?|ragged coasts?|shattered coasts?)\b",
+     "geology.coasts", "broken", "broken coasts"),
+    (r"\b(seafar\w*|maritime|naval|sailors?|fleets?|trade winds|harbou?r cities|ports?)\b",
+     "civilisation.maritime", "dominant", "a sea-dominant civilisation"),
+    (r"\b(landlocked|caravans?|steppes?|overland|horse ?lords)\b",
+     "civilisation.maritime", "inland", "an inland civilisation"),
+    (r"\b(great rivers?|mighty rivers?|river deltas?|river kingdoms?|a few rivers)\b",
+     "hydrology.great_rivers", "few", "a few dominant rivers"),
+    (r"\b(many rivers|river-?laced|laced with (many )?rivers|countless rivers|veined with rivers)\b",
+     "hydrology.great_rivers", "many", "many river systems"),
+    (r"\b(empires?|crowded|dense (cities|heartland|old world)|old kingdoms|ancient cities|teeming)\b",
+     "civilisation.density", "dense", "a dense old world"),
+    (r"\b(frontiers?|wilderness|sparse|untamed|few settlements|unsettled)\b",
+     "civilisation.density", "sparse", "sparse frontiers"),
+    (r"\b(no magic|magic is gone|without magic|mundane world)\b",
+     "magic.prevalence", "absent", "no magic"),
+    (r"\b(magic is (rare|scarce|costly)|rare magic|forbidden magic|rare and costly)\b",
+     "magic.prevalence", "rare", "rare, costly magic"),
+    (r"\b(magic (is )?everywhere|saturated with magic|world-?defining magic|sorcery rules|magic is (cheap|common))\b",
+     "magic.prevalence", "world_defining", "world-defining magic"),
+)
+
+THESIS_ADVICE = {
+    "geography": ("Name a landform or a climate — an inner sea, fjords, a "
+                  "desert interior — and the reading can set the shape "
+                  "controls from it."),
+    "people": ("Say how people live with it: seafaring, a dense old "
+               "heartland, a sparse frontier."),
+    "map": ("Say what the map must show. A strait, a delta, where the ice "
+            "ends: the candidate search scores previews against it."),
+    "length": ("Two or three sentences work best: what the world is, what "
+               "is scarce or contested, and what the map must show."),
+}
+
+#: Which brief control each cue field lives in, for the client's Apply.
+THESIS_FIELD_CONTROLS = {
+    "topology.archetype": "header-preset-select",
+    "climate.temperature": "brief-temperature",
+    "climate.wetness": "brief-wetness",
+    "climate.seasonality": "brief-seasons",
+    "geology.age": "brief-geology-age",
+    "geology.mountains": "brief-mountains",
+    "geology.coasts": "brief-coasts",
+    "civilisation.maritime": "brief-maritime",
+    "civilisation.density": "brief-density",
+    "hydrology.great_rivers": "brief-rivers",
+    "magic.prevalence": "brief-magic",
+}
+
+
+def _brief_value(brief: Dict[str, Any], field: str) -> Any:
+    section, key = field.split(".", 1)
+    value = (brief.get(section) or {}).get(key)
+    return value
+
+
+def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None
+                ) -> Dict[str, Any]:
+    """Say what a thesis implies, and where the controls disagree with it.
+
+    A thesis used to be prose the generator never read. This reads it the
+    same way an editor would — for landforms, climates, ways of life and
+    the thing the map must show — and reports each cue against the
+    structured brief, so the author can apply it or reword the sentence.
+    Nothing here changes the brief on its own.
+    """
+    import re
+    text = str(thesis or "").strip()
+    brief = normalize_brief(raw_brief)
+    words = [word for word in re.split(r"\s+", text) if word]
+    sentences = [part for part in re.split(r"[.!?]+", text) if part.strip()]
+    lowered = text.lower()
+    cues: List[Dict[str, Any]] = []
+    seen_fields: set = set()
+    for pattern, field, value, label in THESIS_CUES:
+        match = re.search(pattern, lowered)
+        if not match:
+            continue
+        # The first phrase that names a control wins; a second phrase for the
+        # same control is reported as evidence, not a competing request.
+        if field in seen_fields:
+            continue
+        seen_fields.add(field)
+        current = _brief_value(brief, field)
+        cues.append({
+            "field": field,
+            "control": THESIS_FIELD_CONTROLS.get(field, ""),
+            "value": value,
+            "label": label,
+            "evidence": match.group(0),
+            "current": current,
+            "agrees": current == value,
+        })
+    conflicts = [cue for cue in cues if not cue["agrees"]]
+    themes = {cue["field"].split(".")[0] for cue in cues}
+    advice: List[str] = []
+    if not text:
+        strength = "empty"
+    else:
+        if len(words) < 12:
+            advice.append(THESIS_ADVICE["length"])
+        if not themes & {"topology", "climate", "geology", "hydrology"}:
+            advice.append(THESIS_ADVICE["geography"])
+        if not themes & {"civilisation", "magic"}:
+            advice.append(THESIS_ADVICE["people"])
+        if not re.search(r"\b(map must show|must show|should show|show the)\b",
+                         lowered):
+            advice.append(THESIS_ADVICE["map"])
+        strength = ("strong" if len(cues) >= 3 and not advice
+                    else "workable" if len(cues) >= 2 or (cues and len(words) >= 12)
+                    else "thin")
+    return {
+        "word_count": len(words),
+        "sentence_count": len(sentences),
+        "strength": strength,
+        "cues": cues,
+        "conflict_count": len(conflicts),
+        "advice": advice,
+        "note": ("The reading only suggests. Apply a cue to set that control; "
+                 "the thesis itself is scored against candidate previews and "
+                 "kept with the world."),
+    }
+
+
 def starter_brief(archetype: str = "balanced") -> Dict[str, Any]:
     archetype = archetype if archetype in PRESETS else "balanced"
     brief = copy.deepcopy(DEFAULT_BRIEF)
@@ -295,5 +525,6 @@ def compile_brief(raw: Optional[Dict[str, Any]], *, seed: int,
 
 def list_starter_briefs() -> List[Dict[str, Any]]:
     return [{"id": key, "name": ARCHETYPE_NAMES.get(key, value["name"]),
-             "description": value["description"], "brief": starter_brief(key)}
+             "description": value["description"], "brief": starter_brief(key),
+             "example_thesis": EXAMPLE_THESES.get(key, EXAMPLE_THESES["balanced"])}
             for key, value in PRESETS.items()]

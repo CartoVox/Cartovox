@@ -557,6 +557,18 @@ const importViewerDomain = window.AtlasImportViewer.create({
   devicePixelRatio: window.devicePixelRatio,
 });
 
+const worldCanvasDomain = window.AtlasWorldCanvas.create({
+  document,
+  storage: localStorage,
+  Image: window.Image,
+  FileReader: window.FileReader,
+  requestAnimationFrame: callback => window.requestAnimationFrame(callback),
+  devicePixelRatio: window.devicePixelRatio,
+  setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimeout: timer => window.clearTimeout(timer),
+  onApply: result => importWorkshopDomain.applyDrawing(result),
+});
+
 const importWorkshopDomain = window.AtlasImportWorkshop.create({
   document,
   state,
@@ -564,6 +576,7 @@ const importWorkshopDomain = window.AtlasImportWorkshop.create({
   escapeHtml,
   updateOverrideCount,
   viewer: importViewerDomain,
+  openCanvas: () => worldCanvasDomain.open(),
   FileReader: window.FileReader,
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
   clearTimeout: timer => window.clearTimeout(timer),
@@ -729,6 +742,15 @@ const worldBriefDomain = window.AtlasWorldBrief.create({
   switchTab,
   adjustGeneratedRecipe,
   logError: (...args) => console.error(...args),
+  escapeHtml,
+  applyArchetype: (archetype) => {
+    syncPresetUI(archetype);
+    if (elements.headerPresetSelect) elements.headerPresetSelect.value = archetype;
+    applyStarterBrief(archetype, false);
+  },
+  requestConfirmation,
+  setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimeout: timer => window.clearTimeout(timer),
 });
 
 const createGenerationControlsDomain =
@@ -796,6 +818,43 @@ const generationRunnerDomain = window.AtlasGenerationRunner.create({
   setInterval: (...args) => window.setInterval(...args),
   clearInterval: timer => window.clearInterval(timer),
   logError: (...args) => console.error(...args),
+});
+
+const worldRecipeDomain = window.AtlasWorldRecipe.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  Blob: window.Blob,
+  URL: window.URL,
+  FileReader: window.FileReader,
+  requestConfirmation,
+  announce: announceInteraction,
+  setStatus: message => setRecipeStatus(message),
+  hooks: {
+    switchTab,
+    syncPresetUI,
+    loadSettingsSchema,
+    setSeed: (seed) => {
+      if (!elements.headerSeedInput) return;
+      elements.headerSeedInput.value = String(seed);
+      elements.headerSeedInput.dispatchEvent(new Event('input', { bubbles: true }));
+    },
+    fillBrief: (brief) => {
+      state.activeBrief = brief;
+      fillBriefForm(brief);
+      collectBrief();
+    },
+    applyNationBrief: document => nationBriefDomain.replace(document),
+    applyTectonicIntent: intent => tectonicDirectorDomain.replace(intent),
+    restoreTerrainUpload: upload => importWorkshopDomain.restoreUpload(upload),
+    clearTerrainImport,
+    applyGenerationOptions: options => createGenerationControlsDomain.applyOptions(options),
+    updateOverrideCount,
+    renderCreateContractInputs,
+    loadCreationChecklist: () => {
+      if (typeof loadCreationChecklist === 'function') loadCreationChecklist();
+    },
+  },
 });
 
 const worldDashboardDomain = window.AtlasWorldDashboard.create({
@@ -1305,6 +1364,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupWorldDashboard();
   setupActions();
   setupImportWorkshop();
+  worldRecipeDomain.init();
   setupLoreEditor();
   setupAtlasViewer();
   setupBriefComposer();
@@ -1502,6 +1562,12 @@ function setupDelegatedActions() {
         break;
       case 'reuse-world-recipe':
         reuseWorldRecipe();
+        break;
+      case 'replicate-world':
+        worldRecipeDomain.replicateWorld(state.activeWorldId);
+        break;
+      case 'export-world-recipe':
+        worldRecipeDomain.exportWorld(state.activeWorldId);
         break;
       case 'restore-revision':
         restoreRevision(control.dataset.revisionId);
@@ -3226,7 +3292,7 @@ async function resetAllCreateInputs() {
     title: 'Return every Create input to default?',
     description: [
       'This resets world shape, seed, Quick/atlas output choices, World Brief,',
-      'Advanced changes, imported terrain, described nations, and applied',
+      'Advanced changes, imported or drawn terrain, described nations, and applied',
       'tectonic intent. Saved worlds and named recipes are not deleted.',
       (count || hasImport || nationCount || hasTectonicIntent)
         ? ` Pending work found: ${count} Advanced change${count === 1 ? '' : 's'}`
@@ -3248,6 +3314,7 @@ async function resetAllCreateInputs() {
   nationBriefDomain.clear();
   tectonicDirectorDomain.clearAll();
   clearTerrainImport();
+  worldCanvasDomain.clearDraft();
   clearDomesticationIntent();
   forgetSettingsDraft();
   setRecipeStatus('All pending Create inputs returned to built-in defaults.');

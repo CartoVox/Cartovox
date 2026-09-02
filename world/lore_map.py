@@ -33,6 +33,10 @@ CATEGORIES = (
      "default": True, "geometry": "point"},
     {"id": "passes", "label": "Held passes", "colour": "#a6c86d",
      "default": False, "geometry": "point"},
+    {"id": "author_labels", "label": "Hand-written labels", "colour": "#f3d58a",
+     "default": True, "geometry": "point"},
+    {"id": "drawn_rivers", "label": "Drawn rivers", "colour": "#5fb4ff",
+     "default": True, "geometry": "line"},
 )
 
 
@@ -91,6 +95,8 @@ def _icon(category: str, properties: Mapping[str, Any]) -> str:
         return "wonder"
     if category == "settlements":
         return "settlement"
+    if category == "author_labels":
+        return "label"
     if any(word in kind for word in ("fort", "citadel", "castle", "keep")):
         return "fortress"
     if any(word in kind for word in ("ruin", "lost", "abandoned")):
@@ -185,6 +191,7 @@ def _feature(feature_id: str, name: str, category: str, lat: float, lon: float,
         "culture": lore.get("culture") or properties.get("culture"),
         "story_hooks": list(lore.get("story_hooks") or []),
         "canon_status": lore.get("canon_status") or properties.get("canon_status"),
+        "label_kind": properties.get("label_kind"),
     }
     return {key: value for key, value in result.items()
             if value not in (None, "", [], {})}
@@ -311,6 +318,51 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                 *point, source="author_override", properties=item,
                 lore={"summary": item.get("description"), "codex_view": "overview",
                       "canon_status": "author_canon"}))
+
+    # What the author wrote and drew on the blank canvas. The simulation never
+    # read the labels; the rivers were carved as valleys and the terrain
+    # report says how much of each was followed.
+    recipe = _json(os.path.join(world_dir, "terrain_import_recipe.json"), {})
+    drawn = recipe.get("drawn_canvas") if isinstance(recipe, Mapping) else None
+    if isinstance(drawn, Mapping):
+        from .drawn_rivers import LABEL_KINDS, normalise_labels, normalise_rivers
+        for index, item in enumerate(normalise_labels(drawn.get("labels")), 1):
+            kind_label = LABEL_KINDS.get(item["kind"], "Place")
+            add(_feature(
+                f"drawn_label_{index}", item["text"], "author_labels",
+                item["lat"], item["lon"], source="blank_canvas",
+                properties={"kind": f"{kind_label} label",
+                            "label_kind": item["kind"]},
+                lore={"summary": (
+                    f"Written on the blank canvas as a {kind_label.lower()} "
+                    "label. The simulation did not read it; it is the "
+                    "author's name for this place."),
+                      "codex_view": "overview",
+                      "canon_status": "author_canon"}))
+        terrain_report = _json(
+            os.path.join(world_dir, "terrain_import.json"), {})
+        verdicts = {}
+        if isinstance(terrain_report, Mapping):
+            for row in ((terrain_report.get("drawn_rivers") or {})
+                        .get("rivers") or []):
+                if isinstance(row, Mapping):
+                    verdicts[row.get("index")] = row
+        for index, item in enumerate(normalise_rivers(drawn.get("rivers")), 1):
+            segments = _route_segments(
+                {"type": "LineString", "coordinates": item["points"]})
+            if not segments:
+                continue
+            verdict = verdicts.get(index) or {}
+            routes.append({
+                "id": f"drawn_river_{index}",
+                "name": f"Drawn river {index}",
+                "category": "drawn_rivers",
+                "kind": "hand-drawn river",
+                "segments": segments,
+                "source": "blank_canvas",
+                "followed_share": verdict.get("followed_share"),
+                "followed": verdict.get("followed"),
+            })
 
     order = {row["id"]: index for index, row in enumerate(CATEGORIES)}
     features.sort(key=lambda row: (order.get(row["category"], 99), row["name"]))

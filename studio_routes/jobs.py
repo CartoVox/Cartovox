@@ -388,6 +388,31 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             "mask_width": int(traced.get("width") or 0),
             "mask_height": int(traced.get("height") or 0),
         }
+    drawn = terrain_upload.get("drawn")
+    if isinstance(drawn, dict):
+        from world.drawn_rivers import normalise_labels, normalise_rivers
+        # A blank-canvas drawing is authored relief, not a detected read of
+        # somebody's picture. Record that, and how much work went into it,
+        # so the dossier can say "drawn by the author" rather than
+        # "imported from drawn-world.png".
+        rivers = normalise_rivers(drawn.get("rivers"))
+        labels = normalise_labels(drawn.get("labels"))
+        preparation["report"]["drawn_canvas"] = {
+            "rivers": rivers,
+            "labels": labels,
+            "river_count": len(rivers),
+            "label_count": len(labels),
+            "canvas_width": int(drawn.get("width") or 0),
+            "canvas_height": int(drawn.get("height") or 0),
+            "strokes": int(drawn.get("strokes") or 0),
+            "tools_used": sorted(
+                str(tool)[:24] for tool in (drawn.get("tools") or [])
+                if isinstance(tool, str))[:12],
+            "starter_seed": (int(drawn["starter_seed"])
+                             if isinstance(drawn.get("starter_seed"), int)
+                             else None),
+            "land_share": round(float(drawn.get("land_share") or 0.0), 4),
+        }
     return {
         "preparation": preparation,
         "bytes": preparation["data"],

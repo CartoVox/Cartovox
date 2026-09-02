@@ -1,0 +1,1916 @@
+/* Atlas Studio blank canvas: an empty ocean the author raises land out of.
+
+   The drawing is a heightfield, not a picture. Land, Water, Raise, Lower,
+   Smooth and Flatten brushes edit one Float32 surface whose sea level sits at
+   0.5, and "Use this drawing" hands that surface to the import workshop as a
+   grayscale PNG. From there it is read, previewed, confirmed and simulated
+   exactly like an uploaded heightmap, so the provenance, the coastline check
+   and every downstream stage are shared rather than duplicated. */
+(function attachAtlasWorldCanvas(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasWorldCanvas = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function worldCanvasModule() {
+    'use strict';
+
+    const CANVAS_WIDTH = 1024;
+    const CANVAS_HEIGHT = 512;
+    /** The exported heightfield's sea level. Fixed, so a drawing never
+        depends on whatever sea-level fraction a preset happens to carry. */
+    const SEA_LEVEL = 0.5;
+    /** Open ocean floor, and the lowland the Land brush raises it to. */
+    const OCEAN_LEVEL = 0.30;
+    const LAND_LEVEL = 0.58;
+    const ABYSS_LEVEL = 0.12;
+    /** How much one full-strength Raise or Lower dab moves the surface.
+        Dabs along a stroke overlap about nine deep, so one pass at full
+        strength adds roughly 0.1: lowland to hills, and mountains after
+        three or four passes over the same ground. */
+    const RELIEF_STEP = 0.012;
+    const MIN_ZOOM = 0.1;
+    const MAX_ZOOM = 24;
+    const HISTORY_LIMIT = 24;
+    const DRAFT_KEY = 'atlas.worldCanvasDraft';
+    const DRAFT_VERSION = 2;
+    const DRAFT_DELAY_MS = 1200;
+    const MIN_LAND_SHARE = 0.005;
+    const MAX_LAND_SHARE = 0.995;
+    /** A drawn river is carved this wide (canvas pixels) and this deep
+        (surface units, about 130 m at the default 6.5 km range) below the
+        running minimum of the ground it crosses, so the channel only ever
+        descends and the hydrology solver has a lowest path to follow. */
+    const RIVER_WIDTH_PX = 3;
+    const RIVER_DEPTH = 0.02;
+    const RIVER_FALL_PER_PX = 0.00015;
+    const RIVER_HIT_PX = 7;
+    const LABEL_HIT_PX = 14;
+    const MAX_RIVERS = 64;
+    const MAX_RIVER_POINTS = 500;
+    const MAX_LABELS = 200;
+    const MAX_LABEL_CHARS = 80;
+
+    const TOOLS = Object.freeze({
+      land: Object.freeze({
+        label: 'Land', key: '1',
+        hint: 'Raise open ocean into lowland. Drag to paint continents; edges become shelves and beaches.',
+      }),
+      water: Object.freeze({
+        label: 'Water', key: '2',
+        hint: 'Return land to open ocean. Cut seas, bays, straits and lakes.',
+      }),
+      raise: Object.freeze({
+        label: 'Raise', key: '3',
+        hint: 'Build hills and mountains. Keep painting the same place to go higher.',
+      }),
+      lower: Object.freeze({
+        label: 'Lower', key: '4',
+        hint: 'Carve valleys and basins. Lowered ground below sea level becomes water.',
+      }),
+      smooth: Object.freeze({
+        label: 'Smooth', key: '5',
+        hint: 'Soften relief toward its surroundings.',
+      }),
+      flatten: Object.freeze({
+        label: 'Flatten', key: '6',
+        hint: 'Level ground to the height where the stroke began: plateaus, plains and shelves.',
+      }),
+      river: Object.freeze({
+        label: 'River', key: '7',
+        hint: 'Click or drag from source to sea; Enter or double-click finishes and carves a valley the simulation routes water along. Click a river to select it, Delete removes the line (Undo also restores the ground).',
+      }),
+      label: Object.freeze({
+        label: 'Label', key: '8',
+        hint: 'Click to name a place, region, sea, range or river. Drag a label to move it; click one to edit or delete it.',
+      }),
+    });
+    const TOOL_IDS = Object.freeze(Object.keys(TOOLS));
+    const PAINT_TOOLS = Object.freeze(
+      ['land', 'water', 'raise', 'lower', 'smooth', 'flatten']);
+    const LABEL_KINDS = Object.freeze({
+      place: Object.freeze({ label: 'Place', size: 13, weight: 600, italic: false,
+        upper: false, family: 'Inter, system-ui, sans-serif', colour: '#f4ecd8', dot: true }),
+      region: Object.freeze({ label: 'Region or realm', size: 16, weight: 700, italic: false,
+        upper: true, family: 'Cinzel, Georgia, serif', colour: '#f7e6b0', dot: false }),
+      water: Object.freeze({ label: 'Sea or lake', size: 13, weight: 500, italic: true,
+        upper: false, family: 'Newsreader, Georgia, serif', colour: '#bfe3ff', dot: false }),
+      range: Object.freeze({ label: 'Mountains', size: 13, weight: 600, italic: false,
+        upper: true, family: 'Cinzel, Georgia, serif', colour: '#e9d4b4', dot: false }),
+      river: Object.freeze({ label: 'River', size: 11, weight: 500, italic: true,
+        upper: false, family: 'Newsreader, Georgia, serif', colour: '#a4d3ff', dot: false }),
+    });
+    const LABEL_KIND_IDS = Object.freeze(Object.keys(LABEL_KINDS));
+
+    /* ---- pure surface maths, shared with the node tests ------------------ */
+
+    function clamp01(value) {
+      return value < 0 ? 0 : value > 1 ? 1 : value;
+    }
+
+    function wrapX(x, width) {
+      return ((x % width) + width) % width;
+    }
+
+    function createField(width = CANVAS_WIDTH, height = CANVAS_HEIGHT,
+                         level = OCEAN_LEVEL) {
+      const field = new Float32Array(width * height);
+      field.fill(level);
+      return field;
+    }
+
+    /** Brush weight at a normalised distance from the centre. `hardness` 1
+        is a flat disc; 0 fades smoothly from the centre to the rim. */
+    function falloff(distance, hardness) {
+      if (distance >= 1) return 0;
+      const edge = Math.max(0.02, 1 - clamp01(hardness));
+      if (distance <= 1 - edge) return 1;
+      const u = (1 - distance) / edge;
+      return u * u * (3 - 2 * u);
+    }
+
+    /** Separable box blur of one region, wrapping across the seam and
+        clamping at the poles. Returns the blurred region row-major. */
+    function regionBlur(field, width, height, x0, y0, x1, y1, radius) {
+      const columns = x1 - x0 + 1;
+      const rows = y1 - y0 + 1;
+      const k = Math.max(1, Math.round(radius));
+      const horizontal = new Float32Array(columns * rows);
+      for (let row = 0; row < rows; row += 1) {
+        const y = Math.min(height - 1, Math.max(0, y0 + row));
+        for (let column = 0; column < columns; column += 1) {
+          let total = 0;
+          for (let dx = -k; dx <= k; dx += 1) {
+            total += field[y * width + wrapX(x0 + column + dx, width)];
+          }
+          horizontal[row * columns + column] = total / (2 * k + 1);
+        }
+      }
+      const blurred = new Float32Array(columns * rows);
+      for (let row = 0; row < rows; row += 1) {
+        for (let column = 0; column < columns; column += 1) {
+          let total = 0;
+          for (let dy = -k; dy <= k; dy += 1) {
+            const sample = Math.min(rows - 1, Math.max(0, row + dy));
+            total += horizontal[sample * columns + column];
+          }
+          blurred[row * columns + column] = total / (2 * k + 1);
+        }
+      }
+      return blurred;
+    }
+
+    /** One dab of the brush. Mutates `field`; returns the dirty rectangle
+        (inclusive, in canvas pixels, x possibly outside 0..width-1 where the
+        dab crosses the seam). */
+    function stamp(field, width, height, brush) {
+      const tool = (PAINT_TOOLS.includes(brush.tool) || brush.tool === 'carve')
+        ? brush.tool : 'land';
+      const radius = Math.max(0.5, Number(brush.radius) || 1);
+      const strength = clamp01(Number(brush.strength ?? 1));
+      const hardness = clamp01(Number(brush.hardness ?? 0.5));
+      const cx = Number(brush.x) || 0;
+      const cy = Number(brush.y) || 0;
+      const y0 = Math.max(0, Math.floor(cy - radius));
+      const y1 = Math.min(height - 1, Math.ceil(cy + radius));
+      const x0 = Math.floor(cx - radius);
+      const x1 = Math.ceil(cx + radius);
+      if (y1 < y0) return { x0, y0, x1, y1, changed: false };
+      const columns = x1 - x0 + 1;
+      const blurred = tool === 'smooth'
+        ? regionBlur(field, width, height, x0, y0, x1, y1,
+          Math.max(1, radius / 5))
+        : null;
+      const target = clamp01(Number(brush.target ?? LAND_LEVEL));
+      let changed = false;
+      for (let py = y0; py <= y1; py += 1) {
+        const dy = py + 0.5 - cy;
+        for (let px = x0; px <= x1; px += 1) {
+          const dx = px + 0.5 - cx;
+          const weight = falloff(Math.hypot(dx, dy) / radius, hardness);
+          if (weight <= 0) continue;
+          const amount = weight * strength;
+          const index = py * width + wrapX(px, width);
+          const value = field[index];
+          let next = value;
+          if (tool === 'land') {
+            if (value < LAND_LEVEL) {
+              next = value + (LAND_LEVEL - value) * Math.min(1, amount * 1.6);
+            }
+          } else if (tool === 'water') {
+            if (value > OCEAN_LEVEL) {
+              next = value - (value - OCEAN_LEVEL) * Math.min(1, amount * 1.6);
+            }
+          } else if (tool === 'raise') {
+            next = value + amount * RELIEF_STEP;
+          } else if (tool === 'lower') {
+            next = value - amount * RELIEF_STEP;
+          } else if (tool === 'smooth') {
+            const mean = blurred[(py - y0) * columns + (px - x0)];
+            next = value + (mean - value) * Math.min(1, amount);
+          } else if (tool === 'flatten') {
+            next = value + (target - value) * Math.min(1, amount);
+          } else if (tool === 'carve') {
+            if (value > target) next = value - (value - target) * Math.min(1, amount);
+          }
+          // Compare at the surface's own precision: a dab that only moves a
+          // value by less than float32 can hold is no change, and must not
+          // cost the author an undo step.
+          next = Math.fround(clamp01(next));
+          if (next !== value) {
+            field[index] = next;
+            changed = true;
+          }
+        }
+      }
+      return { x0, y0, x1, y1, changed };
+    }
+
+    /** Dabs along a segment so a fast drag still leaves a continuous stroke. */
+    function strokeSegment(field, width, height, from, to, brush) {
+      const spacing = Math.max(1, brush.radius * 0.22);
+      const distance = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      const steps = Math.max(1, Math.ceil(distance / spacing));
+      let dirty = null;
+      for (let step = 1; step <= steps; step += 1) {
+        const t = step / steps;
+        const rect = stamp(field, width, height, {
+          ...brush,
+          x: from[0] + (to[0] - from[0]) * t,
+          y: from[1] + (to[1] - from[1]) * t,
+        });
+        dirty = dirty ? {
+          x0: Math.min(dirty.x0, rect.x0), y0: Math.min(dirty.y0, rect.y0),
+          x1: Math.max(dirty.x1, rect.x1), y1: Math.max(dirty.y1, rect.y1),
+          changed: dirty.changed || rect.changed,
+        } : rect;
+      }
+      return dirty;
+    }
+
+    /* ---- rivers and labels ----------------------------------------------- */
+
+    function canvasToGeo(x, y, width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
+      const lon = (wrapX(x, width) / width) * 360 - 180;
+      const lat = 90 - (Math.min(height, Math.max(0, y)) / height) * 180;
+      return [Math.round(lon * 10000) / 10000, Math.round(lat * 10000) / 10000];
+    }
+
+    function sampleField(field, width, height, x, y) {
+      const column = wrapX(Math.floor(x), width);
+      const row = Math.min(height - 1, Math.max(0, Math.floor(y)));
+      return field[row * width + column];
+    }
+
+    /** Points every `spacing` canvas pixels along a polyline, ends included. */
+    function resamplePolyline(points, spacing = 1) {
+      const out = [];
+      if (!points.length) return out;
+      out.push([points[0][0], points[0][1]]);
+      let carry = 0;
+      for (let i = 1; i < points.length; i += 1) {
+        const [ax, ay] = points[i - 1];
+        const [bx, by] = points[i];
+        const length = Math.hypot(bx - ax, by - ay);
+        if (length === 0) continue;
+        let distance = spacing - carry;
+        while (distance <= length) {
+          const t = distance / length;
+          out.push([ax + (bx - ax) * t, ay + (by - ay) * t]);
+          distance += spacing;
+        }
+        carry = length - (distance - spacing);
+      }
+      const last = points[points.length - 1];
+      const tail = out[out.length - 1];
+      if (Math.hypot(last[0] - tail[0], last[1] - tail[1]) > 1e-6) {
+        out.push([last[0], last[1]]);
+      }
+      return out;
+    }
+
+    /** Keep at most `limit` vertices, always including both ends. */
+    function decimatePoints(points, limit) {
+      if (points.length <= limit) return points.map(point => [point[0], point[1]]);
+      const out = [];
+      const step = (points.length - 1) / (limit - 1);
+      for (let i = 0; i < limit; i += 1) {
+        const point = points[Math.round(i * step)];
+        out.push([point[0], point[1]]);
+      }
+      return out;
+    }
+
+    /** Carve a channel along a drawn river, source first. The bed is the
+        running minimum of the ground from source to mouth minus the carve
+        depth, so it never climbs; cells already under the sea are left as
+        they are. Returns the dirty rectangle, or null if nothing changed. */
+    function carveRiver(field, width, height, points, options = {}) {
+      const samples = resamplePolyline(points, 1);
+      if (samples.length < 2) return null;
+      const radius = Math.max(1, Number(options.width ?? RIVER_WIDTH_PX) / 2 + 0.5);
+      const depth = Number(options.depth ?? RIVER_DEPTH);
+      const floor = SEA_LEVEL + 0.006;
+      const targets = new Float32Array(samples.length);
+      let bed = Infinity;
+      let previousLand = false;
+      for (let i = 0; i < samples.length; i += 1) {
+        const surface = sampleField(field, width, height, samples[i][0], samples[i][1]);
+        bed = Math.min(bed, surface);
+        if (surface > SEA_LEVEL) {
+          // A gentle, strictly falling bed even across flat ground, so the
+          // solver never meets a level stretch it has to guess across.
+          let target = bed - depth;
+          if (previousLand) target = Math.min(target, targets[i - 1] - RIVER_FALL_PER_PX);
+          targets[i] = Math.max(floor, target);
+          previousLand = true;
+        } else {
+          targets[i] = surface;
+          previousLand = false;
+        }
+      }
+      let dirty = null;
+      for (let i = 0; i < samples.length; i += 1) {
+        const rect = stamp(field, width, height, {
+          tool: 'carve', x: samples[i][0], y: samples[i][1],
+          radius, strength: 1, hardness: 0.35, target: targets[i],
+        });
+        if (!rect.changed) continue;
+        dirty = dirty ? {
+          x0: Math.min(dirty.x0, rect.x0), y0: Math.min(dirty.y0, rect.y0),
+          x1: Math.max(dirty.x1, rect.x1), y1: Math.max(dirty.y1, rect.y1),
+          changed: true,
+        } : rect;
+      }
+      return dirty;
+    }
+
+    function pointToSegmentDistance(px, py, ax, ay, bx, by) {
+      const dx = bx - ax;
+      const dy = by - ay;
+      const lengthSquared = dx * dx + dy * dy;
+      const t = lengthSquared
+        ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared))
+        : 0;
+      return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+    }
+
+    function normaliseRivers(raw, width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
+      if (!Array.isArray(raw)) return [];
+      const rivers = [];
+      for (const river of raw) {
+        const source = Array.isArray(river?.points) ? river.points : [];
+        const points = [];
+        for (const point of source) {
+          const x = Number(point?.[0]);
+          const y = Number(point?.[1]);
+          if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+          points.push([Math.round(x * 100) / 100,
+            Math.round(Math.min(height, Math.max(0, y)) * 100) / 100]);
+        }
+        if (points.length >= 2) rivers.push({ points: decimatePoints(points, MAX_RIVER_POINTS) });
+        if (rivers.length >= MAX_RIVERS) break;
+      }
+      return rivers;
+    }
+
+    function normaliseLabels(raw, width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
+      if (!Array.isArray(raw)) return [];
+      const labels = [];
+      for (const label of raw) {
+        const text = String(label?.text ?? '').trim().slice(0, MAX_LABEL_CHARS);
+        const x = Number(label?.x);
+        const y = Number(label?.y);
+        if (!text || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+        labels.push({
+          text,
+          kind: LABEL_KINDS[label?.kind] ? label.kind : 'place',
+          x: Math.round(wrapX(x, width) * 100) / 100,
+          y: Math.round(Math.min(height, Math.max(0, y)) * 100) / 100,
+        });
+        if (labels.length >= MAX_LABELS) break;
+      }
+      return labels;
+    }
+
+    function fieldSummary(field) {
+      let land = 0;
+      let highest = 0;
+      let lowest = 1;
+      for (let i = 0; i < field.length; i += 1) {
+        const value = field[i];
+        if (value > SEA_LEVEL) land += 1;
+        if (value > highest) highest = value;
+        if (value < lowest) lowest = value;
+      }
+      return {
+        land_share: field.length ? land / field.length : 0,
+        highest,
+        lowest,
+      };
+    }
+
+    /* ---- a starting shape ------------------------------------------------ */
+
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function next() {
+        a = (a + 0x6D2B79F5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function latticeHash(ix, iy, seed) {
+      let h = Math.imul(ix, 374761393) + Math.imul(iy, 668265263)
+        + Math.imul(seed, 2147483647 & 0x5bd1e995);
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    }
+
+    /** Value noise with a whole-number period in x, so the seam matches. */
+    function valueNoise(x, y, periodX, seed) {
+      const ix = Math.floor(x);
+      const iy = Math.floor(y);
+      const fx = x - ix;
+      const fy = y - iy;
+      const sx = fx * fx * (3 - 2 * fx);
+      const sy = fy * fy * (3 - 2 * fy);
+      const x0 = ((ix % periodX) + periodX) % periodX;
+      const x1 = (x0 + 1) % periodX;
+      const a = latticeHash(x0, iy, seed);
+      const b = latticeHash(x1, iy, seed);
+      const c = latticeHash(x0, iy + 1, seed);
+      const d = latticeHash(x1, iy + 1, seed);
+      return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
+    }
+
+    /** A seeded starting planet: fractal noise cut at the percentile that
+        gives the requested land share, with real relief above the coast. */
+    function starterField(width = CANVAS_WIDTH, height = CANVAS_HEIGHT,
+                          seed = 1, options = {}) {
+      const landShare = clamp01(Number(options.landShare ?? 0.3));
+      const octaves = Math.max(1, Math.min(8, Number(options.octaves) || 6));
+      const basePeriod = 3;
+      const noise = new Float32Array(width * height);
+      const random = mulberry32(seed);
+      const offsets = [];
+      for (let octave = 0; octave < octaves; octave += 1) {
+        offsets.push(random() * 1000);
+      }
+      for (let y = 0; y < height; y += 1) {
+        const latitude = (0.5 - y / height) * 2;
+        const polar = 1 - 0.35 * Math.pow(Math.abs(latitude), 6);
+        for (let x = 0; x < width; x += 1) {
+          let value = 0;
+          let amplitude = 1;
+          let total = 0;
+          let period = basePeriod;
+          for (let octave = 0; octave < octaves; octave += 1) {
+            value += amplitude * valueNoise(
+              (x / width) * period,
+              (y / height) * (period / 2) + offsets[octave],
+              period, seed + octave * 97);
+            total += amplitude;
+            amplitude *= 0.5;
+            period *= 2;
+          }
+          noise[y * width + x] = (value / total) * polar;
+        }
+      }
+      const sorted = Float32Array.from(noise).sort();
+      const cut = sorted[Math.min(sorted.length - 1,
+        Math.floor((1 - landShare) * sorted.length))];
+      const lowest = sorted[0];
+      const highest = sorted[sorted.length - 1];
+      const field = new Float32Array(width * height);
+      for (let i = 0; i < field.length; i += 1) {
+        const value = noise[i];
+        if (value < cut) {
+          const depth = (cut - value) / Math.max(1e-6, cut - lowest);
+          field[i] = SEA_LEVEL - 0.012 - Math.pow(depth, 0.8)
+            * (SEA_LEVEL - 0.012 - ABYSS_LEVEL);
+        } else {
+          const rise = (value - cut) / Math.max(1e-6, highest - cut);
+          field[i] = SEA_LEVEL + 0.012 + Math.pow(rise, 1.35) * 0.43;
+        }
+      }
+      return field;
+    }
+
+    /* ---- rendering ------------------------------------------------------- */
+
+    const RAMP = Object.freeze([
+      [0.00, 4, 14, 38],
+      [0.30, 16, 58, 112],
+      [0.44, 40, 106, 160],
+      [0.495, 112, 184, 204],
+      [0.50, 214, 202, 156],
+      [0.53, 168, 186, 118],
+      [0.60, 104, 146, 82],
+      [0.70, 152, 158, 92],
+      [0.80, 142, 112, 74],
+      [0.90, 128, 112, 100],
+      [0.95, 226, 226, 228],
+      [1.00, 255, 255, 255],
+    ]);
+
+    function colourTable() {
+      const table = new Uint8ClampedArray(256 * 3);
+      for (let i = 0; i < 256; i += 1) {
+        const value = i / 255;
+        let low = RAMP[0];
+        let high = RAMP[RAMP.length - 1];
+        for (let k = 0; k + 1 < RAMP.length; k += 1) {
+          if (value >= RAMP[k][0] && value <= RAMP[k + 1][0]) {
+            low = RAMP[k];
+            high = RAMP[k + 1];
+            break;
+          }
+        }
+        const span = Math.max(1e-6, high[0] - low[0]);
+        const t = clamp01((value - low[0]) / span);
+        for (let channel = 0; channel < 3; channel += 1) {
+          table[i * 3 + channel] = Math.round(
+            low[channel + 1] + (high[channel + 1] - low[channel + 1]) * t);
+        }
+      }
+      return table;
+    }
+
+    /** Colours one rectangle of `pixels` (RGBA, canvas-sized) from the
+        surface: a hypsometric tint with a light hillshade from the
+        north-west so relief reads while it is being sculpted. */
+    function paintRegion(field, width, height, pixels, table, rect) {
+      const y0 = Math.max(0, rect?.y0 ?? 0);
+      const y1 = Math.min(height - 1, rect?.y1 ?? height - 1);
+      const wraps = !rect || rect.x0 < 0 || rect.x1 >= width;
+      const x0 = wraps ? 0 : Math.max(0, rect.x0);
+      const x1 = wraps ? width - 1 : Math.min(width - 1, rect.x1);
+      for (let y = y0; y <= y1; y += 1) {
+        const up = Math.max(0, y - 1) * width;
+        const down = Math.min(height - 1, y + 1) * width;
+        for (let x = x0; x <= x1; x += 1) {
+          const index = y * width + x;
+          const value = field[index];
+          const entry = Math.max(0, Math.min(255, Math.round(value * 255))) * 3;
+          let shade = 1;
+          if (value > SEA_LEVEL) {
+            const slope = (field[up + x] - field[down + x])
+              + (field[y * width + wrapX(x - 1, width)]
+                - field[y * width + wrapX(x + 1, width)]);
+            shade = Math.max(0.6, Math.min(1.35, 1 + slope * 9));
+          }
+          const offset = index * 4;
+          pixels[offset] = table[entry] * shade;
+          pixels[offset + 1] = table[entry + 1] * shade;
+          pixels[offset + 2] = table[entry + 2] * shade;
+          pixels[offset + 3] = 255;
+        }
+      }
+    }
+
+    /* ---- persistence and export ------------------------------------------ */
+
+    function quantize(field) {
+      const bytes = new Uint8Array(field.length);
+      for (let i = 0; i < field.length; i += 1) {
+        bytes[i] = Math.max(0, Math.min(255, Math.round(field[i] * 255)));
+      }
+      return bytes;
+    }
+
+    function toBase64(bytes) {
+      if (typeof Buffer !== 'undefined' && Buffer.from) {
+        return Buffer.from(bytes).toString('base64');
+      }
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        binary += String.fromCharCode.apply(
+          null, bytes.subarray(i, i + 0x8000));
+      }
+      return globalThis.btoa(binary);
+    }
+
+    function fromBase64(text) {
+      if (typeof Buffer !== 'undefined' && Buffer.from) {
+        return new Uint8Array(Buffer.from(text, 'base64'));
+      }
+      const binary = globalThis.atob(text);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      return bytes;
+    }
+
+    function serializeDraft(field, width, height, extra = {}) {
+      return JSON.stringify({
+        version: DRAFT_VERSION,
+        width,
+        height,
+        strokes: Number(extra.strokes) || 0,
+        tools: Array.isArray(extra.tools) ? extra.tools : [],
+        starter_seed: Number.isInteger(extra.starterSeed) ? extra.starterSeed : null,
+        rivers: normaliseRivers(extra.rivers, width, height),
+        labels: normaliseLabels(extra.labels, width, height),
+        field: toBase64(quantize(field)),
+      });
+    }
+
+    function deserializeDraft(text) {
+      let draft = null;
+      try {
+        draft = JSON.parse(text);
+      } catch (_error) {
+        return null;
+      }
+      // Version 1 drafts carried the surface alone; they still open, with
+      // no rivers or labels.
+      if (!draft || ![1, DRAFT_VERSION].includes(draft.version)) return null;
+      const width = Number(draft.width);
+      const height = Number(draft.height);
+      if (!Number.isInteger(width) || !Number.isInteger(height)
+          || width < 16 || height < 8 || typeof draft.field !== 'string') {
+        return null;
+      }
+      const bytes = fromBase64(draft.field);
+      if (bytes.length !== width * height) return null;
+      const field = new Float32Array(bytes.length);
+      for (let i = 0; i < bytes.length; i += 1) field[i] = bytes[i] / 255;
+      return {
+        width,
+        height,
+        field,
+        strokes: Number(draft.strokes) || 0,
+        tools: Array.isArray(draft.tools)
+          ? draft.tools.filter(tool => TOOL_IDS.includes(tool)) : [],
+        starterSeed: Number.isInteger(draft.starter_seed) ? draft.starter_seed : null,
+        rivers: normaliseRivers(draft.rivers, width, height),
+        labels: normaliseLabels(draft.labels, width, height),
+      };
+    }
+
+    /** The heightfield as a grayscale PNG data URL: exactly what the import
+        workshop reads as `heightfield` with sea level 0.5. */
+    function heightfieldDataUrl(field, width, height, createCanvas) {
+      const canvas = createCanvas?.();
+      if (!canvas) return '';
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      const image = ctx.createImageData(width, height);
+      const bytes = quantize(field);
+      for (let i = 0; i < bytes.length; i += 1) {
+        const value = bytes[i];
+        image.data[i * 4] = value;
+        image.data[i * 4 + 1] = value;
+        image.data[i * 4 + 2] = value;
+        image.data[i * 4 + 3] = 255;
+      }
+      ctx.putImageData(image, 0, 0);
+      return canvas.toDataURL('image/png');
+    }
+
+    /** Luminance of an RGBA buffer back into a surface, for reopening a
+        saved drawing. */
+    function fieldFromPixels(pixels, width, height) {
+      const field = new Float32Array(width * height);
+      for (let i = 0; i < field.length; i += 1) {
+        const offset = i * 4;
+        field[i] = (pixels[offset] * 0.299 + pixels[offset + 1] * 0.587
+          + pixels[offset + 2] * 0.114) / 255;
+      }
+      return field;
+    }
+
+    /* ---- view geometry --------------------------------------------------- */
+
+    function fitView(stageWidth, stageHeight, width, height) {
+      const zoom = Math.max(MIN_ZOOM, Math.min(
+        stageWidth / Math.max(width, 1), stageHeight / Math.max(height, 1)));
+      return {
+        zoom,
+        x: (stageWidth - width * zoom) / 2,
+        y: (stageHeight - height * zoom) / 2,
+      };
+    }
+
+    function zoomAt(view, factor, screenX, screenY) {
+      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom * factor));
+      const ratio = zoom / view.zoom;
+      return {
+        zoom,
+        x: screenX - (screenX - view.x) * ratio,
+        y: screenY - (screenY - view.y) * ratio,
+      };
+    }
+
+    function screenToCanvas(view, screenX, screenY) {
+      return [(screenX - view.x) / view.zoom, (screenY - view.y) / view.zoom];
+    }
+
+    function canvasToScreen(view, x, y) {
+      return [x * view.zoom + view.x, y * view.zoom + view.y];
+    }
+
+    /* ---- the browser controller ----------------------------------------- */
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const storage = context.storage || null;
+      const createCanvas = context.createCanvas
+        || (() => doc.createElement?.('canvas'));
+      const raf = context.requestAnimationFrame
+        || (callback => setTimeout(callback, 16));
+      const schedule = context.setTimeout || setTimeout;
+      const cancel = context.clearTimeout || clearTimeout;
+      const ImageClass = context.Image;
+      const FileReaderClass = context.FileReader;
+      const win = context.window
+        || (typeof globalThis !== 'undefined' ? globalThis : null);
+      const onApply = typeof context.onApply === 'function'
+        ? context.onApply : null;
+      const table = colourTable();
+
+      const state = {
+        open: false,
+        tool: 'land',
+        radius: 40,
+        strength: 0.7,
+        hardness: 0.5,
+        width: CANVAS_WIDTH,
+        height: CANVAS_HEIGHT,
+        field: null,
+        surface: null,        // offscreen canvas holding the coloured surface
+        surfaceImage: null,   // its ImageData
+        view: { zoom: 1, x: 0, y: 0 },
+        drag: null,
+        pointer: null,        // last pointer position in canvas pixels
+        history: [],
+        future: [],
+        strokes: 0,
+        tools: new Set(),
+        starterSeed: null,
+        rivers: [],
+        labels: [],
+        activeRiver: null,    // river being drawn
+        selected: null,       // { kind: 'river' | 'label', index }
+        labelEditor: null,    // { index } for an existing label, { x, y } for a new one
+        lastLabelKind: 'place',
+        showGrid: true,
+        spaceHeld: false,
+        frame: 0,
+        draftTimer: null,
+        draftLoaded: false,
+      };
+      const removeListeners = [];
+      let initialized = false;
+
+      function node(id) {
+        return doc.getElementById?.(id) || null;
+      }
+
+      function listen(target, name, handler, options) {
+        if (!target?.addEventListener) return;
+        target.addEventListener(name, handler, options);
+        removeListeners.push(
+          () => target.removeEventListener?.(name, handler, options));
+      }
+
+      /* ---- surface ----------------------------------------------------- */
+
+      function ensureField() {
+        if (state.field) return;
+        state.field = createField(state.width, state.height);
+      }
+
+      function ensureSurface() {
+        ensureField();
+        if (state.surface) return true;
+        const surface = createCanvas();
+        if (!surface) return false;
+        surface.width = state.width;
+        surface.height = state.height;
+        state.surface = surface;
+        state.surfaceImage = surface.getContext('2d')
+          .createImageData(state.width, state.height);
+        paintRegion(state.field, state.width, state.height,
+          state.surfaceImage.data, table, null);
+        surface.getContext('2d').putImageData(state.surfaceImage, 0, 0);
+        return true;
+      }
+
+      function rebuildSurface(rect = null) {
+        const existed = Boolean(state.surface);
+        if (!ensureSurface()) return;
+        if (!existed) return;
+        paintRegion(state.field, state.width, state.height,
+          state.surfaceImage.data, table, rect);
+        const ctx = state.surface.getContext('2d');
+        if (rect) {
+          const wraps = rect.x0 < 0 || rect.x1 >= state.width;
+          const x0 = wraps ? 0 : Math.max(0, rect.x0);
+          const x1 = wraps ? state.width - 1 : Math.min(state.width - 1, rect.x1);
+          const y0 = Math.max(0, rect.y0);
+          const y1 = Math.min(state.height - 1, rect.y1);
+          if (x1 >= x0 && y1 >= y0) {
+            ctx.putImageData(state.surfaceImage, 0, 0,
+              x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+          }
+        } else {
+          ctx.putImageData(state.surfaceImage, 0, 0);
+        }
+      }
+
+      function replaceField(field, options = {}) {
+        state.field = field;
+        state.surface = null;
+        state.surfaceImage = null;
+        if (options.starterSeed !== undefined) state.starterSeed = options.starterSeed;
+        rebuildSurface();
+        requestDraw();
+        scheduleDraft();
+      }
+
+      /* A history entry is the surface plus the starter seed it was built
+         on, so undoing a scattered shape also withdraws the seed claim. */
+      function cloneVectors(rows) {
+        return JSON.parse(JSON.stringify(rows));
+      }
+
+      function snapshot() {
+        ensureField();
+        return {
+          field: Float32Array.from(state.field),
+          starterSeed: state.starterSeed,
+          rivers: cloneVectors(state.rivers),
+          labels: cloneVectors(state.labels),
+        };
+      }
+
+      function restore(entry) {
+        state.field = entry.field;
+        state.starterSeed = entry.starterSeed;
+        state.rivers = cloneVectors(entry.rivers || []);
+        state.labels = cloneVectors(entry.labels || []);
+        state.selected = null;
+        state.activeRiver = null;
+        closeLabelEditor();
+        rebuildSurface();
+        requestDraw();
+        scheduleDraft();
+      }
+
+      function pushHistory() {
+        state.history.push(snapshot());
+        if (state.history.length > HISTORY_LIMIT) state.history.shift();
+        state.future = [];
+      }
+
+      function undo() {
+        if (!state.history.length) return false;
+        state.future.push(snapshot());
+        restore(state.history.pop());
+        return true;
+      }
+
+      function redo() {
+        if (!state.future.length) return false;
+        state.history.push(snapshot());
+        restore(state.future.pop());
+        return true;
+      }
+
+      function clear() {
+        pushHistory();
+        state.field = createField(state.width, state.height);
+        state.starterSeed = null;
+        state.rivers = [];
+        state.labels = [];
+        state.selected = null;
+        state.activeRiver = null;
+        closeLabelEditor();
+        rebuildSurface();
+        requestDraw();
+        scheduleDraft();
+      }
+
+      function scatterContinents(seed) {
+        const resolved = Number.isInteger(seed)
+          ? seed : Math.floor(Math.random() * 1e6);
+        pushHistory();
+        replaceField(
+          starterField(state.width, state.height, resolved, { landShare: 0.3 }),
+          { starterSeed: resolved });
+        const seedInput = node('world-canvas-seed');
+        if (seedInput) seedInput.value = String(resolved);
+        return resolved;
+      }
+
+      /* ---- drafts ------------------------------------------------------ */
+
+      function saveDraft() {
+        if (!storage?.setItem || !state.field) return false;
+        try {
+          storage.setItem(DRAFT_KEY, serializeDraft(
+            state.field, state.width, state.height, {
+              strokes: state.strokes,
+              tools: [...state.tools],
+              starterSeed: state.starterSeed,
+              rivers: state.rivers,
+              labels: state.labels,
+            }));
+          return true;
+        } catch (_error) {
+          return false;
+        }
+      }
+
+      function scheduleDraft() {
+        if (state.draftTimer) cancel(state.draftTimer);
+        state.draftTimer = schedule(() => {
+          state.draftTimer = null;
+          saveDraft();
+        }, DRAFT_DELAY_MS);
+      }
+
+      function restoreDraft() {
+        if (state.draftLoaded) return Boolean(state.field);
+        state.draftLoaded = true;
+        if (!storage?.getItem) return false;
+        let draft = null;
+        try {
+          draft = deserializeDraft(storage.getItem(DRAFT_KEY) || '');
+        } catch (_error) {
+          draft = null;
+        }
+        if (!draft) return false;
+        state.width = draft.width;
+        state.height = draft.height;
+        state.field = draft.field;
+        state.strokes = draft.strokes;
+        state.tools = new Set(draft.tools);
+        state.starterSeed = draft.starterSeed;
+        state.rivers = draft.rivers;
+        state.labels = draft.labels;
+        state.surface = null;
+        state.surfaceImage = null;
+        return true;
+      }
+
+      function clearDraft() {
+        if (state.draftTimer) cancel(state.draftTimer);
+        state.draftTimer = null;
+        state.field = null;
+        state.surface = null;
+        state.surfaceImage = null;
+        state.history = [];
+        state.future = [];
+        state.strokes = 0;
+        state.tools = new Set();
+        state.starterSeed = null;
+        state.rivers = [];
+        state.labels = [];
+        state.selected = null;
+        state.activeRiver = null;
+        state.draftLoaded = false;
+        try {
+          storage?.removeItem?.(DRAFT_KEY);
+        } catch (_error) {
+          /* a draft that cannot be removed is only a stale cache */
+        }
+        if (state.open) {
+          rebuildSurface();
+          requestDraw();
+        }
+        return true;
+      }
+
+      function hasDraft() {
+        if (state.field) return fieldSummary(state.field).land_share > 0;
+        try {
+          return Boolean(storage?.getItem?.(DRAFT_KEY));
+        } catch (_error) {
+          return false;
+        }
+      }
+
+      /* ---- view ---------------------------------------------------------- */
+
+      function stageSize() {
+        const stage = node('world-canvas-stage');
+        const rect = stage?.getBoundingClientRect?.();
+        return {
+          width: Math.max(1, Math.floor(rect?.width || stage?.clientWidth || 900)),
+          height: Math.max(1, Math.floor(rect?.height || stage?.clientHeight || 450)),
+        };
+      }
+
+      function fit() {
+        const { width, height } = stageSize();
+        state.view = fitView(width, height, state.width, state.height);
+        requestDraw();
+      }
+
+      function setZoom(factor, screenX, screenY) {
+        const { width, height } = stageSize();
+        state.view = zoomAt(state.view, factor,
+          screenX ?? width / 2, screenY ?? height / 2);
+        requestDraw();
+      }
+
+      function requestDraw() {
+        if (state.frame) return;
+        state.frame = raf(() => {
+          state.frame = 0;
+          draw();
+        });
+      }
+
+      function drawGraticule(ctx, ox, oy, drawWidth, drawHeight) {
+        ctx.save();
+        ctx.lineWidth = 1;
+        const lines = [
+          [0, 'rgba(255,255,255,0.32)'],
+          [23.44, 'rgba(255,255,255,0.14)'], [-23.44, 'rgba(255,255,255,0.14)'],
+          [66.56, 'rgba(255,255,255,0.14)'], [-66.56, 'rgba(255,255,255,0.14)'],
+        ];
+        for (const [latitude, colour] of lines) {
+          const y = oy + ((90 - latitude) / 180) * drawHeight;
+          ctx.strokeStyle = colour;
+          ctx.beginPath();
+          ctx.moveTo(ox, Math.round(y) + 0.5);
+          ctx.lineTo(ox + drawWidth, Math.round(y) + 0.5);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+        for (let longitude = -150; longitude <= 150; longitude += 30) {
+          const x = ox + ((longitude + 180) / 360) * drawWidth;
+          ctx.beginPath();
+          ctx.moveTo(Math.round(x) + 0.5, oy);
+          ctx.lineTo(Math.round(x) + 0.5, oy + drawHeight);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawRiver(ctx, river, options = {}) {
+        const points = river.points || [];
+        if (!points.length) return;
+        const width = Math.max(1.2, RIVER_WIDTH_PX * state.view.zoom * 0.6);
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        points.forEach((point, index) => {
+          const [x, y] = canvasToScreen(state.view, point[0], point[1]);
+          if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = 'rgba(6, 20, 44, 0.6)';
+        ctx.lineWidth = width + 2.4;
+        ctx.stroke();
+        ctx.strokeStyle = options.selected ? '#ffd27a'
+          : options.active ? '#d6ecff' : '#5fb4ff';
+        ctx.lineWidth = width;
+        if (options.active) ctx.setLineDash([6, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const [sx, sy] = canvasToScreen(state.view, points[0][0], points[0][1]);
+        ctx.beginPath();
+        ctx.arc(sx, sy, Math.max(2.5, width * 0.9), 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        if (points.length > 1) {
+          const last = points[points.length - 1];
+          const [mx, my] = canvasToScreen(state.view, last[0], last[1]);
+          ctx.beginPath();
+          ctx.arc(mx, my, Math.max(3, width * 1.2), 0, Math.PI * 2);
+          ctx.fillStyle = options.selected ? '#ffd27a' : '#5fb4ff';
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function labelFont(kind, zoom) {
+        const style = LABEL_KINDS[kind] || LABEL_KINDS.place;
+        const size = Math.max(10, Math.min(30, style.size * Math.sqrt(Math.max(zoom, 0.05)) * 1.15));
+        return { style, size,
+          font: `${style.italic ? 'italic ' : ''}${style.weight} ${size}px ${style.family}` };
+      }
+
+      function drawLabel(ctx, label, selected) {
+        const { style, size, font } = labelFont(label.kind, state.view.zoom);
+        const [x, y] = canvasToScreen(state.view, label.x, label.y);
+        const text = style.upper ? label.text.toUpperCase() : label.text;
+        ctx.save();
+        ctx.font = font;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        const textY = style.dot ? y - size * 0.85 : y;
+        ctx.lineWidth = Math.max(3, size * 0.28);
+        ctx.strokeStyle = 'rgba(6, 14, 28, 0.85)';
+        ctx.strokeText(text, x, textY);
+        ctx.fillStyle = selected ? '#ffd27a' : style.colour;
+        ctx.fillText(text, x, textY);
+        if (style.dot) {
+          ctx.beginPath();
+          ctx.arc(x, y, Math.max(2.5, size * 0.22), 0, Math.PI * 2);
+          ctx.fillStyle = selected ? '#ffd27a' : style.colour;
+          ctx.fill();
+          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = 'rgba(6, 14, 28, 0.85)';
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function draw() {
+        const canvas = node('world-canvas-canvas');
+        const ctx = canvas?.getContext?.('2d');
+        if (!canvas || !ctx) return;
+        ensureSurface();
+        const { width, height } = stageSize();
+        const ratio = (context.devicePixelRatio ?? win?.devicePixelRatio) || 1;
+        if (canvas.width !== Math.round(width * ratio)
+            || canvas.height !== Math.round(height * ratio)) {
+          canvas.width = Math.round(width * ratio);
+          canvas.height = Math.round(height * ratio);
+          canvas.style.width = `${width}px`;
+          canvas.style.height = `${height}px`;
+        }
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.fillStyle = '#0b1526';
+        ctx.fillRect(0, 0, width, height);
+        const [ox, oy] = canvasToScreen(state.view, 0, 0);
+        const drawWidth = state.width * state.view.zoom;
+        const drawHeight = state.height * state.view.zoom;
+        ctx.imageSmoothingEnabled = state.view.zoom < 3;
+        if (state.surface) {
+          ctx.drawImage(state.surface, ox, oy, drawWidth, drawHeight);
+          // The seam: a sliver of the far side on each edge says the
+          // canvas wraps, which is the one thing a rectangle cannot say.
+          const sliver = Math.min(drawWidth, 24);
+          ctx.globalAlpha = 0.35;
+          ctx.drawImage(state.surface, 0, 0, sliver / state.view.zoom, state.height,
+            ox + drawWidth, oy, sliver, drawHeight);
+          ctx.drawImage(state.surface,
+            state.width - sliver / state.view.zoom, 0, sliver / state.view.zoom,
+            state.height, ox - sliver, oy, sliver, drawHeight);
+          ctx.globalAlpha = 1;
+        }
+        if (state.showGrid) drawGraticule(ctx, ox, oy, drawWidth, drawHeight);
+        ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(ox + 0.5, oy + 0.5, drawWidth, drawHeight);
+        state.rivers.forEach((river, index) => drawRiver(ctx, river, {
+          selected: state.selected?.kind === 'river' && state.selected.index === index,
+        }));
+        if (state.activeRiver) drawRiver(ctx, state.activeRiver, { active: true });
+        state.labels.forEach((label, index) => drawLabel(ctx, label,
+          state.selected?.kind === 'label' && state.selected.index === index));
+        if (state.pointer && PAINT_TOOLS.includes(state.tool)) {
+          const [px, py] = canvasToScreen(state.view, state.pointer[0], state.pointer[1]);
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(2, state.radius * state.view.zoom), 0, Math.PI * 2);
+          ctx.strokeStyle = state.tool === 'water' || state.tool === 'lower'
+            ? 'rgba(142,197,255,0.9)' : 'rgba(255,255,255,0.85)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+        syncControls();
+      }
+
+      function syncControls() {
+        const zoomLabel = node('world-canvas-zoom-label');
+        if (zoomLabel) zoomLabel.textContent = `${Math.round(state.view.zoom * 100)}%`;
+        for (const tool of [...TOOL_IDS, 'pan']) {
+          const button = node(`world-canvas-tool-${tool}`);
+          if (!button) continue;
+          button.classList?.toggle('active', state.tool === tool);
+          button.setAttribute?.('aria-pressed', String(state.tool === tool));
+        }
+        const radiusLabel = node('world-canvas-radius-label');
+        if (radiusLabel) radiusLabel.textContent = String(Math.round(state.radius));
+        const radius = node('world-canvas-radius');
+        if (radius && Number(radius.value) !== state.radius) radius.value = String(state.radius);
+        const undoButton = node('world-canvas-undo');
+        if (undoButton) undoButton.disabled = !state.history.length;
+        const redoButton = node('world-canvas-redo');
+        if (redoButton) redoButton.disabled = !state.future.length;
+        const summary = state.field ? fieldSummary(state.field) : { land_share: 0 };
+        const usable = summary.land_share >= MIN_LAND_SHARE
+          && summary.land_share <= MAX_LAND_SHARE;
+        const apply = node('world-canvas-apply');
+        if (apply) {
+          apply.disabled = !usable;
+          apply.textContent = usable
+            ? `Use this drawing (${(summary.land_share * 100).toFixed(1)}% land)`
+            : summary.land_share < MIN_LAND_SHARE
+              ? 'Raise some land first' : 'Leave some ocean first';
+        }
+        const download = node('world-canvas-download');
+        if (download) download.disabled = !state.field;
+        const status = node('world-canvas-status');
+        if (status) {
+          status.textContent = `${(summary.land_share * 100).toFixed(1)}% land · ${
+            state.strokes} stroke${state.strokes === 1 ? '' : 's'}${
+            state.rivers.length ? ` · ${state.rivers.length} river${state.rivers.length === 1 ? '' : 's'}` : ''}${
+            state.labels.length ? ` · ${state.labels.length} label${state.labels.length === 1 ? '' : 's'}` : ''} · ${
+            state.width}×${state.height} · sea level 0.50`;
+        }
+        const hint = node('world-canvas-hint');
+        if (hint) {
+          hint.textContent = state.tool === 'pan'
+            ? 'Drag to pan, scroll to zoom. Double-click fits the whole world.'
+            : PAINT_TOOLS.includes(state.tool)
+              ? `${TOOLS[state.tool].hint} [ and ] change the brush size; right-drag or hold Space to pan.`
+              : TOOLS[state.tool].hint;
+        }
+        const grid = node('world-canvas-grid');
+        if (grid) grid.checked = state.showGrid;
+      }
+
+      /* ---- painting ------------------------------------------------------ */
+
+      function brushAt(x, y) {
+        return {
+          tool: state.tool,
+          x, y,
+          radius: state.radius,
+          strength: state.strength,
+          hardness: state.hardness,
+          target: state.drag?.target ?? LAND_LEVEL,
+        };
+      }
+
+      function pointerPosition(event) {
+        const stage = node('world-canvas-stage');
+        const rect = stage?.getBoundingClientRect?.() || { left: 0, top: 0 };
+        return [event.clientX - rect.left, event.clientY - rect.top];
+      }
+
+      function panning(event) {
+        return state.tool === 'pan' || event.button === 1 || event.button === 2
+          || state.spaceHeld;
+      }
+
+      function sampleHeight(x, y) {
+        ensureField();
+        const column = wrapX(Math.floor(x), state.width);
+        const row = Math.min(state.height - 1, Math.max(0, Math.floor(y)));
+        return state.field[row * state.width + column];
+      }
+
+      function riverAt(sx, sy) {
+        let best = -1;
+        let bestDistance = RIVER_HIT_PX;
+        state.rivers.forEach((river, index) => {
+          const points = river.points;
+          for (let i = 1; i < points.length; i += 1) {
+            const [ax, ay] = canvasToScreen(state.view, points[i - 1][0], points[i - 1][1]);
+            const [bx, by] = canvasToScreen(state.view, points[i][0], points[i][1]);
+            const distance = pointToSegmentDistance(sx, sy, ax, ay, bx, by);
+            if (distance < bestDistance) {
+              bestDistance = distance;
+              best = index;
+            }
+          }
+        });
+        return best;
+      }
+
+      function labelAt(sx, sy) {
+        let best = -1;
+        let bestDistance = Infinity;
+        state.labels.forEach((label, index) => {
+          const { style, size } = labelFont(label.kind, state.view.zoom);
+          const [x, y] = canvasToScreen(state.view, label.x, label.y);
+          const textY = style.dot ? y - size * 0.85 : y;
+          const halfWidth = Math.max(LABEL_HIT_PX, label.text.length * size * 0.3);
+          const inside = Math.abs(sx - x) <= halfWidth
+            && (Math.abs(sy - textY) <= size * 0.7 || Math.hypot(sx - x, sy - y) <= LABEL_HIT_PX);
+          const distance = Math.hypot(sx - x, sy - textY);
+          if (inside && distance < bestDistance) {
+            bestDistance = distance;
+            best = index;
+          }
+        });
+        return best;
+      }
+
+      function finishRiver() {
+        const river = state.activeRiver;
+        state.activeRiver = null;
+        if (!river || river.points.length < 2 || state.rivers.length >= MAX_RIVERS) {
+          requestDraw();
+          return false;
+        }
+        pushHistory();
+        const points = decimatePoints(river.points, MAX_RIVER_POINTS);
+        const rect = carveRiver(state.field, state.width, state.height, points);
+        state.rivers.push({ points });
+        state.tools.add('river');
+        state.selected = { kind: 'river', index: state.rivers.length - 1 };
+        if (rect) rebuildSurface(rect);
+        requestDraw();
+        scheduleDraft();
+        return true;
+      }
+
+      function cancelRiver() {
+        state.activeRiver = null;
+        state.drag = null;
+        requestDraw();
+      }
+
+      function deleteSelected() {
+        const selected = state.selected;
+        if (!selected) return false;
+        const rows = selected.kind === 'river' ? state.rivers : state.labels;
+        if (!rows[selected.index]) return false;
+        pushHistory();
+        rows.splice(selected.index, 1);
+        state.selected = null;
+        closeLabelEditor();
+        requestDraw();
+        scheduleDraft();
+        return true;
+      }
+
+      function openLabelEditor(target) {
+        const editor = node('world-canvas-label-editor');
+        if (!editor) return false;
+        const label = target.index !== undefined ? state.labels[target.index] : null;
+        if (target.index !== undefined && !label) return false;
+        state.labelEditor = label ? { index: target.index } : { x: target.x, y: target.y };
+        const text = node('world-canvas-label-text');
+        if (text) text.value = label?.text || '';
+        const kind = node('world-canvas-label-kind');
+        if (kind) kind.value = label?.kind || state.lastLabelKind || 'place';
+        node('world-canvas-label-delete')?.classList?.toggle('hidden', !label);
+        const [sx, sy] = canvasToScreen(state.view,
+          label ? label.x : target.x, label ? label.y : target.y);
+        const { width, height } = stageSize();
+        if (editor.style) {
+          editor.style.left = `${Math.max(8, Math.min(width - 260, sx + 14))}px`;
+          editor.style.top = `${Math.max(8, Math.min(height - 120, sy + 14))}px`;
+        }
+        editor.classList.remove('hidden');
+        text?.focus?.();
+        text?.select?.();
+        requestDraw();
+        return true;
+      }
+
+      function closeLabelEditor() {
+        node('world-canvas-label-editor')?.classList?.add('hidden');
+        state.labelEditor = null;
+      }
+
+      function saveLabel() {
+        const pending = state.labelEditor;
+        if (!pending) return false;
+        const text = String(node('world-canvas-label-text')?.value ?? '')
+          .trim().slice(0, MAX_LABEL_CHARS);
+        const rawKind = String(node('world-canvas-label-kind')?.value ?? '');
+        const kind = LABEL_KINDS[rawKind] ? rawKind : 'place';
+        if (!text) {
+          if (pending.index !== undefined) {
+            state.selected = { kind: 'label', index: pending.index };
+            return deleteSelected();
+          }
+          closeLabelEditor();
+          requestDraw();
+          return false;
+        }
+        if (pending.index === undefined && state.labels.length >= MAX_LABELS) {
+          closeLabelEditor();
+          return false;
+        }
+        pushHistory();
+        if (pending.index !== undefined) {
+          state.labels[pending.index].text = text;
+          state.labels[pending.index].kind = kind;
+          state.selected = { kind: 'label', index: pending.index };
+        } else {
+          state.labels.push({ text, kind,
+            x: Math.round(wrapX(pending.x, state.width) * 100) / 100,
+            y: Math.round(Math.min(state.height, Math.max(0, pending.y)) * 100) / 100 });
+          state.selected = { kind: 'label', index: state.labels.length - 1 };
+        }
+        state.lastLabelKind = kind;
+        state.tools.add('label');
+        closeLabelEditor();
+        requestDraw();
+        scheduleDraft();
+        return true;
+      }
+
+      function onPointerDown(event) {
+        if (!state.open) return;
+        if (event.target?.closest?.('#world-canvas-label-editor')) return;
+        const [sx, sy] = pointerPosition(event);
+        if (state.labelEditor && !panning(event)) {
+          // A click outside the open editor puts it away first.
+          closeLabelEditor();
+          requestDraw();
+          return;
+        }
+        if (panning(event)) {
+          state.drag = { kind: 'pan', startX: sx, startY: sy,
+            originX: state.view.x, originY: state.view.y };
+          event.preventDefault?.();
+          return;
+        }
+        if (event.button !== 0 || !TOOLS[state.tool]) return;
+        const point = screenToCanvas(state.view, sx, sy);
+        if (state.tool === 'river') {
+          if (state.activeRiver) {
+            state.activeRiver.points.push(point);
+          } else {
+            const hit = riverAt(sx, sy);
+            if (hit >= 0) {
+              state.selected = { kind: 'river', index: hit };
+              requestDraw();
+              return;
+            }
+            state.selected = null;
+            state.activeRiver = { points: [point] };
+          }
+          state.drag = { kind: 'river', lastX: sx, lastY: sy };
+          event.preventDefault?.();
+          requestDraw();
+          return;
+        }
+        if (state.tool === 'label') {
+          const hit = labelAt(sx, sy);
+          if (hit >= 0) {
+            state.selected = { kind: 'label', index: hit };
+            state.drag = { kind: 'label', index: hit, startX: sx, startY: sy,
+              originX: state.labels[hit].x, originY: state.labels[hit].y, moved: false };
+          } else {
+            state.selected = null;
+            openLabelEditor({ x: point[0], y: point[1] });
+          }
+          event.preventDefault?.();
+          requestDraw();
+          return;
+        }
+        pushHistory();
+        state.drag = {
+          kind: 'paint', last: point, changed: false,
+          target: sampleHeight(point[0], point[1]),
+        };
+        const rect = stamp(state.field, state.width, state.height,
+          brushAt(point[0], point[1]));
+        state.drag.changed = rect.changed;
+        rebuildSurface(rect);
+        state.pointer = point;
+        event.preventDefault?.();
+        requestDraw();
+      }
+
+      function onPointerMove(event) {
+        if (!state.open) return;
+        const [sx, sy] = pointerPosition(event);
+        state.pointer = screenToCanvas(state.view, sx, sy);
+        if (!state.drag) {
+          requestDraw();
+          return;
+        }
+        if (state.drag.kind === 'pan') {
+          state.view = { ...state.view,
+            x: state.drag.originX + (sx - state.drag.startX),
+            y: state.drag.originY + (sy - state.drag.startY) };
+          requestDraw();
+          return;
+        }
+        if (state.drag.kind === 'river') {
+          if (state.activeRiver
+              && Math.hypot(sx - state.drag.lastX, sy - state.drag.lastY) >= 3) {
+            state.drag.lastX = sx;
+            state.drag.lastY = sy;
+            state.activeRiver.points.push(state.pointer);
+          }
+          requestDraw();
+          return;
+        }
+        if (state.drag.kind === 'label') {
+          const label = state.labels[state.drag.index];
+          if (!label) return;
+          if (!state.drag.moved
+              && Math.hypot(sx - state.drag.startX, sy - state.drag.startY) < 3) return;
+          if (!state.drag.moved) {
+            pushHistory();
+            state.drag.moved = true;
+          }
+          const dx = (sx - state.drag.startX) / state.view.zoom;
+          const dy = (sy - state.drag.startY) / state.view.zoom;
+          label.x = Math.round(wrapX(state.drag.originX + dx, state.width) * 100) / 100;
+          label.y = Math.round(Math.min(state.height, Math.max(0, state.drag.originY + dy)) * 100) / 100;
+          requestDraw();
+          return;
+        }
+        const rect = strokeSegment(state.field, state.width, state.height,
+          state.drag.last, state.pointer, brushAt(0, 0));
+        state.drag.last = state.pointer;
+        if (rect) {
+          state.drag.changed = state.drag.changed || rect.changed;
+          rebuildSurface(rect);
+        }
+        requestDraw();
+      }
+
+      function onPointerUp() {
+        if (state.drag?.kind === 'label') {
+          if (state.drag.moved) scheduleDraft();
+          else openLabelEditor({ index: state.drag.index });
+        }
+        if (state.drag?.kind === 'paint') {
+          if (state.drag.changed) {
+            state.strokes += 1;
+            state.tools.add(state.tool);
+            scheduleDraft();
+          } else {
+            // Nothing moved: do not spend an undo step on it.
+            state.history.pop();
+          }
+        }
+        state.drag = null;
+        requestDraw();
+      }
+
+      function onPointerLeave() {
+        state.pointer = null;
+        onPointerUp();
+      }
+
+      function onWheel(event) {
+        if (!state.open) return;
+        event.preventDefault?.();
+        const [sx, sy] = pointerPosition(event);
+        setZoom(event.deltaY < 0 ? 1.18 : 1 / 1.18, sx, sy);
+      }
+
+      function onDoubleClick(event) {
+        if (!state.open) return;
+        event.preventDefault?.();
+        if (state.tool === 'river' && state.activeRiver) {
+          // A double-click lands two identical points; drop the extra one.
+          if (state.activeRiver.points.length > 2) state.activeRiver.points.pop();
+          finishRiver();
+          return;
+        }
+        if (state.tool === 'pan') fit();
+      }
+
+      function setTool(tool) {
+        if (tool !== 'pan' && !TOOLS[tool]) return false;
+        if (state.activeRiver && tool !== 'river') finishRiver();
+        if (tool !== state.tool) state.selected = null;
+        state.tool = tool;
+        const stage = node('world-canvas-stage');
+        if (stage?.style) stage.style.cursor = tool === 'pan' ? 'grab' : 'crosshair';
+        requestDraw();
+        return true;
+      }
+
+      function setRadius(value) {
+        state.radius = Math.max(3, Math.min(200, Math.round(Number(value) || 3)));
+        requestDraw();
+      }
+
+      function onKeyDown(event) {
+        if (!state.open) return;
+        const editing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(
+          event.target?.tagName || '');
+        if (event.key === 'Escape') {
+          if (state.labelEditor) closeLabelEditor();
+          else if (state.activeRiver) cancelRiver();
+          else close();
+          event.preventDefault?.();
+          requestDraw();
+          return;
+        }
+        if (editing) return;
+        if (event.key === 'Enter' && state.activeRiver) {
+          finishRiver();
+          event.preventDefault?.();
+          return;
+        }
+        if ((event.key === 'Delete' || event.key === 'Backspace') && state.selected) {
+          deleteSelected();
+          event.preventDefault?.();
+          return;
+        }
+        const meta = event.metaKey || event.ctrlKey;
+        if ((event.key === 'z' || event.key === 'Z') && meta) {
+          if (event.shiftKey) redo(); else undo();
+          event.preventDefault?.();
+        } else if ((event.key === 'y' || event.key === 'Y') && meta) {
+          redo();
+          event.preventDefault?.();
+        } else if (event.key === '[') {
+          setRadius(state.radius / 1.25);
+        } else if (event.key === ']') {
+          setRadius(state.radius * 1.25);
+        } else if (event.key === ' ') {
+          state.spaceHeld = true;
+          event.preventDefault?.();
+        } else if (event.key === '+' || event.key === '=') {
+          setZoom(1.25);
+        } else if (event.key === '-') {
+          setZoom(1 / 1.25);
+        } else if (event.key === '0') {
+          fit();
+        } else if (event.key === 'p' || event.key === 'P') {
+          setTool('pan');
+        } else {
+          const tool = TOOL_IDS.find(id => TOOLS[id].key === event.key);
+          if (tool) setTool(tool);
+        }
+      }
+
+      function onKeyUp(event) {
+        if (event.key === ' ') state.spaceHeld = false;
+      }
+
+      /* ---- files ---------------------------------------------------------- */
+
+      function drawingResult() {
+        ensureField();
+        const summary = fieldSummary(state.field);
+        return {
+          name: 'drawn-world.png',
+          data_url: heightfieldDataUrl(
+            state.field, state.width, state.height, createCanvas),
+          width: state.width,
+          height: state.height,
+          land_share: summary.land_share,
+          highest: summary.highest,
+          strokes: state.strokes,
+          tools: [...state.tools],
+          starter_seed: state.starterSeed,
+          rivers: state.rivers.map(river => ({
+            points: river.points.map(point => [point[0], point[1]]),
+            geo: river.points.map(point => canvasToGeo(point[0], point[1], state.width, state.height)),
+          })),
+          labels: state.labels.map((label) => {
+            const [lon, lat] = canvasToGeo(label.x, label.y, state.width, state.height);
+            return { text: label.text, kind: label.kind, x: label.x, y: label.y, lon, lat };
+          }),
+        };
+      }
+
+      function apply() {
+        ensureField();
+        const summary = fieldSummary(state.field);
+        if (summary.land_share < MIN_LAND_SHARE
+            || summary.land_share > MAX_LAND_SHARE) {
+          return false;
+        }
+        const result = drawingResult();
+        if (!result.data_url) return false;
+        saveDraft();
+        close();
+        if (onApply) onApply(result);
+        return true;
+      }
+
+      function download() {
+        const result = drawingResult();
+        if (!result.data_url) return false;
+        if (typeof context.download === 'function') {
+          context.download(result.name, result.data_url);
+          return true;
+        }
+        const link = doc.createElement?.('a');
+        if (!link) return false;
+        link.href = result.data_url;
+        link.download = result.name;
+        link.click?.();
+        return true;
+      }
+
+      function loadImage(dataUrl) {
+        return new Promise((resolve) => {
+          if (!dataUrl || !ImageClass) { resolve(null); return; }
+          const image = new ImageClass();
+          image.onload = () => resolve(image);
+          image.onerror = () => resolve(null);
+          image.src = dataUrl;
+        });
+      }
+
+      async function openDrawingFile(file) {
+        if (!file || !FileReaderClass) return false;
+        const dataUrl = await new Promise((resolve) => {
+          const reader = new FileReaderClass();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(file);
+        });
+        const image = await loadImage(dataUrl);
+        if (!image) return false;
+        const scratch = createCanvas();
+        if (!scratch) return false;
+        scratch.width = state.width;
+        scratch.height = state.height;
+        const ctx = scratch.getContext('2d');
+        ctx.drawImage(image, 0, 0, state.width, state.height);
+        const pixels = ctx.getImageData(0, 0, state.width, state.height).data;
+        pushHistory();
+        replaceField(fieldFromPixels(pixels, state.width, state.height),
+          { starterSeed: null });
+        return true;
+      }
+
+      /* ---- lifecycle ----------------------------------------------------- */
+
+      function open() {
+        const modal = node('world-canvas');
+        if (!modal) return false;
+        init();
+        restoreDraft();
+        ensureField();
+        modal.classList.remove('hidden');
+        state.open = true;
+        state.drag = null;
+        state.activeRiver = null;
+        state.selected = null;
+        closeLabelEditor();
+        rebuildSurface();
+        const seedInput = node('world-canvas-seed');
+        if (seedInput && state.starterSeed !== null) {
+          seedInput.value = String(state.starterSeed);
+        }
+        setTool(state.tool);
+        fit();
+        node('world-canvas-stage')?.focus?.();
+        return true;
+      }
+
+      function close() {
+        const modal = node('world-canvas');
+        modal?.classList.add('hidden');
+        state.open = false;
+        state.drag = null;
+        state.pointer = null;
+        state.activeRiver = null;
+        closeLabelEditor();
+        if (state.draftTimer) {
+          cancel(state.draftTimer);
+          state.draftTimer = null;
+          saveDraft();
+        }
+        return true;
+      }
+
+      function init() {
+        if (initialized) return true;
+        const modal = node('world-canvas');
+        const stage = node('world-canvas-stage');
+        if (!modal || !stage) return false;
+        initialized = true;
+        listen(stage, 'pointerdown', onPointerDown);
+        listen(stage, 'pointermove', onPointerMove);
+        listen(stage, 'pointerup', onPointerUp);
+        listen(stage, 'pointercancel', onPointerUp);
+        listen(stage, 'pointerleave', onPointerLeave);
+        listen(stage, 'wheel', onWheel, { passive: false });
+        listen(stage, 'dblclick', onDoubleClick);
+        listen(stage, 'contextmenu', event => event.preventDefault?.());
+        listen(doc, 'keydown', onKeyDown);
+        listen(doc, 'keyup', onKeyUp);
+        listen(node('world-canvas-close'), 'click', close);
+        listen(node('world-canvas-zoom-in'), 'click', () => setZoom(1.25));
+        listen(node('world-canvas-zoom-out'), 'click', () => setZoom(1 / 1.25));
+        listen(node('world-canvas-zoom-fit'), 'click', fit);
+        listen(node('world-canvas-undo'), 'click', undo);
+        listen(node('world-canvas-redo'), 'click', redo);
+        listen(node('world-canvas-clear'), 'click', clear);
+        listen(node('world-canvas-apply'), 'click', apply);
+        listen(node('world-canvas-download'), 'click', download);
+        listen(node('world-canvas-starter'), 'click', () => {
+          const raw = String(node('world-canvas-seed')?.value ?? '').trim();
+          scatterContinents(/^-?\d+$/.test(raw) ? Number(raw) : null);
+        });
+        listen(node('world-canvas-open'), 'click', () => {
+          node('world-canvas-file')?.click?.();
+        });
+        listen(node('world-canvas-file'), 'change', (event) => {
+          const file = event.target?.files?.[0];
+          openDrawingFile(file);
+          if (event.target) event.target.value = '';
+        });
+        for (const tool of [...TOOL_IDS, 'pan']) {
+          listen(node(`world-canvas-tool-${tool}`), 'click', () => setTool(tool));
+        }
+        listen(node('world-canvas-label-editor'), 'submit', (event) => {
+          event.preventDefault?.();
+          saveLabel();
+        });
+        listen(node('world-canvas-label-save'), 'click', saveLabel);
+        listen(node('world-canvas-label-cancel'), 'click', () => {
+          closeLabelEditor();
+          requestDraw();
+        });
+        listen(node('world-canvas-label-delete'), 'click', () => {
+          if (state.labelEditor?.index !== undefined) {
+            state.selected = { kind: 'label', index: state.labelEditor.index };
+            deleteSelected();
+          }
+        });
+        listen(node('world-canvas-radius'), 'input', event => setRadius(event.target.value));
+        listen(node('world-canvas-strength'), 'input', (event) => {
+          state.strength = clamp01(Number(event.target.value) || 0.05);
+        });
+        listen(node('world-canvas-hardness'), 'input', (event) => {
+          state.hardness = clamp01(Number(event.target.value) || 0);
+        });
+        listen(node('world-canvas-grid'), 'change', (event) => {
+          state.showGrid = Boolean(event.target.checked);
+          requestDraw();
+        });
+        listen(win, 'resize', () => { if (state.open) requestDraw(); });
+        return true;
+      }
+
+      function dispose() {
+        removeListeners.splice(0).forEach(remove => remove());
+        if (state.draftTimer) cancel(state.draftTimer);
+        state.draftTimer = null;
+        state.open = false;
+        initialized = false;
+      }
+
+      return Object.freeze({
+        open,
+        close,
+        init,
+        dispose,
+        apply,
+        download,
+        undo,
+        redo,
+        clear,
+        clearDraft,
+        hasDraft,
+        restoreDraft,
+        saveDraft,
+        scatterContinents,
+        setTool,
+        setRadius,
+        drawingResult,
+        openDrawingFile,
+        finishRiver,
+        cancelRiver,
+        deleteSelected,
+        openLabelEditor,
+        closeLabelEditor,
+        saveLabel,
+        get state() { return state; },
+      });
+    }
+
+    return {
+      create,
+      createField,
+      falloff,
+      stamp,
+      strokeSegment,
+      fieldSummary,
+      starterField,
+      colourTable,
+      paintRegion,
+      serializeDraft,
+      deserializeDraft,
+      heightfieldDataUrl,
+      fieldFromPixels,
+      canvasToGeo,
+      resamplePolyline,
+      decimatePoints,
+      carveRiver,
+      normaliseRivers,
+      normaliseLabels,
+      fitView,
+      zoomAt,
+      screenToCanvas,
+      canvasToScreen,
+      TOOLS,
+      TOOL_IDS,
+      PAINT_TOOLS,
+      LABEL_KINDS,
+      LABEL_KIND_IDS,
+      MAX_RIVERS,
+      MAX_LABELS,
+      CANVAS_WIDTH,
+      CANVAS_HEIGHT,
+      SEA_LEVEL,
+      OCEAN_LEVEL,
+      LAND_LEVEL,
+      DRAFT_KEY,
+    };
+  }));

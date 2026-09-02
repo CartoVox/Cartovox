@@ -233,6 +233,40 @@
         return true;
       }
 
+      /* A normalised nation brief (from a world recipe or a saved world)
+         back into editor rows. Unreadable realms are dropped one at a time. */
+      function replace(document) {
+        const rows = Array.isArray(document?.realms) ? document.realms : [];
+        brief.realms = rows
+          .filter(realm => realm && typeof realm === 'object'
+            && String(realm.name || '').trim())
+          .slice(0, 24)
+          .map((realm) => {
+            const row = {
+              name: String(realm.name || ''),
+              capital: String(realm.capital || ''),
+              identity: String(realm.identity || ''),
+              language_family: String(realm.language_family || ''),
+              language_family_mode: String(realm.language_family_mode || 'prefer'),
+            };
+            if (realm.id) row.id = String(realm.id);
+            const home = realm.homeland;
+            if (home && Number.isFinite(Number(home.lat))
+                && Number.isFinite(Number(home.lon))) {
+              row.lat = Number(home.lat);
+              row.lon = Number(home.lon);
+              if (Number.isFinite(Number(home.radius_km))) {
+                row.radius_km = Number(home.radius_km);
+              }
+            }
+            return row;
+          });
+        invalidateCheck();
+        save();
+        if (initialized) render();
+        return brief.realms.length;
+      }
+
       async function check() {
         const host = doc.getElementById?.('nation-brief-verdicts');
         const candidate = payload();
@@ -366,6 +400,7 @@
         render,
         dispose,
         payload,
+        replace,
         check,
         refresh,
         renderVerdicts,

@@ -353,6 +353,14 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                        if terrain_preparation else None)},
         )
         update_manifest(out_dir, {"project_status": "completed"})
+        # The world's own recipe: what it was built from, in one readable
+        # file, so it can be shared and rebuilt without digging through the
+        # manifest and revision metadata.
+        try:
+            from .world_recipe import write_world_recipe
+            write_world_recipe(out_dir)
+        except (OSError, ValueError, TypeError) as exc:
+            handle.log(f"[recipe] could not write world_recipe.json: {exc}")
         rebuild_index()
         handle.complete(
             f"Finished in {time.time() - t0:.1f}s",

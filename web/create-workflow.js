@@ -77,7 +77,7 @@
       note: askingPurpose
         ? 'This sets sensible defaults and surfaces the tools that suit it. '
           + (catalog.note || '')
-        : 'Three genuinely different ways in — not three presets.',
+        : 'Four genuinely different ways in — not four presets.',
       backVisible: askingPurpose,
     };
   }

@@ -171,6 +171,7 @@ BRIEF = {
 
     # --- the brief itself --------------------------------------------------
     "brief-thesis": "MODE:brief",
+    "btn-brief-example": "MODE:brief",
     "brief-story-frame": "MODE:brief",
     "brief-must-have": "MODE:brief",
     "brief-avoid": "MODE:brief",
@@ -392,11 +393,11 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 116, (
+    assert controls <= 117, (
         f"Create now identifies {controls} controls; the plan was written "
         "against 96, plus two contract disclosures, the two deliberate "
-        "celestial controls, the Create-wide reset, and the Deep Time "
-        "feedback model. Re-measure "
+        "celestial controls, the Create-wide reset, the Deep Time "
+        "feedback model, and the thesis example button. Re-measure "
         "before continuing.")
 
 

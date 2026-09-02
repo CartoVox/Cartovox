@@ -1,0 +1,516 @@
+"""Executable contracts for the blank canvas: brushes, drafts, and the hand-off
+to the import workshop."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+pytestmark = pytest.mark.skipif(
+    not NODE, reason="node is required to exercise browser modules")
+
+
+def _run(script):
+    canvas = (WEB / "world-canvas.js").as_posix()
+    workshop = (WEB / "import-workshop.js").as_posix()
+    source = textwrap.dedent(f"""
+      const canvasModule=require({json.dumps(canvas)});
+      const workshopModule=require({json.dumps(workshop)});
+      function classList(initial=[]){{return {{values:new Set(initial),
+        add(name){{this.values.add(name);}},remove(name){{this.values.delete(name);}},
+        toggle(name,on){{if(on===undefined)on=!this.values.has(name);
+          if(on)this.values.add(name);else this.values.delete(name);}},
+        contains(name){{return this.values.has(name);}}}};}}
+      function fakeContext(canvas){{return {{
+        createImageData(w,h){{return {{width:w,height:h,data:new Uint8ClampedArray(w*h*4)}};}},
+        putImageData(image){{canvas.pixels=image.data;}},
+        getImageData(x,y,w,h){{return {{width:w,height:h,data:canvas.pixels||new Uint8ClampedArray(w*h*4)}};}},
+        drawImage(){{}},setTransform(){{}},clearRect(){{}},fillRect(){{}},strokeRect(){{}},
+        beginPath(){{}},arc(){{}},stroke(){{}},fill(){{}},moveTo(){{}},lineTo(){{}},
+        setLineDash(){{}},strokeText(){{}},fillText(){{}},save(){{}},restore(){{}}}};}}
+      function fakeCanvas(){{const canvas={{width:0,height:0,pixels:null,style:{{}},
+        getContext(){{return fakeContext(canvas);}},
+        toDataURL(){{const p=canvas.pixels||[];
+          return 'data:image/png;base64,'+Buffer.from([p[0],p[1],p[2],p[3],
+            p[(canvas.width*canvas.height-1)*4]]).toString('base64');}}}};return canvas;}}
+      const nodes={{}};
+      function node(id){{return nodes[id]||(nodes[id]={{id,value:'',files:[],disabled:false,
+        title:'',textContent:'',innerHTML:'',checked:true,dataset:{{}},style:{{}},
+        classList:classList(id==='world-canvas'?['hidden']:[]),listeners:{{}},
+        attributes:{{}},
+        addEventListener(name,handler){{this.listeners[name]=handler;}},
+        removeEventListener(name,handler){{if(this.listeners[name]===handler)delete this.listeners[name];}},
+        setAttribute(name,value){{this.attributes[name]=String(value);}},
+        getBoundingClientRect(){{return {{left:0,top:0,width:800,height:400}};}},
+        focus(){{}},click(){{this.clicked=(this.clicked||0)+1;}},
+        querySelector:()=>null,getContext(){{return fakeContext(this);}}}});}}
+      const document={{getElementById:node,listeners:{{}},
+        addEventListener(name,handler){{this.listeners[name]=handler;}},
+        removeEventListener(name,handler){{if(this.listeners[name]===handler)delete this.listeners[name];}},
+        createElement(){{return fakeCanvas();}}}};
+      const stored=new Map();const storage={{getItem:key=>stored.get(key)??null,
+        setItem:(key,value)=>stored.set(key,value),removeItem:key=>stored.delete(key)}};
+      const frames=[];const raf=callback=>{{frames.push(callback);return frames.length;}};
+      function flush(){{while(frames.length)frames.shift()();}}
+      let timerId=0;const timers=new Map();
+      const base={{document,storage,createCanvas:fakeCanvas,requestAnimationFrame:raf,
+        devicePixelRatio:1,window:{{addEventListener(){{}},removeEventListener(){{}}}},
+        setTimeout:(callback,delay)=>{{const id=++timerId;timers.set(id,{{callback,delay}});return id;}},
+        clearTimeout:id=>timers.delete(id)}};
+      function runTimers(){{for(const [id,timer] of [...timers.entries()]){{timers.delete(id);timer.callback();}}}}
+      (async()=>{{
+        {script}
+      }})().catch(error=>{{console.error(error);process.exitCode=1;}});
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True,
+                            text=True, timeout=120)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+def test_the_land_brush_raises_ocean_to_lowland_and_wraps_across_the_seam():
+    result = _run("""
+      const m=canvasModule;const w=64,h=32;const field=m.createField(w,h);
+      const rect=m.stamp(field,w,h,{tool:'land',x:1,y:16,radius:5,strength:1,hardness:1});
+      const centre=field[16*w+1];const farSide=field[16*w+(w-2)];const untouched=field[16*w+32];
+      const summary=m.fieldSummary(field);
+      const soft=m.createField(w,h);
+      m.stamp(soft,w,h,{tool:'land',x:32,y:16,radius:8,strength:1,hardness:0});
+      const rim=soft[16*w+38];
+      process.stdout.write(JSON.stringify({rect,centre,farSide,untouched,summary,rim,
+        ocean:m.OCEAN_LEVEL,land:m.LAND_LEVEL,sea:m.SEA_LEVEL,
+        falloff:[m.falloff(0,0.5),m.falloff(0.5,0.5),m.falloff(0.99,0.5),m.falloff(1,0.5)]}));
+    """)
+    assert result["rect"]["x0"] < 0 and result["rect"]["changed"] is True
+    assert result["centre"] == pytest.approx(result["land"], abs=1e-6)
+    assert result["farSide"] == pytest.approx(result["land"], abs=1e-6), \
+        "a dab at the western edge must land on the eastern edge too"
+    assert result["untouched"] == pytest.approx(result["ocean"], abs=1e-6)
+    assert 0 < result["summary"]["land_share"] < 0.1
+    assert result["ocean"] < result["rim"] < result["land"], \
+        "a soft brush leaves a shelf between ocean floor and lowland"
+    assert result["falloff"] == [1, 1, pytest.approx(0.0012, abs=1e-3), 0]
+
+
+def test_water_raise_lower_smooth_and_flatten_do_what_they_say():
+    result = _run("""
+      const m=canvasModule;const w=48,h=24;const field=m.createField(w,h,m.LAND_LEVEL);
+      const at=(x,y)=>field[y*w+x];
+      m.stamp(field,w,h,{tool:'water',x:8,y:12,radius:4,strength:1,hardness:1});
+      const water=at(8,12);
+      for(let i=0;i<30;i++)m.stamp(field,w,h,{tool:'raise',x:24,y:12,radius:4,strength:1,hardness:1});
+      const peak=at(24,12);
+      for(let i=0;i<60;i++)m.stamp(field,w,h,{tool:'raise',x:24,y:12,radius:4,strength:1,hardness:1});
+      const clamped=at(24,12);
+      m.stamp(field,w,h,{tool:'lower',x:40,y:12,radius:4,strength:1,hardness:1});
+      const valley=at(40,12);
+      const before=Math.abs(at(24,12)-at(24,17));
+      for(let i=0;i<6;i++)m.stamp(field,w,h,{tool:'smooth',x:24,y:15,radius:6,strength:1,hardness:1});
+      const after=Math.abs(at(24,12)-at(24,17));
+      m.stamp(field,w,h,{tool:'flatten',x:8,y:12,radius:4,strength:1,hardness:1,target:0.75});
+      const plateau=at(8,12);
+      const seg=m.createField(w,h);
+      const dirty=m.strokeSegment(seg,w,h,[4,12],[44,12],{tool:'land',radius:3,strength:1,hardness:1});
+      const gaps=[];for(let x=4;x<=44;x++)if(seg[12*w+x]<m.SEA_LEVEL)gaps.push(x);
+      process.stdout.write(JSON.stringify({water,peak,clamped,valley,before,after,plateau,dirty,gaps,
+        land:m.LAND_LEVEL,ocean:m.OCEAN_LEVEL}));
+    """)
+    assert result["water"] == pytest.approx(result["ocean"], abs=1e-6)
+    assert result["peak"] > result["land"] + 0.3
+    assert result["clamped"] == 1, "relief is clamped at the top of the range"
+    assert result["valley"] < result["land"]
+    assert result["after"] < result["before"], "smoothing reduces local contrast"
+    assert result["plateau"] == pytest.approx(0.75, abs=1e-6)
+    assert result["dirty"]["x0"] <= 4 and result["dirty"]["x1"] >= 47
+    assert result["gaps"] == [], "a fast drag still leaves a continuous stroke"
+
+
+def test_starter_continents_are_seeded_seamless_and_hit_the_requested_land_share():
+    result = _run("""
+      const m=canvasModule;const w=256,h=128;
+      const a=m.starterField(w,h,4471,{landShare:0.3});
+      const b=m.starterField(w,h,4471,{landShare:0.3});
+      const c=m.starterField(w,h,4472,{landShare:0.3});
+      let same=true,different=false;
+      for(let i=0;i<a.length;i++){if(a[i]!==b[i])same=false;if(a[i]!==c[i])different=true;}
+      let seam=0;for(let y=0;y<h;y++)seam=Math.max(seam,Math.abs(a[y*w]-a[y*w+w-1]));
+      let interior=0;for(let y=0;y<h;y++)interior=Math.max(interior,Math.abs(a[y*w+100]-a[y*w+101]));
+      const summary=m.fieldSummary(a);
+      const wet=m.fieldSummary(m.starterField(w,h,9,{landShare:0.1})).land_share;
+      process.stdout.write(JSON.stringify({same,different,seam,interior,summary,wet}));
+    """)
+    assert result["same"] is True and result["different"] is True
+    assert result["summary"]["land_share"] == pytest.approx(0.3, abs=0.01)
+    assert result["wet"] == pytest.approx(0.1, abs=0.01)
+    assert result["summary"]["highest"] > 0.85 and result["summary"]["lowest"] < 0.2
+    assert result["seam"] <= result["interior"] * 3 + 0.02, \
+        "the eastern and western edges must meet: the planet wraps"
+
+
+def test_drafts_round_trip_and_the_export_is_a_grayscale_heightfield():
+    result = _run("""
+      const m=canvasModule;const w=32,h=16;const field=m.createField(w,h);
+      m.stamp(field,w,h,{tool:'land',x:10,y:8,radius:5,strength:1,hardness:1});
+      field[0]=1;field[field.length-1]=0.25;
+      const text=m.serializeDraft(field,w,h,{strokes:3,tools:['land','bogus'],starterSeed:12});
+      const draft=m.deserializeDraft(text);
+      let maxError=0;for(let i=0;i<field.length;i++)maxError=Math.max(maxError,Math.abs(draft.field[i]-field[i]));
+      const rejected=[m.deserializeDraft('nope'),m.deserializeDraft('{"version":1,"width":4,"height":4,"field":"AAAA"}'),
+        m.deserializeDraft(JSON.stringify({version:99,width:w,height:h,field:''}))];
+      const url=m.heightfieldDataUrl(field,w,h,fakeCanvas);
+      const bytes=[...Buffer.from(url.split(',')[1],'base64')];
+      const pixels=m.fieldFromPixels(new Uint8ClampedArray([255,255,255,255,0,0,0,255]),2,1);
+      process.stdout.write(JSON.stringify({width:draft.width,height:draft.height,strokes:draft.strokes,
+        tools:draft.tools,seed:draft.starterSeed,maxError,rejected,url:url.slice(0,22),bytes,
+        pixels:[...pixels],key:m.DRAFT_KEY}));
+    """)
+    assert (result["width"], result["height"], result["strokes"]) == (32, 16, 3)
+    assert result["tools"] == ["land"], "unknown tools are dropped on the way back in"
+    assert result["seed"] == 12
+    assert result["maxError"] < 1 / 254
+    assert result["rejected"] == [None, None, None]
+    assert result["url"] == "data:image/png;base64,"
+    # First pixel is height 1.0 in every channel, opaque; the last is 0.25.
+    assert result["bytes"] == [255, 255, 255, 255, 64]
+    assert result["pixels"] == [1, 0]
+    assert result["key"] == "atlas.worldCanvasDraft"
+
+
+def test_the_controller_paints_undoes_persists_and_hands_a_heightfield_to_the_workshop():
+    result = _run("""
+      const m=canvasModule;const applied=[];
+      const controller=m.create({...base,onApply:result=>applied.push(result)});
+      const opened=controller.open();flush();
+      const stage=nodes['world-canvas-stage'];
+      const hiddenAfterOpen=nodes['world-canvas'].classList.contains('hidden');
+      const emptyApply={disabled:nodes['world-canvas-apply'].disabled,
+        text:nodes['world-canvas-apply'].textContent};
+      controller.setTool('land');controller.setRadius(60);
+      stage.listeners.pointerdown({button:0,clientX:200,clientY:200,preventDefault(){}});
+      stage.listeners.pointermove({clientX:420,clientY:210});
+      stage.listeners.pointerup({});flush();
+      const afterStroke={strokes:controller.state.strokes,tools:[...controller.state.tools],
+        land:m.fieldSummary(controller.state.field).land_share,
+        undo:nodes['world-canvas-undo'].disabled,redo:nodes['world-canvas-redo'].disabled,
+        status:nodes['world-canvas-status'].textContent,
+        apply:nodes['world-canvas-apply'].textContent,
+        hint:nodes['world-canvas-hint'].textContent};
+      // A stroke that changes nothing is not an undo step.
+      controller.setTool('water');
+      stage.listeners.pointerdown({button:0,clientX:700,clientY:60,preventDefault(){}});
+      stage.listeners.pointerup({});flush();
+      const idleHistory=controller.state.history.length;
+      controller.undo();flush();
+      const afterUndo=m.fieldSummary(controller.state.field).land_share;
+      controller.redo();flush();
+      const afterRedo=m.fieldSummary(controller.state.field).land_share;
+      // Pan does not paint.
+      controller.setTool('pan');
+      stage.listeners.pointerdown({button:0,clientX:100,clientY:100,preventDefault(){}});
+      stage.listeners.pointermove({clientX:150,clientY:120});stage.listeners.pointerup({});flush();
+      const panned={x:controller.state.view.x,strokes:controller.state.strokes};
+      // Keyboard: tool keys, bracket sizing, and Escape closes.
+      document.listeners.keydown({key:'3',target:{tagName:'DIV'},preventDefault(){}});
+      document.listeners.keydown({key:']',target:{tagName:'DIV'},preventDefault(){}});
+      const keyed={tool:controller.state.tool,radius:controller.state.radius};
+      document.listeners.keydown({key:'1',target:{tagName:'INPUT'},preventDefault(){}});
+      const typingIgnored=controller.state.tool;
+      runTimers();
+      const persisted=JSON.parse(stored.get(m.DRAFT_KEY));
+      // A second controller restores the draft from storage.
+      const again=m.create({...base,onApply:()=>{}});again.open();flush();
+      const restored={strokes:again.state.strokes,land:m.fieldSummary(again.state.field).land_share};
+      again.dispose();
+      const seed=controller.scatterContinents(77);flush();
+      const scattered={seed,input:nodes['world-canvas-seed'].value,
+        land:m.fieldSummary(controller.state.field).land_share,history:controller.state.history.length};
+      controller.undo();flush();
+      const appliedOk=controller.apply();flush();
+      const cleared=controller.clearDraft();
+      process.stdout.write(JSON.stringify({opened,hiddenAfterOpen,emptyApply,afterStroke,idleHistory,
+        afterUndo,afterRedo,panned,keyed,typingIgnored,
+        persisted:{width:persisted.width,height:persisted.height,strokes:persisted.strokes,tools:persisted.tools},
+        restored,scattered,appliedOk,applied:applied.map(r=>({name:r.name,width:r.width,height:r.height,
+          strokes:r.strokes,tools:r.tools,seed:r.starter_seed,land:r.land_share,url:r.data_url.slice(0,22)})),
+        closed:nodes['world-canvas'].classList.contains('hidden'),cleared,
+        draftGone:!stored.has(m.DRAFT_KEY),fieldGone:controller.state.field===null}));
+    """)
+    assert result["opened"] is True and result["hiddenAfterOpen"] is False
+    assert result["emptyApply"]["disabled"] is True
+    assert result["emptyApply"]["text"] == "Raise some land first"
+    stroke = result["afterStroke"]
+    assert stroke["strokes"] == 1 and stroke["tools"] == ["land"]
+    assert 0.02 < stroke["land"] < 0.3
+    assert stroke["undo"] is False and stroke["redo"] is True
+    assert stroke["status"].startswith(f"{stroke['land'] * 100:.1f}% land · 1 stroke")
+    assert stroke["apply"].startswith("Use this drawing (")
+    assert "Raise open ocean" in stroke["hint"]
+    assert result["idleHistory"] == 1, "a stroke that changed nothing costs no undo step"
+    assert result["afterUndo"] == 0
+    assert result["afterRedo"] == pytest.approx(stroke["land"])
+    assert result["panned"]["x"] != 0 and result["panned"]["strokes"] == 1
+    assert result["keyed"] == {"tool": "raise", "radius": 75}
+    assert result["typingIgnored"] == "raise", "tool keys must not fire while typing a seed"
+    assert result["persisted"] == {
+        "width": 1024, "height": 512, "strokes": 1, "tools": ["land"]}
+    assert result["restored"]["strokes"] == 1
+    assert result["restored"]["land"] == pytest.approx(stroke["land"], abs=0.002)
+    assert result["scattered"]["seed"] == 77 and result["scattered"]["input"] == "77"
+    assert result["scattered"]["land"] == pytest.approx(0.3, abs=0.01)
+    assert result["appliedOk"] is True and result["closed"] is True
+    (applied,) = result["applied"]
+    assert applied["name"] == "drawn-world.png"
+    assert (applied["width"], applied["height"]) == (1024, 512)
+    assert applied["strokes"] == 1 and applied["tools"] == ["land"]
+    assert applied["seed"] is None, "an undone starter shape leaves no seed claim"
+    assert applied["land"] == pytest.approx(stroke["land"])
+    assert applied["url"] == "data:image/png;base64,"
+    assert result["cleared"] is True and result["draftGone"] is True
+    assert result["fieldGone"] is True
+
+
+def test_the_workshop_reads_a_drawing_as_a_heightfield_at_sea_level_half():
+    result = _run("""
+      const calls=[];const opens=[];
+      const state={terrainImportUpload:null,settingsValues:{terrain_sea_level_fraction:0.42}};
+      const readiness=node('readiness');
+      node('import-workshop').querySelector=selector=>({'.import-uncommitted':readiness}[selector]||null);
+      let overrides=0;
+      const controller=workshopModule.create({document,state,
+        openCanvas:()=>{opens.push('open');return true;},
+        updateOverrideCount:()=>overrides++,
+        setTimeout:base.setTimeout,clearTimeout:base.clearTimeout,
+        escapeHtml:value=>String(value),
+        fetch:async(url,options)=>{calls.push({url,body:JSON.parse(options.body)});
+          return {ok:true,json:async()=>({using_kind:'heightfield',preview_data_url:'data:preview',
+            detected:{kind:'heightfield',confidence:.9,reason:'grey'},
+            after:{land_share:.31,landmasses:2},applied:[]})};}});
+      controller.init();
+      nodes['btn-draw-world'].listeners.click({});
+      const refused=controller.applyDrawing({data_url:'data:image/png;base64,AAAA',land_share:0});
+      const applied=controller.applyDrawing({name:'drawn-world.png',data_url:'data:image/png;base64,AAAA',
+        width:1024,height:512,land_share:.31,strokes:4,tools:['land','raise'],starter_seed:77});
+      await new Promise(resolve=>setTimeout(resolve,0));
+      const html=nodes['import-workshop'].innerHTML;
+      nodes['import-workshop'].listeners.click({target:{closest:selector=>
+        selector==='[data-import-draw]'?{}:null}});
+      process.stdout.write(JSON.stringify({refused,applied,opens,calls,overrides,
+        upload:state.terrainImportUpload,
+        status:nodes['terrain-heightfield-status'].textContent,
+        clearHidden:nodes['btn-clear-heightfield'].classList.contains('hidden'),
+        generateDisabled:nodes['btn-settings-generate'].disabled,
+        html:{drawn:html.includes('Drawn on the blank canvas'),seed:html.includes('starter seed 77'),
+          back:html.includes('Back to the canvas'),edit:html.includes('Edit the drawing'),
+          trace:html.includes('Trace the coastline yourself'),caption:html.includes('Your drawing')}}));
+    """)
+    assert result["refused"] is False and result["applied"] is True
+    assert result["opens"] == ["open", "open"], \
+        "the sidebar button and the panel's edit link both reopen the canvas"
+    (call,) = result["calls"]
+    assert call["url"] == "/api/import-workshop/inspect"
+    assert call["body"]["kind"] == "heightfield"
+    assert call["body"]["sea_level"] == 0.5, \
+        "a drawing's sea level is its own, not the preset's fraction"
+    assert call["body"]["operations"] == []
+    upload = result["upload"]
+    assert upload["name"] == "drawn-world.png"
+    assert upload["drawn"] == {
+        "width": 1024, "height": 512, "strokes": 4, "tools": ["land", "raise"],
+        "starter_seed": 77, "land_share": 0.31, "rivers": [], "labels": []}
+    assert upload["interpretation"]["kind"] == "heightfield"
+    assert upload["interpretation"]["sea_level"] == 0.5
+    assert upload["interpretation"]["confirmed"] is False
+    assert result["generateDisabled"] is True, "still needs the coastline confirmed"
+    assert result["clearHidden"] is False
+    assert result["overrides"] >= 1
+    assert result["html"] == {"drawn": True, "seed": True, "back": True,
+                              "edit": True, "trace": False, "caption": True}
+
+
+def test_the_canvas_loads_before_the_workshop_and_the_surface_exists():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    assert index.index('src="import-viewer.js"') < index.index('src="world-canvas.js"')
+    assert index.index('src="world-canvas.js"') < index.index('src="import-workshop.js"')
+    for identifier in ("btn-draw-world", "world-canvas", "world-canvas-stage",
+                       "world-canvas-canvas", "world-canvas-tool-land",
+                       "world-canvas-tool-water", "world-canvas-tool-raise",
+                       "world-canvas-tool-lower", "world-canvas-tool-smooth",
+                       "world-canvas-tool-flatten", "world-canvas-tool-pan",
+                       "world-canvas-radius", "world-canvas-strength",
+                       "world-canvas-hardness", "world-canvas-undo",
+                       "world-canvas-redo", "world-canvas-clear",
+                       "world-canvas-seed", "world-canvas-starter",
+                       "world-canvas-grid", "world-canvas-apply",
+                       "world-canvas-download", "world-canvas-open",
+                       "world-canvas-file", "world-canvas-tool-river",
+                       "world-canvas-tool-label", "world-canvas-label-editor",
+                       "world-canvas-label-text", "world-canvas-label-kind",
+                       "world-canvas-label-save", "world-canvas-label-delete",
+                       "world-canvas-label-cancel"):
+        assert f'id="{identifier}"' in index, identifier
+    assert "window.AtlasWorldCanvas.create({" in app
+    assert "onApply: result => importWorkshopDomain.applyDrawing(result)," in app
+    assert "openCanvas: () => worldCanvasDomain.open()," in app
+    assert "worldCanvasDomain.clearDraft();" in app, \
+        "Create's reset-everything must clear the drawing too"
+
+
+def test_a_drawn_river_carves_a_descending_valley_and_leaves_the_sea_alone():
+    result = _run("""
+      const m=canvasModule;const w=160,h=64;const field=m.createField(w,h,m.LAND_LEVEL);
+      for(let y=0;y<h;y++)for(let x=40;x<90;x++)field[y*w+x]=0.8;      // a plateau
+      for(let y=0;y<h;y++)for(let x=130;x<w;x++)field[y*w+x]=m.OCEAN_LEVEL; // the sea
+      const before=Float32Array.from(field);
+      const rect=m.carveRiver(field,w,h,[[45,32],[100,32],[150,32]]);
+      const bed=[];for(let x=45;x<=150;x++)bed.push(field[32*w+x]);
+      let climbs=0;for(let i=1;i<bed.length&&bed[i]>m.SEA_LEVEL;i++)if(bed[i]>bed[i-1]+1e-6)climbs++;
+      const plateau=field[32*w+60], lowland=field[32*w+110], sea=field[32*w+140];
+      const bank=field[33*w+60], farBank=field[36*w+60];
+      const seaChanged=[...Array(20).keys()].some(i=>field[32*w+131+i]!==before[32*w+131+i]);
+      const none=m.carveRiver(field,w,h,[[5,5]]);
+      process.stdout.write(JSON.stringify({rect,climbs,plateau,lowland,sea,bank,farBank,seaChanged,none,
+        land:m.LAND_LEVEL,ocean:m.OCEAN_LEVEL,sea_level:m.SEA_LEVEL}));
+    """)
+    assert result["rect"]["changed"] is True
+    assert result["climbs"] == 0, "the bed never rises between source and sea"
+    assert result["plateau"] < 0.8 and result["lowland"] < result["land"]
+    assert result["plateau"] > result["lowland"] > result["sea_level"]
+    assert result["sea"] == pytest.approx(result["ocean"], abs=1e-6)
+    assert result["seaChanged"] is False
+    assert result["bank"] < 0.8 and result["farBank"] == pytest.approx(0.8, abs=1e-6), \
+        "the valley is a few pixels wide, not a trench across the map"
+    assert result["none"] is None
+
+
+def test_rivers_and_labels_are_drawn_edited_undone_persisted_and_exported():
+    result = _run("""
+      const m=canvasModule;const applied=[];
+      const controller=m.create({...base,onApply:result=>applied.push(result)});
+      controller.open();flush();controller.scatterContinents(4471);flush();
+      const stage=nodes['world-canvas-stage'];
+      // Ground to carve: a land stroke along the river's path.
+      controller.setTool('land');controller.setRadius(60);
+      stage.listeners.pointerdown({button:0,clientX:200,clientY:120,preventDefault(){}});
+      stage.listeners.pointermove({clientX:330,clientY:200});stage.listeners.pointerup({});flush();
+      const sumBefore=controller.state.field.reduce((a,b)=>a+b,0);
+      // A river: click, drag freehand, Enter finishes and carves.
+      controller.setTool('river');
+      stage.listeners.pointerdown({button:0,clientX:200,clientY:120,preventDefault(){}});
+      stage.listeners.pointermove({clientX:260,clientY:150});
+      stage.listeners.pointermove({clientX:330,clientY:200});
+      stage.listeners.pointerup({});
+      const drawing={active:controller.state.activeRiver?.points.length,rivers:controller.state.rivers.length};
+      document.listeners.keydown({key:'Enter',target:{tagName:'DIV'},preventDefault(){}});flush();
+      const sumAfter=controller.state.field.reduce((a,b)=>a+b,0);
+      const afterRiver={rivers:controller.state.rivers.length,points:controller.state.rivers[0]?.points.length,
+        carved:sumAfter<sumBefore,
+        selected:controller.state.selected,status:nodes['world-canvas-status'].textContent,
+        history:controller.state.history.length,tools:[...controller.state.tools]};
+      // Two points only is refused; Escape cancels an unfinished one.
+      stage.listeners.pointerdown({button:0,clientX:500,clientY:300,preventDefault(){}});
+      stage.listeners.pointerup({});
+      document.listeners.keydown({key:'Escape',target:{tagName:'DIV'},preventDefault(){}});
+      const cancelled={active:controller.state.activeRiver,open:!nodes['world-canvas'].classList.contains('hidden')};
+      // Click the river to select it, Delete removes the line.
+      stage.listeners.pointerdown({button:0,clientX:260,clientY:150,preventDefault(){}});
+      stage.listeners.pointerup({});
+      const selectedRiver=controller.state.selected;
+      document.listeners.keydown({key:'Delete',target:{tagName:'DIV'},preventDefault(){}});flush();
+      const afterDelete=controller.state.rivers.length;
+      controller.undo();flush();
+      const afterUndo=controller.state.rivers.length;
+      // Labels: click empty ground opens the editor; save adds; click again edits.
+      controller.setTool('label');
+      stage.listeners.pointerdown({button:0,clientX:400,clientY:100,preventDefault(){}});
+      stage.listeners.pointerup({});
+      const editorOpen=!nodes['world-canvas-label-editor'].classList.contains('hidden');
+      nodes['world-canvas-label-text'].value='  Ashford ';nodes['world-canvas-label-kind'].value='region';
+      nodes['world-canvas-label-editor'].listeners.submit({preventDefault(){}});flush();
+      const afterLabel={labels:JSON.parse(JSON.stringify(controller.state.labels)),
+        closed:nodes['world-canvas-label-editor'].classList.contains('hidden'),
+        status:nodes['world-canvas-status'].textContent};
+      // Drag the label east: it moves and costs one undo step.
+      stage.listeners.pointerdown({button:0,clientX:400,clientY:100,preventDefault(){}});
+      stage.listeners.pointermove({clientX:440,clientY:100});stage.listeners.pointerup({});flush();
+      const moved={x:controller.state.labels[0].x,y:controller.state.labels[0].y,
+        editorClosed:nodes['world-canvas-label-editor'].classList.contains('hidden')};
+      // A plain click on it reopens the editor prefilled; empty text deletes.
+      stage.listeners.pointerdown({button:0,clientX:440,clientY:100,preventDefault(){}});
+      stage.listeners.pointerup({});
+      const prefilled={text:nodes['world-canvas-label-text'].value,kind:nodes['world-canvas-label-kind'].value,
+        deleteShown:!nodes['world-canvas-label-delete'].classList.contains('hidden')};
+      nodes['world-canvas-label-text'].value='';
+      nodes['world-canvas-label-editor'].listeners.submit({preventDefault(){}});flush();
+      const afterEmpty=controller.state.labels.length;
+      controller.undo();flush();
+      const restored=controller.state.labels.length;
+      // Draft round trip through storage carries both.
+      runTimers();
+      const again=m.create({...base,onApply:()=>{}});again.open();flush();
+      const persisted={rivers:again.state.rivers.length,labels:again.state.labels.map(l=>l.text)};
+      again.dispose();
+      // Export: rivers as canvas and geo polylines, labels with lon/lat.
+      controller.apply();flush();
+      const out=applied[0];
+      process.stdout.write(JSON.stringify({drawing,afterRiver,cancelled,selectedRiver,afterDelete,
+        afterUndo,editorOpen,afterLabel,moved,prefilled,afterEmpty,restored,persisted,
+        exported:{rivers:out.rivers.length,points:out.rivers[0].points.length,geo:out.rivers[0].geo[0],
+          labels:out.labels,tools:out.tools,drawnLand:out.land_share}}));
+    """)
+    assert result["drawing"] == {"active": 3, "rivers": 0}
+    river = result["afterRiver"]
+    assert river["rivers"] == 1 and river["points"] == 3
+    assert river["selected"] == {"kind": "river", "index": 0}
+    assert "1 river" in river["status"] and river["history"] == 3
+    assert river["carved"] is True, "finishing a river lowers the ground beneath it"
+    assert "river" in river["tools"]
+    assert result["cancelled"] == {"active": None, "open": True}, \
+        "Escape cancels the unfinished river, not the whole canvas"
+    assert result["selectedRiver"] == {"kind": "river", "index": 0}
+    assert result["afterDelete"] == 0 and result["afterUndo"] == 1
+    assert result["editorOpen"] is True
+    assert result["afterLabel"]["labels"] == [
+        {"text": "Ashford", "kind": "region", "x": 512, "y": 128}]
+    assert result["afterLabel"]["closed"] is True
+    assert "1 label" in result["afterLabel"]["status"]
+    assert result["moved"] == {"x": 563.2, "y": 128, "editorClosed": True}
+    assert result["prefilled"] == {"text": "Ashford", "kind": "region", "deleteShown": True}
+    assert result["afterEmpty"] == 0 and result["restored"] == 1
+    assert result["persisted"] == {"rivers": 1, "labels": ["Ashford"]}
+    exported = result["exported"]
+    assert exported["rivers"] == 1 and exported["points"] == 3
+    assert exported["geo"] == [-90, 36]
+    assert exported["labels"] == [{"text": "Ashford", "kind": "region", "x": 563.2,
+                                   "y": 128, "lon": 18, "lat": 45}]
+    assert set(exported["tools"]) >= {"river", "label"}
+    assert 0 < exported["drawnLand"] < 1
+
+
+def test_old_surface_only_drafts_still_open():
+    result = _run("""
+      const m=canvasModule;const field=m.createField(32,16);
+      const v1=JSON.stringify({version:1,width:32,height:16,strokes:2,tools:['land'],starter_seed:null,
+        field:Buffer.from(new Uint8Array(32*16).fill(77)).toString('base64')});
+      const draft=m.deserializeDraft(v1);
+      process.stdout.write(JSON.stringify({ok:!!draft,rivers:draft?.rivers,labels:draft?.labels,strokes:draft?.strokes}));
+    """)
+    assert result == {"ok": True, "rivers": [], "labels": [], "strokes": 2}
+
+
+def test_labels_and_drawn_rivers_reach_the_world_map_overlay():
+    exploration = (WEB / "world-exploration.js").read_text(encoding="utf-8")
+    styles = (WEB / "styles.css").read_text(encoding="utf-8")
+    assert "feature.category === 'author_labels'" in exploration
+    assert 'class="lore-label-text"' in exploration
+    assert ".lore-label-text" in styles
+    assert ".lore-route.is-drawn_rivers" in styles

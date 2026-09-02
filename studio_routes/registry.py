@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from studio_routes.create import (
+    post_brief_reading,
     get_briefs, get_planet_classes, get_presets, get_workflows,
     post_celestial_summary, post_planet_class_resolution,
 )
@@ -92,6 +93,7 @@ EXACT_ROUTES = (
     ExactRoute("POST", "/api/settings-help", post_settings_help, "body"),
     ExactRoute("POST", "/api/planet-classes/resolve",
                post_planet_class_resolution, "body"),
+    ExactRoute("POST", "/api/brief/reading", post_brief_reading, "body"),
     ExactRoute("GET", "/api/storage", get_storage, "query"),
     ExactRoute("GET", "/api/storage/policy", get_storage_policy),
     ExactRoute("POST", "/api/storage/policy", post_storage_policy, "body"),

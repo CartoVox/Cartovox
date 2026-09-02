@@ -398,8 +398,19 @@
                seed. All ${escapeHtml(String(data.field_count))} other settings are as
                that preset left them.</p>`}
           ${renderBuildRecordAtlas(data.atlas || {})}
-          <button type="button" class="btn btn-ghost btn-sm"
-                  data-ui-action="reuse-world-recipe">Build another like this</button>`;
+          <div class="build-record-actions">
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-ui-action="reuse-world-recipe">Build another like this</button>
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-ui-action="replicate-world"
+                    title="Load the seed and every input this world was built from into Create">Replicate this world</button>
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-ui-action="export-world-recipe"
+                    title="One JSON file with the seed, preset, settings, brief, nations, tectonic intent and foundation map">Export world recipe</button>
+          </div>
+          <p class="side-note">A world recipe is one file another Atlas can import
+            in Create to rebuild this exact world. It carries inputs only: no
+            maps, lore or file paths.</p>`;
       }
 
       function renderBuildRecordAtlas(atlas) {

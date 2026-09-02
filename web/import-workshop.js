@@ -20,6 +20,8 @@
       const escapeHtml = context.escapeHtml || (value => String(value));
       const updateOverrideCount = context.updateOverrideCount || (() => {});
       const viewer = context.viewer || null;
+      const openCanvas = typeof context.openCanvas === 'function'
+        ? context.openCanvas : (() => false);
       const FileReaderClass = context.FileReader;
       const schedule = context.setTimeout || setTimeout;
       const cancel = context.clearTimeout || clearTimeout;
@@ -197,10 +199,28 @@
             <span class="import-uncommitted">Not generated</span>
           </div>
           <div class="import-preview-pair">
-            <figure><img data-import-original data-import-zoom alt="The uploaded map" title="Zoom in"><figcaption>${
-              state.terrainImportTrace ? 'Uploaded map (under your trace)' : 'Uploaded map'}</figcaption></figure>
+            <figure><img data-import-original data-import-zoom alt="${
+              upload?.drawn ? 'Your drawing' : 'The uploaded map'}" title="Zoom in"><figcaption>${
+              state.terrainImportTrace ? 'Uploaded map (under your trace)'
+                : upload?.drawn ? 'Your drawing (heights as grey)' : 'Uploaded map'}</figcaption></figure>
             <figure><img src="${data.preview_data_url || ''}" data-import-zoom alt="The coastline Atlas inferred" title="Zoom in"><figcaption>Interpreted coastline</figcaption></figure>
           </div>
+          ${upload?.drawn
+            ? `<p class="import-trace-note"><strong>Drawn on the blank canvas</strong> · ${
+              upload.drawn.strokes} stroke${upload.drawn.strokes === 1 ? '' : 's'}${
+              upload.drawn.starter_seed !== null && upload.drawn.starter_seed !== undefined
+                ? ` over starter seed ${upload.drawn.starter_seed}` : ''}${
+              upload.drawn.rivers?.length
+                ? ` · ${upload.drawn.rivers.length} hand-drawn river${upload.drawn.rivers.length === 1 ? '' : 's'}` : ''}${
+              upload.drawn.labels?.length
+                ? ` · ${upload.drawn.labels.length} label${upload.drawn.labels.length === 1 ? '' : 's'}` : ''}.
+              ${upload.drawn.rivers?.length || upload.drawn.labels?.length
+                ? '<em>Drawn rivers are carved valleys the hydrology follows where it can; the finished world reports how much of each it kept. Labels return as an overlay on the map.</em> '
+                : ''}
+              ${upload.drawn.restored
+                ? '<em>Carried by a world recipe; the canvas it was drawn on is not here.</em>'
+                : '<button type="button" class="text-btn" data-import-draw>Edit the drawing</button>'}</p>`
+            : ''}
           ${state.terrainImportTrace
             ? `<p class="import-trace-note"><strong>Hand-traced coastline in use</strong> · ${
               state.terrainImportTrace.counts.land} land, ${
@@ -211,8 +231,11 @@
             : ''}
           <div class="import-preview-actions">
             <button type="button" class="btn btn-ghost btn-sm" data-import-zoom>Zoom &amp; inspect</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-import-trace>${
-              state.terrainImportTrace ? 'Edit the trace' : 'Trace the coastline yourself'}</button>
+            ${upload?.drawn
+              ? (upload.drawn.restored ? ''
+                : '<button type="button" class="btn btn-ghost btn-sm" data-import-draw>Back to the canvas</button>')
+              : `<button type="button" class="btn btn-ghost btn-sm" data-import-trace>${
+                state.terrainImportTrace ? 'Edit the trace' : 'Trace the coastline yourself'}</button>`}
           </div>
           <label class="composer-field import-kind"><span>How should Atlas read it?</span>
             <select data-import-kind>
@@ -225,10 +248,12 @@
               <option value="contour-map" ${cleanup.kind === 'contour-map' ? 'selected' : ''}>Scanned contour / topographic map (coastline)</option>
             </select>
           </label>
-          ${reading('detected as', `${
-            kindLabels[data.detected?.kind] || data.detected?.kind || '—'} (${
-            Math.round((data.detected?.confidence || 0) * 100)}% sure)`)}
-          <p class="side-note">${escapeHtml(data.detected?.reason || '')}</p>
+          ${upload?.drawn
+            ? reading('read as', 'Your drawing, heights as grey, sea level 0.50')
+            : reading('detected as', `${
+              kindLabels[data.detected?.kind] || data.detected?.kind || '—'} (${
+              Math.round((data.detected?.confidence || 0) * 100)}% sure)`)}
+          ${upload?.drawn ? '' : `<p class="side-note">${escapeHtml(data.detected?.reason || '')}</p>`}
           ${reading('land', `${(share * 100).toFixed(1)}%`)}
           ${reading('separate landmasses', after.landmasses ?? '—')}
           ${extreme ? `<p class="workshop-warn">Almost all of this file reads as
@@ -339,6 +364,107 @@
         cleanup.request_id += 1;
         const status = node('terrain-heightfield-status');
         if (status) status.textContent = `${upload.name} · reading your traced coastline…`;
+        updateOverrideCount();
+        inspectImportSource();
+        return true;
+      }
+
+      /* A drawing from the blank canvas arrives as a grayscale heightfield
+         with its sea level at exactly 0.5, so the workshop is told both
+         rather than left to detect them. */
+      function applyDrawing(result) {
+        if (!result?.data_url || !(Number(result.land_share) > 0)) return false;
+        resetImportCleanup();
+        state.terrainImportOriginal = null;
+        state.terrainImportTrace = null;
+        state.terrainImportUpload = {
+          name: String(result.name || 'drawn-world.png'),
+          size: result.data_url.length,
+          data_url: result.data_url,
+          interpretation: null,
+          drawn: {
+            width: Number(result.width) || 0,
+            height: Number(result.height) || 0,
+            strokes: Number(result.strokes) || 0,
+            tools: Array.isArray(result.tools) ? result.tools.slice(0, 12) : [],
+            starter_seed: Number.isInteger(result.starter_seed)
+              ? result.starter_seed : null,
+            land_share: Number(result.land_share) || 0,
+            // Rivers travel as longitude/latitude polylines and labels as
+            // named points, so the server can keep them beside the world
+            // without knowing the canvas size.
+            rivers: (Array.isArray(result.rivers) ? result.rivers : []).slice(0, 64)
+              .map(river => ({
+                points: (river.geo || river.points || []).slice(0, 500)
+                  .map(point => [Number(point[0]), Number(point[1])])
+                  .filter(point => Number.isFinite(point[0]) && Number.isFinite(point[1])),
+              }))
+              .filter(river => river.points.length >= 2),
+            labels: (Array.isArray(result.labels) ? result.labels : []).slice(0, 200)
+              .map(label => ({
+                text: String(label.text || '').trim().slice(0, 80),
+                kind: String(label.kind || 'place'),
+                lat: Number(label.lat), lon: Number(label.lon),
+              }))
+              .filter(label => label.text && Number.isFinite(label.lat)
+                && Number.isFinite(label.lon)),
+          },
+        };
+        cleanup.kind = 'heightfield';
+        cleanup.sea_level = 0.5;
+        cleanup.despeckle = false;
+        cleanup.invert = false;
+        const status = node('terrain-heightfield-status');
+        if (status) status.textContent = 'Your drawing · reading the coastline…';
+        node('btn-clear-heightfield')?.classList.remove('hidden');
+        const input = node('terrain-heightfield-file');
+        if (input) input.value = '';
+        updateOverrideCount();
+        inspectImportSource();
+        return true;
+      }
+
+      /* A foundation map carried by a world recipe. It returns exactly as it
+         was confirmed elsewhere, minus the confirmation: the coastline check
+         runs again here, on the machine that will simulate it. */
+      function restoreUpload(upload) {
+        if (!upload?.data_url) return false;
+        const interpretation = upload.interpretation || {};
+        resetImportCleanup();
+        state.terrainImportOriginal = null;
+        state.terrainImportTrace = null;
+        state.terrainImportUpload = {
+          name: String(upload.name || 'recipe-foundation.png'),
+          size: Number(upload.size) || upload.data_url.length,
+          data_url: upload.data_url,
+          interpretation: null,
+        };
+        if (upload.drawn && typeof upload.drawn === 'object') {
+          state.terrainImportUpload.drawn = { ...upload.drawn, restored: true };
+        }
+        if (upload.traced && typeof upload.traced === 'object') {
+          state.terrainImportUpload.traced = { ...upload.traced };
+        }
+        cleanup.kind = interpretation.kind || 'auto';
+        cleanup.sea_level = Number.isFinite(Number(interpretation.sea_level))
+          ? Number(interpretation.sea_level) : null;
+        cleanup.ocean_sensitivity = Number.isFinite(Number(interpretation.ocean_sensitivity))
+          ? Number(interpretation.ocean_sensitivity) : 0.22;
+        cleanup.complete_world = Boolean(interpretation.complete_world);
+        cleanup.coverage_fraction = Number.isFinite(Number(interpretation.coverage_fraction))
+          ? Number(interpretation.coverage_fraction) : 0.68;
+        const operations = new Set((interpretation.operations || [])
+          .map(step => String(step?.op || '')));
+        cleanup.invert = operations.has('invert');
+        cleanup.remove_ink = operations.has('remove_ink');
+        cleanup.despeckle = operations.has('despeckle');
+        const status = node('terrain-heightfield-status');
+        if (status) {
+          status.textContent = `${state.terrainImportUpload.name} · from a world recipe · reading the coastline…`;
+        }
+        node('btn-clear-heightfield')?.classList.remove('hidden');
+        const input = node('terrain-heightfield-file');
+        if (input) input.value = '';
         updateOverrideCount();
         inspectImportSource();
         return true;
@@ -461,6 +587,7 @@
         loadImportLimits();
         listen(input, 'change', () => readImportFile(input.files?.[0]));
         listen(node('btn-clear-heightfield'), 'click', clearTerrainImport);
+        listen(node('btn-draw-world'), 'click', () => openCanvas());
         ['dragenter', 'dragover'].forEach(name => listen(drop, name, event => {
           event.preventDefault();
           drop.classList.add('dropping');
@@ -516,6 +643,7 @@
         });
         listen(panel, 'click', event => {
           const target = event.target;
+          if (target.closest?.('[data-import-draw]')) { openCanvas(); return; }
           if (target.closest?.('[data-import-trace]')) { openViewer('trace'); return; }
           if (target.closest?.('[data-import-untrace]')) { discardTrace(); return; }
           if (target.closest?.('[data-import-zoom]')) { openViewer('inspect'); return; }
@@ -550,6 +678,8 @@
         scheduleInspection,
         openViewer,
         applyTrace,
+        applyDrawing,
+        restoreUpload,
         discardTrace,
       });
     }

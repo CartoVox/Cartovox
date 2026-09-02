@@ -1164,8 +1164,15 @@
             </div>
             <label class="brief-field">
               <span>World thesis</span>
-              <textarea id="brief-thesis" rows="3" placeholder="A warm inner sea binds rival shores; the north is glaciated and difficult."></textarea>
+              <textarea id="brief-thesis" rows="5" placeholder="What the world is, what is scarce or contested, and what the map must show. A warm inner sea binds rival shores; the north is glaciated and difficult. Seafaring cities ring the sea. The map must show the narrow mouth to the ocean."></textarea>
             </label>
+            <!-- The thesis is read, not just stored: each landform, climate
+                 and way of life it names is checked against the controls
+                 below and can be applied to them with one click. -->
+            <div class="brief-thesis-tools">
+              <button type="button" id="btn-brief-example" class="text-btn">Use an example thesis</button>
+            </div>
+            <div id="brief-thesis-reading" class="thesis-reading" aria-live="polite"></div>
             <label class="brief-field">
               <span>Story frame</span>
               <select id="brief-story-frame">
@@ -2909,6 +2916,13 @@
                 <button id="btn-settings-import-recipe" class="btn btn-ghost btn-sm">Import recipe</button>
                 <input type="file" id="settings-recipe-file" accept="application/json,.json"
                        aria-label="Choose a recipe file to import" hidden>
+                <!-- A world recipe is the whole generation, not just the
+                     settings sheet: seed, brief, nations, plates, foundation
+                     map and output options, from one saved world. -->
+                <button id="btn-settings-import-world-recipe" class="btn btn-ghost btn-sm"
+                        title="Load a shared world recipe: seed, settings, brief, nations, tectonic intent and foundation map">Import world recipe</button>
+                <input type="file" id="settings-world-recipe-file" accept="application/json,.json"
+                       aria-label="Choose a world recipe file to import" hidden>
               </div>
               <p id="settings-recipe-status" class="side-note" role="status" aria-live="polite"></p>
             </div>
@@ -2934,6 +2948,21 @@
                    surfaced minutes later, in a world the author had not
                    drawn. -->
               <div id="import-workshop" class="import-workshop hidden"></div>
+            </div>
+            <!-- The other way to own a coastline: draw it. The canvas leaves
+                 through the same workshop as an upload, so the drawn world
+                 gets the same coastline check and provenance as an import. -->
+            <div class="heightfield-upload blank-canvas-entry">
+              <span class="eyebrow">Blank canvas</span>
+              <strong>Draw a world from scratch</strong>
+              <p>Start from an empty ocean. Raise continents, mountains and
+                 valleys with brushes, or scatter a seeded starting shape and
+                 sculpt it. Atlas then reads the drawing exactly like an
+                 imported heightmap: your coastline and relief are kept, and
+                 climate, rivers, biomes, settlements and lore are simulated
+                 on top.</p>
+              <button type="button" class="btn btn-ghost btn-sm btn-block"
+                      id="btn-draw-world">Open the blank canvas</button>
             </div>
             <div id="settings-override-count" class="side-note">No overrides — using preset defaults.</div>
             <!-- What the preset supplied versus what you changed, and how far
@@ -3280,6 +3309,92 @@
           <p id="import-viewer-help" class="side-note"></p>
           <p id="import-viewer-status" class="import-viewer-status"></p>
           <button type="button" class="btn btn-primary hidden" id="import-viewer-apply">Use traced coastline</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Blank canvas: an empty ocean the author raises land out of. -->
+    <div id="world-canvas" class="modal world-canvas hidden" role="dialog" aria-modal="true"
+         aria-labelledby="world-canvas-title">
+      <div class="modal-content world-canvas-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">Blank canvas · before any simulation</span>
+            <h2 id="world-canvas-title">Draw your world</h2>
+          </div>
+          <button type="button" class="close-modal" id="world-canvas-close" aria-label="Close">&times;</button>
+        </div>
+        <div class="world-canvas-toolbar">
+          <div class="world-canvas-group" role="group" aria-label="Brushes">
+            <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-land" id="world-canvas-tool-land" aria-pressed="true" title="Land (1)">Land</button>
+            <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-water" id="world-canvas-tool-water" aria-pressed="false" title="Water (2)">Water</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-raise" aria-pressed="false" title="Raise (3)">Raise</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-lower" aria-pressed="false" title="Lower (4)">Lower</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-smooth" aria-pressed="false" title="Smooth (5)">Smooth</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-flatten" aria-pressed="false" title="Flatten (6)">Flatten</button>
+            <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-river" id="world-canvas-tool-river" aria-pressed="false" title="River (7)">River</button>
+            <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-label" id="world-canvas-tool-label" aria-pressed="false" title="Label (8)">Label</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-pan" aria-pressed="false" title="Pan (P)">Pan</button>
+          </div>
+          <label class="world-canvas-group world-canvas-slider">
+            <span>Size <b id="world-canvas-radius-label">40</b></span>
+            <input type="range" id="world-canvas-radius" min="3" max="200" step="1" value="40" aria-label="Brush size">
+          </label>
+          <label class="world-canvas-group world-canvas-slider">
+            <span>Strength</span>
+            <input type="range" id="world-canvas-strength" min="0.05" max="1" step="0.05" value="0.7" aria-label="Brush strength">
+          </label>
+          <label class="world-canvas-group world-canvas-slider">
+            <span>Hard edge</span>
+            <input type="range" id="world-canvas-hardness" min="0" max="1" step="0.05" value="0.5" aria-label="Brush edge hardness">
+          </label>
+          <div class="world-canvas-group" role="group" aria-label="History">
+            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-undo" title="Undo (Ctrl/Cmd+Z)">Undo</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-redo" title="Redo (Ctrl/Cmd+Shift+Z)">Redo</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-clear" title="Return the whole canvas to open ocean">Clear</button>
+          </div>
+          <div class="world-canvas-group" role="group" aria-label="Starting shape">
+            <input type="text" inputmode="numeric" class="world-canvas-seed" id="world-canvas-seed" placeholder="seed" aria-label="Starting-shape seed">
+            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-starter" title="Replace the canvas with a seeded starting world to sculpt">Scatter continents</button>
+          </div>
+          <label class="world-canvas-group switch">
+            <input type="checkbox" id="world-canvas-grid" checked>
+            <span class="switch-text"><strong>Graticule</strong></span>
+          </label>
+          <div class="world-canvas-group" role="group" aria-label="Zoom">
+            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-out" title="Zoom out (-)">&minus;</button>
+            <span id="world-canvas-zoom-label" class="world-canvas-zoom">100%</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-in" title="Zoom in (+)">+</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-fit" title="Fit the world (0)">Fit</button>
+          </div>
+        </div>
+        <div id="world-canvas-stage" class="world-canvas-stage" tabindex="0">
+          <canvas id="world-canvas-canvas" aria-label="Blank world canvas: an equirectangular map that wraps east to west"></canvas>
+          <!-- One small form for naming things, placed beside the click. -->
+          <form id="world-canvas-label-editor" class="world-canvas-label-editor hidden" aria-label="Label">
+            <input type="text" id="world-canvas-label-text" maxlength="80" placeholder="Name"
+                   aria-label="Label text" autocomplete="off">
+            <select id="world-canvas-label-kind" aria-label="Label kind">
+              <option value="place">Place</option>
+              <option value="region">Region or realm</option>
+              <option value="water">Sea or lake</option>
+              <option value="range">Mountains</option>
+              <option value="river">River</option>
+            </select>
+            <div class="world-canvas-label-actions">
+              <button type="submit" class="btn btn-primary btn-sm" id="world-canvas-label-save">Save</button>
+              <button type="button" class="btn btn-ghost btn-sm hidden" id="world-canvas-label-delete">Delete</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-label-cancel">Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div class="modal-foot world-canvas-foot">
+          <p id="world-canvas-hint" class="side-note"></p>
+          <p id="world-canvas-status" class="world-canvas-status"></p>
+          <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-open" title="Reopen a drawing saved from this canvas">Open drawing</button>
+          <input type="file" id="world-canvas-file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Choose a saved drawing">
+          <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-download" title="Save the drawing as a grayscale heightmap PNG">Save drawing</button>
+          <button type="button" class="btn btn-primary" id="world-canvas-apply">Use this drawing</button>
         </div>
       </div>
     </div>
@@ -3633,8 +3748,10 @@
   <script src="advanced-settings.js"></script>
   <script src="celestial-settings.js"></script>
   <script src="import-viewer.js"></script>
+  <script src="world-canvas.js"></script>
   <script src="import-workshop.js"></script>
   <script src="generation-recipes.js"></script>
+  <script src="world-recipe.js"></script>
   <script src="create-workflow.js"></script>
   <script src="create-routing.js"></script>
   <script src="creation-checklist.js"></script>

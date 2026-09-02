@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from world.brief import list_starter_briefs
+from world.brief import list_starter_briefs, read_thesis
 from world.celestial import describe as describe_celestial
 from world.config import CONFIG, apply_dict_overrides
 from world.planet_classes import (
@@ -52,6 +52,18 @@ def get_briefs() -> JsonResponse:
     """Return every starter brief without changing its response envelope."""
 
     return JsonResponse({"briefs": list_starter_briefs()})
+
+
+def post_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
+    """Read a thesis against the structured brief; suggest, never change."""
+
+    thesis = body.get("thesis")
+    if thesis is not None and not isinstance(thesis, str):
+        return JsonResponse({"error": "thesis must be text"}, 400)
+    if isinstance(thesis, str) and len(thesis) > 4000:
+        return JsonResponse({"error": "A thesis is at most 4000 characters"}, 400)
+    brief = body.get("brief") if isinstance(body.get("brief"), dict) else None
+    return JsonResponse(read_thesis(thesis or "", brief))
 
 
 def post_planet_class_resolution(body: Mapping[str, Any]) -> JsonResponse:

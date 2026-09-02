@@ -1,0 +1,340 @@
+/* Atlas Studio world recipes: one file that rebuilds a world somewhere else.
+
+   A settings recipe holds the changes an author made to a preset. A world
+   recipe holds everything a generation was made from — seed, preset, those
+   changes, the World Brief, described nations, tectonic intent, output
+   options and the foundation map — so a world can be handed to another
+   author, or rebuilt exactly, from one JSON file. The server validates the
+   file with the same normalisers it uses for live input; this module only
+   moves the result onto the Create sheet, in the order the sheet expects. */
+(function attachAtlasWorldRecipe(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasWorldRecipe = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function worldRecipeModule() {
+    'use strict';
+
+    const RECIPE_KIND = 'atlas-world-recipe';
+    const MAX_RECIPE_BYTES = 48 * 1024 * 1024;
+
+    function slug(value) {
+      return String(value || '').replace(/[^a-z0-9]+/gi, '-')
+        .replace(/^-+|-+$/g, '').toLowerCase();
+    }
+
+    function fileName(recipe) {
+      const name = slug(recipe?.world_name || recipe?.source_world?.name)
+        || 'atlas-world';
+      const seed = Number.isInteger(recipe?.seed) ? `-seed-${recipe.seed}` : '';
+      return `${name}${seed}.atlas-recipe.json`;
+    }
+
+    /** The cheap checks a client can make before asking the server. */
+    function shapeProblems(raw) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return ['A world recipe must be a JSON object.'];
+      }
+      if (raw.kind !== RECIPE_KIND) {
+        if (raw.overrides && typeof raw.overrides === 'object' && !('seed' in raw)) {
+          return ['This is a settings recipe, not a world recipe. Use Import recipe for it.'];
+        }
+        return ['This file is not an Atlas world recipe.'];
+      }
+      return [];
+    }
+
+    /** One sentence for a confirmation dialog, from the server's summary. */
+    function describe(summary, options = {}) {
+      if (!summary) return '';
+      const includeSeed = options.includeSeed !== false;
+      const parts = [];
+      if (includeSeed && Number.isInteger(summary.seed)) parts.push(`seed ${summary.seed}`);
+      parts.push(`the ${summary.preset || 'balanced'} preset`);
+      if (summary.override_count) {
+        parts.push(`${summary.override_count} changed setting${
+          summary.override_count === 1 ? '' : 's'}`);
+      }
+      if (summary.has_brief) parts.push(summary.has_thesis ? 'the World Brief and thesis' : 'the World Brief');
+      if (summary.realm_count) {
+        parts.push(`${summary.realm_count} described nation${summary.realm_count === 1 ? '' : 's'}`);
+      }
+      if (summary.has_tectonic_intent) parts.push('a tectonic intent');
+      if (summary.has_terrain) {
+        parts.push(summary.terrain_drawn
+          ? 'the hand-drawn foundation (you confirm its coastline again)'
+          : 'the imported foundation map (you confirm its coastline again)');
+      }
+      parts.push(summary.quick ? 'Quick output' : 'full output');
+      const last = parts.pop();
+      const list = parts.length ? `${parts.join(', ')} and ${last}` : last;
+      return `Loads ${list} onto the Create sheet. ${includeSeed && Number.isInteger(summary.seed)
+        ? 'With the same seed, generating again rebuilds the same world.'
+        : 'Without the seed you get a different world built the same way.'} Nothing generates until you ask.`;
+    }
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const state = context.state || {};
+      const request = context.fetch;
+      if (typeof request !== 'function') {
+        throw new TypeError('AtlasWorldRecipe needs a fetch function');
+      }
+      const BlobClass = context.Blob;
+      const urlApi = context.URL || {};
+      const FileReaderClass = context.FileReader;
+      const requestConfirmation = context.requestConfirmation || (async () => true);
+      const announce = context.announce || (() => {});
+      const setStatus = context.setStatus || (() => {});
+      const hooks = context.hooks || {};
+      const removeListeners = [];
+      let initialized = false;
+      let busy = false;
+
+      function node(id) {
+        return doc.getElementById?.(id) || null;
+      }
+
+      function listen(target, name, handler) {
+        if (!target?.addEventListener) return;
+        target.addEventListener(name, handler);
+        removeListeners.push(() => target.removeEventListener?.(name, handler));
+      }
+
+      async function fetchWorldRecipe(worldId) {
+        const response = await request(
+          `/api/worlds/${encodeURIComponent(worldId)}/recipe?embed_terrain=1`);
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || 'This world did not save what it was built with.');
+        }
+        return data;
+      }
+
+      async function inspect(raw) {
+        const response = await request('/api/recipe/inspect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ recipe: raw }),
+        });
+        const data = await response.json();
+        if (!response.ok && !Array.isArray(data.problems)) {
+          throw new Error(data.error || 'The recipe could not be checked.');
+        }
+        return data;
+      }
+
+      function download(recipe) {
+        if (!BlobClass || !urlApi.createObjectURL) return false;
+        const blob = new BlobClass([JSON.stringify(recipe, null, 2)],
+          { type: 'application/json' });
+        const url = urlApi.createObjectURL(blob);
+        const link = doc.createElement?.('a');
+        if (!link) return false;
+        link.href = url;
+        link.download = fileName(recipe);
+        link.click?.();
+        urlApi.revokeObjectURL?.(url);
+        return true;
+      }
+
+      async function exportWorld(worldId) {
+        if (!worldId) return null;
+        try {
+          const recipe = await fetchWorldRecipe(worldId);
+          if (!download(recipe)) throw new Error('Could not start the download.');
+          const notes = (recipe.notes || []).length
+            ? ` ${recipe.notes.length} note${recipe.notes.length === 1 ? '' : 's'} inside say what it cannot carry.`
+            : '';
+          setStatus(`Exported ${fileName(recipe)}. It holds the seed, preset, settings, brief, nations, tectonic intent and foundation map — no maps, lore or paths.${notes}`);
+          announce('success', 'World recipe exported', fileName(recipe),
+            'Anyone with Atlas Studio can import it in Create to rebuild this world.');
+          return recipe;
+        } catch (error) {
+          setStatus(error.message);
+          announce('failed', 'World recipe could not be exported', error.message,
+            'The world is unchanged.');
+          return null;
+        }
+      }
+
+      /** Move a validated recipe onto the Create sheet, in dependency order:
+          preset first (it decides the settings schema), then the settings,
+          then everything that sits on top of them. */
+      async function apply(recipe, options = {}) {
+        const includeSeed = options.includeSeed !== false;
+        const applied = [];
+        hooks.switchTab?.('explorer');
+        hooks.syncPresetUI?.(recipe.preset);
+        await hooks.loadSettingsSchema?.({ reset: true, values: recipe.overrides || {} });
+        applied.push(`${recipe.preset} preset`);
+        const count = Object.keys(recipe.overrides || {}).length;
+        if (count) applied.push(`${count} setting${count === 1 ? '' : 's'}`);
+        if (includeSeed && Number.isInteger(recipe.seed)) {
+          hooks.setSeed?.(recipe.seed);
+          applied.push(`seed ${recipe.seed}`);
+        }
+        if (recipe.brief) {
+          hooks.fillBrief?.(recipe.brief);
+          applied.push('World Brief');
+        }
+        const realms = hooks.applyNationBrief?.(recipe.nation_brief || null);
+        if (realms) applied.push(`${realms} nation${realms === 1 ? '' : 's'}`);
+        const intent = hooks.applyTectonicIntent?.(recipe.tectonic_intent || null);
+        if (intent) applied.push('tectonic intent');
+        if (recipe.terrain_import?.data_url) {
+          hooks.restoreTerrainUpload?.(recipe.terrain_import);
+          applied.push(recipe.terrain_import.drawn ? 'drawn foundation' : 'foundation map');
+        } else {
+          hooks.clearTerrainImport?.();
+        }
+        hooks.applyGenerationOptions?.({
+          quick: recipe.quick, atlas: recipe.atlas,
+          atlas_options: recipe.atlas_options,
+        });
+        hooks.updateOverrideCount?.();
+        hooks.renderCreateContractInputs?.();
+        hooks.loadCreationChecklist?.();
+        return applied;
+      }
+
+      async function confirmAndApply(result, options = {}) {
+        const problems = result?.problems || [];
+        if (!result?.recipe || problems.length) {
+          const message = problems[0] || 'The recipe could not be read.';
+          setStatus(message);
+          announce('failed', 'World recipe not loaded', message,
+            'Your Create sheet is unchanged.');
+          return null;
+        }
+        const summary = result.summary || {};
+        const notes = result.notes || [];
+        const label = options.label
+          || summary.world_name || result.recipe.source_world?.name || 'this recipe';
+        const confirmed = await requestConfirmation({
+          eyebrow: options.eyebrow || 'World recipe',
+          title: `Load ${label} into Create?`,
+          description: [describe(summary, options)]
+            .concat(notes.length ? [`Notes: ${notes.join(' ')}`] : [])
+            .concat(['This replaces the brief, nations, tectonic intent, imported terrain and settings currently on the sheet.'])
+            .join(' '),
+          confirmLabel: options.confirmLabel || 'Load into Create',
+        });
+        if (!confirmed) return null;
+        busy = true;
+        try {
+          const applied = await apply(result.recipe, options);
+          const terrainNote = result.recipe.terrain_import?.data_url
+            ? ' Confirm the foundation coastline in Advanced settings before generating.'
+            : '';
+          setStatus(`Loaded ${label}: ${applied.join(', ')}.${terrainNote}`);
+          announce('success', `Loaded ${label}`, applied.join(', '),
+            `${terrainNote.trim() || 'Nothing generates until you ask.'}${
+              notes.length ? ` ${notes.join(' ')}` : ''}`);
+          return applied;
+        } finally {
+          busy = false;
+        }
+      }
+
+      async function replicateWorld(worldId, options = {}) {
+        if (!worldId || busy) return null;
+        let result;
+        try {
+          const recipe = await fetchWorldRecipe(worldId);
+          result = await inspect(recipe);
+        } catch (error) {
+          setStatus(error.message);
+          announce('failed', 'World recipe could not be opened', error.message,
+            'The source world and your Create sheet are unchanged.');
+          return null;
+        }
+        const name = state.activeWorldData?.name || result.summary?.world_name || worldId;
+        return confirmAndApply(result, {
+          includeSeed: options.includeSeed !== false,
+          label: name,
+          eyebrow: 'Replicate this world',
+          confirmLabel: 'Load into Create',
+        });
+      }
+
+      function readFileText(file) {
+        return new Promise((resolve, reject) => {
+          if (!FileReaderClass) { reject(new Error('The browser could not read that file.')); return; }
+          const reader = new FileReaderClass();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('The browser could not read that file.'));
+          reader.readAsText(file);
+        });
+      }
+
+      async function importFile(file) {
+        if (!file || busy) return null;
+        if (file.size > MAX_RECIPE_BYTES) {
+          setStatus(`That file is larger than the ${Math.round(MAX_RECIPE_BYTES / 1024 / 1024)} MB a world recipe may be.`);
+          return null;
+        }
+        let raw;
+        try {
+          raw = JSON.parse(await readFileText(file));
+        } catch (error) {
+          setStatus(error.message === 'The browser could not read that file.'
+            ? error.message : 'That file is not valid JSON.');
+          return null;
+        }
+        const shape = shapeProblems(raw);
+        if (shape.length) {
+          setStatus(shape[0]);
+          return null;
+        }
+        let result;
+        try {
+          result = await inspect(raw);
+        } catch (error) {
+          setStatus(error.message);
+          return null;
+        }
+        return confirmAndApply(result, {
+          includeSeed: true,
+          label: raw.world_name || file.name,
+          eyebrow: 'Import world recipe',
+          confirmLabel: 'Load into Create',
+        });
+      }
+
+      function init() {
+        if (initialized) return true;
+        const button = node('btn-settings-import-world-recipe');
+        const input = node('settings-world-recipe-file');
+        if (!button || !input) return false;
+        initialized = true;
+        listen(button, 'click', () => input.click?.());
+        listen(input, 'change', async () => {
+          const file = input.files?.[0];
+          input.value = '';
+          await importFile(file);
+        });
+        return true;
+      }
+
+      function dispose() {
+        removeListeners.splice(0).forEach(remove => remove());
+        initialized = false;
+      }
+
+      return Object.freeze({
+        init,
+        dispose,
+        exportWorld,
+        replicateWorld,
+        importFile,
+        inspect,
+        apply,
+        confirmAndApply,
+        get busy() { return busy; },
+      });
+    }
+
+    return { create, fileName, shapeProblems, describe, RECIPE_KIND, MAX_RECIPE_BYTES };
+  }));

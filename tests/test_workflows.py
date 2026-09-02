@@ -25,9 +25,9 @@ class CatalogueTests(unittest.TestCase):
     def test_the_catalogue_validates(self):
         self.assertEqual(wf.validate(), [])
 
-    def test_all_three_starting_paths_are_offered(self):
+    def test_all_four_starting_paths_are_offered(self):
         self.assertEqual({row["id"] for row in wf.PATHS},
-                         {"generate", "import", "deep_time"})
+                         {"generate", "import", "draw", "deep_time"})
 
     def test_every_purpose_the_feedback_named_is_present(self):
         self.assertEqual({row["id"] for row in wf.PURPOSES},
@@ -104,8 +104,25 @@ class DestinationTests(unittest.TestCase):
             self.assertIn(f'id="{next_action["element"]}"', markup, path_id)
 
     def test_every_action_names_a_real_tab(self):
-        for step in wf.resolve("import", "climate")["steps"]:
-            self.assertIn(step["tab"], wf.TABS)
+        for path_id in ("import", "draw"):
+            for step in wf.resolve(path_id, "climate")["steps"]:
+                self.assertIn(step["tab"], wf.TABS)
+
+    def test_the_drawn_world_route_opens_the_canvas_then_reviews_then_commits(self):
+        # Drawing a world is the import pipeline with the author holding the
+        # brush, so it must end on the same review-and-commit controls.
+        markup = (WEB / "index.html").read_text(encoding="utf-8")
+        resolved = wf.resolve("draw", "writing")
+        self.assertEqual(
+            [step.get("element") for step in resolved["steps"]],
+            ["btn-draw-world", "import-workshop", "btn-generate-full"])
+        for step in resolved["steps"]:
+            self.assertIn(f'id="{step["element"]}"', markup, step["label"])
+        surface = resolved["create_surface"]
+        self.assertTrue(surface["show_generation_toolbar"])
+        self.assertFalse(surface["show_candidate_search"])
+        self.assertFalse(surface["show_checklist"])
+        self.assertEqual(resolved["next_action"]["element"], "btn-draw-world")
 
 
 class ConfigTests(unittest.TestCase):

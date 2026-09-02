@@ -4576,6 +4576,27 @@ input[type=range]::-moz-range-thumb {
   text-transform: none;
 }
 .brief-field textarea { min-height: 84px; resize: vertical; }
+.brief-thesis-tools { display: flex; justify-content: flex-end; margin: -8px 0 8px; }
+.brief-thesis-tools .text-btn { padding: 0; font-size: 0.6875rem; }
+.thesis-reading { margin-bottom: 13px; font-size: 0.71875rem; line-height: 1.45; color: var(--ink-3); }
+.thesis-reading:empty { display: none; }
+.thesis-reading-empty { margin: 0; }
+.thesis-reading-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.thesis-reading-head strong { color: var(--ink); font-size: 0.75rem; }
+.thesis-reading-head .text-btn { padding: 0; font-size: 0.6875rem; }
+.thesis-cues, .thesis-advice { margin: 6px 0 0; padding: 0; list-style: none; }
+.thesis-cue {
+  display: flex; justify-content: space-between; gap: 10px; align-items: baseline;
+  padding: 4px 8px; margin-top: 3px; border-radius: var(--r-sm);
+  border-left: 2px solid var(--line-strong); background: var(--bg-sunken);
+}
+.thesis-cue.differs { border-left-color: var(--accent); }
+.thesis-cue.agrees { opacity: 0.72; }
+.thesis-cue em { font-style: normal; color: var(--ink-3); }
+.thesis-cue .text-btn { padding: 0; font-size: 0.6875rem; white-space: nowrap; }
+.thesis-advice li { margin-top: 4px; padding-left: 12px; position: relative; }
+.thesis-advice li::before { content: "·"; position: absolute; left: 2px; }
+.build-record-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .brief-field input:focus,
 .brief-field select:focus,
 .brief-field textarea:focus,
@@ -7870,6 +7891,64 @@ body.world-map-focused #tab-studio #world-planet,
 body.world-map-focused #tab-studio #map-measure-panel,
 body.world-map-focused #tab-studio #measure-map-overlay,
 body.world-map-focused #tab-studio #map-layer-legend { display: none; }
+
+/* ---- blank canvas: raise a world out of an empty ocean ------------------- */
+#world-canvas { z-index: 400; }
+.world-canvas-content {
+  width: min(1500px, 100%); height: min(92vh, 1000px); max-height: none;
+}
+.world-canvas-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  padding: 8px 14px; border-bottom: 1px solid var(--line);
+  background: var(--bg-panel);
+}
+.world-canvas-group { display: inline-flex; align-items: center; gap: 6px; }
+.world-canvas-group > span, .world-canvas-group .switch-text { font-size: 0.7rem; color: var(--ink-3); }
+.world-canvas-slider input { width: 92px; }
+.world-canvas-slider b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+.world-canvas-zoom { min-width: 3.5em; text-align: center; font-variant-numeric: tabular-nums; color: var(--ink); }
+.world-canvas-seed {
+  width: 84px; height: 28px; padding: 0 8px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm);
+  background: var(--bg-sunken); color: var(--ink); font: inherit; font-size: 0.75rem;
+}
+.world-canvas-toolbar .btn.active { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
+.world-canvas-tool-land.active { color: #c8ff9a; border-color: #8fd66a; background: rgba(112,196,96,.18); }
+.world-canvas-tool-water.active { color: #8ec5ff; border-color: #5a9ee6; background: rgba(56,132,214,.18); }
+.world-canvas-stage {
+  position: relative; flex: 1 1 auto; min-height: 240px; overflow: hidden;
+  background: #0b1526; cursor: crosshair; touch-action: none; outline: none;
+}
+.world-canvas-stage canvas { display: block; }
+.world-canvas-tool-river.active { color: #bfe3ff; border-color: #5fb4ff; background: rgba(95,180,255,.18); }
+.world-canvas-tool-label.active { color: #f7e6b0; border-color: #d8b163; background: rgba(216,177,99,.18); }
+.world-canvas-label-editor {
+  position: absolute; z-index: 2; display: grid; gap: 6px; width: 240px;
+  padding: 10px; border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: var(--bg-panel); box-shadow: var(--shadow-3);
+}
+.world-canvas-label-editor input, .world-canvas-label-editor select {
+  height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm);
+  background: var(--bg-sunken); color: var(--ink); font: inherit; font-size: 0.8rem;
+}
+.world-canvas-label-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.lore-marker.lore-label .lore-label-anchor { fill: var(--marker-colour); stroke: rgba(8,12,20,.85); stroke-width: 1; }
+.lore-label-text {
+  fill: var(--marker-colour); font: 600 0.6875rem 'Inter', system-ui, sans-serif;
+  paint-order: stroke fill; stroke: rgba(8,12,20,.85); stroke-width: 3px; stroke-linejoin: round;
+  pointer-events: none;
+}
+.lore-label.is-region .lore-label-text, .lore-label.is-range .lore-label-text {
+  font-family: 'Cinzel', Georgia, serif; text-transform: uppercase; letter-spacing: .07em; font-size: 0.75rem;
+}
+.lore-label.is-water .lore-label-text, .lore-label.is-river .lore-label-text {
+  font-family: 'Newsreader', Georgia, serif; font-style: italic; font-weight: 500;
+}
+.lore-route.is-drawn_rivers { stroke-dasharray: 5 3; stroke-width: 1.6; }
+.world-canvas-foot { align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.world-canvas-foot .side-note { margin: 0; flex: 1 1 240px; }
+.world-canvas-status { margin: 0; flex: 1 1 200px; font-size: 0.7rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.blank-canvas-entry .btn-block { justify-self: stretch; }
 
 /* ---- import viewer: zoom and hand-traced coastlines ---------------------- */
 #import-viewer { z-index: 400; }

@@ -184,6 +184,20 @@ def get_project_backup(world_id: str, world_dir: str, query: Query,
         content_type="application/zip")
 
 
+def get_world_recipe(world_id: str, world_dir: str, query: Query,
+                     _params: Mapping[str, str]) -> RouteResponse:
+    """Everything this world was built from, as one shareable JSON document."""
+    from world.world_recipe import build_recipe
+    embed = query_flag(query, "embed_terrain", True)
+    try:
+        recipe = build_recipe(world_dir, embed_terrain=embed)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return JsonResponse(recipe)
+
+
 def get_scientific_zip(world_id: str, world_dir: str, _query: Query,
                        _params: Mapping[str, str]) -> RouteResponse:
     try:
@@ -251,6 +265,7 @@ WORLD_EXPORT_ROUTES = (
                  "export/vector_zip", get_vector_zip),
     _world_route("/api/worlds/{world_id}/export/project_backup",
                  "export/project_backup", get_project_backup),
+    _world_route("/api/worlds/{world_id}/recipe", "recipe", get_world_recipe),
     _world_route("/api/worlds/{world_id}/export/scientific_zip",
                  "export/scientific_zip", get_scientific_zip),
     _world_route("/api/worlds/{world_id}/handbooks/zip", "handbooks/zip",

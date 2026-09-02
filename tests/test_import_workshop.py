@@ -513,6 +513,65 @@ class InspectTests(unittest.TestCase):
             plain = _terrain_upload(upload, root)
         self.assertNotIn("traced_outline", plain["preparation"]["report"])
 
+    def test_a_blank_canvas_drawing_keeps_its_provenance_through_the_upload(self):
+        import base64
+        from studio_routes.jobs import _terrain_upload
+
+        # What the canvas exports: a grayscale heightfield with the ocean at
+        # 0.30, lowland at 0.58, and a raised range, sea level at 0.5.
+        grey = np.full((64, 128), 77, dtype=np.uint8)
+        grey[12:52, 20:100] = 148
+        grey[28:36, 40:80] = 230
+        buffer = io.BytesIO()
+        Image.fromarray(grey, mode="L").save(buffer, "PNG")
+        data_url = "data:image/png;base64," + base64.b64encode(
+            buffer.getvalue()).decode("ascii")
+        upload = {
+            "name": "drawn-world.png", "data_url": data_url,
+            "drawn": {"width": 128, "height": 64, "strokes": 9,
+                      "tools": ["land", "raise", "water"], "starter_seed": 4471,
+                      "land_share": 0.39,
+                      "rivers": [{"points": [[-20.0, 30.0], [-10.0, 25.5], [0.0, 20.0]]},
+                                 {"points": [[5, 5]]}],
+                      "labels": [{"text": "Ashford", "kind": "place",
+                                  "lat": 12.5, "lon": -30.25},
+                                 {"text": "", "kind": "place", "lat": 0, "lon": 0}]},
+            "interpretation": {"confirmed": True, "kind": "heightfield",
+                               "operations": [], "sea_level": 0.5},
+        }
+        with tempfile.TemporaryDirectory() as root:
+            prepared = _terrain_upload(upload, root)
+        report = prepared["preparation"]["report"]
+        self.assertEqual(report["drawn_canvas"], {
+            "canvas_width": 128, "canvas_height": 64, "strokes": 9,
+            "tools_used": ["land", "raise", "water"], "starter_seed": 4471,
+            "land_share": 0.39,
+            "rivers": [{"points": [[-20.0, 30.0], [-10.0, 25.5], [0.0, 20.0]]}],
+            "labels": [{"text": "Ashford", "kind": "place",
+                        "lon": -30.25, "lat": 12.5}],
+            "river_count": 1, "label_count": 1})
+        self.assertEqual(report["using_kind"], "heightfield")
+        self.assertEqual(prepared["preparation"]["terrain_image_mode"],
+                         "heightfield")
+        self.assertEqual(
+            prepared["preparation"]["terrain_sea_level_fraction"], 0.5)
+        self.assertAlmostEqual(report["realized_land_fraction"], 0.39, places=2)
+        # The relief survives: the exported PNG is the surface itself, not a
+        # two-colour mask.
+        with Image.open(io.BytesIO(prepared["preparation"]["data"])) as image:
+            levels = sorted(v for _, v in image.convert("L").getcolors())
+        self.assertEqual(levels, [77, 148, 230])
+        # A starter seed that is not an integer is not invented.
+        upload["drawn"]["starter_seed"] = None
+        with tempfile.TemporaryDirectory() as root:
+            plain = _terrain_upload(upload, root)
+        self.assertIsNone(
+            plain["preparation"]["report"]["drawn_canvas"]["starter_seed"])
+        del upload["drawn"]
+        with tempfile.TemporaryDirectory() as root:
+            plain = _terrain_upload(upload, root)
+        self.assertNotIn("drawn_canvas", plain["preparation"]["report"])
+
     def test_world_completion_places_the_import_on_a_global_coverage_mask(self):
         rgb = np.zeros((60, 80, 3), dtype=np.uint8)
         rgb[:] = (24, 72, 156)

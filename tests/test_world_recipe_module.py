@@ -1,0 +1,385 @@
+"""Executable contracts for world recipes on the client: export, import,
+replicate, and the domain hooks a recipe is applied through."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+pytestmark = pytest.mark.skipif(
+    not NODE, reason="node is required to exercise browser modules")
+
+
+def _run(script):
+    modules = {name: (WEB / f"{name}.js").as_posix() for name in (
+        "world-recipe", "nation-brief", "tectonic-director", "import-workshop",
+        "create-generation-controls", "world-brief")}
+    source = textwrap.dedent(f"""
+      const recipeModule=require({json.dumps(modules['world-recipe'])});
+      const nationModule=require({json.dumps(modules['nation-brief'])});
+      const directorModule=require({json.dumps(modules['tectonic-director'])});
+      const workshopModule=require({json.dumps(modules['import-workshop'])});
+      const controlsModule=require({json.dumps(modules['create-generation-controls'])});
+      const briefModule=require({json.dumps(modules['world-brief'])});
+      function classList(initial=[]){{return {{values:new Set(initial),
+        add(name){{this.values.add(name);}},remove(name){{this.values.delete(name);}},
+        toggle(name,on){{if(on===undefined)on=!this.values.has(name);
+          if(on)this.values.add(name);else this.values.delete(name);}},
+        contains(name){{return this.values.has(name);}}}};}}
+      const nodes={{}};
+      function node(id){{return nodes[id]||(nodes[id]={{id,value:'',checked:false,files:[],
+        disabled:false,hidden:false,title:'',textContent:'',innerHTML:'',dataset:{{}},
+        style:{{}},options:[],classList:classList(),listeners:{{}},
+        get selectedOptions(){{return this.options.filter(row=>row.selected);}},
+        addEventListener(name,handler){{this.listeners[name]=handler;}},
+        removeEventListener(name,handler){{if(this.listeners[name]===handler)delete this.listeners[name];}},
+        setAttribute(){{}},click(){{this.clicked=(this.clicked||0)+1;}},
+        querySelector:()=>null,querySelectorAll:()=>[]}});}}
+      const document={{getElementById:node,createElement:()=>({{href:'',download:'',
+        click(){{globalThis.downloaded=this.download;}}}}),
+        querySelectorAll(selector){{const match=/^#([^ ]+) option$/.exec(selector);
+          return match?(node(match[1]).options||[]):[];}}}};
+      const stored=new Map();const storage={{getItem:key=>stored.get(key)??null,
+        setItem:(key,value)=>stored.set(key,value),removeItem:key=>stored.delete(key)}};
+      let timerId=0;const timers=new Map();
+      const timing={{setTimeout:(callback,delay)=>{{const id=++timerId;timers.set(id,{{callback,delay}});return id;}},
+        clearTimeout:id=>timers.delete(id)}};
+      function runTimers(){{for(const [id,timer] of [...timers.entries()]){{timers.delete(id);timer.callback();}}}}
+      class Blob {{constructor(parts,options){{this.text=parts.join('');this.type=options?.type;globalThis.lastBlob=this;}}}}
+      const URL={{createObjectURL:()=>'blob:recipe',revokeObjectURL(){{}}}};
+      const state={{activeWorldId:'world_1',activeWorldData:{{name:'Tapurangi'}},activeBrief:null,
+        activePreset:'balanced',briefStarters:[],presets:[{{id:'balanced'}},{{id:'inland_sea'}}]}};
+      (async()=>{{
+        {script}
+      }})().catch(error=>{{console.error(error);process.exitCode=1;}});
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True,
+                            text=True, timeout=120)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+RECIPE = {
+    "kind": "atlas-world-recipe", "schema_version": 1, "world_name": "Tapurangi",
+    "seed": 4471, "preset": "inland_sea", "quick": True, "atlas": False,
+    "atlas_options": {"quality": "draft", "label_output": "named",
+                      "include_continents": False},
+    "overrides": {"relief_scale": 1.3},
+    "brief": {"thesis": "A warm inner sea.", "topology": {"archetype": "inland_sea"}},
+    "nation_brief": {"realms": [{"id": "realm_1", "name": "Ashford", "capital": "Ash",
+                                 "homeland": {"lat": 12.5, "lon": -30, "radius_km": 600}}]},
+    "tectonic_intent": {"name": "Ash plates",
+                        "plates": [{"id": "p1", "name": "Ash", "lat": 10, "lon": 20,
+                                    "drift_bearing_deg": 90, "bearing_is_authored": False},
+                                   {"id": "p2", "name": "Bay", "lat": -10, "lon": 60,
+                                    "drift_bearing_deg": 45, "bearing_is_authored": True}],
+                        "cratons": [{"id": "c1", "name": "Old", "lat": 0, "lon": 0,
+                                     "radius_km": 1400}],
+                        "hotspots": [{"id": "h1", "name": "Plume", "lat": 5, "lon": 5,
+                                      "chain_length": None}],
+                        "margins": [{"id": "m1", "between": ["p1", "p2"],
+                                     "kind": "converge"}]},
+    "terrain_import": {"name": "source_map_original.png",
+                       "data_url": "data:image/png;base64,AAAA", "size": 3,
+                       "interpretation": {"kind": "heightfield", "sea_level": 0.5,
+                                          "operations": [{"op": "despeckle"}],
+                                          "complete_world": True,
+                                          "coverage_fraction": 0.5, "confirmed": False},
+                       "drawn": {"strokes": 3, "rivers": [], "labels": []}},
+}
+
+
+def test_pure_helpers_name_files_and_refuse_the_wrong_kind_of_file():
+    result = _run("""
+      const m=recipeModule;
+      process.stdout.write(JSON.stringify({
+        name:m.fileName({world_name:'Sea of Glass!',seed:12}),
+        bare:m.fileName({}),
+        ok:m.shapeProblems({kind:m.RECIPE_KIND,seed:1}),
+        settings:m.shapeProblems({name:'x',preset:'balanced',overrides:{a:1}}),
+        other:m.shapeProblems({hello:1}),array:m.shapeProblems([1]),
+        line:m.describe({seed:4471,preset:'inland_sea',override_count:2,has_brief:true,
+          has_thesis:true,realm_count:1,has_tectonic_intent:true,has_terrain:true,
+          terrain_drawn:true,quick:true}),
+        noSeed:m.describe({preset:'balanced',override_count:0,quick:false},{includeSeed:false})}));
+    """)
+    assert result["name"] == "sea-of-glass-seed-12.atlas-recipe.json"
+    assert result["bare"] == "atlas-world.atlas-recipe.json"
+    assert result["ok"] == []
+    assert "settings recipe" in result["settings"][0]
+    assert "not an Atlas world recipe" in result["other"][0]
+    assert "JSON object" in result["array"][0]
+    assert result["line"].startswith("Loads seed 4471, the inland_sea preset, 2 changed settings, "
+                                     "the World Brief and thesis, 1 described nation, "
+                                     "a tectonic intent, the hand-drawn foundation")
+    assert "same seed" in result["line"]
+    assert "different world built the same way" in result["noSeed"]
+
+
+def test_replicating_a_world_applies_every_input_in_dependency_order():
+    result = _run(f"""
+      const recipe={json.dumps(RECIPE)};
+      const calls=[];const fetches=[];const announcements=[];const statuses=[];
+      const hooks=Object.fromEntries(['switchTab','syncPresetUI','setSeed','fillBrief',
+        'clearTerrainImport','updateOverrideCount','renderCreateContractInputs',
+        'loadCreationChecklist','restoreTerrainUpload','applyGenerationOptions']
+        .map(name=>[name,(...args)=>{{calls.push([name,...args]);return true;}}]));
+      hooks.loadSettingsSchema=async options=>{{calls.push(['loadSettingsSchema',options]);}};
+      hooks.applyNationBrief=doc=>{{calls.push(['applyNationBrief',doc]);return doc?doc.realms.length:0;}};
+      hooks.applyTectonicIntent=doc=>{{calls.push(['applyTectonicIntent',doc]);return doc?{{}}:null;}};
+      let confirmations=0;
+      const controller=recipeModule.create({{document,state,Blob,URL,hooks,
+        fetch:async(url,options)=>{{fetches.push({{url,method:options?.method||'GET'}});
+          if(url.startsWith('/api/worlds/'))return {{ok:true,json:async()=>recipe}};
+          const body=JSON.parse(options.body).recipe;
+          return {{ok:true,json:async()=>({{recipe:body,notes:['one note'],problems:[],
+            summary:{{seed:body.seed,preset:body.preset,override_count:1,has_brief:true,
+              has_thesis:true,realm_count:1,has_tectonic_intent:true,has_terrain:true,
+              terrain_drawn:true,quick:true,world_name:'Tapurangi'}}}})}};}},
+        requestConfirmation:async options=>{{confirmations++;globalThis.dialog=options;return true;}},
+        announce:(...args)=>announcements.push(args),setStatus:message=>statuses.push(message)}});
+      const applied=await controller.replicateWorld('world_1');
+      process.stdout.write(JSON.stringify({{applied,fetches,confirmations,dialog:globalThis.dialog,
+        order:calls.map(call=>call[0]),
+        schema:calls.find(c=>c[0]==='loadSettingsSchema')[1],
+        seed:calls.find(c=>c[0]==='setSeed')[1],
+        brief:calls.find(c=>c[0]==='fillBrief')[1],
+        options:calls.find(c=>c[0]==='applyGenerationOptions')[1],
+        terrain:calls.find(c=>c[0]==='restoreTerrainUpload')[1].name,
+        cleared:calls.some(c=>c[0]==='clearTerrainImport'),
+        statuses,announcements}}));
+    """)
+    assert result["fetches"] == [
+        {"url": "/api/worlds/world_1/recipe?embed_terrain=1", "method": "GET"},
+        {"url": "/api/recipe/inspect", "method": "POST"}]
+    assert result["confirmations"] == 1
+    assert result["dialog"]["title"] == "Load Tapurangi into Create?"
+    assert "seed 4471" in result["dialog"]["description"]
+    assert "one note" in result["dialog"]["description"]
+    order = result["order"]
+    assert order[:3] == ["switchTab", "syncPresetUI", "loadSettingsSchema"], \
+        "the preset decides the schema before anything else lands"
+    assert order.index("setSeed") < order.index("fillBrief") < order.index("applyNationBrief")
+    assert order.index("restoreTerrainUpload") < order.index("applyGenerationOptions")
+    assert order[-3:] == ["updateOverrideCount", "renderCreateContractInputs", "loadCreationChecklist"]
+    assert result["schema"] == {"reset": True, "values": {"relief_scale": 1.3}}
+    assert result["seed"] == 4471
+    assert result["brief"]["thesis"] == "A warm inner sea."
+    assert result["options"] == {"quick": True, "atlas": False,
+                                 "atlas_options": RECIPE["atlas_options"]}
+    assert result["terrain"] == "source_map_original.png"
+    assert result["cleared"] is False
+    assert result["applied"] == ["inland_sea preset", "1 setting", "seed 4471", "World Brief",
+                                 "1 nation", "tectonic intent", "drawn foundation"]
+    assert "Confirm the foundation coastline" in result["statuses"][-1]
+    assert result["announcements"][-1][0] == "success"
+
+
+def test_importing_a_file_checks_shape_first_and_a_refused_recipe_changes_nothing():
+    result = _run("""
+      const calls=[];const statuses=[];
+      const hooks={switchTab:()=>calls.push('switchTab'),syncPresetUI:()=>calls.push('preset'),
+        loadSettingsSchema:async()=>calls.push('schema')};
+      class FileReader{readAsText(file){this.result=file.text;this.onload?.();}}
+      const controller=recipeModule.create({document,state,Blob,URL,hooks,FileReader,
+        fetch:async(url,options)=>({ok:false,status:422,json:async()=>({recipe:null,
+          notes:[],problems:['The embedded foundation map could not be decoded.'],summary:{}})}),
+        requestConfirmation:async()=>{calls.push('confirm');return true;},
+        setStatus:message=>statuses.push(message)});
+      controller.init();
+      const notJson=await controller.importFile({name:'a.json',size:10,text:'{nope'});
+      const settings=await controller.importFile({name:'b.json',size:10,
+        text:JSON.stringify({name:'x',preset:'balanced',overrides:{relief_scale:2}})});
+      const refused=await controller.importFile({name:'c.json',size:10,
+        text:JSON.stringify({kind:'atlas-world-recipe',seed:1})});
+      const huge=await controller.importFile({name:'d.json',size:recipeModule.MAX_RECIPE_BYTES+1,text:'{}'});
+      nodes['btn-settings-import-world-recipe'].listeners.click({});
+      process.stdout.write(JSON.stringify({notJson,settings,refused,huge,calls,statuses,
+        picker:nodes['settings-world-recipe-file'].clicked}));
+    """)
+    assert result["notJson"] is None and result["settings"] is None
+    assert result["refused"] is None and result["huge"] is None
+    assert result["calls"] == [], "nothing touched the sheet"
+    assert result["statuses"][0] == "That file is not valid JSON."
+    assert "settings recipe" in result["statuses"][1]
+    assert "could not be decoded" in result["statuses"][2]
+    assert "larger than" in result["statuses"][3]
+    assert result["picker"] == 1
+
+
+def test_exporting_downloads_the_recipe_as_one_json_file():
+    result = _run(f"""
+      const recipe={json.dumps(RECIPE)};
+      const statuses=[];const announcements=[];
+      const controller=recipeModule.create({{document,state,Blob,URL,hooks:{{}},
+        fetch:async()=>({{ok:true,json:async()=>({{...recipe,notes:['cannot carry x']}})}}),
+        announce:(...args)=>announcements.push(args),setStatus:m=>statuses.push(m)}});
+      const exported=await controller.exportWorld('world_1');
+      const failed=recipeModule.create({{document,state,Blob,URL,hooks:{{}},
+        fetch:async()=>({{ok:false,json:async()=>({{error:'no manifest'}})}}),
+        announce:(...args)=>announcements.push(args),setStatus:m=>statuses.push(m)}});
+      const none=await failed.exportWorld('world_2');
+      process.stdout.write(JSON.stringify({{seed:exported.seed,file:globalThis.downloaded,
+        type:globalThis.lastBlob.type,parsed:JSON.parse(globalThis.lastBlob.text).world_name,
+        none,statuses,kinds:announcements.map(a=>a[0])}}));
+    """)
+    assert result["seed"] == 4471
+    assert result["file"] == "tapurangi-seed-4471.atlas-recipe.json"
+    assert result["type"] == "application/json"
+    assert result["parsed"] == "Tapurangi"
+    assert result["none"] is None
+    assert "1 note inside" in result["statuses"][0]
+    assert result["statuses"][1] == "no manifest"
+    assert result["kinds"] == ["success", "failed"]
+
+
+def test_domain_hooks_translate_a_recipe_into_each_editor():
+    result = _run(f"""
+      const recipe={json.dumps(RECIPE)};
+      const nation=nationModule.create({{document,state,storage,fetch:async()=>({{ok:true,json:async()=>({{}})}}),
+        escapeHtml:v=>String(v)}});
+      const realms=nation.replace(recipe.nation_brief);
+      const nationPayload=nation.payload();
+      const cleared=nation.replace(null);
+      const director=directorModule.create({{document,state,storage,fetch:async()=>({{ok:true,json:async()=>({{}})}}),
+        escapeHtml:v=>String(v),...timing}});
+      const intentPayload=director.replace(recipe.tectonic_intent);
+      const applied=director.applied();
+      const emptied=director.replace(null);
+      const calls=[];let overrides=0;
+      const workshop=workshopModule.create({{document,state:{{terrainImportUpload:null,settingsValues:{{}}}},
+        escapeHtml:v=>String(v),updateOverrideCount:()=>overrides++,...timing,
+        fetch:async(url,options)=>{{calls.push(JSON.parse(options.body));return {{ok:true,json:async()=>({{
+          using_kind:'heightfield',preview_data_url:'',detected:{{}},after:{{land_share:.3}},applied:[]}})}};}}}});
+      const restored=workshop.restoreUpload(recipe.terrain_import);
+      await new Promise(resolve=>setTimeout(resolve,0));
+      const html=nodes['import-workshop'].innerHTML;
+      ['header-quick','header-atlas','header-atlas-world','header-atlas-continents','header-atlas-regions']
+        .forEach(id=>{{node(id).checked=true;}});
+      const controls=controlsModule.create({{document,state,storage,workflow:{{}},elements:{{}},
+        fetch:async()=>({{}}),...timing}});
+      const options=controls.applyOptions({{quick:true,atlas:false,
+        atlas_options:{{quality:'draft',label_output:'named',lake_profile:'major',
+          include_continents:false,label_profile:'imax'}}}});
+      process.stdout.write(JSON.stringify({{realms,nationPayload,cleared,intentPayload,applied,emptied,
+        restored,inspect:calls[0],overrides,
+        drawnNote:html.includes('Carried by a world recipe'),editLink:html.includes('data-import-draw'),
+        quick:node('header-quick').checked,atlas:node('header-atlas').checked,
+        quality:node('header-atlas-quality').value,output:node('header-atlas-label-output').value,
+        lake:node('header-lake-display-profile').value,profile:node('header-atlas-label-profile').value,
+        continents:node('header-atlas-continents').checked,world:node('header-atlas-world').checked}}));
+    """)
+    assert result["realms"] == 1
+    realm = result["nationPayload"]["realms"][0]
+    assert realm["name"] == "Ashford" and realm["homeland"] == {"lat": 12.5, "lon": -30, "radius_km": 600}
+    assert result["cleared"] == 0
+    intent = result["intentPayload"]
+    assert [plate["id"] for plate in intent["plates"]] == ["p1", "p2"]
+    assert intent["margins"][0]["between"] == ["p1", "p2"]
+    applied = result["applied"]
+    assert "drift_bearing_deg" not in applied["plates"][0], "a derived bearing is not authored"
+    assert applied["plates"][1]["drift_bearing_deg"] == 45
+    assert applied["margins"][0] == {"id": "m1", "name": "", "first": "p1", "second": "p2", "kind": "converge"}
+    assert "chain_length" not in applied["hotspots"][0]
+    assert result["emptied"] is None
+    assert result["restored"] is True
+    inspect = result["inspect"]
+    assert inspect["kind"] == "heightfield" and inspect["sea_level"] == 0.5
+    assert inspect["operations"] == [{"op": "despeckle", "min_cells": 8}]
+    assert result["overrides"] >= 1
+    assert result["drawnNote"] is True and result["editLink"] is False, \
+        "a drawing carried by a recipe cannot be edited on a canvas that is not here"
+    assert result["quick"] is True and result["atlas"] is False
+    assert result["quality"] == "draft" and result["output"] == "named" and result["lake"] == "major"
+    assert result["profile"] == "", "an unknown profile is left alone"
+    assert result["continents"] is False and result["world"] is True
+
+
+def test_the_thesis_reading_suggests_and_applies_cues():
+    result = _run("""
+      const ids=['brief-thesis','brief-story-frame','brief-geology-age','brief-coasts','brief-land',
+        'brief-mountains','brief-temperature','brief-wetness','brief-seasons','brief-rivers','brief-density',
+        'brief-maritime','brief-magic','brief-magic-source','brief-magic-cost','brief-name-length',
+        'brief-apostrophes','brief-family-relation','brief-family-min','brief-family-max',
+        'brief-family-allowed','brief-family-forbidden','brief-must-have','brief-avoid',
+        'brief-domestication-hearths','btn-advanced-settings','btn-generation-adjust',
+        'brief-thesis-reading','btn-brief-example'];
+      ids.forEach(node);
+      node('brief-temperature').value='temperate';node('brief-maritime').value='mixed';
+      node('brief-family-allowed').options=[{value:'',selected:true}];
+      node('brief-family-forbidden').options=[{value:'',selected:true}];
+      const requests=[];const archetypes=[];const confirmations=[];
+      const reading={word_count:20,sentence_count:3,strength:'strong',conflict_count:2,advice:[],
+        cues:[{field:'climate.temperature',value:'cold',label:'a cold world',evidence:'glaciated',
+                current:'temperate',agrees:false,control:'brief-temperature'},
+              {field:'topology.archetype',value:'inland_sea',label:'an inner sea',evidence:'inner sea',
+                current:'balanced',agrees:false,control:'header-preset-select'},
+              {field:'civilisation.maritime',value:'dominant',label:'a sea-dominant civilisation',
+                evidence:'seafaring',current:'dominant',agrees:true,control:'brief-maritime'}]};
+      state.briefStarters=[{id:'balanced',brief:{topology:{archetype:'balanced'}},example_thesis:'Example one.'}];
+      const controller=briefModule.create({document,state,storage,escapeHtml:v=>String(v),...timing,
+        fetch:async(url,options)=>{requests.push({url,body:JSON.parse(options.body)});
+          if(url==='/api/briefs')return {ok:true,json:async()=>({briefs:state.briefStarters})};
+          return {ok:true,json:async()=>reading};},
+        applyArchetype:value=>archetypes.push(value),
+        requestConfirmation:async()=>{confirmations.push(1);return true;}});
+      controller.init();
+      node('brief-thesis').value='A warm inner sea; the north is glaciated. Seafaring cities.';
+      node('brief-thesis').listeners.input({target:node('brief-thesis')});
+      const pending=timers.size;runTimers();
+      await new Promise(resolve=>setTimeout(resolve,0));
+      const html=nodes['brief-thesis-reading'].innerHTML;
+      nodes['brief-thesis-reading'].listeners.click({target:{closest:selector=>
+        selector==='[data-thesis-apply]'?{dataset:{thesisApply:'climate.temperature',thesisValue:'cold'}}:null}});
+      const afterApply={temperature:node('brief-temperature').value,timers:timers.size};
+      runTimers();await new Promise(resolve=>setTimeout(resolve,0));
+      nodes['brief-thesis-reading'].listeners.click({target:{closest:selector=>
+        selector==='[data-thesis-apply-all]'?{}:null}});
+      const afterAll={archetypes,temperature:node('brief-temperature').value};
+      nodes['btn-brief-example'].listeners.click({});
+      await new Promise(resolve=>setTimeout(resolve,0));
+      const afterExample={thesis:node('brief-thesis').value,confirmations:confirmations.length};
+      controller.dispose();
+      process.stdout.write(JSON.stringify({pending,requests:requests.map(r=>r.url),
+        posted:requests.find(r=>r.url==='/api/brief/reading')?.body,
+        html:{strong:html.includes('Strong thesis'),differs:html.includes('2 differ from the controls'),
+          apply:html.includes('data-thesis-apply="climate.temperature"'),
+          all:html.includes('data-thesis-apply-all'),set:html.includes('<em>set</em>')},
+        afterApply,afterAll,afterExample,timersLeft:timers.size}));
+    """)
+    assert result["pending"] == 1, "the reading is debounced, not fired per keystroke"
+    assert result["posted"]["thesis"].startswith("A warm inner sea")
+    assert result["html"] == {"strong": True, "differs": True, "apply": True, "all": True, "set": True}
+    assert result["afterApply"]["temperature"] == "cold"
+    assert result["afterApply"]["timers"] == 1, "applying a cue re-reads the thesis"
+    assert result["afterAll"]["archetypes"] == ["inland_sea"], \
+        "an archetype cue goes through the silhouette path, not a brief select"
+    assert result["afterExample"] == {"thesis": "Example one.", "confirmations": 1}
+    assert result["timersLeft"] == 0, "dispose cancels the pending reading"
+
+
+def test_the_recipe_module_is_wired_into_the_app_and_the_markup():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    dashboard = (WEB / "world-dashboard.js").read_text(encoding="utf-8")
+    assert index.index('src="generation-recipes.js"') < index.index('src="world-recipe.js"')
+    assert index.index('src="world-recipe.js"') < index.index('src="app.js"')
+    for identifier in ("btn-settings-import-world-recipe", "settings-world-recipe-file",
+                       "brief-thesis-reading", "btn-brief-example"):
+        assert f'id="{identifier}"' in index, identifier
+    assert "window.AtlasWorldRecipe.create({" in app
+    assert "worldRecipeDomain.init();" in app
+    for action in ("replicate-world", "export-world-recipe", "reuse-world-recipe"):
+        assert f'data-ui-action="{action}"' in dashboard, action
+        assert f"case '{action}':" in app, action
+    assert "applyNationBrief: document => nationBriefDomain.replace(document)" in app
+    assert "restoreTerrainUpload: upload => importWorkshopDomain.restoreUpload(upload)" in app

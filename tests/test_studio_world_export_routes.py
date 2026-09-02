@@ -30,7 +30,7 @@ def _dispatch(root: Path, suffix: str, query=None):
 
 def test_export_registry_is_unique_governed_and_matches_examples():
     patterns = [route.pattern for route in WORLD_EXPORT_ROUTES]
-    assert len(patterns) == len(set(patterns)) == 11
+    assert len(patterns) == len(set(patterns)) == 12
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }

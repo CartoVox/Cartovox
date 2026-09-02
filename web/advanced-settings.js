@@ -508,7 +508,8 @@
         const status = doc.getElementById?.('settings-override-count');
         if (status) {
           status.textContent = state.terrainImportUpload
-            ? `Imported terrain${count ? ` plus ${count} setting override${
+            ? `${state.terrainImportUpload.drawn ? 'Drawn' : 'Imported'} terrain${
+              count ? ` plus ${count} setting override${
               count === 1 ? '' : 's'}` : ''} will apply to the next generate.`
             : count
               ? `${count} override${count === 1 ? '' : 's'} will apply to the next generate.`

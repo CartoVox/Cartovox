@@ -249,6 +249,8 @@ SERVICE_OWNER_RULES = (
     ("/config", "world.config"),
     ("/presets", "world.presets"),
     ("/briefs", "world.brief"),
+    ("/brief/", "world.brief"),
+    ("/recipe", "world.world_recipe"),
     ("/workflows", "world.workflows"),
     ("/planet-classes", "world.planet_classes"),
     ("/celestial-summary", "world.celestial"),
@@ -310,6 +312,7 @@ READ_COMPUTE_POSTS = frozenset({
     "/api/search", "/api/settings-help", "/api/tectonic-intent/check",
     "/api/tectonic-director/preflight", "/api/planet-classes/resolve",
     "/api/preview", "/api/variations", "/api/import-workshop/inspect",
+    "/api/recipe/inspect", "/api/brief/reading",
 })
 READ_COMPUTE_SUFFIXES = (
     "/climate-compare", "/erosion-lab/preview",

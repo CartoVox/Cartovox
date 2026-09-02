@@ -110,6 +110,11 @@ STATE_OWNERSHIP = {
         "tectonic-director.js", RETAIN, "unsaved authored intent"),
     "fantasymap.worldBrief": (
         "world-brief.js", RETAIN, "the author's brief text"),
+    "atlas.worldCanvasDraft": (
+        "world-canvas.js", RETAIN,
+        "the blank-canvas drawing in progress: continents an author raised "
+        "by hand are authored work, and Create's own reset clears them "
+        "explicitly"),
     "fantasymap.activeWorldId": (
         "app.js", RETAIN, "which world is open, not how the app looks"),
     "fantasymap.candidateWorkspace": (

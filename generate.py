@@ -240,6 +240,20 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     elev = hyd.elev
     step(f"  {len(hyd.rivers)} river systems, longest "
          f"{max((r['length_km'] for r in hyd.rivers), default=0):.0f} km")
+    if terrain_import is not None:
+        # Hand-drawn rivers were carved into the imported surface as
+        # valleys. Say how much of each the solver actually followed, rather
+        # than letting the author assume the line on the canvas is canon.
+        from world.drawn_rivers import evaluate_from_recipe
+        _drawn_rivers = evaluate_from_recipe(cfg.out_dir, hyd)
+        if _drawn_rivers is not None:
+            terrain_import.report["drawn_rivers"] = _drawn_rivers
+            from world.manifest import atomic_write_json as _write_drawn
+            _write_drawn(f"{cfg.out_dir}/terrain_import.json",
+                         terrain_import.report)
+            step(f"  drawn rivers: {_drawn_rivers['followed_count']} of "
+                 f"{_drawn_rivers['count']} followed by simulated channels "
+                 f"({_drawn_rivers['followed_share']:.0%} of drawn cells)")
     hyd.tides = Tides(
         grid, cfg, elev, land, orbital_state=clim.orbital_state).run()
     if hyd.tides.enabled:

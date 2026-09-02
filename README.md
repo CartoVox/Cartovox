@@ -11,8 +11,21 @@ editable atlas, naming system, history, and writing workspace.
 - Searches reproducible seeds against an author-facing **World Brief** instead
   of asking you to accept the first random landmass.
 - Opens with a guided choice between generating a new world, importing an
-  existing map, or building through deep time, then tailors the route to
-  campaigning, climate study, illustration, artwork, or writing.
+  existing map, drawing one on a blank canvas, or building through deep time,
+  then tailors the route to campaigning, climate study, illustration, artwork,
+  or writing.
+- Offers a blank-canvas world builder: an empty, east-west wrapping ocean with
+  Land, Water, Raise, Lower, Smooth and Flatten brushes, undo, a seeded
+  starting shape to sculpt, and save/reopen of the drawing. The drawing is
+  handed to the import workshop as a heightfield, so its coastline is checked,
+  its provenance recorded as author-drawn, and every downstream system is
+  simulated on it.
+- Lets you draw rivers and write labels on that canvas. A drawn river is
+  carved as a descending valley so the hydrology solver has a lowest path to
+  follow, and the finished world reports how much of each drawn river it
+  actually followed rather than forcing it. Labels (place, region, sea,
+  mountains, river) return as an author-canon overlay layer on the world map,
+  beside the drawn river lines, without pretending the simulation named them.
 - Scores hard constraints, keeps structurally distinct candidates, and supports
   favourites, rejections, notes, comparisons, and controlled variations.
 - Can use favourite and rejected map structures as an explicit, adjustable
@@ -109,6 +122,16 @@ editable atlas, naming system, history, and writing workspace.
   native NumPy archive for QGIS or downstream analysis.
 - Preserves author decisions with stable world IDs, locked names, lore
   overrides, checkpoints, revisions, and recoverable deletion.
+- Writes a **world recipe** beside every generated world: the seed, preset,
+  every changed setting, the World Brief and thesis, described nations,
+  tectonic intent, output options, and the imported or drawn foundation map.
+  Export it as one JSON file to share, import someone else's in Create, or
+  replicate a saved world with one click. Imports are re-validated with the
+  same rules as live input, and an embedded map is confirmed again before it
+  is simulated.
+- Reads the World thesis as you write it: landforms, climates and ways of
+  life it names are checked against the structured brief, each with a
+  one-click Apply, alongside a worked example thesis for every silhouette.
 
 ## Quick start
 

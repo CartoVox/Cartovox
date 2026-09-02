@@ -8,7 +8,7 @@ erosion, or explain its winds. It can do all three. They could not find them.
 That is a routing problem, and adding more advanced settings makes it worse.
 So this module holds the routing knowledge itself:
 
-* **paths** — the three genuinely different ways to begin a world;
+* **paths** — the four genuinely different ways to begin a world;
 * **purposes** — what the finished world is *for*, which is the question that
   actually decides the settings;
 * **actions** — where each answer leads, as a real destination rather than a
@@ -97,7 +97,7 @@ WORKSPACE_ROUTES = {
     "travel": "purpose:campaign",
     "campaign": "purpose:campaign",
     "chronicle": "purpose:writing",
-    "settings": "path:import and capability_tour:saved_recipes",
+    "settings": "path:import, path:draw and capability_tour:saved_recipes",
     "dossier": "purpose:writing",
     "archive": "world prerequisite and purpose:writing",
 }
@@ -109,9 +109,10 @@ def _action(label: str, tab: str, detail: str = "",
     return {"label": label, "tab": tab, "detail": detail, "element": element}
 
 
-#: The three ways to begin. These are genuinely different pipelines, not three
+#: The four ways to begin. These are genuinely different pipelines, not four
 #: presets: one starts from a seed, one from an image the author already has,
-#: and one from a simulated geological history.
+#: one from a blank ocean the author raises land out of by hand, and one from
+#: a simulated geological history.
 PATHS: tuple = (
     {
         "id": "generate",
@@ -139,6 +140,23 @@ PATHS: tuple = (
         "first_action": _action("Choose a heightfield", "settings",
                                 "Import terrain from an image or height grid",
                                 "terrain-heightfield-file"),
+    },
+    {
+        "id": "draw",
+        "name": "Draw my own world",
+        "summary": "Start from an empty ocean, raise continents and relief "
+                   "with brushes, then let Atlas simulate everything else on "
+                   "top of your drawing.",
+        "detail": "A blank planet-sized canvas with land, water, raise, "
+                  "lower, smooth and flatten brushes. What you paint becomes "
+                  "the coastline and relief; climate, rivers, biomes, "
+                  "settlements, realms, names and lore are then solved on "
+                  "it rather than drawn by hand.",
+        "tab": "settings",
+        "first_action": _action("Open the blank canvas", "settings",
+                                "Raise land and relief with brushes on an "
+                                "empty ocean",
+                                "btn-draw-world"),
     },
     {
         "id": "deep_time",
@@ -439,6 +457,16 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
             else "Create Quick world",
             "explorer", "Commit the imported terrain and simulate the rest",
             "btn-generate-full"))
+    elif path["id"] == "draw":
+        steps.append(_action("Review the drawn coastline", "settings",
+                             "Check the coastline Atlas read from your "
+                             "drawing before committing",
+                             "import-workshop"))
+        steps.append(_action(
+            "Generate publication atlas" if purpose["atlas"]
+            else "Create Quick world",
+            "explorer", "Commit the drawn terrain and simulate the rest",
+            "btn-generate-full"))
     elif path["id"] == "deep_time":
         steps.append(_action("Promote an era", "history",
                              "Turn a moment of the history into a world"))
@@ -466,7 +494,8 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
         if path["id"] == "generate" else dict(path["first_action"])
     )
     create_surface = {
-        "show_generation_toolbar": path["id"] in ("generate", "import"),
+        "show_generation_toolbar": path["id"] in ("generate", "import",
+                                                  "draw"),
         "show_candidate_search": path["id"] == "generate",
         "show_checklist": path["id"] == "generate",
         "show_nation_brief": (

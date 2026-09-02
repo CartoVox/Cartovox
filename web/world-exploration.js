@@ -150,6 +150,18 @@
              <title>${escapeHtml(route.name)}</title>
            </polyline>`)).join('');
       const markerMarkup = visible.map(feature => {
+        if (feature.category === 'author_labels') {
+          // A hand-written label is its text, not a symbol with a tooltip.
+          return `<g class="lore-marker lore-label is-${escapeHtml(feature.label_kind || 'place')}"
+                     tabindex="0" role="button"
+                     aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
+                     data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}"
+                    style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#f3d58a')}">
+                    <circle class="lore-label-anchor" r="2.4"></circle>
+                    <text class="lore-label-text" text-anchor="middle" dy="-7">${escapeHtml(feature.name)}</text>
+                    <title>${escapeHtml(feature.name)}</title>
+                  </g>`;
+        }
         const radius = feature.category === 'capitals'
           || feature.category === 'wonders' ? 6.2 : 4.6;
         return `<g class="lore-marker" tabindex="0" role="button"

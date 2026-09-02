@@ -233,6 +233,40 @@
         return atlasOptions();
       }
 
+      /* Output choices carried by a world recipe. Unknown values are left
+         as they are rather than guessed. */
+      function applyOptions(options = {}) {
+        const assign = (id, property, value) => {
+          const control = node(id);
+          if (control && value !== undefined) control[property] = value;
+        };
+        if (typeof options.quick === 'boolean') assign('header-quick', 'checked', options.quick);
+        if (typeof options.atlas === 'boolean') assign('header-atlas', 'checked', options.atlas);
+        const atlas = options.atlas_options && typeof options.atlas_options === 'object'
+          ? options.atlas_options : {};
+        if (QUALITY_VALUES.includes(atlas.quality)) {
+          assign('header-atlas-quality', 'value', atlas.quality);
+        }
+        if (LABEL_OUTPUT_VALUES.includes(atlas.label_output)) {
+          assign('header-atlas-label-output', 'value', atlas.label_output);
+        }
+        if (LABEL_PROFILE_VALUES.includes(atlas.label_profile)) {
+          assign('header-atlas-label-profile', 'value', atlas.label_profile);
+        }
+        if (LAKE_PROFILE_VALUES.includes(atlas.lake_profile)) {
+          assign('header-lake-display-profile', 'value', atlas.lake_profile);
+        }
+        for (const [id, key] of [
+          ['header-atlas-world', 'include_world'],
+          ['header-atlas-continents', 'include_continents'],
+          ['header-atlas-regions', 'include_regions'],
+        ]) {
+          if (typeof atlas[key] === 'boolean') assign(id, 'checked', atlas[key]);
+        }
+        syncAtlasOptions();
+        return atlasOptions();
+      }
+
       function resetPreferences() {
         const assign = (id, property, value) => {
           const control = node(id);
@@ -367,6 +401,7 @@
         savePreferences,
         restorePreferences,
         resetPreferences,
+        applyOptions,
         atlasOptions,
         cancelGeneration,
         isInitialized: () => initialized,

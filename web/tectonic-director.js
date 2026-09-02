@@ -930,6 +930,59 @@
         return data;
       }
 
+      /* A normalised intent (from a world recipe or a saved world) becomes
+         the applied document: no draft, no undo, already part of the brief. */
+      function replace(intent) {
+        const source = intent && typeof intent === 'object' ? intent : null;
+        const document = emptyDocument();
+        if (source) {
+          const copyRows = (rows, keys) => (Array.isArray(rows) ? rows : [])
+            .filter(row => row && typeof row === 'object')
+            .map((row) => {
+              const out = {};
+              keys.forEach((key) => {
+                if (row[key] !== undefined && row[key] !== null) out[key] = row[key];
+              });
+              return out;
+            });
+          document.name = String(source.name || '');
+          document.plates = copyRows(source.plates, [
+            'id', 'name', 'lat', 'lon', 'continental', 'drift_bearing_deg',
+            'speed_scale', 'locked']);
+          // A bearing the server derived from margins is not the author's;
+          // keep only bearings that were set by hand.
+          (Array.isArray(source.plates) ? source.plates : []).forEach((raw, index) => {
+            if (raw && !raw.bearing_is_authored && document.plates[index]) {
+              delete document.plates[index].drift_bearing_deg;
+            }
+          });
+          document.cratons = copyRows(source.cratons, [
+            'id', 'name', 'lat', 'lon', 'radius_km', 'locked']);
+          document.hotspots = copyRows(source.hotspots, [
+            'id', 'name', 'lat', 'lon', 'chain_length']);
+          document.margins = (Array.isArray(source.margins) ? source.margins : [])
+            .filter(margin => margin && Array.isArray(margin.between)
+              && margin.between.length === 2 && margin.kind)
+            .map(margin => ({
+              id: margin.id, name: margin.name || '',
+              first: String(margin.between[0]), second: String(margin.between[1]),
+              kind: String(margin.kind),
+            }));
+        }
+        director.doc = cloneDocument(document);
+        director.applied = cloneDocument(document);
+        director.undo = [];
+        invalidateCheck();
+        saveApplied();
+        if (initialized) {
+          render();
+          updateDraftUI(source
+            ? 'Loaded from a world recipe and applied to the generation brief.'
+            : 'Draft matches the applied brief.');
+        }
+        return payload();
+      }
+
       async function loadAudit() {
         const panel = doc.getElementById?.('director-audit-panel');
         const toggle = doc.getElementById?.('btn-director-audit');
@@ -1053,6 +1106,7 @@
         document: documentForServer,
         check,
         apply,
+        replace,
         audit: loadAudit,
         closeAudit,
         undo,
