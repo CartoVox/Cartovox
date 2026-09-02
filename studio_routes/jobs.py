@@ -376,6 +376,18 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             "coverage_fraction", 0.68)))
     preparation["report"]["source_sha256"] = (
         hashlib.sha256(source_bytes).hexdigest())
+    traced = terrain_upload.get("traced")
+    if isinstance(traced, dict):
+        # A hand-traced coastline arrives as a plain land/water mask; keep
+        # the fact that an author drew it, and over which file, in the
+        # provenance so the world's dossier does not call it a detected read.
+        preparation["report"]["traced_outline"] = {
+            "source": str(traced.get("source") or supplied_name)[:200],
+            "land_outlines": int(traced.get("land_outlines") or 0),
+            "water_outlines": int(traced.get("water_outlines") or 0),
+            "mask_width": int(traced.get("width") or 0),
+            "mask_height": int(traced.get("height") or 0),
+        }
     return {
         "preparation": preparation,
         "bytes": preparation["data"],

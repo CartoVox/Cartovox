@@ -549,12 +549,21 @@ celestialSettingsDomain = window.AtlasCelestialSettings.create({
   openAdvanced: () => document.getElementById('btn-advanced-settings')?.click(),
 });
 
+const importViewerDomain = window.AtlasImportViewer.create({
+  document,
+  escapeHtml,
+  Image: window.Image,
+  requestAnimationFrame: callback => window.requestAnimationFrame(callback),
+  devicePixelRatio: window.devicePixelRatio,
+});
+
 const importWorkshopDomain = window.AtlasImportWorkshop.create({
   document,
   state,
   fetch: (...args) => window.fetch(...args),
   escapeHtml,
   updateOverrideCount,
+  viewer: importViewerDomain,
   FileReader: window.FileReader,
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
   clearTimeout: timer => window.clearTimeout(timer),

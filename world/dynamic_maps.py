@@ -1190,6 +1190,41 @@ def _paint_rivers(rgb: np.ndarray, grid: Grid,
     return rgb * (1.0 - alpha) + river_color * alpha
 
 
+def _draw_river_reaches(image: Image.Image, world_dir: str | None,
+                        scale: int) -> Image.Image | None:
+    """Draw the saved reach graph as lines whose weight follows discharge.
+
+    At Original scale the historical mask painter stays; at 2x and beyond a
+    dilated cell mask turns every channel into a blob and a dense first-order
+    network into a fan.  The persisted reach graph carries the real
+    hierarchy, so density redraws use it.
+    """
+    from .upsample import saved_river_reaches
+
+    if not world_dir:
+        return None
+    grid = Grid(image.width // max(scale, 1), image.height // max(scale, 1), 6371.0)
+    reaches = saved_river_reaches(world_dir, grid, scale=scale)
+    if not reaches:
+        return None
+    overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay, "RGBA")
+    discharges = [max(float(row.get("mean_discharge_m3s") or 0.0), 0.0)
+                  for row in reaches]
+    floor = max(float(np.percentile(discharges, 8.0)) if discharges else 1.0, 1.0)
+    for row, discharge in zip(reaches, discharges):
+        order = int(row.get("stream_order") or 1)
+        # Weight by discharge first and hierarchy second, in output pixels.
+        relative = np.log10(max(discharge, 1.0)) - np.log10(floor)
+        width = 0.35 * scale + 0.28 * scale * max(relative, 0.0) + 0.12 * scale * (order - 1)
+        width = int(round(min(max(width, 1.0), 1.6 * scale)))
+        alpha = int(min(255, 150 + 24 * order))
+        start, end = row["geometry_xy"]
+        draw.line([(start[0] + 0.5, start[1] + 0.5), (end[0] + 0.5, end[1] + 0.5)],
+                  fill=(40, 111, 174, alpha), width=width)
+    return Image.alpha_composite(image.convert("RGBA"), overlay).convert("RGB")
+
+
 def _paint_coast(rgb: np.ndarray, grid: Grid, land: np.ndarray) -> np.ndarray:
     coast = land & (grid.neighbors8(land.astype(np.int8)).min(axis=0) == 0)
     rgb[coast] *= 0.55
@@ -1431,10 +1466,22 @@ def _render_cached(data_path: str, data_mtime_ns: int,
 
         rgb = _paint_lakes(rgb, render_data, lake_enabled)
         rgb = _paint_coast(rgb, grid, land)
-        rgb = _paint_rivers(
-            rgb, grid, render_data, river_enabled, land)
-        rgb = _paint_graticule(rgb, graticule_enabled)
-        image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+        vector_rivers = bool(river_enabled) and scale > 1 and bool(world_dir)
+        drawn = None
+        if vector_rivers:
+            probe = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+            drawn = _draw_river_reaches(probe, world_dir, scale)
+        if drawn is None:
+            # Original scale, or a world without a saved reach graph: the
+            # historical mask painter.
+            rgb = _paint_rivers(
+                rgb, grid, render_data, river_enabled, land)
+            rgb = _paint_graticule(rgb, graticule_enabled)
+            image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+        else:
+            image = Image.fromarray(np.clip(_paint_graticule(
+                np.asarray(drawn, dtype=float), graticule_enabled),
+                0, 255).astype(np.uint8), "RGB")
         if view_id == "natural_regions" and label_enabled:
             _draw_natural_region_labels(
                 image, values, selected, world_dir, scale)

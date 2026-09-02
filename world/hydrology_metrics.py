@@ -20,12 +20,13 @@ import numpy as np
 from .manifest import read_json
 
 
-HYDROLOGY_METRICS_SCHEMA_VERSION = 1
+HYDROLOGY_METRICS_SCHEMA_VERSION = 2
 SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 
 #: Broad Earth-like plausibility bands used only to label a measurement.
 REFERENCE_RANGES = {
     "bifurcation_ratio_mean": (3.0, 5.0),
+    "bifurcation_ratio_basin_median": (3.0, 5.0),
     "hack_exponent": (0.5, 0.7),
     "hypsometric_integral_mean": (0.2, 0.6),
     "reach_uphill_share": (0.0, 0.05),
@@ -34,7 +35,8 @@ REFERENCE_RANGES = {
 }
 
 HYDROLOGY_METRIC_LABELS = {
-    "bifurcation_ratio_mean": "mean Strahler bifurcation ratio",
+    "bifurcation_ratio_mean": "mean Strahler bifurcation ratio (all reaches pooled)",
+    "bifurcation_ratio_basin_median": "median per-basin Horton bifurcation ratio",
     "hack_exponent": "Hack's law exponent (length vs basin area)",
     "hypsometric_integral_mean": "mean basin hypsometric integral",
     "reach_uphill_share": "share of reaches ending higher than they start",
@@ -54,16 +56,67 @@ def _cell_of(value: Any) -> int:
         return -1
 
 
-def stream_order_distribution(reaches: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """Counts per Strahler order and the ratios between consecutive orders."""
+def _reach_order(reach: Mapping[str, Any]) -> int:
+    try:
+        return int(reach.get("stream_order") or 0)
+    except (TypeError, ValueError):
+        return 0
 
-    counts: dict[int, int] = {}
+
+def strahler_stream_ends(reaches: Sequence[Mapping[str, Any]]) -> set[int]:
+    """Ids of the reaches that end a Strahler *stream*.
+
+    The saved graph splits a river into a reach at every junction, so a
+    second-order trunk that takes three side tributaries is four reaches of
+    order two.  Strahler counts that trunk once: a stream is the maximal chain
+    of same-order reaches, and it ends where the next reach downstream has a
+    higher order or where the water leaves the network.  Counting reaches
+    instead drives every bifurcation ratio toward two whatever the network
+    looks like, which is what the first measurements of this module did.
+    """
+
+    by_id: dict[int, Mapping[str, Any]] = {}
     for reach in reaches:
         try:
-            order = int(reach.get("stream_order") or 0)
+            by_id[int(reach.get("id"))] = reach
         except (TypeError, ValueError):
             continue
-        if order > 0:
+    ends: set[int] = set()
+    for reach_id, reach in by_id.items():
+        order = _reach_order(reach)
+        if order <= 0:
+            continue
+        downstream = reach.get("downstream_reach")
+        try:
+            downstream = int(downstream) if downstream is not None else -1
+        except (TypeError, ValueError):
+            downstream = -1
+        if (downstream < 0 or downstream not in by_id
+                or _reach_order(by_id[downstream]) != order):
+            ends.add(reach_id)
+    return ends
+
+
+def stream_order_distribution(reaches: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Strahler stream counts per order and the ratios between orders.
+
+    ``reach_counts`` keeps the raw count of reaches per order for continuity
+    with earlier measurements; the ratios use streams.
+    """
+
+    reach_counts: dict[int, int] = {}
+    counts: dict[int, int] = {}
+    ends = strahler_stream_ends(reaches)
+    for reach in reaches:
+        order = _reach_order(reach)
+        if order <= 0:
+            continue
+        reach_counts[order] = reach_counts.get(order, 0) + 1
+        try:
+            reach_id = int(reach.get("id"))
+        except (TypeError, ValueError):
+            reach_id = -1
+        if reach_id in ends or reach_id < 0:
             counts[order] = counts.get(order, 0) + 1
     orders = sorted(counts)
     ratios = []
@@ -72,10 +125,95 @@ def stream_order_distribution(reaches: Sequence[Mapping[str, Any]]) -> dict[str,
             ratios.append(counts[lower] / counts[upper])
     return {
         "counts": {str(order): counts[order] for order in orders},
+        "reach_counts": {str(order): reach_counts[order]
+                         for order in sorted(reach_counts)},
         "maximum_order": max(orders) if orders else 0,
         "bifurcation_ratios": [round(value, 4) for value in ratios],
         "bifurcation_ratio_mean": (
             float(np.mean(ratios)) if ratios else None),
+    }
+
+
+def terminal_reach_of(reaches: Sequence[Mapping[str, Any]]) -> dict[int, int]:
+    """Map every reach id to the terminal reach its water ends in."""
+
+    by_id: dict[int, Mapping[str, Any]] = {}
+    for reach in reaches:
+        try:
+            by_id[int(reach.get("id"))] = reach
+        except (TypeError, ValueError):
+            continue
+    terminal_of: dict[int, int] = {}
+
+    def resolve(reach_id: int) -> int:
+        chain = []
+        current = reach_id
+        while current not in terminal_of:
+            chain.append(current)
+            downstream = by_id[current].get("downstream_reach")
+            try:
+                downstream = int(downstream) if downstream is not None else -1
+            except (TypeError, ValueError):
+                downstream = -1
+            if downstream < 0 or downstream not in by_id or downstream in chain:
+                terminal_of[current] = current
+                break
+            current = downstream
+        terminal = terminal_of[current] if current in terminal_of else current
+        for member in chain:
+            terminal_of[member] = terminal
+        return terminal
+
+    for reach_id in by_id:
+        resolve(reach_id)
+    return terminal_of
+
+
+def horton_bifurcation_ratio(counts: Mapping[int, int]) -> float | None:
+    """Horton's estimate: fit log N(order) against order, ratio = e^-slope.
+
+    The ratio of consecutive counts is defined for one drainage network.
+    Pooling many independent basins inflates the top ratio, because every
+    small coastal basin contributes lower-order streams and none of the top
+    order; a regression across all orders of one basin is the standard
+    estimate and is far less sensitive to a sparse top order.
+    """
+
+    orders = sorted(order for order, count in counts.items() if count > 0)
+    if len(orders) < 3:
+        return None
+    xs = np.asarray(orders, dtype=float)
+    ys = np.log(np.asarray([counts[order] for order in orders], dtype=float))
+    slope = float(np.polyfit(xs, ys, 1)[0])
+    return float(math.exp(-slope))
+
+
+def basin_bifurcation(reaches: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Per-basin Horton ratios (Strahler streams) for basins reaching order three."""
+
+    terminal_of = terminal_reach_of(reaches)
+    ends = strahler_stream_ends(reaches)
+    per_basin: dict[int, dict[int, int]] = {}
+    for reach in reaches:
+        try:
+            reach_id = int(reach.get("id"))
+            order = int(reach.get("stream_order") or 0)
+        except (TypeError, ValueError):
+            continue
+        if order <= 0 or reach_id not in terminal_of or reach_id not in ends:
+            continue
+        counts = per_basin.setdefault(terminal_of[reach_id], {})
+        counts[order] = counts.get(order, 0) + 1
+    ratios = []
+    for counts in per_basin.values():
+        ratio = horton_bifurcation_ratio(counts)
+        if ratio is not None:
+            ratios.append(ratio)
+    return {
+        "basin_count": len(per_basin),
+        "basins_with_three_orders": len(ratios),
+        "ratios": [round(value, 4) for value in sorted(ratios)],
+        "median": float(np.median(ratios)) if ratios else None,
     }
 
 
@@ -276,11 +414,25 @@ def diagnose(metrics: Mapping[str, Any]) -> list[dict[str, str]]:
                          "stage": "terrain conditioning",
                          "why": "reaches climb on the saved elevation, so "
                                 "carving or filling diverged from the field"})
-    if outside("bifurcation_ratio_mean"):
-        findings.append({"metric": "bifurcation_ratio_mean",
+    if outside("bifurcation_ratio_basin_median"):
+        findings.append({"metric": "bifurcation_ratio_basin_median",
                          "stage": "thresholding",
-                         "why": "order counts fall outside the dendritic band, "
-                                "which the channel threshold controls"})
+                         "why": "within-basin order counts fall outside the "
+                                "dendritic band, which the channel threshold "
+                                "and continuity control"})
+    elif outside("bifurcation_ratio_mean"):
+        if metrics.get("bifurcation_ratio_basin_median") is None:
+            findings.append({"metric": "bifurcation_ratio_mean",
+                             "stage": "thresholding",
+                             "why": "order counts fall outside the dendritic "
+                                    "band, which the channel threshold controls"})
+        else:
+            findings.append({"metric": "bifurcation_ratio_mean",
+                             "stage": "measurement scope",
+                             "why": "the pooled ratio is outside the band while "
+                                    "basins are inside it: the top order is "
+                                    "sparse because many independent basins "
+                                    "never reach it"})
     if outside("hack_exponent"):
         findings.append({"metric": "hack_exponent",
                          "stage": "flow routing",
@@ -332,6 +484,7 @@ def hydrology_metrics(world_dir: str | Path) -> dict[str, Any]:
     reaches = graph.get("river_reaches") or []
     basins = graph.get("drainage_basins") or []
     orders = stream_order_distribution(reaches)
+    basin_orders = basin_bifurcation(reaches)
     cell_km2 = (2 * math.pi * radius_km) ** 2 / max(
         1, 2 * (fields["land"].shape[1] ** 2)) if "land" in fields else 0.0
     hack = hack_exponent(
@@ -354,6 +507,7 @@ def hydrology_metrics(world_dir: str | Path) -> dict[str, Any]:
                                            "coastal_share": None})
     metrics = {
         "bifurcation_ratio_mean": orders["bifurcation_ratio_mean"],
+        "bifurcation_ratio_basin_median": basin_orders["median"],
         "hack_exponent": hack["exponent"],
         "hypsometric_integral_mean": hypsometry["mean"],
         "reach_uphill_share": monotonic["uphill_share"],
@@ -369,7 +523,8 @@ def hydrology_metrics(world_dir: str | Path) -> dict[str, Any]:
         "metrics": metrics,
         "reference_ranges": {key: list(value) for key, value in REFERENCE_RANGES.items()},
         "detail": {
-            "stream_orders": orders, "hack": hack, "hypsometry": hypsometry,
+            "stream_orders": orders, "basin_orders": basin_orders,
+            "hack": hack, "hypsometry": hypsometry,
             "monotonicity": monotonic, "seasonal": seasonal,
             "water_balance": balance, "deltas": placement,
         },

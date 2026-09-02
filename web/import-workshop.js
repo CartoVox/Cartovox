@@ -19,6 +19,7 @@
       }));
       const escapeHtml = context.escapeHtml || (value => String(value));
       const updateOverrideCount = context.updateOverrideCount || (() => {});
+      const viewer = context.viewer || null;
       const FileReaderClass = context.FileReader;
       const schedule = context.setTimeout || setTimeout;
       const cancel = context.clearTimeout || clearTimeout;
@@ -140,6 +141,7 @@
           }
           if (requestId !== cleanup.request_id
               || upload !== state.terrainImportUpload) return false;
+          upload.preview_data_url = data.preview_data_url || '';
           upload.interpretation = {
             kind: data.using_kind,
             sea_level: seaLevel,
@@ -195,8 +197,22 @@
             <span class="import-uncommitted">Not generated</span>
           </div>
           <div class="import-preview-pair">
-            <figure><img data-import-original alt="The uploaded map"><figcaption>Uploaded map</figcaption></figure>
-            <figure><img src="${data.preview_data_url || ''}" alt="The coastline Atlas inferred"><figcaption>Interpreted coastline</figcaption></figure>
+            <figure><img data-import-original data-import-zoom alt="The uploaded map" title="Zoom in"><figcaption>${
+              state.terrainImportTrace ? 'Uploaded map (under your trace)' : 'Uploaded map'}</figcaption></figure>
+            <figure><img src="${data.preview_data_url || ''}" data-import-zoom alt="The coastline Atlas inferred" title="Zoom in"><figcaption>Interpreted coastline</figcaption></figure>
+          </div>
+          ${state.terrainImportTrace
+            ? `<p class="import-trace-note"><strong>Hand-traced coastline in use</strong> · ${
+              state.terrainImportTrace.counts.land} land, ${
+              state.terrainImportTrace.counts.water} water outline${
+              state.terrainImportTrace.counts.water === 1 ? '' : 's'}.
+              <button type="button" class="text-btn" data-import-trace>Edit trace</button>
+              <button type="button" class="text-btn" data-import-untrace>Discard trace</button></p>`
+            : ''}
+          <div class="import-preview-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-import-zoom>Zoom &amp; inspect</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-import-trace>${
+              state.terrainImportTrace ? 'Edit the trace' : 'Trace the coastline yourself'}</button>
           </div>
           <label class="composer-field import-kind"><span>How should Atlas read it?</span>
             <select data-import-kind>
@@ -273,7 +289,78 @@
             </ul>
           </details>`;
         const original = panel.querySelector('[data-import-original]');
-        if (original && upload) original.src = upload.data_url;
+        if (original && upload) {
+          original.src = state.terrainImportOriginal?.data_url || upload.data_url;
+        }
+      }
+
+      function traceBaseName(name) {
+        return String(name || 'source-map').replace(/\.[^.]+$/, '');
+      }
+
+      function openViewer(mode) {
+        const upload = state.terrainImportUpload;
+        if (!viewer || !upload) return false;
+        const original = state.terrainImportOriginal || upload;
+        return viewer.open({
+          mode,
+          name: original.name || upload.name,
+          sourceDataUrl: original.data_url,
+          previewDataUrl: mode === 'trace' ? '' : (upload.preview_data_url || ''),
+          polygons: state.terrainImportTrace?.polygons || [],
+          onTrace: applyTrace,
+        });
+      }
+
+      function applyTrace(result) {
+        const upload = state.terrainImportUpload;
+        if (!upload || !result?.data_url || !result.counts?.land) return false;
+        if (!state.terrainImportOriginal) {
+          state.terrainImportOriginal = {
+            name: upload.name, size: upload.size, data_url: upload.data_url,
+          };
+        }
+        state.terrainImportTrace = {
+          polygons: result.polygons, width: result.width, height: result.height,
+          counts: result.counts, land_share: result.land_share,
+        };
+        upload.name = `${traceBaseName(state.terrainImportOriginal.name)}-traced.png`;
+        upload.size = result.data_url.length;
+        upload.data_url = result.data_url;
+        upload.traced = {
+          land_outlines: result.counts.land, water_outlines: result.counts.water,
+          width: result.width, height: result.height,
+          source: state.terrainImportOriginal.name,
+        };
+        upload.interpretation = null;
+        cleanup.kind = 'land-water';
+        cleanup.invert = false;
+        cleanup.despeckle = false;
+        cleanup.request_id += 1;
+        const status = node('terrain-heightfield-status');
+        if (status) status.textContent = `${upload.name} · reading your traced coastline…`;
+        updateOverrideCount();
+        inspectImportSource();
+        return true;
+      }
+
+      function discardTrace() {
+        const upload = state.terrainImportUpload;
+        const original = state.terrainImportOriginal;
+        if (!upload || !original) return false;
+        upload.name = original.name;
+        upload.size = original.size;
+        upload.data_url = original.data_url;
+        delete upload.traced;
+        upload.interpretation = null;
+        state.terrainImportOriginal = null;
+        state.terrainImportTrace = null;
+        cleanup.kind = 'auto';
+        cleanup.despeckle = true;
+        cleanup.request_id += 1;
+        updateOverrideCount();
+        inspectImportSource();
+        return true;
       }
 
       function confirmImport(button, panel = node('import-workshop')) {
@@ -316,6 +403,8 @@
         const reader = new FileReaderClass();
         reader.onload = () => {
           resetImportCleanup();
+          state.terrainImportOriginal = null;
+          state.terrainImportTrace = null;
           state.terrainImportUpload = {
             name: file.name,
             size: file.size,
@@ -339,6 +428,8 @@
 
       function clearTerrainImport() {
         state.terrainImportUpload = null;
+        state.terrainImportOriginal = null;
+        state.terrainImportTrace = null;
         resetImportCleanup();
         const input = node('terrain-heightfield-file');
         const status = node('terrain-heightfield-status');
@@ -424,7 +515,11 @@
           scheduleInspection();
         });
         listen(panel, 'click', event => {
-          const button = event.target.closest?.('[data-confirm-import]');
+          const target = event.target;
+          if (target.closest?.('[data-import-trace]')) { openViewer('trace'); return; }
+          if (target.closest?.('[data-import-untrace]')) { discardTrace(); return; }
+          if (target.closest?.('[data-import-zoom]')) { openViewer('inspect'); return; }
+          const button = target.closest?.('[data-confirm-import]');
           confirmImport(button, panel);
         });
         syncImportGenerateAvailability();
@@ -453,6 +548,9 @@
         readImportFile,
         clearTerrainImport,
         scheduleInspection,
+        openViewer,
+        applyTrace,
+        discardTrace,
       });
     }
 

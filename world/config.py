@@ -317,7 +317,8 @@ class PlanetConfig:
     # ================================================================
     # HYDROLOGY
     # ================================================================
-    hydrology_model_version: int = 2           # 2 = basin graph, lake nodes, seasonal flow
+    hydrology_model_version: int = 3           # 2 = basin graph, lake nodes, seasonal flow; 3 = prunes short headwater stubs
+    river_convergence_min: float = 1.5         # v3: contributing cells per cell of upstream path before a channel is drawn; 0 disables
     hydro_depression_epsilon_m: float = 0.01   # minimum relief counted as a depression
     hydro_micro_depression_area_km2: float = 1800.0  # smaller artifacts are safely filled
     hydro_micro_depression_depth_m: float = 28.0     # shallower artifacts are safely filled
@@ -776,7 +777,8 @@ LIMITS = {
     "hillslope_diffusion_scale": (0.0, 4.0),
     "biome_model_version": (1, 2),
     "biome_smoothing_passes": (0, 3),
-    "hydrology_model_version": (1, 2),
+    "hydrology_model_version": (1, 3),
+    "river_convergence_min": (0.0, 50.0),
     "hydro_depression_epsilon_m": (0.0, 10.0),
     "hydro_micro_depression_area_km2": (0.0, 1.0e7),
     "hydro_micro_depression_depth_m": (0.0, 1000.0),
@@ -1052,7 +1054,11 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 10 adds atlas_label_profile, the scale-aware editorial label hierarchy.
 #: 11 adds lake_display_profile, a presentation-only lake generalisation rule.
 #: 12 adds explicit language-family range, relationship and allow/forbid intent.
-CONFIG_SCHEMA_VERSION = 12
+#: 13 adds river_convergence_min and hydrology model version 3, which only
+#:    draws a channel where flow has converged (more contributing cells than
+#:    cells of upstream path) so a smooth mountain front no longer reads as a
+#:    fan of parallel rivers. Saved worlds keep the version they were built with.
+CONFIG_SCHEMA_VERSION = 13
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

@@ -56,3 +56,16 @@ def test_desktop_runtime_smoke_duration_is_explicit_and_bounded(monkeypatch):
         monkeypatch.setenv("ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS", invalid)
         with pytest.raises(ValueError):
             _smoke_test_seconds()
+
+
+def test_the_window_process_never_runs_a_simulation():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "desktop" / "launcher.py"
+              ).read_text(encoding="utf-8")
+    assert "if is_worker_process():" in source
+    assert "return run_server_worker()" in source
+    assert "setswitchinterval" not in source
+    lifecycle = (Path(__file__).resolve().parents[1] / "desktop" / "lifecycle.py"
+                 ).read_text(encoding="utf-8")
+    assert 'server_mode = "thread" if server_factory is not None else "process"' in lifecycle

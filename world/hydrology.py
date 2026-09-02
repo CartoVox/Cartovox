@@ -58,6 +58,107 @@ MAX_INCISION_PER_PASS_M = 260.0
 FLOODPLAIN_DEPOSITION_M = 12.0
 FLOODPLAIN_MAX_SLOPE = 0.004
 FLOODPLAIN_MIN_DRAINAGE_KM2 = 20000.0
+# Cell-count floors under the physical km2 thresholds so a coarse grid never
+# calls every rainy cell a river (see trace_rivers).
+CHANNEL_MIN_CELLS = 5.0
+MAJOR_CHANNEL_MIN_CELLS = 24.0
+
+
+def channel_continuity(river_flat: np.ndarray, down: np.ndarray,
+                       order: np.ndarray, allowed: np.ndarray,
+                       regime_flat: np.ndarray):
+    """A channel, once begun, runs to the sea: continuity along the tree.
+
+    The convergence test decides where a channel *starts*.  It must not also
+    decide where one stops: a long trunk crossing a plain with few
+    tributaries gathers path faster than area, and without this pass its
+    ratio could dip below the minimum mid-course and cut one river into
+    several.  Every cell downstream of a channel cell along the single
+    receiver graph is therefore a channel too, until the flow leaves the
+    ``allowed`` cells (sea, lakes, excluded cells, terminal sinks).  Cells
+    added this way inherit the regime of the channel that reaches them.
+
+    ``order`` visits contributors before receivers, so one pass suffices.
+    Returns ``(river_flat, regime_flat)`` as new arrays.
+    """
+    river = np.asarray(river_flat, dtype=bool).copy()
+    regime = np.asarray(regime_flat).copy()
+    down = np.asarray(down, dtype=np.int64)
+    allowed = np.asarray(allowed, dtype=bool)
+    for idx in order:
+        if not river[idx]:
+            continue
+        destination = int(down[idx])
+        if destination < 0 or not allowed[destination]:
+            continue
+        if not river[destination]:
+            river[destination] = True
+            regime[destination] = regime[idx]
+        elif regime[destination] == 0:
+            regime[destination] = regime[idx]
+    return river, regime
+
+
+def channel_tree(down: np.ndarray, order: np.ndarray, land_flat: np.ndarray,
+                 sink_flat: np.ndarray, area_flat: np.ndarray):
+    """Accumulate area along the single-receiver channel tree.
+
+    D-infinity spreads hillslope runoff across every downslope cell, which is
+    right for gathering water but wrong for deciding where a channel is: on a
+    plain below a range every cell inherits a slice of the whole mountain's
+    area, passes the drainage threshold, and the lowland draws as a solid
+    sheet.  A channel is a tree: each cell hands its whole catchment to the
+    one receiver the thalweg chose.  This walks that tree once, in the same
+    contributor-before-receiver ``order`` ``accumulate`` uses, and also
+    measures the longest upstream path so a caller can tell convergent flow
+    (many contributing cells per cell of path) from sheet flow (about one).
+
+    Returns ``(tree_area, path_cells)``.
+    """
+    down = np.asarray(down, dtype=np.int64)
+    land = np.asarray(land_flat, dtype=bool)
+    sink = np.asarray(sink_flat, dtype=bool)
+    tree = np.where(land, np.asarray(area_flat, dtype=float), 0.0).copy()
+    path = np.ones(down.size, dtype=np.int32)
+    for idx in order:
+        if not land[idx] or sink[idx]:
+            continue
+        destination = int(down[idx])
+        if destination < 0:
+            continue
+        tree[destination] += tree[idx]
+        if path[destination] <= path[idx]:
+            path[destination] = path[idx] + 1
+    return tree, path
+    for _round in range(max_rounds):
+        removed = 0
+        for head in heads:
+            run = [head]
+            cur = head
+            junction = -1
+            for _guard in range(min_cells + 1):
+                nxt = int(down[cur])
+                if nxt < 0 or not river[nxt] or not land[nxt] or sink[nxt]:
+                    break
+                if inflow[nxt] >= 2:
+                    junction = nxt
+                    break
+                run.append(nxt)
+                cur = nxt
+            if junction < 0 or len(run) >= min_cells:
+                continue
+            others = [cell for cell in arrivals.get(junction, ()) if cell != cur]
+            if not others:
+                continue
+            if float(drain[cur]) >= max(float(drain[cell]) for cell in others):
+                continue          # this stub is the mainstem here; keep it
+            for cell in run:
+                river[cell] = False
+            removed += 1
+        if not removed:
+            break
+        heads, arrivals = recompute()
+    return river, inflow, heads
 
 
 def erosion_increment(grid, elevation, land, drainage_km2, max_slope, cfg, *,
@@ -986,16 +1087,55 @@ class Hydrology:
         # cells while retaining the physical km2 threshold at full resolution.
         effective_threshold = np.maximum(
             float(cfg.river_threshold_km2),
-            np.asarray(g.cell_area_km2, dtype=float) * 5.0)
+            np.asarray(g.cell_area_km2, dtype=float) * CHANNEL_MIN_CELLS)
         effective_major_threshold = np.maximum(
             float(cfg.major_river_threshold_km2),
-            np.asarray(g.cell_area_km2, dtype=float) * 24.0)
+            np.asarray(g.cell_area_km2, dtype=float) * MAJOR_CHANNEL_MIN_CELLS)
         water = np.asarray(getattr(self, "water", np.zeros_like(self.land)), dtype=bool)
         excluded = np.asarray(getattr(
             self, "channel_exclusion_mask", np.zeros((h, w), dtype=bool)),
             dtype=bool)
+        down = self._downstream_index().reshape(-1)
+        land_flat = self.land.reshape(-1)
+        sink_flat = self.is_sink.reshape(-1)
+        convergent = np.ones((h, w), dtype=bool)
+        if int(getattr(cfg, "hydrology_model_version", 1)) >= 3:
+            # Model version 3 decides where a channel is on the channel tree,
+            # not on the dispersed hillslope field: area accumulated along
+            # the single receiver each cell's thalweg chose, and only where
+            # that flow has converged (more contributing cells than cells of
+            # upstream path).  Without both, a wet plain below a range drew
+            # as a solid sheet of "river" and a smooth mountain front as a
+            # fan of parallel strips.  The saved drainage, discharge, lakes
+            # and erosion are untouched; only which cells are drawn and
+            # graphed as channels changes.
+            flat_distance = np.asarray(getattr(
+                self, "flat_distance", np.zeros((h, w), dtype=np.int32)))
+            order = np.lexsort((flat_distance.reshape(-1),
+                                np.asarray(self.filled).reshape(-1)))[::-1]
+            area_flat = np.broadcast_to(
+                np.asarray(g.cell_area_km2, dtype=float), (h, w)).reshape(-1)
+            # A receiver that carries no flow fraction is a placeholder from
+            # the distributed routing, not a channel edge: a level cell with
+            # nowhere to go ends the tree instead of leaking area sideways.
+            routed = np.ones(h * w, dtype=bool)
+            if hasattr(self, "flow_fraction_a"):
+                routed = ((np.asarray(self.flow_fraction_a).reshape(-1) > 0.0)
+                          | (np.asarray(self.flow_fraction_b).reshape(-1) > 0.0))
+            tree_km2, path_cells = channel_tree(
+                down, order, land_flat, sink_flat | ~routed, area_flat)
+            drain = tree_km2.reshape(h, w)
+            self.channel_drainage_km2 = drain
+            self.flow_path_cells = path_cells.reshape(h, w)
+            self.flow_convergence = (
+                tree_km2 / np.maximum(area_flat, 1e-9)
+                / np.maximum(path_cells, 1)).reshape(h, w)
+            min_convergence = float(getattr(cfg, "river_convergence_min", 1.5))
+            if min_convergence > 0.0:
+                convergent = self.flow_convergence >= min_convergence
         base_channel = (
-            self.land & ~water & ~excluded & (drain >= effective_threshold))
+            self.land & ~water & ~excluded & convergent
+            & (drain >= effective_threshold))
         if hasattr(self, "discharge_mean_m3s"):
             perennial = (
                 (self.discharge_min_m3s >= float(
@@ -1018,10 +1158,18 @@ class Hydrology:
             is_river = base_channel
             self.channel_regime_id = np.where(is_river, 1, 0).astype(np.int8)
 
-        down = self._downstream_index().reshape(-1)
+        if (int(getattr(cfg, "hydrology_model_version", 1)) >= 3
+                and hasattr(self, "flow_convergence")):
+            # Convergence starts channels; continuity keeps them whole.
+            allowed = (land_flat & ~water.reshape(-1) & ~excluded.reshape(-1)
+                       & ~sink_flat)
+            river_flat, regime_flat = channel_continuity(
+                is_river.reshape(-1), down, order, allowed,
+                self.channel_regime_id.reshape(-1))
+            is_river = river_flat.reshape(h, w)
+            self.channel_regime_id = regime_flat.reshape(h, w).astype(np.int8)
+
         river_flat = is_river.reshape(-1)
-        land_flat = self.land.reshape(-1)
-        sink_flat = self.is_sink.reshape(-1)
         water_flat = water.reshape(-1)
         lake_id_flat = np.asarray(
             getattr(self, "lake_id", np.full((h, w), -1)), dtype=np.int32).reshape(-1)
@@ -1035,7 +1183,6 @@ class Hydrology:
             if destination >= 0 and river_flat[destination]:
                 inflow[destination] += 1
         heads = [i for i in idxs if inflow[i] == 0]
-
         # Length of the step each cell actually takes, not a blanket diagonal:
         # using the diagonal everywhere inflates every river by up to 41%.
         jj, ii = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")

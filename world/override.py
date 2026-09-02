@@ -413,11 +413,21 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
             land.astype(float), passes=5, weight=0.45) > 0.12
         tec.terrain_import = terrain_import.report
 
-    if cfg.center_continents and terrain_import is None:
-        shift = best_seam_shift(grid, land, cfg.seam_window_km)
-        if shift:
-            recenter_fields(tec, shift, grid.h, grid.w)
-            elev, land = tec.elevation, tec.land
+    # The frame the author drew every edit on must survive the rebuild: an
+    # author-pinned intent holds it, and an ordinary world reuses the shift it
+    # was generated with instead of searching again on sculpted terrain.
+    from .frame import resolve_seam_shift
+    seam_shift, frame_record = resolve_seam_shift(
+        grid, land, cfg, getattr(tec, "intent", None),
+        previous_summary.get("frame"),
+        terrain_import=terrain_import is not None)
+    if seam_shift:
+        recenter_fields(tec, seam_shift, grid.h, grid.w)
+        elev, land = tec.elevation, tec.land
+        step(f"  seam {'kept' if frame_record.get('reused') else 'moved'} at "
+             f"{seam_shift * 360.0 / grid.w:+.0f}° of longitude")
+    elif frame_record.get("held"):
+        step("  seam left where it is so the pinned longitudes still hold")
 
     # 2. Apply Elevation Sculpt Nudges
     nudges = overrides_data.get("elevation_nudges", [])
@@ -622,6 +632,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                             biome_id, canopy, aridity, f"{out_dir}/WORLDBOOK.md",
                             fantasy=fant, settle=settle, names=named)
     stats["ridge_skeleton"] = ridge_analysis["report"]
+    stats["frame"] = frame_record
     stats["names"] = named
     stats["name_registry"] = name_registry
     stats["generation_intent"] = {

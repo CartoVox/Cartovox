@@ -82,7 +82,8 @@ WORLD_METRICS: dict[str, str] = {
     "delta_count": "deltas",
     "land_runoff_mean_mm": "mean land runoff (mm/yr)",
     "ocean_outlet_share": "river outlets reaching the ocean",
-    "bifurcation_ratio_mean": "mean Strahler bifurcation ratio",
+    "bifurcation_ratio_mean": "mean Strahler bifurcation ratio (pooled)",
+    "bifurcation_ratio_basin_median": "median per-basin Horton bifurcation ratio",
     "hack_exponent": "Hack's law exponent (length vs basin area)",
     "hypsometric_integral_mean": "mean basin hypsometric integral",
     "reach_uphill_share": "share of reaches ending higher than they start",
@@ -436,7 +437,8 @@ def collect_world_metrics(world_dir: str | Path) -> dict[str, Any]:
     except (OSError, ValueError, KeyError) as error:
         river_metrics = {}
         notes.append(f"hydrology metrics unavailable: {error}")
-    for key in ("bifurcation_ratio_mean", "hack_exponent",
+    for key in ("bifurcation_ratio_mean", "bifurcation_ratio_basin_median",
+                "hack_exponent",
                 "hypsometric_integral_mean", "reach_uphill_share",
                 "seasonal_flow_closure", "water_balance_ratio",
                 "delta_coastal_share"):

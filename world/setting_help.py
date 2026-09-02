@@ -142,6 +142,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "tectonic_director": "tectonics",
     "tectonic_provenance": "tectonics",
     "geologic_history": "tectonics",
+    "frame": "tectonics",
     "terrain_import": "terrain_import",
     "orbit": "orbit",
     "climate": "climate",
@@ -883,6 +884,14 @@ DEFINITIONS: Dict[str, str] = {
     "major_river_threshold_km2": "How much catchment a river needs before it "
                                  "counts as a major one and is named and drawn "
                                  "heavier.",
+    "river_convergence_min": "How much flow has to have gathered, in "
+                             "contributing cells per cell of upstream path, "
+                             "before a channel is drawn. Runoff sheeting down a "
+                             "smooth slope sits near 1; a valley that has "
+                             "captured its neighbours sits well above. Raise it "
+                             "for sparser, more clearly dendritic rivers; 0 "
+                             "draws every cell over the catchment threshold as "
+                             "the previous model did.",
     "erosion_strength": "An overall multiplier on erosion. The separate "
                         "fluvial and hillslope scales sit underneath this.",
     "delta_min_drainage_km2": "How much catchment a river must carry before a "

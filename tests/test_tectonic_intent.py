@@ -330,8 +330,14 @@ class FrameTests(unittest.TestCase):
         from pathlib import Path
         source = (Path(__file__).resolve().parent.parent
                   / "generate.py").read_text(encoding="utf-8")
-        self.assertIn("holds_frame", source)
+        self.assertIn("resolve_seam_shift(", source)
         self.assertIn("pinned longitudes still hold", source)
+        # The decision lives in one place so re-simulation cannot disagree
+        # with generation about where the author's longitudes are.
+        frame = (Path(__file__).resolve().parent.parent
+                 / "world" / "frame.py").read_text(encoding="utf-8")
+        self.assertIn("def frame_is_held", frame)
+        self.assertIn("def resolve_seam_shift", frame)
 
     def test_the_config_carries_an_intent_path_and_hides_it_from_sliders(self):
         from world.config import _HIDDEN_IN_STUDIO

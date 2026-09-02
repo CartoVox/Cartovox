@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import logging
 import os
+import signal
+import subprocess
 import sys
 import threading
 import time
@@ -24,8 +26,17 @@ from world.paths import DATA_DIR_ENV, data_root, logs_root, user_data_root
 
 LOGGER_NAME = "atlas_studio.desktop"
 LOG_FILENAME = "atlas-studio.log"
+SERVER_LOG_FILENAME = "atlas-studio-server.log"
 LOCK_FILENAME = "atlas-studio.lock"
 DESKTOP_PORT = 47138
+# The window process never runs a simulation.  It spawns one worker process
+# (the same executable, marked with this variable) that owns the local server
+# and every generation, re-simulation, and render, so a long pure-Python
+# stretch can never hold the window's interpreter lock and freeze the window.
+WORKER_ENV = "ATLAS_STUDIO_SERVER_WORKER"
+WORKER_PORT_ENV = "ATLAS_STUDIO_SERVER_WORKER_PORT"
+WORKER_LOG_DIR_ENV = "ATLAS_STUDIO_SERVER_WORKER_LOG_DIR"
+WORKER_STOP_GRACE_SECONDS = 4.0
 
 
 class AlreadyRunningError(RuntimeError):
@@ -127,11 +138,12 @@ class SingleInstanceLock:
         self.release()
 
 
-def configure_logging(log_dir: Optional[Path] = None) -> Path:
+def configure_logging(log_dir: Optional[Path] = None,
+                      filename: str = LOG_FILENAME) -> Path:
     """Configure bounded desktop logs and return the active log file path."""
     directory = Path(log_dir) if log_dir is not None else logs_root()
     directory.mkdir(parents=True, exist_ok=True)
-    log_path = directory / LOG_FILENAME
+    log_path = directory / filename
     logger = logging.getLogger(LOGGER_NAME)
     logger.setLevel(logging.INFO)
     logger.propagate = False
@@ -166,6 +178,86 @@ def _default_server_factory(port: int, host: str) -> tuple[StudioServer, int]:
     from studio import create_server
 
     return create_server(port, host)
+
+
+def worker_command() -> list[str]:
+    """The command that re-enters this program as the server worker."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable]
+    return [sys.executable, "-m", "desktop.launcher"]
+
+
+def is_worker_process() -> bool:
+    return os.environ.get(WORKER_ENV, "").strip() == "1"
+
+
+def run_server_worker(port: Optional[int] = None, host: str = "127.0.0.1",
+                      *, log_dir: Optional[Path] = None,
+                      server_factory: Optional[ServerFactory] = None) -> int:
+    """Body of the worker process: serve until the parent closes our stdin.
+
+    The chosen port is announced as one JSON line on stdout.  Stdin is the
+    parent's lifeline: when the window process exits for any reason the pipe
+    closes and the worker shuts its server down, so no orphaned server keeps
+    the data directory busy.  SIGTERM is honoured the same way.
+    """
+    if port is None:
+        try:
+            port = int(os.environ.get(WORKER_PORT_ENV, "") or DESKTOP_PORT)
+        except ValueError:
+            port = DESKTOP_PORT
+    directory = log_dir
+    if directory is None and os.environ.get(WORKER_LOG_DIR_ENV):
+        directory = Path(os.environ[WORKER_LOG_DIR_ENV])
+    configure_logging(directory, filename=SERVER_LOG_FILENAME)
+    logger = logging.getLogger(LOGGER_NAME)
+    factory = server_factory or _default_server_factory
+    server, actual_port = factory(int(port), host)
+    announced = json.dumps({"port": int(actual_port), "pid": os.getpid()}) + "\n"
+    try:
+        os.write(1, announced.encode("utf-8"))
+    except OSError:
+        logger.exception("Could not announce the worker port")
+        server.server_close()
+        return 2
+    logger.info("Server worker %s serving on port %s", os.getpid(), actual_port)
+
+    stopped = threading.Event()
+
+    def shut_down(reason: str) -> None:
+        if stopped.is_set():
+            return
+        stopped.set()
+        logger.info("Server worker stopping: %s", reason)
+        # shutdown() blocks until serve_forever returns, which runs on the
+        # main thread, so it must be asked from another thread.
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    def watch_parent() -> None:
+        try:
+            while True:
+                chunk = os.read(0, 4096)
+                if not chunk:
+                    break
+        except OSError:
+            pass
+        shut_down("the window process closed the lifeline")
+
+    threading.Thread(target=watch_parent, name="atlas-parent-watch",
+                     daemon=True).start()
+    for name in ("SIGTERM", "SIGINT"):
+        signum = getattr(signal, name, None)
+        if signum is not None:
+            try:
+                signal.signal(signum, lambda *_args: shut_down(name))
+            except (ValueError, OSError):
+                pass
+    try:
+        server.serve_forever(poll_interval=0.2)
+    finally:
+        server.server_close()
+        logger.info("Server worker %s stopped cleanly", os.getpid())
+    return 0
 
 
 def default_desktop_state_root() -> Path:
@@ -214,25 +306,44 @@ class DesktopSession:
         readiness_probe: Optional[ReadinessProbe] = None,
         active_work_probe: Optional[ActiveWorkProbe] = None,
         startup_timeout: float = 8.0,
+        server_mode: Optional[str] = None,
+        worker_command_override: Optional[list[str]] = None,
     ):
         self.app_data_dir = (
             Path(app_data_dir) if app_data_dir else default_desktop_state_root()
         )
         self.log_path = self.app_data_dir / "logs" / LOG_FILENAME
+        self.server_log_path = self.app_data_dir / "logs" / SERVER_LOG_FILENAME
         self.webview_storage_dir = self.app_data_dir / "webview"
         self._server_factory = server_factory or _default_server_factory
         self._readiness_probe = readiness_probe or _default_readiness_probe
         self._active_work_probe = active_work_probe or _default_active_work_probe
         self._startup_timeout = startup_timeout
+        # A supplied in-process factory (tests, embedding) keeps the thread
+        # mode; the real app serves from a worker process so the window never
+        # shares an interpreter with a running simulation.
+        if server_mode is None:
+            server_mode = "thread" if server_factory is not None else "process"
+        if server_mode not in ("thread", "process"):
+            raise ValueError("server_mode must be 'thread' or 'process'")
+        self.server_mode = server_mode
+        self._worker_command = list(worker_command_override or worker_command())
         self._lock = SingleInstanceLock(self.app_data_dir / LOCK_FILENAME)
         self._server: Optional[StudioServer] = None
         self._thread: Optional[threading.Thread] = None
+        self._process: Optional[subprocess.Popen] = None
         self._port: Optional[int] = None
         self._stopping = threading.Lock()
 
     @property
     def running(self) -> bool:
+        if self.server_mode == "process":
+            return self._process is not None and self._process.poll() is None
         return self._server is not None and self._thread is not None
+
+    @property
+    def worker_pid(self) -> Optional[int]:
+        return self._process.pid if self._process is not None else None
 
     @property
     def url(self) -> str:
@@ -255,26 +366,82 @@ class DesktopSession:
         self.log_path = configure_logging(self.app_data_dir / "logs")
         logger = logging.getLogger(LOGGER_NAME)
         try:
-            # A stable origin lets localStorage survive app restarts. The
-            # server falls forward one port if another program owns this one.
-            server, port = self._server_factory(DESKTOP_PORT, "127.0.0.1")
-            self._server = server
-            self._port = int(port)
             self.webview_storage_dir.mkdir(parents=True, exist_ok=True)
-            self._thread = threading.Thread(
-                target=self._serve,
-                name="atlas-local-server",
-                daemon=True,
-            )
-            self._thread.start()
+            if self.server_mode == "process":
+                self._start_worker_process()
+            else:
+                # A stable origin lets localStorage survive app restarts. The
+                # server falls forward one port if another program owns it.
+                server, port = self._server_factory(DESKTOP_PORT, "127.0.0.1")
+                self._server = server
+                self._port = int(port)
+                self._thread = threading.Thread(
+                    target=self._serve,
+                    name="atlas-local-server",
+                    daemon=True,
+                )
+                self._thread.start()
             self._wait_until_ready()
         except BaseException:
             logger.exception("Desktop startup failed")
             self.stop()
             raise
 
-        logger.info("Atlas Studio started at %s", self.url)
+        logger.info("Atlas Studio started at %s (%s mode)", self.url,
+                    self.server_mode)
         return self
+
+    def _start_worker_process(self) -> None:
+        env = dict(os.environ)
+        env[WORKER_ENV] = "1"
+        env[WORKER_PORT_ENV] = str(DESKTOP_PORT)
+        env[WORKER_LOG_DIR_ENV] = str(self.app_data_dir / "logs")
+        # The frozen worker is the app binary itself; the source worker is
+        # ``python -m desktop.launcher`` run from the project root.
+        cwd = None if getattr(sys, "frozen", False) else str(
+            Path(__file__).resolve().parents[1])
+        popen_kwargs: dict = {}
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = getattr(
+                subprocess, "CREATE_NO_WINDOW", 0)
+        self.server_log_path.parent.mkdir(parents=True, exist_ok=True)
+        stderr_log = open(self.server_log_path.with_suffix(".stderr.log"),
+                          "ab")
+        try:
+            self._process = subprocess.Popen(
+                self._worker_command, env=env, cwd=cwd,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=stderr_log, **popen_kwargs)
+        finally:
+            stderr_log.close()
+        announced: dict = {}
+        failure: list[BaseException] = []
+
+        def read_announcement() -> None:
+            try:
+                assert self._process is not None and self._process.stdout
+                line = self._process.stdout.readline()
+                if line:
+                    announced.update(json.loads(line.decode("utf-8")))
+            except BaseException as exc:      # reported by the waiter
+                failure.append(exc)
+
+        reader = threading.Thread(target=read_announcement, daemon=True)
+        reader.start()
+        reader.join(timeout=self._startup_timeout)
+        if failure:
+            raise RuntimeError(
+                f"The server worker's port announcement was unreadable: "
+                f"{failure[0]}")
+        if "port" not in announced:
+            if self._process.poll() is not None:
+                raise RuntimeError(
+                    "The server worker exited during startup "
+                    f"(code {self._process.returncode}); see "
+                    f"{self.server_log_path}")
+            raise TimeoutError(
+                "The server worker did not announce its port in time")
+        self._port = int(announced["port"])
 
     def _serve(self) -> None:
         assert self._server is not None
@@ -288,6 +455,11 @@ class DesktopSession:
         while time.monotonic() < deadline:
             if self._thread is not None and not self._thread.is_alive():
                 raise RuntimeError("The local Atlas server stopped during startup")
+            if self._process is not None and self._process.poll() is not None:
+                raise RuntimeError(
+                    "The server worker stopped during startup "
+                    f"(code {self._process.returncode}); see "
+                    f"{self.server_log_path}")
             if self._readiness_probe(self.url):
                 return
             time.sleep(0.05)
@@ -303,10 +475,13 @@ class DesktopSession:
         """Stop the server and release the lock. Safe to call repeatedly."""
         with self._stopping:
             server, thread = self._server, self._thread
+            process, self._process = self._process, None
             self._server = None
             self._thread = None
             self._port = None
             try:
+                if process is not None:
+                    self._stop_worker_process(process)
                 if server is not None:
                     # BaseServer.shutdown deadlocks if serve_forever never
                     # started. A failed or already-finished thread only needs
@@ -326,8 +501,36 @@ class DesktopSession:
                     thread.join(timeout=3.0)
             finally:
                 self._lock.release()
-                if server is not None:
+                if server is not None or process is not None:
                     logging.getLogger(LOGGER_NAME).info("Atlas Studio stopped cleanly")
+
+    @staticmethod
+    def _stop_worker_process(process: subprocess.Popen) -> None:
+        """Close the lifeline, give the worker a moment, then insist."""
+        logger = logging.getLogger(LOGGER_NAME)
+        try:
+            if process.stdin is not None:
+                process.stdin.close()
+        except OSError:
+            pass
+        try:
+            process.wait(timeout=WORKER_STOP_GRACE_SECONDS)
+        except subprocess.TimeoutExpired:
+            logger.warning("Server worker ignored the lifeline; terminating")
+            process.terminate()
+            try:
+                process.wait(timeout=WORKER_STOP_GRACE_SECONDS)
+            except subprocess.TimeoutExpired:
+                logger.error("Server worker ignored SIGTERM; killing")
+                process.kill()
+                process.wait(timeout=WORKER_STOP_GRACE_SECONDS)
+        finally:
+            for stream in (process.stdout, process.stderr):
+                try:
+                    if stream is not None:
+                        stream.close()
+                except OSError:
+                    pass
 
     def __enter__(self) -> "DesktopSession":
         return self.start()
