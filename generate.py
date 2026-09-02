@@ -193,15 +193,16 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     # An author who pinned coordinates gets those coordinates: recentering
     # rotates every longitude, so a shield placed at 34W would surface at
     # 20E. Holding the frame is the default whenever an intent is present.
-    holds_frame = tec.intent is not None and not tec.intent.get("recenter_seam")
-    if cfg.center_continents and terrain_import is None and not holds_frame:
-        shift = best_seam_shift(grid, land, cfg.seam_window_km)
-        if shift:
-            recenter_fields(tec, shift, grid.h, grid.w)
-            elev, land = tec.elevation, tec.land
-            step(f"  seam moved into open ocean "
-                 f"({shift * 360.0 / grid.w:+.0f}° of longitude)")
-    elif holds_frame:
+    from world.frame import resolve_seam_shift
+    seam_shift, frame_record = resolve_seam_shift(
+        grid, land, cfg, tec.intent, None,
+        terrain_import=terrain_import is not None)
+    if seam_shift:
+        recenter_fields(tec, seam_shift, grid.h, grid.w)
+        elev, land = tec.elevation, tec.land
+        step(f"  seam moved into open ocean "
+             f"({seam_shift * 360.0 / grid.w:+.0f}° of longitude)")
+    elif frame_record.get("held"):
         step("  seam left where it is so the pinned longitudes still hold")
 
     step(f"  land {grid.cell_area_km2[land].sum() / grid.total_area_km2:.1%}, "
@@ -586,6 +587,7 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                             biome_id, canopy, aridity, f"{o}/WORLDBOOK.md",
                             fantasy=fant, settle=settle, names=named)
     stats["ridge_skeleton"] = ridge_analysis["report"]
+    stats["frame"] = frame_record
     stats["names"] = named
     stats["name_registry"] = name_registry
     stats["atlas_plates"] = plates_meta

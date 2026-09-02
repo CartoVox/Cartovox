@@ -243,6 +243,13 @@ def _confirm_close_if_busy(window, session: DesktopSession) -> bool:
 
 
 def main() -> int:
+    # Generation, re-simulation, and plate rendering run on daemon threads in
+    # this same process.  Long pure-Python stretches in those threads can
+    # starve the native window's event loop of the interpreter lock, which a
+    # tester saw as a frozen window and, on resize, a crash.  A shorter switch
+    # interval keeps the UI thread scheduled far more often at a negligible
+    # cost to throughput; moving heavy jobs to a subprocess is the durable fix.
+    sys.setswitchinterval(0.002)
     session = DesktopSession()
     smoke_seconds = _smoke_test_seconds()
     if smoke_seconds is not None:

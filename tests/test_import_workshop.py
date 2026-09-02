@@ -480,6 +480,39 @@ class InspectTests(unittest.TestCase):
             prepared["report"]["realized_land_fraction"], 0.10)
         self.assertIn("exact mask", prepared["report"]["note"])
 
+    def test_a_hand_traced_mask_keeps_its_provenance_through_the_upload(self):
+        import base64
+        from studio_routes.jobs import _terrain_upload
+
+        mask = np.zeros((64, 128), dtype=np.uint8)
+        mask[10:50, 20:90] = 255
+        mask[25:35, 40:60] = 0
+        buffer = io.BytesIO()
+        Image.fromarray(mask).save(buffer, "PNG")
+        data_url = "data:image/png;base64," + base64.b64encode(
+            buffer.getvalue()).decode("ascii")
+        upload = {
+            "name": "coast-traced.png", "data_url": data_url,
+            "traced": {"source": "coast.jpg", "land_outlines": 1,
+                       "water_outlines": 1, "width": 128, "height": 64},
+            "interpretation": {"confirmed": True, "kind": "land-water",
+                               "operations": [], "sea_level": 0.5},
+        }
+        with tempfile.TemporaryDirectory() as root:
+            prepared = _terrain_upload(upload, root)
+        report = prepared["preparation"]["report"]
+        self.assertEqual(report["traced_outline"], {
+            "source": "coast.jpg", "land_outlines": 1, "water_outlines": 1,
+            "mask_width": 128, "mask_height": 64})
+        self.assertEqual(prepared["preparation"]["terrain_image_mode"],
+                         "land-water")
+        self.assertAlmostEqual(report["realized_land_fraction"], 0.317, places=2)
+        # The upload without a trace carries no such claim.
+        del upload["traced"]
+        with tempfile.TemporaryDirectory() as root:
+            plain = _terrain_upload(upload, root)
+        self.assertNotIn("traced_outline", plain["preparation"]["report"])
+
     def test_world_completion_places_the_import_on_a_global_coverage_mask(self):
         rgb = np.zeros((60, 80, 3), dtype=np.uint8)
         rgb[:] = (24, 72, 156)

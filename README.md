@@ -1701,10 +1701,13 @@ Things that are approximated, in case you build lore that leans on them:
   numerical-transport signal, not proof of impossible geography. Measured
   land recycling sits at the low edge of broad Earth-like ranges and is
   recorded rather than retuned (`docs/MOISTURE-ACCOUNTING.md`).
-- **River networks are measured, not yet corrected.** Strahler bifurcation
-  ratios run above Earth's dendritic band because many first-order reaches
-  survive the channel threshold; the metric, its likely stage, and the
-  correction protocol are in `docs/HYDROLOGY-VALIDATION.md`.
+- **River networks are measured, and channel initiation was corrected once.**
+  Hydrology model version 3 decides where a channel is on the single-receiver
+  channel tree and only where flow has converged, which removed the sheets and
+  parallel fans of version 2. The mean bifurcation ratio is still reported
+  above Earth's dendritic band because the sparse top order dominates it; the
+  metrics, the correction packet, and the protocol for further changes are in
+  `docs/HYDROLOGY-VALIDATION.md`. Worlds built under version 2 keep it.
 
 ## It doesn't have to obey Earth
 

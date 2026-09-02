@@ -95,9 +95,12 @@ def test_continuous_flow_splits_runoff_between_bracketing_receivers():
 
 def test_channel_graph_has_one_downstream_reach_and_no_loops():
     grid, elevation, land = _island_grid(80, 40)
+    # The synthetic island's tributaries are all a cell or two long, which
+    # is exactly what model version 3 prunes; this test is about the graph
+    # contract, so headwater pruning is switched off here.
     cfg = replace(
         CONFIG, width=grid.w, height=grid.h, erosion_passes=0,
-        river_threshold_km2=1.0)
+        river_threshold_km2=1.0, river_convergence_min=0.0)
     hydro = Hydrology(
         grid, cfg, elevation, land,
         np.full(elevation.shape, 1600.0), np.full(elevation.shape, 12.0)).run()
