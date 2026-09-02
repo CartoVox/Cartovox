@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from world.config import CONFIG, CONFIG_SCHEMA_VERSION, load_saved_config
-from world.hydrology import channel_tree
+from world.hydrology import channel_continuity, channel_tree
 
 
 def _chain(down_pairs, size):
@@ -71,6 +71,25 @@ def test_the_tree_never_counts_a_cell_twice_however_flow_was_spread():
     assert np.isclose(tree[10], area[:11].sum())
 
 
+def test_a_channel_once_begun_runs_to_the_sea_and_carries_its_regime():
+    # 0->1->2->3->4->sea(5); only cell 1 passed the convergence test, and a
+    # lake sits at 4 so the channel must stop before it.
+    size = 6
+    down = _chain([(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)], size)
+    river = np.zeros(size, dtype=bool)
+    river[1] = True
+    regime = np.zeros(size, dtype=np.int8)
+    regime[1] = 2
+    allowed = np.ones(size, dtype=bool)
+    allowed[4] = False                       # lake
+    allowed[5] = False                       # sea
+    joined, regimes = channel_continuity(
+        river, down, np.arange(size), allowed, regime)
+    assert list(joined) == [False, True, True, True, False, False]
+    assert list(regimes) == [0, 2, 2, 2, 0, 0]
+    assert not river[2] and regime[2] == 0     # inputs are untouched
+
+
 def test_model_version_three_is_the_default_and_saved_worlds_keep_theirs():
     assert CONFIG.hydrology_model_version == 3
     assert CONFIG.river_convergence_min == 1.5
@@ -81,4 +100,5 @@ def test_model_version_three_is_the_default_and_saved_worlds_keep_theirs():
     source = open("world/hydrology.py", encoding="utf-8").read()
     assert 'getattr(cfg, "hydrology_model_version", 1)) >= 3' in source
     assert "channel_tree(" in source and "river_convergence_min" in source
+    assert "channel_continuity(" in source
     assert "self.channel_drainage_km2 = drain" in source

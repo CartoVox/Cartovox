@@ -117,3 +117,41 @@ def test_saved_world_metrics_are_measured_without_writing(tmp_path):
     assert report["reference_ranges"]["bifurcation_ratio_mean"] == [3.0, 5.0]
     assert isinstance(report["diagnosis"], list)
     json.dumps(report)
+
+
+def test_basin_bifurcation_is_measured_within_one_network():
+    from world.hydrology_metrics import (basin_bifurcation,
+                                         horton_bifurcation_ratio,
+                                         terminal_reach_of)
+
+    # A textbook network: 27 first-order, 9 second, 3 third, 1 fourth -> Rb 3.
+    reaches = []
+    next_id = 0
+
+    def add(order, downstream):
+        nonlocal next_id
+        next_id += 1
+        reaches.append({"id": next_id, "stream_order": order,
+                        "downstream_reach": downstream})
+        return next_id
+
+    trunk = add(4, None)
+    for _ in range(3):
+        third = add(3, trunk)
+        for _ in range(3):
+            second = add(2, third)
+            for _ in range(3):
+                add(1, second)
+    # Plus five separate coastal basins that stop at order two.
+    for _ in range(5):
+        mouth = add(2, None)
+        add(1, mouth)
+        add(1, mouth)
+    terminal = terminal_reach_of(reaches)
+    assert terminal[2] == trunk and terminal[next_id] == next_id - 2
+    result = basin_bifurcation(reaches)
+    assert result["basin_count"] == 6
+    assert result["basins_with_three_orders"] == 1
+    assert result["median"] == pytest.approx(3.0)
+    assert horton_bifurcation_ratio({1: 4, 2: 2}) is None
+    assert horton_bifurcation_ratio({1: 16, 2: 4, 3: 1}) == pytest.approx(4.0)

@@ -58,6 +58,45 @@ MAX_INCISION_PER_PASS_M = 260.0
 FLOODPLAIN_DEPOSITION_M = 12.0
 FLOODPLAIN_MAX_SLOPE = 0.004
 FLOODPLAIN_MIN_DRAINAGE_KM2 = 20000.0
+# Cell-count floors under the physical km2 thresholds so a coarse grid never
+# calls every rainy cell a river (see trace_rivers).
+CHANNEL_MIN_CELLS = 5.0
+MAJOR_CHANNEL_MIN_CELLS = 24.0
+
+
+def channel_continuity(river_flat: np.ndarray, down: np.ndarray,
+                       order: np.ndarray, allowed: np.ndarray,
+                       regime_flat: np.ndarray):
+    """A channel, once begun, runs to the sea: continuity along the tree.
+
+    The convergence test decides where a channel *starts*.  It must not also
+    decide where one stops: a long trunk crossing a plain with few
+    tributaries gathers path faster than area, and without this pass its
+    ratio could dip below the minimum mid-course and cut one river into
+    several.  Every cell downstream of a channel cell along the single
+    receiver graph is therefore a channel too, until the flow leaves the
+    ``allowed`` cells (sea, lakes, excluded cells, terminal sinks).  Cells
+    added this way inherit the regime of the channel that reaches them.
+
+    ``order`` visits contributors before receivers, so one pass suffices.
+    Returns ``(river_flat, regime_flat)`` as new arrays.
+    """
+    river = np.asarray(river_flat, dtype=bool).copy()
+    regime = np.asarray(regime_flat).copy()
+    down = np.asarray(down, dtype=np.int64)
+    allowed = np.asarray(allowed, dtype=bool)
+    for idx in order:
+        if not river[idx]:
+            continue
+        destination = int(down[idx])
+        if destination < 0 or not allowed[destination]:
+            continue
+        if not river[destination]:
+            river[destination] = True
+            regime[destination] = regime[idx]
+        elif regime[destination] == 0:
+            regime[destination] = regime[idx]
+    return river, regime
 
 
 def channel_tree(down: np.ndarray, order: np.ndarray, land_flat: np.ndarray,
@@ -1048,10 +1087,10 @@ class Hydrology:
         # cells while retaining the physical km2 threshold at full resolution.
         effective_threshold = np.maximum(
             float(cfg.river_threshold_km2),
-            np.asarray(g.cell_area_km2, dtype=float) * 5.0)
+            np.asarray(g.cell_area_km2, dtype=float) * CHANNEL_MIN_CELLS)
         effective_major_threshold = np.maximum(
             float(cfg.major_river_threshold_km2),
-            np.asarray(g.cell_area_km2, dtype=float) * 24.0)
+            np.asarray(g.cell_area_km2, dtype=float) * MAJOR_CHANNEL_MIN_CELLS)
         water = np.asarray(getattr(self, "water", np.zeros_like(self.land)), dtype=bool)
         excluded = np.asarray(getattr(
             self, "channel_exclusion_mask", np.zeros((h, w), dtype=bool)),
@@ -1118,6 +1157,17 @@ class Hydrology:
         else:
             is_river = base_channel
             self.channel_regime_id = np.where(is_river, 1, 0).astype(np.int8)
+
+        if (int(getattr(cfg, "hydrology_model_version", 1)) >= 3
+                and hasattr(self, "flow_convergence")):
+            # Convergence starts channels; continuity keeps them whole.
+            allowed = (land_flat & ~water.reshape(-1) & ~excluded.reshape(-1)
+                       & ~sink_flat)
+            river_flat, regime_flat = channel_continuity(
+                is_river.reshape(-1), down, order, allowed,
+                self.channel_regime_id.reshape(-1))
+            is_river = river_flat.reshape(h, w)
+            self.channel_regime_id = regime_flat.reshape(h, w).astype(np.int8)
 
         river_flat = is_river.reshape(-1)
         water_flat = water.reshape(-1)

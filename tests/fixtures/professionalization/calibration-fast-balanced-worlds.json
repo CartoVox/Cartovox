@@ -24,23 +24,29 @@
       "robust_high": 1038.0,
       "robust_low": 734.5
     },
+    "bifurcation_ratio_basin_median": {
+      "material_tolerance": 0.114711,
+      "median": 2.44091,
+      "robust_high": 2.604783,
+      "robust_low": 2.277036
+    },
     "bifurcation_ratio_mean": {
-      "material_tolerance": 1.291976,
-      "median": 10.089286,
-      "robust_high": 11.668803,
-      "robust_low": 7.977444
+      "material_tolerance": 0.844205,
+      "median": 11.475113,
+      "robust_high": 12.322727,
+      "robust_low": 9.910714
     },
     "build_seconds": {
-      "material_tolerance": 0.61159,
-      "median": 17.325127,
-      "robust_high": 18.297663,
-      "robust_low": 16.550264
+      "material_tolerance": 0.731287,
+      "median": 17.318087,
+      "robust_high": 18.517729,
+      "robust_low": 16.428337
     },
     "canonical_bytes": {
-      "material_tolerance": 414389.325,
-      "median": 10802297.5,
-      "robust_high": 11626769.5,
-      "robust_low": 10442800.0
+      "material_tolerance": 419894.65,
+      "median": 10800798.0,
+      "robust_high": 11642304.5,
+      "robust_low": 10442605.5
     },
     "closed_basin_share": {
       "material_tolerance": 0.001053,
@@ -98,9 +104,9 @@
     },
     "drainage_density_km_per_km2": {
       "material_tolerance": 4e-05,
-      "median": 0.000409,
-      "robust_high": 0.000467,
-      "robust_low": 0.000353
+      "median": 0.000418,
+      "robust_high": 0.000473,
+      "robust_low": 0.00036
     },
     "forest_share": {
       "material_tolerance": 0.005299,
@@ -121,10 +127,10 @@
       "robust_low": 0.094778
     },
     "hack_exponent": {
-      "material_tolerance": 0.108435,
-      "median": 0.600999,
-      "robust_high": 0.720343,
-      "robust_low": 0.41053
+      "material_tolerance": 0.110137,
+      "median": 0.613291,
+      "robust_high": 0.724997,
+      "robust_low": 0.410321
     },
     "health_error_count": {
       "material_tolerance": 0.0,
@@ -259,10 +265,10 @@
       "robust_low": 0.026767
     },
     "mean_river_length_km": {
-      "material_tolerance": 18.109978,
-      "median": 558.450285,
-      "robust_high": 584.968144,
-      "robust_low": 533.225349
+      "material_tolerance": 22.005958,
+      "median": 569.075532,
+      "robust_high": 600.055098,
+      "robust_low": 537.180933
     },
     "moisture_closure_relative": {
       "material_tolerance": 0.0,
@@ -301,16 +307,16 @@
       "robust_low": 0.95655
     },
     "output_bytes": {
-      "material_tolerance": 688263.975,
-      "median": 17015561.0,
-      "robust_high": 18305424.5,
-      "robust_low": 16338956.0
+      "material_tolerance": 697425.575,
+      "median": 17012009.0,
+      "robust_high": 18336699.5,
+      "robust_low": 16344055.0
     },
     "peak_rss_mb": {
-      "material_tolerance": 39.667578,
-      "median": 718.71875,
-      "robust_high": 800.148438,
-      "robust_low": 686.8125
+      "material_tolerance": 44.07539,
+      "median": 747.585938,
+      "robust_high": 812.414062,
+      "robust_low": 686.484375
     },
     "plate_count": {
       "material_tolerance": 0.45,
@@ -325,16 +331,16 @@
       "robust_low": 0.0
     },
     "reach_uphill_share": {
-      "material_tolerance": 0.009772,
-      "median": 0.013943,
-      "robust_high": 0.035354,
-      "robust_low": 0.007435
+      "material_tolerance": 0.012248,
+      "median": 0.010295,
+      "robust_high": 0.042513,
+      "robust_low": 0.007519
     },
     "realm_balance": {
-      "material_tolerance": 0.089204,
+      "material_tolerance": 0.088815,
       "median": 0.570044,
       "robust_high": 0.703427,
-      "robust_low": 0.448559
+      "robust_low": 0.44967
     },
     "realm_count": {
       "material_tolerance": 1.4,
@@ -349,10 +355,10 @@
       "robust_low": 0.500274
     },
     "river_cell_share": {
-      "material_tolerance": 0.008476,
-      "median": 0.087068,
-      "robust_high": 0.099335,
-      "robust_low": 0.075119
+      "material_tolerance": 0.008454,
+      "median": 0.089012,
+      "robust_high": 0.100724,
+      "robust_low": 0.076569
     },
     "route_reachability": {
       "material_tolerance": 0.07623,
