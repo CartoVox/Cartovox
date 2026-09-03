@@ -26,7 +26,7 @@ from studio_routes.parsers import JsonResponse
 from studio_routes.request import resolve_world_directory
 from studio_routes.world_actions import render_studio_plan
 from world import job_runners
-from world.jobs import JobLaunch
+from world.jobs import LIGHT_MEMORY, JobLaunch
 from world.manager import create_world_identity
 from world.manifest import load_manifest, read_json
 
@@ -214,6 +214,30 @@ def post_atlas_render_deferred(world_id: str, world_dir: str, body: Body,
         runner=lambda handle: job_runners.run_deferred_atlas(handle, spec),
         kind="atlas_deferred", cancellable=True, world_dir=world_dir,
         memory_estimate_bytes=atlas_memory_estimate(world_dir)))
+
+
+def post_city_plans_render(world_id: str, world_dir: str, _body: Body,
+                           context: Context) -> JsonResponse:
+    """Draw a plan of every capital and seat from the saved fields."""
+    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        return JsonResponse({
+            "error": "This world has no saved numerical fields; re-simulate it "
+                     "once to draw its city plans.",
+            "status": "city_plans_unavailable",
+        }, 409)
+    seed = saved_world_seed(world_dir)
+    if seed is None:
+        return JsonResponse(dict(NO_SEED_ERROR), 409)
+    manifest = load_manifest(world_dir) or {}
+    spec = job_runners.CityPlansSpec(world_dir)
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed,
+        preset=str(manifest.get("preset") or "balanced"),
+        first_line=f"[   0.0s] drawing city plans for {world_id}",
+        first_step="Reading the saved fields around each city…",
+        runner=lambda handle: job_runners.run_city_plans(handle, spec),
+        kind="city_plans", cancellable=True, world_dir=world_dir,
+        memory_class=LIGHT_MEMORY))
 
 
 # ---------------------------------------------------------------------------
@@ -704,6 +728,8 @@ WORLD_JOB_ROUTES = (
                  "atlas/render-unlabelled", post_atlas_render_unlabelled),
     _world_route("/api/worlds/{world_id}/atlas/render-deferred",
                  "atlas/render-deferred", post_atlas_render_deferred),
+    _world_route("/api/worlds/{world_id}/city-plans/render",
+                 "city-plans/render", post_city_plans_render),
     _world_route("/api/worlds/{world_id}/render-studio/render",
                  "render-studio/render", post_render_studio_render),
     JobRoute("/api/worlds/{world_id}/revisions/{path}/restore",

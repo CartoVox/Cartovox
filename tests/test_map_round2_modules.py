@@ -103,3 +103,49 @@ def test_the_hover_module_and_grid_are_wired_into_the_page():
     assert "hudButton('btn-map-grid'" in extras
     settings = (WEB / "app-settings.js").read_text(encoding="utf-8")
     assert "'atlasStudio.mapGrid'" in settings
+
+
+def test_the_grid_overlay_hides_through_the_attribute_an_svg_honours():
+    # An SVG element has no `hidden` property; only the attribute reaches CSS.
+    result = _run("""
+      const attrs = new Map();
+      const svgNode = () => ({
+        attributes: attrs, innerHTML: '', style: {},
+        setAttribute(name, value) { attrs.set(name, value); },
+        removeAttribute(name) { attrs.delete(name); },
+      });
+      const plain = () => ({ style: {}, hidden: false, children: [], dataset: {},
+        setAttribute() {}, appendChild() {}, append() {}, addEventListener() {},
+        replaceChildren() {}, querySelectorAll() { return []; } });
+      const stage = plain(), viewport = plain();
+      const doc = {
+        createElementNS: () => svgNode(),
+        createElement: () => plain(),
+        getElementById: id => ({ 'map-container': stage, 'map-viewport': viewport }[id] || null),
+        querySelector: () => null,
+      };
+      const win = { localStorage: { getItem() { return null; }, setItem() {} },
+        addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false }),
+        AtlasStudioState: {} };
+      const api = extras.create ? extras.create(doc, win) : null;
+      if (!api) { process.stdout.write(JSON.stringify({skipped: true})); }
+      else {
+        api.setGrid('square'); const shown = attrs.has('hidden');
+        api.setGrid('off'); const hiddenAgain = attrs.has('hidden');
+        process.stdout.write(JSON.stringify({shown, hiddenAgain}));
+      }
+    """)
+    if not result.get("skipped"):
+        assert result == {"shown": False, "hiddenAgain": True}
+    source = (WEB / "map-extras.js").read_text(encoding="utf-8")
+    assert "grid.svg.hidden" not in source
+    assert "grid.svg.setAttribute('hidden', '')" in source
+    assert "grid.svg.removeAttribute('hidden')" in source
+
+
+def test_the_codex_search_field_keeps_room_for_its_icon():
+    redesign = (WEB / "redesign.css").read_text(encoding="utf-8")
+    assert "padding: 4px var(--field-pad-right) 4px var(--field-pad-left);" in redesign
+    assert "--field-pad-left: 10px; --field-pad-right: 10px;" in redesign
+    assert "#app .search-field { --field-pad-left: 32px; }" in redesign
+

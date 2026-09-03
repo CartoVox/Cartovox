@@ -56,7 +56,9 @@
 
     function renderMissingAtlasVariantCard(plates) {
       const sheets = new Map();
-      (plates || []).forEach(plate => {
+      // City plans are single sheets by design; only atlas plates pair a
+      // named sheet with a clean lettering base.
+      (plates || []).filter(plate => plate.kind !== 'city').forEach(plate => {
         const source = plate.source_file || String(plate.file || '')
           .replace(/-unlabelled\.png$/i, '.png');
         if (!sheets.has(source)) sheets.set(source, new Set());
@@ -72,6 +74,22 @@
         <button type="button" class="btn btn-ghost btn-sm"
                 id="btn-create-missing-unlabelled">Create missing no-label versions</button>
       </div>`;
+    }
+
+    /* One drawn sheet per capital and seat. A world that predates them, or
+       one drawn without them, can have them drawn from its saved fields. */
+    function renderCityPlansCard(cityPlans) {
+      if (!cityPlans || !cityPlans.available || cityPlans.count > 0) return '';
+      return `
+        <div class="atlas-deferred-card">
+          <strong>City plans</strong>
+          <p>Every capital and seat can be drawn as a plan of its own — walls, gates,
+             streets and quarters read from the ground it stands on. Drawn from the
+             saved fields; nothing in the world changes.</p>
+          <div class="atlas-deferred-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-render-city-plans">Draw city plans</button>
+          </div>
+        </div>`;
     }
 
     function renderAtlasDeferredCard(render) {
@@ -149,14 +167,16 @@
         const data = await response.json();
         if (version !== loadVersion || state.activeWorldId !== worldId) return;
         const plates = data.plates || [];
-        const deferredAction = renderAtlasDeferredCard(data.atlas_render);
+        const deferredAction = renderAtlasDeferredCard(data.atlas_render)
+          + renderCityPlansCard(data.city_plans);
         const variantAction = renderMissingAtlasVariantCard(plates);
         if (!plates.length) {
           list.innerHTML = deferredAction || '<div class="empty-state"><p>This world has no illustrated plates. Generate again with Atlas checked.</p></div>';
         } else {
-          const order = ['world', 'continent', 'region'];
+          const order = ['world', 'continent', 'region', 'city'];
           const heading = {
             world: 'The world', continent: 'Continents', region: 'Regions',
+            city: 'City plans',
           };
           const groups = new Map();
           plates.forEach(plate => {
@@ -235,6 +255,8 @@
               list.querySelector('.atlas-thumb'));
           }
         }
+        listenForRender(doc.getElementById('btn-render-city-plans'),
+          'click', () => renderCityPlans());
         listenForRender(doc.getElementById('btn-render-deferred-atlas'),
           'click', () => resumeDeferredAtlas());
         listenForRender(doc.getElementById('btn-render-deferred-atlas-draft'),
@@ -323,6 +345,44 @@
         elements.generationModal.dataset.interactionState = 'failed';
         elements.generationStepText.textContent =
           `Could not resume atlas rendering: ${error.message}. Completed plates remain saved and deferred work can be retried.`;
+      }
+    }
+
+    async function renderCityPlans() {
+      if (!state.activeWorldId || state.isGenerating) return;
+      state.isGenerating = true;
+      elements.generationModal.classList.remove('hidden');
+      elements.generationModal.dataset.interactionState = 'working';
+      elements.generationProgressBar.classList.remove('failed');
+      elements.generationProgressBar.classList.add('working');
+      elements.generationProgressBar.style.width = '0%';
+      elements.generationStepText.textContent = 'Drawing city plans from the saved fields…';
+      elements.generationClock.textContent = '0%  ·  elapsed 0s';
+      elements.generationLogTerminal.innerHTML = '';
+      elements.btnViewGeneratedWorld.classList.add('hidden');
+      setGenerationCancellationAvailable(true, true);
+      try {
+        const response = await request(
+          `/api/worlds/${encodeURIComponent(state.activeWorldId)}/city-plans/render`,
+          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.error || 'Could not draw the city plans');
+        }
+        state.activeJobId = result.world_id;
+        pollGenerationLogs(result.world_id, {
+          doneText: 'City plans drawn.',
+          onComplete: () => loadAtlasPlates(),
+        });
+      } catch (error) {
+        state.isGenerating = false;
+        state.activeJobId = null;
+        setGenerationCancellationAvailable(false);
+        elements.generationProgressBar.classList.remove('working');
+        elements.generationProgressBar.classList.add('failed');
+        elements.generationModal.dataset.interactionState = 'failed';
+        elements.generationStepText.textContent =
+          `Could not draw the city plans: ${error.message}. The world is unchanged.`;
       }
     }
 

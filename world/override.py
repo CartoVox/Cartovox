@@ -720,8 +720,15 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     save_generated_lore(out_dir, lore_data)
     lore_data = apply_lore_overrides(lore_data, get_lore_overrides(out_dir),
                                      names=named)
-    build_codex_vault(out_dir, lore_data, stats)
     stats["lore"] = lore_data
+    step("drawing city plans")
+    from .city_plans import build_city_plans, fields_from_objects
+    stats["city_plans"] = build_city_plans(
+        out_dir, names=named, cradles=list(stats.get("cradles") or civ.cradles),
+        secondary=list(stats.get("secondary_centres") or civ.secondary),
+        realms=list(lore_data.get("realms") or []),
+        fields=fields_from_objects(land, elev, hyd, canopy, settle), seed=seed)
+    build_codex_vault(out_dir, lore_data, stats)
 
     build_handbooks(out_dir, lore_data, stats)
 

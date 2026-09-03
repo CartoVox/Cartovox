@@ -123,6 +123,36 @@ def run_unlabelled_plate(handle: JobHandle, spec: UnlabelledPlateSpec) -> None:
 
 
 @dataclass(frozen=True)
+class CityPlansSpec:
+    world_dir: str
+
+
+def run_city_plans(handle: JobHandle, spec: CityPlansSpec) -> None:
+    from .city_plans import render_saved_city_plans
+
+    world_dir = spec.world_dir
+    try:
+        result = render_saved_city_plans(
+            world_dir, progress_callback=handle.progress,
+            stop_callback=handle.stop_requested, log_callback=handle.log)
+        count = int(result.get("count") or 0)
+        current = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="city_plans",
+            label=f"Drew {count} city plan{'s' if count != 1 else ''}",
+            resolved_config=_saved_config(world_dir),
+            brief=current.get("brief"),
+            extra={"city_plans": count},
+        )
+        handle.complete(
+            f"{count} city plan{'s are' if count != 1 else ' is'} ready",
+            outputs={"city_plans": result.get("city_plans") or []},
+            clear_atlas_phase=False)
+    except Exception as exc:
+        handle.fail(exc, f"City plans failed: {exc}")
+
+
+@dataclass(frozen=True)
 class DeferredAtlasSpec:
     world_dir: str
     quality: str

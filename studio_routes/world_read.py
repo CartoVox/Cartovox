@@ -761,10 +761,42 @@ def get_plates(world_id: str, world_dir: str, _query: Query,
                 })
     summary = read_json(
         os.path.join(world_dir, "world_summary.json"), {}) or {}
+    # City plans sit beside the plates: one sheet per capital and seat.
+    from world.city_plans import CITY_PLANS_DIR
+    plan_records = {
+        str(row.get("file")): row
+        for row in (summary.get("city_plans") or []) if isinstance(row, dict)}
+    plans_dir = os.path.join(world_dir, CITY_PLANS_DIR)
+    if os.path.isdir(plans_dir):
+        for filename in sorted(os.listdir(plans_dir)):
+            if not filename.endswith(".png"):
+                continue
+            record = plan_records.get(filename) or {}
+            name = str(record.get("name") or filename[:-4].split("-", 1)[-1].replace("-", " ").title())
+            role = "capital" if record.get("role") == "capital" else "seat"
+            plates.append({
+                "file": filename,
+                "source_file": os.path.splitext(filename)[0],
+                "kind": "city",
+                "title": f"{name} — city plan",
+                "variant": "named",
+                "label_mode": "full",
+                "role": role,
+                "realm": record.get("realm"),
+                "why": record.get("why"),
+                "url": f"/api/worlds/{world_id}/file/{CITY_PLANS_DIR}/{filename}",
+            })
+    city_plan_count = sum(1 for row in plates if row.get("kind") == "city")
     return JsonResponse({
         "plates": plates,
         "styles": styles,
         "atlas_render": summary.get("atlas_render") or {},
+        "city_plans": {
+            "count": city_plan_count,
+            "available": bool(
+                (summary.get("cradles") or [])
+                and os.path.isfile(os.path.join(world_dir, "world_data.npz"))),
+        },
     })
 
 

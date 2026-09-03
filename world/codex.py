@@ -924,6 +924,9 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         written.add(path)
         return path
 
+    city_plan_records = {
+        str(row.get("key")): row
+        for row in (stats.get("city_plans") or []) if isinstance(row, dict)}
     for i, c in enumerate(stats.get("cradles", [])):
         cid = f"C{i + 1}"
         name = city_names.get(cid)
@@ -956,6 +959,10 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if settlement_lands.get(cid):
             lines.append(
                 f"**Natural region**: {', '.join(settlement_lands[cid])}")
+        plan = city_plan_records.get(cid)
+        if plan:
+            lines.append(
+                f"**City plan**: `{plan.get('path')}` — {plan.get('why', 'drawn from the ground it stands on')}")
         lines += _etymology_block(etymology_for(stats, "cities", cid))
         lines += [
             "",

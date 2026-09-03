@@ -921,7 +921,9 @@
       grid.svg.setAttribute('viewBox', '0 0 1000 500');
       grid.svg.setAttribute('preserveAspectRatio', 'none');
       grid.svg.setAttribute('aria-hidden', 'true');
-      grid.svg.hidden = true;
+      /* An SVG element has no `hidden` property, only the attribute: setting
+         the property made a plain expando and the grid never went away. */
+      grid.svg.setAttribute('hidden', '');
       st.appendChild(grid.svg);
       grid.card = make('div', 'map-grid-card', { hidden: '', role: 'group', 'aria-label': 'Map grid' });
       grid.nodes.title = make('strong', null, { text: 'Grid' });
@@ -947,12 +949,12 @@
 
     function renderGrid() {
       if (!grid.svg) return;
-      if (grid.mode === 'off') { grid.svg.hidden = true; return; }
+      if (grid.mode === 'off') { grid.svg.setAttribute('hidden', ''); grid.svg.innerHTML = ''; return; }
       const pattern = gridPatternMarkup(grid.mode, grid.size[grid.mode], planetRadiusKm());
       grid.svg.innerHTML = `<defs><pattern id="map-grid-pattern" patternUnits="userSpaceOnUse" width="${pattern.width.toFixed(3)}" height="${pattern.height.toFixed(3)}">${pattern.shapes}</pattern></defs>`
         + '<rect x="0" y="0" width="1000" height="500" fill="url(#map-grid-pattern)" />'
         + (grid.mode === 'square' ? '<path class="map-grid-major" d="M 0 250 H 1000 M 500 0 V 500" />' : '');
-      grid.svg.hidden = false;
+      grid.svg.removeAttribute('hidden');
       fitToPlate(grid.svg);
       grid.nodes.size.replaceChildren();
       GRID_SIZES[grid.mode].forEach(([value, label]) => grid.nodes.size.appendChild(make('option', null, { value, text: label })));

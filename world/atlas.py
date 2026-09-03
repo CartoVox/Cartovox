@@ -1148,8 +1148,13 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     # rows into the apparatus band.
     all_legend_entries = _legend_entries(fantasy, names, FID, grid,
                                          r0, r1, c0, c1)
+    # Continent and regional sheets carry a locator inset at the right of
+    # the margin band: a whole-world silhouette with this sheet's frame on
+    # it, so a reader always knows where the sheet lies.
+    locator_w = int(W * 0.115) if (mode != "world" and cfg.atlas_margin) else 0
     legend_rows = _legend_layout(
-        all_legend_entries, W, _legend_font(W))[1]
+        all_legend_entries, W, _legend_font(W),
+        reserve=(locator_w + int(W * 0.02)) if locator_w else 0)[1]
     band = max(int(H * 0.105), int(H * 0.045 + legend_rows * H * 0.034)) \
         if cfg.atlas_margin else 0
     frame_pad = max(6, int(min(W, H + band) * 0.016))
@@ -1157,6 +1162,13 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     def finalize(active_label_mode, target_path):
         img = base_img.copy()
         has_names = active_label_mode == "full"
+
+        # ---- graticule --------------------------------------------------
+        # Drawn under the names so type always wins, and on both lettering
+        # variants: a coordinate net is geography, not a label.
+        if mode != "world":
+            _graticule(img, grid, W, H, r0, r1, c0, c1,
+                       inset=frame_pad * 1.7)
 
         # ---- labels -----------------------------------------------------
         # Drawn after the downsample so type is crisp rather than resampled,
@@ -1270,7 +1282,11 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         _compass(d, W - pad * 2 - cr - 6, pad * 2 + cr + 6, cr)
 
         if has_names and fantasy is not None:
-            _legend(d, W, sheet_height, pad, f, all_legend_entries, band=band)
+            _legend(d, W, sheet_height, pad, f, all_legend_entries, band=band,
+                    reserve=(locator_w + int(W * 0.02)) if locator_w else 0)
+        if locator_w:
+            _locator(img, land, grid, W, sheet_height, band, pad, locator_w,
+                     r0, r1, c0, c1)
 
         # ---- cartouche -------------------------------------------------
         world_name = (names or {}).get("world") if names else None
@@ -1303,6 +1319,85 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             finalize("none", companion_path)
         PLATE_AUDITS[str(companion_path)].update(timer.report())
     return result
+
+
+def _graticule_step(span_deg, want=6):
+    """The degree interval that gives about ``want`` lines across a span."""
+    for step in (0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 20.0, 30.0):
+        if span_deg / step <= want:
+            return step
+    return 30.0
+
+
+def _graticule(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
+    """A faint coordinate net with degree labels along two edges.
+
+    Parallels are labelled at the left edge and meridians along the bottom,
+    inside the neatline with a paper halo, so the sheet carries its own
+    coordinates without stealing margin from the cartouche.
+    """
+    lat_top = 90.0 - r0 * 180.0 / grid.h
+    lat_bot = 90.0 - r1 * 180.0 / grid.h
+    lon_left = c0 * 360.0 / grid.w - 180.0
+    lon_right = c1 * 360.0 / grid.w - 180.0
+    lat_span = lat_top - lat_bot
+    lon_span = lon_right - lon_left
+    if lat_span <= 0 or lon_span <= 0:
+        return
+    step = _graticule_step(min(lat_span, lon_span * 0.7))
+    d = ImageDraw.Draw(img, "RGBA")
+    line = (INK[0], INK[1], INK[2], 54)
+    width = max(1, int(round(W / 1900)))
+    font = _font(max(9, int(W * 0.0085)), "italic")
+    halo = PAPER
+    # Past the frame the finalize pass draws over the edge, or the labels
+    # would be painted and then covered.
+    inset = int(max(4, W * 0.006) + inset)
+
+    def fmt(value, positive, negative):
+        text = f"{abs(value):g}°"
+        return text + (positive if value > 0 else negative if value < 0 else "")
+
+    lat = np.ceil(lat_bot / step) * step
+    while lat < lat_top - 1e-9:
+        y = (lat_top - lat) / lat_span * H
+        d.line([(0, y), (W, y)], fill=line, width=width)
+        if 0.04 * H < y < 0.96 * H:
+            d.text((inset, y), fmt(lat, "N", "S"), font=font, fill=INK,
+                   anchor="lm", stroke_width=2, stroke_fill=halo)
+        lat += step
+    lon = np.ceil(lon_left / step) * step
+    while lon < lon_right - 1e-9:
+        x = (lon - lon_left) / lon_span * W
+        d.line([(x, 0), (x, H)], fill=line, width=width)
+        if 0.05 * W < x < 0.95 * W:
+            d.text((x, H - inset), fmt(lon, "E", "W"), font=font, fill=INK,
+                   anchor="mb", stroke_width=2, stroke_fill=halo)
+        lon += step
+
+
+def _locator(img, land, grid, W, sheet_height, band, pad, iw, r0, r1, c0, c1):
+    """A whole-world silhouette in the margin with this sheet's frame on it."""
+    ih = max(8, iw // 2)
+    x1 = W - pad * 3
+    x0 = x1 - iw
+    y0 = sheet_height - band + max(0, (band - ih) // 2)
+    silhouette = Image.fromarray(np.asarray(land, bool).astype(np.uint8) * 255)
+    silhouette = silhouette.resize((iw, ih), Image.BILINEAR)
+    mask = np.asarray(silhouette) > 96
+    tile = np.empty((ih, iw, 3), dtype=np.uint8)
+    tile[...] = (196, 210, 214)
+    tile[mask] = (212, 196, 160)
+    img.paste(Image.fromarray(tile), (x0, y0))
+    d = ImageDraw.Draw(img, "RGBA")
+    d.rectangle([x0, y0, x0 + iw - 1, y0 + ih - 1],
+                outline=_shade(INK, 1.4), width=max(1, pad // 6))
+    fx0 = x0 + c0 / grid.w * iw
+    fx1 = x0 + c1 / grid.w * iw
+    fy0 = y0 + r0 / grid.h * ih
+    fy1 = y0 + r1 / grid.h * ih
+    d.rectangle([fx0, fy0, max(fx0 + 2, fx1), max(fy0 + 2, fy1)],
+                outline=(168, 44, 36, 230), width=max(1, int(W / 900)))
 
 
 def _plate_heading(title, names, mode, civ, r0, r1, c0, c1):
@@ -1765,7 +1860,7 @@ def _legend_font(W):
     return _font(max(11, int(W * 0.011)))
 
 
-def _legend_layout(entries, W, font):
+def _legend_layout(entries, W, font, reserve=0):
     """
     Columns, rows, column pitch and swatch size for the margin key.
 
@@ -1778,7 +1873,8 @@ def _legend_layout(entries, W, font):
     if not entries:
         return 0, 0, 0, 0
     fh = max(11, int(W * 0.011))
-    avail = int(W * 0.96) - int(W * 0.40)
+    # A locator inset at the right of the band takes its room off the key.
+    avail = int(W * 0.96) - int(W * 0.40) - int(reserve)
     widest = 0
     for _fid, label in entries:
         try:
@@ -1792,7 +1888,7 @@ def _legend_layout(entries, W, font):
     return cols, rows, pitch, fh
 
 
-def _legend(d, W, H, pad, font, entries, band=0):
+def _legend(d, W, H, pad, font, entries, band=0, reserve=0):
     """
     A key for the impossible things, since nothing else on the map explains
     them. Only what is actually inside this window: keying the whole world's
@@ -1804,7 +1900,7 @@ def _legend(d, W, H, pad, font, entries, band=0):
     rows = len(entries)
     if band:
         # Laid out horizontally along the margin, so it never covers geography.
-        cols, _rows, pitch, fh = _legend_layout(entries, W, font)
+        cols, _rows, pitch, fh = _legend_layout(entries, W, font, reserve)
         x0 = int(W * 0.40)
         y0 = H - band + int(band * 0.17)
         for k, (fid, label) in enumerate(entries):

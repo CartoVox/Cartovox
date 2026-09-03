@@ -344,13 +344,36 @@ def stage_terrain_wash(canvas: Canvas, fields: PlateFields,
     rgb *= (1.0 - 0.06 * low)[..., None]
     del low, land_f
 
-    # Relief shading, soft.
-    gy, gx = np.gradient(Ep)
-    shade = np.clip(1.0 + (gx - gy) / 420.0, 0.80, 1.22)
-    del gy, gx
+    # Relief shading: a lit surface rather than a tilt. Slope and aspect come
+    # from the elevation plane in the plate's own metres per pixel, so a
+    # continent sheet and a regional one are lit by the same north-west sun
+    # and a ridge reads as a ridge at either scale. Flat ground is left at
+    # exactly its painted tone; only slopes brighten or fall into shadow.
+    shade = relief_shade(Ep, geometry)
     rgb *= np.where(Lp, shade, 1.0)[..., None]
     del shade
     canvas.drift = drift
+
+
+def relief_shade(Ep: np.ndarray, geometry: PlateGeometry,
+                 azimuth_deg: float = 315.0, altitude_deg: float = 42.0,
+                 exaggeration: float = 5.0) -> np.ndarray:
+    """Multiplicative hillshade for a supersampled elevation plane."""
+    m_per_px = max(geometry.km_per_px * 1000.0 / geometry.SS, 1.0)
+    gy, gx = np.gradient(Ep.astype(np.float32))
+    dzdx = gx * (exaggeration / m_per_px)
+    dzdy = gy * (exaggeration / m_per_px)
+    del gx, gy
+    slope = np.arctan(np.hypot(dzdx, dzdy))
+    aspect = np.arctan2(dzdy, -dzdx)
+    del dzdx, dzdy
+    az = np.deg2rad(360.0 - azimuth_deg + 90.0)
+    alt = np.deg2rad(altitude_deg)
+    lit = (np.sin(alt) * np.cos(slope)
+           + np.cos(alt) * np.sin(slope) * np.cos(az - aspect))
+    del slope, aspect
+    flat = np.sin(alt)
+    return np.clip(1.0 + 0.36 * (lit - flat), 0.76, 1.14).astype(np.float32)
 
 
 # ---------------------------------------------------------------------------

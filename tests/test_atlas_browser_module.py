@@ -120,11 +120,11 @@ def test_atlas_browser_owns_saved_source_routes_and_generation_handoffs():
     source = (WEB / "atlas-browser.js").read_text(encoding="utf-8")
     for route in (
         "/plates", "/cartographer-packs", "/atlas/render-deferred",
-        "/atlas/render-variants",
+        "/atlas/render-variants", "/city-plans/render",
     ):
         assert route in source
     assert "label_output: labelOutput" in source
     assert "missing_only: missingOnly" in source
     assert "refresh_labels: refreshLabels" in source
-    assert source.count("pollGenerationLogs(result.world_id") == 2
+    assert source.count("pollGenerationLogs(result.world_id") == 3
     assert "version !== loadVersion || state.activeWorldId !== worldId" in source

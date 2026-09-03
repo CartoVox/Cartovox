@@ -800,8 +800,19 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     # The author's text edits survive every regeneration.
     lore_data = apply_lore_overrides(generated_lore, get_lore_overrides(cfg.out_dir),
                                      names=named)
-    build_codex_vault(o, lore_data, stats)
     stats["lore"] = lore_data
+
+    # Every capital and seat gets a drawn plan, read from the ground it
+    # stands on and the government it answers to. Drawn before the Codex so
+    # the city pages can point at their sheets.
+    step("drawing city plans")
+    from world.city_plans import build_city_plans, fields_from_objects
+    stats["city_plans"] = build_city_plans(
+        o, names=named, cradles=list(stats.get("cradles") or civ.cradles),
+        secondary=list(stats.get("secondary_centres") or civ.secondary),
+        realms=list(lore_data.get("realms") or []),
+        fields=fields_from_objects(land, elev, hyd, canopy, settle), seed=cfg.seed)
+    build_codex_vault(o, lore_data, stats)
 
     step("writing novel handbooks", phase="handbooks")
     build_handbooks(o, lore_data, stats)

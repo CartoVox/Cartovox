@@ -56,7 +56,7 @@ def _dispatch(root: Path, path: str, body=None, launcher=None, **context):
 
 def test_job_registry_is_unique_governed_and_matches_examples():
     keys = [route.pattern for route in (*GLOBAL_JOB_ROUTES, *WORLD_JOB_ROUTES)]
-    assert len(keys) == len(set(keys)) == 9
+    assert len(keys) == len(set(keys)) == 10
     inventory = {row["pattern"] for row in route_inventory()
                  if row["method"] == "POST"}
     assert set(keys) <= inventory
@@ -289,3 +289,25 @@ def test_launch_conflicts_are_passed_through_verbatim(tmp_path):
         tmp_path, f"/api/worlds/{WORLD_ID}/atlas/render-deferred",
         launcher=queued)
     assert response.status == 202 and response.body["status"] == "queued"
+
+
+def test_city_plans_need_saved_fields_and_a_seed_then_launch_lightly(tmp_path):
+    import numpy as np
+
+    world = _world(tmp_path, atlas_source=False)
+    response, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/city-plans/render")
+    assert response.status == 409
+    assert response.body["status"] == "city_plans_unavailable"
+    assert launcher.launches == []
+
+    np.savez_compressed(world / "world_data.npz", land=np.ones((4, 8), dtype=bool))
+    response, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/city-plans/render")
+    assert response.status == 200, response.body
+    assert len(launcher.launches) == 1
+    launch = launcher.launches[0]
+    assert launch.kind == "city_plans" and launch.cancellable is True
+    assert launch.memory_class == "light"
+    assert launch.world_dir == str(world) and launch.seed == 991
+
