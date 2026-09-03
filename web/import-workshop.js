@@ -486,6 +486,34 @@
               }))
               .filter(label => label.text && Number.isFinite(label.lat)
                 && Number.isFinite(label.lon)),
+            // Borders, cities and roads travel the same way; the painted
+            // cover travels as a small class raster beside the heightfield.
+            realms: (Array.isArray(result.realms) ? result.realms : []).slice(0, 24)
+              .map(realm => ({
+                name: String(realm.name || '').trim().slice(0, 80),
+                colour: String(realm.colour || ''),
+                points: (realm.geo || []).slice(0, 400)
+                  .map(point => [Number(point[0]), Number(point[1])])
+                  .filter(point => Number.isFinite(point[0]) && Number.isFinite(point[1])),
+              }))
+              .filter(realm => realm.name && realm.points.length >= 3),
+            cities: (Array.isArray(result.cities) ? result.cities : []).slice(0, 160)
+              .map(city => ({
+                name: String(city.name || '').trim().slice(0, 80),
+                kind: String(city.kind || 'town'),
+                realm: String(city.realm || '').trim().slice(0, 80),
+                lat: Number(city.lat), lon: Number(city.lon),
+              }))
+              .filter(city => city.name && Number.isFinite(city.lat) && Number.isFinite(city.lon)),
+            roads: (Array.isArray(result.roads) ? result.roads : []).slice(0, 64)
+              .map(road => ({
+                points: (road.geo || []).slice(0, 500)
+                  .map(point => [Number(point[0]), Number(point[1])])
+                  .filter(point => Number.isFinite(point[0]) && Number.isFinite(point[1])),
+              }))
+              .filter(road => road.points.length >= 2),
+            cover: result.cover && typeof result.cover.data_url === 'string'
+              ? { data_url: result.cover.data_url, classes: result.cover.classes || [] } : null,
           },
         };
         cleanup.kind = 'heightfield';

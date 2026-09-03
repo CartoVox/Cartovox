@@ -160,6 +160,15 @@
   <!-- Icon sprite. Line icons at a single 1.5px stroke weight, so the chrome
        reads as one drawing instead of as a bag of emoji from six vendors. -->
   <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-wc-navigate" viewBox="0 0 24 24"><path d="M5 4l14 7-6 2-2 6z"/></symbol>
+    <symbol id="i-wc-land" viewBox="0 0 24 24"><path d="M4 15c2-5 5-7 9-7s7 2 7 6c0 2-2 4-6 4H8c-3 0-4-1-4-3z"/><path d="M3 20h18"/></symbol>
+    <symbol id="i-wc-relief" viewBox="0 0 24 24"><path d="M3 19l5-9 3 5 3-8 7 12z"/></symbol>
+    <symbol id="i-wc-cover" viewBox="0 0 24 24"><path d="M12 3l5 7h-3l4 6H6l4-6H7z"/><path d="M12 16v5"/></symbol>
+    <symbol id="i-wc-water" viewBox="0 0 24 24"><path d="M3 8c3-2 5 2 8 0s5 2 8 0M3 13c3-2 5 2 8 0s5 2 8 0M3 18c3-2 5 2 8 0s5 2 8 0"/></symbol>
+    <symbol id="i-wc-territory" viewBox="0 0 24 24"><path d="M5 21V4M5 4h10l-2 3 2 3H5"/><circle cx="16" cy="17" r="2.5"/></symbol>
+    <symbol id="i-wc-annotate" viewBox="0 0 24 24"><path d="M5 5h14M12 5v14M8 19h8"/></symbol>
+    <symbol id="i-wc-world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/></symbol>
+    <symbol id="i-wc-reference" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 16l5-5 4 4 3-3 4 4"/><circle cx="16" cy="9" r="1.5"/></symbol>
     <symbol id="i-generate" viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3.2"/></symbol>
     <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></symbol>
     <symbol id="i-atlas" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.8v12.7L9 17.2l6 2.3 5.5-2.3V4.5L15 6.8 9 4.5z"/><path d="M9 4.5v12.7M15 6.8v12.7"/></symbol>
@@ -3357,30 +3366,86 @@
     <!-- Blank canvas: an empty ocean the author raises land out of. -->
     <div id="world-canvas" class="modal world-canvas hidden" role="dialog" aria-modal="true"
          aria-labelledby="world-canvas-title">
-      <div class="modal-content world-canvas-content">
+      <div class="modal-content world-canvas-content wc-desk">
         <div class="modal-head">
           <div>
             <span class="eyebrow">Blank canvas · before any simulation</span>
             <h2 id="world-canvas-title">Draw your world</h2>
           </div>
-          <button type="button" class="close-modal" id="world-canvas-close" aria-label="Close">&times;</button>
+          <button type="button" class="close-modal" id="world-canvas-close-head" aria-label="Close">&times;</button>
         </div>
-        <div class="world-canvas-toolbar">
-          <div class="wc-group">
-            <span class="wc-group-name">Paint</span>
-            <div class="world-canvas-group" role="group" aria-label="Brushes">
-              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-land" id="world-canvas-tool-land" aria-pressed="true" title="Land (1): raise open ocean into lowland">Land</button>
-              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-water" id="world-canvas-tool-water" aria-pressed="false" title="Water (2): return land to open ocean">Water</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-raise" aria-pressed="false" title="Raise (3): build hills; keep painting to go higher">Raise</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-lower" aria-pressed="false" title="Lower (4): carve valleys and basins">Lower</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-smooth" aria-pressed="false" title="Smooth (5): soften relief">Smooth</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-flatten" aria-pressed="false" title="Flatten (6): level ground to the height where the stroke began">Flatten</button>
-              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-islands" id="world-canvas-tool-islands" aria-pressed="false" title="Islands (I): scatter islets under the brush">Islands</button>
+        <div class="wc-body">
+          <!-- The rail: one icon per tool group; hover names it. -->
+          <aside class="wc-rail" aria-label="Tool groups">
+            <button type="button" class="wc-rail-btn" id="world-canvas-rail-navigate" data-wc-group="navigate" aria-pressed="false" title="Navigate: Pan, zoom, fit and undo"><svg class="icon"><use href="#i-wc-navigate"/></svg></button>
+            <button type="button" class="wc-rail-btn" id="world-canvas-rail-land" data-wc-group="land" aria-pressed="false" title="Land: Land, water, outlines and islands"><svg class="icon"><use href="#i-wc-land"/></svg></button>
+            <button type="button" class="wc-rail-btn" id="world-canvas-rail-relief" data-wc-group="relief" aria-pressed="false" title="Relief: Raise, lower, smooth, flatten, ranges"><svg class="icon"><use href="#i-wc-relief"/></svg></button>
+            <button type="button" class="wc-rail-btn" id="world-canvas-rail-cover" data-wc-group="cover" aria-pressed="false" title="Cover: Forest, grassland, desert, wetland, tundra, ice"><svg class="icon"><use href="#i-wc-cover"/></svg></button>
+            <button type="button" class="wc-rail-btn" id="world-canvas-rail-water" data-wc-group="water" aria-pressed="false" title="Water: Rivers"><svg class="icon"><use href="#i-wc-water"/></svg></button>
+            <button type="button" class="wc-rail-btn" id="world-canvas-rail-territory" data-wc-group="territory" aria-pressed="false" title="Realms: Kingdom borders, cities and roads"><svg class="icon"><use href="#i-wc-territory"/></svg></button>
+            <button type="button" class="wc-rail-btn" id="world-canvas-rail-annotate" data-wc-group="annotate" aria-pressed="false" title="Annotate: Labels and landmarks"><svg class="icon"><use href="#i-wc-annotate"/></svg></button>
+            <button type="button" class="wc-rail-btn" id="world-canvas-rail-world" data-wc-group="world" aria-pressed="false" title="World: Starting shape, canvas size, graticule, HD region"><svg class="icon"><use href="#i-wc-world"/></svg></button>
+            <button type="button" class="wc-rail-btn" id="world-canvas-rail-reference" data-wc-group="reference" aria-pressed="false" title="Reference: Trace over a picture"><svg class="icon"><use href="#i-wc-reference"/></svg></button>
+          </aside>
+          <div class="wc-main">
+          <!-- The strip: the active group's tools, and the brush when a brush is in hand. -->
+          <div class="wc-strip">
+            <span class="wc-strip-title">Draw your world</span>
+            <div class="wc-strip-group" id="world-canvas-strip-navigate" data-wc-group="navigate" role="group" aria-label="Navigate">
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-pan" aria-pressed="false" title="Pan (P): drag to move; right-drag or hold Space with any tool">Pan</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-out" title="Zoom out (-)">&minus;</button> <span id="world-canvas-zoom-label" class="world-canvas-zoom">100%</span> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-in" title="Zoom in (+)">+</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-fit" title="Fit the whole world (0)">Fit</button>
             </div>
-          </div>
-          <div class="wc-group">
-            <span class="wc-group-name">Brush</span>
-            <div class="world-canvas-group world-canvas-brush">
+            <div class="wc-strip-group" id="world-canvas-strip-land" data-wc-group="land" role="group" aria-label="Land">
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-land" id="world-canvas-tool-land" aria-pressed="true" title="Land (1): raise open ocean into lowland">Land</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-water" id="world-canvas-tool-water" aria-pressed="false" title="Water (2): return land to open ocean">Water</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-islands" id="world-canvas-tool-islands" aria-pressed="false" title="Islands (I): scatter islets under the brush">Islands</button>
+              <span class="wc-strip-label">Outline</span> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-outline" id="world-canvas-tool-outline" aria-pressed="false" title="Outline (9): trace a coast, then fill it">Outline <b id="world-canvas-outline-count" class="world-canvas-count" hidden></b></button> <button type="button" class="btn btn-primary btn-sm" id="world-canvas-fill-land" disabled title="Turn every closed outline into land: lowland inside, a shallow shelf around it. Higher ground already inside is kept.">Fill land</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-fill-water" disabled title="Cut every closed outline down to water: a lake, an inland sea, or a strait.">Cut water</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-outline-clear" disabled title="Discard the drawn outlines without filling them">Discard</button>
+            </div>
+            <div class="wc-strip-group" id="world-canvas-strip-relief" data-wc-group="relief" role="group" aria-label="Relief">
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-raise" aria-pressed="false" title="Raise (3): build hills; keep painting to go higher">Raise</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-lower" aria-pressed="false" title="Lower (4): carve valleys and basins">Lower</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-smooth" aria-pressed="false" title="Smooth (5): soften relief">Smooth</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-flatten" aria-pressed="false" title="Flatten (6): level ground to the height where the stroke began">Flatten</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-range" id="world-canvas-tool-range" aria-pressed="false" title="Range (M): draw the spine of a mountain range; Enter or double-click raises it. Brush size sets its breadth, strength its height.">Range</button>
+              <span class="wc-strip-label">Whole coast</span> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-roughen" title="Break straight coasts into inlets and headlands. Only the shoreline moves; press again for more.">Roughen coasts</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-weather" title="Weather the land: steep slopes shed material into the valleys, so ranges gain foothills and painted edges soften.">Weather</button>
+            </div>
+            <div class="wc-strip-group" id="world-canvas-strip-cover" data-wc-group="cover" role="group" aria-label="Cover">
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-forest" aria-pressed="false" title="Forest (F): paint forest over land as a leaning the climate and settlement models honour"><i class="wc-tool-swatch" style="background:#286e3a"></i>Forest</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-grassland" aria-pressed="false" title="Grassland (G): paint grassland over land as a leaning the climate and settlement models honour"><i class="wc-tool-swatch" style="background:#96ba58"></i>Grassland</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-desert" aria-pressed="false" title="Desert (D): paint desert over land as a leaning the climate and settlement models honour"><i class="wc-tool-swatch" style="background:#deba6e"></i>Desert</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-wetland" aria-pressed="false" title="Wetland (W): paint wetland over land as a leaning the climate and settlement models honour"><i class="wc-tool-swatch" style="background:#48968c"></i>Wetland</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-tundra" aria-pressed="false" title="Tundra (T): paint tundra over land as a leaning the climate and settlement models honour"><i class="wc-tool-swatch" style="background:#acbab0"></i>Tundra</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-ice" aria-pressed="false" title="Ice (N): paint ice over land as a leaning the climate and settlement models honour"><i class="wc-tool-swatch" style="background:#ecf4fa"></i>Ice</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-uncover" aria-pressed="false" title="Clear cover (X): erase painted cover so the simulation decides what grows here">Clear</button>
+            </div>
+            <div class="wc-strip-group" id="world-canvas-strip-water" data-wc-group="water" role="group" aria-label="Water">
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-river" id="world-canvas-tool-river" aria-pressed="false" title="River (7): click or drag from source to sea; Enter finishes">River</button>
+            </div>
+            <div class="wc-strip-group" id="world-canvas-strip-territory" data-wc-group="territory" role="group" aria-label="Realms">
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-realm" id="world-canvas-tool-realm" aria-pressed="false" title="Realm (K): draw a kingdom's border; Enter, a double-click or the first point closes it. The realm is seeded inside and named in the nation brief.">Realm border</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-city" id="world-canvas-tool-city" aria-pressed="false" title="City (C): click to place a capital or town and name it. A capital anchors its realm; every name is locked.">City</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-road" id="world-canvas-tool-road" aria-pressed="false" title="Road (R): draw a road; Enter or double-click finishes. Roads return on the map as author canon.">Road</button>
+            </div>
+            <div class="wc-strip-group" id="world-canvas-strip-annotate" data-wc-group="annotate" role="group" aria-label="Annotate">
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-label" id="world-canvas-tool-label" aria-pressed="false" title="Label (8): click to name a place, region, sea, range or river">Label</button>
+            </div>
+            <div class="wc-strip-group" id="world-canvas-strip-world" data-wc-group="world" role="group" aria-label="World">
+              <span class="wc-strip-label">Start</span> <select id="world-canvas-template" aria-label="Starting shape template"
+                      title="The shape the seed is poured into. Scattered leaves the noise alone; the others gather land where the name says.">
+                <option value="scatter">Scattered continents</option>
+                <option value="pangaea">Pangaea</option>
+                <option value="twin">Twin continents</option>
+                <option value="archipelago">Archipelago</option>
+                <option value="inland">Inland sea</option>
+                <option value="ring">Ring of lands</option>
+                <option value="poles">Polar caps</option>
+              </select> <input type="text" inputmode="numeric" class="world-canvas-seed" id="world-canvas-seed" placeholder="seed" aria-label="Starting-shape seed"> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-starter" title="Replace the canvas with a seeded starting shape to sculpt">Generate</button>
+              <span class="wc-strip-label">Canvas</span> <select id="world-canvas-size" aria-label="Canvas size"
+                      title="How finely the world is drawn. Larger canvases hold finer coasts and take longer to fill, roughen and simulate; the very large one is not kept as a draft between sessions, so save it to a file.">
+                <option value="1024x512">Compact · 1024 × 512</option>
+                <option value="2048x1024">Detailed · 2048 × 1024</option>
+                <option value="3072x1536">Vast · 3072 × 1536</option>
+              </select> <label class="switch world-canvas-switch">
+                <input type="checkbox" id="world-canvas-grid" checked>
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-text"><strong>Graticule</strong></span>
+              </label> <button type="button" class="btn btn-ghost btn-sm world-canvas-hd-toggle" id="world-canvas-hd" aria-pressed="false" title="HD region (H): zoom into part of the world, then press to rebuild that patch at up to 8× the canvas detail, with crags added where the ground already has relief and the coast kept exactly. Sculpt it as normal; press again to fold it back into the world.">HD region</button>
+            </div>
+            <div class="wc-strip-group" id="world-canvas-strip-reference" data-wc-group="reference" role="group" aria-label="Reference">
+              <div class="world-canvas-group world-canvas-trace" role="group" aria-label="Reference image">
+              <label class="btn btn-ghost btn-sm" for="world-canvas-trace-file"
+                     title="Lay a reference image over the canvas at low opacity and trace its coasts. It is never saved into the world.">Trace image
+                <input type="file" id="world-canvas-trace-file" accept="image/*" hidden></label>
+              <input type="range" id="world-canvas-trace-opacity" min="0" max="1" step="0.05" value="0.5" aria-label="Reference image opacity" title="Reference image opacity">
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-trace-clear" disabled title="Remove the reference image">Clear</button>
+            </div>
+            </div>
+            <div class="wc-brush" id="world-canvas-brush">
               <label class="world-canvas-slider">
                 <span>Size <b id="world-canvas-radius-label">40</b></span>
                 <input type="range" id="world-canvas-radius" min="3" max="200" step="1" value="40" aria-label="Brush size">
@@ -3394,101 +3459,11 @@
                 <input type="range" id="world-canvas-hardness" min="0" max="1" step="0.05" value="0.5" aria-label="Brush edge hardness">
               </label>
             </div>
-          </div>
-          <div class="wc-group">
-            <span class="wc-group-name">Shape</span>
-            <div class="world-canvas-group world-canvas-outlines" role="group" aria-label="Outlines">
-              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-outline" id="world-canvas-tool-outline" aria-pressed="false" title="Outline (9): trace a coast, then fill it">Outline <b id="world-canvas-outline-count" class="world-canvas-count" hidden></b></button>
-              <button type="button" class="btn btn-primary btn-sm" id="world-canvas-fill-land" disabled
-                      title="Turn every closed outline into land: lowland inside, a shallow shelf around it. Higher ground already inside is kept.">Fill land</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-fill-water" disabled
-                      title="Cut every closed outline down to water: a lake, an inland sea, or a strait.">Cut water</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-outline-clear" disabled
-                      title="Discard the drawn outlines without filling them">Discard</button>
+            <div class="wc-strip-end">
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-undo" title="Undo (Ctrl/Cmd+Z)">Undo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-redo" title="Redo (Ctrl/Cmd+Shift+Z)">Redo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-clear" title="Return the whole canvas to open ocean">Clear</button>
+              <button type="button" class="close-modal" id="world-canvas-close" aria-label="Close the canvas" title="Close (Esc). Your drawing stays as a draft.">&times;</button>
             </div>
           </div>
-          <div class="wc-group">
-            <span class="wc-group-name">Relief</span>
-            <div class="world-canvas-group" role="group" aria-label="Relief">
-              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-range" id="world-canvas-tool-range" aria-pressed="false"
-                      title="Range (M): draw the spine of a mountain range; Enter or double-click raises it. Brush size sets its breadth, strength its height.">Range</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-roughen"
-                      title="Break straight coasts into inlets and headlands. Only the shoreline moves; press again for more.">Roughen coasts</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-weather"
-                      title="Weather the land: steep slopes shed material into the valleys, so ranges gain foothills and painted edges soften.">Weather</button>
-            </div>
-          </div>
-          <div class="wc-group">
-            <span class="wc-group-name">Features</span>
-            <div class="world-canvas-group" role="group" aria-label="Features">
-              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-river" id="world-canvas-tool-river" aria-pressed="false" title="River (7): click or drag from source to sea; Enter finishes">River</button>
-              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-label" id="world-canvas-tool-label" aria-pressed="false" title="Label (8): click to name a place, region, sea, range or river">Label</button>
-            </div>
-          </div>
-          <div class="wc-group">
-            <span class="wc-group-name">Start</span>
-            <div class="world-canvas-group" role="group" aria-label="Starting shape">
-              <select id="world-canvas-template" aria-label="Starting shape template"
-                      title="The shape the seed is poured into. Scattered leaves the noise alone; the others gather land where the name says.">
-                <option value="scatter">Scattered continents</option>
-                <option value="pangaea">Pangaea</option>
-                <option value="twin">Twin continents</option>
-                <option value="archipelago">Archipelago</option>
-                <option value="inland">Inland sea</option>
-                <option value="ring">Ring of lands</option>
-                <option value="poles">Polar caps</option>
-              </select>
-              <input type="text" inputmode="numeric" class="world-canvas-seed" id="world-canvas-seed" placeholder="seed" aria-label="Starting-shape seed">
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-starter" title="Replace the canvas with a seeded starting shape to sculpt">Generate</button>
-            </div>
-          </div>
-          <div class="wc-group">
-            <span class="wc-group-name">Canvas</span>
-            <div class="world-canvas-group" role="group" aria-label="Canvas">
-              <select id="world-canvas-size" aria-label="Canvas size"
-                      title="How finely the world is drawn. Larger canvases hold finer coasts and take longer to fill, roughen and simulate; the very large one is not kept as a draft between sessions, so save it to a file.">
-                <option value="1024x512">Compact · 1024 × 512</option>
-                <option value="2048x1024">Detailed · 2048 × 1024</option>
-                <option value="3072x1536">Vast · 3072 × 1536</option>
-              </select>
-              <label class="switch world-canvas-switch">
-                <input type="checkbox" id="world-canvas-grid" checked>
-                <span class="switch-track"><span class="switch-thumb"></span></span>
-                <span class="switch-text"><strong>Graticule</strong></span>
-              </label>
-            </div>
-          </div>
-          <div class="wc-group">
-            <span class="wc-group-name">Reference</span>
-            <div class="world-canvas-group world-canvas-trace" role="group" aria-label="Reference image">
-              <label class="btn btn-ghost btn-sm" for="world-canvas-trace-file"
-                     title="Lay a reference image over the canvas at low opacity and trace its coasts. It is never saved into the world.">Trace image
-                <input type="file" id="world-canvas-trace-file" accept="image/*" hidden></label>
-              <input type="range" id="world-canvas-trace-opacity" min="0" max="1" step="0.05" value="0.5" aria-label="Reference image opacity" title="Reference image opacity">
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-trace-clear" disabled title="Remove the reference image">Clear</button>
-            </div>
-          </div>
-          <div class="wc-group">
-            <span class="wc-group-name">View</span>
-            <div class="world-canvas-group" role="group" aria-label="View">
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-pan" aria-pressed="false" title="Pan (P): drag to move; right-drag or hold Space with any tool">Pan</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-out" title="Zoom out (-)">&minus;</button>
-              <span id="world-canvas-zoom-label" class="world-canvas-zoom">100%</span>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-in" title="Zoom in (+)">+</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-fit" title="Fit the whole world (0)">Fit</button>
-              <button type="button" class="btn btn-ghost btn-sm world-canvas-hd-toggle" id="world-canvas-hd" aria-pressed="false"
-                      title="HD region (H): zoom into part of the world, then press to rebuild that patch at up to 8× the canvas detail, with crags added where the ground already has relief and the coast kept exactly. Sculpt it as normal; press again to fold it back into the world.">HD region</button>
-            </div>
-          </div>
-          <div class="wc-group wc-group-last">
-            <span class="wc-group-name">History</span>
-            <div class="world-canvas-group" role="group" aria-label="History">
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-undo" title="Undo (Ctrl/Cmd+Z)">Undo</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-redo" title="Redo (Ctrl/Cmd+Shift+Z)">Redo</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-clear" title="Return the whole canvas to open ocean">Clear</button>
-            </div>
-          </div>
-        </div>
         <div id="world-canvas-stage" class="world-canvas-stage" tabindex="0">
           <canvas id="world-canvas-canvas" aria-label="Blank world canvas: an equirectangular map that wraps east to west"></canvas>
           <!-- Inside an HD region: what the patch is, and the way back. -->
@@ -3507,15 +3482,26 @@
             <div class="world-canvas-minimap-frame" aria-hidden="true"></div>
           </div>
           <!-- One small form for naming things, placed beside the click. -->
-          <form id="world-canvas-label-editor" class="world-canvas-label-editor hidden" aria-label="Label">
+          <form id="world-canvas-label-editor" class="world-canvas-label-editor hidden" aria-label="Name">
+            <span class="eyebrow" id="world-canvas-label-eyebrow">Label</span>
             <input type="text" id="world-canvas-label-text" maxlength="80" placeholder="Name"
-                   aria-label="Label text" autocomplete="off">
+                   aria-label="Name" autocomplete="off">
             <select id="world-canvas-label-kind" aria-label="Label kind">
               <option value="place">Place</option>
               <option value="region">Region or realm</option>
               <option value="water">Sea or lake</option>
               <option value="range">Mountains</option>
               <option value="river">River</option>
+              <option value="landmark">Landmark</option>
+            </select>
+            <input type="color" id="world-canvas-label-colour" class="hidden" value="#e4b85f"
+                   aria-label="Realm colour" title="Border colour">
+            <select id="world-canvas-city-kind" class="hidden" aria-label="City kind">
+              <option value="capital">Capital — anchors its realm's homeland</option>
+              <option value="town">Town</option>
+            </select>
+            <select id="world-canvas-city-realm" class="hidden" aria-label="Realm this city belongs to">
+              <option value="">No realm</option>
             </select>
             <div class="world-canvas-label-actions">
               <button type="submit" class="btn btn-primary btn-sm" id="world-canvas-label-save">Save</button>
@@ -3532,6 +3518,8 @@
           <input type="file" id="world-canvas-file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Choose a saved drawing">
           <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-download" title="Save the drawing as a grayscale heightmap PNG">Save drawing</button>
           <button type="button" class="btn btn-primary" id="world-canvas-apply">Use this drawing</button>
+        </div>
+          </div>
         </div>
       </div>
     </div>

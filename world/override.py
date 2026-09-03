@@ -650,10 +650,37 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                    (get_lore_overrides(out_dir).get("renames") or {}).get("regions"))
     _pre = measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id, aridity, fantasy=fant)
     named = forge.name_world(_pre, hyd, fantasy=fant, settle=settle)
+    if nation_brief.get("realms"):
+        try:
+            from .nation_brief import resolve_name_locks
+            from .drawn_rivers import city_sites_from_recipe
+            from .naming import load_name_choices as _load_choices
+            from .naming import save_name_choices as _save_choices
+            resolved = resolve_name_locks(
+                nation_brief, civ.cradles, civ.secondary, getattr(civ, "towns", []),
+                getattr(settle, "realm", None), city_sites_from_recipe(out_dir))
+            if resolved["entities"]:
+                choices = _load_choices(out_dir)
+                choices["entities"].update(resolved["entities"])
+                _save_choices(out_dir, choices)
+        except Exception as exc:  # a lock must never fail a rebuild
+            print(f"Warning: brief names were not locked: {exc}")
     from .naming import (write_name_registry, load_name_choices,
                          apply_name_choices)
     name_registry = write_name_registry(out_dir, named, seed)
     named = apply_name_choices(named, load_name_choices(out_dir))
+    try:
+        from .drawn_rivers import evaluate_realms_from_recipe
+        _drawn_realms = evaluate_realms_from_recipe(
+            out_dir, getattr(settle, "realm", None), named)
+        if _drawn_realms is not None:
+            from .manifest import read_json as _read_report
+            _report = _read_report(f"{o}/terrain_import.json", {}) or {}
+            if isinstance(_report, dict):
+                _report["drawn_realms"] = _drawn_realms
+                atomic_write_json(f"{o}/terrain_import.json", _report)
+    except Exception as exc:  # a report must never fail a rebuild
+        print(f"Warning: drawn borders were not evaluated: {exc}")
     # Deferred publication rendering must describe this revision, not the
     # pre-sculpt world. Keep the lightweight linework/point source current
     # even when no illustrated plate exists yet.

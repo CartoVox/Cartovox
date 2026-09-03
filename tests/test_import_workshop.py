@@ -549,7 +549,9 @@ class InspectTests(unittest.TestCase):
             "rivers": [{"points": [[-20.0, 30.0], [-10.0, 25.5], [0.0, 20.0]]}],
             "labels": [{"text": "Ashford", "kind": "place",
                         "lon": -30.25, "lat": 12.5}],
-            "river_count": 1, "label_count": 1})
+            "realms": [], "cities": [], "roads": [], "cover": None,
+            "river_count": 1, "label_count": 1,
+            "realm_count": 0, "city_count": 0, "road_count": 0})
         self.assertEqual(report["using_kind"], "heightfield")
         self.assertEqual(prepared["preparation"]["terrain_image_mode"],
                          "heightfield")
@@ -571,6 +573,67 @@ class InspectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             plain = _terrain_upload(upload, root)
         self.assertNotIn("drawn_canvas", plain["preparation"]["report"])
+
+    def test_borders_cities_roads_and_painted_cover_travel_with_the_drawing(self):
+        import base64
+        from studio_routes.jobs import _terrain_upload
+        from world.map_reading import CLASS_IDS
+
+        grey = np.full((64, 128), 77, dtype=np.uint8)
+        grey[12:52, 20:100] = 148
+        buffer = io.BytesIO()
+        Image.fromarray(grey, mode="L").save(buffer, "PNG")
+        data_url = "data:image/png;base64," + base64.b64encode(
+            buffer.getvalue()).decode("ascii")
+        # The cover raster the canvas paints beside its heightfield: forest
+        # (index 0) over the west of the land, desert (2) over the east, and
+        # 255 wherever nothing was painted.
+        cover = np.full((64, 128), 255, dtype=np.uint8)
+        cover[16:48, 24:60] = 0
+        cover[16:48, 60:96] = 2
+        cover_buffer = io.BytesIO()
+        Image.fromarray(cover, mode="L").save(cover_buffer, "PNG")
+        cover_url = "data:image/png;base64," + base64.b64encode(
+            cover_buffer.getvalue()).decode("ascii")
+        upload = {
+            "name": "drawn-world.png", "data_url": data_url,
+            "drawn": {"width": 128, "height": 64, "strokes": 3, "tools": ["land"],
+                      "starter_seed": None, "land_share": 0.39,
+                      "realms": [{"name": " Vael ", "colour": "#e4b85f",
+                                  "points": [[-40, 30], [20, 30], [20, -20], [-40, -20]]},
+                                 {"name": "Flat", "colour": "red", "points": [[0, 0], [1, 1]]}],
+                      "cities": [{"name": "Aurum", "kind": "capital", "realm": "Vael",
+                                  "lat": 5.5, "lon": -10.25},
+                                 {"name": "Nowhere", "kind": "capital", "lat": "x", "lon": 0}],
+                      "roads": [{"points": [[-10, 5], [0, 6], [10, 7]]}, {"points": [[1, 1]]}],
+                      "cover": {"data_url": cover_url,
+                                "classes": ["forest", "grassland", "desert", "wetland",
+                                            "tundra", "ice"]}},
+            "interpretation": {"confirmed": True, "kind": "heightfield",
+                               "operations": [], "sea_level": 0.5},
+        }
+        with tempfile.TemporaryDirectory() as root:
+            prepared = _terrain_upload(upload, root)
+        report = prepared["preparation"]["report"]["drawn_canvas"]
+        self.assertEqual(report["realms"], [{"name": "Vael", "colour": "#e4b85f",
+                                             "points": [[-40.0, 30.0], [20.0, 30.0],
+                                                        [20.0, -20.0], [-40.0, -20.0]]}])
+        self.assertEqual(report["cities"], [{"name": "Aurum", "kind": "capital",
+                                             "realm": "Vael", "lon": -10.25, "lat": 5.5}])
+        self.assertEqual(report["roads"], [{"points": [[-10.0, 5.0], [0.0, 6.0], [10.0, 7.0]]}])
+        self.assertEqual((report["realm_count"], report["city_count"], report["road_count"]),
+                         (1, 1, 1))
+        self.assertAlmostEqual(report["cover"]["painted_share"],
+                               (32 * 72) / (64 * 128), places=3)
+        self.assertEqual(set(report["cover"]["classes"]), {"forest", "desert"})
+        # The painted cover became the class raster the climate reads, in
+        # the shared class ids, with unpainted ground left to the reading.
+        classes = prepared["preparation"]["class_index"]
+        ids = list(CLASS_IDS)
+        self.assertEqual(classes.shape, (64, 128))
+        self.assertEqual(int(classes[32, 40]), ids.index("forest"))
+        self.assertEqual(int(classes[32, 80]), ids.index("desert"))
+        self.assertEqual(int(classes[2, 2]), 255)
 
     def test_world_completion_places_the_import_on_a_global_coverage_mask(self):
         rgb = np.zeros((60, 80, 3), dtype=np.uint8)

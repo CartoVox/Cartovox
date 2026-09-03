@@ -7623,6 +7623,58 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .project-findings-more[open] > summary::before { content: '\2212 '; }
 .project-findings-more > .project-finding:first-of-type { margin-top: 6px; }
 
+/* ---- the blank canvas as a full-screen desk --------------------------------
+   The canvas takes the whole window. Tool groups sit as icons on a rail at the
+   left; the active group's tools run along a thin strip at the top; the
+   status line runs along the bottom. Every icon names itself on hover. */
+.world-canvas-content.wc-desk { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; border: 0; }
+.wc-desk .modal-head { display: none; }
+.wc-body { display: flex; flex: 1 1 auto; min-height: 0; }
+.wc-rail {
+  display: flex; flex: 0 0 auto; flex-direction: column; align-items: stretch; gap: 2px;
+  width: 58px; padding: 6px 5px; border-right: 1px solid var(--line);
+  background: var(--bg-panel); overflow-y: auto; scrollbar-width: none;
+}
+.wc-rail-section { margin: 6px 0 2px; color: var(--ink-3); font: 650 0.5rem/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; text-align: center; }
+.wc-rail-btn {
+  display: grid; place-items: center; height: 42px; border: 1px solid transparent; border-radius: var(--r-sm);
+  background: transparent; color: var(--ink-2); cursor: pointer;
+}
+.wc-rail-btn .icon { width: 20px; height: 20px; }
+.wc-rail-btn:hover { background: var(--bg-hover); color: var(--ink); }
+.wc-rail-btn.is-active { background: var(--accent-dim); color: var(--accent-hi); border-color: var(--accent-line); }
+.wc-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
+.wc-strip {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px;
+  border-bottom: 1px solid var(--line); background: var(--bg-panel); overflow-x: auto; scrollbar-width: none;
+}
+.wc-strip-title { flex: 0 0 auto; margin-right: 4px; color: var(--ink); font: 600 0.8125rem/1 var(--serif, Georgia, serif); white-space: nowrap; }
+.wc-strip-group { display: none; align-items: center; gap: 6px; }
+.wc-strip-group.is-active { display: inline-flex; flex: 0 0 auto; }
+.wc-strip-group > .world-canvas-group { display: inline-flex; align-items: center; gap: 6px; }
+.wc-strip-label { color: var(--ink-3); font: 650 0.5625rem/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; margin: 0 4px 0 8px; white-space: nowrap; }
+.wc-brush { display: none; flex: 0 0 auto; align-items: center; gap: 10px; white-space: nowrap; padding-left: 10px; border-left: 1px solid var(--line); }
+.wc-brush.is-active { display: inline-flex; }
+.wc-strip-end { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding-left: 10px; border-left: 1px solid var(--line); }
+.wc-desk .world-canvas-stage { flex: 1 1 auto; }
+.wc-desk .world-canvas-foot { min-height: 30px; padding: 4px 12px; gap: 8px 16px; border-top: 1px solid var(--line); background: var(--bg-panel); font-size: 0.6875rem; }
+.wc-desk .world-canvas-foot .side-note { flex: 1 1 320px; font-size: 0.6875rem; color: var(--ink-2); }
+.wc-tool-swatch { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.35); }
+.world-canvas-tool-realm.active { color: #ffe2a8; border-color: #e4b85f; background: rgba(228,184,95,.18); }
+.world-canvas-tool-city.active { color: #fff0d0; border-color: #f0b35a; background: rgba(240,179,90,.18); }
+.world-canvas-tool-road.active { color: #f3dcc0; border-color: #c9a27a; background: rgba(201,162,122,.18); }
+.world-canvas-tool-cover.active { color: #d8f0c4; border-color: #8fd66a; background: rgba(112,196,96,.18); }
+.world-canvas-label-editor .eyebrow { margin: 0; }
+@media (max-width: 1180px) {
+  /* Narrow desks: the strip wraps rather than hiding its end off-screen. */
+  .wc-strip { flex-wrap: wrap; row-gap: 4px; }
+  .wc-strip-title { display: none; }
+}
+@media (max-width: 900px) {
+  .wc-rail { width: 46px; }
+  .wc-rail-section { display: none; }
+}
+
 /* ==========================================================================
    CREATE WORKSPACE — the head becomes one band
    --------------------------------------------------------------------------

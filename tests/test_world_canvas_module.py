@@ -35,7 +35,8 @@ def _run(script):
         getImageData(x,y,w,h){{return {{width:w,height:h,data:canvas.pixels||new Uint8ClampedArray(w*h*4)}};}},
         drawImage(){{}},setTransform(){{}},clearRect(){{}},fillRect(){{}},strokeRect(){{}},
         beginPath(){{}},arc(){{}},stroke(){{}},fill(){{}},moveTo(){{}},lineTo(){{}},
-        setLineDash(){{}},strokeText(){{}},fillText(){{}},save(){{}},restore(){{}}}};}}
+        setLineDash(){{}},strokeText(){{}},fillText(){{}},save(){{}},restore(){{}},
+        closePath(){{}},rect(){{}}}};}}
       function fakeCanvas(){{const canvas={{width:0,height:0,pixels:null,style:{{}},
         getContext(){{return fakeContext(canvas);}},
         toDataURL(){{const p=canvas.pixels||[];
@@ -325,7 +326,8 @@ def test_the_workshop_reads_a_drawing_as_a_heightfield_at_sea_level_half():
     assert upload["name"] == "drawn-world.png"
     assert upload["drawn"] == {
         "width": 1024, "height": 512, "strokes": 4, "tools": ["land", "raise"],
-        "starter_seed": 77, "land_share": 0.31, "rivers": [], "labels": []}
+        "starter_seed": 77, "land_share": 0.31, "rivers": [], "labels": [],
+        "realms": [], "cities": [], "roads": [], "cover": None}
     assert upload["interpretation"]["kind"] == "heightfield"
     assert upload["interpretation"]["sea_level"] == 0.5
     assert upload["interpretation"]["confirmed"] is False
@@ -494,6 +496,157 @@ def test_rivers_and_labels_are_drawn_edited_undone_persisted_and_exported():
                                    "y": 128, "lon": 18, "lat": 45}]
     assert set(exported["tools"]) >= {"river", "label"}
     assert 0 < exported["drawnLand"] < 1
+
+
+def test_realms_cities_roads_and_cover_are_drawn_named_persisted_and_exported():
+    result = _run("""
+      const m=canvasModule;const applied=[];
+      const controller=m.create({...base,onApply:result=>applied.push(result)});
+      controller.open();flush();
+      const stage=nodes['world-canvas-stage'];
+      // Ground: a broad land stroke across the middle.
+      controller.setTool('land');controller.setRadius(120);
+      stage.listeners.pointerdown({button:0,clientX:200,clientY:200,preventDefault(){}});
+      stage.listeners.pointermove({clientX:600,clientY:200});stage.listeners.pointerup({});flush();
+      // A realm border: three clicks, Enter closes it and opens the naming form.
+      controller.setTool('realm');
+      const groupAfterTool=controller.state.group;
+      for(const [x,y] of [[250,120],[550,120],[550,280],[250,280]]){
+        stage.listeners.pointerdown({button:0,clientX:x,clientY:y,preventDefault(){}});stage.listeners.pointerup({});}
+      const drawing=controller.state.activeRealm?.points.length;
+      document.listeners.keydown({key:'Enter',target:{tagName:'DIV'},preventDefault(){}});flush();
+      const editor=nodes['world-canvas-label-editor'];
+      const realmForm={open:!editor.classList.contains('hidden'),eyebrow:nodes['world-canvas-label-eyebrow'].textContent,
+        text:nodes['world-canvas-label-text'].value,colourShown:!nodes['world-canvas-label-colour'].classList.contains('hidden'),
+        kindHidden:nodes['world-canvas-label-kind'].classList.contains('hidden')};
+      nodes['world-canvas-label-text'].value=' Kingdom of Vael ';nodes['world-canvas-label-colour'].value='#123456';
+      editor.listeners.submit({preventDefault(){}});flush();
+      const realm=JSON.parse(JSON.stringify(controller.state.realms[0]));
+      // A capital inside the border: the form pre-selects the realm that contains it.
+      controller.setTool('city');
+      stage.listeners.pointerdown({button:0,clientX:400,clientY:200,preventDefault(){}});stage.listeners.pointerup({});flush();
+      const cityForm={eyebrow:nodes['world-canvas-label-eyebrow'].textContent,realm:nodes['world-canvas-city-realm'].value,
+        kindShown:!nodes['world-canvas-city-kind'].classList.contains('hidden')};
+      nodes['world-canvas-label-text'].value='Aurum';nodes['world-canvas-city-kind'].value='capital';
+      editor.listeners.submit({preventDefault(){}});flush();
+      // A town outside it belongs to no realm unless the author says so.
+      stage.listeners.pointerdown({button:0,clientX:120,clientY:200,preventDefault(){}});stage.listeners.pointerup({});flush();
+      const outsideRealm=nodes['world-canvas-city-realm'].value;
+      nodes['world-canvas-label-text'].value='Brack';nodes['world-canvas-city-kind'].value='town';
+      editor.listeners.submit({preventDefault(){}});flush();
+      const cities=JSON.parse(JSON.stringify(controller.state.cities));
+      // Renaming the realm follows through to its cities.
+      controller.setTool('realm');
+      stage.listeners.pointerdown({button:0,clientX:550,clientY:200,preventDefault(){}});stage.listeners.pointerup({});flush();
+      const reopened={open:!editor.classList.contains('hidden'),text:nodes['world-canvas-label-text'].value};
+      nodes['world-canvas-label-text'].value='Vael';editor.listeners.submit({preventDefault(){}});flush();
+      const renamed=controller.state.cities.map(c=>c.realm);
+      // Forest over the land; the sea takes no cover.
+      controller.setTool('forest');controller.setRadius(40);flush();
+      const brushShown=nodes['world-canvas-brush'].classList.contains('is-active');
+      stage.listeners.pointerdown({button:0,clientX:300,clientY:200,preventDefault(){}});
+      stage.listeners.pointermove({clientX:500,clientY:200});stage.listeners.pointerup({});flush();
+      stage.listeners.pointerdown({button:0,clientX:400,clientY:30,preventDefault(){}});stage.listeners.pointerup({});flush();
+      const cover=m.coverSummary(controller.state.cover,controller.state.field);
+      // A road, finished by Enter.
+      controller.setTool('road');
+      for(const [x,y] of [[300,200],[400,220],[500,200]]){
+        stage.listeners.pointerdown({button:0,clientX:x,clientY:y,preventDefault(){}});stage.listeners.pointerup({});}
+      document.listeners.keydown({key:'Enter',target:{tagName:'DIV'},preventDefault(){}});flush();
+      const roads=controller.state.roads.length;
+      // Undo removes the road; the draft round trip keeps everything else.
+      controller.undo();flush();
+      const undone=controller.state.roads.length;
+      runTimers();
+      const again=m.create({...base,onApply:()=>{}});again.open();flush();
+      const persisted={realms:again.state.realms.map(r=>[r.name,r.colour,r.points.length]),
+        cities:again.state.cities.map(c=>[c.name,c.kind,c.realm]),
+        cover:m.coverSummary(again.state.cover,again.state.field).counts};
+      again.dispose();
+      // The rail: a group fronts the tool last used there.
+      controller.setGroup('territory');const backToTerritory=controller.state.tool;
+      controller.setGroup('cover');const backToCover=controller.state.tool;
+      controller.setGroup('world');flush();const worldKeepsTool=controller.state.tool;
+      const railActive=nodes['world-canvas-rail-world'].classList.contains('is-active');
+      const stripActive=nodes['world-canvas-strip-world'].classList.contains('is-active');
+      controller.apply();flush();
+      const out=applied[0];
+      process.stdout.write(JSON.stringify({groupAfterTool,drawing,realmForm,realm,cityForm,outsideRealm,cities,
+        reopened,renamed,brushShown,cover,roads,undone,persisted,backToTerritory,backToCover,worldKeepsTool,
+        railActive,stripActive,
+        exported:{realms:out.realms.map(r=>[r.name,r.colour,r.points.length,r.geo.length]),
+          cities:out.cities.map(c=>[c.name,c.kind,c.realm,Math.round(c.lon),Math.round(c.lat)]),
+          roads:out.roads.length,cover:out.cover&&{classes:out.cover.classes,summary:out.cover.summary,
+            url:String(out.cover.data_url).slice(0,14)},tools:out.tools}}));
+    """)
+    assert result["groupAfterTool"] == "territory"
+    assert result["drawing"] == 4
+    assert result["realmForm"] == {"open": True, "eyebrow": "Realm", "text": "Realm 1",
+                                   "colourShown": True, "kindHidden": True}
+    assert result["realm"]["name"] == "Kingdom of Vael"
+    assert result["realm"]["colour"] == "#123456"
+    assert len(result["realm"]["points"]) == 4
+    assert result["cityForm"] == {"eyebrow": "City", "realm": "Kingdom of Vael", "kindShown": True}
+    assert result["outsideRealm"] == ""
+    assert [(c["name"], c["kind"], c["realm"]) for c in result["cities"]] == [
+        ("Aurum", "capital", "Kingdom of Vael"), ("Brack", "town", "")]
+    assert result["reopened"] == {"open": True, "text": "Kingdom of Vael"}
+    assert result["renamed"] == ["Vael", ""]
+    assert result["brushShown"] is True
+    assert result["cover"]["counts"] == {"forest": result["cover"]["counts"]["forest"]}
+    assert result["cover"]["counts"]["forest"] > 0
+    assert 0 < result["cover"]["painted_share"] < 0.2, "cover stays on land and off the sea"
+    assert result["roads"] == 1 and result["undone"] == 0
+    assert result["persisted"]["realms"] == [["Vael", "#123456", 4]]
+    assert result["persisted"]["cities"] == [["Aurum", "capital", "Vael"], ["Brack", "town", ""]]
+    assert result["persisted"]["cover"] == result["cover"]["counts"]
+    assert result["backToTerritory"] == "road"
+    assert result["backToCover"] == "forest"
+    assert result["worldKeepsTool"] == "forest"
+    assert result["railActive"] is True and result["stripActive"] is True
+    exported = result["exported"]
+    assert exported["realms"] == [["Vael", "#123456", 4, 4]]
+    assert exported["cities"][0][:3] == ["Aurum", "capital", "Vael"]
+    assert exported["cities"][0][3:] == [0, 0], "the capital at the stage centre is at 0°, 0°"
+    assert exported["roads"] == 0
+    assert exported["cover"]["classes"] == ["forest", "grassland", "desert", "wetland", "tundra", "ice"]
+    assert exported["cover"]["summary"]["counts"] == result["cover"]["counts"]
+    assert exported["cover"]["url"] == "data:image/png"
+    assert set(exported["tools"]) >= {"realm", "city", "forest", "road"}
+
+
+def test_the_desk_puts_every_tool_on_the_rail_and_names_it_on_hover():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    styles = (WEB / "styles.css").read_text(encoding="utf-8")
+    redesign = (WEB / "redesign.css").read_text(encoding="utf-8")
+    assert 'class="modal-content world-canvas-content wc-desk"' in index
+    groups = ["navigate", "land", "relief", "cover", "water", "territory", "annotate", "world", "reference"]
+    for group in groups:
+        assert f'id="world-canvas-rail-{group}" data-wc-group="{group}"' in index, group
+        assert f'id="world-canvas-strip-{group}" data-wc-group="{group}"' in index, group
+        assert f'<symbol id="i-wc-{group}"' in index, group
+    # Every rail button explains itself on hover, which is what keeps the rail compact.
+    import re
+    for match in re.finditer(r'<button[^>]*class="wc-rail-btn"[^>]*>', index):
+        assert 'title="' in match.group(0), match.group(0)
+    for tool in ("forest", "grassland", "desert", "wetland", "tundra", "ice", "uncover",
+                 "realm", "city", "road", "land", "water", "islands", "outline", "raise",
+                 "lower", "smooth", "flatten", "range", "river", "label", "pan"):
+        assert f'id="world-canvas-tool-{tool}"' in index, tool
+    for control in ("world-canvas-radius", "world-canvas-strength", "world-canvas-hardness",
+                    "world-canvas-template", "world-canvas-seed", "world-canvas-size",
+                    "world-canvas-grid", "world-canvas-hd", "world-canvas-trace-file",
+                    "world-canvas-trace-opacity", "world-canvas-trace-clear", "world-canvas-undo",
+                    "world-canvas-redo", "world-canvas-clear", "world-canvas-apply",
+                    "world-canvas-download", "world-canvas-open", "world-canvas-hint",
+                    "world-canvas-status", "world-canvas-readout", "world-canvas-city-kind",
+                    "world-canvas-city-realm", "world-canvas-label-colour"):
+        assert index.count(f'id="{control}"') == 1, control
+    assert '<option value="landmark">' in index
+    assert ".wc-rail-btn.is-active" in styles and ".wc-strip-group.is-active" in styles
+    assert ".wc-brush.is-active" in styles
+    assert "#app #world-canvas.modal { padding: 0; }" in redesign
+    assert "100vw" in redesign and "100dvh" in redesign
 
 
 def test_old_surface_only_drafts_still_open():

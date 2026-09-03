@@ -19,6 +19,7 @@ import os
 import re
 from typing import Any
 
+import numpy as np
 from PIL import Image
 
 from studio_routes.actions import number_field
@@ -416,18 +417,31 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         }
     drawn = terrain_upload.get("drawn")
     if isinstance(drawn, dict):
-        from world.drawn_rivers import normalise_labels, normalise_rivers
+        from world.drawn_rivers import (normalise_cities, normalise_labels,
+                                        normalise_realms, normalise_rivers,
+                                        normalise_roads)
         # A blank-canvas drawing is authored relief, not a detected read of
         # somebody's picture. Record that, and how much work went into it,
         # so the dossier can say "drawn by the author" rather than
         # "imported from drawn-world.png".
         rivers = normalise_rivers(drawn.get("rivers"))
         labels = normalise_labels(drawn.get("labels"))
+        realms = normalise_realms(drawn.get("realms"))
+        cities = normalise_cities(drawn.get("cities"))
+        roads = normalise_roads(drawn.get("roads"))
+        cover = _drawn_cover(drawn.get("cover"), preparation) or None
         preparation["report"]["drawn_canvas"] = {
             "rivers": rivers,
             "labels": labels,
+            "realms": realms,
+            "cities": cities,
+            "roads": roads,
+            "cover": cover,
             "river_count": len(rivers),
             "label_count": len(labels),
+            "realm_count": len(realms),
+            "city_count": len(cities),
+            "road_count": len(roads),
             "canvas_width": int(drawn.get("width") or 0),
             "canvas_height": int(drawn.get("height") or 0),
             "strokes": int(drawn.get("strokes") or 0),
@@ -446,6 +460,44 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         "source_bytes": source_bytes,
         "source_filename": f"source_map_original{extension}",
     }
+
+
+def _drawn_cover(cover: Any, preparation: dict) -> dict:
+    """Painted ground cover from the canvas becomes the class raster the
+    climate steer reads, exactly as a coloured import's reading would."""
+    if not isinstance(cover, dict):
+        return {}
+    from world.drawn_rivers import COVER_CLASSES
+    from world.map_intent import NO_READING
+    from world.map_reading import CLASS_IDS
+    data_url = str(cover.get("data_url") or "")
+    if "," not in data_url:
+        return {}
+    try:
+        raw = base64.b64decode(data_url.split(",", 1)[1], validate=True)
+        with Image.open(io.BytesIO(raw)) as image:
+            if image.width * image.height > 16_000_000:
+                return {}
+            painted = np.asarray(image.convert("L"), dtype=np.uint8)
+    except (ValueError, binascii.Error, OSError, Image.DecompressionBombError):
+        return {}
+    # The canvas writes the index of each class within COVER_CLASSES, 255 for
+    # unpainted ground; map those onto the shared class ids.
+    lookup = np.full(256, NO_READING, dtype=np.uint8)
+    class_ids = list(CLASS_IDS)
+    for canvas_index, class_id in enumerate(COVER_CLASSES):
+        if class_id in class_ids:
+            lookup[canvas_index] = class_ids.index(class_id)
+    class_index = lookup[painted]
+    if not bool((class_index != NO_READING).any()):
+        return {}
+    if preparation.get("class_index") is None:
+        preparation["class_index"] = class_index
+    total = class_index.size
+    shares = {class_id: round(float((class_index == class_ids.index(class_id)).sum()) / total, 4)
+              for class_id in COVER_CLASSES if class_id in class_ids}
+    return {"painted_share": round(float((class_index != NO_READING).mean()), 4),
+            "classes": {k: v for k, v in shares.items() if v > 0}}
 
 
 def post_generate(body: Body, context: Context) -> JsonResponse:
@@ -490,9 +542,23 @@ def post_generate(body: Body, context: Context) -> JsonResponse:
     # *pre*-generation brief: it is written into the new world before the run
     # rather than needing a world directory to exist first.
     nation_brief = None
-    if isinstance(body.get("nation_brief"), dict):
+    brief_document = dict(body["nation_brief"]) if isinstance(body.get("nation_brief"), dict) else {}
+    drawn_canvas = ((terrain or {}).get("preparation") or {}).get("report", {}).get("drawn_canvas")
+    if isinstance(drawn_canvas, dict) and drawn_canvas.get("realms"):
+        # Borders and capitals drawn on the canvas are constraints, so they
+        # join the brief: seeded inside their border, names locked, and each
+        # answered satisfied, compromised or impossible like any other.
+        from world.drawn_rivers import brief_from_drawing
+        existing = [row for row in (brief_document.get("realms") or [])
+                    if isinstance(row, dict)]
+        taken = {str(row.get("name") or "").strip().lower() for row in existing}
+        drawn_realms = [row for row in brief_from_drawing(
+            drawn_canvas["realms"], drawn_canvas.get("cities") or [])
+            if row["name"].lower() not in taken]
+        brief_document["realms"] = existing + drawn_realms
+    if brief_document.get("realms"):
         from world.nation_brief import normalise as normalise_brief
-        candidate = normalise_brief(body["nation_brief"])
+        candidate = normalise_brief(brief_document)
         if candidate["realms"]:
             nation_brief = candidate
 

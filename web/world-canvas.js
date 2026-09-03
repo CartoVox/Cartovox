@@ -33,7 +33,7 @@
     const MAX_ZOOM = 24;
     const HISTORY_LIMIT = 24;
     const DRAFT_KEY = 'atlas.worldCanvasDraft';
-    const DRAFT_VERSION = 2;
+    const DRAFT_VERSION = 3;
     const DRAFT_DELAY_MS = 1200;
     const MIN_LAND_SHARE = 0.005;
     const MAX_LAND_SHARE = 0.995;
@@ -94,10 +94,65 @@
       }),
       label: Object.freeze({
         label: 'Label', key: '8',
-        hint: 'Click to name a place, region, sea, range or river. Drag a label to move it; click one to edit or delete it.',
+        hint: 'Click to name a place, region, sea, range, river or landmark. Drag a label to move it; click one to edit or delete it.',
+      }),
+      forest: Object.freeze({ label: 'Forest', key: 'f', cover: 'forest',
+        hint: 'Paint forest over land. The climate is steered wetter here and the canopy closes; nothing is forced.' }),
+      grassland: Object.freeze({ label: 'Grassland', key: 'g', cover: 'grassland',
+        hint: 'Paint grassland and farmland over land: open country the settlement model favours.' }),
+      desert: Object.freeze({ label: 'Desert', key: 'd', cover: 'desert',
+        hint: 'Paint desert and steppe. Rainfall is steered drier here, never below the bounds the model keeps.' }),
+      wetland: Object.freeze({ label: 'Wetland', key: 'w', cover: 'wetland',
+        hint: 'Paint marsh and wetland on low ground.' }),
+      tundra: Object.freeze({ label: 'Tundra', key: 't', cover: 'tundra',
+        hint: 'Paint tundra and cold steppe: the temperature is steered colder here.' }),
+      ice: Object.freeze({ label: 'Ice', key: 'n', cover: 'ice',
+        hint: 'Paint ice and snow: cold, and sitting on higher ground.' }),
+      uncover: Object.freeze({ label: 'Clear cover', key: 'x', cover: null,
+        hint: 'Erase painted cover so the simulation decides what grows here.' }),
+      realm: Object.freeze({
+        label: 'Realm', key: 'k',
+        hint: 'Draw a kingdom\'s border: click for corners, drag for detail; Enter, a double-click, or clicking the first point closes it. The realm is seeded inside its border and named; the dossier says how much of it the realm held.',
+      }),
+      city: Object.freeze({
+        label: 'City', key: 'c',
+        hint: 'Click to place a capital or town and name it. A capital anchors its realm\'s homeland; every name is locked in the nation brief. Drag to move, click to edit.',
+      }),
+      road: Object.freeze({
+        label: 'Road', key: 'r',
+        hint: 'Draw a road: click or drag, Enter or double-click finishes. Roads are yours: they return on the map as author canon and are not solved.',
       }),
     });
     const TOOL_IDS = Object.freeze(Object.keys(TOOLS));
+    const COVER_TOOLS = Object.freeze(['forest', 'grassland', 'desert', 'wetland', 'tundra', 'ice']);
+    const COVER_TOOL_IDS = Object.freeze([...COVER_TOOLS, 'uncover']);
+    /* The rail: one group per kind of work, each tool in exactly one. */
+    const TOOL_GROUPS = Object.freeze({
+      pan: 'navigate', land: 'land', water: 'land', islands: 'land', outline: 'land',
+      raise: 'relief', lower: 'relief', smooth: 'relief', flatten: 'relief', range: 'relief',
+      forest: 'cover', grassland: 'cover', desert: 'cover', wetland: 'cover', tundra: 'cover',
+      ice: 'cover', uncover: 'cover', river: 'water', realm: 'territory', city: 'territory',
+      road: 'territory', label: 'annotate',
+    });
+    const RAIL_GROUPS = Object.freeze(['navigate', 'land', 'relief', 'cover', 'water',
+      'territory', 'annotate', 'world', 'reference']);
+    /* Tints match the class colours the import reader uses, so a painted
+       forest on the canvas and a read forest on a map look alike. */
+    const COVER_COLOURS = Object.freeze({
+      forest: [40, 110, 58], grassland: [150, 186, 88], desert: [222, 186, 110],
+      wetland: [72, 150, 140], tundra: [172, 186, 176], ice: [236, 244, 250],
+    });
+    const COVER_NONE = 255;
+    const REALM_PALETTE = Object.freeze([
+      '#e4b85f', '#7fb7e6', '#d97b6c', '#8fd66a', '#c78be0', '#f2a25a',
+      '#6ccbc1', '#e07aa6', '#b8b06a', '#8c9ce6',
+    ]);
+    const MAX_REALMS = 24;
+    const MAX_REALM_POINTS = 400;
+    const MAX_CITIES = 160;
+    const MAX_ROADS = 64;
+    const MAX_ROAD_POINTS = 500;
+    const CITY_KINDS = Object.freeze({ capital: 'Capital', town: 'Town' });
     const MAX_OUTLINES = 64;
     const MAX_RANGE_POINTS = 400;
     const CANVAS_SIZES = Object.freeze({
@@ -125,6 +180,8 @@
         upper: true, family: 'Cinzel, Georgia, serif', colour: '#e9d4b4', dot: false }),
       river: Object.freeze({ label: 'River', size: 11, weight: 500, italic: true,
         upper: false, family: 'Newsreader, Georgia, serif', colour: '#a4d3ff', dot: false }),
+      landmark: Object.freeze({ label: 'Landmark', size: 12, weight: 600, italic: false,
+        upper: false, family: 'Inter, system-ui, sans-serif', colour: '#f0a48a', dot: true, diamond: true }),
     });
     const LABEL_KIND_IDS = Object.freeze(Object.keys(LABEL_KINDS));
 
@@ -883,6 +940,129 @@
       return labels;
     }
 
+    /* ---- cover, realms, cities and roads: pure helpers ------------------ */
+
+    function normaliseRealms(raw, width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
+      if (!Array.isArray(raw)) return [];
+      return raw.slice(0, MAX_REALMS).map((realm, index) => {
+        const points = normaliseOutlines([{ points: realm?.points }], width, height)[0]?.points;
+        if (!points || points.length < 3) return null;
+        return {
+          name: String(realm?.name || `Realm ${index + 1}`).trim().slice(0, MAX_LABEL_CHARS) || `Realm ${index + 1}`,
+          colour: /^#[0-9a-fA-F]{6}$/.test(String(realm?.colour || ''))
+            ? String(realm.colour).toLowerCase() : REALM_PALETTE[index % REALM_PALETTE.length],
+          points,
+        };
+      }).filter(Boolean);
+    }
+
+    function normaliseCities(raw, width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
+      if (!Array.isArray(raw)) return [];
+      return raw.slice(0, MAX_CITIES).map(city => {
+        const x = Number(city?.x); const y = Number(city?.y);
+        const name = String(city?.name || '').trim().slice(0, MAX_LABEL_CHARS);
+        if (!name || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+        return {
+          name,
+          kind: CITY_KINDS[city?.kind] ? city.kind : 'town',
+          realm: String(city?.realm || '').trim().slice(0, MAX_LABEL_CHARS),
+          x: wrapX(x, width), y: Math.min(height, Math.max(0, y)),
+        };
+      }).filter(Boolean);
+    }
+
+    function normaliseRoads(raw, width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
+      return normaliseRivers(raw, width, height).slice(0, MAX_ROADS)
+        .map(road => ({ points: decimatePoints(road.points, MAX_ROAD_POINTS) }));
+    }
+
+    /* Ray casting in canvas space; the polygon's longitudes are unwrapped
+       from the point's side so a border across the seam still contains. */
+    /* Ray casting on a ring that may cross the seam: the ring is unwrapped
+       so no edge jumps more than half the width, then the point is tested
+       in each of its three images. */
+    function pointInPolygon(x, y, points, width) {
+      if (!points || points.length < 3) return false;
+      const xs = [];
+      let previous = Number(points[0][0]);
+      for (const point of points) {
+        let px = Number(point[0]);
+        if (width) {
+          while (px - previous > width / 2) px -= width;
+          while (previous - px > width / 2) px += width;
+        }
+        xs.push(px);
+        previous = px;
+      }
+      const test = (tx) => {
+        let inside = false;
+        for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
+          const xi = xs[i]; const yi = Number(points[i][1]);
+          const xj = xs[j]; const yj = Number(points[j][1]);
+          if ((yi > y) !== (yj > y) && tx < xi + (y - yi) * (xj - xi) / ((yj - yi) || 1e-9)) {
+            inside = !inside;
+          }
+        }
+        return inside;
+      };
+      if (test(x)) return true;
+      return Boolean(width) && (test(x - width) || test(x + width));
+    }
+
+    function polygonCentroid(points) {
+      const n = points.length || 1;
+      return [points.reduce((sum, p) => sum + p[0], 0) / n,
+        points.reduce((sum, p) => sum + p[1], 0) / n];
+    }
+
+    /* Paint one disc of cover into the class raster; land only, hard edged
+       at half the brush's falloff, wrapping east to west. */
+    function stampCover(cover, field, width, height, x, y, radius, value, wrap = true) {
+      const r = Math.max(1, radius);
+      const x0 = Math.floor(x - r); const x1 = Math.ceil(x + r);
+      const y0 = Math.max(0, Math.floor(y - r)); const y1 = Math.min(height - 1, Math.ceil(y + r));
+      let changed = false;
+      for (let py = y0; py <= y1; py += 1) {
+        for (let px = x0; px <= x1; px += 1) {
+          if (Math.hypot(px - x, py - y) > r) continue;
+          const cx = wrap ? ((px % width) + width) % width : px;
+          if (cx < 0 || cx >= width) continue;
+          const index = py * width + cx;
+          if (field[index] < SEA_LEVEL && value !== COVER_NONE) continue;
+          if (cover[index] !== value) { cover[index] = value; changed = true; }
+        }
+      }
+      return changed ? { x0, y0, x1, y1, changed } : null;
+    }
+
+    function coverDataUrl(cover, width, height, createCanvas) {
+      const canvas = createCanvas?.();
+      const ctx = canvas?.getContext?.('2d');
+      if (!canvas || !ctx) return '';
+      canvas.width = width; canvas.height = height;
+      const image = ctx.createImageData(width, height);
+      for (let i = 0; i < cover.length; i += 1) {
+        const value = cover[i];
+        image.data[i * 4] = value; image.data[i * 4 + 1] = value; image.data[i * 4 + 2] = value;
+        image.data[i * 4 + 3] = 255;
+      }
+      ctx.putImageData(image, 0, 0);
+      return canvas.toDataURL('image/png');
+    }
+
+    function coverSummary(cover) {
+      const counts = {};
+      let painted = 0;
+      for (let i = 0; i < cover.length; i += 1) {
+        const value = cover[i];
+        if (value === COVER_NONE) continue;
+        painted += 1;
+        const id = COVER_TOOLS[value];
+        if (id) counts[id] = (counts[id] || 0) + 1;
+      }
+      return { painted_share: cover.length ? painted / cover.length : 0, counts };
+    }
+
     function fieldSummary(field) {
       let land = 0;
       let highest = 0;
@@ -1105,6 +1285,11 @@
         rivers: normaliseRivers(extra.rivers, width, height),
         labels: normaliseLabels(extra.labels, width, height),
         outlines: normaliseOutlines(extra.outlines, width, height),
+        realms: normaliseRealms(extra.realms, width, height),
+        cities: normaliseCities(extra.cities, width, height),
+        roads: normaliseRoads(extra.roads, width, height),
+        cover: extra.cover && extra.cover.length === width * height
+          && coverSummary(extra.cover).painted_share > 0 ? toBase64(extra.cover) : null,
         field: toBase64(quantize(field)),
       });
     }
@@ -1118,7 +1303,7 @@
       }
       // Version 1 drafts carried the surface alone; they still open, with
       // no rivers or labels.
-      if (!draft || ![1, DRAFT_VERSION].includes(draft.version)) return null;
+      if (!draft || ![1, 2, DRAFT_VERSION].includes(draft.version)) return null;
       const width = Number(draft.width);
       const height = Number(draft.height);
       if (!Number.isInteger(width) || !Number.isInteger(height)
@@ -1129,7 +1314,16 @@
       if (bytes.length !== width * height) return null;
       const field = new Float32Array(bytes.length);
       for (let i = 0; i < bytes.length; i += 1) field[i] = bytes[i] / 255;
+      let cover = null;
+      if (typeof draft.cover === 'string') {
+        const coverBytes = fromBase64(draft.cover);
+        if (coverBytes.length === width * height) cover = Uint8Array.from(coverBytes);
+      }
       return {
+        realms: normaliseRealms(draft.realms, width, height),
+        cities: normaliseCities(draft.cities, width, height),
+        roads: normaliseRoads(draft.roads, width, height),
+        cover,
         width,
         height,
         field,
@@ -1228,6 +1422,8 @@
       const state = {
         open: false,
         tool: 'land',
+        group: 'land',
+        groupTools: {},
         radius: 40,
         strength: 0.7,
         hardness: 0.5,
@@ -1249,6 +1445,14 @@
         activeRiver: null,    // river being drawn
         outlines: [],         // closed coasts waiting to be filled
         activeOutline: null,  // outline being traced
+        cover: null,          // one class per cell, COVER_NONE where unpainted
+        coverSurface: null,   // its tinted image
+        realms: [],           // { name, colour, points }
+        activeRealm: null,    // border being drawn
+        cities: [],           // { name, kind, realm, x, y }
+        roads: [],            // { points }
+        activeRoad: null,     // road being drawn
+        lastCityKind: 'capital',
         activeRange: null,    // mountain spine being drawn
         islandSeed: 1,
         trace: null,          // reference image drawn over the canvas
@@ -1301,6 +1505,38 @@
         return true;
       }
 
+      function ensureCover() {
+        if (!state.cover || state.cover.length !== state.width * state.height) {
+          state.cover = new Uint8Array(state.width * state.height).fill(COVER_NONE);
+          state.coverSurface = null;
+        }
+        return state.cover;
+      }
+
+      /* The tinted cover image: rebuilt whole (it is one pass over the
+         raster) whenever a stroke, an undo or a resize touches the cover. */
+      function rebuildCover() {
+        if (!state.cover) { state.coverSurface = null; return; }
+        const surface = state.coverSurface || createCanvas();
+        const ctx = surface?.getContext?.('2d');
+        if (!surface || !ctx) return;
+        if (surface.width !== state.width || surface.height !== state.height) {
+          surface.width = state.width; surface.height = state.height;
+        }
+        const image = ctx.createImageData(state.width, state.height);
+        const data = image.data;
+        for (let i = 0; i < state.cover.length; i += 1) {
+          const value = state.cover[i];
+          if (value === COVER_NONE) continue;
+          const colour = COVER_COLOURS[COVER_TOOLS[value]];
+          if (!colour) continue;
+          data[i * 4] = colour[0]; data[i * 4 + 1] = colour[1]; data[i * 4 + 2] = colour[2];
+          data[i * 4 + 3] = 128;
+        }
+        ctx.putImageData(image, 0, 0);
+        state.coverSurface = surface;
+      }
+
       function rebuildSurface(rect = null) {
         const existed = Boolean(state.surface);
         if (!ensureSurface()) return;
@@ -1349,6 +1585,10 @@
           rivers: cloneVectors(state.rivers),
           labels: cloneVectors(state.labels),
           outlines: cloneVectors(state.outlines),
+          realms: state.realms.map(realm => ({ ...realm, points: realm.points.map(p => [p[0], p[1]]) })),
+          cities: state.cities.map(city => ({ ...city })),
+          roads: cloneVectors(state.roads),
+          cover: state.cover ? Uint8Array.from(state.cover) : null,
         };
       }
 
@@ -1365,9 +1605,16 @@
         state.rivers = cloneVectors(entry.rivers || []);
         state.labels = cloneVectors(entry.labels || []);
         state.outlines = cloneVectors(entry.outlines || []);
+        state.realms = (entry.realms || []).map(realm => ({ ...realm, points: realm.points.map(p => [p[0], p[1]]) }));
+        state.cities = (entry.cities || []).map(city => ({ ...city }));
+        state.roads = cloneVectors(entry.roads || []);
+        state.cover = entry.cover ? Uint8Array.from(entry.cover) : null;
+        state.coverSurface = null;
         state.selected = null;
         state.activeRiver = null;
         state.activeOutline = null;
+        state.activeRealm = null;
+        state.activeRoad = null;
         closeLabelEditor();
         rebuildSurface();
         requestDraw();
@@ -1401,8 +1648,15 @@
         state.starterSeed = null;
         state.rivers = [];
         state.labels = [];
+        state.realms = [];
+        state.cities = [];
+        state.roads = [];
+        state.cover = null;
+        state.coverSurface = null;
         state.selected = null;
         state.activeRiver = null;
+        state.activeRealm = null;
+        state.activeRoad = null;
         closeLabelEditor();
         rebuildSurface();
         requestDraw();
@@ -1437,6 +1691,10 @@
               rivers: whole.rivers,
               labels: whole.labels,
               outlines: whole.outlines,
+              realms: state.realms,
+              cities: state.cities,
+              roads: state.roads,
+              cover: state.cover,
             }));
           return true;
         } catch (_error) {
@@ -1472,6 +1730,11 @@
         state.rivers = draft.rivers;
         state.labels = draft.labels;
         state.outlines = draft.outlines || [];
+        state.realms = draft.realms || [];
+        state.cities = draft.cities || [];
+        state.roads = draft.roads || [];
+        state.cover = draft.cover || null;
+        state.coverSurface = null;
         state.surface = null;
         state.surfaceImage = null;
         return true;
@@ -1726,6 +1989,209 @@
         ctx.restore();
       }
 
+      /* ---- realms, cities and roads --------------------------------------- */
+
+      function drawRealm(ctx, realm, options = {}) {
+        const points = realm.points || [];
+        if (points.length < 2) return;
+        const colour = options.selected ? '#ffd27a' : (realm.colour || REALM_PALETTE[0]);
+        ctx.save();
+        ctx.beginPath();
+        points.forEach((point, index) => {
+          const [x, y] = canvasToScreen(state.view, point[0], point[1]);
+          if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        if (!options.active) ctx.closePath();
+        if (!options.active && points.length >= 3) {
+          ctx.fillStyle = colour;
+          ctx.globalAlpha = 0.12;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = Math.max(1.5, 2.2 * Math.sqrt(state.view.zoom));
+        ctx.strokeStyle = 'rgba(6, 14, 28, 0.7)';
+        ctx.stroke();
+        ctx.lineWidth = Math.max(1, 1.4 * Math.sqrt(state.view.zoom));
+        ctx.strokeStyle = colour;
+        ctx.setLineDash(options.active ? [5, 4] : [9, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (!options.active && realm.name && points.length >= 3) {
+          const [cx, cy] = polygonCentroid(points);
+          const [x, y0] = canvasToScreen(state.view, cx, cy);
+          const size = Math.max(11, Math.min(26, 15 * Math.sqrt(Math.max(state.view.zoom, 0.05)) * 1.15));
+          // A capital tends to sit where the realm's name would; step above it.
+          const crowded = (state.cities || []).some(city => {
+            const [sx, sy] = canvasToScreen(state.view, city.x, city.y);
+            return Math.abs(sx - x) < size * 6 && Math.abs(sy - y0) < size * 1.4;
+          });
+          const y = crowded ? y0 - size * 1.7 : y0;
+          ctx.font = `700 ${size}px Cinzel, Georgia, serif`;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.lineWidth = Math.max(3, size * 0.28);
+          ctx.strokeStyle = 'rgba(6, 14, 28, 0.85)';
+          ctx.strokeText(realm.name.toUpperCase(), x, y);
+          ctx.fillStyle = colour;
+          ctx.fillText(realm.name.toUpperCase(), x, y);
+        }
+        ctx.restore();
+      }
+
+      function drawCity(ctx, city, selected) {
+        const [x, y] = canvasToScreen(state.view, city.x, city.y);
+        const zoom = Math.sqrt(Math.max(state.view.zoom, 0.05));
+        const capital = city.kind === 'capital';
+        const r = Math.max(3, (capital ? 6 : 4) * zoom);
+        const colour = selected ? '#ffd27a' : (capital ? '#ffe2a8' : '#f4ecd8');
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        if (capital) {
+          for (let i = 0; i < 10; i += 1) {
+            const angle = -Math.PI / 2 + i * Math.PI / 5;
+            const radius = i % 2 ? r * 0.45 : r;
+            const px = x + Math.cos(angle) * radius; const py = y + Math.sin(angle) * radius;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+        } else {
+          ctx.rect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6);
+        }
+        ctx.fillStyle = colour;
+        ctx.fill();
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = 'rgba(6, 14, 28, 0.9)';
+        ctx.stroke();
+        if (capital) {
+          ctx.beginPath();
+          ctx.arc(x, y, r * 1.7, 0, Math.PI * 2);
+          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = colour;
+          ctx.stroke();
+        }
+        const size = Math.max(10, Math.min(24, (capital ? 14 : 12) * zoom * 1.1));
+        ctx.font = `${capital ? 700 : 600} ${size}px Inter, system-ui, sans-serif`;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = Math.max(3, size * 0.28);
+        ctx.strokeStyle = 'rgba(6, 14, 28, 0.85)';
+        ctx.strokeText(city.name, x + r * 2 + 3, y);
+        ctx.fillStyle = colour;
+        ctx.fillText(city.name, x + r * 2 + 3, y);
+        ctx.restore();
+      }
+
+      function drawRoad(ctx, road, options = {}) {
+        const points = road.points || [];
+        if (points.length < 2 && !options.active) return;
+        const width = Math.max(1.2, 2.4 * state.view.zoom * 0.6);
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        points.forEach((point, index) => {
+          const [x, y] = canvasToScreen(state.view, point[0], point[1]);
+          if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = 'rgba(6, 14, 28, 0.6)';
+        ctx.lineWidth = width + 2;
+        ctx.stroke();
+        ctx.strokeStyle = options.selected ? '#ffd27a' : options.active ? '#f3dcc0' : '#c9a27a';
+        ctx.lineWidth = width;
+        ctx.setLineDash(options.active ? [4, 4] : [8, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      function polylineAt(rows, sx, sy, closed, threshold = 7) {
+        for (let index = rows.length - 1; index >= 0; index -= 1) {
+          const points = rows[index].points;
+          const count = closed ? points.length : points.length - 1;
+          for (let i = 0; i < count; i += 1) {
+            const [ax, ay] = canvasToScreen(state.view, points[i][0], points[i][1]);
+            const next = points[(i + 1) % points.length];
+            const [bx, by] = canvasToScreen(state.view, next[0], next[1]);
+            const dx = bx - ax; const dy = by - ay;
+            const len2 = dx * dx + dy * dy || 1;
+            const t = Math.max(0, Math.min(1, ((sx - ax) * dx + (sy - ay) * dy) / len2));
+            if (Math.hypot(sx - (ax + dx * t), sy - (ay + dy * t)) <= threshold) return index;
+          }
+        }
+        return -1;
+      }
+
+      function realmAt(sx, sy) { return polylineAt(state.realms, sx, sy, true); }
+      function roadAt(sx, sy) { return polylineAt(state.roads, sx, sy, false); }
+
+      function cityAt(sx, sy) {
+        for (let index = state.cities.length - 1; index >= 0; index -= 1) {
+          const city = state.cities[index];
+          const [x, y] = canvasToScreen(state.view, city.x, city.y);
+          if (Math.hypot(sx - x, sy - y) <= 10) return index;
+        }
+        return -1;
+      }
+
+      function realmContaining(x, y) {
+        for (let index = state.realms.length - 1; index >= 0; index -= 1) {
+          if (pointInPolygon(x, y, state.realms[index].points, state.hd ? 0 : state.width)) {
+            return state.realms[index];
+          }
+        }
+        return null;
+      }
+
+      function finishRealm() {
+        const realm = state.activeRealm;
+        state.activeRealm = null;
+        if (!realm || realm.points.length < 3 || state.realms.length >= MAX_REALMS) {
+          requestDraw();
+          return false;
+        }
+        pushHistory();
+        const index = state.realms.length;
+        state.realms.push({
+          name: `Realm ${index + 1}`,
+          colour: REALM_PALETTE[index % REALM_PALETTE.length],
+          points: decimatePoints(realm.points, MAX_REALM_POINTS),
+        });
+        state.tools.add('realm');
+        state.selected = { kind: 'realm', index };
+        requestDraw();
+        scheduleDraft();
+        openEditor({ kind: 'realm', index });
+        return true;
+      }
+
+      function cancelRealm() {
+        state.activeRealm = null;
+        state.drag = null;
+        requestDraw();
+      }
+
+      function finishRoad() {
+        const road = state.activeRoad;
+        state.activeRoad = null;
+        if (!road || road.points.length < 2 || state.roads.length >= MAX_ROADS) {
+          requestDraw();
+          return false;
+        }
+        pushHistory();
+        state.roads.push({ points: decimatePoints(road.points, MAX_ROAD_POINTS) });
+        state.tools.add('road');
+        state.selected = { kind: 'road', index: state.roads.length - 1 };
+        requestDraw();
+        scheduleDraft();
+        return true;
+      }
+
+      function cancelRoad() {
+        state.activeRoad = null;
+        state.drag = null;
+        requestDraw();
+      }
+
       /* ---- the minimap ----------------------------------------------------
          Shown only past fit zoom, where the stage no longer shows the whole
          world. It draws the same surface small and frames the visible part;
@@ -1839,6 +2305,10 @@
           try { ctx.drawImage(state.trace, ox, oy, drawWidth, drawHeight); } catch (_error) { /* not decodable */ }
           ctx.restore();
         }
+        if (state.cover && !state.hd) {
+          if (!state.coverSurface) rebuildCover();
+          if (state.coverSurface) ctx.drawImage(state.coverSurface, ox, oy, drawWidth, drawHeight);
+        }
         if (state.showGrid && !state.hd) drawGraticule(ctx, ox, oy, drawWidth, drawHeight);
         if (state.hd) {
           ctx.save();
@@ -1861,9 +2331,19 @@
           selected: state.selected?.kind === 'outline' && state.selected.index === index }));
         if (state.activeOutline) drawOutline(ctx, state.activeOutline, { active: true });
         if (state.activeRange) drawRangeDraft(ctx, state.activeRange);
+        if (!state.hd) {
+          state.roads.forEach((road, index) => drawRoad(ctx, road, {
+            selected: state.selected?.kind === 'road' && state.selected.index === index }));
+          if (state.activeRoad) drawRoad(ctx, state.activeRoad, { active: true });
+          state.realms.forEach((realm, index) => drawRealm(ctx, realm, {
+            selected: state.selected?.kind === 'realm' && state.selected.index === index }));
+          if (state.activeRealm) drawRealm(ctx, state.activeRealm, { active: true });
+          state.cities.forEach((city, index) => drawCity(ctx, city,
+            state.selected?.kind === 'city' && state.selected.index === index));
+        }
         state.labels.forEach((label, index) => drawLabel(ctx, label,
           state.selected?.kind === 'label' && state.selected.index === index));
-        if (state.pointer && PAINT_TOOLS.includes(state.tool)) {
+        if (state.pointer && (PAINT_TOOLS.includes(state.tool) || COVER_TOOL_IDS.includes(state.tool))) {
           const [px, py] = canvasToScreen(state.view, state.pointer[0], state.pointer[1]);
           ctx.beginPath();
           ctx.arc(px, py, Math.max(2, state.radius * state.view.zoom), 0, Math.PI * 2);
@@ -1883,6 +2363,19 @@
           if (!button) continue;
           button.classList?.toggle('active', state.tool === tool);
           button.setAttribute?.('aria-pressed', String(state.tool === tool));
+        }
+        for (const group of RAIL_GROUPS) {
+          const active = state.group === group;
+          const rail = node(`world-canvas-rail-${group}`);
+          rail?.classList?.toggle('is-active', active);
+          rail?.setAttribute?.('aria-pressed', String(active));
+          node(`world-canvas-strip-${group}`)?.classList?.toggle('is-active', active);
+        }
+        const brush = node('world-canvas-brush');
+        if (brush) {
+          const brushed = PAINT_TOOLS.includes(state.tool) || COVER_TOOL_IDS.includes(state.tool)
+            || state.tool === 'islands' || state.tool === 'range';
+          brush.classList?.toggle('is-active', brushed);
         }
         const radiusLabel = node('world-canvas-radius-label');
         if (radiusLabel) radiusLabel.textContent = String(Math.round(state.radius));
@@ -1925,14 +2418,16 @@
           status.textContent = `${(summary.land_share * 100).toFixed(1)}% land · ${
             state.strokes} stroke${state.strokes === 1 ? '' : 's'}${
             state.rivers.length ? ` · ${state.rivers.length} river${state.rivers.length === 1 ? '' : 's'}` : ''}${
-            state.labels.length ? ` · ${state.labels.length} label${state.labels.length === 1 ? '' : 's'}` : ''} · ${
+            state.labels.length ? ` · ${state.labels.length} label${state.labels.length === 1 ? '' : 's'}` : ''}${
+            state.realms.length ? ` · ${state.realms.length} realm${state.realms.length === 1 ? '' : 's'}` : ''}${
+            state.cities.length ? ` · ${state.cities.length} cit${state.cities.length === 1 ? 'y' : 'ies'}` : ''} · ${
             state.width}×${state.height} · sea level 0.50`;
         }
         const hint = node('world-canvas-hint');
         if (hint) {
           hint.textContent = state.tool === 'pan'
             ? 'Drag to pan, scroll to zoom. Double-click fits the whole world.'
-            : PAINT_TOOLS.includes(state.tool) || state.tool === 'islands' || state.tool === 'range'
+            : PAINT_TOOLS.includes(state.tool) || COVER_TOOL_IDS.includes(state.tool) || state.tool === 'islands' || state.tool === 'range'
               ? `${TOOLS[state.tool].hint} [ and ] change the brush size; right-drag or hold Space to pan.`
               : TOOLS[state.tool].hint;
         }
@@ -2292,10 +2787,28 @@
         state.field = resampleField(state.field, state.width, state.height, newWidth, newHeight);
         scalePoints(state.rivers);
         scalePoints(state.outlines);
+        scalePoints(state.realms);
+        scalePoints(state.roads);
         state.labels.forEach(label => {
           label.x = Math.round(label.x * sx * 100) / 100;
           label.y = Math.round(label.y * sy * 100) / 100;
         });
+        state.cities.forEach(city => {
+          city.x = Math.round(city.x * sx * 100) / 100;
+          city.y = Math.round(city.y * sy * 100) / 100;
+        });
+        if (state.cover) {
+          // Nearest-neighbour: a class raster must not be blended.
+          const resized = new Uint8Array(newWidth * newHeight).fill(COVER_NONE);
+          for (let y = 0; y < newHeight; y += 1) {
+            const srcY = Math.min(state.height - 1, Math.floor(y / sy));
+            for (let x = 0; x < newWidth; x += 1) {
+              resized[y * newWidth + x] = state.cover[srcY * state.width + Math.min(state.width - 1, Math.floor(x / sx))];
+            }
+          }
+          state.cover = resized;
+          state.coverSurface = null;
+        }
         state.radius = Math.max(3, Math.round(state.radius * sx));
         state.width = newWidth;
         state.height = newHeight;
@@ -2374,7 +2887,10 @@
         const selected = state.selected;
         if (!selected) return false;
         const rows = selected.kind === 'river' ? state.rivers
-          : selected.kind === 'outline' ? state.outlines : state.labels;
+          : selected.kind === 'outline' ? state.outlines
+            : selected.kind === 'realm' ? state.realms
+              : selected.kind === 'city' ? state.cities
+                : selected.kind === 'road' ? state.roads : state.labels;
         if (!rows[selected.index]) return false;
         pushHistory();
         rows.splice(selected.index, 1);
@@ -2385,14 +2901,91 @@
         return true;
       }
 
+      /* The one naming form on the canvas serves labels, realms and cities;
+         the fields that do not apply to a kind are hidden. */
+      function showEditorFields(kind) {
+        node('world-canvas-label-kind')?.classList?.toggle('hidden', kind !== 'label');
+        node('world-canvas-label-colour')?.classList?.toggle('hidden', kind !== 'realm');
+        node('world-canvas-city-kind')?.classList?.toggle('hidden', kind !== 'city');
+        node('world-canvas-city-realm')?.classList?.toggle('hidden', kind !== 'city');
+        const eyebrow = node('world-canvas-label-eyebrow');
+        if (eyebrow) eyebrow.textContent = kind === 'realm' ? 'Realm' : kind === 'city' ? 'City' : 'Label';
+      }
+
+      function openEditor(target) {
+        if (target.kind === 'realm') return openRealmEditor(target);
+        if (target.kind === 'city') return openCityEditor(target);
+        return openLabelEditor(target);
+      }
+
+      function placeEditor(x, y) {
+        const editor = node('world-canvas-label-editor');
+        if (!editor) return;
+        const [sx, sy] = canvasToScreen(state.view, x, y);
+        const { width, height } = stageSize();
+        if (editor.style) {
+          editor.style.left = `${Math.max(8, Math.min(width - 260, sx + 14))}px`;
+          editor.style.top = `${Math.max(8, Math.min(height - 140, sy + 14))}px`;
+        }
+        editor.classList.remove('hidden');
+        const text = node('world-canvas-label-text');
+        text?.focus?.();
+        text?.select?.();
+        requestDraw();
+      }
+
+      function openRealmEditor(target) {
+        const realm = state.realms[target.index];
+        if (!realm || !node('world-canvas-label-editor')) return false;
+        state.labelEditor = { kind: 'realm', index: target.index };
+        showEditorFields('realm');
+        const text = node('world-canvas-label-text');
+        if (text) { text.value = realm.name; text.placeholder = 'Kingdom, empire, league…'; }
+        const colour = node('world-canvas-label-colour');
+        if (colour) colour.value = realm.colour;
+        node('world-canvas-label-delete')?.classList?.remove('hidden');
+        const [cx, cy] = polygonCentroid(realm.points);
+        placeEditor(cx, cy);
+        return true;
+      }
+
+      function openCityEditor(target) {
+        if (!node('world-canvas-label-editor')) return false;
+        const city = target.index !== undefined ? state.cities[target.index] : null;
+        if (target.index !== undefined && !city) return false;
+        state.labelEditor = city ? { kind: 'city', index: target.index } : { kind: 'city', x: target.x, y: target.y };
+        showEditorFields('city');
+        const text = node('world-canvas-label-text');
+        if (text) { text.value = city?.name || ''; text.placeholder = 'City name'; }
+        const kind = node('world-canvas-city-kind');
+        if (kind) kind.value = city?.kind || state.lastCityKind || 'capital';
+        const realmSelect = node('world-canvas-city-realm');
+        if (realmSelect) {
+          const inside = realmContaining(city ? city.x : target.x, city ? city.y : target.y);
+          const wanted = city?.realm || inside?.name || '';
+          realmSelect.innerHTML = '<option value="">No realm</option>'
+            + state.realms.map(realm => `<option value="${escapeAttribute(realm.name)}">${escapeAttribute(realm.name)}</option>`).join('');
+          realmSelect.value = state.realms.some(realm => realm.name === wanted) ? wanted : '';
+        }
+        node('world-canvas-label-delete')?.classList?.toggle('hidden', !city);
+        placeEditor(city ? city.x : target.x, city ? city.y : target.y);
+        return true;
+      }
+
+      function escapeAttribute(value) {
+        return String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+      }
+
       function openLabelEditor(target) {
         const editor = node('world-canvas-label-editor');
         if (!editor) return false;
         const label = target.index !== undefined ? state.labels[target.index] : null;
         if (target.index !== undefined && !label) return false;
-        state.labelEditor = label ? { index: target.index } : { x: target.x, y: target.y };
+        state.labelEditor = label ? { kind: 'label', index: target.index } : { kind: 'label', x: target.x, y: target.y };
+        showEditorFields('label');
         const text = node('world-canvas-label-text');
-        if (text) text.value = label?.text || '';
+        if (text) { text.value = label?.text || ''; text.placeholder = 'Name'; }
         const kind = node('world-canvas-label-kind');
         if (kind) kind.value = label?.kind || state.lastLabelKind || 'place';
         node('world-canvas-label-delete')?.classList?.toggle('hidden', !label);
@@ -2415,9 +3008,57 @@
         state.labelEditor = null;
       }
 
+      function saveRealm(pending) {
+        const realm = state.realms[pending.index];
+        if (!realm) return false;
+        const name = String(node('world-canvas-label-text')?.value ?? '').trim().slice(0, MAX_LABEL_CHARS);
+        const colour = String(node('world-canvas-label-colour')?.value ?? '');
+        pushHistory();
+        const previous = realm.name;
+        realm.name = name || realm.name;
+        if (/^#[0-9a-fA-F]{6}$/.test(colour)) realm.colour = colour.toLowerCase();
+        // Cities keep following their realm when it is renamed.
+        state.cities.forEach(city => { if (city.realm === previous) city.realm = realm.name; });
+        closeLabelEditor();
+        requestDraw();
+        scheduleDraft();
+        return true;
+      }
+
+      function saveCity(pending) {
+        const name = String(node('world-canvas-label-text')?.value ?? '').trim().slice(0, MAX_LABEL_CHARS);
+        const rawKind = String(node('world-canvas-city-kind')?.value ?? '');
+        const kind = CITY_KINDS[rawKind] ? rawKind : 'town';
+        const realm = String(node('world-canvas-city-realm')?.value ?? '').trim();
+        if (!name) {
+          if (pending.index !== undefined) {
+            state.selected = { kind: 'city', index: pending.index };
+            return deleteSelected();
+          }
+          closeLabelEditor();
+          return false;
+        }
+        pushHistory();
+        state.lastCityKind = kind;
+        if (pending.index !== undefined) {
+          Object.assign(state.cities[pending.index], { name, kind, realm });
+        } else {
+          if (state.cities.length >= MAX_CITIES) { closeLabelEditor(); return false; }
+          state.cities.push({ name, kind, realm, x: pending.x, y: pending.y });
+          state.tools.add('city');
+          state.selected = { kind: 'city', index: state.cities.length - 1 };
+        }
+        closeLabelEditor();
+        requestDraw();
+        scheduleDraft();
+        return true;
+      }
+
       function saveLabel() {
         const pending = state.labelEditor;
         if (!pending) return false;
+        if (pending.kind === 'realm') return saveRealm(pending);
+        if (pending.kind === 'city') return saveCity(pending);
         const text = String(node('world-canvas-label-text')?.value ?? '')
           .trim().slice(0, MAX_LABEL_CHARS);
         const rawKind = String(node('world-canvas-label-kind')?.value ?? '');
@@ -2478,6 +3119,82 @@
         }
         if (event.button !== 0 || !TOOLS[state.tool]) return;
         const point = screenToCanvas(state.view, sx, sy);
+        if (COVER_TOOL_IDS.includes(state.tool)) {
+          if (state.hd) return;
+          pushHistory();
+          ensureCover();
+          const value = state.tool === 'uncover' ? COVER_NONE : COVER_TOOLS.indexOf(state.tool);
+          const rect = stampCover(state.cover, state.field, state.width, state.height,
+            point[0], point[1], state.radius, value, true);
+          state.drag = { kind: 'cover', last: point, value, changed: Boolean(rect) };
+          if (rect) rebuildCover();
+          state.pointer = point;
+          event.preventDefault?.();
+          requestDraw();
+          return;
+        }
+        if (state.hd && ['realm', 'road', 'city'].includes(state.tool)) {
+          notice('Fold the HD region back first: borders, cities and roads are drawn on the whole world.');
+          return;
+        }
+        if (state.tool === 'realm') {
+          if (state.activeRealm) {
+            const first = state.activeRealm.points[0];
+            const [fx, fy] = canvasToScreen(state.view, first[0], first[1]);
+            if (state.activeRealm.points.length >= 3 && Math.hypot(sx - fx, sy - fy) <= 8) {
+              finishRealm();
+              event.preventDefault?.();
+              return;
+            }
+            state.activeRealm.points.push(point);
+          } else {
+            const hit = realmAt(sx, sy);
+            if (hit >= 0) {
+              state.selected = { kind: 'realm', index: hit };
+              openEditor({ kind: 'realm', index: hit });
+              requestDraw();
+              return;
+            }
+            state.selected = null;
+            state.activeRealm = { points: [point] };
+          }
+          state.drag = { kind: 'realm', lastX: sx, lastY: sy };
+          event.preventDefault?.();
+          requestDraw();
+          return;
+        }
+        if (state.tool === 'road') {
+          if (state.activeRoad) {
+            state.activeRoad.points.push(point);
+          } else {
+            const hit = roadAt(sx, sy);
+            if (hit >= 0) {
+              state.selected = { kind: 'road', index: hit };
+              requestDraw();
+              return;
+            }
+            state.selected = null;
+            state.activeRoad = { points: [point] };
+          }
+          state.drag = { kind: 'road', lastX: sx, lastY: sy };
+          event.preventDefault?.();
+          requestDraw();
+          return;
+        }
+        if (state.tool === 'city') {
+          const hit = cityAt(sx, sy);
+          if (hit >= 0) {
+            state.selected = { kind: 'city', index: hit };
+            state.drag = { kind: 'city', index: hit, startX: sx, startY: sy,
+              originX: state.cities[hit].x, originY: state.cities[hit].y, moved: false };
+          } else {
+            state.selected = null;
+            openEditor({ kind: 'city', x: point[0], y: point[1] });
+          }
+          event.preventDefault?.();
+          requestDraw();
+          return;
+        }
         if (state.tool === 'river') {
           if (state.activeRiver) {
             state.activeRiver.points.push(point);
@@ -2626,6 +3343,49 @@
           requestDraw();
           return;
         }
+        if (state.drag.kind === 'cover') {
+          const value = state.drag.value;
+          const [lx, ly] = state.drag.last;
+          const steps = Math.max(1, Math.ceil(Math.hypot(state.pointer[0] - lx, state.pointer[1] - ly) / Math.max(1, state.radius * 0.35)));
+          let changed = false;
+          for (let i = 1; i <= steps; i += 1) {
+            const t = i / steps;
+            const rect = stampCover(state.cover, state.field, state.width, state.height,
+              lx + (state.pointer[0] - lx) * t, ly + (state.pointer[1] - ly) * t,
+              state.radius, value, true);
+            changed = changed || Boolean(rect);
+          }
+          state.drag.last = state.pointer;
+          if (changed) { state.drag.changed = true; rebuildCover(); }
+          requestDraw();
+          return;
+        }
+        if (state.drag.kind === 'realm' || state.drag.kind === 'road') {
+          const active = state.drag.kind === 'realm' ? state.activeRealm : state.activeRoad;
+          if (active && Math.hypot(sx - state.drag.lastX, sy - state.drag.lastY) >= 3) {
+            state.drag.lastX = sx;
+            state.drag.lastY = sy;
+            active.points.push(state.pointer);
+          }
+          requestDraw();
+          return;
+        }
+        if (state.drag.kind === 'city') {
+          const city = state.cities[state.drag.index];
+          if (!city) return;
+          if (!state.drag.moved
+              && Math.hypot(sx - state.drag.startX, sy - state.drag.startY) < 3) return;
+          if (!state.drag.moved) {
+            pushHistory();
+            state.drag.moved = true;
+          }
+          const dx = (sx - state.drag.startX) / state.view.zoom;
+          const dy = (sy - state.drag.startY) / state.view.zoom;
+          city.x = Math.round(wrapX(state.drag.originX + dx, state.width) * 100) / 100;
+          city.y = Math.round(Math.min(state.height, Math.max(0, state.drag.originY + dy)) * 100) / 100;
+          requestDraw();
+          return;
+        }
         if (state.drag.kind === 'label') {
           const label = state.labels[state.drag.index];
           if (!label) return;
@@ -2656,6 +3416,19 @@
         if (state.drag?.kind === 'label') {
           if (state.drag.moved) scheduleDraft();
           else openLabelEditor({ index: state.drag.index });
+        }
+        if (state.drag?.kind === 'city') {
+          if (state.drag.moved) scheduleDraft();
+          else openEditor({ kind: 'city', index: state.drag.index });
+        }
+        if (state.drag?.kind === 'cover') {
+          if (state.drag.changed) {
+            state.strokes += 1;
+            state.tools.add(state.tool);
+            scheduleDraft();
+          } else {
+            state.history.pop();
+          }
         }
         if (state.drag?.kind === 'islands') {
           if (state.drag.changed) {
@@ -2711,6 +3484,16 @@
           finishRange();
           return;
         }
+        if (state.tool === 'realm' && state.activeRealm) {
+          if (state.activeRealm.points.length > 3) state.activeRealm.points.pop();
+          finishRealm();
+          return;
+        }
+        if (state.tool === 'road' && state.activeRoad) {
+          if (state.activeRoad.points.length > 2) state.activeRoad.points.pop();
+          finishRoad();
+          return;
+        }
         if (state.tool === 'pan') fit();
       }
 
@@ -2719,10 +3502,31 @@
         if (state.activeRiver && tool !== 'river') finishRiver();
         if (state.activeOutline && tool !== 'outline') finishOutline();
         if (state.activeRange && tool !== 'range') finishRange();
+        if (state.activeRealm && tool !== 'realm') finishRealm();
+        if (state.activeRoad && tool !== 'road') finishRoad();
         if (tool !== state.tool) state.selected = null;
         state.tool = tool;
+        if (TOOL_GROUPS[tool]) {
+          state.group = TOOL_GROUPS[tool];
+          state.groupTools = { ...(state.groupTools || {}), [state.group]: tool };
+        }
         const stage = node('world-canvas-stage');
         if (stage?.style) stage.style.cursor = tool === 'pan' ? 'grab' : 'crosshair';
+        requestDraw();
+        return true;
+      }
+
+      /* Front a rail group. Groups that hold tools pick up the tool last used
+         there, so the strip and the hand agree; World and Reference only
+         show their controls. */
+      function setGroup(group) {
+        if (!RAIL_GROUPS.includes(group)) return false;
+        state.group = group;
+        const tools = [...TOOL_IDS, 'pan'].filter(tool => TOOL_GROUPS[tool] === group);
+        if (tools.length && !tools.includes(state.tool)) {
+          const remembered = state.groupTools?.[group];
+          setTool(tools.includes(remembered) ? remembered : tools[0]);
+        }
         requestDraw();
         return true;
       }
@@ -2741,6 +3545,8 @@
           else if (state.activeRiver) cancelRiver();
           else if (state.activeOutline) cancelOutline();
           else if (state.activeRange) cancelRange();
+          else if (state.activeRealm) cancelRealm();
+          else if (state.activeRoad) cancelRoad();
           else close();
           event.preventDefault?.();
           requestDraw();
@@ -2754,6 +3560,16 @@
         }
         if (event.key === 'Enter' && state.activeOutline) {
           finishOutline();
+          event.preventDefault?.();
+          return;
+        }
+        if (event.key === 'Enter' && state.activeRealm) {
+          finishRealm();
+          event.preventDefault?.();
+          return;
+        }
+        if (event.key === 'Enter' && state.activeRoad) {
+          finishRoad();
           event.preventDefault?.();
           return;
         }
@@ -2826,6 +3642,24 @@
             const [lon, lat] = canvasToGeo(label.x, label.y, state.width, state.height);
             return { text: label.text, kind: label.kind, x: label.x, y: label.y, lon, lat };
           }),
+          realms: state.realms.map(realm => ({
+            name: realm.name, colour: realm.colour,
+            points: realm.points.map(point => [point[0], point[1]]),
+            geo: realm.points.map(point => canvasToGeo(point[0], point[1], state.width, state.height)),
+          })),
+          cities: state.cities.map((city) => {
+            const [lon, lat] = canvasToGeo(city.x, city.y, state.width, state.height);
+            return { name: city.name, kind: city.kind, realm: city.realm, x: city.x, y: city.y, lon, lat };
+          }),
+          roads: state.roads.map(road => ({
+            points: road.points.map(point => [point[0], point[1]]),
+            geo: road.points.map(point => canvasToGeo(point[0], point[1], state.width, state.height)),
+          })),
+          cover: state.cover && coverSummary(state.cover).painted_share > 0 ? {
+            data_url: coverDataUrl(state.cover, state.width, state.height, createCanvas),
+            classes: [...COVER_TOOLS],
+            summary: coverSummary(state.cover),
+          } : null,
         };
       }
 
@@ -2985,6 +3819,10 @@
         for (const tool of [...TOOL_IDS, 'pan']) {
           listen(node(`world-canvas-tool-${tool}`), 'click', () => setTool(tool));
         }
+        for (const group of RAIL_GROUPS) {
+          listen(node(`world-canvas-rail-${group}`), 'click', () => setGroup(group));
+        }
+        listen(node('world-canvas-close-head'), 'click', close);
         listen(node('world-canvas-fill-land'), 'click', () => applyOutlines('land'));
         listen(node('world-canvas-fill-water'), 'click', () => applyOutlines('water'));
         listen(node('world-canvas-outline-clear'), 'click', clearOutlines);
@@ -3003,6 +3841,17 @@
         listen(node('world-canvas-trace-clear'), 'click', () => {
           state.trace = null;
           requestDraw();
+        });
+        // A picture dropped on the canvas becomes the reference to trace over.
+        listen(node('world-canvas-stage'), 'dragover', event => {
+          if ([...(event.dataTransfer?.types || [])].includes('Files')) event.preventDefault?.();
+        });
+        listen(node('world-canvas-stage'), 'drop', event => {
+          const file = event.dataTransfer?.files?.[0];
+          if (!file || !String(file.type || '').startsWith('image/')) return;
+          event.preventDefault?.();
+          openTraceFile(file);
+          notice('Reference image laid over the canvas. Lower its opacity in Reference.');
         });
         listen(node('world-canvas-label-editor'), 'submit', (event) => {
           event.preventDefault?.();
@@ -3057,8 +3906,7 @@
         restoreDraft,
         saveDraft,
         scatterContinents,
-        setTool,
-        setRadius,
+        setTool, setGroup, setRadius,
         drawingResult,
         openDrawingFile,
         finishRiver,
@@ -3098,6 +3946,24 @@
       carveRiver,
       normaliseRivers,
       normaliseLabels,
+      normaliseRealms,
+      normaliseCities,
+      normaliseRoads,
+      pointInPolygon,
+      polygonCentroid,
+      stampCover,
+      coverSummary,
+      coverDataUrl,
+      COVER_TOOLS,
+      COVER_TOOL_IDS,
+      TOOL_GROUPS,
+      RAIL_GROUPS,
+      COVER_NONE,
+      CITY_KINDS,
+      REALM_PALETTE,
+      MAX_REALMS,
+      MAX_CITIES,
+      MAX_ROADS,
       fitView,
       zoomAt,
       screenToCanvas,

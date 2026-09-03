@@ -1,4 +1,4 @@
-"""Hand-drawn rivers and labels from the blank canvas.
+"""Hand-drawn rivers, labels, realms, cities, roads and cover from the canvas.
 
 The canvas carves a descending valley along every river the author draws, so
 the hydrology solver has a lowest path to follow. It does not force the
@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import math
 import os
-from typing import Any, Dict, List, Mapping, Sequence
+from typing import Any, Dict, List, Mapping, Sequence, Tuple
 
 import numpy as np
 
@@ -27,7 +27,21 @@ LABEL_KINDS = {
     "water": "Sea or lake",
     "range": "Mountains",
     "river": "River",
+    "landmark": "Landmark",
 }
+
+#: Ground cover the canvas can paint; ids match `map_reading.CLASSES`, which
+#: is what lets the climate steer read a painted forest as a forest.
+COVER_CLASSES = ("forest", "grassland", "desert", "wetland", "tundra", "ice")
+CITY_KINDS = {"capital": "Capital", "town": "Town"}
+MAX_REALMS = 24
+MAX_REALM_POINTS = 400
+MAX_CITIES = 160
+MAX_ROADS = 64
+MAX_ROAD_POINTS = 500
+#: A drawn realm counts as honoured when this share of its ground belongs to
+#: the realm of that name in the solved world.
+REALM_COVERAGE_SHARE = 0.5
 
 MAX_RIVERS = 64
 MAX_RIVER_POINTS = 500
@@ -208,3 +222,279 @@ def evaluate_from_recipe(world_dir: str, hydrology: Any) -> Dict[str, Any] | Non
     if lake is not None and np.shape(lake) == channel.shape:
         channel = channel | np.asarray(lake, dtype=bool)
     return evaluate(rivers, channel)
+
+
+# ---------------------------------------------------------------------------
+# Realms, cities, roads
+# ---------------------------------------------------------------------------
+
+def _colour(value: Any, fallback: str = "#e4b85f") -> str:
+    text = str(value or "").strip()
+    if len(text) == 7 and text[0] == "#":
+        try:
+            int(text[1:], 16)
+            return text.lower()
+        except ValueError:
+            pass
+    return fallback
+
+
+def normalise_realms(raw: Any) -> List[Dict[str, Any]]:
+    """Bounded `{"name", "colour", "points": [[lon, lat], ...]}` borders."""
+    realms: List[Dict[str, Any]] = []
+    if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
+        return realms
+    seen = set()
+    for realm in raw:
+        if not isinstance(realm, Mapping):
+            continue
+        name = str(realm.get("name") or "").strip()[:MAX_LABEL_CHARS]
+        source = realm.get("points")
+        if not name or not isinstance(source, Sequence) or isinstance(source, (str, bytes)):
+            continue
+        points = [list(point) for point in
+                  (_coordinate(entry) for entry in source) if point]
+        if len(points) < 3 or name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        realms.append({"name": name, "colour": _colour(realm.get("colour")),
+                       "points": _decimate(points, MAX_REALM_POINTS)})
+        if len(realms) >= MAX_REALMS:
+            break
+    return realms
+
+
+def normalise_cities(raw: Any) -> List[Dict[str, Any]]:
+    """Bounded `{"name", "kind", "realm", "lon", "lat"}` settlements."""
+    cities: List[Dict[str, Any]] = []
+    if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
+        return cities
+    for city in raw:
+        if not isinstance(city, Mapping):
+            continue
+        name = str(city.get("name") or "").strip()[:MAX_LABEL_CHARS]
+        coordinate = _coordinate((city.get("lon"), city.get("lat")))
+        if not name or coordinate is None:
+            continue
+        kind = str(city.get("kind") or "town")
+        cities.append({
+            "name": name,
+            "kind": kind if kind in CITY_KINDS else "town",
+            "realm": str(city.get("realm") or "").strip()[:MAX_LABEL_CHARS],
+            "lon": coordinate[0],
+            "lat": coordinate[1],
+        })
+        if len(cities) >= MAX_CITIES:
+            break
+    return cities
+
+
+def normalise_roads(raw: Any) -> List[Dict[str, Any]]:
+    """Bounded `{"points": [[lon, lat], ...]}` roads, drawn as author canon."""
+    roads: List[Dict[str, Any]] = []
+    if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
+        return roads
+    for road in raw:
+        if not isinstance(road, Mapping):
+            continue
+        source = road.get("points")
+        if not isinstance(source, Sequence) or isinstance(source, (str, bytes)):
+            continue
+        points = [list(point) for point in
+                  (_coordinate(entry) for entry in source) if point]
+        if len(points) < 2:
+            continue
+        roads.append({"points": _decimate(points, MAX_ROAD_POINTS)})
+        if len(roads) >= MAX_ROADS:
+            break
+    return roads
+
+
+def _unwrap(points: Sequence[Sequence[float]]) -> List[List[float]]:
+    """Longitudes made continuous from the first vertex, so a border that
+    crosses the seam is one polygon rather than two halves."""
+    out: List[List[float]] = []
+    previous = None
+    for lon, lat in points:
+        lon = float(lon)
+        if previous is not None:
+            while lon - previous > 180.0:
+                lon -= 360.0
+            while lon - previous < -180.0:
+                lon += 360.0
+        out.append([lon, float(lat)])
+        previous = lon
+    return out
+
+
+def polygon_mask(points: Sequence[Sequence[float]], width: int,
+                 height: int) -> np.ndarray:
+    """Grid cells inside a longitude/latitude polygon, wrapped in longitude."""
+    mask = np.zeros((height, width), dtype=bool)
+    ring = _unwrap(points)
+    if len(ring) < 3:
+        return mask
+    xs = np.array([(lon + 180.0) / 360.0 * width for lon, _lat in ring])
+    ys = np.array([(90.0 - lat) / 180.0 * height for _lon, lat in ring])
+    rows = np.arange(height) + 0.5
+    for row_index, y in enumerate(rows):
+        crossings = []
+        for index in range(len(ring)):
+            x0, y0 = xs[index], ys[index]
+            x1, y1 = xs[(index + 1) % len(ring)], ys[(index + 1) % len(ring)]
+            if (y0 > y) == (y1 > y):
+                continue
+            crossings.append(x0 + (y - y0) * (x1 - x0) / (y1 - y0))
+        crossings.sort()
+        for start, end in zip(crossings[0::2], crossings[1::2]):
+            first = int(math.floor(start + 0.5))
+            last = int(math.floor(end - 0.5))
+            for column in range(first, last + 1):
+                mask[row_index, column % width] = True
+    return mask
+
+
+def polygon_centroid(points: Sequence[Sequence[float]]) -> tuple[float, float]:
+    """The mean vertex, with longitude wrapped back into range."""
+    ring = _unwrap(points)
+    lon = sum(p[0] for p in ring) / len(ring)
+    lat = sum(p[1] for p in ring) / len(ring)
+    lon = ((lon + 180.0) % 360.0) - 180.0
+    return lon, max(-89.5, min(89.5, lat))
+
+
+def polygon_area_km2(points: Sequence[Sequence[float]],
+                     radius_km: float = 6371.0) -> float:
+    from .annotations import area_km2
+    return area_km2(_unwrap(points), radius_km)
+
+
+def evaluate_realms(realms: Sequence[Mapping[str, Any]], realm_grid: np.ndarray,
+                    realm_names: Mapping[str, Any]) -> Dict[str, Any]:
+    """How much of each drawn border the solved realm of that name holds."""
+    owners = np.asarray(realm_grid)
+    height, width = owners.shape
+    by_name: Dict[str, int] = {}
+    index_to_name: Dict[int, str] = {}
+    for key, name in (realm_names or {}).items():
+        key = str(key)
+        if key.startswith("C") and key[1:].isdigit():
+            by_name[str(name).strip().lower()] = int(key[1:]) - 1
+            index_to_name[int(key[1:]) - 1] = str(name).strip()
+    rows = []
+    for position, realm in enumerate(realms, 1):
+        mask = polygon_mask(realm.get("points") or [], width, height)
+        cells = int(mask.sum())
+        owner = by_name.get(str(realm.get("name") or "").strip().lower())
+        inside = owners[mask] if cells else owners[:0]
+        land_cells = int((inside >= 0).sum())
+        held = int((inside == owner).sum()) if owner is not None else 0
+        dominant = None
+        if land_cells:
+            values, counts = np.unique(inside[inside >= 0], return_counts=True)
+            top = int(values[int(np.argmax(counts))])
+            dominant = index_to_name.get(top, f"realm {top + 1}")
+        share = held / land_cells if land_cells else 0.0
+        rows.append({
+            "index": position,
+            "name": realm.get("name"),
+            "cells": cells,
+            "land_cells": land_cells,
+            "held_cells": held,
+            "coverage_share": round(share, 4),
+            "honoured": bool(owner is not None and share >= REALM_COVERAGE_SHARE),
+            "placed": owner is not None,
+            "dominant": dominant,
+        })
+    return {
+        "count": len(rows),
+        "honoured_count": sum(1 for row in rows if row["honoured"]),
+        "threshold": REALM_COVERAGE_SHARE,
+        "realms": rows,
+        "note": ("A drawn border became a homeland anchor in the nation brief: "
+                 "the realm was seeded inside it and its territory then grew "
+                 "by travel cost like every other realm's. These shares say "
+                 "how much of the drawn ground the solved realm holds. Nothing "
+                 "was forced."),
+    }
+
+
+def evaluate_realms_from_recipe(world_dir: str, realm_grid: Any,
+                                names: Mapping[str, Any]) -> Dict[str, Any] | None:
+    path = os.path.join(world_dir, "terrain_import_recipe.json")
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            recipe = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    drawn = recipe.get("drawn_canvas") if isinstance(recipe, Mapping) else None
+    realms = normalise_realms(drawn.get("realms")) if isinstance(drawn, Mapping) else []
+    if not realms or realm_grid is None:
+        return None
+    return evaluate_realms(realms, np.asarray(realm_grid),
+                           (names or {}).get("realms") or {})
+
+
+def city_sites_from_recipe(world_dir: str) -> Dict[str, Tuple[float, float]]:
+    """Where each drawn city was placed, by lowercase name, for name locks."""
+    path = os.path.join(world_dir, "terrain_import_recipe.json")
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            recipe = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    drawn = recipe.get("drawn_canvas") if isinstance(recipe, Mapping) else None
+    cities = normalise_cities(drawn.get("cities")) if isinstance(drawn, Mapping) else []
+    return {city["name"].lower(): (float(city["lat"]), float(city["lon"])) for city in cities}
+
+
+def brief_from_drawing(realms: Sequence[Mapping[str, Any]],
+                       cities: Sequence[Mapping[str, Any]],
+                       radius_km: float = 6371.0) -> List[Dict[str, Any]]:
+    """Nation-brief realms from drawn borders and placed cities.
+
+    Each border becomes a realm whose homeland is its capital if one was
+    placed inside it, else the border's centre, with a radius that covers
+    the drawn ground. Towns inside the border become the realm's cities, so
+    their names are locked the same way the naming studio locks them.
+    """
+    from .nation_brief import DEFAULT_HOMELAND_KM, MAX_HOMELAND_KM, MIN_HOMELAND_KM
+
+    rows = []
+    for realm in realms:
+        points = realm.get("points") or []
+        name = str(realm.get("name") or "").strip()
+        if not name or len(points) < 3:
+            continue
+        mask_width, mask_height = 720, 360
+        mask = polygon_mask(points, mask_width, mask_height)
+
+        def inside(city: Mapping[str, Any]) -> bool:
+            column = int((float(city["lon"]) + 180.0) / 360.0 * mask_width) % mask_width
+            row = min(mask_height - 1, max(0, int((90.0 - float(city["lat"])) / 180.0 * mask_height)))
+            return bool(mask[row, column])
+
+        mine = [city for city in cities
+                if str(city.get("realm") or "").strip().lower() == name.lower()
+                or (not city.get("realm") and inside(city))]
+        capital = next((city for city in mine if city.get("kind") == "capital"), None)
+        towns = [city for city in mine if city is not capital]
+        centre_lon, centre_lat = polygon_centroid(points)
+        area = polygon_area_km2(points, radius_km)
+        radius = math.sqrt(max(area, 1.0) / math.pi) * 0.75
+        radius = max(MIN_HOMELAND_KM, min(MAX_HOMELAND_KM, radius))
+        rows.append({
+            "name": name,
+            "capital": str(capital["name"]) if capital else "",
+            "cities": [str(town["name"]) for town in towns][:12],
+            "homeland": {
+                "lat": float(capital["lat"]) if capital else centre_lat,
+                "lon": float(capital["lon"]) if capital else centre_lon,
+                "radius_km": round(radius, 1),
+            },
+            "drawn": True,
+        })
+        if len(rows) >= MAX_REALMS:
+            break
+    return rows
+

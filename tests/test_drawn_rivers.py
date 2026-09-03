@@ -47,6 +47,102 @@ class NormalisationTests(unittest.TestCase):
         self.assertEqual(len(labels), 4)
 
 
+class TerritoryNormalisationTests(unittest.TestCase):
+    def test_realms_need_three_points_a_name_and_a_colour(self):
+        realms = dr.normalise_realms([
+            {"name": " Vael ", "colour": "#E4B85F",
+             "points": [[190, 10], [200, 12], [200, -5], ["x", 1], [190, -5]]},
+            {"name": "Vael", "colour": "#000000", "points": [[0, 0], [1, 1], [2, 2]]},
+            {"name": "Flat", "points": [[0, 0], [1, 1]]},
+            {"name": "", "points": [[0, 0], [1, 1], [2, 2]]},
+            "junk",
+        ])
+        self.assertEqual([realm["name"] for realm in realms], ["Vael"])
+        self.assertEqual(realms[0]["colour"], "#e4b85f")
+        self.assertEqual(realms[0]["points"],
+                         [[-170.0, 10.0], [-160.0, 12.0], [-160.0, -5.0], [-170.0, -5.0]])
+        many = dr.normalise_realms([{"name": f"R{i}", "points": [[0, 0], [1, 1], [2, 0]]}
+                                    for i in range(60)])
+        self.assertEqual(len(many), dr.MAX_REALMS)
+        long = dr.normalise_realms([{"name": "Long", "points": [[i / 10, 0] for i in range(900)]}])
+        self.assertEqual(len(long[0]["points"]), dr.MAX_REALM_POINTS)
+
+    def test_cities_and_roads_keep_only_what_the_map_needs(self):
+        cities = dr.normalise_cities([
+            {"name": " Aurum ", "kind": "capital", "realm": " Vael ", "lat": 5.123456, "lon": 370.5},
+            {"name": "Brack", "kind": "fortress", "lat": 1, "lon": 1},
+            {"name": "", "kind": "town", "lat": 1, "lon": 1},
+            {"name": "Nan", "kind": "town", "lat": float("nan"), "lon": 1},
+        ])
+        self.assertEqual(cities, [
+            {"name": "Aurum", "kind": "capital", "realm": "Vael", "lon": 10.5, "lat": 5.1235},
+            {"name": "Brack", "kind": "town", "realm": "", "lon": 1.0, "lat": 1.0}])
+        roads = dr.normalise_roads([{"points": [[0, 0], [1, 1], [2, 1]]}, {"points": [[0, 0]]}, 3])
+        self.assertEqual(roads, [{"points": [[0.0, 0.0], [1.0, 1.0], [2.0, 1.0]]}])
+
+
+class TerritoryFollowThroughTests(unittest.TestCase):
+    def test_a_polygon_mask_fills_its_interior_and_wraps_the_seam(self):
+        box = dr.polygon_mask([[-20, 10], [20, 10], [20, -10], [-20, -10]], 72, 36)
+        self.assertEqual(int(box.sum()), 8 * 4)
+        self.assertTrue(box[16, 34] and not box[16, 2] and not box[2, 36])
+        seam = dr.polygon_mask([[170, 10], [-170, 10], [-170, -10], [170, -10]], 72, 36)
+        self.assertEqual(int(seam.sum()), 4 * 4)
+        self.assertTrue(seam[16, 0] and seam[16, 71] and not seam[16, 36])
+        self.assertEqual(int(dr.polygon_mask([[0, 0], [1, 1]], 72, 36).sum()), 0)
+
+    def test_evaluate_realms_reports_who_holds_the_drawn_ground(self):
+        realm_grid = np.full((36, 72), -1, dtype=np.int32)
+        realm_grid[10:26, 20:40] = 0       # C1 holds the west of the box
+        realm_grid[10:26, 40:60] = 1       # C2 the east
+        realms = [{"name": "Vael", "colour": "#e4b85f",
+                   "points": [[-80, 40], [20, 40], [20, -40], [-80, -40]]},
+                  {"name": "Lost", "colour": "#000000",
+                   "points": [[100, 40], [140, 40], [140, 20], [100, 20]]}]
+        report = dr.evaluate_realms(realms, realm_grid, {"C1": "Vael", "C2": "Skell"})
+        self.assertEqual(report["count"], 2)
+        vael, lost = report["realms"]
+        self.assertTrue(vael["placed"])
+        self.assertEqual(vael["dominant"], "Vael")
+        self.assertGreater(vael["coverage_share"], 0.99)
+        self.assertTrue(vael["honoured"])
+        self.assertFalse(lost["placed"])
+        self.assertEqual(lost["held_cells"], 0)
+        self.assertFalse(lost["honoured"])
+        self.assertEqual(report["honoured_count"], 1)
+
+    def test_a_drawing_becomes_nation_brief_rows(self):
+        realms = [{"name": "Vael", "colour": "#e4b85f",
+                   "points": [[-20, 20], [20, 20], [20, -20], [-20, -20]]}]
+        cities = [{"name": "Aurum", "kind": "capital", "realm": "", "lon": 1.0, "lat": 2.0},
+                  {"name": "Brack", "kind": "town", "realm": "Vael", "lon": 5.0, "lat": 5.0},
+                  {"name": "Far", "kind": "capital", "realm": "", "lon": 150.0, "lat": 0.0},
+                  {"name": "Elsewhere", "kind": "town", "realm": "Nobody", "lon": 5.0, "lat": 5.0}]
+        rows = dr.brief_from_drawing(realms, cities)
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row["name"], "Vael")
+        self.assertEqual(row["capital"], "Aurum", "the capital inside the border seats the realm")
+        self.assertEqual(row["cities"], ["Brack"])
+        self.assertEqual((row["homeland"]["lat"], row["homeland"]["lon"]), (2.0, 1.0))
+        self.assertGreater(row["homeland"]["radius_km"], 0)
+        self.assertTrue(row["drawn"])
+        # Without a capital the homeland sits at the centroid.
+        centred = dr.brief_from_drawing(realms, [])[0]
+        self.assertAlmostEqual(centred["homeland"]["lat"], 0.0, places=3)
+        self.assertAlmostEqual(centred["homeland"]["lon"], 0.0, places=3)
+        self.assertFalse(centred["capital"])
+
+    def test_city_sites_are_read_back_from_the_recipe(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            self.assertEqual(dr.city_sites_from_recipe(world_dir), {})
+            with open(os.path.join(world_dir, "terrain_import_recipe.json"), "w",
+                      encoding="utf-8") as handle:
+                json.dump({"drawn_canvas": {"cities": [
+                    {"name": "Aurum", "kind": "capital", "lat": 2.0, "lon": 1.0}]}}, handle)
+            self.assertEqual(dr.city_sites_from_recipe(world_dir), {"aurum": (2.0, 1.0)})
+
+
 class FollowThroughTests(unittest.TestCase):
     def test_river_cells_walk_every_cell_and_cross_the_seam_the_short_way(self):
         cells = dr.river_cells([[-179.0, 0.0], [179.0, 0.0]], width=36, height=18)
@@ -133,6 +229,46 @@ class OverlayTests(unittest.TestCase):
         counts = {row["id"]: row["count"] for row in overlay["categories"]}
         self.assertEqual(counts["author_labels"], 2)
         self.assertEqual(counts["drawn_rivers"], 1)
+
+    def test_borders_cities_and_roads_return_as_overlays_with_their_verdicts(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            with open(os.path.join(world_dir, "world_summary.json"), "w",
+                      encoding="utf-8") as handle:
+                json.dump({"cradles": []}, handle)
+            with open(os.path.join(world_dir, "terrain_import_recipe.json"), "w",
+                      encoding="utf-8") as handle:
+                json.dump({"drawn_canvas": {
+                    "realms": [{"name": "Vael", "colour": "#e4b85f",
+                                "points": [[-20, 20], [20, 20], [20, -20], [-20, -20]]}],
+                    "cities": [{"name": "Aurum", "kind": "capital", "realm": "Vael",
+                                "lat": 2, "lon": 1},
+                               {"name": "Brack", "kind": "town", "realm": "Vael",
+                                "lat": 5, "lon": 5}],
+                    "roads": [{"points": [[1, 2], [3, 3], [5, 5]]}],
+                }}, handle)
+            with open(os.path.join(world_dir, "terrain_import.json"), "w",
+                      encoding="utf-8") as handle:
+                json.dump({"drawn_realms": {"realms": [
+                    {"index": 1, "name": "Vael", "coverage_share": 0.8, "honoured": True,
+                     "placed": True, "dominant": "Vael"}]}}, handle)
+            overlay = build_lore_overlay(world_dir)
+        borders = [row for row in overlay["routes"] if row["category"] == "drawn_realms"]
+        self.assertEqual(len(borders), 1)
+        self.assertEqual(borders[0]["name"], "Vael")
+        self.assertEqual(borders[0]["colour"], "#e4b85f")
+        self.assertEqual(borders[0]["coverage_share"], 0.8)
+        self.assertTrue(borders[0]["honoured"])
+        ring = borders[0]["segments"][0]
+        self.assertEqual(ring[0], ring[-1], "a border is a closed ring")
+        cities = [row for row in overlay["features"] if row["category"] == "drawn_cities"]
+        self.assertEqual([row["name"] for row in cities], ["Aurum", "Brack"])
+        self.assertEqual(cities[0]["canon_status"], "author_canon")
+        self.assertIn("capital of Vael", cities[0]["summary"])
+        roads = [row for row in overlay["routes"] if row["category"] == "drawn_roads"]
+        self.assertEqual(roads[0]["segments"], [[[1.0, 2.0], [3.0, 3.0], [5.0, 5.0]]])
+        counts = {row["id"]: row["count"] for row in overlay["categories"]}
+        self.assertEqual((counts["drawn_realms"], counts["drawn_cities"], counts["drawn_roads"]),
+                         (1, 2, 1))
 
 
 if __name__ == "__main__":

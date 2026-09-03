@@ -575,6 +575,81 @@ def name_locks(brief: Mapping[str, Any]) -> Dict[str, Any]:
     return {"entities": entities, "banned": []}
 
 
+def _great_circle_km(lat1: float, lon1: float, lat2: float, lon2: float,
+                     radius_km: float = 6371.0) -> float:
+    a, b = math.radians(lat1), math.radians(lat2)
+    d = math.radians(lon2 - lon1)
+    cos = math.sin(a) * math.sin(b) + math.cos(a) * math.cos(b) * math.cos(d)
+    return float(math.acos(max(-1.0, min(1.0, cos))) * radius_km)
+
+
+def resolve_name_locks(brief: Mapping[str, Any], cradles: Sequence[Mapping[str, Any]],
+                       secondary: Sequence[Mapping[str, Any]] = (),
+                       towns: Sequence[Mapping[str, Any]] = (),
+                       realm_grid=None,
+                       city_sites: Optional[Mapping[str, Sequence[float]]] = None,
+                       ) -> Dict[str, Any]:
+    """The brief's names, keyed by the stable ids the maps and pages use.
+
+    `name_locks` records what the author asked for under the brief's own realm
+    ids, which nothing downstream can look up: the registry keys realms and
+    capitals `C1`, `C2`… in hearth order and the other settlements `s1`, `t1`…
+    Once the settlement model has run, each briefed realm is the hearth that
+    carries its `nation_realm_id`, so the names can be written in the shape
+    `apply_name_choices` reads. A briefed city takes the realm's own
+    settlement nearest the place it was drawn, or the first of them when the
+    brief had no place in mind; a realm that holds no other settlement lends
+    the name to nothing rather than to a stranger's town.
+    """
+    entities: Dict[str, Any] = {}
+    realms = [realm for realm in (brief.get("realms") or []) if isinstance(realm, dict)]
+    by_id = {str(realm.get("id")): realm for realm in realms if realm.get("id")}
+    sites = {str(name).strip().lower(): (float(where[0]), float(where[1]))
+             for name, where in (city_sites or {}).items()
+             if isinstance(where, (list, tuple)) and len(where) >= 2}
+
+    def lock(key: str, name: Any) -> None:
+        text = str(name or "").strip()
+        if text and key not in entities:
+            entities[key] = {"selected": text, "name": text, "kind": key.split(":")[0].rstrip("s"),
+                             "source": "nation_brief", "locked": True}
+
+    def owner_at(record: Mapping[str, Any]) -> Optional[int]:
+        if realm_grid is None:
+            return None
+        try:
+            row, col = int(record.get("row")), int(record.get("col"))
+            return int(realm_grid[row, col])
+        except (TypeError, ValueError, IndexError, KeyError):
+            return None
+
+    settlements = ([(f"s{i}", rec) for i, rec in enumerate(secondary, 1)]
+                   + [(f"t{i}", rec) for i, rec in enumerate(towns, 1)])
+    taken: set = set()
+    for index, cradle in enumerate(cradles):
+        realm = by_id.get(str(cradle.get("nation_realm_id") or ""))
+        if realm is None:
+            continue
+        lock(f"realms:C{index + 1}", realm.get("name"))
+        lock(f"cities:C{index + 1}", realm.get("capital"))
+        owned = [(key, rec) for key, rec in settlements
+                 if key not in taken and owner_at(rec) == index]
+        for city in realm.get("cities") or []:
+            if not owned:
+                break
+            where = sites.get(str(city).strip().lower())
+            if where is not None:
+                key, _rec = min(owned, key=lambda item: _great_circle_km(
+                    where[0], where[1], float(item[1].get("lat", 0.0)),
+                    float(item[1].get("lon", 0.0))))
+            else:
+                key = owned[0][0]
+            owned = [item for item in owned if item[0] != key]
+            taken.add(key)
+            lock(f"cities:{key}", city)
+    return {"entities": entities, "banned": []}
+
+
 def load_brief(world_dir: str) -> Dict[str, Any]:
     from .manifest import read_json
     return normalise(read_json(os.path.join(world_dir, BRIEF_FILE), {}))

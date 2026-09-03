@@ -451,12 +451,41 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     _pre = measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
                         aridity, fantasy=fant)
     named = forge.name_world(_pre, hyd, fantasy=fant, settle=settle)
+    if _nation_brief is not None:
+        # The brief's names, now that each briefed realm is a known hearth:
+        # written under the registry's own ids so apply_name_choices below
+        # puts them on every map and page, and kept locked for every rebuild.
+        from world.nation_brief import resolve_name_locks as _resolve_name_locks
+        from world.drawn_rivers import city_sites_from_recipe as _city_sites
+        from world.naming import load_name_choices as _load_choices
+        from world.naming import save_name_choices as _save_choices
+        _resolved = _resolve_name_locks(
+            _nation_brief, civ.cradles, civ.secondary, getattr(civ, "towns", []),
+            getattr(settle, "realm", None), _city_sites(cfg.out_dir))
+        if _resolved["entities"]:
+            _choices = _load_choices(cfg.out_dir)
+            _choices["entities"].update(_resolved["entities"])
+            _save_choices(cfg.out_dir, _choices)
+            step(f"  brief names locked: {len(_resolved['entities'])} on the map")
     from world.naming import (write_name_registry, load_name_choices,
                               apply_name_choices)
     name_registry = write_name_registry(cfg.out_dir, named, cfg.seed)
     from world.lore_override import save_generated_names
     save_generated_names(cfg.out_dir, named)
     named = apply_name_choices(named, load_name_choices(cfg.out_dir))
+    if terrain_import is not None:
+        # Drawn borders seeded realms; say how much of each the realm holds,
+        # by the names the locks above put on the map.
+        from world.drawn_rivers import evaluate_realms_from_recipe
+        _drawn_realms = evaluate_realms_from_recipe(
+            cfg.out_dir, getattr(settle, "realm", None), named)
+        if _drawn_realms is not None:
+            terrain_import.report["drawn_realms"] = _drawn_realms
+            from world.manifest import atomic_write_json as _write_realms
+            _write_realms(f"{cfg.out_dir}/terrain_import.json",
+                          terrain_import.report)
+            step(f"  drawn borders: {_drawn_realms['honoured_count']} of "
+                 f"{_drawn_realms['count']} held by the realm drawn there")
     if atlas_enabled or atlas_region or prepare_deferred_atlas:
         from world.deferred_atlas import write_atlas_source
         write_atlas_source(cfg.out_dir, hyd, civ, settle, fant)

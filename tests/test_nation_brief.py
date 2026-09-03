@@ -286,6 +286,48 @@ class NameLockTests(unittest.TestCase):
         self.assertEqual(len(locks["entities"]), 1)
 
 
+class ResolvedLockTests(unittest.TestCase):
+    def test_locks_are_resolved_onto_the_registry_ids_once_hearths_exist(self):
+        brief = nb.normalise({"realms": [
+            {"name": "The Hale", "capital": "Halemouth",
+             "cities": ["Stonemarch", "Weir"],
+             "homeland": {"lat": 0, "lon": 0, "radius_km": 400}},
+            {"name": "Unplaced", "capital": "Nowhere"}]})
+        hale = brief["realms"][0]["id"]
+        cradles = [{"row": 1, "col": 1, "lat": 0, "lon": 0},
+                   {"row": 5, "col": 5, "lat": 40, "lon": 40, "nation_realm_id": hale}]
+        secondary = [{"row": 5, "col": 6, "lat": 40, "lon": 41},   # s1, Hale's
+                     {"row": 1, "col": 2, "lat": 0, "lon": 1},     # s2, the other realm's
+                     {"row": 6, "col": 6, "lat": 45, "lon": 41}]   # s3, Hale's
+        towns = [{"row": 7, "col": 7, "lat": 50, "lon": 50}]        # t1, Hale's
+        realm_grid = np.zeros((10, 10), dtype=np.int32)
+        realm_grid[4:, 4:] = 1
+        resolved = nb.resolve_name_locks(
+            brief, cradles, secondary, towns, realm_grid,
+            city_sites={"Weir": (50.0, 50.0)})
+        entities = resolved["entities"]
+        self.assertEqual(entities["realms:C2"]["selected"], "The Hale")
+        self.assertEqual(entities["cities:C2"]["selected"], "Halemouth")
+        # Stonemarch had no place in mind: the realm's first settlement.
+        self.assertEqual(entities["cities:s1"]["selected"], "Stonemarch")
+        # Weir was drawn at the town's spot: the nearest of the realm's own.
+        self.assertEqual(entities["cities:t1"]["selected"], "Weir")
+        self.assertNotIn("cities:s2", entities, "a stranger's town is never renamed")
+        self.assertNotIn("realms:C1", entities, "an unpinned realm locks nothing")
+        for entry in entities.values():
+            self.assertTrue(entry["locked"])
+            self.assertEqual(entry["source"], "nation_brief")
+        self.assertEqual(nb.resolve_name_locks(brief, [])["entities"], {})
+
+    def test_the_pipelines_write_resolved_locks_before_applying_choices(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parent.parent
+        for name in ("generate.py", "world/override.py"):
+            source = (root / name).read_text(encoding="utf-8")
+            self.assertLess(source.index("resolve_name_locks"),
+                            source.index("apply_name_choices(named"), name)
+
+
 class PersistenceTests(unittest.TestCase):
     def test_a_brief_survives_saving_and_loading(self):
         with tempfile.TemporaryDirectory() as world:

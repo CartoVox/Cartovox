@@ -37,6 +37,12 @@ CATEGORIES = (
      "default": True, "geometry": "point"},
     {"id": "drawn_rivers", "label": "Drawn rivers", "colour": "#5fb4ff",
      "default": True, "geometry": "line"},
+    {"id": "drawn_realms", "label": "Drawn borders", "colour": "#f0b35a",
+     "default": True, "geometry": "line"},
+    {"id": "drawn_cities", "label": "Placed cities", "colour": "#ffd8a8",
+     "default": True, "geometry": "point"},
+    {"id": "drawn_roads", "label": "Drawn roads", "colour": "#c9a27a",
+     "default": True, "geometry": "line"},
 )
 
 
@@ -362,6 +368,68 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                 "source": "blank_canvas",
                 "followed_share": verdict.get("followed_share"),
                 "followed": verdict.get("followed"),
+            })
+        # Borders, cities and roads drawn on the canvas. A border seeded its
+        # realm through the nation brief and the terrain report says how much
+        # of it the solved realm holds; cities went into the brief as its
+        # capital and towns; roads are the author's and were never solved.
+        from .drawn_rivers import (CITY_KINDS, normalise_cities, normalise_realms,
+                                   normalise_roads)
+        realm_verdicts = {}
+        if isinstance(terrain_report, Mapping):
+            for row in ((terrain_report.get("drawn_realms") or {})
+                        .get("realms") or []):
+                if isinstance(row, Mapping):
+                    realm_verdicts[row.get("index")] = row
+        for index, item in enumerate(normalise_realms(drawn.get("realms")), 1):
+            ring = list(item["points"]) + [item["points"][0]]
+            segments = _route_segments({"type": "LineString", "coordinates": ring})
+            if not segments:
+                continue
+            verdict = realm_verdicts.get(index) or {}
+            share = verdict.get("coverage_share")
+            routes.append({
+                "id": f"drawn_realm_{index}",
+                "name": item["name"],
+                "category": "drawn_realms",
+                "kind": "drawn border",
+                "colour": item.get("colour"),
+                "segments": segments,
+                "source": "blank_canvas",
+                "coverage_share": share,
+                "honoured": verdict.get("honoured"),
+                "dominant": verdict.get("dominant"),
+                "summary": (
+                    f"The realm {item['name']} holds {share:.0%} of the ground inside "
+                    "this drawn border." if isinstance(share, (int, float))
+                    else "A border drawn on the blank canvas; its realm was seeded inside it."),
+            })
+        for index, item in enumerate(normalise_cities(drawn.get("cities")), 1):
+            kind_label = CITY_KINDS.get(item["kind"], "Town")
+            add(_feature(
+                f"drawn_city_{index}", item["name"], "drawn_cities",
+                item["lat"], item["lon"], source="blank_canvas",
+                properties={"kind": f"Placed {kind_label.lower()}",
+                            "city_kind": item["kind"], "realm": item.get("realm")},
+                lore={"summary": (
+                    f"Placed on the blank canvas as a {kind_label.lower()}"
+                    + (f" of {item['realm']}" if item.get("realm") else "")
+                    + ". Its name went into the nation brief, so the settlement "
+                      "model was asked to seat it here."),
+                      "codex_view": "realms",
+                      "canon_status": "author_canon"}))
+        for index, item in enumerate(normalise_roads(drawn.get("roads")), 1):
+            segments = _route_segments(
+                {"type": "LineString", "coordinates": item["points"]})
+            if not segments:
+                continue
+            routes.append({
+                "id": f"drawn_road_{index}",
+                "name": f"Drawn road {index}",
+                "category": "drawn_roads",
+                "kind": "hand-drawn road",
+                "segments": segments,
+                "source": "blank_canvas",
             })
 
     order = {row["id"]: index for index, row in enumerate(CATEGORIES)}
