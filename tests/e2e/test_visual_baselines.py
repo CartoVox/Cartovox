@@ -1,0 +1,98 @@
+"""Visual baselines: the screens a stylesheet change must leave alone.
+
+The studio's styling is two layers -- ``styles.css`` and the ``redesign.css``
+that overrides it -- and folding them into one cannot be done by reading:
+a rule that looks redundant is often the one holding a screen together. So
+the fold is proven the way lettering and plates already are, by pixels.
+
+Each journey here screenshots a screen at both viewports and compares it
+with the baseline recorded for this platform. A missing baseline is recorded
+rather than failed, because Chromium's text rendering differs between
+macOS and Linux and one platform's pixels are not evidence about another's.
+Set ``ATLAS_UPDATE_BASELINES=1`` to re-record after a *deliberate* visual
+change; never to make a stylesheet refactor pass.
+"""
+from __future__ import annotations
+
+import io
+import os
+import platform
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.e2e
+
+BASELINES = Path(__file__).resolve().parent / "baselines"
+#: Share of pixels allowed to differ by more than ``PIXEL_TOLERANCE`` before
+#: a screen counts as changed. Anti-aliasing and cursor blink noise sit well
+#: below this; a moved control or a changed colour sits well above it.
+CHANGED_SHARE_LIMIT = 0.002
+PIXEL_TOLERANCE = 24
+
+SCREENS = (
+    ("home-library", ("home", "archive"), None),
+    ("create-sheet", ("create", "explorer"), None),
+    ("world-map", ("world", "studio"), "world"),
+    ("world-atlas", ("world", "atlas"), "world"),
+    ("world-travel", ("world", "travel"), "world"),
+    ("world-campaign", ("world", "campaign"), "world"),
+    ("write-codex", ("write", "dossier"), "world"),
+    ("write-chronicle", ("write", "chronicle"), "world"),
+)
+
+
+def _platform_dir() -> Path:
+    return BASELINES / f"{platform.system().lower()}-{platform.machine().lower()}"
+
+
+def _compare(expected: bytes, actual: bytes) -> tuple[float, "object"]:
+    """Share of pixels that differ beyond tolerance, and a diff image."""
+    from PIL import Image, ImageChops
+
+    left = Image.open(io.BytesIO(expected)).convert("RGB")
+    right = Image.open(io.BytesIO(actual)).convert("RGB")
+    if left.size != right.size:
+        return 1.0, right
+    diff = ImageChops.difference(left, right).convert("L")
+    changed = diff.point(lambda value: 255 if value > PIXEL_TOLERANCE else 0)
+    histogram = changed.histogram()
+    share = histogram[255] / max(1, left.width * left.height)
+    return share, changed
+
+
+@pytest.mark.parametrize("screen", SCREENS, ids=[row[0] for row in SCREENS])
+def test_screens_match_their_recorded_baselines(atlas_page, screen, request):
+    name, (workspace, tab), needs = screen
+    if needs == "world":
+        atlas_page.open_fixture_world()
+    atlas_page.open_workspace(workspace, tab)
+    page = atlas_page.page
+    # Settle: fonts, lazy images and the reveal transitions of the shell.
+    page.wait_for_timeout(600)
+    page.evaluate("document.activeElement && document.activeElement.blur()")
+    actual = page.screenshot(full_page=False, animations="disabled",
+                             caret="hide")
+
+    baseline = _platform_dir() / f"{name}-{atlas_page.viewport['name']}.png"
+    update = os.environ.get("ATLAS_UPDATE_BASELINES") == "1"
+    if update or not baseline.is_file():
+        baseline.parent.mkdir(parents=True, exist_ok=True)
+        baseline.write_bytes(actual)
+        if not update:
+            pytest.skip(f"recorded a new baseline at {baseline}")
+        return
+
+    share, changed = _compare(baseline.read_bytes(), actual)
+    if share > CHANGED_SHARE_LIMIT:
+        artifacts = Path(os.environ.get("ATLAS_E2E_ARTIFACTS")
+                         or Path(__file__).resolve().parents[2]
+                         / "out" / "test-artifacts" / "e2e") / "visual"
+        artifacts.mkdir(parents=True, exist_ok=True)
+        stem = f"{name}-{atlas_page.viewport['name']}"
+        (artifacts / f"{stem}-actual.png").write_bytes(actual)
+        changed.save(artifacts / f"{stem}-diff.png")
+        pytest.fail(
+            f"{stem}: {share:.2%} of pixels changed against {baseline}; "
+            f"actual and diff written under {artifacts}. If the change is "
+            "deliberate, re-record with ATLAS_UPDATE_BASELINES=1.")

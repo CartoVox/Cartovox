@@ -339,6 +339,7 @@ const travelDomain = window.AtlasTravel.create({
 
 const campaignDomain = window.AtlasCampaign.create({
   document,
+  annotations: window.AtlasMapAnnotations,
   state,
   fetch: (...args) => window.fetch(...args),
   storage: localStorage,
@@ -356,6 +357,7 @@ const campaignDomain = window.AtlasCampaign.create({
 
 const chronicleDomain = window.AtlasChronicle.create({
   document,
+  annotations: window.AtlasMapAnnotations,
   state,
   fetch: (...args) => window.fetch(...args),
   escapeHtml,
@@ -370,6 +372,7 @@ const chronicleDomain = window.AtlasChronicle.create({
 
 const regionalProjectsDomain = window.AtlasRegionalProjects.create({
   document,
+  annotations: window.AtlasMapAnnotations,
   state,
   fetch: (...args) => window.fetch(...args),
   storage: localStorage,

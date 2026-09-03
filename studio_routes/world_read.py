@@ -768,6 +768,15 @@ def get_plate_preview(_world_id: str, world_dir: str, query: Query,
     return FileResponse(preview)
 
 
+def get_annotations(_world_id: str, world_dir: str, _query: Query,
+                    _params: Mapping[str, str]) -> JsonResponse:
+    """Every author's mark on this world in one vocabulary, measured."""
+    from world.annotations import catalogue
+
+    return JsonResponse(catalogue(world_dir), body_etag=True,
+                        cache_control="private, no-cache, must-revalidate")
+
+
 def get_plates(world_id: str, world_dir: str, _query: Query,
                _params: Mapping[str, str]) -> JsonResponse:
     plates = []
@@ -948,6 +957,7 @@ WORLD_READ_ROUTES = (
                  "feature-selection", get_feature_selection),
     _world_route("/api/worlds/{world_id}/file/{path}",
                  r"file/(?P<path>.*)", get_world_file),
+    _world_route("/api/worlds/{world_id}/annotations", "annotations", get_annotations),
     _world_route("/api/worlds/{world_id}/plates", "plates", get_plates),
     _world_route("/api/worlds/{world_id}/plate-preview/{path}",
                  r"plate-preview/(?P<path>.*)", get_plate_preview),

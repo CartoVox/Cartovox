@@ -18,6 +18,10 @@
     const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
     const mapViewUrl = context.mapViewUrl || (view => view?.url || '');
     const travelSvgGeometry = context.travelSvgGeometry || (() => []);
+    const annotations = context.annotations
+      || (typeof globalThis !== 'undefined' ? globalThis.AtlasMapAnnotations : null)
+      || (typeof require === 'function' ? require('./map-annotations.js') : null);
+    const planetRadiusKm = () => Number(state.activeWorldData?.summary?.planet?.radius_km) || 6371;
     const displayUnit = context.displayUnit || ((kind, value) => String(value ?? '—'));
     const requestTextInput = context.requestTextInput || (async () => null);
     const requestConfirmation = context.requestConfirmation || (async () => false);
@@ -456,33 +460,32 @@ function renderCampaignMap(campaign = activeCampaign()) {
   const categories = new Map((state.loreMapData?.categories || []).map(row => [row.id, row]));
   const features = (state.loreMapData?.features || []).filter(feature =>
     state.campaignPlayerMode ? campaignFeatureIsVisible(feature, campaign) : true);
+  // Pins, tracks and handles are drawn by the shared annotation renderer,
+  // so a campaign mark and a Chronicle mark project and split the same way.
   const featureMarkup = features.map(feature => {
-    const x = (Number(feature.lon) + 180) / 360 * 1000;
-    const y = (90 - Number(feature.lat)) / 180 * 500;
     const revealed = campaignFeatureIsVisible(feature, campaign);
     const colour = categories.get(feature.category)?.colour || '#e4b85f';
-    const label = ['capitals', 'wonders', 'story_pins'].includes(feature.category)
-      ? `<text x="9" y="4">${escapeHtml(feature.name)}</text>` : '';
-    return `<g class="campaign-pin ${revealed ? 'is-revealed' : 'is-secret'}"
-      transform="translate(${x.toFixed(3)} ${y.toFixed(3)})"
-      style="--campaign-colour:${escapeHtml(colour)}"><circle r="4.8"></circle>${label}<title>${escapeHtml(feature.name)}</title></g>`;
+    const labelled = ['capitals', 'wonders', 'story_pins'].includes(feature.category);
+    return annotations.pointMarkup(feature.lon, feature.lat, {
+      className: `campaign-pin ${revealed ? 'is-revealed' : 'is-secret'}`,
+      colourVar: annotations.COLOUR_VARIABLES.campaignPin, colour, radius: 4.8, labelOffset: 9,
+      label: labelled ? feature.name : '', title: feature.name,
+    });
   }).join('');
 
   const tracks = (campaign.tracks || []).filter(track =>
     !state.campaignPlayerMode || track.player_visible);
   const trackMarkup = tracks.map(track => {
-    const paths = travelSvgGeometry(track.coordinates).map(points => {
-      const value = points.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ');
-      return `<polyline class="campaign-track-shadow" points="${value}"></polyline><polyline class="campaign-track-line" style="--track-colour:${escapeHtml(track.colour)}" points="${value}"></polyline>`;
-    }).join('');
+    const paths = annotations.pathMarkup(track.coordinates, {
+      line: 'campaign-track-line', shadow: 'campaign-track-shadow',
+      colourVar: annotations.COLOUR_VARIABLES.track, colour: track.colour,
+    });
     if (state.campaignPlayerMode) return `<g><title>${escapeHtml(track.title)}</title>${paths}</g>`;
-    const stride = Math.max(1, Math.ceil(track.coordinates.length / 10));
-    const handles = track.coordinates.map((point, index) => {
-      if (index !== 0 && index !== track.coordinates.length - 1 && index % stride) return '';
-      const x = (Number(point[0]) + 180) / 360 * 1000;
-      const y = (90 - Number(point[1])) / 180 * 500;
-      return `<circle class="campaign-track-handle" data-campaign-track="${escapeHtml(track.id)}" data-track-index="${index}" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="5.5"><title>Drag to adjust ${escapeHtml(track.title)}</title></circle>`;
-    }).join('');
+    const handles = annotations.handleMarkup(track.coordinates, {
+      className: 'campaign-track-handle', target: 10,
+      attributes: { 'data-campaign-track': track.id }, indexAttribute: 'data-track-index',
+      title: `Drag to adjust ${track.title}`,
+    });
     return `<g><title>${escapeHtml(track.title)}</title>${paths}${handles}</g>`;
   }).join('');
   el.overlay.innerHTML = trackMarkup + featureMarkup;
@@ -501,7 +504,7 @@ function renderCampaignLinks(campaign) {
   const tracks = (campaign?.tracks || []).filter(row =>
     !state.campaignPlayerMode || row.player_visible);
   el.tracks.innerHTML = tracks.length ? tracks.map(track => `
-    <div class="campaign-link-row"><div><strong>${escapeHtml(track.title)}</strong><span>${Math.max(0, (track.coordinates?.length || 0) - 1)} route legs</span></div>
+    <div class="campaign-link-row"><div><strong>${escapeHtml(track.title)}</strong><span>${Math.max(0, (track.coordinates?.length || 0) - 1)} route legs · ${escapeHtml(displayUnit('distance-km', annotations.lengthKm(track.coordinates, planetRadiusKm()), 0))}</span></div>
       ${state.campaignPlayerMode ? '' : `<label class="campaign-visible-toggle"><input type="checkbox" data-campaign-track-visible="${escapeHtml(track.id)}" ${track.player_visible ? 'checked' : ''}>Players</label><button type="button" class="icon-btn" data-campaign-delete-track="${escapeHtml(track.id)}" aria-label="Remove ${escapeHtml(track.title)}">×</button>`}</div>`
   ).join('') : '<p class="side-note">No known journeys yet.</p>';
 }

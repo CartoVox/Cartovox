@@ -7,6 +7,12 @@
 
   function create(context = {}) {
     const document = context.document || {};
+    const annotations = context.annotations
+      || (typeof globalThis !== 'undefined' ? globalThis.AtlasMapAnnotations : null)
+      || (typeof require === 'function' ? require('./map-annotations.js') : null);
+    const planetRadiusKm = () => Number(state.activeWorldData?.summary?.planet?.radius_km) || 6371;
+    const formatKm = km => (typeof context.displayUnit === 'function'
+      ? context.displayUnit('distance-km', km, 0) : `${Math.round(km).toLocaleString()} km`);
     const state = context.state || {};
     const request = context.fetch;
     const localStorage = context.storage || {
@@ -287,28 +293,16 @@ function regionalProjectCoordinate(event, project, svg) {
 }
 
 function regionalProjectRouteMarkup(project, route, editable = true) {
-  const segments = [];
-  let current = [];
-  (route.coordinates || []).forEach((coordinate, index) => {
-    const point = regionalProjectPoint(project, coordinate[0], coordinate[1]);
-    if (!point || (current.length && Math.abs(point.x - current[current.length - 1].x) > 500)) {
-      if (current.length > 1) segments.push(current);
-      current = [];
-    }
-    if (point) current.push({ ...point, index });
-  });
-  if (current.length > 1) segments.push(current);
-  const paths = segments.map(points => {
-    const values = points.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ');
-    return `<polyline class="regional-route-shadow" points="${values}"></polyline><polyline class="regional-route-line" style="--route-colour:${escapeHtml(route.colour || '#e4b85f')}" points="${values}"></polyline>`;
-  }).join('');
+  const project_ = annotations.windowProjector(project.bounds);
+  const paths = annotations.pathMarkup(route.coordinates, {
+    line: 'regional-route-line', shadow: 'regional-route-shadow',
+    colourVar: annotations.COLOUR_VARIABLES.route, colour: route.colour || '#e4b85f',
+  }, project_);
   if (!editable || route.draft) return paths;
-  const stride = Math.max(1, Math.ceil((route.coordinates?.length || 0) / 12));
-  const handles = (route.coordinates || []).map((coordinate, index) => {
-    if (index !== 0 && index !== route.coordinates.length - 1 && index % stride) return '';
-    const point = regionalProjectPoint(project, coordinate[0], coordinate[1]);
-    return point ? `<circle class="regional-route-handle" data-regional-route="${escapeHtml(route.id)}" data-route-index="${index}" cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" r="5.5"></circle>` : '';
-  }).join('');
+  const handles = annotations.handleMarkup(route.coordinates, {
+    className: 'regional-route-handle', target: 12,
+    attributes: { 'data-regional-route': route.id }, indexAttribute: 'data-route-index',
+  }, project_);
   return paths + handles;
 }
 
@@ -333,14 +327,18 @@ function renderRegionalProjectMap(project = activeRegionalProject()) {
     el.openBase.setAttribute('aria-disabled', 'false');
   }
   el.empty?.classList.add('hidden');
-  const inherited = (project.inherited_features || []).map(feature => {
-    const point = regionalProjectPoint(project, feature.lon, feature.lat);
-    return point ? `<g class="regional-parent-pin" data-regional-parent-feature="${escapeHtml(feature.id)}" transform="translate(${point.x.toFixed(2)} ${point.y.toFixed(2)})"><circle r="4.5"></circle><title>${escapeHtml(feature.name)}</title></g>` : '';
-  }).join('');
-  const pins = (project.pins || []).map(pin => {
-    const point = regionalProjectPoint(project, pin.lon, pin.lat);
-    return point ? `<g class="regional-author-pin" data-regional-pin="${escapeHtml(pin.id)}" transform="translate(${point.x.toFixed(2)} ${point.y.toFixed(2)})" style="--pin-colour:${escapeHtml(pin.colour)}"><circle r="6"></circle><text x="9" y="4">${escapeHtml(pin.title)}</text><title>${escapeHtml(pin.summary || pin.title)}</title></g>` : '';
-  }).join('');
+  const project_ = annotations.windowProjector(project.bounds);
+  const inherited = (project.inherited_features || []).map(feature =>
+    annotations.pointMarkup(feature.lon, feature.lat, {
+      className: 'regional-parent-pin', radius: 4.5, title: feature.name,
+      attributes: { 'data-regional-parent-feature': feature.id },
+    }, project_)).join('');
+  const pins = (project.pins || []).map(pin =>
+    annotations.pointMarkup(pin.lon, pin.lat, {
+      className: 'regional-author-pin', colourVar: annotations.COLOUR_VARIABLES.pin, colour: pin.colour,
+      radius: 6, labelOffset: 9, label: pin.title, title: pin.summary || pin.title,
+      attributes: { 'data-regional-pin': pin.id },
+    }, project_)).join('');
   const routes = (project.routes || []).map(route =>
     `<g><title>${escapeHtml(route.title)}</title>${regionalProjectRouteMarkup(project, route)}</g>`).join('');
   const draft = state.regionalRouteDraft.length > 1
@@ -368,7 +366,7 @@ function renderRegionalProjectLedger(project) {
     ? project.pins.map(pin => `<div><button type="button" data-regional-edit-pin="${escapeHtml(pin.id)}"><strong>${escapeHtml(pin.title)}</strong><span>${escapeHtml(pin.summary || 'Local author pin')}</span></button><button type="button" class="icon-btn" data-regional-delete-pin="${escapeHtml(pin.id)}" aria-label="Delete ${escapeHtml(pin.title)}">×</button></div>`).join('')
     : '<p class="side-note">Choose Add pin, then click the map.</p>';
   el.routes.innerHTML = project.routes?.length
-    ? project.routes.map(route => `<div><button type="button" data-regional-edit-route="${escapeHtml(route.id)}"><strong>${escapeHtml(route.title)}</strong><span>${route.coordinates.length} control points</span></button><label><input type="checkbox" data-regional-route-visible="${escapeHtml(route.id)}" ${route.player_visible ? 'checked' : ''}> Players</label><button type="button" class="icon-btn" data-regional-delete-route="${escapeHtml(route.id)}" aria-label="Delete ${escapeHtml(route.title)}">×</button></div>`).join('')
+    ? project.routes.map(route => `<div><button type="button" data-regional-edit-route="${escapeHtml(route.id)}"><strong>${escapeHtml(route.title)}</strong><span>${route.coordinates.length} control points · ${formatKm(annotations.lengthKm(route.coordinates, planetRadiusKm()))}</span></button><label><input type="checkbox" data-regional-route-visible="${escapeHtml(route.id)}" ${route.player_visible ? 'checked' : ''}> Players</label><button type="button" class="icon-btn" data-regional-delete-route="${escapeHtml(route.id)}" aria-label="Delete ${escapeHtml(route.title)}">×</button></div>`).join('')
     : '<p class="side-note">Choose Draw route to author a local path.</p>';
 }
 

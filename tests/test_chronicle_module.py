@@ -79,14 +79,11 @@ def test_chronicle_lifecycle_registers_once_disposes_and_stops_playback():
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_chronicle_event_geometry_keeps_points_and_dateline_paths_distinct():
     result = _run_chronicle("""
-        const geometryCalls = [];
+        // Geometry now goes through the shared annotation renderer, which
+        // projects and splits at the seam itself.
         const controller = chronicle.create({
           document: {}, state: {},
           escapeHtml: value => String(value).replaceAll('<', '&lt;'),
-          travelSvgGeometry: coordinates => {
-            geometryCalls.push(coordinates);
-            return [[{x: 1, y: 2}, {x: 3, y: 4}]];
-          },
         });
         return {
           point: controller.eventGeometry({
@@ -96,16 +93,17 @@ def test_chronicle_event_geometry_keeps_points_and_dateline_paths_distinct():
           }),
           line: controller.eventGeometry({
             type: 'migration', title: 'The crossing', colour: '#def',
-            geometry: {type: 'line', coordinates: [[179, 0], [-179, 1]]},
+            geometry: {type: 'line', coordinates: [[170, 0], [175, 1], [-179, 1]]},
           }),
-          geometryCalls,
         };
     """)
     assert 'translate(550.00 225.00)' in result["point"]
-    assert "Ford &lt;Nine>" in result["point"]
-    assert "Held &lt;here>" in result["point"]
-    assert 'points="1.00,2.00 3.00,4.00"' in result["line"]
-    assert result["geometryCalls"] == [[[179, 0], [-179, 1]]]
+    assert "Ford &lt;Nine&gt;" in result["point"]
+    assert "Held &lt;here&gt;" in result["point"]
+    assert 'class="chronicle-event chronicle-migration" style="--event-colour:#def"' in result["line"]
+    # The seam ends the run: the point across it is not joined to the crossing.
+    assert 'points="972.22,250.00 986.11,247.22"' in result["line"]
+    assert result["line"].count("<polyline") == 1
 
 
 def test_chronicle_loads_after_campaign_and_before_app_with_private_shims():

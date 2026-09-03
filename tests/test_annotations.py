@@ -355,3 +355,57 @@ class NoPrivateCopiesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_the_catalogue_gathers_every_system_in_one_measured_vocabulary(tmp_path):
+    from studio_routes.world_read import dispatch_world_read_route
+    from tests.professionalization_world import build_professionalization_world
+    from world import annotations as anno
+    from world.campaign import update_campaigns
+    from world.historical_maps import update_historical_map
+    from world.regional_projects import update_regional_projects
+
+    world = build_professionalization_world(tmp_path)
+    campaigns = update_campaigns(str(world), {"action": "create", "name": "Table"})
+    campaign_id = next(row["id"] for row in campaigns["campaigns"] if row["name"] == "Table")
+    update_campaigns(str(world), {
+        "action": "save_track", "campaign_id": campaign_id,
+        "track": {"title": "The Long Road", "coordinates": [[0, 0], [1, 0], [2, 0]],
+                  "colour": "#123456"}})
+    update_campaigns(str(world), {
+        "action": "save_region", "campaign_id": campaign_id,
+        "region": {"title": "Known lands", "lat": 5, "lon": 5, "radius_km": 400}})
+    history = update_historical_map(str(world), {"action": "add_era", "era": {"title": "War"}})
+    era_id = history["active_era_id"]
+    update_historical_map(str(world), {
+        "action": "save_event", "era_id": era_id,
+        "event": {"title": "Siege", "type": "war",
+                  "geometry": {"type": "area", "coordinates": [[0, 0], [10, 0], [10, 10]]}}})
+    result = anno.catalogue(str(world))
+    by_system = result["by_system"]
+    # The fixture ships its own chronicle; ours adds to it rather than owning it.
+    assert by_system.get("campaign") == 2 and by_system.get("chronicle", 0) >= 1
+    assert result["count"] == len(result["annotations"]) >= 3
+    track = next(row for row in result["annotations"] if row["title"] == "The Long Road")
+    assert track["kind"] == "line" and track["colour"] == "#123456"
+    assert abs(track["measure"]["length_km"] - 222.4) < 0.5
+    region = next(row for row in result["annotations"] if row["title"] == "Known lands")
+    assert region["kind"] == "circle" and region["measure"]["radius_km"] == 400.0
+    siege = next(row for row in result["annotations"] if row["title"] == "Siege")
+    assert siege["kind"] == "area" and siege["measure"]["area_km2"] > 500_000
+    assert siege["event_type"] == "war"
+    response = dispatch_world_read_route(
+        "/api/worlds/world_professionalization/annotations", query={},
+        worlds_root=str(tmp_path))
+    assert response.status == 200 and response.body["count"] == result["count"]
+
+
+def test_measurements_match_the_browser_module():
+    from world import annotations as anno
+
+    assert abs(anno.length_km([[0, 0], [1, 0]]) - 111.19) < 0.1
+    assert abs(anno.area_km2([[0, 0], [10, 0], [10, 10], [0, 10]]) - 1_230_163) < 2_000
+    assert anno.measure({"kind": "circle", "points": [[0, 0]], "radius_km": 10}) == {
+        "radius_km": 10.0, "area_km2": 314.2}
+    assert anno.measure({"kind": "point", "points": [[0, 0]]}) == {}
+

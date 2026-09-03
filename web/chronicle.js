@@ -12,6 +12,24 @@
     const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
     const mapViewUrl = context.mapViewUrl || (view => view?.url || '');
     const travelSvgGeometry = context.travelSvgGeometry || (() => []);
+    const annotations = context.annotations
+      || (typeof globalThis !== 'undefined' ? globalThis.AtlasMapAnnotations : null)
+      || (typeof require === 'function' ? require('./map-annotations.js') : null);
+    const planetRadiusKm = () => Number(state.activeWorldData?.summary?.planet?.radius_km) || 6371;
+    const formatKm = km => (typeof context.displayUnit === 'function'
+      ? context.displayUnit('distance-km', km, 0) : `${Math.round(km).toLocaleString()} km`);
+    const formatKm2 = km2 => (typeof context.displayUnit === 'function'
+      ? context.displayUnit('area-km2', km2, 0) : `${Math.round(km2).toLocaleString()} km²`);
+    /* What an event covers, from the same measurement every mark shares. */
+    function eventMeasure(event) {
+      const geometry = event.geometry || {};
+      const measured = annotations.measure(
+        { kind: geometry.type, points: geometry.type === 'point' ? [] : (geometry.coordinates || []) },
+        planetRadiusKm());
+      if (measured.area_km2) return ` · ${formatKm2(measured.area_km2)}`;
+      if (measured.length_km) return ` · ${formatKm(measured.length_km)}`;
+      return '';
+    }
     const requestTextInput = context.requestTextInput || (async () => null);
     const requestConfirmation = context.requestConfirmation || (async () => false);
     const skippedRecordNote = context.skippedRecordNote || (() => '');
@@ -134,23 +152,22 @@ function chronicleMapViews() {
 
 function chronicleEventGeometry(event, historical = false) {
   const geometry = event.geometry || {};
-  const colour = escapeHtml(event.colour || '#e4b85f');
   const classes = `chronicle-event chronicle-${escapeHtml(event.type || 'other')}${historical ? ' is-persistent' : ''}`;
+  // One renderer for every mark on a map: the same projection and seam
+  // handling as a campaign track or a regional route.
   if (geometry.type === 'point' && geometry.coordinates?.length >= 2) {
     const [lon, lat] = geometry.coordinates;
-    const x = (Number(lon) + 180) / 360 * 1000;
-    const y = (90 - Number(lat)) / 180 * 500;
     const label = event.title.length > 38 ? `${event.title.slice(0, 35)}…` : event.title;
-    return `<g class="${classes}" style="--event-colour:${colour}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)})"><circle r="7"></circle><text x="11" y="4">${escapeHtml(label)}</text><title>${escapeHtml(event.description || event.title)}</title></g>`;
+    return annotations.pointMarkup(lon, lat, {
+      className: classes, colourVar: annotations.COLOUR_VARIABLES.event, colour: event.colour,
+      radius: 7, labelOffset: 11, label, title: event.description || event.title,
+    });
   }
   if ((geometry.type === 'line' || geometry.type === 'area') && geometry.coordinates?.length >= 2) {
-    return travelSvgGeometry(geometry.coordinates).map(points => {
-      const values = points.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ');
-      if (geometry.type === 'area' && points.length >= 3) {
-        return `<polygon class="${classes}" style="--event-colour:${colour}" points="${values}"><title>${escapeHtml(event.title)}</title></polygon>`;
-      }
-      return `<polyline class="${classes}" style="--event-colour:${colour}" points="${values}"><title>${escapeHtml(event.title)}</title></polyline>`;
-    }).join('');
+    return annotations.pathMarkup(geometry.coordinates, {
+      line: classes, colourVar: annotations.COLOUR_VARIABLES.event, colour: event.colour,
+      title: event.title, closed: geometry.type === 'area',
+    });
   }
   return '';
 }
@@ -181,8 +198,7 @@ function chronicleDraftMarkup() {
     colour: '#ffffff', geometry: { type: geometry,
       coordinates: geometry === 'point' ? points[0] : points } };
   const handles = points.map(point => {
-    const x = (Number(point[0]) + 180) / 360 * 1000;
-    const y = (90 - Number(point[1])) / 180 * 500;
+    const { x, y } = annotations.projectWorld(point[0], point[1]);
     return `<circle class="chronicle-draft-point" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="4"></circle>`;
   }).join('');
   return chronicleEventGeometry(event) + handles;
@@ -274,7 +290,7 @@ function renderChronicle() {
     const status = pending ? ' · awaiting acceptance'
       : event.canon_status === 'author_canon' ? ' · author canon' : '';
     return `
-    <article><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small>${escapeHtml(event.type)} · ${event.geometry?.coordinates?.length ? 'mapped' : 'unplaced'}${event.persistent ? ' · persists' : ''}${status}</small></span></button>${pending ? `<button type="button" class="chronicle-accept" data-chronicle-accept-event="${escapeHtml(event.id)}">Accept</button>` : ''}<button type="button" class="icon-btn" data-chronicle-delete-event="${escapeHtml(event.id)}" aria-label="Delete ${escapeHtml(event.title)}">×</button></article>`;
+    <article><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small>${escapeHtml(event.type)} · ${event.geometry?.coordinates?.length ? 'mapped' : 'unplaced'}${eventMeasure(event)}${event.persistent ? ' · persists' : ''}${status}</small></span></button>${pending ? `<button type="button" class="chronicle-accept" data-chronicle-accept-event="${escapeHtml(event.id)}">Accept</button>` : ''}<button type="button" class="icon-btn" data-chronicle-delete-event="${escapeHtml(event.id)}" aria-label="Delete ${escapeHtml(event.title)}">×</button></article>`;
   }).join('')
     : '<p class="side-note">No events in this era. Add one from the author panel.</p>';
   el.legend.innerHTML = (data.event_types || []).map(row =>

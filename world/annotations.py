@@ -288,3 +288,161 @@ def resolve_active(records: Sequence[Mapping[str, Any]],
     if any(row.get("id") == active for row in records):
         return active
     return records[0]["id"] if records else None
+
+
+# --------------------------------------------------------------------------
+# Measurement and the catalogue
+# --------------------------------------------------------------------------
+
+EARTH_RADIUS_KM = 6371.0
+
+
+def _haversine_km(a: Sequence[float], b: Sequence[float],
+                  radius_km: float = EARTH_RADIUS_KM) -> float:
+    lon1, lat1 = math.radians(float(a[0])), math.radians(float(a[1]))
+    lon2, lat2 = math.radians(float(b[0])), math.radians(float(b[1]))
+    h = (math.sin((lat2 - lat1) / 2) ** 2
+         + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2)
+    return 2.0 * radius_km * math.asin(min(1.0, math.sqrt(h)))
+
+
+def length_km(points: Sequence[Sequence[float]],
+              radius_km: float = EARTH_RADIUS_KM) -> float:
+    """Great-circle length of a polyline."""
+    rows = [row for row in points if len(row) >= 2]
+    return sum(_haversine_km(rows[i - 1], rows[i], radius_km)
+               for i in range(1, len(rows)))
+
+
+def area_km2(points: Sequence[Sequence[float]],
+             radius_km: float = EARTH_RADIUS_KM) -> float:
+    """Spherical polygon area, the same excess formula the map's measuring
+    tool uses, so an authored area and a measured box agree."""
+    rows = [row for row in points if len(row) >= 2]
+    if len(rows) < 3:
+        return 0.0
+    total = 0.0
+    for index, row in enumerate(rows):
+        nxt = rows[(index + 1) % len(rows)]
+        d_lon = math.radians(float(nxt[0]) - float(row[0]))
+        if d_lon > math.pi:
+            d_lon -= 2 * math.pi
+        if d_lon < -math.pi:
+            d_lon += 2 * math.pi
+        total += d_lon * (2 + math.sin(math.radians(float(row[1])))
+                          + math.sin(math.radians(float(nxt[1]))))
+    return abs(total) * radius_km * radius_km / 2.0
+
+
+def measure(shape_record: Mapping[str, Any],
+            radius_km: float = EARTH_RADIUS_KM) -> Dict[str, float]:
+    """What a shape measures: length, perimeter and area, or a disc's radius."""
+    kind = str(shape_record.get("kind") or POINT)
+    points = shape_record.get("points") or []
+    if kind == LINE:
+        return {"length_km": round(length_km(points, radius_km), 1)}
+    if kind == AREA:
+        return {"perimeter_km": round(length_km([*points, points[0]], radius_km), 1)
+                if points else 0.0,
+                "area_km2": round(area_km2(points, radius_km), 1)}
+    if kind == CIRCLE:
+        radius = float(shape_record.get("radius_km") or 0.0)
+        return {"radius_km": round(radius, 1),
+                "area_km2": round(math.pi * radius * radius, 1)}
+    return {}
+
+
+def _entry(system: str, owner: str, record: Mapping[str, Any],
+           shape_record: Mapping[str, Any], radius_km: float, **extra: Any) -> Dict[str, Any]:
+    row = {
+        "system": system,
+        "owner": owner,
+        "id": str(record.get("id") or ""),
+        "title": str(record.get("title") or record.get("name") or ""),
+        "kind": str(shape_record.get("kind") or POINT),
+        "shape": dict(shape_record),
+        "colour": str(record.get("colour") or DEFAULT_COLOUR),
+        "player_visible": bool(record.get("player_visible", True)),
+        "measure": measure(shape_record, radius_km),
+    }
+    row.update(extra)
+    return row
+
+
+def catalogue(world_dir: str) -> Dict[str, Any]:
+    """Every author's mark on this world, in one list and one vocabulary.
+
+    Campaign tracks and regions, regional-project pins and routes, Chronicle
+    events and the generated lore pins are gathered through each system's
+    own loader -- nothing is re-read from disk in a fifth format -- and each
+    is handed back as a shape with its measurement, so a listing, a legend,
+    a measuring readout or a clustering pass can be written once.
+    """
+    import os
+
+    from .manifest import read_json
+
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    planet = summary.get("planet") if isinstance(summary, Mapping) else None
+    radius_km = float((planet or {}).get("radius_km") or EARTH_RADIUS_KM)
+    rows: list[Dict[str, Any]] = []
+    skipped: Dict[str, int] = {}
+
+    from .campaign import load_campaigns, region_shape, track_shape
+    campaigns = load_campaigns(world_dir)
+    skipped["campaigns"] = int(campaigns.get("skipped_records") or 0)
+    for campaign in campaigns.get("campaigns") or []:
+        owner = str(campaign.get("name") or campaign.get("id") or "campaign")
+        for track in campaign.get("tracks") or []:
+            rows.append(_entry("campaign", owner, track, track_shape(track), radius_km,
+                               campaign_id=campaign.get("id")))
+        for region in campaign.get("regions") or []:
+            rows.append(_entry("campaign", owner, region, region_shape(region), radius_km,
+                               campaign_id=campaign.get("id")))
+
+    from .regional_projects import load_regional_projects, pin_shape, route_shape
+    projects = load_regional_projects(world_dir, decorate=False)
+    skipped["regional_projects"] = int(projects.get("skipped_records") or 0)
+    for project in projects.get("projects") or []:
+        owner = str(project.get("title") or project.get("name") or project.get("id") or "project")
+        for pin in project.get("pins") or []:
+            rows.append(_entry("regional", owner, pin, pin_shape(pin), radius_km,
+                               project_id=project.get("id")))
+        for route in project.get("routes") or []:
+            rows.append(_entry("regional", owner, route, route_shape(route), radius_km,
+                               project_id=project.get("id")))
+
+    from .historical_maps import event_shape, load_historical_map
+    history = load_historical_map(world_dir)
+    skipped["chronicle"] = int(history.get("skipped_records") or 0)
+    for era in history.get("eras") or []:
+        owner = str(era.get("title") or era.get("name") or era.get("id") or "era")
+        for event in era.get("events") or []:
+            rows.append(_entry("chronicle", owner, event, event_shape(event), radius_km,
+                               era_id=era.get("id"), event_type=event.get("type")))
+
+    try:
+        from .lore_map import build_lore_overlay
+        overlay = build_lore_overlay(world_dir)
+    except (FileNotFoundError, OSError, ValueError):
+        overlay = {}
+    for feature in overlay.get("features") or []:
+        try:
+            shape_record = point_shape(feature)
+        except (KeyError, TypeError, ValueError):
+            continue
+        rows.append(_entry("lore", str(feature.get("category") or "lore"), feature,
+                           shape_record, radius_km, feature_id=feature.get("id")))
+
+    counts: Dict[str, int] = {}
+    for row in rows:
+        counts[row["system"]] = counts.get(row["system"], 0) + 1
+    return {
+        "schema_version": 1,
+        "radius_km": radius_km,
+        "count": len(rows),
+        "by_system": counts,
+        "skipped_records": skipped,
+        "annotations": rows,
+    }
+
