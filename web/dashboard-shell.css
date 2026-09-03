@@ -661,16 +661,8 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
   display: grid;
   grid-template-columns: minmax(260px, .8fr) minmax(420px, 1.2fr);
   align-items: center;
-  gap: clamp(24px, 4vw, 56px);
   margin-bottom: 34px;
-  padding: clamp(24px, 4vw, 48px);
   overflow: hidden;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-lg);
-  background:
-    radial-gradient(circle at 88% 0%, rgba(216,177,99,.12), transparent 37%),
-    linear-gradient(135deg, var(--bg-raised), var(--bg-panel));
-  box-shadow: var(--shadow-2);
 }
 .home-hero h1 {
   max-width: 16ch;
@@ -680,32 +672,21 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
   line-height: 1.12;
 }
 .home-hero p { max-width: 55ch; margin-top: 12px; color: var(--ink-2); }
-.home-start-actions { display: grid; gap: 8px; }
+.home-start-actions { display: grid; }
 .home-start-card {
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 66px;
-  padding: 11px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--surface-recessed);
   color: var(--ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
   transition: border-color .12s ease, background .12s ease, transform .12s ease;
 }
-.home-start-card:hover {
-  border-color: var(--accent-line);
-  background: var(--bg-hover);
-  transform: translateX(2px);
-}
+
 .home-start-card > .icon {
-  width: 22px;
-  height: 22px;
   margin-inline: auto;
   color: var(--accent-hi);
 }
@@ -773,7 +754,7 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
   font-size: 0.71875rem;
   line-height: 1.45;
 }
-.capability-crosslink .text-btn { padding: 0; font-size: inherit; }
+.capability-crosslink .text-btn { padding: 0; }
 .create-route > .capability-crosslink { flex: 1 0 100%; padding-top: 9px; border-top: 1px solid var(--line); }
 #export-dropdown-menu { min-width: 300px; }
 #export-dropdown-menu .capability-crosslink { padding: 8px 10px 9px; border-bottom: 1px solid var(--line); }
@@ -1158,7 +1139,7 @@ body.has-map-surface-fallback { overflow: hidden; }
   .candidate-preview-context { align-items: stretch; flex-direction: column; gap: 9px; }
   .candidate-preview-context .btn-row { width: 100%; }
   .candidate-preview-context .btn { flex: 1 1 0; }
-  .home-hero { padding: 24px 18px; }
+  
   .home-start-actions { grid-template-columns: minmax(0, 1fr); }
   .home-start-card { grid-template-columns: 36px minmax(0, 1fr); text-align: left; }
   .manual-workspace-tour { grid-template-columns: repeat(2, minmax(0, 1fr)); }

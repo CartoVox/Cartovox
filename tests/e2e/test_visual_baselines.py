@@ -33,6 +33,8 @@ PIXEL_TOLERANCE = 24
 SCREENS = (
     ("home-library", ("home", "archive"), None),
     ("create-sheet", ("create", "explorer"), None),
+    ("create-route", ("create", "explorer"), "route"),
+    ("app-settings", ("home", "archive"), "settings"),
     ("world-map", ("world", "studio"), "world"),
     ("world-atlas", ("world", "atlas"), "world"),
     ("world-travel", ("world", "travel"), "world"),
@@ -68,9 +70,36 @@ def test_screens_match_their_recorded_baselines(atlas_page, screen, request):
         atlas_page.open_fixture_world()
     atlas_page.open_workspace(workspace, tab)
     page = atlas_page.page
-    # Settle: fonts, lazy images and the reveal transitions of the shell.
-    page.wait_for_timeout(600)
-    page.evaluate("document.activeElement && document.activeElement.blur()")
+    if needs == "route":
+        # The guided route: a chosen purpose reveals the brief and its steps.
+        page.get_by_role("button", name="Generate a new world").click()
+        page.get_by_role("button", name="Writing and world building").click()
+        page.locator("#create-route-title").wait_for(state="visible")
+    if needs == "settings":
+        page.locator("#app-settings-launcher").click()
+        page.locator(".app-settings-tab").first.wait_for(state="visible")
+    # Settle: fonts, lazy images, pending requests and the reveal
+    # transitions of the shell; then a known scroll position, because a
+    # screen mid-scroll is not evidence about a stylesheet.
+    # The studio polls while a world is open, so "idle" is bounded, not awaited.
+    try:
+        page.wait_for_load_state("networkidle", timeout=2500)
+    except Exception:  # pragma: no cover - a busy page is fine, we settle below
+        pass
+    page.evaluate("document.fonts && document.fonts.ready")
+    page.wait_for_timeout(900)
+    page.evaluate("""() => {
+      document.activeElement && document.activeElement.blur();
+      window.scrollTo(0, 0);
+      document.querySelectorAll('main, section, .tab-view, .workspace-body')
+        .forEach(node => { if (node.scrollTop) node.scrollTop = 0; });
+    }""")
+    page.wait_for_timeout(200)
+    # The Planet globe is a live WebGL scene whose frame is not repeatable;
+    # it is masked so the comparison is about the stylesheet, not the globe.
+    page.add_style_tag(content=(
+        "#world-planet canvas, #globe-canvas, .planet-globe canvas, .globe-canvas "
+        "{ visibility: hidden !important; }"))
     actual = page.screenshot(full_page=False, animations="disabled",
                              caret="hide")
 
