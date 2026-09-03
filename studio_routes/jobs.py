@@ -373,7 +373,9 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         max_source_bytes=source_limit,
         complete_world=bool(interpretation.get("complete_world", False)),
         coverage_fraction=float(interpretation.get(
-            "coverage_fraction", 0.68)))
+            "coverage_fraction", 0.68)),
+        legend=(interpretation.get("legend")
+                if isinstance(interpretation.get("legend"), list) else []))
     preparation["report"]["source_sha256"] = (
         hashlib.sha256(source_bytes).hexdigest())
     traced = terrain_upload.get("traced")

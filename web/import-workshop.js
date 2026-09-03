@@ -61,7 +61,17 @@
         cleanup.ocean_sensitivity = 0.22;
         cleanup.complete_world = false;
         cleanup.coverage_fraction = 0.68;
+        cleanup.legend = {};
         cleanup.request_id += 1;
+      }
+
+      /* The author's legend: cluster index -> class id. Sent with every
+         inspection so the overlay and the shares reflect it, and carried in
+         the confirmed interpretation so generation honours it. */
+      function importLegend() {
+        return Object.entries(cleanup.legend || {})
+          .map(([cluster, klass]) => ({ cluster: Number(cluster), class: String(klass) }))
+          .filter(row => Number.isInteger(row.cluster) && row.class);
       }
 
       async function loadImportLimits() {
@@ -135,6 +145,7 @@
               sea_level: seaLevel,
               ocean_sensitivity: cleanup.ocean_sensitivity,
               intents: ['coastline', 'elevation'],
+              legend: importLegend(),
             }),
           });
           const data = await response.json();
@@ -151,6 +162,12 @@
             complete_world: cleanup.complete_world,
             coverage_fraction: cleanup.coverage_fraction,
             operations: importOperations(),
+            legend: importLegend(),
+            reading: data.reading ? {
+              readable: !!data.reading.readable,
+              classes: data.reading.classes || {},
+              summary: data.reading.summary || '',
+            } : null,
             confirmed: false,
           };
           renderImportWorkshop(panel, data);
@@ -259,11 +276,14 @@
           ${extreme ? `<p class="workshop-warn">Almost all of this file reads as
               ${share > 0.5 ? 'land' : 'water'}. Check the sea level, and whether the
               image needs inverting.</p>` : ''}
+          ${renderReading(data.reading)}
           <p class="workshop-boundary"><strong>Kept:</strong> the coastline shown above${
             ['heightfield', 'elevation-metres', 'hypsometric-map']
-              .includes(data.using_kind) ? ' and its elevation' : ''}.
+              .includes(data.using_kind) ? ' and its elevation' : ''}${
+            data.reading?.readable ? ', and the classes read from its colours' : ''}.
             <strong>Rebuilt:</strong> terrain relief, climate, rivers, lakes, biomes,
-            settlements, realms, names and lore. Text, borders, roads and icons in a
+            settlements, realms, names and lore${
+            data.reading?.readable ? ', steered toward the classes you confirm' : ''}. Text, borders, roads and icons in a
             picture are not imported as editable data.</p>
           <h5>Correct the reading</h5>
           <label class="switch"><input type="checkbox" data-import-op="invert"
@@ -317,6 +337,64 @@
         if (original && upload) {
           original.src = state.terrainImportOriginal?.data_url || upload.data_url;
         }
+      }
+
+      const CLASS_LABELS = {
+        water: 'Water', ice: 'Ice and snow', mountains: 'Mountains', forest: 'Forest',
+        grassland: 'Grassland and farmland', desert: 'Desert and steppe',
+        wetland: 'Wetland and marsh', tundra: 'Tundra and cold steppe',
+        unknown: 'Plain land (no class)',
+      };
+
+      /* What the colours mean, one row per palette cluster, each with the
+         class Atlas guessed and a select to correct it. */
+      function renderReading(reading) {
+        if (!reading) return '';
+        if (!reading.readable && !(reading.clusters || []).length) {
+          return `<div class="import-reading-block"><h5>What the colours mean</h5>
+            <p class="side-note">${escapeHtml(reading.reason || reading.summary || '')}</p></div>`;
+        }
+        const upload = state.terrainImportUpload;
+        const overlayOn = cleanup.show_reading !== false;
+        const rows = (reading.clusters || []).filter(row => row.share >= 0.002).slice(0, 18);
+        const options = klass => Object.entries(CLASS_LABELS).map(([id, label]) =>
+          `<option value="${id}" ${id === klass ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
+        const legendRows = rows.map(row => `
+          <div class="import-legend-row ${row.from_legend ? 'is-set' : ''}" data-import-legend-row="${row.cluster}">
+            <span class="import-legend-swatch" style="background:${escapeHtml(row.hex)}"></span>
+            <span class="import-legend-share">${(row.share * 100).toFixed(1)}%</span>
+            <select data-import-class="${row.cluster}" aria-label="Class for colour ${escapeHtml(row.hex)}">${options(row.class)}</select>
+            <span class="import-legend-why" title="${escapeHtml(row.reason)}">${
+              row.from_legend ? 'you' : `${Math.round(row.confidence * 100)}%`}</span>
+          </div>`).join('');
+        const classChips = Object.entries(reading.classes || {})
+          .filter(([id, share]) => id !== 'water' && id !== 'unknown' && share >= 0.005)
+          .sort((a, b) => b[1] - a[1])
+          .map(([id, share]) => `<span class="import-class-chip" data-class="${id}">${
+            escapeHtml(CLASS_LABELS[id] || id)} · ${(share * 100).toFixed(0)}%</span>`).join('');
+        return `
+          <div class="import-reading-block">
+            <div class="import-reading-head">
+              <h5>What the colours mean</h5>
+              <label class="switch import-reading-toggle"><input type="checkbox" data-import-show-reading ${overlayOn ? 'checked' : ''}>
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-text"><strong>Show on the map</strong></span></label>
+            </div>
+            <div class="import-reading-figure">
+              <img src="${escapeHtml(upload?.data_url || '')}" alt="">
+              <img class="import-reading-overlay ${overlayOn ? '' : 'hidden'}" data-import-reading-overlay
+                   src="${reading.overlay_data_url || ''}" alt="Classes Atlas read from the colours">
+            </div>
+            <p class="import-reading-summary">${escapeHtml(reading.summary || '')}
+              ${reading.readable ? '' : ' <em>Fewer than two land classes: correct the legend below if the map does carry them.</em>'}</p>
+            <div class="import-class-chips">${classChips}</div>
+            <details class="import-legend" data-import-legend ${cleanup.legend_open || rows.some(row => row.from_legend) ? 'open' : ''}>
+              <summary><strong>Legend</strong><span class="side-note" data-keep-note>${rows.length} colours · correct any guess</span></summary>
+              <p class="side-note">Each row is one colour in your map. Atlas guessed its meaning from hue and lightness; pick the right class where it is wrong. Your choices travel with the import.</p>
+              <div class="import-legend-rows">${legendRows}</div>
+              <button type="button" class="text-btn" data-import-legend-reset>Reset to Atlas's guesses</button>
+            </details>
+          </div>`;
       }
 
       function traceBaseName(name) {
@@ -458,6 +536,12 @@
         cleanup.invert = operations.has('invert');
         cleanup.remove_ink = operations.has('remove_ink');
         cleanup.despeckle = operations.has('despeckle');
+        cleanup.legend = {};
+        (Array.isArray(interpretation.legend) ? interpretation.legend : []).forEach(row => {
+          if (Number.isInteger(Number(row?.cluster)) && row?.class) {
+            cleanup.legend[String(row.cluster)] = String(row.class);
+          }
+        });
         const status = node('terrain-heightfield-status');
         if (status) {
           status.textContent = `${state.terrainImportUpload.name} · from a world recipe · reading the coastline…`;
@@ -492,7 +576,8 @@
       function confirmImport(button, panel = node('import-workshop')) {
         if (!button || !state.terrainImportUpload?.interpretation) return false;
         state.terrainImportUpload.interpretation.confirmed = true;
-        button.textContent = 'Coastline confirmed';
+        button.textContent = state.terrainImportUpload.interpretation.reading?.readable
+          ? 'Coastline and legend confirmed' : 'Coastline confirmed';
         button.disabled = true;
         const readiness = panel?.querySelector('.import-uncommitted');
         if (readiness) readiness.textContent = 'Ready to generate';
@@ -615,6 +700,21 @@
             inspectImportSource();
             return;
           }
+          if (event.target.dataset.importClass !== undefined) {
+            cleanup.legend = { ...(cleanup.legend || {}),
+              [event.target.dataset.importClass]: event.target.value };
+            if (state.terrainImportUpload?.interpretation) {
+              state.terrainImportUpload.interpretation.legend = importLegend();
+            }
+            scheduleInspection();
+            return;
+          }
+          if (event.target.dataset.importShowReading !== undefined) {
+            cleanup.show_reading = !!event.target.checked;
+            panel.querySelector?.('[data-import-reading-overlay]')?.classList
+              .toggle('hidden', !cleanup.show_reading);
+            return;
+          }
           const operation = event.target.dataset.importOp;
           if (operation) {
             cleanup[operation] = event.target.checked;
@@ -641,12 +741,25 @@
           } else return;
           scheduleInspection();
         });
+        listen(panel, 'toggle', event => {
+          if (event.target?.dataset?.importLegend !== undefined) {
+            cleanup.legend_open = !!event.target.open;
+          }
+        }, true);
         listen(panel, 'click', event => {
           const target = event.target;
           if (target.closest?.('[data-import-draw]')) { openCanvas(); return; }
           if (target.closest?.('[data-import-trace]')) { openViewer('trace'); return; }
           if (target.closest?.('[data-import-untrace]')) { discardTrace(); return; }
           if (target.closest?.('[data-import-zoom]')) { openViewer('inspect'); return; }
+          if (target.closest?.('[data-import-legend-reset]')) {
+            cleanup.legend = {};
+            if (state.terrainImportUpload?.interpretation) {
+              state.terrainImportUpload.interpretation.legend = [];
+            }
+            inspectImportSource();
+            return;
+          }
           const button = target.closest?.('[data-confirm-import]');
           confirmImport(button, panel);
         });
@@ -670,6 +783,7 @@
         resetImportCleanup,
         syncImportGenerateAvailability,
         importOperations,
+        importLegend,
         inspectImportSource,
         renderImportWorkshop,
         confirmImport,

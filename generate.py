@@ -186,6 +186,12 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         tec.continental_mask = grid.smooth(
             land.astype(float), passes=5, weight=0.45) > 0.12
         tec.terrain_import = terrain_import.report
+        if terrain_import.intent is not None:
+            # On the tectonics object so a seam shift rolls them with the map.
+            tec.map_moisture_intent = terrain_import.intent["moisture"]
+            tec.map_moisture_confidence = terrain_import.intent["moisture_confidence"]
+            tec.map_temperature_intent = terrain_import.intent["temperature"]
+            tec.map_temperature_confidence = terrain_import.intent["temperature_confidence"]
         step(f"  imported author heightfield: {terrain_import.report['realized_land_fraction']:.1%} land")
 
     # Put the map seam in open water so continents are drawn whole rather than
@@ -218,6 +224,20 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     clim = Climate(
         grid, cfg, elev, land, orbital_state=selected_orbit).run(
             progress=prog.subfn())
+    if terrain_import is not None and getattr(tec, "map_moisture_intent", None) is not None:
+        from world.map_intent import apply_climate_intent
+        steer = apply_climate_intent(clim, {
+            "moisture": tec.map_moisture_intent,
+            "moisture_confidence": tec.map_moisture_confidence,
+            "temperature": tec.map_temperature_intent,
+            "temperature_confidence": tec.map_temperature_confidence,
+        }, land)
+        terrain_import.report["climate_steer"] = steer
+        from world.manifest import atomic_write_json as _write_import
+        _write_import(f"{cfg.out_dir}/terrain_import.json", terrain_import.report)
+        if steer["applied"]:
+            step(f"  climate steered toward the map's classes on "
+                 f"{steer['steered_land_share']:.0%} of land")
     step(f"  temp {clim.temp_annual[land].min():.1f}..{clim.temp_annual[land].max():.1f} C, "
          f"precip {clim.precip_annual[land].min():.0f}..{clim.precip_annual[land].max():.0f} mm")
 

@@ -1051,11 +1051,49 @@ def rebuild_plan(source_kind: str = "image") -> Dict[str, Any]:
     }
 
 
+COLOUR_KINDS = ("colour-map", "hypsometric-map", "contour-map")
+
+
+def read_map_meaning(cleaned: Mapping[str, Any], land: np.ndarray,
+                     kind: str,
+                     legend: Optional[Sequence[Mapping[str, Any]]] = None
+                     ) -> Dict[str, Any]:
+    """What the colours say beyond the coastline, for a colour kind.
+
+    A greyscale height, a numeric grid or a silhouette carries no classes,
+    and says so rather than inventing them.
+    """
+    from . import map_reading
+    rgb = cleaned.get("rgb")
+    if kind not in COLOUR_KINDS or rgb is None:
+        return {
+            "schema_version": map_reading.SCHEMA_VERSION,
+            "readable": False,
+            "clusters": [],
+            "classes": {},
+            "land_classes": [],
+            "legend": [],
+            "reason": ("Only a coloured map carries forests, deserts, ice and "
+                       "mountains as colours; this file is read for its "
+                       "coastline" + (" and elevation" if kind in (
+                           "heightfield", "elevation-metres") else "") + "."),
+            "summary": "No classes read: not a colour map.",
+        }
+    reading = map_reading.read_classes(rgb, land, legend=legend)
+    report = map_reading.json_safe(reading)
+    report["summary"] = map_reading.describe(reading)
+    report["overlay_data_url"] = map_reading.overlay_png_data_url(
+        reading["class_index"])
+    report["_class_index"] = reading["class_index"]
+    return report
+
+
 def inspect(data: bytes, filename: str = "",
             operations: Sequence[Mapping[str, Any]] = (),
             *, kind: str = "", sea_level: float = 0.5,
             ocean_sensitivity: float = 0.22,
             intents: Sequence[str] = (),
+            legend: Optional[Sequence[Mapping[str, Any]]] = None,
             max_source_bytes: int = MAX_SOURCE_BYTES) -> Dict[str, Any]:
     """The whole bench in one call: read, clean, preview, and be honest.
 
@@ -1080,6 +1118,13 @@ def inspect(data: bytes, filename: str = "",
     result["_land"] = land
     result["_elevation"] = elevation
     result["preview_data_url"] = render_preview_data_url(result)
+    # The map's meaning, read at preview size from the cleaned colours.
+    cleaned = apply_operations(source, operations)
+    cleaned = dict(cleaned)
+    cleaned["rgb"] = _resize_rgb(cleaned.get("rgb"), land.shape[1], land.shape[0])
+    reading = read_map_meaning(cleaned, land, resolved, legend)
+    reading.pop("_class_index", None)
+    result["reading"] = reading
     return result
 
 
@@ -1162,7 +1207,9 @@ def prepare_generation(data: bytes, filename: str = "",
                        ocean_sensitivity: float = 0.22,
                        max_source_bytes: int = MAX_SOURCE_BYTES,
                        complete_world: bool = False,
-                       coverage_fraction: float = 0.68) -> Dict[str, Any]:
+                       coverage_fraction: float = 0.68,
+                       legend: Optional[Sequence[Mapping[str, Any]]] = None
+                       ) -> Dict[str, Any]:
     """Turn the confirmed preview into the exact foundation generation uses.
 
     This closes the most important workshop bug: its controls used to change
@@ -1196,6 +1243,12 @@ def prepare_generation(data: bytes, filename: str = "",
         raise ValueError(
             f"The confirmed import reads as {land_share:.1%} land. Adjust the "
             "interpretation until the preview contains both land and water.")
+
+    # The map's meaning at working resolution, kept as provenance and, for
+    # colour maps, as the class raster generation will honour.
+    reading = read_map_meaning(cleaned, land, resolved, legend)
+    class_index = reading.pop("_class_index", None)
+    reading.pop("overlay_data_url", None)
 
     output = io.BytesIO()
     completion = None
@@ -1253,12 +1306,27 @@ def prepare_generation(data: bytes, filename: str = "",
         terrain_mode = "heightfield"
         prepared_sea_level = sea_level
 
+    if class_index is not None and complete_world and completion:
+        # The class raster is placed exactly where the land was placed;
+        # outside the import there is no reading.
+        from .map_intent import NO_READING
+        canvas_h, canvas_w = completion["canvas_shape"]
+        top, left, bottom, right = completion["placed_bounds_pixels"]
+        placed = np.asarray(Image.fromarray(
+            np.asarray(class_index, dtype=np.uint8), mode="L").resize(
+                (right - left, bottom - top), Image.Resampling.NEAREST))
+        canvas_classes = np.full((canvas_h, canvas_w), NO_READING, dtype=np.uint8)
+        canvas_classes[top:bottom, left:right] = placed
+        class_index = canvas_classes
+
     return {
         "data": output.getvalue(),
         "extension": extension,
         "terrain_image_mode": terrain_mode,
         "terrain_sea_level_fraction": float(prepared_sea_level),
+        "class_index": class_index,
         "report": {
+            "reading": reading,
             "schema_version": SCHEMA_VERSION,
             "source_filename": str(filename or ""),
             "source_shape": source["shape"],

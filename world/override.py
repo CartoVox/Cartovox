@@ -412,6 +412,11 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         tec.continental_mask = grid.smooth(
             land.astype(float), passes=5, weight=0.45) > 0.12
         tec.terrain_import = terrain_import.report
+        if terrain_import.intent is not None:
+            tec.map_moisture_intent = terrain_import.intent["moisture"]
+            tec.map_moisture_confidence = terrain_import.intent["moisture_confidence"]
+            tec.map_temperature_intent = terrain_import.intent["temperature"]
+            tec.map_temperature_confidence = terrain_import.intent["temperature_confidence"]
 
     # The frame the author drew every edit on must survive the rebuild: an
     # author-pinned intent holds it, and an ordinary world reuses the shift it
@@ -446,6 +451,16 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     clim = Climate(
         grid, cfg, elev, land, orbital_state=selected_orbit).run(
             progress=prog.subfn())
+    if terrain_import is not None and getattr(tec, "map_moisture_intent", None) is not None:
+        from .map_intent import apply_climate_intent
+        terrain_import.report["climate_steer"] = apply_climate_intent(clim, {
+            "moisture": tec.map_moisture_intent,
+            "moisture_confidence": tec.map_moisture_confidence,
+            "temperature": tec.map_temperature_intent,
+            "temperature_confidence": tec.map_temperature_confidence,
+        }, land)
+        atomic_write_json(os.path.join(cfg.out_dir, "terrain_import.json"),
+                          terrain_import.report)
 
     step("glacial history: rebuilding ice erosion and retreat deposits...",
          phase="glaciation")

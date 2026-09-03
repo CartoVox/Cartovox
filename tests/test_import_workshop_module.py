@@ -87,6 +87,7 @@ def test_inspection_posts_the_cleanup_recipe_and_blocks_generation_until_confirm
         "sea_level": 0.42,
         "ocean_sensitivity": 0.22,
         "intents": ["coastline", "elevation"],
+        "legend": [],
     }
     assert result["interpretation"]["confirmed"] is False
     assert result["interpretation"]["complete_world"] is False

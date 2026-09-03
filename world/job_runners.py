@@ -272,6 +272,12 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         with open(terrain_path + ".tmp", "wb") as handle_file:
             handle_file.write(spec.terrain_bytes)
         os.replace(terrain_path + ".tmp", terrain_path)
+        class_raster = terrain_preparation.get("class_index")
+        if class_raster is not None:
+            # The map's classes ride beside the heightfield so the build can
+            # honour them; without this file the world is built as before.
+            from .map_intent import sidecar_path, write_sidecar
+            write_sidecar(sidecar_path(terrain_path), class_raster)
         source_path = os.path.join(out_dir, spec.terrain_source_filename)
         with open(source_path + ".tmp", "wb") as handle_file:
             handle_file.write(spec.terrain_source_bytes or b"")
