@@ -287,6 +287,18 @@
     }, 0);
   }
 
+  /* The blank canvas lives beside the map import in Advanced settings; the
+     desk offers it as a first step of its own, the way it offers Import. */
+  function openBlankCanvas() {
+    openTab('explorer');
+    window.setTimeout(() => {
+      document.getElementById('btn-advanced-settings')?.click();
+      window.setTimeout(() => {
+        document.getElementById('btn-draw-world')?.click();
+      }, 40);
+    }, 0);
+  }
+
   function resetWorkspaceScroll(workspaceId) {
     if (workspaceId !== 'home') return;
     window.setTimeout(() => {
@@ -322,6 +334,11 @@
       if (event.target.closest('[data-open-import]')) {
         event.preventDefault();
         openImportWorkshop();
+        return;
+      }
+      if (event.target.closest('[data-open-draw]')) {
+        event.preventDefault();
+        openBlankCanvas();
         return;
       }
       if (event.target.closest('.tab-btn')) {
@@ -469,6 +486,7 @@
       || labelledText
       || explicit
       || control.title
+      || control.dataset?.tip
       || readableText(control)
       || control.placeholder
       || control.name
@@ -680,18 +698,18 @@
   function discoverLayoutZones() {
     registerLayoutZone({
       key: 'chrome:topbar',
-      label: 'Top bar',
+      label: 'Workspace rail',
       group: 'app',
       kind: 'chrome',
-      note: 'The mobile workspace bar remains available',
+      note: 'Create, World, Write and Library; the phone bar stays available',
       bodyClass: 'layout-hide-topbar',
     });
     registerLayoutZone({
       key: 'chrome:submenu',
-      label: 'Workspace submenu',
+      label: 'Section bar',
       group: 'app',
       kind: 'chrome',
-      note: 'The row of tools below the top bar',
+      note: 'The row of section tabs above the work',
       bodyClass: 'layout-hide-submenu',
     });
     registerLayoutRegions();

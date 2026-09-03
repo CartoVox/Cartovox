@@ -104,6 +104,10 @@
   <!-- The global preferences surface. Additive: without this file the settings
        dialog renders as a plain, still-usable list of controls. -->
   <link rel="stylesheet" href="app-settings.css">
+  <!-- The redesigned visual language: workspace rail, section bar, the two
+       control tiers, and hover hints. Loads last so it speaks over every
+       feature sheet without any of them having to know it exists. -->
+  <link rel="stylesheet" href="redesign.css">
   <!-- No remote stylesheet or webfont request. Cinzel, Inter and Newsreader
        are bundled under web/vendor/fonts with their SIL OFL license texts, so
        the intended hierarchy is identical online, offline and in every
@@ -221,8 +225,9 @@
           <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
           <span>Settings</span>
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" data-open-manual>
-          Help &amp; learn
+        <button type="button" class="btn btn-ghost btn-sm" data-open-manual
+                title="Manual, workflow guide, local files, version and diagnostics">
+          Help
         </button>
       </div>
     </header>
@@ -370,7 +375,7 @@
                   <span class="theme-swatch" aria-hidden="true"></span>
                   <span class="theme-choice-copy">
                     <strong>Atlas Dark</strong>
-                    <small>Warm charcoal and brass</small>
+                    <small>Ink-slate and brass</small>
                   </span>
                 </label>
                 <label class="theme-choice" data-theme-preview="parchment-light">
@@ -876,7 +881,7 @@
             <button type="button" id="create-route-why" class="route-why"
                     aria-expanded="false" aria-controls="create-route-detail"
             >Why this route</button>
-            <span id="create-route-detail" class="side-note" hidden></span>
+            <span id="create-route-detail" class="side-note" hidden data-keep-note></span>
           </div>
           <div id="create-route-steps" class="create-route-steps"></div>
           <button type="button" id="btn-open-checklist"
@@ -889,6 +894,9 @@
             Already have geography?
             <button type="button" class="text-btn"
                     data-capability-task="import_map">Bring in an existing map</button>
+            or
+            <button type="button" class="text-btn" id="btn-create-draw-world"
+                    data-open-draw>draw your own</button>
             instead of searching seeds.
           </p>
         </div>
@@ -1101,6 +1109,7 @@
                  canvas is left to the answer. Planet type and geography are
                  the coarsest thing an author decides, so they sit at the top
                  of the rail rather than below the prose. -->
+            <div class="brief-section-head"><span class="brief-step">1</span><strong>Planet &amp; geography</strong></div>
             <div class="create-tuning" id="create-tuning" data-collapsible
                  data-collapse-label="Starting conditions">
               <!-- Two decisions, not one growing preset name: what kind of
@@ -1136,24 +1145,11 @@
             <!-- Purpose-surfaced author canon. Writing and game routes open
                  this directly at the top of the brief; other routes keep it
                  out of the focused Create surface. -->
-            <details class="nation-brief-panel" id="nation-brief-panel">
-              <summary><strong>Nations and cultures</strong>
-                <span id="nation-brief-count" class="side-note">none described</span>
-              </summary>
-              <p class="side-note">Name realms before they are invented. Each
-                one is checked against the ground: a seafaring people in the
-                middle of a continent is reported, not quietly given a coast.</p>
-              <div id="nation-brief-realms" class="nation-brief-realms"></div>
-              <div class="brief-actions">
-                <button type="button" id="btn-add-realm" class="btn btn-ghost btn-sm">Add a realm</button>
-                <button type="button" id="btn-check-realms" class="btn btn-ghost btn-sm">Check against this world</button>
-              </div>
-              <div id="nation-brief-verdicts" class="nation-brief-verdicts" aria-live="polite"></div>
-            </details>
             <!-- Shown until the first world exists, which is the condition it
                  already names. It was unconditional: 123px of onboarding above
                  the brief's own first field, on every visit forever. The
                  manual it links to keeps three other permanent doors. -->
+            <div class="brief-section-head"><span class="brief-step">2</span><strong>Story &amp; peoples</strong></div>
             <div id="quickstart-card" class="quickstart-card" hidden>
               <div>
                 <span class="eyebrow">First world?</span>
@@ -1185,6 +1181,21 @@
                 <option value="exploration">Exploration</option>
               </select>
             </label>
+            <details class="nation-brief-panel" id="nation-brief-panel">
+              <summary><strong>Nations and cultures</strong>
+                <span id="nation-brief-count" class="side-note">none described</span>
+              </summary>
+              <p class="side-note">Name realms before they are invented. Each
+                one is checked against the ground: a seafaring people in the
+                middle of a continent is reported, not quietly given a coast.</p>
+              <div id="nation-brief-realms" class="nation-brief-realms"></div>
+              <div class="brief-actions">
+                <button type="button" id="btn-add-realm" class="btn btn-ghost btn-sm">Add a realm</button>
+                <button type="button" id="btn-check-realms" class="btn btn-ghost btn-sm">Check against this world</button>
+              </div>
+              <div id="nation-brief-verdicts" class="nation-brief-verdicts" aria-live="polite"></div>
+            </details>
+            <div class="brief-section-head"><span class="brief-step">3</span><strong>Constraints</strong></div>
             <div class="brief-grid" data-collapsible data-collapse-default="true"
                  data-collapse-label="Detailed world constraints">
               <label class="brief-field"><span>Geological age</span>
@@ -1268,6 +1279,7 @@
             <!-- Tectonic Director: constrain the causes, not the result.
                  Nothing here paints terrain; it sets what the tectonic solver
                  starts from, and the conflict report says what came of it. -->
+            <div class="brief-section-head"><span class="brief-step">4</span><strong>Tectonic intent</strong></div>
             <details class="director-panel" id="director-panel">
               <summary><strong>Tectonic Director</strong>
                 <span id="director-count" class="side-note">nothing pinned</span>
@@ -2093,17 +2105,11 @@
               <div class="render-studio-body">
                 <section class="render-scope" aria-labelledby="render-scope-title">
                   <strong id="render-scope-title">One custom whole-world composition per render</strong>
-                  <p>Render Studio uses the controls below. It does not use whichever Map Library view is currently selected.</p>
-                  <div class="render-scope-grid">
-                    <div>
-                      <span class="eyebrow">Creates</span>
-                      <p>A viewable whole-world composition at the chosen size, plus separate editable PNG layers for every checked ingredient.</p>
-                    </div>
-                    <div>
-                      <span class="eyebrow">Does not</span>
-                      <p>It does not render every Map Library map, overwrite those maps, re-run the world, or add simulation detail below a saved cell.</p>
-                    </div>
-                  </div>
+                  <p data-hint>Render Studio uses the controls below. It does not use whichever Map Library view is currently selected.
+                    Creates: a viewable whole-world composition
+                    at the chosen size, plus separate editable PNG layers for every checked
+                    ingredient. Does not: it does not render every Map Library map, overwrite those
+                    maps, re-run the world, or add simulation detail below a saved cell.</p>
                   <p class="render-map-detail-help">Want a higher-detail version of the selected Map Library map instead?
                     <button type="button" id="btn-render-map-detail" class="text-btn">Close Render Studio and use Map detail</button>.
                   </p>
@@ -2451,7 +2457,8 @@
                           title="A temporary close view centred where you choose. For the regions the simulation found, open the Lands gazetteer; for a map you annotate, open it as a child map."
                           aria-pressed="false" aria-controls="region-explorer">Regional lens</button>
                   <button id="btn-climate-lab" class="hud-action" type="button"
-                          aria-pressed="false" aria-controls="climate-lab-panel">Climate Lab</button>
+                          aria-pressed="false" aria-controls="climate-lab-panel"
+                          title="Test how this world's climate answers a changed season, tilt or ocean">Climate Lab</button>
                   <button id="btn-director-audit" class="hud-action" type="button"
                           aria-expanded="false" aria-controls="director-audit-panel"
                           title="Which tectonic constraints this world met">Tectonics</button>
@@ -2640,6 +2647,12 @@
                 <input id="travel-party-size" type="number" min="1" max="50" step="1" value="4" disabled>
               </label>
             </div>
+            <label class="travel-field"><span>Map beneath the route</span>
+              <select id="travel-map-view" disabled
+                      title="Which generated map the journey is drawn over. The route itself is solved from the saved simulation, whichever map you look at.">
+                <option value="01_relief">Physical relief</option>
+              </select>
+            </label>
             <button type="button" id="travel-solve" class="btn btn-primary btn-block" disabled>Calculate journey</button>
             <button type="button" id="travel-save-campaign" class="btn btn-ghost btn-block" disabled>Save journey to campaign</button>
             <p id="travel-note" class="side-note">Commit or open a generated world to begin.</p>
@@ -2654,10 +2667,20 @@
             </header>
             <div id="travel-map" class="travel-map" data-map-surface
                  data-map-label="Journey map">
-              <img id="travel-map-image" alt="Physical map beneath the travel route">
-              <svg id="travel-route-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
-                   role="img" aria-label="Calculated travel route"></svg>
+              <!-- The stage pans and zooms as one, so the drawn route never
+                   drifts from the map beneath it. Wheel or pinch to zoom,
+                   drag to pan; a solved journey zooms itself into view. -->
+              <div id="travel-map-stage" class="travel-map-stage">
+                <img id="travel-map-image" alt="Physical map beneath the travel route">
+                <svg id="travel-route-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
+                     role="img" aria-label="Calculated travel route"></svg>
+              </div>
               <div id="travel-map-empty" class="travel-map-empty">The route will be drawn over this world's physical map.</div>
+              <div class="travel-zoom" role="group" aria-label="Journey map zoom">
+                <button type="button" id="travel-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+                <button type="button" id="travel-zoom-fit" title="Fit the whole world, or the route when one is drawn" aria-label="Fit">Fit</button>
+                <button type="button" id="travel-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+              </div>
             </div>
             <div id="travel-results" class="travel-results">
               <div class="empty-state"><p>Journey distance, travel time, crossings, hazards and useful resources will appear here.</p></div>
@@ -2927,10 +2950,10 @@
             <div class="heightfield-upload">
               <span class="eyebrow">Existing map</span>
               <strong>Build a world from your map</strong>
-              <p>Upload a finished colour/physical map, transparent silhouette,
+              <p data-hint>Upload a finished colour/physical map, transparent silhouette,
                  8/16-bit heightmap, or numeric elevation grid. Atlas shows the
-                 coastline it inferred before any simulation starts.</p>
-              <p>The confirmed coastline replaces generated geography. Climate,
+                 coastline it inferred before any simulation starts.
+                 The confirmed coastline replaces generated geography. Climate,
                  terrain relief, rivers, biomes, settlements and lore are then
                  simulated on top of it.</p>
               <label class="btn btn-ghost btn-sm heightfield-file-label"
@@ -2953,7 +2976,7 @@
             <div class="heightfield-upload blank-canvas-entry">
               <span class="eyebrow">Blank canvas</span>
               <strong>Draw a world from scratch</strong>
-              <p>Start from an empty ocean. Raise continents, mountains and
+              <p data-hint>Start from an empty ocean. Raise continents, mountains and
                  valleys with brushes, or scatter a seeded starting shape and
                  sculpt it. Atlas then reads the drawing exactly like an
                  imported heightmap: your coastline and relief are kept, and
@@ -3154,6 +3177,10 @@
                 <svg class="icon"><use href="#i-open"/></svg>
                 <span><strong>Import a map</strong><small>Keep its coasts; simulate the rest</small></span>
               </button>
+              <button type="button" class="home-start-card" data-open-draw>
+                <svg class="icon"><use href="#i-sculpt"/></svg>
+                <span><strong>Draw a world</strong><small>Paint the coasts; simulate the rest</small></span>
+              </button>
               <button type="button" class="home-start-card" data-open-tab="history">
                 <svg class="icon"><use href="#i-rotate"/></svg>
                 <span><strong>Begin with Deep Time</strong><small>Build a geological history first</small></span>
@@ -3323,51 +3350,137 @@
           <button type="button" class="close-modal" id="world-canvas-close" aria-label="Close">&times;</button>
         </div>
         <div class="world-canvas-toolbar">
-          <div class="world-canvas-group" role="group" aria-label="Brushes">
-            <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-land" id="world-canvas-tool-land" aria-pressed="true" title="Land (1)">Land</button>
-            <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-water" id="world-canvas-tool-water" aria-pressed="false" title="Water (2)">Water</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-raise" aria-pressed="false" title="Raise (3)">Raise</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-lower" aria-pressed="false" title="Lower (4)">Lower</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-smooth" aria-pressed="false" title="Smooth (5)">Smooth</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-flatten" aria-pressed="false" title="Flatten (6)">Flatten</button>
-            <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-river" id="world-canvas-tool-river" aria-pressed="false" title="River (7)">River</button>
-            <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-label" id="world-canvas-tool-label" aria-pressed="false" title="Label (8)">Label</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-pan" aria-pressed="false" title="Pan (P)">Pan</button>
+          <div class="wc-group">
+            <span class="wc-group-name">Paint</span>
+            <div class="world-canvas-group" role="group" aria-label="Brushes">
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-land" id="world-canvas-tool-land" aria-pressed="true" title="Land (1): raise open ocean into lowland">Land</button>
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-water" id="world-canvas-tool-water" aria-pressed="false" title="Water (2): return land to open ocean">Water</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-raise" aria-pressed="false" title="Raise (3): build hills; keep painting to go higher">Raise</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-lower" aria-pressed="false" title="Lower (4): carve valleys and basins">Lower</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-smooth" aria-pressed="false" title="Smooth (5): soften relief">Smooth</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-flatten" aria-pressed="false" title="Flatten (6): level ground to the height where the stroke began">Flatten</button>
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-islands" id="world-canvas-tool-islands" aria-pressed="false" title="Islands (I): scatter islets under the brush">Islands</button>
+            </div>
           </div>
-          <label class="world-canvas-group world-canvas-slider">
-            <span>Size <b id="world-canvas-radius-label">40</b></span>
-            <input type="range" id="world-canvas-radius" min="3" max="200" step="1" value="40" aria-label="Brush size">
-          </label>
-          <label class="world-canvas-group world-canvas-slider">
-            <span>Strength</span>
-            <input type="range" id="world-canvas-strength" min="0.05" max="1" step="0.05" value="0.7" aria-label="Brush strength">
-          </label>
-          <label class="world-canvas-group world-canvas-slider">
-            <span>Hard edge</span>
-            <input type="range" id="world-canvas-hardness" min="0" max="1" step="0.05" value="0.5" aria-label="Brush edge hardness">
-          </label>
-          <div class="world-canvas-group" role="group" aria-label="History">
-            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-undo" title="Undo (Ctrl/Cmd+Z)">Undo</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-redo" title="Redo (Ctrl/Cmd+Shift+Z)">Redo</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-clear" title="Return the whole canvas to open ocean">Clear</button>
+          <div class="wc-group">
+            <span class="wc-group-name">Brush</span>
+            <div class="world-canvas-group world-canvas-brush">
+              <label class="world-canvas-slider">
+                <span>Size <b id="world-canvas-radius-label">40</b></span>
+                <input type="range" id="world-canvas-radius" min="3" max="200" step="1" value="40" aria-label="Brush size">
+              </label>
+              <label class="world-canvas-slider">
+                <span>Strength</span>
+                <input type="range" id="world-canvas-strength" min="0.05" max="1" step="0.05" value="0.7" aria-label="Brush strength">
+              </label>
+              <label class="world-canvas-slider">
+                <span>Hard edge</span>
+                <input type="range" id="world-canvas-hardness" min="0" max="1" step="0.05" value="0.5" aria-label="Brush edge hardness">
+              </label>
+            </div>
           </div>
-          <div class="world-canvas-group" role="group" aria-label="Starting shape">
-            <input type="text" inputmode="numeric" class="world-canvas-seed" id="world-canvas-seed" placeholder="seed" aria-label="Starting-shape seed">
-            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-starter" title="Replace the canvas with a seeded starting world to sculpt">Scatter continents</button>
+          <div class="wc-group">
+            <span class="wc-group-name">Shape</span>
+            <div class="world-canvas-group world-canvas-outlines" role="group" aria-label="Outlines">
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-outline" id="world-canvas-tool-outline" aria-pressed="false" title="Outline (9): trace a coast, then fill it">Outline <b id="world-canvas-outline-count" class="world-canvas-count" hidden></b></button>
+              <button type="button" class="btn btn-primary btn-sm" id="world-canvas-fill-land" disabled
+                      title="Turn every closed outline into land: lowland inside, a shallow shelf around it. Higher ground already inside is kept.">Fill land</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-fill-water" disabled
+                      title="Cut every closed outline down to water: a lake, an inland sea, or a strait.">Cut water</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-outline-clear" disabled
+                      title="Discard the drawn outlines without filling them">Discard</button>
+            </div>
           </div>
-          <label class="world-canvas-group switch">
-            <input type="checkbox" id="world-canvas-grid" checked>
-            <span class="switch-text"><strong>Graticule</strong></span>
-          </label>
-          <div class="world-canvas-group" role="group" aria-label="Zoom">
-            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-out" title="Zoom out (-)">&minus;</button>
-            <span id="world-canvas-zoom-label" class="world-canvas-zoom">100%</span>
-            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-in" title="Zoom in (+)">+</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-fit" title="Fit the world (0)">Fit</button>
+          <div class="wc-group">
+            <span class="wc-group-name">Relief</span>
+            <div class="world-canvas-group" role="group" aria-label="Relief">
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-range" id="world-canvas-tool-range" aria-pressed="false"
+                      title="Range (M): draw the spine of a mountain range; Enter or double-click raises it. Brush size sets its breadth, strength its height.">Range</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-roughen"
+                      title="Break straight coasts into inlets and headlands. Only the shoreline moves; press again for more.">Roughen coasts</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-weather"
+                      title="Weather the land: steep slopes shed material into the valleys, so ranges gain foothills and painted edges soften.">Weather</button>
+            </div>
+          </div>
+          <div class="wc-group">
+            <span class="wc-group-name">Features</span>
+            <div class="world-canvas-group" role="group" aria-label="Features">
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-river" id="world-canvas-tool-river" aria-pressed="false" title="River (7): click or drag from source to sea; Enter finishes">River</button>
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-label" id="world-canvas-tool-label" aria-pressed="false" title="Label (8): click to name a place, region, sea, range or river">Label</button>
+            </div>
+          </div>
+          <div class="wc-group">
+            <span class="wc-group-name">Start</span>
+            <div class="world-canvas-group" role="group" aria-label="Starting shape">
+              <select id="world-canvas-template" aria-label="Starting shape template"
+                      title="The shape the seed is poured into. Scattered leaves the noise alone; the others gather land where the name says.">
+                <option value="scatter">Scattered continents</option>
+                <option value="pangaea">Pangaea</option>
+                <option value="twin">Twin continents</option>
+                <option value="archipelago">Archipelago</option>
+                <option value="inland">Inland sea</option>
+                <option value="ring">Ring of lands</option>
+                <option value="poles">Polar caps</option>
+              </select>
+              <input type="text" inputmode="numeric" class="world-canvas-seed" id="world-canvas-seed" placeholder="seed" aria-label="Starting-shape seed">
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-starter" title="Replace the canvas with a seeded starting shape to sculpt">Generate</button>
+            </div>
+          </div>
+          <div class="wc-group">
+            <span class="wc-group-name">Canvas</span>
+            <div class="world-canvas-group" role="group" aria-label="Canvas">
+              <select id="world-canvas-size" aria-label="Canvas size"
+                      title="How finely the world is drawn. Larger canvases hold finer coasts and take longer to fill, roughen and simulate; the very large one is not kept as a draft between sessions, so save it to a file.">
+                <option value="1024x512">Compact · 1024 × 512</option>
+                <option value="2048x1024">Detailed · 2048 × 1024</option>
+                <option value="3072x1536">Vast · 3072 × 1536</option>
+              </select>
+              <label class="switch world-canvas-switch">
+                <input type="checkbox" id="world-canvas-grid" checked>
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-text"><strong>Graticule</strong></span>
+              </label>
+            </div>
+          </div>
+          <div class="wc-group">
+            <span class="wc-group-name">Reference</span>
+            <div class="world-canvas-group world-canvas-trace" role="group" aria-label="Reference image">
+              <label class="btn btn-ghost btn-sm" for="world-canvas-trace-file"
+                     title="Lay a reference image over the canvas at low opacity and trace its coasts. It is never saved into the world.">Trace image
+                <input type="file" id="world-canvas-trace-file" accept="image/*" hidden></label>
+              <input type="range" id="world-canvas-trace-opacity" min="0" max="1" step="0.05" value="0.5" aria-label="Reference image opacity" title="Reference image opacity">
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-trace-clear" disabled title="Remove the reference image">Clear</button>
+            </div>
+          </div>
+          <div class="wc-group">
+            <span class="wc-group-name">View</span>
+            <div class="world-canvas-group" role="group" aria-label="View">
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-pan" aria-pressed="false" title="Pan (P): drag to move; right-drag or hold Space with any tool">Pan</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-out" title="Zoom out (-)">&minus;</button>
+              <span id="world-canvas-zoom-label" class="world-canvas-zoom">100%</span>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-in" title="Zoom in (+)">+</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-fit" title="Fit the whole world (0)">Fit</button>
+            </div>
+          </div>
+          <div class="wc-group wc-group-last">
+            <span class="wc-group-name">History</span>
+            <div class="world-canvas-group" role="group" aria-label="History">
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-undo" title="Undo (Ctrl/Cmd+Z)">Undo</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-redo" title="Redo (Ctrl/Cmd+Shift+Z)">Redo</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-clear" title="Return the whole canvas to open ocean">Clear</button>
+            </div>
           </div>
         </div>
         <div id="world-canvas-stage" class="world-canvas-stage" tabindex="0">
           <canvas id="world-canvas-canvas" aria-label="Blank world canvas: an equirectangular map that wraps east to west"></canvas>
+          <!-- The whole world while zoomed in: where the view sits, and a
+               place to drag it. Hidden at fit zoom, where it would only
+               repeat the canvas. -->
+          <div id="world-canvas-minimap" class="world-canvas-minimap" hidden
+               title="The whole canvas. Drag to move the view.">
+            <canvas id="world-canvas-minimap-canvas" width="220" height="110" aria-hidden="true"></canvas>
+            <div class="world-canvas-minimap-frame" aria-hidden="true"></div>
+          </div>
           <!-- One small form for naming things, placed beside the click. -->
           <form id="world-canvas-label-editor" class="world-canvas-label-editor hidden" aria-label="Label">
             <input type="text" id="world-canvas-label-text" maxlength="80" placeholder="Name"
@@ -3389,6 +3502,7 @@
         <div class="modal-foot world-canvas-foot">
           <p id="world-canvas-hint" class="side-note"></p>
           <p id="world-canvas-status" class="world-canvas-status"></p>
+          <p id="world-canvas-readout" class="world-canvas-readout" aria-live="off"></p>
           <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-open" title="Reopen a drawing saved from this canvas">Open drawing</button>
           <input type="file" id="world-canvas-file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Choose a saved drawing">
           <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-download" title="Save the drawing as a grayscale heightmap PNG">Save drawing</button>
@@ -3625,7 +3739,7 @@
 
           <section class="manual-limits">
             <h3>App settings</h3>
-            <p>The gear beside <strong>Help &amp; learn</strong>, or
+            <p>The gear beside <strong>Help</strong>, or
               <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>,</kbd>. It changes how Atlas
               Studio looks and behaves on this computer, and nothing else.</p>
             <ul>
@@ -3717,6 +3831,9 @@
   <script src="world-panel-manager.js"></script>
   <script src="units.js"></script>
   <script src="formatting.js"></script>
+  <!-- Hover hints: the product-wide tooltip and the marks that fold standing
+       explanations away. DOM-only; it never reads a controller. -->
+  <script src="ui-hints.js"></script>
   <script src="dialogs.js"></script>
   <script src="library.js"></script>
   <script src="generation-jobs.js"></script>
@@ -3763,5 +3880,11 @@
   <script src="editor.js"></script>
   <script src="dashboard-shell.js"></script>
   <script src="app.js"></script>
+  <!-- The command surface: palette, world switcher, map keys, ambient desk.
+       Loads after the controllers because it only dispatches to them. -->
+  <script src="atlas-command.js"></script>
+  <!-- Map extras: minimap, split view, time strip. Drawn inside the map stage
+       so they pan and zoom with it; they only read the transform back. -->
+  <script src="map-extras.js"></script>
 </body>
 </html>

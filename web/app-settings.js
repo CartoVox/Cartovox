@@ -525,6 +525,8 @@
       'atlas.creationChecklist',
       'atlas.createRoute',
       'atlas.capabilityTourDismissed.v1',
+      'atlasStudio.commandRecent.v1',
+      'atlasStudio.mapMinimap',
       'atlasStudio.dismissedUpdateVersion',
       'atlasStudio.desktopWelcomeVersion',
       'atlasStudio.localDiagnosticsEnabled.v1',
@@ -852,23 +854,56 @@
       if (nameInput && nameInput.value !== draft.name) nameInput.value = draft.name;
       fields.replaceChildren();
       CUSTOM_THEME_TOKENS.forEach(key => {
+        /* A swatch that opens the native picker, and a hex field beside it
+           for people whose picker never closes or who paste values in. Both
+           write the same token; the swatch shows the draft's colour. */
         const label = doc.createElement('label');
         label.className = 'custom-theme-field';
-        const caption = doc.createElement('span');
-        caption.textContent = key.replace(/^--/, '');
+        const colour = (draft.tokens[key] || '#000000').slice(0, 7);
+        const swatch = doc.createElement('span');
+        swatch.className = 'custom-theme-swatch';
+        swatch.style.background = colour;
         const input = doc.createElement('input');
         input.type = 'color';
         input.dataset.themeToken = key;
-        input.value = (draft.tokens[key] || '#000000').slice(0, 7);
-        label.append(input, caption);
+        input.value = colour;
+        input.setAttribute('aria-label', `${key.replace(/^--/, '')} colour`);
+        swatch.appendChild(input);
+        const caption = doc.createElement('span');
+        caption.className = 'custom-theme-token';
+        caption.textContent = key.replace(/^--/, '');
+        const hex = doc.createElement('input');
+        hex.type = 'text';
+        hex.className = 'custom-theme-hex';
+        hex.dataset.themeHex = key;
+        hex.value = colour;
+        hex.maxLength = 7;
+        hex.spellcheck = false;
+        hex.setAttribute('aria-label', `${key.replace(/^--/, '')} hex value`);
+        label.append(swatch, caption, hex);
         fields.appendChild(label);
       });
+    }
+
+    function syncDraftField(key, colour) {
+      const fields = doc.getElementById('custom-theme-fields');
+      if (!fields) return;
+      const swatch = fields.querySelector(`[data-theme-token="${key}"]`);
+      const hex = fields.querySelector(`[data-theme-hex="${key}"]`);
+      if (swatch) {
+        if (swatch.value !== colour) swatch.value = colour;
+        if (swatch.parentElement) swatch.parentElement.style.background = colour;
+      }
+      if (hex && hex.value.toLowerCase() !== colour.toLowerCase()
+          && doc.activeElement !== hex) hex.value = colour;
     }
 
     function openDraft(theme) {
       draft = theme;
       renderDraftFields();
       previewDraft();
+      doc.getElementById('custom-theme-editor')
+        ?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
       const check = validateTheme(draft, {
         existing: customThemes, replacing: true,
         baseTokens: baseTokensFor(draft.base),
@@ -1159,11 +1194,22 @@
       reader.readAsText(file);
     });
 
+    const applyDraftColour = (key, value) => {
+      if (!draft || !/^#[0-9a-f]{6}$/i.test(value || '')) return false;
+      draft.tokens[key] = value.toLowerCase();
+      syncDraftField(key, draft.tokens[key]);
+      previewDraft();
+      return true;
+    };
     dialog.addEventListener('input', event => {
       const swatch = event.target.closest('[data-theme-token]');
       if (swatch && draft) {
-        draft.tokens[swatch.dataset.themeToken] = swatch.value;
-        previewDraft();
+        applyDraftColour(swatch.dataset.themeToken, swatch.value);
+        return;
+      }
+      const hex = event.target.closest('[data-theme-hex]');
+      if (hex && draft) {
+        applyDraftColour(hex.dataset.themeHex, hex.value.trim());
         return;
       }
       if (event.target.id === 'custom-theme-name' && draft) {
@@ -1173,6 +1219,15 @@
 
     dialog.addEventListener('change', event => {
       const input = event.target;
+      const swatch = input.closest?.('[data-theme-token]');
+      if (swatch && draft) { applyDraftColour(swatch.dataset.themeToken, swatch.value); return; }
+      const hex = input.closest?.('[data-theme-hex]');
+      if (hex && draft) {
+        if (!applyDraftColour(hex.dataset.themeHex, hex.value.trim())) {
+          hex.value = draft.tokens[hex.dataset.themeHex] || '';
+        }
+        return;
+      }
       if (!input.name) return;
 
       // A generation default is not ours to store. Move the control Create

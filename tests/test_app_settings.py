@@ -75,6 +75,8 @@ STATE_OWNERSHIP = {
     "atlas.creationChecklist": ("creation-checklist.js", CLEAR, ""),
     "atlas.createRoute": ("create-routing.js", CLEAR, ""),
     "atlas.capabilityTourDismissed.v1": ("app.js", CLEAR, ""),
+    "atlasStudio.commandRecent.v1": ("atlas-command.js", CLEAR, ""),
+    "atlasStudio.mapMinimap": ("map-extras.js", CLEAR, ""),
     "atlasStudio.dismissedUpdateVersion": (
         "desktop-integration.js", CLEAR, ""),
     "atlasStudio.desktopWelcomeVersion": (

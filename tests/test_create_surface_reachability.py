@@ -131,6 +131,7 @@ BRIEF = {
 
     # --- always on screen once a route resolves ---------------------------
     "create-route-change": PERSISTENT,
+    "btn-create-draw-world": PERSISTENT,
     "create-route-why": PERSISTENT,
     "brief-domestication-hearths": PERSISTENT,
     "capability-task:import_map": PERSISTENT,
@@ -393,11 +394,12 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 117, (
+    assert controls <= 118, (
         f"Create now identifies {controls} controls; the plan was written "
         "against 96, plus two contract disclosures, the two deliberate "
         "celestial controls, the Create-wide reset, the Deep Time "
-        "feedback model, and the thesis example button. Re-measure "
+        "feedback model, the thesis example button, and the draw-your-own "
+        "door beside the import door on the route strip. Re-measure "
         "before continuing.")
 
 

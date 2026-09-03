@@ -126,17 +126,24 @@
         const nav = doc.getElementById?.('settings-group-nav');
         if (!body) return;
         const groups = state.settingsSchema || [];
+        /* Group names arrive as the config's own section banners, in
+           capitals. The sheet reads them in sentence case. */
+        const groupTitle = name => {
+          const text = String(name || '').replace(/\b([A-Z]{3,})\b/g,
+            word => word.charAt(0) + word.slice(1).toLowerCase());
+          return text.charAt(0).toUpperCase() + text.slice(1);
+        };
         if (nav) {
           nav.innerHTML = groups.map(group =>
             `<a href="#sg-${cssId(group.id)}" class="settings-nav-link">${
-              escapeHtml(group.name)} <span>${group.fields.length}</span></a>`
+              escapeHtml(groupTitle(group.name))} <span>${group.fields.length}</span></a>`
           ).join('');
         }
         body.innerHTML = groups.map(group => `
           <details class="settings-group" id="sg-${cssId(group.id)}"
                    data-settings-group="${escapeHtml(group.id)}"
                    ${state.settingsGroupOpen.has(group.id) ? 'open' : ''}>
-            <summary><h3>${escapeHtml(group.name)}</h3><span class="settings-group-count">${
+            <summary><h3>${escapeHtml(groupTitle(group.name))}</h3><span class="settings-group-count">${
               group.fields.length} options</span></summary>
             <div class="settings-fields">
               ${group.fields.map(renderSettingField).join('')}

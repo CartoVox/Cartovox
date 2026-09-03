@@ -16,6 +16,7 @@
 
   function create(context = {}) {
     const doc = context.document;
+    const win = context.window || (typeof window !== 'undefined' ? window : null);
     const state = context.state || {};
     const request = context.fetch;
     const escapeHtml = formatting.escapeHtml;
@@ -40,8 +41,191 @@
         overlay: doc.getElementById('travel-route-overlay'),
         empty: doc.getElementById('travel-map-empty'),
         results: doc.getElementById('travel-results'),
+        map: doc.getElementById('travel-map'),
+        stage: doc.getElementById('travel-map-stage'),
+        mapView: doc.getElementById('travel-map-view'),
+        zoomIn: doc.getElementById('travel-zoom-in'),
+        zoomOut: doc.getElementById('travel-zoom-out'),
+        zoomFit: doc.getElementById('travel-zoom-fit'),
       };
     }
+
+    /* --- the map beneath the route ----------------------------------------
+       The journey is solved from the saved simulation whichever drawing is
+       shown, so the choice is purely what the author wants to read the road
+       against: relief, biomes, rivers, realms, roads. */
+    /* [file, label, scaled view]. The third entry names the view the
+       scaled-map endpoint can redraw from the saved fields; when the author
+       zooms past the drawing's own pixels the stage swaps to it. */
+    const TRAVEL_MAP_VIEWS = Object.freeze([
+      ['01_relief', 'Physical relief', 'relief'],
+      ['02_biomes', 'Biomes', 'biomes'],
+      ['10_drainage', 'Rivers and drainage', 'drainage'],
+      ['12_civilisation', 'Realms and roads', 'realms'],
+      ['06_temperature_annual', 'Annual temperature', 'temperature'],
+      ['07_precipitation_annual', 'Annual rainfall', 'precipitation'],
+      ['11_ocean_currents', 'Ocean currents', null],
+      ['17_soils', 'Soils', 'soils'],
+      ['19_resources', 'Resources', 'resources'],
+      ['04_tectonics', 'Tectonic plates', null],
+    ]);
+    const TRAVEL_MAP_VIEW_KEY = 'atlasStudio.travelMapView';
+    const storage = context.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+
+    function readTravelMapView() {
+      try {
+        const saved = storage?.getItem?.(TRAVEL_MAP_VIEW_KEY);
+        return TRAVEL_MAP_VIEWS.some(([id]) => id === saved) ? saved : '01_relief';
+      } catch (_error) { return '01_relief'; }
+    }
+
+    let travelMapFile = '01_relief';
+    let travelMapDetail = 1;
+
+
+    function applyTravelMapView(id) {
+      const el = travelElements();
+      if (!el.image || !state.activeWorldId) return;
+      const chosen = TRAVEL_MAP_VIEWS.some(([key]) => key === id) ? id : '01_relief';
+      travelMapFile = chosen;
+      travelMapDetail = 1;
+      const world = encodeURIComponent(state.activeWorldId);
+      el.image.src = `/api/worlds/${world}/file/${chosen}.png`;
+      try { storage?.setItem?.(TRAVEL_MAP_VIEW_KEY, chosen); } catch (_error) { /* private mode */ }
+      syncTravelMapDetail();
+    }
+
+    /* Past 2x the drawing is just bigger pixels; a redrawn map is not. The
+       swap keeps the same frame, so the route does not move. */
+    function syncTravelMapDetail() {
+      const el = travelElements();
+      if (!el.image || !state.activeWorldId) return;
+      const wanted = view.scale >= 4 ? 3 : view.scale >= 2 ? 2 : 1;
+      if (wanted === travelMapDetail) return;
+      const row = TRAVEL_MAP_VIEWS.find(([key]) => key === travelMapFile);
+      if (wanted > 1 && !row?.[2]) return;
+      travelMapDetail = wanted;
+      const world = encodeURIComponent(state.activeWorldId);
+      const probe = new win.Image();
+      probe.onload = () => { if (travelMapDetail === wanted) el.image.src = probe.src; };
+      if (wanted > 1) {
+        probe.src = `/api/worlds/${world}/scaled-map?view=${encodeURIComponent(row[2])}&scale=${wanted}`;
+      } else {
+        probe.src = `/api/worlds/${world}/file/${travelMapFile}.png`;
+      }
+    }
+
+    function fillTravelMapViews() {
+      const el = travelElements();
+      if (!el.mapView) return;
+      const current = readTravelMapView();
+      el.mapView.innerHTML = TRAVEL_MAP_VIEWS.map(([id, label]) =>
+        `<option value="${id}"${id === current ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+      el.mapView.disabled = false;
+    }
+
+    /* --- pan and zoom --------------------------------------------------------
+       One transform on the stage. Coordinates are kept in stage pixels at
+       scale 1, which is the map's own box, so a fit is a bounding-box sum. */
+    const view = { scale: 1, x: 0, y: 0, min: 1, max: 6, drag: null };
+
+    function applyTravelView(settle) {
+      const el = travelElements();
+      if (!el.stage) return;
+      el.stage.classList.toggle('is-settling', !!settle);
+      el.stage.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+      el.stage.style.setProperty('--travel-zoom', String(view.scale));
+      syncTravelMapDetail();
+    }
+
+    function clampTravelView() {
+      const el = travelElements();
+      const box = el.map?.getBoundingClientRect();
+      if (!box) return;
+      view.scale = Math.min(view.max, Math.max(view.min, view.scale));
+      const width = box.width * view.scale;
+      const height = box.height * view.scale;
+      view.x = Math.min(0, Math.max(box.width - width, view.x));
+      view.y = Math.min(0, Math.max(box.height - height, view.y));
+    }
+
+    function zoomTravelAt(factor, clientX, clientY, settle) {
+      const el = travelElements();
+      const box = el.map?.getBoundingClientRect();
+      if (!box) return;
+      const px = clientX == null ? box.width / 2 : clientX - box.left;
+      const py = clientY == null ? box.height / 2 : clientY - box.top;
+      const next = Math.min(view.max, Math.max(view.min, view.scale * factor));
+      const ratio = next / view.scale;
+      view.x = px - (px - view.x) * ratio;
+      view.y = py - (py - view.y) * ratio;
+      view.scale = next;
+      clampTravelView();
+      applyTravelView(settle);
+    }
+
+    function resetTravelView(settle) {
+      view.scale = 1; view.x = 0; view.y = 0;
+      applyTravelView(settle);
+    }
+
+    function fitTravelRoute(coordinates, settle = true) {
+      const el = travelElements();
+      const box = el.map?.getBoundingClientRect();
+      const points = (coordinates || []).map(point => ({
+        x: (Number(point[0]) + 180) / 360, y: (90 - Number(point[1])) / 180,
+      })).filter(point => Number.isFinite(point.x) && Number.isFinite(point.y));
+      if (!box || !box.width || points.length < 2) { resetTravelView(settle); return; }
+      const xs = points.map(p => p.x); const ys = points.map(p => p.y);
+      const minX = Math.min(...xs) * box.width, maxX = Math.max(...xs) * box.width;
+      const minY = Math.min(...ys) * box.height, maxY = Math.max(...ys) * box.height;
+      const pad = 0.18;
+      const spanX = Math.max(maxX - minX, box.width * 0.12);
+      const spanY = Math.max(maxY - minY, box.height * 0.12);
+      const scale = Math.min(view.max, Math.max(view.min,
+        Math.min(box.width / (spanX * (1 + pad * 2)), box.height / (spanY * (1 + pad * 2)))));
+      view.scale = scale;
+      view.x = box.width / 2 - ((minX + maxX) / 2) * scale;
+      view.y = box.height / 2 - ((minY + maxY) / 2) * scale;
+      clampTravelView();
+      applyTravelView(settle);
+    }
+
+    const viewHandlers = {
+      wheel(event) {
+        if (!state.activeWorldId) return;
+        event.preventDefault();
+        const factor = Math.exp(-event.deltaY * 0.0015);
+        zoomTravelAt(factor, event.clientX, event.clientY, false);
+      },
+      pointerDown(event) {
+        if (event.button !== 0 || !state.activeWorldId) return;
+        const el = travelElements();
+        view.drag = { x: event.clientX, y: event.clientY, vx: view.x, vy: view.y };
+        el.stage?.classList.add('is-panning');
+        el.stage?.setPointerCapture?.(event.pointerId);
+      },
+      pointerMove(event) {
+        if (!view.drag) return;
+        view.x = view.drag.vx + (event.clientX - view.drag.x);
+        view.y = view.drag.vy + (event.clientY - view.drag.y);
+        clampTravelView();
+        applyTravelView(false);
+      },
+      pointerUp() {
+        view.drag = null;
+        travelElements().stage?.classList.remove('is-panning');
+      },
+      zoomIn() { zoomTravelAt(1.6, null, null, true); },
+      zoomOut() { zoomTravelAt(1 / 1.6, null, null, true); },
+      fit() {
+        const route = state.travelResult?.route;
+        if (route?.coordinates?.length > 1 && view.scale > 1.01) resetTravelView(true);
+        else if (route?.coordinates?.length > 1) fitTravelRoute(route.coordinates, true);
+        else resetTravelView(true);
+      },
+      mapView(event) { applyTravelMapView(event.target.value); },
+    };
 
     function resetTravelLab() {
       state.travelCatalog = null;
@@ -53,8 +237,9 @@
       if (el.mode) el.mode.innerHTML = '<option value="">Open a world first</option>';
       if (el.season) el.season.innerHTML = '<option value="">Open a world first</option>';
       if (el.profile) el.profile.innerHTML = '<option value="">Open a world first</option>';
-      [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.swap]
+      [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.swap, el.mapView]
         .forEach(control => { if (control) control.disabled = true; });
+      resetTravelView(false);
       if (el.solve) el.solve.disabled = true;
       if (el.saveCampaign) el.saveCampaign.disabled = true;
       if (el.note) el.note.textContent = 'Commit or open a generated world to begin.';
@@ -125,7 +310,9 @@
           `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
         el.profile.innerHTML = (catalog.profiles || [{ id: 'balanced', label: 'Balanced' }]).map(row =>
           `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
-        el.image.src = `/api/worlds/${encodeURIComponent(state.activeWorldId)}/file/01_relief.png`;
+        fillTravelMapViews();
+        applyTravelMapView(readTravelMapView());
+        resetTravelView(false);
         el.empty?.classList.add('hidden');
         el.overlay.innerHTML = '';
         if (el.note) el.note.textContent = catalog.note;
@@ -163,6 +350,8 @@
       const last = route.coordinates[route.coordinates.length - 1];
       const marker = (point, cls) => `<circle class="${cls}" cx="${((point[0] + 180) / 360 * 1000).toFixed(2)}" cy="${((90 - point[1]) / 180 * 500).toFixed(2)}" r="6"></circle>`;
       el.overlay.innerHTML = polylines + marker(first, 'travel-route-start') + marker(last, 'travel-route-end');
+      /* A world is huge and a journey is not: bring the road into view. */
+      fitTravelRoute(route?.coordinates, true);
     }
 
     function travelElevationChart(profile) {
@@ -367,6 +556,15 @@
       el.saveCampaign?.addEventListener('click', handlers.saveCampaign);
       el.results?.addEventListener('click', handlers.results);
       el.swap?.addEventListener('click', handlers.swap);
+      el.map?.addEventListener('wheel', viewHandlers.wheel, { passive: false });
+      el.stage?.addEventListener('pointerdown', viewHandlers.pointerDown);
+      el.stage?.addEventListener('pointermove', viewHandlers.pointerMove);
+      el.stage?.addEventListener('pointerup', viewHandlers.pointerUp);
+      el.stage?.addEventListener('pointercancel', viewHandlers.pointerUp);
+      el.zoomIn?.addEventListener('click', viewHandlers.zoomIn);
+      el.zoomOut?.addEventListener('click', viewHandlers.zoomOut);
+      el.zoomFit?.addEventListener('click', viewHandlers.fit);
+      el.mapView?.addEventListener('change', viewHandlers.mapView);
       initialized = true;
       return controller;
     }
@@ -380,6 +578,15 @@
       el.saveCampaign?.removeEventListener('click', handlers.saveCampaign);
       el.results?.removeEventListener('click', handlers.results);
       el.swap?.removeEventListener('click', handlers.swap);
+      el.map?.removeEventListener('wheel', viewHandlers.wheel);
+      el.stage?.removeEventListener('pointerdown', viewHandlers.pointerDown);
+      el.stage?.removeEventListener('pointermove', viewHandlers.pointerMove);
+      el.stage?.removeEventListener('pointerup', viewHandlers.pointerUp);
+      el.stage?.removeEventListener('pointercancel', viewHandlers.pointerUp);
+      el.zoomIn?.removeEventListener('click', viewHandlers.zoomIn);
+      el.zoomOut?.removeEventListener('click', viewHandlers.zoomOut);
+      el.zoomFit?.removeEventListener('click', viewHandlers.fit);
+      el.mapView?.removeEventListener('change', viewHandlers.mapView);
       initialized = false;
     }
 
@@ -394,6 +601,9 @@
       load: loadTravelLab,
       svgGeometry: travelSvgGeometry,
       renderGeometry: renderTravelRouteGeometry,
+      fitRoute: fitTravelRoute,
+      setMapView: applyTravelMapView,
+      mapViews: TRAVEL_MAP_VIEWS,
       elevationChart: travelElevationChart,
       showRouteChoice: showTravelRouteChoice,
       solve: solveTravelRoute,

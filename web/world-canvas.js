@@ -80,12 +80,32 @@
         label: 'River', key: '7',
         hint: 'Click or drag from source to sea; Enter or double-click finishes and carves a valley the simulation routes water along. Click a river to select it, Delete removes the line (Undo also restores the ground).',
       }),
+      islands: Object.freeze({
+        label: 'Islands', key: 'i',
+        hint: 'Scatter islets under the brush: click for a few, drag for a chain. Brush size sets the spread, strength how many.',
+      }),
+      range: Object.freeze({
+        label: 'Range', key: 'm',
+        hint: 'Draw the spine of a mountain range: click for bends, drag for detail; Enter or a double-click raises it. Brush size is its breadth, strength its height.',
+      }),
+      outline: Object.freeze({
+        label: 'Outline', key: '9',
+        hint: 'Trace a coast: click for corners, drag for detail; Enter, a double-click, or clicking the first point closes it. Draw as many as you like, then fill them all with land, or cut them as water.',
+      }),
       label: Object.freeze({
         label: 'Label', key: '8',
         hint: 'Click to name a place, region, sea, range or river. Drag a label to move it; click one to edit or delete it.',
       }),
     });
     const TOOL_IDS = Object.freeze(Object.keys(TOOLS));
+    const MAX_OUTLINES = 64;
+    const MAX_RANGE_POINTS = 400;
+    const CANVAS_SIZES = Object.freeze({
+      '1024x512': Object.freeze([1024, 512]),
+      '2048x1024': Object.freeze([2048, 1024]),
+      '3072x1536': Object.freeze([3072, 1536]),
+    });
+    const MAX_OUTLINE_POINTS = 600;
     const PAINT_TOOLS = Object.freeze(
       ['land', 'water', 'raise', 'lower', 'smooth', 'flatten']);
     const LABEL_KINDS = Object.freeze({
@@ -355,6 +375,343 @@
       return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
     }
 
+    function normaliseOutlines(raw, width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
+      if (!Array.isArray(raw)) return [];
+      const outlines = [];
+      for (const outline of raw) {
+        const source = Array.isArray(outline?.points) ? outline.points : [];
+        const points = [];
+        for (const point of source) {
+          const x = Number(point?.[0]);
+          const y = Number(point?.[1]);
+          if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+          points.push([Math.round(x * 100) / 100,
+            Math.round(Math.min(height, Math.max(0, y)) * 100) / 100]);
+        }
+        if (points.length >= 3) outlines.push({ points: decimatePoints(points, MAX_OUTLINE_POINTS) });
+        if (outlines.length >= MAX_OUTLINES) break;
+      }
+      return outlines;
+    }
+
+    /* Even-odd scanline fill of one closed outline into a byte mask. The
+       canvas wraps east to west, so x is wrapped rather than clipped. */
+    function rasterOutline(points, width, height, mask) {
+      const n = points.length;
+      if (n < 3) return;
+      let minY = height; let maxY = -1;
+      for (const point of points) { minY = Math.min(minY, point[1]); maxY = Math.max(maxY, point[1]); }
+      const y0 = Math.max(0, Math.floor(minY));
+      const y1 = Math.min(height - 1, Math.ceil(maxY));
+      const crossings = [];
+      for (let py = y0; py <= y1; py += 1) {
+        const yc = py + 0.5;
+        crossings.length = 0;
+        for (let i = 0; i < n; i += 1) {
+          const a = points[i];
+          const b = points[(i + 1) % n];
+          if ((a[1] <= yc && b[1] > yc) || (b[1] <= yc && a[1] > yc)) {
+            crossings.push(a[0] + (yc - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+          }
+        }
+        crossings.sort((u, v) => u - v);
+        for (let c = 0; c + 1 < crossings.length; c += 2) {
+          const xs = Math.max(-width, Math.round(crossings[c]));
+          const xe = Math.min(2 * width, Math.round(crossings[c + 1]) - 1);
+          for (let px = xs; px <= xe; px += 1) mask[py * width + wrapX(px, width)] = 1;
+        }
+      }
+    }
+
+    /* A separable box blur of a mask, wrapping in x, returning 0..1. */
+    function blurMask(mask, width, height, radius) {
+      const r = Math.max(1, Math.round(radius));
+      const tmp = new Float32Array(width * height);
+      const out = new Float32Array(width * height);
+      const span = 2 * r + 1;
+      for (let y = 0; y < height; y += 1) {
+        const row = y * width;
+        let acc = 0;
+        for (let k = -r; k <= r; k += 1) acc += mask[row + wrapX(k, width)];
+        for (let x = 0; x < width; x += 1) {
+          tmp[row + x] = acc / span;
+          acc += mask[row + wrapX(x + r + 1, width)] - mask[row + wrapX(x - r, width)];
+        }
+      }
+      for (let x = 0; x < width; x += 1) {
+        let acc = 0;
+        for (let k = -r; k <= r; k += 1) acc += tmp[Math.min(height - 1, Math.max(0, k)) * width + x];
+        for (let y = 0; y < height; y += 1) {
+          out[y * width + x] = acc / span;
+          const add = Math.min(height - 1, y + r + 1);
+          const drop = Math.max(0, y - r);
+          acc += tmp[add * width + x] - tmp[drop * width + x];
+        }
+      }
+      return out;
+    }
+
+    /* Fill closed outlines with land (or cut them as water). Inside becomes
+       lowland with a little texture; a soft shelf falls away outside so the
+       coast reads as a coast rather than a cliff into the abyss. Existing
+       higher ground inside a land fill is kept. */
+    function fillOutlines(field, width, height, outlines, mode = 'land', seed = 1) {
+      const mask = new Uint8Array(width * height);
+      outlines.forEach(outline => rasterOutline(outline.points, width, height, mask));
+      const near = blurMask(mask, width, height, 5);
+      const far = blurMask(mask, width, height, 16);
+      let x0 = width; let y0 = height; let x1 = -1; let y1 = -1; let changed = false;
+      const shelfTop = SEA_LEVEL - 0.012;
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const i = y * width + x;
+          const inside = mask[i] === 1;
+          const edge = Math.max(near[i], far[i] * 0.7);
+          if (!inside && edge < 0.02) continue;
+          const current = field[i];
+          let next = current;
+          if (mode === 'land') {
+            if (inside) {
+              const texture = (valueNoise(x / width * 40, y / height * 20, 40, seed) - 0.5) * 0.05;
+              const core = LAND_LEVEL + texture;
+              const beach = SEA_LEVEL + 0.012 + (core - SEA_LEVEL - 0.012) * clamp01((near[i] - 0.5) * 2.2);
+              next = Math.max(current, beach);
+            } else {
+              const shelf = OCEAN_LEVEL + (shelfTop - OCEAN_LEVEL) * clamp01(edge * 1.1);
+              next = Math.max(current, shelf);
+            }
+          } else if (inside) {
+            const depth = OCEAN_LEVEL + 0.05 + (SEA_LEVEL - 0.03 - OCEAN_LEVEL - 0.05) * clamp01(1 - near[i]);
+            next = Math.min(current, depth);
+          } else {
+            const shore = SEA_LEVEL + (LAND_LEVEL - SEA_LEVEL) * clamp01(1 - edge * 0.9);
+            next = current > SEA_LEVEL ? Math.min(current, Math.max(SEA_LEVEL + 0.01, shore)) : current;
+          }
+          if (next !== current) {
+            field[i] = clamp01(next);
+            changed = true;
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+          }
+        }
+      }
+      return changed ? { x0, y0, x1, y1, changed } : null;
+    }
+
+    /* Break straight coasts into inlets and headlands: fractal noise, spent
+       only in the band around sea level so the interior keeps its relief. */
+    function roughenCoasts(field, width, height, seed = 1, amount = 12) {
+      /* Domain warp: every cell near the shore reads its height from a
+         nearby point chosen by low-frequency noise, so the coastline itself
+         wanders into inlets and headlands instead of the ground merely
+         getting bumpy. Two octaves so bays carry smaller notches. */
+      const band = 0.2;
+      const source = Float32Array.from(field);
+      let changed = false;
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const i = y * width + x;
+          const d = source[i] - SEA_LEVEL;
+          if (Math.abs(d) >= band) continue;
+          const weight = 1 - Math.abs(d) / band;
+          const u = x / width; const v = y / height;
+          const dx = (valueNoise(u * 36, v * 18, 36, seed) - 0.5) * 2 * amount
+            + (valueNoise(u * 110, v * 55, 110, seed + 5) - 0.5) * amount * 0.6;
+          const dy = (valueNoise(u * 36, v * 18 + 0.37, 36, seed + 11) - 0.5) * 2 * amount
+            + (valueNoise(u * 110, v * 55 + 0.61, 110, seed + 17) - 0.5) * amount * 0.6;
+          const sx = wrapX(Math.round(x + dx * weight), width);
+          const sy = Math.min(height - 1, Math.max(0, Math.round(y + dy * weight)));
+          const next = source[sy * width + sx];
+          if (next !== field[i]) { field[i] = next; changed = true; }
+        }
+      }
+      return changed;
+    }
+
+    /* A mountain range along a drawn spine: a ridge profile across it, a
+       taper at both ends, noise along it for peaks and passes, and low
+       foothills that make land under the range where there was sea. */
+    function raiseRange(field, width, height, points, options = {}) {
+      if (!Array.isArray(points) || points.length < 2) return null;
+      const half = Math.max(4, Number(options.halfWidth) || 30);
+      const reach = half * 1.9;
+      const crest = 0.16 + 0.26 * clamp01(Number(options.strength ?? 0.7));
+      const seed = Number(options.seed) || 1;
+      const lengths = [0];
+      for (let i = 1; i < points.length; i += 1) {
+        lengths.push(lengths[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+      }
+      const total = lengths[lengths.length - 1] || 1;
+      let bx0 = Infinity; let by0 = Infinity; let bx1 = -Infinity; let by1 = -Infinity;
+      for (const point of points) {
+        bx0 = Math.min(bx0, point[0]); bx1 = Math.max(bx1, point[0]);
+        by0 = Math.min(by0, point[1]); by1 = Math.max(by1, point[1]);
+      }
+      const x0 = Math.floor(bx0 - reach); const x1 = Math.ceil(bx1 + reach);
+      const y0 = Math.max(0, Math.floor(by0 - reach)); const y1 = Math.min(height - 1, Math.ceil(by1 + reach));
+      let changed = false;
+      for (let py = y0; py <= y1; py += 1) {
+        for (let px = x0; px <= x1; px += 1) {
+          const cx = px + 0.5; const cy = py + 0.5;
+          let best = Infinity; let along = 0;
+          for (let i = 1; i < points.length; i += 1) {
+            const ax = points[i - 1][0]; const ay = points[i - 1][1];
+            const dx = points[i][0] - ax; const dy = points[i][1] - ay;
+            const len2 = dx * dx + dy * dy || 1;
+            const t = Math.max(0, Math.min(1, ((cx - ax) * dx + (cy - ay) * dy) / len2));
+            const d = Math.hypot(cx - (ax + dx * t), cy - (ay + dy * t));
+            if (d < best) { best = d; along = (lengths[i - 1] + t * Math.sqrt(len2)) / total; }
+          }
+          if (best > reach) continue;
+          const index = py * width + wrapX(px, width);
+          const current = field[index];
+          const wobble = (valueNoise(px / width * 90, py / height * 45, 90, seed + 3) - 0.5) * half * 0.5;
+          const u = clamp01((best + wobble) / half);
+          const taper = smoothstep(0, 0.1, along) * smoothstep(1, 0.9, along);
+          const peaks = 0.65 + 0.7 * valueNoise(px / width * 70, py / height * 35, 70, seed);
+          const ridge = Math.pow(1 - u * u, 1.6) * crest * taper * peaks;
+          const footU = clamp01(best / reach);
+          const foothill = LAND_LEVEL - 0.035 + 0.05 * (1 - footU) * taper;
+          let next = current;
+          if (u < 1) next = Math.max(current, Math.max(foothill, LAND_LEVEL - 0.02) + ridge);
+          else if (foothill > current) next = current + (foothill - current) * (1 - footU) * taper;
+          next = clamp01(next);
+          if (next !== current) { field[index] = next; changed = true; }
+        }
+      }
+      return changed ? { x0, y0, x1, y1, changed } : null;
+    }
+
+    /* Islets scattered inside the brush: a handful of soft land stamps. */
+    function sprinkleIslands(field, width, height, cx, cy, radius, strength, seed) {
+      const random = mulberry32(seed);
+      const count = Math.max(1, Math.round((1 + radius / 18) * (0.5 + strength)));
+      let rect = null;
+      for (let k = 0; k < count; k += 1) {
+        const angle = random() * Math.PI * 2;
+        const distance = Math.sqrt(random()) * radius * 0.9;
+        const islet = Math.max(2.5, radius * (0.07 + random() * 0.16));
+        const stamped = stamp(field, width, height, {
+          tool: 'land', x: cx + Math.cos(angle) * distance, y: cy + Math.sin(angle) * distance,
+          radius: islet, strength: 1, hardness: 0.25 + random() * 0.3,
+        });
+        if (random() < 0.4) {
+          stamp(field, width, height, {
+            tool: 'raise', x: cx + Math.cos(angle) * distance, y: cy + Math.sin(angle) * distance,
+            radius: islet * 0.5, strength: 1.5, hardness: 0.2,
+          });
+        }
+        rect = rect ? {
+          x0: Math.min(rect.x0, stamped.x0), y0: Math.min(rect.y0, stamped.y0),
+          x1: Math.max(rect.x1, stamped.x1), y1: Math.max(rect.y1, stamped.y1),
+          changed: rect.changed || stamped.changed,
+        } : stamped;
+      }
+      return rect;
+    }
+
+    /* Thermal weathering: ground steeper than the talus angle sheds material
+       downhill. A few passes turn painted walls into slopes and give ranges
+       their foothills, without touching the sea floor. */
+    function weatherField(field, width, height, passes = 12, talus = null, rate = 0.6) {
+      /* The talus angle is per cell, so it scales with the canvas: a finer
+         canvas has gentler steps for the same slope. */
+      const slopeLimit = talus == null ? 0.014 * (1024 / Math.max(1, width)) : talus;
+      let changed = false;
+      const delta = new Float32Array(width * height);
+      for (let pass = 0; pass < passes; pass += 1) {
+        delta.fill(0);
+        for (let y = 0; y < height; y += 1) {
+          for (let x = 0; x < width; x += 1) {
+            const i = y * width + x;
+            const h = field[i];
+            if (h <= SEA_LEVEL - 0.02) continue;
+            let lowest = h; let target = -1;
+            const neighbours = [
+              y > 0 ? i - width : -1, y < height - 1 ? i + width : -1,
+              y * width + wrapX(x - 1, width), y * width + wrapX(x + 1, width),
+            ];
+            for (const n of neighbours) {
+              if (n >= 0 && field[n] < lowest) { lowest = field[n]; target = n; }
+            }
+            const drop = h - lowest;
+            if (target < 0 || drop <= slopeLimit) continue;
+            const move = (drop - slopeLimit) * rate * 0.5;
+            delta[i] -= move;
+            delta[target] += move;
+          }
+        }
+        for (let i = 0; i < field.length; i += 1) {
+          if (delta[i] !== 0) { field[i] = clamp01(field[i] + delta[i]); changed = true; }
+        }
+      }
+      return changed;
+    }
+
+    /* Bilinear resample of the heightfield to a new canvas size. */
+    function resampleField(field, width, height, newWidth, newHeight) {
+      const out = new Float32Array(newWidth * newHeight);
+      for (let y = 0; y < newHeight; y += 1) {
+        const sy = Math.min(height - 1, (y + 0.5) * height / newHeight - 0.5);
+        const y0 = Math.max(0, Math.floor(sy)); const y1 = Math.min(height - 1, y0 + 1); const fy = sy - y0;
+        for (let x = 0; x < newWidth; x += 1) {
+          const sx = (x + 0.5) * width / newWidth - 0.5;
+          const x0 = Math.floor(sx); const fx = sx - x0;
+          const xa = wrapX(x0, width); const xb = wrapX(x0 + 1, width);
+          const top = field[y0 * width + xa] * (1 - fx) + field[y0 * width + xb] * fx;
+          const bottom = field[y1 * width + xa] * (1 - fx) + field[y1 * width + xb] * fx;
+          out[y * newWidth + x] = top * (1 - fy) + bottom * fy;
+        }
+      }
+      return out;
+    }
+
+    /* Starting-shape templates: a mask over the seeded noise field so the
+       land gathers where the template says, with a noisy edge. */
+    const TEMPLATES = Object.freeze({
+      scatter: Object.freeze({ label: 'Scattered continents', landShare: 0.3 }),
+      pangaea: Object.freeze({ label: 'Pangaea', landShare: 0.62 }),
+      twin: Object.freeze({ label: 'Twin continents', landShare: 0.6 }),
+      archipelago: Object.freeze({ label: 'Archipelago', landShare: 0.2, octaves: 8 }),
+      inland: Object.freeze({ label: 'Inland sea', landShare: 0.7 }),
+      ring: Object.freeze({ label: 'Ring of lands', landShare: 0.6 }),
+      poles: Object.freeze({ label: 'Polar caps and equatorial sea', landShare: 0.55 }),
+    });
+    function smoothstep(edge0, edge1, x) {
+      const t = clamp01((x - edge0) / (edge1 - edge0));
+      return t * t * (3 - 2 * t);
+    }
+    function templateMask(kind, width, height, seed) {
+      if (!TEMPLATES[kind] || kind === 'scatter' || kind === 'archipelago') return null;
+      const mask = new Float32Array(width * height);
+      const blob = (u, v, cx, cy, rx, ry) => Math.hypot((u - cx) / rx, (v - cy) / ry);
+      for (let y = 0; y < height; y += 1) {
+        const v = y / height;
+        for (let x = 0; x < width; x += 1) {
+          const u = x / width;
+          const wobble = (valueNoise(u * 6, v * 3, 6, seed + 7) - 0.5) * 0.36;
+          let r;
+          if (kind === 'pangaea') r = blob(u, v, 0.5, 0.5, 0.33, 0.34);
+          else if (kind === 'twin') r = Math.min(blob(u, v, 0.27, 0.46, 0.17, 0.3), blob(u, v, 0.73, 0.54, 0.17, 0.3));
+          else if (kind === 'inland') r = 2.2 - blob(u, v, 0.5, 0.5, 0.26, 0.3);
+          else if (kind === 'ring') r = 1 + Math.abs(blob(u, v, 0.5, 0.5, 0.36, 0.38) - 1) * 4 - 0.55;
+          else r = 1.3 - Math.abs(v - 0.5) * 3.2;
+          mask[y * width + x] = 1 - smoothstep(0.86, 1.14, r + wobble);
+        }
+      }
+      return mask;
+    }
+    function templateField(kind, width, height, seed) {
+      const spec = TEMPLATES[kind] || TEMPLATES.scatter;
+      const field = starterField(width, height, seed, { landShare: spec.landShare, octaves: spec.octaves });
+      const mask = templateMask(kind, width, height, seed);
+      if (!mask) return field;
+      for (let i = 0; i < field.length; i += 1) {
+        const m = mask[i];
+        field[i] = clamp01(OCEAN_LEVEL + (field[i] - OCEAN_LEVEL) * m);
+      }
+      return field;
+    }
+
     function normaliseRivers(raw, width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
       if (!Array.isArray(raw)) return [];
       const rivers = [];
@@ -614,6 +971,7 @@
         starter_seed: Number.isInteger(extra.starterSeed) ? extra.starterSeed : null,
         rivers: normaliseRivers(extra.rivers, width, height),
         labels: normaliseLabels(extra.labels, width, height),
+        outlines: normaliseOutlines(extra.outlines, width, height),
         field: toBase64(quantize(field)),
       });
     }
@@ -648,6 +1006,7 @@
         starterSeed: Number.isInteger(draft.starter_seed) ? draft.starter_seed : null,
         rivers: normaliseRivers(draft.rivers, width, height),
         labels: normaliseLabels(draft.labels, width, height),
+        outlines: normaliseOutlines(draft.outlines, width, height),
       };
     }
 
@@ -755,6 +1114,12 @@
         rivers: [],
         labels: [],
         activeRiver: null,    // river being drawn
+        outlines: [],         // closed coasts waiting to be filled
+        activeOutline: null,  // outline being traced
+        activeRange: null,    // mountain spine being drawn
+        islandSeed: 1,
+        trace: null,          // reference image drawn over the canvas
+        traceOpacity: 0.5,
         selected: null,       // { kind: 'river' | 'label', index }
         labelEditor: null,    // { index } for an existing label, { x, y } for a new one
         lastLabelKind: 'place',
@@ -843,19 +1208,31 @@
         ensureField();
         return {
           field: Float32Array.from(state.field),
+          width: state.width,
+          height: state.height,
           starterSeed: state.starterSeed,
           rivers: cloneVectors(state.rivers),
           labels: cloneVectors(state.labels),
+          outlines: cloneVectors(state.outlines),
         };
       }
 
       function restore(entry) {
         state.field = entry.field;
+        if (entry.width && entry.height && (entry.width !== state.width || entry.height !== state.height)) {
+          state.width = entry.width;
+          state.height = entry.height;
+          state.surface = null;
+          state.surfaceImage = null;
+        }
         state.starterSeed = entry.starterSeed;
+        state.activeRange = null;
         state.rivers = cloneVectors(entry.rivers || []);
         state.labels = cloneVectors(entry.labels || []);
+        state.outlines = cloneVectors(entry.outlines || []);
         state.selected = null;
         state.activeRiver = null;
+        state.activeOutline = null;
         closeLabelEditor();
         rebuildSurface();
         requestDraw();
@@ -899,9 +1276,10 @@
       function scatterContinents(seed) {
         const resolved = Number.isInteger(seed)
           ? seed : Math.floor(Math.random() * 1e6);
+        const kind = node('world-canvas-template')?.value || 'scatter';
         pushHistory();
         replaceField(
-          starterField(state.width, state.height, resolved, { landShare: 0.3 }),
+          templateField(kind, state.width, state.height, resolved),
           { starterSeed: resolved });
         const seedInput = node('world-canvas-seed');
         if (seedInput) seedInput.value = String(resolved);
@@ -920,6 +1298,7 @@
               starterSeed: state.starterSeed,
               rivers: state.rivers,
               labels: state.labels,
+              outlines: state.outlines,
             }));
           return true;
         } catch (_error) {
@@ -954,6 +1333,7 @@
         state.starterSeed = draft.starterSeed;
         state.rivers = draft.rivers;
         state.labels = draft.labels;
+        state.outlines = draft.outlines || [];
         state.surface = null;
         state.surfaceImage = null;
         return true;
@@ -1092,6 +1472,88 @@
         ctx.restore();
       }
 
+      function drawOutline(ctx, outline, options = {}) {
+        const points = outline.points || [];
+        if (!points.length) return;
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        points.forEach((point, index) => {
+          const [x, y] = canvasToScreen(state.view, point[0], point[1]);
+          if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        if (!options.active) ctx.closePath();
+        if (!options.active && points.length >= 3) {
+          ctx.fillStyle = options.selected ? 'rgba(255, 210, 122, 0.22)' : 'rgba(223, 180, 95, 0.14)';
+          ctx.fill();
+        }
+        ctx.strokeStyle = 'rgba(6, 20, 44, 0.7)';
+        ctx.lineWidth = 3.4;
+        ctx.stroke();
+        ctx.strokeStyle = options.selected ? '#ffd27a' : options.active ? '#ffe9b8' : '#dfb45f';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash(options.active ? [5, 4] : [7, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (options.active && points.length > 1) {
+          // The closing edge, so the shape about to be made is visible.
+          const [ax, ay] = canvasToScreen(state.view, points[points.length - 1][0], points[points.length - 1][1]);
+          const [bx, by] = canvasToScreen(state.view, points[0][0], points[0][1]);
+          ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+          ctx.strokeStyle = 'rgba(255, 233, 184, 0.45)';
+          ctx.setLineDash([2, 5]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.arc(bx, by, 6, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255, 233, 184, 0.35)';
+          ctx.fill();
+          ctx.strokeStyle = '#ffe9b8';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawRangeDraft(ctx, range) {
+        const points = range.points || [];
+        if (!points.length) return;
+        const breadth = Math.max(4, state.radius * 2 * state.view.zoom);
+        ctx.save();
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        ctx.beginPath();
+        points.forEach((point, index) => {
+          const [x, y] = canvasToScreen(state.view, point[0], point[1]);
+          if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = 'rgba(214, 188, 150, 0.16)';
+        ctx.lineWidth = breadth;
+        ctx.stroke();
+        ctx.strokeStyle = '#f2dcb4';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      function outlineAt(sx, sy) {
+        const threshold = 7;
+        for (let index = state.outlines.length - 1; index >= 0; index -= 1) {
+          const points = state.outlines[index].points;
+          for (let i = 0; i < points.length; i += 1) {
+            const [ax, ay] = canvasToScreen(state.view, points[i][0], points[i][1]);
+            const [bx, by] = canvasToScreen(state.view, points[(i + 1) % points.length][0], points[(i + 1) % points.length][1]);
+            const dx = bx - ax; const dy = by - ay;
+            const len2 = dx * dx + dy * dy || 1;
+            const t = Math.max(0, Math.min(1, ((sx - ax) * dx + (sy - ay) * dy) / len2));
+            if (Math.hypot(sx - (ax + dx * t), sy - (ay + dy * t)) <= threshold) return index;
+          }
+        }
+        return -1;
+      }
+
       function labelFont(kind, zoom) {
         const style = LABEL_KINDS[kind] || LABEL_KINDS.place;
         const size = Math.max(10, Math.min(30, style.size * Math.sqrt(Math.max(zoom, 0.05)) * 1.15));
@@ -1124,6 +1586,77 @@
           ctx.stroke();
         }
         ctx.restore();
+      }
+
+      /* ---- the minimap ----------------------------------------------------
+         Shown only past fit zoom, where the stage no longer shows the whole
+         world. It draws the same surface small and frames the visible part;
+         dragging on it moves the view, which is what makes a planet-sized
+         drawing workable one continent at a time. */
+      let minimapDrag = false;
+      function minimapNodes() {
+        const wrap = node('world-canvas-minimap');
+        return { wrap, canvas: node('world-canvas-minimap-canvas'),
+          frame: wrap?.querySelector?.('.world-canvas-minimap-frame') };
+      }
+      function drawMinimap() {
+        const { wrap, canvas, frame } = minimapNodes();
+        if (!wrap || !canvas || !state.surface || !state.width) return;
+        const { width: sw, height: sh } = stageSize();
+        const fitted = fitView(sw, sh, state.width, state.height);
+        const zoomed = state.view.zoom > fitted.zoom * 1.04;
+        wrap.hidden = !zoomed;
+        if (!zoomed) return;
+        const mw = 220;
+        const mh = Math.max(1, Math.round(mw * state.height / state.width));
+        if (canvas.width !== mw || canvas.height !== mh) { canvas.width = mw; canvas.height = mh; }
+        const ctx = canvas.getContext?.('2d');
+        if (!ctx) return;
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(state.surface, 0, 0, mw, mh);
+        const [x0, y0] = screenToCanvas(state.view, 0, 0);
+        const [x1, y1] = screenToCanvas(state.view, sw, sh);
+        const clamp01 = value => Math.min(1, Math.max(0, value));
+        const left = clamp01(x0 / state.width);
+        const top = clamp01(y0 / state.height);
+        const right = clamp01(x1 / state.width);
+        const bottom = clamp01(y1 / state.height);
+        if (frame) {
+          frame.style.left = `${(left * 100).toFixed(2)}%`;
+          frame.style.top = `${(top * 100).toFixed(2)}%`;
+          frame.style.width = `${(Math.max(0.01, right - left) * 100).toFixed(2)}%`;
+          frame.style.height = `${(Math.max(0.01, bottom - top) * 100).toFixed(2)}%`;
+        }
+      }
+      function minimapJump(event) {
+        const { canvas } = minimapNodes();
+        const box = canvas?.getBoundingClientRect?.();
+        if (!box || !box.width) return;
+        const fx = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
+        const fy = Math.min(1, Math.max(0, (event.clientY - box.top) / box.height));
+        const { width: sw, height: sh } = stageSize();
+        state.view = { ...state.view,
+          x: sw / 2 - fx * state.width * state.view.zoom,
+          y: sh / 2 - fy * state.height * state.view.zoom };
+        requestDraw();
+      }
+      function onMinimapPointerDown(event) {
+        if (event.button !== 0) return;
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        minimapDrag = true;
+        minimapNodes().wrap?.setPointerCapture?.(event.pointerId);
+        minimapJump(event);
+      }
+      function onMinimapPointerMove(event) {
+        if (!minimapDrag) return;
+        event.stopPropagation?.();
+        minimapJump(event);
+      }
+      function onMinimapPointerUp(event) {
+        if (!minimapDrag) return;
+        event.stopPropagation?.();
+        minimapDrag = false;
       }
 
       function draw() {
@@ -1160,7 +1693,15 @@
             state.height, ox - sliver, oy, sliver, drawHeight);
           ctx.globalAlpha = 1;
         }
+        if (state.trace && state.traceOpacity > 0) {
+          ctx.save();
+          ctx.globalAlpha = state.traceOpacity;
+          try { ctx.drawImage(state.trace, ox, oy, drawWidth, drawHeight); } catch (_error) { /* not decodable */ }
+          ctx.restore();
+        }
         if (state.showGrid) drawGraticule(ctx, ox, oy, drawWidth, drawHeight);
+        drawMinimap();
+        syncOutlineControls();
         ctx.strokeStyle = 'rgba(255,255,255,0.4)';
         ctx.lineWidth = 1;
         ctx.strokeRect(ox + 0.5, oy + 0.5, drawWidth, drawHeight);
@@ -1168,6 +1709,10 @@
           selected: state.selected?.kind === 'river' && state.selected.index === index,
         }));
         if (state.activeRiver) drawRiver(ctx, state.activeRiver, { active: true });
+        state.outlines.forEach((outline, index) => drawOutline(ctx, outline, {
+          selected: state.selected?.kind === 'outline' && state.selected.index === index }));
+        if (state.activeOutline) drawOutline(ctx, state.activeOutline, { active: true });
+        if (state.activeRange) drawRangeDraft(ctx, state.activeRange);
         state.labels.forEach((label, index) => drawLabel(ctx, label,
           state.selected?.kind === 'label' && state.selected.index === index));
         if (state.pointer && PAINT_TOOLS.includes(state.tool)) {
@@ -1224,9 +1769,31 @@
         if (hint) {
           hint.textContent = state.tool === 'pan'
             ? 'Drag to pan, scroll to zoom. Double-click fits the whole world.'
-            : PAINT_TOOLS.includes(state.tool)
+            : PAINT_TOOLS.includes(state.tool) || state.tool === 'islands' || state.tool === 'range'
               ? `${TOOLS[state.tool].hint} [ and ] change the brush size; right-drag or hold Space to pan.`
               : TOOLS[state.tool].hint;
+        }
+        const sizeSelect = node('world-canvas-size');
+        if (sizeSelect) {
+          const key = `${state.width}x${state.height}`;
+          if (CANVAS_SIZES[key] && sizeSelect.value !== key) sizeSelect.value = key;
+        }
+        if (radius) {
+          const maxRadius = Math.max(200, Math.round(state.width / 5));
+          if (Number(radius.max) !== maxRadius) radius.max = String(maxRadius);
+        }
+        const readout = node('world-canvas-readout');
+        if (readout) {
+          if (state.pointer && state.field) {
+            const [lon, lat] = canvasToGeo(state.pointer[0], state.pointer[1], state.width, state.height);
+            const h = sampleHeight(state.pointer[0], state.pointer[1]);
+            const kind = h < SEA_LEVEL - 0.12 ? 'deep sea' : h < SEA_LEVEL ? 'shelf'
+              : h < LAND_LEVEL + 0.04 ? 'lowland' : h < LAND_LEVEL + 0.16 ? 'hills'
+              : h < LAND_LEVEL + 0.3 ? 'mountains' : 'high peaks';
+            readout.textContent = `${Math.abs(lat).toFixed(1)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'} · ${kind} · h ${h.toFixed(2)}`;
+          } else {
+            readout.textContent = '';
+          }
         }
         const grid = node('world-canvas-grid');
         if (grid) grid.checked = state.showGrid;
@@ -1319,6 +1886,172 @@
         return true;
       }
 
+      function finishOutline() {
+        const outline = state.activeOutline;
+        state.activeOutline = null;
+        if (!outline || outline.points.length < 3 || state.outlines.length >= MAX_OUTLINES) {
+          requestDraw();
+          return false;
+        }
+        pushHistory();
+        state.outlines.push({ points: decimatePoints(outline.points, MAX_OUTLINE_POINTS) });
+        state.selected = { kind: 'outline', index: state.outlines.length - 1 };
+        requestDraw();
+        scheduleDraft();
+        return true;
+      }
+
+      function cancelOutline() {
+        state.activeOutline = null;
+        state.drag = null;
+        requestDraw();
+      }
+
+      function applyOutlines(mode) {
+        if (state.activeOutline && state.activeOutline.points.length >= 3) finishOutline();
+        if (!state.outlines.length) return false;
+        ensureField();
+        pushHistory();
+        const seed = Number.isInteger(state.starterSeed) ? state.starterSeed : state.strokes + 17;
+        const rect = fillOutlines(state.field, state.width, state.height, state.outlines, mode, seed);
+        state.outlines = [];
+        state.selected = null;
+        state.strokes += 1;
+        state.tools.add('outline');
+        if (rect) rebuildSurface(rect);
+        requestDraw();
+        scheduleDraft();
+        return true;
+      }
+
+      function finishRange() {
+        const range = state.activeRange;
+        state.activeRange = null;
+        if (!range || range.points.length < 2) { requestDraw(); return false; }
+        ensureField();
+        pushHistory();
+        const points = decimatePoints(range.points, MAX_RANGE_POINTS);
+        const rect = raiseRange(state.field, state.width, state.height, points, {
+          halfWidth: state.radius, strength: state.strength,
+          seed: (Number.isInteger(state.starterSeed) ? state.starterSeed : 0) + state.strokes * 13 + 5,
+        });
+        if (!rect) { state.history.pop(); requestDraw(); return false; }
+        state.strokes += 1;
+        state.tools.add('range');
+        rebuildSurface(rect);
+        requestDraw();
+        scheduleDraft();
+        return true;
+      }
+
+      function cancelRange() {
+        state.activeRange = null;
+        state.drag = null;
+        requestDraw();
+      }
+
+      function weather() {
+        ensureField();
+        pushHistory();
+        if (!weatherField(state.field, state.width, state.height)) {
+          state.history.pop();
+          return false;
+        }
+        state.strokes += 1;
+        rebuildSurface();
+        requestDraw();
+        scheduleDraft();
+        return true;
+      }
+
+      function resizeCanvas(key) {
+        const size = CANVAS_SIZES[key];
+        if (!size) return false;
+        const [newWidth, newHeight] = size;
+        if (newWidth === state.width && newHeight === state.height) return false;
+        ensureField();
+        pushHistory();
+        const sx = newWidth / state.width;
+        const sy = newHeight / state.height;
+        const scalePoints = rows => rows.forEach(row => {
+          row.points = row.points.map(point => [
+            Math.round(point[0] * sx * 100) / 100, Math.round(point[1] * sy * 100) / 100]);
+        });
+        state.field = resampleField(state.field, state.width, state.height, newWidth, newHeight);
+        scalePoints(state.rivers);
+        scalePoints(state.outlines);
+        state.labels.forEach(label => {
+          label.x = Math.round(label.x * sx * 100) / 100;
+          label.y = Math.round(label.y * sy * 100) / 100;
+        });
+        state.radius = Math.max(3, Math.round(state.radius * sx));
+        state.width = newWidth;
+        state.height = newHeight;
+        state.surface = null;
+        state.surfaceImage = null;
+        state.activeOutline = null;
+        state.activeRiver = null;
+        state.activeRange = null;
+        rebuildSurface();
+        fit();
+        scheduleDraft();
+        return true;
+      }
+
+      function clearOutlines() {
+        if (!state.outlines.length && !state.activeOutline) return false;
+        pushHistory();
+        state.outlines = [];
+        state.activeOutline = null;
+        state.selected = null;
+        requestDraw();
+        scheduleDraft();
+        return true;
+      }
+
+      function roughen() {
+        ensureField();
+        pushHistory();
+        const seed = Math.floor(Math.random() * 1e6);
+        if (!roughenCoasts(state.field, state.width, state.height, seed)) {
+          state.history.pop();
+          return false;
+        }
+        state.strokes += 1;
+        rebuildSurface();
+        requestDraw();
+        scheduleDraft();
+        return true;
+      }
+
+      function syncOutlineControls() {
+        const count = state.outlines.length + (state.activeOutline ? 1 : 0);
+        const fillLand = node('world-canvas-fill-land');
+        const fillWater = node('world-canvas-fill-water');
+        const clearButton = node('world-canvas-outline-clear');
+        const badge = node('world-canvas-outline-count');
+        if (fillLand) fillLand.disabled = count === 0;
+        if (fillWater) fillWater.disabled = count === 0;
+        if (clearButton) clearButton.disabled = count === 0;
+        if (badge) {
+          badge.textContent = count ? String(count) : '';
+          badge.hidden = count === 0;
+        }
+        const traceClear = node('world-canvas-trace-clear');
+        if (traceClear) traceClear.disabled = !state.trace;
+      }
+
+      function openTraceFile(file) {
+        if (!file || typeof win?.FileReader !== 'function') return;
+        const reader = new win.FileReader();
+        reader.onload = () => {
+          const image = new win.Image();
+          image.onload = () => { state.trace = image; requestDraw(); };
+          image.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+      }
+
       function cancelRiver() {
         state.activeRiver = null;
         state.drag = null;
@@ -1328,7 +2061,8 @@
       function deleteSelected() {
         const selected = state.selected;
         if (!selected) return false;
-        const rows = selected.kind === 'river' ? state.rivers : state.labels;
+        const rows = selected.kind === 'river' ? state.rivers
+          : selected.kind === 'outline' ? state.outlines : state.labels;
         if (!rows[selected.index]) return false;
         pushHistory();
         rows.splice(selected.index, 1);
@@ -1411,6 +2145,12 @@
       function onPointerDown(event) {
         if (!state.open) return;
         if (event.target?.closest?.('#world-canvas-label-editor')) return;
+        /* preventDefault below stops the browser focusing the stage, so a
+           select or slider used a moment ago would still own Enter and the
+           keys. Take focus deliberately. */
+        if (!event.target?.closest?.('input, select, textarea, button')) {
+          node('world-canvas-stage')?.focus?.({ preventScroll: true });
+        }
         const [sx, sy] = pointerPosition(event);
         if (state.labelEditor && !panning(event)) {
           // A click outside the open editor puts it away first.
@@ -1440,6 +2180,51 @@
             state.activeRiver = { points: [point] };
           }
           state.drag = { kind: 'river', lastX: sx, lastY: sy };
+          event.preventDefault?.();
+          requestDraw();
+          return;
+        }
+        if (state.tool === 'range') {
+          if (state.activeRange) state.activeRange.points.push(point);
+          else { state.selected = null; state.activeRange = { points: [point] }; }
+          state.drag = { kind: 'range', lastX: sx, lastY: sy };
+          event.preventDefault?.();
+          requestDraw();
+          return;
+        }
+        if (state.tool === 'islands') {
+          pushHistory();
+          state.islandSeed = (state.islandSeed * 9301 + 49297) % 233280;
+          const rect = sprinkleIslands(state.field, state.width, state.height,
+            point[0], point[1], state.radius, state.strength, state.islandSeed + state.strokes);
+          state.drag = { kind: 'islands', last: point, changed: Boolean(rect?.changed) };
+          if (rect) rebuildSurface(rect);
+          state.pointer = point;
+          event.preventDefault?.();
+          requestDraw();
+          return;
+        }
+        if (state.tool === 'outline') {
+          if (state.activeOutline) {
+            const first = state.activeOutline.points[0];
+            const [fx, fy] = canvasToScreen(state.view, first[0], first[1]);
+            if (state.activeOutline.points.length >= 3 && Math.hypot(sx - fx, sy - fy) <= 8) {
+              finishOutline();
+              event.preventDefault?.();
+              return;
+            }
+            state.activeOutline.points.push(point);
+          } else {
+            const hit = outlineAt(sx, sy);
+            if (hit >= 0) {
+              state.selected = { kind: 'outline', index: hit };
+              requestDraw();
+              return;
+            }
+            state.selected = null;
+            state.activeOutline = { points: [point] };
+          }
+          state.drag = { kind: 'outline', lastX: sx, lastY: sy };
           event.preventDefault?.();
           requestDraw();
           return;
@@ -1497,6 +2282,38 @@
           requestDraw();
           return;
         }
+        if (state.drag.kind === 'range') {
+          if (state.activeRange
+              && Math.hypot(sx - state.drag.lastX, sy - state.drag.lastY) >= 4) {
+            state.drag.lastX = sx;
+            state.drag.lastY = sy;
+            state.activeRange.points.push(state.pointer);
+          }
+          requestDraw();
+          return;
+        }
+        if (state.drag.kind === 'islands') {
+          const [lx, ly] = state.drag.last;
+          if (Math.hypot(state.pointer[0] - lx, state.pointer[1] - ly) >= state.radius * 0.8) {
+            state.islandSeed = (state.islandSeed * 9301 + 49297) % 233280;
+            const rect = sprinkleIslands(state.field, state.width, state.height,
+              state.pointer[0], state.pointer[1], state.radius, state.strength, state.islandSeed + state.strokes);
+            state.drag.last = state.pointer;
+            if (rect) { state.drag.changed = state.drag.changed || rect.changed; rebuildSurface(rect); }
+          }
+          requestDraw();
+          return;
+        }
+        if (state.drag.kind === 'outline') {
+          if (state.activeOutline
+              && Math.hypot(sx - state.drag.lastX, sy - state.drag.lastY) >= 3) {
+            state.drag.lastX = sx;
+            state.drag.lastY = sy;
+            state.activeOutline.points.push(state.pointer);
+          }
+          requestDraw();
+          return;
+        }
         if (state.drag.kind === 'label') {
           const label = state.labels[state.drag.index];
           if (!label) return;
@@ -1527,6 +2344,15 @@
         if (state.drag?.kind === 'label') {
           if (state.drag.moved) scheduleDraft();
           else openLabelEditor({ index: state.drag.index });
+        }
+        if (state.drag?.kind === 'islands') {
+          if (state.drag.changed) {
+            state.strokes += 1;
+            state.tools.add('islands');
+            scheduleDraft();
+          } else {
+            state.history.pop();
+          }
         }
         if (state.drag?.kind === 'paint') {
           if (state.drag.changed) {
@@ -1563,12 +2389,24 @@
           finishRiver();
           return;
         }
+        if (state.tool === 'outline' && state.activeOutline) {
+          if (state.activeOutline.points.length > 3) state.activeOutline.points.pop();
+          finishOutline();
+          return;
+        }
+        if (state.tool === 'range' && state.activeRange) {
+          if (state.activeRange.points.length > 2) state.activeRange.points.pop();
+          finishRange();
+          return;
+        }
         if (state.tool === 'pan') fit();
       }
 
       function setTool(tool) {
         if (tool !== 'pan' && !TOOLS[tool]) return false;
         if (state.activeRiver && tool !== 'river') finishRiver();
+        if (state.activeOutline && tool !== 'outline') finishOutline();
+        if (state.activeRange && tool !== 'range') finishRange();
         if (tool !== state.tool) state.selected = null;
         state.tool = tool;
         const stage = node('world-canvas-stage');
@@ -1589,6 +2427,8 @@
         if (event.key === 'Escape') {
           if (state.labelEditor) closeLabelEditor();
           else if (state.activeRiver) cancelRiver();
+          else if (state.activeOutline) cancelOutline();
+          else if (state.activeRange) cancelRange();
           else close();
           event.preventDefault?.();
           requestDraw();
@@ -1597,6 +2437,16 @@
         if (editing) return;
         if (event.key === 'Enter' && state.activeRiver) {
           finishRiver();
+          event.preventDefault?.();
+          return;
+        }
+        if (event.key === 'Enter' && state.activeOutline) {
+          finishOutline();
+          event.preventDefault?.();
+          return;
+        }
+        if (event.key === 'Enter' && state.activeRange) {
+          finishRange();
           event.preventDefault?.();
           return;
         }
@@ -1782,6 +2632,13 @@
         listen(stage, 'wheel', onWheel, { passive: false });
         listen(stage, 'dblclick', onDoubleClick);
         listen(stage, 'contextmenu', event => event.preventDefault?.());
+        const minimap = node('world-canvas-minimap');
+        listen(minimap, 'pointerdown', onMinimapPointerDown);
+        listen(minimap, 'pointermove', onMinimapPointerMove);
+        listen(minimap, 'pointerup', onMinimapPointerUp);
+        listen(minimap, 'pointercancel', onMinimapPointerUp);
+        listen(minimap, 'wheel', event => event.stopPropagation?.());
+        listen(minimap, 'dblclick', event => event.stopPropagation?.());
         listen(doc, 'keydown', onKeyDown);
         listen(doc, 'keyup', onKeyUp);
         listen(node('world-canvas-close'), 'click', close);
@@ -1808,6 +2665,25 @@
         for (const tool of [...TOOL_IDS, 'pan']) {
           listen(node(`world-canvas-tool-${tool}`), 'click', () => setTool(tool));
         }
+        listen(node('world-canvas-fill-land'), 'click', () => applyOutlines('land'));
+        listen(node('world-canvas-fill-water'), 'click', () => applyOutlines('water'));
+        listen(node('world-canvas-outline-clear'), 'click', clearOutlines);
+        listen(node('world-canvas-roughen'), 'click', roughen);
+        listen(node('world-canvas-weather'), 'click', weather);
+        listen(node('world-canvas-size'), 'change', event => resizeCanvas(event.target?.value));
+        listen(node('world-canvas-trace-file'), 'change', event => {
+          const file = event.target?.files?.[0];
+          if (file) openTraceFile(file);
+          if (event.target) event.target.value = '';
+        });
+        listen(node('world-canvas-trace-opacity'), 'input', event => {
+          state.traceOpacity = clamp01(Number(event.target?.value) || 0);
+          requestDraw();
+        });
+        listen(node('world-canvas-trace-clear'), 'click', () => {
+          state.trace = null;
+          requestDraw();
+        });
         listen(node('world-canvas-label-editor'), 'submit', (event) => {
           event.preventDefault?.();
           saveLabel();
@@ -1912,5 +2788,16 @@
       OCEAN_LEVEL,
       LAND_LEVEL,
       DRAFT_KEY,
+      fillOutlines,
+      rasterOutline,
+      raiseRange,
+      sprinkleIslands,
+      weatherField,
+      resampleField,
+      CANVAS_SIZES,
+      roughenCoasts,
+      templateField,
+      TEMPLATES,
+      normaliseOutlines,
     };
   }));

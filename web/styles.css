@@ -50,20 +50,23 @@
 
 :root {
   /* --- surfaces: a five-step ramp, all warm-neutral ---------------------- */
-  --bg:           #131417;
-  --bg-sunken:    #0e0f11;
-  --bg-raised:    #191b1f;
-  --bg-panel:     #1e2126;
-  --bg-hover:     #24272d;
-  --bg-active:    #2b2f36;
+  /* Cartographer's desk: a cool ink-slate ramp. Warm charcoal read as an
+     older product; the blue-black keeps the brass and the maps warm by
+     contrast, and steps in tone rather than in border. */
+  --bg:           #0f1216;
+  --bg-sunken:    #0a0c10;
+  --bg-raised:    #151920;
+  --bg-panel:     #1a1f28;
+  --bg-hover:     #222834;
+  --bg-active:    #2a313e;
 
   /* --- lines: tone, not colour ------------------------------------------ */
   --line:         rgba(255, 255, 255, .07);
-  --line-strong:  rgba(255, 255, 255, .13);
+  --line-strong:  rgba(255, 255, 255, .14);
 
   /* --- text ------------------------------------------------------------- */
-  --ink:          #eceef2;
-  --ink-2:        #a7adb9;
+  --ink:          #eef1f5;
+  --ink-2:        #aab3c0;
   /* 4.69:1 on the lightest surface. The former #6e7480 measured 2.86-4.08:1
      and failed AA on every surface; it was corrected in dashboard-shell.css
      and is now stated here, once, so the authoritative value is the one you
@@ -72,10 +75,10 @@
   --ink-inverse:  #16181c;
 
   /* --- accent: brass. Used for state, never for decoration. ------------- */
-  --accent:       #d8b163;
-  --accent-hi:    #e8c584;
-  --accent-dim:   rgba(216, 177, 99, .16);
-  --accent-line:  rgba(216, 177, 99, .38);
+  --accent:       #dfb45f;
+  --accent-hi:    #edc97e;
+  --accent-dim:   rgba(223, 180, 95, .15);
+  --accent-line:  rgba(223, 180, 95, .40);
 
   /* --- status ----------------------------------------------------------- */
   /* Every value here clears 4.5:1 against all six surfaces above. --danger
@@ -124,14 +127,14 @@
      near-white, correct on its own dark accent and 1.8:1 on the dock's
      gold -- which is what "Apply & re-simulate" read at. */
   --dock-ink-inverse: #16181c;
-  --dock-accent:    #d8b163;
+  --dock-accent:    #dfb45f;
   --dock-danger:    #e08b86;
   /* The variants travel with the base. --accent-hi alone carries the active
      row in the map library and the health score; unaliased it flipped to
      #573f0a on a dark panel, 1.36:1. --ok does the same to the all-clear. */
-  --dock-accent-hi:   #e8c584;
-  --dock-accent-dim:  rgba(216, 177, 99, .16);
-  --dock-accent-line: rgba(216, 177, 99, .38);
+  --dock-accent-hi:   #edc97e;
+  --dock-accent-dim:  rgba(223, 180, 95, .15);
+  --dock-accent-line: rgba(223, 180, 95, .40);
   --dock-warning:     #edb58c;
   --dock-info:        #8fbede;
   --dock-ok:          #74b98a;
@@ -140,20 +143,20 @@
      the same reason the inspector does, so they take the same exemption:
      translucent dark in every theme, because their contrast partner is the
      image underneath rather than a themed surface. */
-  --dock-surface:   rgba(18, 20, 24, .93);
+  --dock-surface:   rgba(15, 18, 24, .92);
   /* The exemption below aliased the ink but not the fills, so any component
      that paints itself -- a badge, a hovered row, a pressed button -- kept
      its themed surface and got dock ink on top of it. In Parchment Light
      that is #a7adb9 on #e0d2ba: 1.51:1. Measured across the World workspace
      it was 115 failing pairs, every one of them a light fill under light
      text. The ramp is exempt for the same reason the ink is. */
-  --dock-bg:          #131417;
-  --dock-bg-sunken:   #0e0f11;
-  --dock-bg-raised:   #191b1f;
-  --dock-bg-panel:    #1e2126;
-  --dock-bg-hover:    #24272d;
-  --dock-bg-active:   #2b2f36;
-  --dock-line-strong: rgba(255, 255, 255, .13);
+  --dock-bg:          #0f1216;
+  --dock-bg-sunken:   #0a0c10;
+  --dock-bg-raised:   #151920;
+  --dock-bg-panel:    #1a1f28;
+  --dock-bg-hover:    #222834;
+  --dock-bg-active:   #2a313e;
+  --dock-line-strong: rgba(255, 255, 255, .14);
 
   /* Chrome that is not over the map but was still written as a literal, and
      so would have stayed dark under a light theme. Each keeps the exact value
@@ -182,17 +185,20 @@
   /* Comfortable is the current interface exactly. Compact is defined here so
      the setting has something to move, and is not selectable until its UI
      exists. */
-  --control-h:    40px;
-  --control-h-sm: 34px;
+  /* Two control tiers only: primary controls and the smaller controls that
+     live inside panels and sub-menus. Everything interactive is one of the
+     two, so nothing can drift a pixel taller than its neighbour. */
+  --control-h:    36px;
+  --control-h-sm: 30px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
-  --space-4: 18px;
+  --space-4: 16px;
   --space-5: 24px;
 
   /* --- geometry --------------------------------------------------------- */
   --r-sm: 6px;
-  --r:    10px;
+  --r:    8px;
   --r-md: 10px;
   --r-lg: 14px;
   --r-pill: 999px;
@@ -205,7 +211,10 @@
 
   --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --serif: 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  /* Titles are set in the reading serif, sentence case. Cinzel's engraved
+     capitals are kept for the wordmark alone. */
   --display: 'Cinzel', 'Newsreader', Georgia, serif;
+  --wordmark: 'Cinzel', 'Newsreader', Georgia, serif;
   --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
 }
 
