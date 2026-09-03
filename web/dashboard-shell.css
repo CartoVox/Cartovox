@@ -352,7 +352,7 @@ body.layout-drawer-open .layout-drawer-backdrop { display: block; }
   background: var(--bg-panel);
   cursor: pointer;
 }
-.layout-detail-toggle input { margin: 3px 0 0; accent-color: var(--accent); }
+.layout-detail-toggle input { margin: 3px 0 0; }
 .layout-detail-toggle span,
 .layout-option-copy { display: flex; min-width: 0; flex-direction: column; }
 .layout-detail-toggle strong { color: var(--ink-2); font-size: 0.71875rem; }
@@ -857,7 +857,7 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
 }
 .compare-choice:hover,
 .candidate-more > summary:hover { background: var(--bg-hover); color: var(--ink); }
-.compare-choice input { accent-color: var(--accent); }
+
 .candidate-more { position: relative; }
 .candidate-more > summary { list-style: none; }
 .candidate-more > summary::-webkit-details-marker { display: none; }

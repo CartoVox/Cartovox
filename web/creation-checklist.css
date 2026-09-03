@@ -237,7 +237,6 @@
 .checklist-field input[type=checkbox] {
   justify-self: start;
   width: 17px; height: 17px;
-  accent-color: var(--accent);
   cursor: pointer;
 }
 

@@ -2421,6 +2421,7 @@ input[type=range] {
   border-radius: 2px;
   background: var(--bg-active);
   cursor: pointer;
+  accent-color: var(--accent);
 }
 input[type=range]::-webkit-slider-thumb {
   appearance: none;
@@ -2967,7 +2968,7 @@ input[type=range]::-moz-range-thumb {
   color: var(--ink-2);
   font-size: 0.71875rem;
 }
-.lore-overlay-categories input { accent-color: var(--accent); }
+
 .lore-overlay-categories i { width: 9px; height: 9px; border-radius: 50%; background: var(--marker-colour); box-shadow: 0 0 0 2px rgba(255,255,255,.08); }
 .lore-overlay-categories i.is-route {
   height: 0;
@@ -3480,7 +3481,6 @@ input[type=range]::-moz-range-thumb {
 .setting-row input[type=checkbox] {
   justify-self: start;
   width: 17px; height: 17px;
-  accent-color: var(--accent);
   cursor: pointer;
 }
 /* An override is worth flagging, not worth shouting. A marker in the gutter
@@ -4850,6 +4850,9 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   font-weight: 600;
   letter-spacing: .08em;
   text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .travel-field select,
@@ -8109,3 +8112,10 @@ details > summary .side-note { margin-left: auto; color: var(--ink-3); font-size
 #tab-archive .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 #tab-archive .page-head .eyebrow { display: none; }
 .card { border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--bg-raised); }
+
+
+/* ==================================================== folded from redesign == */
+/* Rules that had no counterpart in this sheet; they carry the same
+   declarations they had under the #app prefix. */
+.brief-field > span { display: inline-flex; align-items: center; gap: 6px; }
+input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
