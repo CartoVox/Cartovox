@@ -1,0 +1,301 @@
+/* Atlas Studio Planet Advisor: could this world exist, and who would live in it.
+
+   One panel on the World map that reads what the simulation already knows
+   and answers the questions an author asks first:
+
+     * a verdict, from the evidence-backed health report -- plates, water,
+       climate, ecology and people checked against each other, each
+       finding with a place on the map and, where one exists, a repair;
+     * where people thrive: the settlement hearths the civilization model
+       chose, and why each one;
+     * the civilization chain -- soils, crops, farming, water, settlement,
+       trade, polity -- as the maps this world already carries, one click
+       each, so the chain can be read off the ground rather than asserted.
+
+   Nothing here is computed anew: the advisor reads saved fields and the
+   catalogue, and every claim links to the map it came from. */
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasPlanetAdvisor = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  /* The chain, rung by rung, and the catalogue view that shows each rung.
+     A rung with no available view is shown greyed with the reason, never
+     dropped: the chain is the argument, the maps are the evidence. */
+  const CHAIN = Object.freeze([
+    { key: 'soils', title: 'Soils', views: ['soils', 'soil_properties'],
+      why: 'Fertile ground is where the chain starts: deep, wet, not too rocky.' },
+    { key: 'crops', title: 'Crops', views: ['domestication'],
+      why: 'What could be domesticated here, and where farming first spread from.' },
+    { key: 'farming', title: 'Farming', views: ['agricultural_calendar'],
+      why: 'How long the growing window is, and how many harvests a year it allows.' },
+    { key: 'water', title: 'Water', views: ['water_security', 'groundwater'],
+      why: 'Rain, rivers and aquifers: the surplus that stays through a drought.' },
+    { key: 'settlement', title: 'Settlement', views: ['civilization'],
+      why: 'Where dense societies form: mild, watered, flat, near a coast or a great river.' },
+    { key: 'trade', title: 'Trade', views: ['maritime_accessibility', 'border_trade', 'resources'],
+      why: 'Harbours, port catchments and ore: what a place has that others want.' },
+    { key: 'polity', title: 'Polity', views: ['realms'],
+      why: 'The realms that grow from the surplus, and where their borders settle.' },
+  ]);
+
+  const SYSTEMS = Object.freeze([
+    ['Tectonics', 'Plates', 'Do the mountains, rifts and island arcs follow from the plate motions?'],
+    ['Terrain', 'Ground', 'Is the relief consistent with its own history?'],
+    ['Hydrology', 'Water', 'Do rivers run where the ground sends them, and do lakes sit where they can?'],
+    ['Climate', 'Climate', 'Do temperature, rainfall and wind agree with latitude, altitude and the sea?'],
+    ['Ecology', 'Life', 'Do the biomes fit the climate under them?'],
+    ['Civilization', 'People', 'Do settlements sit where people could actually live?'],
+    ['Data integrity', 'Data', 'Are the saved fields whole and consistent?'],
+  ]);
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[ch]));
+  }
+
+  function verdictFor(report) {
+    if (!report) return { title: 'Could this world exist?', text: 'Reading the saved fields…', tone: 'pending' };
+    const counts = report.counts || {};
+    if (report.status === 'attention') {
+      return { tone: 'attention', title: 'Not yet.',
+        text: `${counts.errors || 0} integrity issue${counts.errors === 1 ? '' : 's'} contradict${counts.errors === 1 ? 's' : ''} the rest of the world. Resolve ${counts.errors === 1 ? 'it' : 'them'} before exporting.` };
+    }
+    if (report.status === 'review') {
+      return { tone: 'review', title: 'Yes, with questions.',
+        text: `Plates, rivers and climate agree; ${counts.warnings || 0} unusual pattern${counts.warnings === 1 ? '' : 's'} deserve${counts.warnings === 1 ? 's' : ''} a look before you commit to ${counts.warnings === 1 ? 'it' : 'them'}.` };
+    }
+    return { tone: 'healthy', title: 'Yes.',
+      text: 'Plates, rivers, climate and biomes are each consistent with the others. Nothing here contradicts itself.' };
+  }
+
+  function groupChecks(report) {
+    const checks = Array.isArray(report?.checks) ? report.checks : [];
+    return SYSTEMS.map(([system, label, question]) => {
+      const rows = checks.filter(check => check.system === system);
+      const findings = rows.filter(check => ['error', 'warning'].includes(check.status));
+      const passed = rows.filter(check => check.status === 'pass');
+      const limits = rows.filter(check => ['info', 'not_applicable'].includes(check.status));
+      return { system, label, question, rows, findings, passed, limits };
+    }).filter(group => group.rows.length);
+  }
+
+  function titleCase(text) {
+    const value = String(text || '').trim();
+    return value ? value.charAt(0).toUpperCase() + value.slice(1) : '';
+  }
+
+  function cradleLine(cradle) {
+    const bits = [];
+    if (cradle.biome) bits.push(cradle.biome);
+    if (Number.isFinite(cradle.precip_mm)) bits.push(`${Math.round(cradle.precip_mm)} mm`);
+    if (Number.isFinite(cradle.temp_annual_c)) bits.push(`${cradle.temp_annual_c.toFixed(0)} °C`);
+    if (Number.isFinite(cradle.coast_distance_km) && cradle.coast_distance_km < 150) bits.push('coastal');
+    if (cradle.port) bits.push('harbour');
+    return bits.join(' · ');
+  }
+
+  function createApi(doc, win) {
+    let initialized = false;
+    let version = 0;
+    const appState = () => {
+      try { return (typeof state !== 'undefined' && state) ? state : {}; } catch (_error) { return {}; }
+    };
+    const g = name => (typeof win[name] === 'function' ? win[name] : null);
+    const el = id => doc.getElementById(id);
+    const panel = () => el('planet-advisor-panel');
+    const button = () => el('btn-planet-advisor');
+
+    function catalogue() {
+      const rows = Array.isArray(appState().mapCatalog) ? appState().mapCatalog : [];
+      return rows.filter(row => row && row.id);
+    }
+
+    function viewFor(ids) {
+      const rows = catalogue();
+      for (const id of ids) {
+        const row = rows.find(view => view.id === id);
+        if (row && row.available !== false) return row;
+      }
+      return null;
+    }
+
+    function healthReport() {
+      const world = appState().activeWorldData || {};
+      return world.simulation_health || world.summary?.simulation_health || null;
+    }
+
+    function cradles() {
+      const world = appState().activeWorldData || {};
+      const rows = world.cradles || world.summary?.cradles || [];
+      return Array.isArray(rows) ? rows.filter(row => Number.isFinite(row?.lat) && Number.isFinite(row?.lon)) : [];
+    }
+
+    function render(report) {
+      const host = el('planet-advisor-body');
+      const title = el('planet-advisor-verdict');
+      if (!host) return;
+      const verdict = verdictFor(report);
+      if (title) title.textContent = verdict.title;
+      const groups = groupChecks(report);
+      const hearths = cradles().slice(0, 6);
+      const world = appState().activeWorldData || {};
+
+      const checkRow = check => {
+        const location = check.location || null;
+        const actions = [];
+        if (location) {
+          actions.push(`<button type="button" class="advisor-action" data-advisor="focus" data-latitude="${Number(location.latitude)}" data-longitude="${Number(location.longitude)}" data-layer="${escapeHtml(location.layer || 'relief')}">Show me</button>`);
+        }
+        if (location && check.repair) {
+          actions.push(`<button type="button" class="advisor-action" data-advisor="repair" data-check-id="${escapeHtml(check.id)}">Prepare repair</button>`);
+        }
+        const detail = check.expectation || check.suggested_action || check.recommended_action || '';
+        return `<li class="advisor-finding is-${escapeHtml(check.status)}">
+          <span class="advisor-finding-icon" aria-hidden="true">${check.status === 'error' ? '!' : '△'}</span>
+          <span class="advisor-finding-text"><strong>${escapeHtml(check.title || check.id)}</strong>
+            <small>${escapeHtml(check.message || '')}</small>
+            ${detail ? `<em>${escapeHtml(detail)}</em>` : ''}</span>
+          ${actions.length ? `<span class="advisor-finding-actions">${actions.join('')}</span>` : ''}
+        </li>`;
+      };
+
+      const systems = groups.map(group => `<div class="advisor-system ${group.findings.length ? 'has-findings' : 'is-clear'}">
+          <div class="advisor-system-head" data-tip="${escapeHtml(group.question)}">
+            <strong>${escapeHtml(group.label)}</strong>
+            <span>${group.findings.length ? `${group.findings.length} to review` : `${group.passed.length} check${group.passed.length === 1 ? '' : 's'} agree`}</span>
+          </div>
+          ${group.findings.length ? `<ul class="advisor-findings">${group.findings.map(checkRow).join('')}</ul>` : ''}
+          ${group.limits.length ? `<small class="advisor-limits" data-tip="${escapeHtml(group.limits.map(row => row.message || row.title).join(' '))}">${group.limits.length} model limit${group.limits.length === 1 ? '' : 's'} noted</small>` : ''}
+        </div>`).join('');
+
+      const chain = CHAIN.map((rung, index) => {
+        const view = viewFor(rung.views);
+        return `<button type="button" class="advisor-rung ${view ? '' : 'is-missing'}" data-advisor="view" data-view="${escapeHtml(view?.id || '')}" ${view ? '' : 'disabled'}
+            data-tip="${escapeHtml(view ? `${rung.why} Opens ${view.title || view.id}.` : `${rung.why} This world has no measured map for it.`)}">
+            <i>${index + 1}</i><span>${escapeHtml(rung.title)}</span></button>`;
+      }).join('<span class="advisor-rung-link" aria-hidden="true"></span>');
+
+      const hearthRows = hearths.map((cradle, index) => `<li class="advisor-hearth">
+          <i>${index + 1}</i>
+          <span><strong>${escapeHtml(cradle.name || titleCase(cradle.kind) || `Hearth ${index + 1}`)}</strong><small>${escapeHtml(cradleLine(cradle))}</small></span>
+          <button type="button" class="advisor-action" data-advisor="focus" data-latitude="${Number(cradle.lat)}" data-longitude="${Number(cradle.lon)}" data-layer="civilization">Show me</button>
+        </li>`).join('');
+
+      const score = report && Number.isFinite(Number(report.score)) ? Number(report.score) : null;
+      host.innerHTML = `
+        <div class="advisor-verdict is-${escapeHtml(verdict.tone)}">
+          ${score != null ? `<div class="advisor-score" data-tip="A consistency score from the health report: 100 less 18 per integrity issue and 5 per pattern to review."><strong>${score}</strong><small>/100</small></div>` : ''}
+          <p>${escapeHtml(verdict.text)}</p>
+        </div>
+        <section class="advisor-section">
+          <h4>What the ground says</h4>
+          ${systems || '<p class="advisor-empty">No health report is saved for this world yet.</p>'}
+        </section>
+        <section class="advisor-section">
+          <h4>Where people thrive</h4>
+          ${hearthRows ? `<ol class="advisor-hearths">${hearthRows}</ol>` : '<p class="advisor-empty">No settlement hearths were modelled for this world.</p>'}
+        </section>
+        <section class="advisor-section">
+          <h4>The civilization chain</h4>
+          <p class="advisor-chain-note">Soils → crops → farming → water → settlement → trade → polity. Each rung is a map this world carries; read the chain off the ground.</p>
+          <div class="advisor-chain">${chain}</div>
+        </section>
+        <section class="advisor-section advisor-more">
+          <button type="button" class="advisor-link" data-advisor="tectonics" data-tip="Which tectonic constraints this world met, in the Tectonics audit.">Plate audit</button>
+          <button type="button" class="advisor-link" data-advisor="climate" data-tip="Click a cell and have its climate explained cause by cause.">Explain a climate</button>
+          <button type="button" class="advisor-link" data-advisor="erosion" data-tip="What erosion moved, in the Erosion Lab.">Erosion</button>
+          ${world.id ? `<a class="advisor-link" href="/api/worlds/${encodeURIComponent(world.id)}/health" target="_blank" rel="noopener" data-tip="The full health report as JSON.">Full report</a>` : ''}
+        </section>`;
+    }
+
+    async function load() {
+      const id = appState().activeWorldId;
+      if (!id) { render(null); return; }
+      const embedded = healthReport();
+      if (embedded) { render(embedded); return; }
+      render(null);
+      const mine = ++version;
+      try {
+        const response = await win.fetch(`/api/worlds/${encodeURIComponent(id)}/health`);
+        const report = await response.json();
+        if (mine !== version || appState().activeWorldId !== id) return;
+        if (response.ok && appState().activeWorldData) appState().activeWorldData.simulation_health = report;
+        render(response.ok ? report : null);
+      } catch (_error) {
+        if (mine === version) render(null);
+      }
+    }
+
+    function open() {
+      const host = panel();
+      if (!host) return;
+      host.classList.remove('hidden');
+      button()?.setAttribute('aria-pressed', 'true');
+      load();
+    }
+
+    function close() {
+      panel()?.classList.add('hidden');
+      button()?.setAttribute('aria-pressed', 'false');
+    }
+
+    function toggle() {
+      const host = panel();
+      if (!host) return;
+      if (host.classList.contains('hidden')) open(); else close();
+    }
+
+    function onAction(event) {
+      const control = event.target.closest?.('[data-advisor]');
+      if (!control || !panel()?.contains(control)) return;
+      const kind = control.getAttribute('data-advisor');
+      if (kind === 'focus') {
+        g('focusHealthFinding')?.(Number(control.dataset.latitude), Number(control.dataset.longitude), control.dataset.layer || 'relief');
+      } else if (kind === 'repair') {
+        g('prepareHealthRepair')?.(encodeURIComponent(control.dataset.checkId || ''));
+      } else if (kind === 'view') {
+        if (control.dataset.view) g('selectMapView')?.(control.dataset.view);
+      } else if (kind === 'tectonics') {
+        el('btn-director-audit')?.click();
+      } else if (kind === 'climate') {
+        el('btn-climate-explain')?.click();
+      } else if (kind === 'erosion') {
+        el('btn-erosion-lab')?.click();
+      }
+    }
+
+    function init() {
+      if (initialized) return;
+      const host = panel();
+      const toggleButton = button();
+      if (!host || !toggleButton) return;
+      initialized = true;
+      toggleButton.addEventListener('click', toggle);
+      el('btn-close-planet-advisor')?.addEventListener('click', close);
+      doc.addEventListener('click', onAction);
+      /* The map swallows pointer events for panning; keep the panel's own. */
+      ['pointerdown', 'mousedown', 'wheel', 'dblclick'].forEach(type => {
+        host.addEventListener(type, event => event.stopPropagation());
+      });
+    }
+
+    return Object.freeze({ init, open, close, toggle, load, render });
+  }
+
+  const api = { create: createApi, verdictFor, groupChecks, CHAIN, SYSTEMS };
+  if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+    const instance = createApi(document, window);
+    api.instance = instance;
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => instance.init(), { once: true });
+    } else {
+      instance.init();
+    }
+  }
+  return Object.freeze(api);
+}));

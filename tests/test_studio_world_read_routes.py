@@ -153,3 +153,26 @@ def test_extracted_routes_keep_actionable_error_shapes(tmp_path):
     bad_day = _dispatch(tmp_path, "calendar", {"day": ["tomorrow"]})
     assert bad_day.status == 400
     assert bad_day.body == {"error": "day must be a number"}
+
+
+def test_downscale_accepts_a_rectangle_and_a_drawing_style(tmp_path):
+    build_professionalization_world(tmp_path)
+    box = {"north": ["20"], "south": ["0"], "west": ["-30"], "east": ["0"],
+           "scale": ["2"]}
+    summary = _dispatch(tmp_path, "downscale", box)
+    assert summary.status == 200
+    assert summary.body["scale"] == 2
+    assert summary.body["bounds"] == [20.0, 0.0, -30.0, 0.0]
+
+    image = _dispatch(tmp_path, "downscale/image", {**box, "style": ["rainfall"]})
+    assert isinstance(image, FileResponse)
+    assert image.path.endswith("_2x_rainfall.png") and "box_" in image.path
+    relief = _dispatch(tmp_path, "downscale/image", box)
+    assert relief.path.endswith("_2x.png")
+
+    bad = _dispatch(tmp_path, "downscale/image", {**box, "style": ["sepia"]})
+    assert bad.status == 400 and "style" in bad.body["error"]
+    # The centre-and-span form still works unchanged.
+    legacy = _dispatch(tmp_path, "downscale",
+                       {"lat": ["10"], "lon": ["-15"], "span": ["12"], "scale": ["2"]})
+    assert legacy.status == 200 and legacy.body["scale"] == 2

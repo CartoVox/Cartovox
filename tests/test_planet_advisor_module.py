@@ -1,0 +1,79 @@
+"""The Planet Advisor answers from the health report and points at maps.
+
+It computes nothing new: the verdict is the report's status, every rung of
+the civilization chain is a catalogue view that exists, and every control is
+placed in the World surface.
+"""
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    source = (
+        f"const advisor=require({json.dumps((WEB / 'planet-advisor.js').as_posix())});\n"
+        + script)
+    result = subprocess.run([NODE, "-e", source], capture_output=True,
+                            text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_the_verdict_follows_the_health_report_status():
+    result = _run("""
+      const v=advisor.verdictFor;
+      process.stdout.write(JSON.stringify({
+        none:v(null), healthy:v({status:'healthy',counts:{}}),
+        review:v({status:'review',counts:{warnings:2}}),
+        attention:v({status:'attention',counts:{errors:1}})}));
+    """)
+    assert result["none"]["tone"] == "pending"
+    assert result["healthy"]["title"] == "Yes."
+    assert result["review"]["title"] == "Yes, with questions." and "2 unusual patterns" in result["review"]["text"]
+    assert result["attention"]["title"] == "Not yet." and "1 integrity issue " in result["attention"]["text"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_checks_are_grouped_by_system_in_reading_order_and_nothing_is_dropped():
+    result = _run("""
+      const report={checks:[
+        {system:'Hydrology',status:'pass',id:'a'},{system:'Tectonics',status:'warning',id:'b'},
+        {system:'Tectonics',status:'info',id:'c'},{system:'Climate',status:'error',id:'d'},
+        {system:'Unknown',status:'pass',id:'e'}]};
+      const groups=advisor.groupChecks(report).map(g=>[g.label,g.findings.length,g.passed.length,g.limits.length]);
+      process.stdout.write(JSON.stringify({groups,chain:advisor.CHAIN.map(r=>[r.key,r.views])}));
+    """)
+    assert result["groups"] == [["Plates", 1, 0, 1], ["Water", 0, 1, 0], ["Climate", 1, 0, 0]]
+    catalog = (ROOT / "world" / "map_catalog.py").read_text(encoding="utf-8")
+    for key, views in result["chain"]:
+        assert views, key
+        for view in views:
+            assert f'"{view}"' in catalog, f"rung {key} points at an unknown map {view}"
+
+
+def test_the_advisor_is_placed_in_the_world_surface_and_managed_as_a_panel():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    assert 'id="btn-planet-advisor"' in index and 'aria-controls="planet-advisor-panel"' in index
+    assert 'id="planet-advisor-panel"' in index and 'id="btn-close-planet-advisor"' in index
+    assert '<script src="planet-advisor.js"></script>' in index
+    focus = re.search(r'id="btn-focus-map"[^>]*aria-controls="([^"]+)"', index, re.S)
+    assert focus and "planet-advisor-panel" in focus.group(1).split()
+    manager = (WEB / "world-panel-manager.js").read_text(encoding="utf-8")
+    assert "'planet-advisor-panel'" in manager
+    assert "'planet-advisor-panel': 'btn-planet-advisor'" in manager
+    shell = (WEB / "dashboard-shell.js").read_text(encoding="utf-8")
+    assert "'btn-planet-advisor': 'planet-advisor-panel'" in shell
+    palette = (WEB / "atlas-command.js").read_text(encoding="utf-8")
+    assert "['btn-planet-advisor', 'Planet Advisor', 'a']" in palette
+    assert "['btn-map-hd', 'HD region', 'd']" in palette

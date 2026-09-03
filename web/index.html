@@ -2375,6 +2375,14 @@
                           class="btn btn-ghost btn-sm">Link to campaign</button>
                 </div>
               </aside>
+              <aside id="planet-advisor-panel" class="planet-advisor-panel hidden" aria-live="polite">
+                <div class="explorer-panel-head">
+                  <div><span class="eyebrow">Planet Advisor</span><strong id="planet-advisor-verdict">Could this world exist?</strong></div>
+                  <button id="btn-close-planet-advisor" class="icon-btn" type="button"
+                          aria-label="Close Planet Advisor">×</button>
+                </div>
+                <div id="planet-advisor-body" class="planet-advisor-body"></div>
+              </aside>
               <section id="map-measure-panel" class="map-measure-panel hidden"
                        aria-label="Map measurement" aria-live="polite">
                 <div class="map-measure-copy">
@@ -2441,7 +2449,7 @@
                 <div class="map-hud-tools">
                   <button id="btn-focus-map" class="hud-action map-focus-action"
                           type="button" aria-pressed="false"
-                          aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel director-audit-panel erosion-lab-panel map-measure-panel"
+                          aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel director-audit-panel erosion-lab-panel planet-advisor-panel map-measure-panel"
                           title="Temporarily put panels away without losing their state">
                     Focus map
                   </button>
@@ -2466,6 +2474,9 @@
                           aria-pressed="false"
                           aria-controls="erosion-lab-panel"
                           title="See what erosion moved, and what it approximates">Erosion Lab</button>
+                  <button id="btn-planet-advisor" class="hud-action" type="button"
+                          aria-pressed="false" aria-controls="planet-advisor-panel"
+                          title="Planet Advisor: could this world exist? Its plates, rivers, climate and biomes checked against each other, the places people would thrive, and the civilization chain from soil to polity as maps">Advisor</button>
                   <button id="btn-report-map" class="hud-action" type="button"
                           title="Report something wrong with this map">Report</button>
                   <div class="zoom-controls">
@@ -3460,6 +3471,8 @@
               <span id="world-canvas-zoom-label" class="world-canvas-zoom">100%</span>
               <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-in" title="Zoom in (+)">+</button>
               <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-fit" title="Fit the whole world (0)">Fit</button>
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-hd-toggle" id="world-canvas-hd" aria-pressed="false"
+                      title="HD region (H): zoom into part of the world, then press to rebuild that patch at up to 8× the canvas detail, with crags added where the ground already has relief and the coast kept exactly. Sculpt it as normal; press again to fold it back into the world.">HD region</button>
             </div>
           </div>
           <div class="wc-group wc-group-last">
@@ -3473,6 +3486,13 @@
         </div>
         <div id="world-canvas-stage" class="world-canvas-stage" tabindex="0">
           <canvas id="world-canvas-canvas" aria-label="Blank world canvas: an equirectangular map that wraps east to west"></canvas>
+          <!-- Inside an HD region: what the patch is, and the way back. -->
+          <div id="world-canvas-hd-banner" class="world-canvas-hd-banner" hidden>
+            <strong>HD region</strong>
+            <span id="world-canvas-hd-text"></span>
+            <button type="button" class="btn btn-primary btn-sm" id="world-canvas-hd-leave"
+                    title="Fold this patch back into the world at the canvas resolution">Fold back</button>
+          </div>
           <!-- The whole world while zoomed in: where the view sits, and a
                place to drag it. Hidden at fit zoom, where it would only
                repeat the canvas. -->
@@ -3818,6 +3838,7 @@
   <script src="workspace-navigation.js"></script>
   <script src="planet-classification.js"></script>
   <script src="climate-lab.js"></script>
+  <script src="planet-advisor.js"></script>
   <script src="erosion-lab.js"></script>
   <script src="render-studio.js"></script>
   <script src="tester-reports.js"></script>

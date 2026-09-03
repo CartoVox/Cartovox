@@ -57,6 +57,8 @@
     ['btn-map-minimap', 'Minimap', 'i'],
     ['btn-map-split', 'Split view', 'v'],
     ['btn-map-timeline', 'Time strip', 'h'],
+    ['btn-map-hd', 'HD region', 'd'],
+    ['btn-planet-advisor', 'Planet Advisor', 'a'],
     ['btn-zoom-in', 'Zoom in', '='],
     ['btn-zoom-out', 'Zoom out', '-'],
     ['btn-zoom-reset', 'Actual size', '0'],

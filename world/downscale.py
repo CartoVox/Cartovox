@@ -623,10 +623,54 @@ def window_bounds(lat: float, lon: float, span_deg: float):
     return (lat + half, lat - half, lon - half, lon + half)
 
 
-def resimulate_region(world_dir: str, lat: float, lon: float,
-                      span_deg: float = 12.0, scale: int = 4
-                      ) -> Dict[str, Any]:
-    """Re-simulate a window of a saved world at higher resolution."""
+def clamp_bounds(north: float, south: float, west: float, east: float):
+    """A rectangle in degrees kept on the sphere and inside the span limits.
+
+    The rectangle keeps its centre; a side shorter than the minimum span
+    grows around it and a side longer than the maximum shrinks. A window
+    that crosses the antimeridian is expressed with `east` past 180, which
+    the column arithmetic wraps.
+    """
+    north, south = (max(float(north), float(south)),
+                    min(float(north), float(south)))
+    west, east = float(west), float(east)
+    if east < west:
+        east += 360.0
+    lon_span = float(np.clip(east - west, MIN_SPAN_DEG, MAX_SPAN_DEG))
+    lat_span = float(np.clip(north - south, MIN_SPAN_DEG, MAX_SPAN_DEG))
+    lat_mid = float(np.clip((north + south) / 2.0,
+                            -90.0 + lat_span / 2.0, 90.0 - lat_span / 2.0))
+    lon_mid = ((((west + east) / 2.0) + 180.0) % 360.0) - 180.0
+    return (lat_mid + lat_span / 2.0, lat_mid - lat_span / 2.0,
+            lon_mid - lon_span / 2.0, lon_mid + lon_span / 2.0)
+
+
+#: Fine cells a single window may hold (margin included). A request past
+#: this is served at the next coarser refinement and says so in `scale`.
+MAX_FINE_CELLS = 700_000
+
+#: Windows just built, so the JSON summary and the image drawn from the
+#: same request do not re-simulate the ground twice.
+_RECENT: Dict[tuple, Dict[str, Any]] = {}
+_RECENT_LIMIT = 6
+
+
+def fit_scale(bounds, scale: int, height: int, width: int,
+              margin: int = MARGIN_CELLS) -> int:
+    """The requested refinement, or the coarser one the cell budget allows."""
+    scale = int(scale)
+    if scale not in ALLOWED_SCALES:
+        raise ValueError(
+            f"scale must be one of {ALLOWED_SCALES}, not {scale!r}")
+    north, south, west, east = bounds
+    rows = (north - south) / (180.0 / height) + 2 * margin
+    cols = (east - west) / (360.0 / width) + 2 * margin
+    while scale > min(ALLOWED_SCALES) and rows * cols * scale * scale > MAX_FINE_CELLS:
+        scale //= 2
+    return scale
+
+
+def _saved_fields(world_dir: str):
     import os
 
     from .config import load_saved_config
@@ -643,13 +687,47 @@ def resimulate_region(world_dir: str, lat: float, lon: float,
                   for name in SOURCE_FIELDS if name in archive.files}
     if "elevation" not in fields:
         raise ValueError("This world's data grid has no elevation")
+    return fields, cfg, os.stat(data_path).st_mtime_ns
 
-    return downscale_window(
-        fields, bounds=window_bounds(lat, lon, span_deg), scale=scale,
+
+def _resimulate(world_dir: str, bounds, scale: int) -> Dict[str, Any]:
+    import os
+
+    data_path = os.path.join(world_dir, "world_data.npz")
+    stamp = os.stat(data_path).st_mtime_ns if os.path.isfile(data_path) else 0
+    key = (os.path.abspath(world_dir), stamp,
+           tuple(round(float(value), 4) for value in bounds), int(scale))
+    cached = _RECENT.get(key)
+    if cached is not None:
+        return cached
+    fields, cfg, _stamp = _saved_fields(world_dir)
+    height, width = fields["elevation"].shape
+    served = fit_scale(bounds, scale, height, width)
+    result = downscale_window(
+        fields, bounds=bounds, scale=served,
         seed=int(getattr(cfg, "seed", 0)),
         planet_radius_km=float(getattr(cfg, "radius_km", 6100.0)),
         lapse_c_per_km=float(getattr(cfg, "lapse_rate_c_per_km", 6.2)),
         sea_level_m=float(getattr(cfg, "sea_level_m", 0.0)))
+    result["requested_scale"] = int(scale)
+    if len(_RECENT) >= _RECENT_LIMIT:
+        _RECENT.pop(next(iter(_RECENT)))
+    _RECENT[key] = result
+    return result
+
+
+def resimulate_region(world_dir: str, lat: float, lon: float,
+                      span_deg: float = 12.0, scale: int = 4
+                      ) -> Dict[str, Any]:
+    """Re-simulate a square window of a saved world at higher resolution."""
+    return _resimulate(world_dir, window_bounds(lat, lon, span_deg), scale)
+
+
+def resimulate_bounds(world_dir: str, north: float, south: float,
+                      west: float, east: float, scale: int = 4
+                      ) -> Dict[str, Any]:
+    """Re-simulate a rectangle of a saved world at higher resolution."""
+    return _resimulate(world_dir, clamp_bounds(north, south, west, east), scale)
 
 
 def summarise(result: Mapping[str, Any]) -> Dict[str, Any]:
@@ -688,17 +766,48 @@ def summarise(result: Mapping[str, Any]) -> Dict[str, Any]:
     return out
 
 
+#: Ways a re-simulated window can be drawn. Relief is the ground itself;
+#: the others are the fields solved on it, shaded by the same ground.
+WINDOW_STYLES = ("relief", "temperature", "rainfall", "drainage")
+
+
+def _ramp(values: np.ndarray, stops) -> np.ndarray:
+    """Piecewise-linear colour ramp over values in [0, 1]."""
+    positions = [stop[0] for stop in stops]
+    flat = np.clip(np.asarray(values, dtype=float), 0.0, 1.0).ravel()
+    channels = [np.interp(flat, positions, [stop[1][c] for stop in stops])
+                for c in range(3)]
+    return np.stack(channels, axis=-1).reshape(values.shape + (3,))
+
+
 def render_window(result: Mapping[str, Any], out_path: str,
-                  max_width: int = 1600) -> str:
-    """A shaded-relief plate of a re-simulated window, with its own rivers."""
+                  max_width: int = 1600, style: str = "relief") -> str:
+    """A shaded plate of a re-simulated window, with its own rivers.
+
+    `style` picks what the shading carries: the ground's own height,
+    or the temperature, rainfall or drainage solved on that ground.
+    """
     from PIL import Image
 
+    if style not in WINDOW_STYLES:
+        raise ValueError(
+            f"style must be one of {WINDOW_STYLES}, not {style!r}")
     elevation = np.asarray(result["elevation"], dtype=float)
     land = np.asarray(result["land"], dtype=bool)
     rivers = result.get("is_river")
 
+    # The same lighting as the world's relief sheet (render.hillshade),
+    # on the window's own cell size.
+    metres_per_cell = max(float(result.get("km_per_cell") or 1.0), 1e-3) * 1000.0
     gradient_y, gradient_x = np.gradient(elevation)
-    shade = np.clip(0.5 + (gradient_x * 0.55 - gradient_y * 0.55) / 60.0,
+    dzdx = gradient_x / metres_per_cell * 5.0
+    dzdy = -gradient_y / metres_per_cell * 5.0
+    slope = np.arctan(np.hypot(dzdx, dzdy))
+    aspect = np.arctan2(dzdy, -dzdx)
+    azimuth = np.deg2rad(360.0 - 315.0 + 90.0)
+    altitude = np.deg2rad(42.0)
+    shade = np.clip(np.sin(altitude) * np.cos(slope)
+                    + np.cos(altitude) * np.sin(slope) * np.cos(azimuth - aspect),
                     0.0, 1.0)
     if land.any():
         low = float(np.percentile(elevation[land], 2))
@@ -706,13 +815,54 @@ def render_window(result: Mapping[str, Any], out_path: str,
     else:
         low, high = -1.0, 1.0
     ramp = np.clip((elevation - low) / max(high - low, 1.0), 0.0, 1.0)
-
-    rgb = np.stack([90 + 150 * ramp, 120 + 110 * ramp, 80 + 80 * ramp],
-                   axis=-1) * (0.45 + 0.75 * shade)[..., None]
     sea = np.array([28.0, 62.0, 104.0])
-    rgb = np.where(land[..., None], rgb, sea * (0.75 + 0.45 * shade[..., None]))
-    if rivers is not None:
-        rgb[np.asarray(rivers, dtype=bool)] = np.array([70.0, 140.0, 205.0])
+
+    temperature = result.get("temperature_c")
+    precip = result.get("precip_mm")
+    flow = result.get("flow_accumulation_km2")
+    if style == "temperature" and temperature is not None:
+        field = np.clip((np.asarray(temperature, dtype=float) + 25.0) / 60.0,
+                        0.0, 1.0)
+        tint = _ramp(field, [
+            (0.0, (38, 52, 150)), (0.3, (98, 176, 226)), (0.5, (236, 236, 214)),
+            (0.7, (238, 176, 70)), (1.0, (168, 28, 30))])
+        rgb = tint * (0.55 + 0.6 * shade)[..., None]
+        rgb = np.where(land[..., None], rgb, rgb * 0.72)
+    elif style == "rainfall" and precip is not None:
+        field = np.log1p(np.clip(np.asarray(precip, dtype=float), 0.0, None)) \
+            / math.log1p(3000.0)
+        tint = _ramp(field, [
+            (0.0, (206, 172, 108)), (0.45, (168, 194, 96)),
+            (0.7, (66, 152, 96)), (1.0, (30, 78, 160))])
+        rgb = tint * (0.55 + 0.6 * shade)[..., None]
+        rgb = np.where(land[..., None], rgb,
+                       sea * (0.75 + 0.45 * shade[..., None]))
+    elif style == "drainage" and flow is not None:
+        accumulation = np.clip(np.asarray(flow, dtype=float), 0.0, None)
+        top = float(accumulation[land].max()) if land.any() else 1.0
+        field = np.log1p(accumulation) / max(math.log1p(top), 1e-6)
+        base = np.stack([150 + 40 * ramp, 150 + 30 * ramp, 120 + 30 * ramp],
+                        axis=-1) * (0.5 + 0.6 * shade)[..., None]
+        wet = _ramp(field, [
+            (0.0, (0, 0, 0)), (0.35, (120, 170, 210)), (1.0, (40, 110, 210))])
+        mix = np.clip((field - 0.25) / 0.75, 0.0, 1.0)[..., None]
+        rgb = base * (1.0 - mix) + wet * mix
+        rgb = np.where(land[..., None], rgb,
+                       sea * (0.75 + 0.45 * shade[..., None]))
+    else:
+        from .render import LAND_RAMP, SEA_RAMP
+        rgb = np.where(land[..., None], LAND_RAMP(np.maximum(elevation, 0.0)),
+                       SEA_RAMP(np.minimum(elevation, 0.0)))
+        rgb = rgb * np.where(land, 0.42 + 0.78 * shade, 0.80 + 0.30 * shade)[..., None]
+        shelf = (~land) & (elevation > -260.0)
+        rgb = np.where(shelf[..., None],
+                       rgb * 0.85 + np.array([110.0, 168.0, 190.0]) * 0.15, rgb)
+        coast = land & ~(
+            np.roll(land, 1, 0) & np.roll(land, -1, 0)
+            & np.roll(land, 1, 1) & np.roll(land, -1, 1))
+        rgb = np.where(coast[..., None], rgb * 0.55, rgb)
+    if rivers is not None and style in ("relief", "drainage"):
+        rgb[np.asarray(rivers, dtype=bool)] = np.array([64.0, 118.0, 176.0])
 
     image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     if image.width > max_width:

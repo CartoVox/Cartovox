@@ -560,10 +560,313 @@
       renderTimeline();
     }
 
+
+    /* ========================================================== HD region */
+    /* Choose a rectangle of the world and that patch is re-simulated at
+       two to eight times the saved grid: relief generated inside each
+       coarse cell (mean-preserving, so the world's own ground is kept),
+       with temperature, rainfall and drainage solved on the finer ground.
+       The plate is laid over the map exactly where it belongs, so it pans
+       and zooms with the world, and leaves without a trace. */
+    const HD_STYLES = [
+      ['relief', 'Relief'], ['temperature', 'Temperature'],
+      ['rainfall', 'Rainfall'], ['drainage', 'Drainage'],
+    ];
+    const HD_SCALES = [2, 4, 8];
+    const hd = {
+      on: false, arming: false, img: null, select: null, box: null, card: null,
+      nodes: {}, bounds: null, scale: 4, style: 'relief', summary: null,
+      request: 0, drag: null, worldId: null,
+    };
+
+    function hdButton() { return el('btn-map-hd'); }
+
+    function screenToGeo(clientX, clientY) {
+      const plate = plateRectOnScreen();
+      if (!plate) return null;
+      const fx = (clientX - plate.left) / plate.width;
+      const fy = (clientY - plate.top) / plate.height;
+      return { lon: fx * 360 - 180, lat: 90 - fy * 180, fx, fy };
+    }
+
+    /* The part of the plate the viewport shows, in degrees, or null when
+       the whole world (or most of it) is on screen. */
+    function visibleBounds() {
+      const host = viewport();
+      const plate = plateRectOnScreen();
+      if (!host || !plate) return null;
+      const box = host.getBoundingClientRect();
+      const left = Math.max(box.left, plate.left);
+      const right = Math.min(box.right, plate.right ?? plate.left + plate.width);
+      const top = Math.max(box.top, plate.top);
+      const bottom = Math.min(box.bottom, plate.top + plate.height);
+      if (right - left < 4 || bottom - top < 4) return null;
+      if ((right - left) / plate.width > 0.5 && (bottom - top) / plate.height > 0.5) return null;
+      const a = screenToGeo(left, top);
+      const b = screenToGeo(right, bottom);
+      return { north: a.lat, south: b.lat, west: a.lon, east: b.lon };
+    }
+
+    function ensureHd() {
+      if (hd.card) return hd.card;
+      const host = viewport();
+      const st = stage();
+      if (!host || !st) return null;
+      hd.img = make('img', 'map-hd-img', { alt: 'Re-simulated high-detail region', hidden: '' });
+      st.appendChild(hd.img);
+
+      hd.select = make('div', 'map-hd-select', { hidden: '' });
+      hd.box = make('div', 'map-hd-box', { hidden: '' });
+      hd.select.append(hd.box, make('span', 'map-hd-prompt', {
+        text: 'Drag a rectangle over the map to rebuild it in high detail · click uses the view you are zoomed into · Esc cancels' }));
+      host.appendChild(hd.select);
+
+      hd.card = make('div', 'map-hd-card', { hidden: '', role: 'group', 'aria-label': 'HD region' });
+      const head = make('div', 'map-hd-head');
+      hd.nodes.title = make('strong', null, { text: 'HD region' });
+      hd.nodes.caption = make('span', 'map-hd-caption', { text: '' });
+      head.append(hd.nodes.title, hd.nodes.caption);
+      const controls = make('div', 'map-hd-controls');
+      hd.nodes.style = make('select', 'map-hd-pick', { 'aria-label': 'What the HD region shows',
+        'data-tip': 'Relief is the re-simulated ground; the others are the temperature, rainfall and drainage solved on it.' });
+      HD_STYLES.forEach(([id, label]) => hd.nodes.style.appendChild(make('option', null, { value: id, text: label })));
+      hd.nodes.scale = make('select', 'map-hd-pick', { 'aria-label': 'HD region refinement',
+        'data-tip': 'How many times finer than the saved grid. Larger windows are served coarser to stay quick.' });
+      HD_SCALES.forEach(s => hd.nodes.scale.appendChild(make('option', null, { value: String(s), text: `${s}×` })));
+      hd.nodes.scale.value = String(hd.scale);
+      hd.nodes.save = make('a', 'map-hd-link', { text: 'Save PNG', download: 'hd-region.png', href: '#',
+        'data-tip': 'Download the HD plate at its full drawn size.' });
+      hd.nodes.redo = make('button', 'map-hd-again', { type: 'button', text: 'New rectangle',
+        'data-tip': 'Choose another rectangle.' });
+      hd.nodes.leave = make('button', 'map-hd-leave', { type: 'button', text: 'Leave HD region' });
+      controls.append(hd.nodes.style, hd.nodes.scale, hd.nodes.save, hd.nodes.redo, hd.nodes.leave);
+      hd.nodes.note = make('p', 'map-hd-note', { text: '' });
+      hd.card.append(head, controls, hd.nodes.note);
+      host.appendChild(hd.card);
+
+      ['pointerdown', 'mousedown', 'click', 'wheel', 'dblclick'].forEach(type => {
+        hd.card.addEventListener(type, event => event.stopPropagation());
+      });
+      hd.nodes.style.addEventListener('change', () => {
+        hd.style = hd.nodes.style.value;
+        if (hd.bounds) loadHdImage();
+      });
+      hd.nodes.scale.addEventListener('change', () => {
+        hd.scale = Number(hd.nodes.scale.value) || 4;
+        if (hd.bounds) buildHd(hd.bounds);
+      });
+      hd.nodes.leave.addEventListener('click', () => setHd(false));
+      hd.nodes.redo.addEventListener('click', () => armHd());
+
+      hd.select.addEventListener('pointerdown', event => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        hd.drag = { x: event.clientX, y: event.clientY };
+        hd.select.setPointerCapture?.(event.pointerId);
+        hd.box.hidden = false;
+        syncHdBox(event.clientX, event.clientY);
+      });
+      hd.select.addEventListener('pointermove', event => {
+        if (!hd.drag) return;
+        event.stopPropagation();
+        syncHdBox(event.clientX, event.clientY);
+      });
+      const finish = event => {
+        if (!hd.drag) return;
+        event.stopPropagation?.();
+        const start = hd.drag;
+        hd.drag = null;
+        hd.box.hidden = true;
+        const width = Math.abs(event.clientX - start.x);
+        const height = Math.abs(event.clientY - start.y);
+        if (width < 10 || height < 10) {
+          const window_ = visibleBounds();
+          if (window_) { buildHd(window_); return; }
+          hd.select.querySelector('.map-hd-prompt').textContent =
+            'Drag a rectangle over the map, or zoom into a region first and click';
+          hd.select.classList.add('is-nudged');
+          return;
+        }
+        const a = screenToGeo(Math.min(start.x, event.clientX), Math.min(start.y, event.clientY));
+        const b = screenToGeo(Math.max(start.x, event.clientX), Math.max(start.y, event.clientY));
+        if (!a || !b) return;
+        buildHd({ north: a.lat, south: b.lat, west: a.lon, east: b.lon });
+      };
+      hd.select.addEventListener('pointerup', finish);
+      hd.select.addEventListener('pointercancel', () => { hd.drag = null; hd.box.hidden = true; });
+      ['wheel', 'dblclick', 'contextmenu'].forEach(type => hd.select.addEventListener(type, event => event.stopPropagation()));
+      return hd.card;
+    }
+
+    function syncHdBox(clientX, clientY) {
+      const host = viewport();
+      if (!host || !hd.drag) return;
+      const box = host.getBoundingClientRect();
+      const left = Math.min(hd.drag.x, clientX) - box.left;
+      const top = Math.min(hd.drag.y, clientY) - box.top;
+      hd.box.style.left = `${left}px`;
+      hd.box.style.top = `${top}px`;
+      hd.box.style.width = `${Math.abs(clientX - hd.drag.x)}px`;
+      hd.box.style.height = `${Math.abs(clientY - hd.drag.y)}px`;
+    }
+
+    function armHd() {
+      ensureHd();
+      if (!hd.select) return;
+      hd.arming = true;
+      hd.select.hidden = false;
+      hd.select.classList.remove('is-nudged');
+      hd.select.querySelector('.map-hd-prompt').textContent =
+        'Drag a rectangle over the map to rebuild it in high detail · click uses the view you are zoomed into · Esc cancels';
+      hdButton()?.setAttribute('aria-pressed', 'true');
+      viewport()?.classList.add('is-hd-arming');
+    }
+
+    function disarmHd() {
+      hd.arming = false;
+      hd.drag = null;
+      if (hd.select) { hd.select.hidden = true; hd.box.hidden = true; }
+      viewport()?.classList.remove('is-hd-arming');
+      if (!hd.on) hdButton()?.setAttribute('aria-pressed', 'false');
+    }
+
+    function hdQuery(bounds) {
+      const id = worldId();
+      return `north=${bounds.north.toFixed(3)}&south=${bounds.south.toFixed(3)}&west=${bounds.west.toFixed(3)}&east=${bounds.east.toFixed(3)}&scale=${hd.scale}`
+        + (id ? `&world=${encodeURIComponent(id)}` : '');
+    }
+
+    function fitHdImage() {
+      if (!hd.on || !hd.img || !hd.bounds) return;
+      const plate = currentPlate();
+      if (!plate) return;
+      const { north, south, west, east } = hd.bounds;
+      const fx0 = (west + 180) / 360;
+      const fx1 = (east + 180) / 360;
+      const fy0 = (90 - north) / 180;
+      const fy1 = (90 - south) / 180;
+      hd.img.style.left = `${plate.left + fx0 * plate.width}px`;
+      hd.img.style.top = `${plate.top + fy0 * plate.height}px`;
+      hd.img.style.width = `${Math.max(1, (fx1 - fx0) * plate.width)}px`;
+      hd.img.style.height = `${Math.max(1, (fy1 - fy0) * plate.height)}px`;
+    }
+
+    /* Zoom the map so the region fills most of the viewport, through the
+       pan and zoom the map already owns. */
+    function zoomToBounds(bounds) {
+      const host = viewport();
+      const plate = plateRectOnScreen();
+      const st = appState();
+      if (!host || !plate || !st.mapPan) return;
+      const zoom = Number(st.mapZoom) || 1;
+      const box = host.getBoundingClientRect();
+      const dfx = (bounds.east - bounds.west) / 360;
+      const dfy = (bounds.north - bounds.south) / 180;
+      const widthAtOne = plate.width / zoom * dfx;
+      const heightAtOne = plate.height / zoom * dfy;
+      if (!(widthAtOne > 0) || !(heightAtOne > 0)) return;
+      const target = Math.min(6, Math.max(0.6,
+        Math.min(box.width * 0.82 / widthAtOne, box.height * 0.82 / heightAtOne)));
+      st.mapZoom = target;
+      g('updateMapTransform')?.();
+      centreOn(((bounds.west + bounds.east) / 2 + 180) / 360, (90 - (bounds.north + bounds.south) / 2) / 180);
+    }
+
+    function loadHdImage() {
+      const id = worldId();
+      if (!id || !hd.bounds || !hd.img) return;
+      const query = hdQuery(hd.bounds);
+      hd.img.classList.add('is-loading');
+      hd.img.src = `/api/worlds/${encodeURIComponent(id)}/downscale/image?${query}&style=${encodeURIComponent(hd.style)}`;
+      hd.nodes.save.href = hd.img.src;
+      hd.nodes.save.download = `hd-region-${hd.style}-${hd.scale}x.png`;
+    }
+
+    async function buildHd(bounds) {
+      const id = worldId();
+      ensureHd();
+      if (!id || !hd.card) return;
+      disarmHd();
+      hd.on = true;
+      hd.worldId = id;
+      hd.bounds = bounds;
+      hd.card.hidden = false;
+      hd.img.hidden = true;
+      hdButton()?.setAttribute('aria-pressed', 'true');
+      viewport()?.classList.add('has-hd');
+      hd.nodes.title.textContent = `Re-simulating at ${hd.scale}×…`;
+      hd.nodes.caption.textContent = 'generated relief, solved climate and drainage';
+      hd.nodes.note.textContent = '';
+      zoomToBounds(bounds);
+      const request = ++hd.request;
+      try {
+        const response = await win.fetch(`/api/worlds/${encodeURIComponent(id)}/downscale?${hdQuery(bounds)}`);
+        const data = await response.json();
+        if (request !== hd.request || !hd.on) return;
+        if (!response.ok) throw new Error(data.error || 'The region could not be re-simulated');
+        hd.summary = data;
+        const [north, south, west, east] = data.bounds || [bounds.north, bounds.south, bounds.west, bounds.east];
+        hd.bounds = { north, south, west, east };
+        const served = Number(data.scale) || hd.scale;
+        hd.nodes.title.textContent = `HD region · ${served}×`;
+        const parts = [];
+        if (data.km_per_cell) parts.push(`${Number(data.km_per_cell).toFixed(1)} km per cell`);
+        if (data.shape) parts.push(`${data.shape[1]} × ${data.shape[0]} cells`);
+        if (data.river_cells) parts.push(`${data.river_cells.toLocaleString()} river cells`);
+        if (data.relief_gain_m) parts.push(`relief +${Math.round(data.relief_gain_m)} m`);
+        hd.nodes.caption.textContent = parts.join(' · ');
+        hd.nodes.note.textContent = served < hd.scale
+          ? `Served at ${served}× because the rectangle is large; choose a smaller one for ${hd.scale}×. ${data.provenance?.note || ''}`
+          : (data.provenance?.note || '');
+        hd.img.hidden = false;
+        fitHdImage();
+        loadHdImage();
+        hd.img.onload = () => hd.img.classList.remove('is-loading');
+      } catch (error) {
+        if (request !== hd.request) return;
+        hd.nodes.title.textContent = 'HD region unavailable';
+        hd.nodes.caption.textContent = '';
+        hd.nodes.note.textContent = error?.message || String(error);
+      }
+    }
+
+    function setHd(on) {
+      ensureHd();
+      if (!hd.card) return;
+      if (on) {
+        if (hd.on || hd.arming) return;
+        armHd();
+        return;
+      }
+      hd.request += 1;
+      hd.on = false;
+      hd.bounds = null;
+      hd.summary = null;
+      hd.card.hidden = true;
+      hd.img.hidden = true;
+      hd.img.removeAttribute('src');
+      disarmHd();
+      viewport()?.classList.remove('has-hd');
+      hdButton()?.setAttribute('aria-pressed', 'false');
+    }
+
+    function toggleHd() {
+      if (hd.on) { setHd(false); return; }
+      if (hd.arming) { disarmHd(); return; }
+      setHd(true);
+    }
+
+    function onHdKey(event) {
+      if (event.key !== 'Escape') return;
+      if (hd.arming) { disarmHd(); event.stopPropagation(); }
+    }
+
     /* ============================================================ wiring */
     function onStageChange() {
       syncMinimap();
       if (split.on) syncSplit();
+      if (hd.on) fitHdImage();
       if (time.on) {
         const lane = time.lanes[time.lane];
         if (lane?.kind === 'frames') fitToPlate(time.frame); else fitToPlate(time.overlay);
@@ -572,6 +875,7 @@
 
     function onImageLoad() {
       if (split.on) fitToPlate(split.img);
+      if ((hd.on || hd.arming) && hd.worldId && hd.worldId !== worldId()) setHd(false);
       if (time.loadedFor && time.loadedFor !== worldId()) { time.loadedFor = null; if (time.on) setTimeline(true); }
       onStageChange();
     }
@@ -595,6 +899,9 @@
         ?.addEventListener('click', () => setSplit(!split.on));
       hudButton('btn-map-timeline', 'Time strip', 'Time strip: scrub Chronicle eras and Deep Time frames over the map.')
         ?.addEventListener('click', () => setTimeline(!time.on));
+      hudButton('btn-map-hd', 'HD region', 'HD region: choose a rectangle and it is re-simulated at up to 8× the saved grid, laid over the map in place. Press again to leave.')
+        ?.addEventListener('click', toggleHd);
+      doc.addEventListener('keydown', onHdKey, true);
       if (typeof win.MutationObserver === 'function') {
         observer = new win.MutationObserver(onStageChange);
         observer.observe(st, { attributes: true, attributeFilter: ['style'] });
@@ -615,11 +922,14 @@
       observer?.disconnect();
       resizer?.disconnect();
       image()?.removeEventListener('load', onImageLoad);
+      doc.removeEventListener('keydown', onHdKey, true);
       setPlaying(false);
+      setHd(false);
     }
 
     return Object.freeze({
-      init, dispose, setMinimap, setSplit, setTimeline, syncMinimap, plateBox, lonLatToPlate,
+      init, dispose, setMinimap, setSplit, setTimeline, setHd, buildHd, syncMinimap, plateBox, lonLatToPlate,
+      visibleBounds,
     });
   }
 

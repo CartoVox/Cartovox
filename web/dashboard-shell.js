@@ -62,6 +62,7 @@
     'btn-climate-lab': 'climate-lab-panel',
     'btn-director-audit': 'director-audit-panel',
     'btn-erosion-lab': 'erosion-lab-panel',
+    'btn-planet-advisor': 'planet-advisor-panel',
   });
   let fallbackSurface = null;
   let fullscreenRequestToken = 0;

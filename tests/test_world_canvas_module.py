@@ -514,3 +514,87 @@ def test_labels_and_drawn_rivers_reach_the_world_map_overlay():
     assert 'class="lore-label-text"' in exploration
     assert ".lore-label-text" in styles
     assert ".lore-route.is-drawn_rivers" in styles
+
+
+def test_hd_region_maths_refine_a_patch_and_fold_it_back_without_moving_the_coast():
+    result = _run("""
+      const m=canvasModule;const w=16,h=8,f=4;
+      // A gentle east-west ramp with a coast down the middle and a ridge on land.
+      const coarse=new Float32Array(w*h);
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){coarse[y*w+x]=x<8?0.3+x*0.02:0.6+((x===12)?0.25:0);}
+      const cropped=m.cropField(coarse,w,0,0,w,h);
+      const fine=m.enlargeField(cropped,w,h,f);
+      const before=Float32Array.from(fine);
+      const changed=m.amplifyDetail(fine,w*f,h*f,cropped,w,h,f,11);
+      // Coast cells (within the guard band of sea level) are untouched.
+      let coastMoved=0,ridgeMoved=0,seaMoved=0;
+      for(let i=0;i<fine.length;i++){const v=before[i];
+        if(Math.abs(v-m.SEA_LEVEL)<0.015&&fine[i]!==v)coastMoved++;
+        const x=(i%(w*f))/f;if(x>=11.5&&x<13.5&&fine[i]!==v)ridgeMoved++;
+        if(v<0.4&&Math.abs(fine[i]-v)>0.01)seaMoved++;}
+      m.conserveBlocks(fine,cropped,w,h,f);
+      const folded=new Float32Array(w*h);m.foldRegion(folded,w,fine,0,0,w,h,f);
+      let maxErr=0;for(let i=0;i<w*h;i++)maxErr=Math.max(maxErr,Math.abs(folded[i]-coarse[i]));
+      const noWrap=m.createField(32,16);
+      m.stamp(noWrap,32,16,{tool:'land',x:1,y:8,radius:4,strength:1,hardness:1,wrap:false});
+      process.stdout.write(JSON.stringify({len:fine.length,changed,coastMoved,ridgeMoved,seaMoved,maxErr,
+        farSide:noWrap[8*32+31],near:noWrap[8*32+1],
+        factors:[m.hdFactor(300,150),m.hdFactor(1000,500),m.hdFactor(100,50),m.hdFactor(2049,10)]}));
+    """)
+    assert result["len"] == 16 * 8 * 16
+    assert result["changed"] > 0 and result["coastMoved"] == 0
+    assert result["ridgeMoved"] > 0, "a ridge gains crags"
+    assert result["seaMoved"] == 0, "the sea floor barely moves"
+    assert result["maxErr"] < 1e-4, "folding back returns exactly the ground it came from"
+    assert result["near"] > 0.5 and result["farSide"] < 0.31, \
+        "inside an HD patch a dab at the west edge must not land on the east edge"
+    assert result["factors"] == [6, 2, 8, 0]
+
+
+def test_hd_region_refines_the_zoomed_view_and_folds_edits_back_into_the_world():
+    result = _run("""
+      const m=canvasModule;
+      const controller=m.create({...base});
+      controller.open();flush();controller.scatterContinents(9021);flush();
+      const s=controller.state;
+      const whole={w:s.width,h:s.height};
+      const refusedFlat=controller.enterHd();
+      const flatNotice=nodes['world-canvas-status'];flush();
+      const refusedText=String(s.notice?.text||'');
+      // Zoom in around the middle of the stage, then HD it.
+      for(let i=0;i<6;i++)controller.setZoom(1.5,400,200);
+      const entered=controller.enterHd();flush();
+      const inside={w:s.width,h:s.height,factor:s.hd?.factor,history:s.history.length,
+        button:nodes['world-canvas-hd'].textContent,banner:nodes['world-canvas-hd-banner'].hidden,
+        sizeDisabled:nodes['world-canvas-size'].disabled};
+      const parentSum=s.hd.parent.snapshot.field.reduce((a,b)=>a+b,0);
+      // Raise a hill in the middle of the patch.
+      controller.setTool('raise');controller.setRadius(40);
+      for(let i=0;i<20;i++)m.stamp(s.field,s.width,s.height,{tool:'raise',x:s.width/2,y:s.height/2,radius:40,strength:1,hardness:1,wrap:false});
+      // A draft saved inside the region is the whole world, not the patch.
+      controller.saveDraft();
+      const draft=m.deserializeDraft(storage.getItem('atlasStudio.worldCanvasDraft.v2')||storage.getItem([...stored.keys()].find(k=>/draft/i.test(k))));
+      const draftSize=draft?[draft.width,draft.height]:null;
+      const left=controller.leaveHd();flush();
+      const after={w:s.width,h:s.height,hd:s.hd,history:s.history.length,button:nodes['world-canvas-hd'].textContent,
+        sum:s.field.reduce((a,b)=>a+b,0)};
+      controller.undo();flush();
+      const undone=s.field.reduce((a,b)=>a+b,0);
+      process.stdout.write(JSON.stringify({refusedFlat,refusedText,entered,inside,whole,left,after,parentSum,undone,draftSize}));
+    """)
+    assert result["refusedFlat"] is False and "Zoom into a region" in result["refusedText"]
+    assert result["entered"] is True
+    inside = result["inside"]
+    assert inside["factor"] >= 2
+    assert inside["w"] < result["whole"]["w"] * inside["factor"], "only the visible patch is refined"
+    assert inside["w"] % inside["factor"] == 0 and inside["h"] % inside["factor"] == 0
+    assert inside["history"] == 0 and inside["button"] == "Fold back"
+    assert inside["banner"] is False and inside["sizeDisabled"] is True
+    assert result["draftSize"] == [result["whole"]["w"], result["whole"]["h"]]
+    assert result["left"] is True
+    after = result["after"]
+    assert [after["w"], after["h"]] == [result["whole"]["w"], result["whole"]["h"]]
+    assert after["hd"] is None and after["button"] == "HD region"
+    assert after["sum"] > result["parentSum"], "the hill raised inside the patch is in the world"
+    assert after["history"] >= 1
+    assert abs(result["undone"] - result["parentSum"]) < 1e-3, "undo restores the world as it was"

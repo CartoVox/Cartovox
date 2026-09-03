@@ -331,3 +331,64 @@ class ContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------------------
+# Rectangles: the map's HD region asks for a box, not a centre and a span
+# ---------------------------------------------------------------------------
+
+def test_clamp_bounds_keeps_the_centre_and_the_span_limits():
+    north, south, west, east = ds.clamp_bounds(12.0, 2.0, 30.0, 50.0)
+    assert (north, south, west, east) == (12.0, 2.0, 30.0, 50.0)
+    # Too small a side grows around its centre; too large a side shrinks.
+    north, south, west, east = ds.clamp_bounds(1.0, 0.0, 0.0, 0.5)
+    assert north - south == ds.MIN_SPAN_DEG and east - west == ds.MIN_SPAN_DEG
+    assert (north + south) / 2 == 0.5 and (west + east) / 2 == 0.25
+    north, south, west, east = ds.clamp_bounds(40.0, -40.0, -100.0, 100.0)
+    assert north - south == ds.MAX_SPAN_DEG and east - west == ds.MAX_SPAN_DEG
+    # A box against the pole slides inward rather than off the sphere.
+    north, south, _west, _east = ds.clamp_bounds(95.0, 80.0, 0.0, 10.0)
+    assert north == 90.0 and south == 75.0
+    # Swapped corners are accepted; the antimeridian is crossed eastward.
+    assert ds.clamp_bounds(0.0, 10.0, 5.0, 0.0)[:2] == (10.0, 0.0)
+    _north, _south, west, east = ds.clamp_bounds(10.0, -10.0, 170.0, -170.0)
+    assert east - west == 20.0 and west < -180.0 < east or (west == 170.0)
+
+
+def test_fit_scale_serves_a_large_window_coarser_within_the_cell_budget():
+    # A 1440 x 720 grid: a 10-degree box is small enough for 8x ...
+    assert ds.fit_scale((5.0, -5.0, 0.0, 10.0), 8, 720, 1440) == 8
+    # ... a 60-degree box is not, and drops to what the budget allows.
+    served = ds.fit_scale((30.0, -30.0, 0.0, 60.0), 8, 720, 1440)
+    assert served in ds.ALLOWED_SCALES and served < 8
+    rows = 60.0 / 0.25 + 2 * ds.MARGIN_CELLS
+    assert rows * rows * served * served <= ds.MAX_FINE_CELLS
+    with unittest.TestCase().assertRaises(ValueError):
+        ds.fit_scale((5.0, -5.0, 0.0, 10.0), 3, 720, 1440)
+
+
+def test_a_bounded_window_is_served_once_and_drawn_in_every_style(tmp_path):
+    from PIL import Image
+
+    from tests.professionalization_world import build_professionalization_world
+
+    world = build_professionalization_world(tmp_path)
+    ds._RECENT.clear()
+    first = ds.resimulate_bounds(str(world), 20.0, 0.0, -30.0, 0.0, 2)
+    assert first["scale"] == 2 and first["requested_scale"] == 2
+    assert tuple(first["bounds"]) == ds.clamp_bounds(20.0, 0.0, -30.0, 0.0)
+    assert ds.resimulate_bounds(str(world), 20.0, 0.0, -30.0, 0.0, 2) is first, \
+        "the JSON summary and the image drawn from one request share one simulation"
+    assert ds.resimulate_bounds(str(world), 20.0, 0.0, -30.0, 0.0, 4) is not first
+    summary = ds.summarise(first)
+    assert summary["bounds"] == first["bounds"] and "elevation" not in summary
+    sizes = set()
+    for style in ds.WINDOW_STYLES:
+        path = ds.render_window(first, str(tmp_path / f"hd-{style}.png"),
+                                max_width=400, style=style)
+        with Image.open(path) as image:
+            sizes.add(image.size)
+            assert image.mode == "RGB"
+    assert len(sizes) == 1, "every style draws the same window at the same size"
+    with unittest.TestCase().assertRaises(ValueError):
+        ds.render_window(first, str(tmp_path / "bad.png"), style="sepia")

@@ -26,6 +26,7 @@
         'climate-lab-panel',
         'director-audit-panel',
         'erosion-lab-panel',
+        'planet-advisor-panel',
       ]),
       bottom: Object.freeze(['map-measure-panel']),
     });
@@ -35,6 +36,7 @@
       'climate-lab-panel': 'btn-climate-lab',
       'director-audit-panel': 'btn-director-audit',
       'erosion-lab-panel': 'btn-erosion-lab',
+      'planet-advisor-panel': 'btn-planet-advisor',
     });
     const RESTORABLE_RIGHT_PANELS = new Set([
       MAP_LIBRARY_ID, 'editor-toolbar', 'render-studio',

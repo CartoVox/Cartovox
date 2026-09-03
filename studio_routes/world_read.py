@@ -228,14 +228,30 @@ def get_region_image(_world_id: str, world_dir: str, query: Query,
 
 
 def _downscale(world_dir: str, query: Query):
-    from world.downscale import resimulate_region
+    """Re-simulate the window the query names.
 
+    A window is either a centre and a square span (`lat`, `lon`, `span`) or
+    a rectangle (`north`, `south`, `west`, `east`); the rectangle is what
+    the map's HD region draws. Returns the result and a file-name token
+    that identifies the window.
+    """
+    from world.downscale import resimulate_bounds, resimulate_region
+
+    scale = _integer_query(query, "scale", "4")
+    corners = ("north", "south", "west", "east")
+    if all(query_value(query, name, "") for name in corners):
+        north, south, west, east = (
+            _finite_query(query, name, "0") for name in corners)
+        result = resimulate_bounds(world_dir, north, south, west, east, scale)
+        token = "_".join(
+            f"{value:.2f}".replace("-", "m").replace(".", "p")
+            for value in result["bounds"])
+        return result, f"box_{token}", scale
     lat = _finite_query(query, "lat", "0")
     lon = _finite_query(query, "lon", "0")
     span = _finite_query(query, "span", "12")
-    scale = _integer_query(query, "scale", "4")
     result = resimulate_region(world_dir, lat, lon, span, scale)
-    return result, lat, lon, span, scale
+    return result, f"{int(lat)}_{int(lon)}_{int(span)}", scale
 
 
 def get_downscale(_world_id: str, world_dir: str, query: Query,
@@ -243,7 +259,7 @@ def get_downscale(_world_id: str, world_dir: str, query: Query,
     from world.downscale import summarise
 
     try:
-        result, _lat, _lon, _span, _scale = _downscale(world_dir, query)
+        result, _token, _scale = _downscale(world_dir, query)
         return JsonResponse(summarise(result))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
@@ -253,14 +269,18 @@ def get_downscale(_world_id: str, world_dir: str, query: Query,
 
 def get_downscale_image(_world_id: str, world_dir: str, query: Query,
                         _params: Mapping[str, str]) -> RouteResponse:
-    from world.downscale import render_window
+    from world.downscale import WINDOW_STYLES, render_window
 
     try:
-        result, lat, lon, span, scale = _downscale(world_dir, query)
+        style = query_value(query, "style", "relief") or "relief"
+        if style not in WINDOW_STYLES:
+            raise ValueError(
+                f"style must be one of {', '.join(WINDOW_STYLES)}")
+        result, token, scale = _downscale(world_dir, query)
+        suffix = "" if style == "relief" else f"_{style}"
         target = os.path.join(
-            world_dir,
-            f"downscale_{int(lat)}_{int(lon)}_{int(span)}_{scale}x.png")
-        render_window(result, target)
+            world_dir, f"downscale_{token}_{scale}x{suffix}.png")
+        render_window(result, target, max_width=2400, style=style)
         return FileResponse(target, content_type="image/png")
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)

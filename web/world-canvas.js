@@ -106,6 +106,12 @@
       '3072x1536': Object.freeze([3072, 1536]),
     });
     const MAX_OUTLINE_POINTS = 600;
+    /* The HD region: the visible patch of the canvas refined into a working
+       grid this large at most, at this many cells per canvas cell at most. */
+    const HD_MAX_WIDTH = 2048;
+    const HD_MAX_HEIGHT = 1024;
+    const HD_MAX_FACTOR = 8;
+    const HD_MIN_SIDE = 24;
     const PAINT_TOOLS = Object.freeze(
       ['land', 'water', 'raise', 'lower', 'smooth', 'flatten']);
     const LABEL_KINDS = Object.freeze({
@@ -202,15 +208,17 @@
           Math.max(1, radius / 5))
         : null;
       const target = clamp01(Number(brush.target ?? LAND_LEVEL));
+      const wrap = brush.wrap !== false;
       let changed = false;
       for (let py = y0; py <= y1; py += 1) {
         const dy = py + 0.5 - cy;
         for (let px = x0; px <= x1; px += 1) {
+          if (!wrap && (px < 0 || px >= width)) continue;
           const dx = px + 0.5 - cx;
           const weight = falloff(Math.hypot(dx, dy) / radius, hardness);
           if (weight <= 0) continue;
           const amount = weight * strength;
-          const index = py * width + wrapX(px, width);
+          const index = py * width + (wrap ? wrapX(px, width) : px);
           const value = field[index];
           let next = value;
           if (tool === 'land') {
@@ -663,6 +671,131 @@
         }
       }
       return out;
+    }
+
+    /* ---- HD region maths ------------------------------------------------ */
+
+    /* A rectangle of a field. The HD patch is one piece of ground, so no
+       edge of it wraps. */
+    function cropField(field, width, x0, y0, w, h) {
+      const out = new Float32Array(w * h);
+      for (let y = 0; y < h; y += 1) {
+        const start = (y0 + y) * width + x0;
+        out.set(field.subarray(start, start + w), y * w);
+      }
+      return out;
+    }
+
+    /* Bilinear enlargement by a whole factor, clamped at the edges. */
+    function enlargeField(field, w, h, factor) {
+      const nw = w * factor;
+      const nh = h * factor;
+      const out = new Float32Array(nw * nh);
+      for (let y = 0; y < nh; y += 1) {
+        const sy = Math.min(h - 1, Math.max(0, (y + 0.5) / factor - 0.5));
+        const y0 = Math.floor(sy); const y1 = Math.min(h - 1, y0 + 1); const fy = sy - y0;
+        for (let x = 0; x < nw; x += 1) {
+          const sx = Math.min(w - 1, Math.max(0, (x + 0.5) / factor - 0.5));
+          const x0 = Math.floor(sx); const x1 = Math.min(w - 1, x0 + 1); const fx = sx - x0;
+          const top = field[y0 * w + x0] * (1 - fx) + field[y0 * w + x1] * fx;
+          const bottom = field[y1 * w + x0] * (1 - fx) + field[y1 * w + x1] * fx;
+          out[y * nw + x] = top * (1 - fy) + bottom * fy;
+        }
+      }
+      return out;
+    }
+
+    /* Detail the coarse canvas never held. Fractal noise, scaled by the
+       relief already present in each coarse cell's neighbourhood (a plain
+       stays a plain, a range gets crags) and faded to nothing along the
+       coast, so the shoreline the author drew is exactly what folds back. */
+    function amplifyDetail(fine, nw, nh, coarse, w, h, factor, seed) {
+      const relief = new Float32Array(w * h);
+      for (let y = 0; y < h; y += 1) {
+        for (let x = 0; x < w; x += 1) {
+          let lo = 1; let hi = 0;
+          for (let dy = -1; dy <= 1; dy += 1) {
+            const yy = Math.min(h - 1, Math.max(0, y + dy));
+            for (let dx = -1; dx <= 1; dx += 1) {
+              const xx = Math.min(w - 1, Math.max(0, x + dx));
+              const value = coarse[yy * w + xx];
+              if (value < lo) lo = value;
+              if (value > hi) hi = value;
+            }
+          }
+          relief[y * w + x] = hi - lo;
+        }
+      }
+      const fineRelief = enlargeField(relief, w, h, factor);
+      const period = 1 << 20;
+      const base = 1 / (factor * 3);
+      let changed = 0;
+      for (let y = 0; y < nh; y += 1) {
+        for (let x = 0; x < nw; x += 1) {
+          const i = y * nw + x;
+          const value = fine[i];
+          const coast = smoothstep(0.015, 0.09, Math.abs(value - SEA_LEVEL));
+          if (coast <= 0) continue;
+          const amplitude = (value >= SEA_LEVEL ? 0.02 + 1.3 * fineRelief[i] : 0.008) * coast;
+          let noise = 0; let weight = 0.5; let frequency = base;
+          for (let octave = 0; octave < 3; octave += 1) {
+            noise += (valueNoise(x * frequency, y * frequency, period, seed + octave * 17) - 0.5) * weight;
+            weight *= 0.5;
+            frequency *= 2;
+          }
+          const next = clamp01(value + noise * amplitude);
+          if (next !== value) { fine[i] = next; changed += 1; }
+        }
+      }
+      return changed;
+    }
+
+    /* Fold a fine patch back: each coarse cell becomes the mean of its
+       factor x factor block. */
+    function foldRegion(field, width, fine, x0, y0, w, h, factor) {
+      const nw = w * factor;
+      const count = factor * factor;
+      for (let y = 0; y < h; y += 1) {
+        for (let x = 0; x < w; x += 1) {
+          let sum = 0;
+          for (let dy = 0; dy < factor; dy += 1) {
+            const row = (y * factor + dy) * nw + x * factor;
+            for (let dx = 0; dx < factor; dx += 1) sum += fine[row + dx];
+          }
+          field[(y0 + y) * width + x0 + x] = sum / count;
+        }
+      }
+      return field;
+    }
+
+    /* Put the coarse means back: every factor x factor block averages to
+       the canvas cell it came from, so an HD region entered and left
+       without a stroke folds back to exactly the world it came from. */
+    function conserveBlocks(fine, coarse, w, h, factor) {
+      const nw = w * factor;
+      const count = factor * factor;
+      for (let y = 0; y < h; y += 1) {
+        for (let x = 0; x < w; x += 1) {
+          let sum = 0;
+          for (let dy = 0; dy < factor; dy += 1) {
+            const row = (y * factor + dy) * nw + x * factor;
+            for (let dx = 0; dx < factor; dx += 1) sum += fine[row + dx];
+          }
+          const shift = coarse[y * w + x] - sum / count;
+          if (Math.abs(shift) < 1e-7) continue;
+          for (let dy = 0; dy < factor; dy += 1) {
+            const row = (y * factor + dy) * nw + x * factor;
+            for (let dx = 0; dx < factor; dx += 1) fine[row + dx] = clamp01(fine[row + dx] + shift);
+          }
+        }
+      }
+      return fine;
+    }
+
+    function hdFactor(w, h) {
+      return Math.min(HD_MAX_FACTOR,
+        Math.floor(HD_MAX_WIDTH / Math.max(1, w)),
+        Math.floor(HD_MAX_HEIGHT / Math.max(1, h)));
     }
 
     /* Starting-shape templates: a mask over the seeded noise field so the
@@ -1125,6 +1258,8 @@
         lastLabelKind: 'place',
         showGrid: true,
         spaceHeld: false,
+        hd: null,             // { x0, y0, w, h, factor, parent } while inside an HD region
+        notice: null,         // { text, until } shown in the status line
         frame: 0,
         draftTimer: null,
         draftLoaded: false,
@@ -1260,6 +1395,7 @@
       }
 
       function clear() {
+        if (state.hd) leaveHd();
         pushHistory();
         state.field = createField(state.width, state.height);
         state.starterSeed = null;
@@ -1277,6 +1413,7 @@
         const resolved = Number.isInteger(seed)
           ? seed : Math.floor(Math.random() * 1e6);
         const kind = node('world-canvas-template')?.value || 'scatter';
+        if (state.hd) leaveHd();
         pushHistory();
         replaceField(
           templateField(kind, state.width, state.height, resolved),
@@ -1291,14 +1428,15 @@
       function saveDraft() {
         if (!storage?.setItem || !state.field) return false;
         try {
+          const whole = state.hd ? foldCurrent() : state;
           storage.setItem(DRAFT_KEY, serializeDraft(
-            state.field, state.width, state.height, {
+            whole.field, whole.width, whole.height, {
               strokes: state.strokes,
               tools: [...state.tools],
               starterSeed: state.starterSeed,
-              rivers: state.rivers,
-              labels: state.labels,
-              outlines: state.outlines,
+              rivers: whole.rivers,
+              labels: whole.labels,
+              outlines: whole.outlines,
             }));
           return true;
         } catch (_error) {
@@ -1682,6 +1820,8 @@
         ctx.imageSmoothingEnabled = state.view.zoom < 3;
         if (state.surface) {
           ctx.drawImage(state.surface, ox, oy, drawWidth, drawHeight);
+        }
+        if (state.surface && !state.hd) {
           // The seam: a sliver of the far side on each edge says the
           // canvas wraps, which is the one thing a rectangle cannot say.
           const sliver = Math.min(drawWidth, 24);
@@ -1699,7 +1839,15 @@
           try { ctx.drawImage(state.trace, ox, oy, drawWidth, drawHeight); } catch (_error) { /* not decodable */ }
           ctx.restore();
         }
-        if (state.showGrid) drawGraticule(ctx, ox, oy, drawWidth, drawHeight);
+        if (state.showGrid && !state.hd) drawGraticule(ctx, ox, oy, drawWidth, drawHeight);
+        if (state.hd) {
+          ctx.save();
+          ctx.setLineDash([6, 4]);
+          ctx.strokeStyle = 'rgba(223,180,95,0.9)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(ox + 1, oy + 1, drawWidth - 2, drawHeight - 2);
+          ctx.restore();
+        }
         drawMinimap();
         syncOutlineControls();
         ctx.strokeStyle = 'rgba(255,255,255,0.4)';
@@ -1757,8 +1905,23 @@
         }
         const download = node('world-canvas-download');
         if (download) download.disabled = !state.field;
+        if (state.notice && Date.now() > state.notice.until) state.notice = null;
+        const hdButton = node('world-canvas-hd');
+        if (hdButton) {
+          hdButton.setAttribute?.('aria-pressed', String(Boolean(state.hd)));
+          hdButton.textContent = state.hd ? 'Fold back' : 'HD region';
+          hdButton.classList?.toggle('active', Boolean(state.hd));
+        }
+        const banner = node('world-canvas-hd-banner');
+        if (banner) banner.hidden = !state.hd;
+        const bannerText = node('world-canvas-hd-text');
+        if (bannerText && state.hd) {
+          bannerText.textContent = `${state.hd.factor}× · ${state.hd.w} × ${state.hd.h} cells of the world, now ${state.width} × ${state.height}. Sculpt as normal; fold back when done.`;
+        }
         const status = node('world-canvas-status');
-        if (status) {
+        if (status && state.notice) {
+          status.textContent = state.notice.text;
+        } else if (status) {
           status.textContent = `${(summary.land_share * 100).toFixed(1)}% land · ${
             state.strokes} stroke${state.strokes === 1 ? '' : 's'}${
             state.rivers.length ? ` · ${state.rivers.length} river${state.rivers.length === 1 ? '' : 's'}` : ''}${
@@ -1775,8 +1938,9 @@
         }
         const sizeSelect = node('world-canvas-size');
         if (sizeSelect) {
-          const key = `${state.width}x${state.height}`;
+          const key = state.hd ? `${state.hd.parent.width}x${state.hd.parent.height}` : `${state.width}x${state.height}`;
           if (CANVAS_SIZES[key] && sizeSelect.value !== key) sizeSelect.value = key;
+          sizeSelect.disabled = Boolean(state.hd);
         }
         if (radius) {
           const maxRadius = Math.max(200, Math.round(state.width / 5));
@@ -1785,7 +1949,11 @@
         const readout = node('world-canvas-readout');
         if (readout) {
           if (state.pointer && state.field) {
-            const [lon, lat] = canvasToGeo(state.pointer[0], state.pointer[1], state.width, state.height);
+            const [lon, lat] = state.hd
+              ? canvasToGeo(state.pointer[0] / state.hd.factor + state.hd.x0,
+                state.pointer[1] / state.hd.factor + state.hd.y0,
+                state.hd.parent.width, state.hd.parent.height)
+              : canvasToGeo(state.pointer[0], state.pointer[1], state.width, state.height);
             const h = sampleHeight(state.pointer[0], state.pointer[1]);
             const kind = h < SEA_LEVEL - 0.12 ? 'deep sea' : h < SEA_LEVEL ? 'shelf'
               : h < LAND_LEVEL + 0.04 ? 'lowland' : h < LAND_LEVEL + 0.16 ? 'hills'
@@ -1809,6 +1977,7 @@
           strength: state.strength,
           hardness: state.hardness,
           target: state.drag?.target ?? LAND_LEVEL,
+          wrap: !state.hd,
         };
       }
 
@@ -1964,10 +2133,153 @@
         return true;
       }
 
+      /* ---- HD region ------------------------------------------------------ */
+
+      function notice(text, ms = 7000) {
+        state.notice = { text, until: Date.now() + ms };
+        requestDraw();
+      }
+
+      function visibleCanvasRect() {
+        const { width: sw, height: sh } = stageSize();
+        const [ax, ay] = screenToCanvas(state.view, 0, 0);
+        const [bx, by] = screenToCanvas(state.view, sw, sh);
+        const x0 = Math.max(0, Math.floor(ax));
+        const y0 = Math.max(0, Math.floor(ay));
+        const x1 = Math.min(state.width, Math.ceil(bx));
+        const y1 = Math.min(state.height, Math.ceil(by));
+        return { x0, y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) };
+      }
+
+      function mapVectors(rivers, labels, outlines, map) {
+        return {
+          rivers: cloneVectors(rivers).map(river => ({ ...river, points: river.points.map(map) })),
+          outlines: cloneVectors(outlines).map(outline => ({ ...outline, points: outline.points.map(map) })),
+          labels: cloneVectors(labels).map(label => {
+            const [x, y] = map([label.x, label.y]);
+            return { ...label, x, y };
+          }),
+        };
+      }
+
+      function enterHd() {
+        if (state.hd) return false;
+        ensureField();
+        const rect = visibleCanvasRect();
+        if (rect.w >= state.width * 0.9 && rect.h >= state.height * 0.9) {
+          notice('Zoom into a region first, then press HD region.');
+          return false;
+        }
+        if (rect.w < HD_MIN_SIDE || rect.h < HD_MIN_SIDE / 2) {
+          notice('Zoom out a touch — the region is too small.');
+          return false;
+        }
+        const factor = hdFactor(rect.w, rect.h);
+        if (factor < 2) {
+          notice('Zoom in further — a region this large is already as fine as the HD grid goes.');
+          return false;
+        }
+        const { x0, y0, w, h } = rect;
+        const parentSnapshot = snapshot();
+        const coarse = cropField(state.field, state.width, x0, y0, w, h);
+        const fine = enlargeField(coarse, w, h, factor);
+        amplifyDetail(fine, w * factor, h * factor, coarse, w, h, factor,
+          ((state.starterSeed || 1) * 31 + x0 * 7 + y0 * 13) % 2147483647);
+        conserveBlocks(fine, coarse, w, h, factor);
+        const map = point => [(point[0] - x0) * factor, (point[1] - y0) * factor];
+        const vectors = mapVectors(state.rivers, state.labels, state.outlines, map);
+        state.hd = {
+          x0, y0, w, h, factor,
+          parent: {
+            width: state.width, height: state.height, snapshot: parentSnapshot,
+            history: state.history, future: state.future, radius: state.radius,
+          },
+        };
+        state.field = fine;
+        state.width = w * factor;
+        state.height = h * factor;
+        state.rivers = vectors.rivers;
+        state.outlines = vectors.outlines;
+        state.labels = vectors.labels;
+        state.history = [];
+        state.future = [];
+        state.radius = Math.min(400, Math.max(3, Math.round(state.radius * factor)));
+        state.activeRiver = null;
+        state.activeOutline = null;
+        state.activeRange = null;
+        state.selected = null;
+        closeLabelEditor();
+        state.surface = null;
+        state.surfaceImage = null;
+        rebuildSurface();
+        fit();
+        notice(`HD region ${factor}×: ${w} × ${h} cells of the world are now ${w * factor} × ${h * factor}. Sculpt as normal; press HD region again to fold it back.`, 9000);
+        scheduleDraft();
+        return true;
+      }
+
+      /* The whole world as it stands, with the HD patch folded in, without
+         leaving the region. */
+      function foldCurrent() {
+        const hd = state.hd;
+        const parent = hd.parent;
+        const field = Float32Array.from(parent.snapshot.field);
+        foldRegion(field, parent.width, state.field, hd.x0, hd.y0, hd.w, hd.h, hd.factor);
+        const unmap = point => [
+          Math.round((point[0] / hd.factor + hd.x0) * 100) / 100,
+          Math.round((point[1] / hd.factor + hd.y0) * 100) / 100];
+        const vectors = mapVectors(state.rivers, state.labels, state.outlines, unmap);
+        return { field, width: parent.width, height: parent.height, ...vectors };
+      }
+
+      function leaveHd() {
+        const hd = state.hd;
+        if (!hd) return false;
+        const whole = foldCurrent();
+        const parent = hd.parent;
+        state.hd = null;
+        state.history = parent.history;
+        state.history.push(parent.snapshot);
+        if (state.history.length > HISTORY_LIMIT) state.history.shift();
+        state.future = [];
+        state.field = whole.field;
+        state.width = whole.width;
+        state.height = whole.height;
+        state.rivers = whole.rivers;
+        state.outlines = whole.outlines;
+        state.labels = whole.labels;
+        state.radius = parent.radius;
+        state.activeRiver = null;
+        state.activeOutline = null;
+        state.activeRange = null;
+        state.selected = null;
+        closeLabelEditor();
+        state.surface = null;
+        state.surfaceImage = null;
+        rebuildSurface();
+        const { width: sw, height: sh } = stageSize();
+        const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM,
+          Math.min(sw / Math.max(1, hd.w), sh / Math.max(1, hd.h)) * 0.9));
+        state.view = {
+          zoom,
+          x: sw / 2 - (hd.x0 + hd.w / 2) * zoom,
+          y: sh / 2 - (hd.y0 + hd.h / 2) * zoom,
+        };
+        notice('Folded the HD region back into the world. Undo restores the world as it was before.');
+        requestDraw();
+        scheduleDraft();
+        return true;
+      }
+
+      function toggleHd() {
+        return state.hd ? leaveHd() : enterHd();
+      }
+
       function resizeCanvas(key) {
         const size = CANVAS_SIZES[key];
         if (!size) return false;
         const [newWidth, newHeight] = size;
+        if (state.hd) leaveHd();
         if (newWidth === state.width && newHeight === state.height) return false;
         ensureField();
         pushHistory();
@@ -2475,6 +2787,9 @@
           setZoom(1 / 1.25);
         } else if (event.key === '0') {
           fit();
+        } else if (event.key === 'h' || event.key === 'H') {
+          event.preventDefault?.();
+          toggleHd();
         } else if (event.key === 'p' || event.key === 'P') {
           setTool('pan');
         } else {
@@ -2515,6 +2830,7 @@
       }
 
       function apply() {
+        if (state.hd) leaveHd();
         ensureField();
         const summary = fieldSummary(state.field);
         if (summary.land_share < MIN_LAND_SHARE
@@ -2530,6 +2846,7 @@
       }
 
       function download() {
+        if (state.hd) leaveHd();
         const result = drawingResult();
         if (!result.data_url) return false;
         if (typeof context.download === 'function') {
@@ -2555,6 +2872,7 @@
       }
 
       async function openDrawingFile(file) {
+        if (state.hd) leaveHd();
         if (!file || !FileReaderClass) return false;
         const dataUrl = await new Promise((resolve) => {
           const reader = new FileReaderClass();
@@ -2645,6 +2963,8 @@
         listen(node('world-canvas-zoom-in'), 'click', () => setZoom(1.25));
         listen(node('world-canvas-zoom-out'), 'click', () => setZoom(1 / 1.25));
         listen(node('world-canvas-zoom-fit'), 'click', fit);
+        listen(node('world-canvas-hd'), 'click', toggleHd);
+        listen(node('world-canvas-hd-leave'), 'click', leaveHd);
         listen(node('world-canvas-undo'), 'click', undo);
         listen(node('world-canvas-redo'), 'click', redo);
         listen(node('world-canvas-clear'), 'click', clear);
@@ -2747,6 +3067,11 @@
         openLabelEditor,
         closeLabelEditor,
         saveLabel,
+        enterHd,
+        leaveHd,
+        toggleHd,
+        setZoom,
+        fit,
         get state() { return state; },
       });
     }
@@ -2764,6 +3089,8 @@
       serializeDraft,
       deserializeDraft,
       heightfieldDataUrl,
+      cropField, enlargeField, amplifyDetail, foldRegion, conserveBlocks, hdFactor,
+      HD_MAX_WIDTH, HD_MAX_HEIGHT, HD_MAX_FACTOR,
       fieldFromPixels,
       canvasToGeo,
       resamplePolyline,

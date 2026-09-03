@@ -94,6 +94,8 @@ HOME = {
     "btn-close-director-audit": "NESTED:btn-director-audit",
     "btn-erosion-lab": PERSISTENT,
     "btn-close-erosion-lab": "NESTED:btn-erosion-lab",
+    "btn-planet-advisor": PERSISTENT,
+    "btn-close-planet-advisor": "NESTED:btn-planet-advisor",
     "btn-erosion-run": "NESTED:btn-erosion-lab",
     "btn-erosion-accept": "NESTED:btn-erosion-lab",
     "erosion-divisor": "NESTED:btn-erosion-lab",
