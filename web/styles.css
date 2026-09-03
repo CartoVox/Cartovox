@@ -6989,6 +6989,10 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
        flat 62px the moment it took Export and Map detail, and reached up
        into the key. */
     --world-bar-clearance: 62px;
+    /* The hover reading sits just above the key: one line of chip and the
+       gap it keeps. The world card leaves this much on top of the key's
+       reserve, so a reading over a full key never runs into the card. */
+    --world-reading-reserve: 40px;
   }
 
   /* The map fills the workspace, and the panel stops being a scroll container:
@@ -7144,7 +7148,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
        Counting it once put the card 38px into the key. */
     max-height: calc(100% - var(--world-dock-inset)
                      - var(--world-bar-clearance)
-                     - var(--world-key-reserve) - 24px);
+                     - var(--world-key-reserve)
+                     - var(--world-reading-reserve, 40px) - 24px);
     overflow: auto;
     overscroll-behavior: contain;
     padding: 0;

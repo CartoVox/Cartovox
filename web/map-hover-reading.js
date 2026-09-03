@@ -145,6 +145,23 @@
       return node;
     }
 
+    /* The reading key shares the bottom-left corner and grows with its
+       classes, so the chip measures it and sits just above whatever the
+       key is showing. When nothing occupies the corner the stylesheet's
+       own offset stands. */
+    function clearance() {
+      const host = el('map-viewport');
+      const key = el('map-layer-legend');
+      if (!host || !key || key.classList.contains('hidden')) return '';
+      const keyBox = key.getBoundingClientRect();
+      const hostBox = host.getBoundingClientRect();
+      if (!keyBox.height || !hostBox.height) return '';
+      const overlaps = keyBox.right > hostBox.left && keyBox.left < hostBox.right
+        && keyBox.bottom > hostBox.top && keyBox.top < hostBox.bottom;
+      if (!overlaps) return '';
+      return `${Math.round(hostBox.bottom - keyBox.top) + 8}px`;
+    }
+
     function show(base, text, overrideBase = false) {
       const node = chip();
       if (node && overrideBase) node.textContent = base;
@@ -152,6 +169,8 @@
       if (!reading) return;
       reading.textContent = text || '';
       reading.hidden = !text;
+      if (!text) return;
+      reading.style.bottom = clearance();
     }
 
     async function fetchReading(worldId, key, lat, lon, season) {
