@@ -31,7 +31,8 @@ from .manifest import atomic_write_json, read_json
 EMPTY_OVERRIDES: Dict[str, Any] = {
     "renames": {      # {"realms": {id-or-name: new}, "cities": {...},
                       #  "cultures": {...}, "powers": {...},
-                      #  "continents": {...}, "oceans": {...}, "world": "..."}
+                      #  "continents": {...}, "oceans": {...}, "world": "...",
+                      #  "regions": {physiography id-or-name: new}}
     },
     "realms": {},     # {id-or-name: {field: value}} merged into the realm entry
     "cultures": {},   # {id-or-name: {field: value}} merged into the culture entry
@@ -322,6 +323,79 @@ def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
                     src[target] = str(new)
                     subs[old] = str(new)
 
+    return subs
+
+
+REGION_RENAME_BUCKET = "regions"
+GENERATED_REGION_NAME = "generated_name"
+
+
+def rename_regions(regions: List[Dict[str, Any]],
+                   renames: Optional[Dict[str, Any]]) -> Dict[str, str]:
+    """Apply the author's natural-region renames in place.
+
+    Natural regions (the hills, plains and ranges of the physiography
+    report) are named by the forge, not by the lore, so they never passed
+    through ``_apply_renames``. Keys match a region's stable id or its
+    current name. A renamed region keeps the forge's name under
+    ``generated_name`` so lifting the rename restores it; regions the author
+    never touched are left exactly as generated.
+
+    Returns the old -> new substitutions this pass made, for the derived
+    text exports.
+    """
+    subs: Dict[str, str] = {}
+    wanted = {str(key): str(value).strip()
+              for key, value in (renames or {}).items()
+              if value is not None and str(value).strip()}
+    rows = [row for row in (regions or []) if isinstance(row, dict)]
+    by_target: Dict[str, str] = {}
+    for key, new in wanted.items():
+        match = next((row for row in rows if str(row.get("id")) == key), None)
+        if match is None:
+            match = next(
+                (row for row in rows
+                 if key in (row.get("name"), row.get(GENERATED_REGION_NAME))),
+                None)
+        if match is not None:
+            by_target[str(match.get("id"))] = new
+    for row in rows:
+        current = row.get("name")
+        generated = row.get(GENERATED_REGION_NAME)
+        new = by_target.get(str(row.get("id")))
+        if new:
+            base = generated if generated is not None else current
+            if generated is None:
+                row[GENERATED_REGION_NAME] = base
+            row["name"] = new
+            for old in (base, current):
+                if old and str(old) != new:
+                    subs[str(old)] = new
+        elif generated is not None:
+            row["name"] = generated
+            del row[GENERATED_REGION_NAME]
+            if current and str(current) != str(generated):
+                subs[str(current)] = str(generated)
+    return subs
+
+
+def apply_region_renames(world_dir: str,
+                         renames: Optional[Dict[str, Any]]) -> Dict[str, str]:
+    """Rename the saved physiography report's regions; write only on change."""
+    path = os.path.join(world_dir, "physiography.json")
+    if not os.path.isfile(path):
+        return {}
+    report = read_json(path, {}) or {}
+    regions = report.get("regions")
+    if not isinstance(regions, list):
+        return {}
+    before = [(row.get("name"), row.get(GENERATED_REGION_NAME))
+              for row in regions if isinstance(row, dict)]
+    subs = rename_regions(regions, renames)
+    after = [(row.get("name"), row.get(GENERATED_REGION_NAME))
+             for row in regions if isinstance(row, dict)]
+    if before != after:
+        atomic_write_json(path, report)
     return subs
 
 
@@ -706,6 +780,10 @@ def reapply_to_world(world_dir: str) -> Dict[str, Any]:
                           ov.get("renames") or {})
     lore = apply_lore_overrides(
         lore, ov, names=names, rename_source_names=pristine_names)
+    # Natural regions live in the physiography report, which the Codex
+    # Lands pages and the region labels read directly.
+    subs.update(apply_region_renames(
+        world_dir, (ov.get("renames") or {}).get(REGION_RENAME_BUCKET)))
 
     # Reconstruct text/vector derivatives from the same substitution map used
     # for lore.  A map image still needs a later label render, but every

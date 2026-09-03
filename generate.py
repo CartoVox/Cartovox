@@ -423,6 +423,11 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     step("naming the world", phase="names")
     forge = NameForge(grid, cfg, civ, cfg.seed, nation_brief=_nation_brief)
     name_regions(forge, physiography["regions"], grid)
+    # The author's region renames survive regeneration like every other edit.
+    from world.lore_override import (get_lore_overrides as _lore_overrides,
+                                     rename_regions as _rename_regions)
+    _rename_regions(physiography["regions"],
+                    (_lore_overrides(cfg.out_dir).get("renames") or {}).get("regions"))
 
     # ---- 6. render ----------------------------------------------------
     step("measuring for names")

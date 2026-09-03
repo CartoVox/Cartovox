@@ -112,3 +112,21 @@ def test_lands_module_owns_routes_safe_text_rendering_and_world_guards():
     assert "node.textContent = String(text)" in source
     assert "elements.dossierContent.replaceChildren(root)" in source
     assert "innerHTML" not in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_lands_renames_travel_through_the_lore_editor_path():
+    result = _run("""
+      const calls = [];
+      const controller = lands.create({document: {}, state: {}, elements: {},
+        renameRegion: (id, name) => { calls.push([id, name]); return true; }});
+      return {hills: controller.landformLabel('hills'),
+        other: controller.landformLabel('salt_flat'), calls};
+    """)
+    assert result == {"hills": "Hills", "other": "Salt flat", "calls": []}
+    source = (WEB / "lands-browser.js").read_text(encoding="utf-8")
+    assert "createRenameButton(region, 'Rename')" in source
+    assert "createRenameButton(detail, 'Rename this region')" in source
+    assert "await renameRegion(regionId, name)" in source
+    assert "innerHTML" not in source
+

@@ -21,6 +21,9 @@
     const displayUnitRange = context.displayUnitRange || (() => '—');
     const renderProductState = context.renderProductState || (() => null);
     const switchTab = context.switchTab || (() => {});
+    /* Renaming goes through the lore editor's durable override path, so a
+       hill renamed here survives regeneration like a realm renamed there. */
+    const renameRegion = context.renameRegion || null;
     const ownedListeners = [];
     let initialized = false;
 
@@ -43,6 +46,10 @@
       coastal_plain: 'Coastal plains',
       river_corridor: 'River corridors',
     });
+
+    function landformLabel(key) {
+      return LAND_FORM_LABELS[key] || humanizeLandValue(key);
+    }
 
     function humanizeLandValue(value) {
       const text = String(value || '').trim().replaceAll('_', ' ');
@@ -119,6 +126,78 @@
       grid.append(fact);
     }
 
+    function createRenameButton(region, label) {
+      const button = createLandElement('button', 'land-rename-button', label);
+      button.type = 'button';
+      button.setAttribute('data-land-rename', String(region.id));
+      button.setAttribute('data-land-name', landRegionName(region));
+      button.setAttribute('aria-label', `Rename ${landRegionName(region)}`);
+      return button;
+    }
+
+    /* The name is edited in place: the chip gives way to a field with Save
+       and Cancel, and the whole page re-renders from the saved report once
+       the rename has been applied, so nothing here guesses at the result. */
+    function openRenameForm(trigger) {
+      const regionId = trigger.getAttribute('data-land-rename');
+      const host = trigger.parentElement;
+      if (!regionId || !host || host.querySelector?.('.land-rename-form')) return;
+      const form = createLandElement('div', 'land-rename-form');
+      form.setAttribute('role', 'group');
+      form.setAttribute('aria-label', 'Rename this natural region');
+      const input = createLandElement('input');
+      input.type = 'text';
+      input.value = trigger.getAttribute('data-land-name') || '';
+      input.maxLength = 80;
+      input.setAttribute('aria-label', 'New region name');
+      const save = createLandElement('button', 'btn btn-primary btn-sm', 'Save');
+      save.type = 'button';
+      save.setAttribute('data-land-rename-save', regionId);
+      const cancel = createLandElement('button', 'btn btn-ghost btn-sm', 'Cancel');
+      cancel.type = 'button';
+      cancel.setAttribute('data-land-rename-cancel', 'true');
+      const status = createLandElement('span', 'land-rename-status', '');
+      status.setAttribute('role', 'status');
+      form.append(input, save, cancel, status);
+      input.addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); submitRenameForm(form); }
+        if (event.key === 'Escape') { event.preventDefault(); closeRenameForm(form); }
+      });
+      trigger.hidden = true;
+      host.append(form);
+      input.focus?.();
+      input.select?.();
+    }
+
+    function closeRenameForm(form) {
+      const host = form?.parentElement;
+      form?.remove?.();
+      host?.querySelectorAll?.('[data-land-rename]').forEach(button => { button.hidden = false; });
+    }
+
+    async function submitRenameForm(form) {
+      const input = form.querySelector('input');
+      const save = form.querySelector('[data-land-rename-save]');
+      const status = form.querySelector('.land-rename-status');
+      const regionId = save?.getAttribute('data-land-rename-save');
+      const name = String(input?.value || '').trim();
+      if (!regionId || !name || !renameRegion) return;
+      if (form.dataset.saving === 'true') return;
+      form.dataset.saving = 'true';
+      form.querySelectorAll('input, button').forEach(node => { node.disabled = true; });
+      if (status) status.textContent = 'Saving…';
+      let saved = false;
+      try {
+        saved = await renameRegion(regionId, name);
+      } catch (_error) {
+        saved = false;
+      }
+      if (saved) return; // the world refresh re-renders this page
+      form.dataset.saving = 'false';
+      form.querySelectorAll('input, button').forEach(node => { node.disabled = false; });
+      if (status) status.textContent = 'The name could not be saved. The world is unchanged.';
+    }
+
     function renderLandMessage(title, message, options = {}) {
       const lower = String(title || '').toLowerCase();
       const kind = options.kind || (lower.startsWith('reading') ? 'loading'
@@ -193,6 +272,7 @@
             ),
           );
           item.append(button);
+          if (renameRegion) item.append(createRenameButton(region, 'Rename'));
           list.append(item);
         });
         section.append(list);
@@ -217,6 +297,7 @@
           'A natural region measured from the saved world. Its boundary follows the simulated ground; it is not a realm, a regional lens, or an author annotation.',
         ),
       );
+      if (renameRegion) header.append(createRenameButton(detail, 'Rename this region'));
       root.append(header);
 
       const regionLatitude = Number(detail.centroid?.latitude_deg);
@@ -459,6 +540,24 @@
       if (initialized) return controller;
       initialized = true;
       listen(elements.dossierContent, 'click', event => {
+        const renameTrigger = event.target?.closest?.('[data-land-rename]');
+        if (renameTrigger && elements.dossierContent?.contains?.(renameTrigger)) {
+          event.preventDefault();
+          openRenameForm(renameTrigger);
+          return;
+        }
+        const renameSave = event.target?.closest?.('[data-land-rename-save]');
+        if (renameSave && elements.dossierContent?.contains?.(renameSave)) {
+          event.preventDefault();
+          submitRenameForm(renameSave.closest('.land-rename-form'));
+          return;
+        }
+        const renameCancel = event.target?.closest?.('[data-land-rename-cancel]');
+        if (renameCancel && elements.dossierContent?.contains?.(renameCancel)) {
+          event.preventDefault();
+          closeRenameForm(renameCancel.closest('.land-rename-form'));
+          return;
+        }
         const landIndex = event.target?.closest?.('[data-land-index]');
         if (landIndex && elements.dossierContent?.contains?.(landIndex)) {
           event.preventDefault();
@@ -494,6 +593,7 @@
       openRegion: openLandRegion,
       showRegionPage: showLandRegionPage,
       groupRegions: groupLandRegions,
+      landformLabel,
       humanizeValue: humanizeLandValue,
       formatNumber: formatLandNumber,
     });

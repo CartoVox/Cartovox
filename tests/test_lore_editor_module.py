@@ -104,3 +104,41 @@ def test_lore_editor_owns_durable_override_routes_and_all_save_paths():
     assert "method: 'PATCH'" in source
     assert "body: JSON.stringify({ overrides: state.loreOverrides })" in source
     assert "/handbooks/zip" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_lore_rename_catalog_groups_natural_regions_and_lists_every_settlement():
+    result = _run("""
+      const state = {activeWorldData: {
+        lore: {realms: [], cultures: [], religions: [], places_of_power: []},
+        summary: {names: {cities: {C1: 'Capital', s7: 'Birchrest'}}},
+      }};
+      const regions = [
+        {id: 'phys_2', name: 'Gwaeleryn', label: 'frozen hills', landform: 'hills', area_km2: 5},
+        {id: 'phys_1', name: 'Sunyama', label: 'alpine mountains', landform: 'mountains', area_km2: 9},
+      ];
+      const controller = lore.create({document: {}, state,
+        landRegions: () => regions,
+        groupLandRegions: rows => [
+          {key: 'mountains', regions: rows.filter(r => r.landform === 'mountains')},
+          {key: 'hills', regions: rows.filter(r => r.landform === 'hills')},
+        ],
+        landformLabel: key => ({hills: 'Hills', mountains: 'Mountains'})[key],
+      });
+      const escape = value => String(value).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+      const option = (value, label) => `<option value="${escape(value)}">${escape(label)}</option>`;
+      const region = controller.renameOptions('region');
+      return {town: controller.renameOptions('town'), region,
+        markup: controller.renameTargetMarkup(region, option),
+        flat: controller.renameTargetMarkup(controller.renameOptions('town'), option)};
+    """)
+    assert result["town"] == [{"value": "C1", "label": "Capital (C1)"},
+                              {"value": "s7", "label": "Birchrest (s7)"}]
+    assert result["region"] == [
+        {"value": "phys_1", "label": "Sunyama · alpine mountains", "group": "Mountains"},
+        {"value": "phys_2", "label": "Gwaeleryn · frozen hills", "group": "Hills"},
+    ]
+    assert result["markup"].startswith('<optgroup label="Mountains">')
+    assert '<optgroup label="Hills"><option value="phys_2">' in result["markup"]
+    assert "<optgroup" not in result["flat"]
+

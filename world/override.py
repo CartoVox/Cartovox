@@ -631,6 +631,9 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # The natural regions are named in the language spoken where they sit, the
     # same way the build names them.
     name_regions(forge, physiography["regions"], grid)
+    from .lore_override import get_lore_overrides, rename_regions
+    rename_regions(physiography["regions"],
+                   (get_lore_overrides(out_dir).get("renames") or {}).get("regions"))
     _pre = measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id, aridity, fantasy=fant)
     named = forge.name_world(_pre, hyd, fantasy=fant, settle=settle)
     from .naming import (write_name_registry, load_name_choices,

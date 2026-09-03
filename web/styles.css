@@ -3612,7 +3612,34 @@ input[type=range]::-moz-range-thumb {
   padding: 0 !important;
   list-style: none;
 }
-.land-region-list li { margin: 0; }
+.land-region-list li { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.land-region-list li > .land-region-button { flex: 1 1 0; min-width: 0; }
+/* Renaming in place: a quiet chip beside each region, a field in its place. */
+.land-rename-button {
+  flex: 0 0 auto;
+  align-self: center;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--ink-3);
+  font: 550 0.71875rem/1 var(--sans);
+  cursor: pointer;
+}
+.land-rename-button:hover { background: var(--bg-hover); color: var(--ink); border-color: var(--accent-line); }
+.land-detail-head .land-rename-button { margin-top: 10px; }
+.land-rename-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  margin-top: 6px;
+}
+.land-rename-form input { flex: 1 1 14ch; min-width: 0; }
+.land-rename-status { flex-basis: 100%; color: var(--ink-3); font: 500 0.71875rem/1.4 var(--sans); }
+.land-rename-status:empty { display: none; }
 .land-region-button, .land-neighbour-button, .land-back-button,
 .land-detail-action {
   min-height: 44px;

@@ -18,6 +18,13 @@
     const openExternal = context.openExternal || (() => {});
     const schedule = context.setTimeout
       || ((callback, delay) => globalThis.setTimeout(callback, delay));
+    /* Natural regions come from the physiography report the Lands browser
+       loads, not from the lore, so the editor asks for them by hook. */
+    const landRegions = context.landRegions || (() => []);
+    const groupLandRegions = context.groupLandRegions || (regions => [{ key: '', regions }]);
+    const landformLabel = context.landformLabel || (key => String(key || ''));
+    const loadLandGazetteer = context.loadLandGazetteer || null;
+    const invalidateLands = context.invalidateLands || (() => {});
     let initialized = false;
     const ownedListeners = [];
 
@@ -60,6 +67,17 @@ function leRenameOptions(kind) {
   if (kind === 'power') return (lore.places_of_power || []).map((p, i) => ({ value: 'P' + (i + 1), label: p.name }));
   if (kind === 'culture') return lore.cultures.map(c => ({ value: c.name, label: c.name }));
   if (kind === 'religion') return lore.religions.map(r => ({ value: r.name, label: r.name }));
+  if (kind === 'town') {
+    return Object.entries(names.cities || {}).map(([k, v]) => ({ value: k, label: v + ' (' + k + ')' }));
+  }
+  if (kind === 'region') {
+    const regions = (landRegions() || []).filter(region => region && region.id != null);
+    return groupLandRegions(regions).flatMap(group => group.regions.map(region => ({
+      value: String(region.id),
+      label: `${region.name || region.label || region.id} · ${region.label || group.key}`,
+      group: landformLabel(group.key),
+    })));
+  }
   if (kind === 'continent') return Object.entries(names.continents || {}).map(([k, v]) => ({ value: k, label: v + ' (' + k + ')' }));
   if (kind === 'ocean') return Object.entries(names.oceans || {}).map(([k, v]) => ({ value: k, label: v + ' (' + k + ')' }));
   const geographicBucket = {
@@ -72,6 +90,21 @@ function leRenameOptions(kind) {
     }));
   }
   return [];
+}
+
+/* Long lists read better grouped: natural regions come grouped by
+   landform, so an author hunting for one hill among a hundred finds the
+   Hills group rather than a 600-entry flat list. */
+function renameTargetMarkup(opts, option) {
+  if (!opts.some(o => o.group)) return opts.map(o => option(o.value, o.label)).join('');
+  const groups = new Map();
+  opts.forEach(o => {
+    const key = o.group || 'Other';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(o);
+  });
+  return [...groups.entries()].map(([label, rows]) =>
+    `<optgroup label="${escapeHtml(label)}">${rows.map(o => option(o.value, o.label)).join('')}</optgroup>`).join('');
 }
 
 function populateLoreEditor() {
@@ -96,8 +129,17 @@ function populateLoreEditor() {
 
   const kind = document.getElementById('le-rename-kind').value;
   const opts = leRenameOptions(kind);
-  document.getElementById('le-rename-target').innerHTML =
-    opts.map(o => option(o.value, o.label)).join('');
+  document.getElementById('le-rename-target').innerHTML = renameTargetMarkup(opts, option);
+  if (kind === 'region' && !opts.length && typeof loadLandGazetteer === 'function') {
+    // The gazetteer is loaded on demand; re-render once it has arrived,
+    // and only then, so a world without regions does not loop.
+    Promise.resolve(loadLandGazetteer()).then(() => {
+      const select = document.getElementById('le-rename-kind');
+      if (select && select.value === 'region' && leRenameOptions('region').length) {
+        populateLoreEditor();
+      }
+    }).catch(() => {});
+  }
 
   document.getElementById('le-realm-select').innerHTML =
     lore.realms.map(r => option(r.id || r.name,
@@ -121,6 +163,9 @@ async function refreshWorldData() {
   state.activeWorldData = world;
   elements.activeWorldTitle.textContent = world.name;
   updateActiveWorldBadge(world);
+  // Region names live in the physiography report, so the Lands cache is
+  // stale after any save.
+  invalidateLands();
   renderActiveCodexView();
   renderWorldDashboard(world);
   populateLoreEditor();
@@ -140,10 +185,25 @@ async function saveLoreOverrides() {
     status.textContent = 'saved & reapplied';
     status.style.color = 'var(--accent-green)';
     schedule(() => { status.textContent = 'survives regeneration'; status.style.color = ''; }, 2500);
+    return true;
   } catch (e) {
     status.textContent = 'error: ' + e.message;
     status.style.color = 'var(--accent-red)';
+    return false;
   }
+}
+
+/* One rename from anywhere in the studio: the Lands pages call this so a
+   hill renamed in the Codex takes the same durable path as the editor. */
+async function renameEntity(bucket, target, name) {
+  const value = String(name || '').trim();
+  if (!state.activeWorldId || !bucket || !target || !value) return false;
+  if (!state.loreOverrides) await loadLoreOverrides();
+  state.loreOverrides = state.loreOverrides || emptyOverrides();
+  state.loreOverrides.renames = state.loreOverrides.renames || {};
+  state.loreOverrides.renames[bucket] = state.loreOverrides.renames[bucket] || {};
+  state.loreOverrides.renames[bucket][String(target)] = value;
+  return saveLoreOverrides();
 }
 
 function setupLoreEditor() {
@@ -168,8 +228,8 @@ function setupLoreEditor() {
     const nv = el('le-rename-new').value.trim();
     if (!target || !nv) return;
     state.loreOverrides.renames = state.loreOverrides.renames || {};
-    const bucket = { city: 'cities', realm: 'realms', culture: 'cultures',
-      religion: 'religions', feature: 'features' }[kind] || `${kind}s`;
+    const bucket = { city: 'cities', town: 'cities', realm: 'realms', culture: 'cultures',
+      religion: 'religions', feature: 'features', region: 'regions' }[kind] || `${kind}s`;
     state.loreOverrides.renames[bucket] = state.loreOverrides.renames[bucket] || {};
     state.loreOverrides.renames[bucket][target] = nv;
     saveLoreOverrides();
@@ -277,8 +337,10 @@ function setupLoreEditor() {
       load: loadLoreOverrides,
       refreshWorldData,
       save: saveLoreOverrides,
+      rename: renameEntity,
       emptyOverrides,
       renameOptions: leRenameOptions,
+      renameTargetMarkup,
     });
     return controller;
   }

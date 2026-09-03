@@ -393,6 +393,18 @@ const loreEditorDomain = window.AtlasLoreEditor.create({
   announceInteraction,
   openExternal: (url, target) => window.open(url, target),
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+  // Natural regions are the Lands browser's; the editor borrows its
+  // gazetteer, grouping and labels rather than keeping a second copy.
+  landRegions: () => state.landGazetteer?.report?.regions || [],
+  groupLandRegions: regions => landsBrowserDomain.groupRegions(regions),
+  landformLabel: key => landsBrowserDomain.landformLabel(key),
+  loadLandGazetteer: () => landsBrowserDomain.load(),
+  invalidateLands: () => {
+    state.landGazetteer = null;
+    state.landGazetteerLoadingWorldId = null;
+    state.landRegionDetails = new Map();
+    state.landRegionLoading = new Set();
+  },
 });
 
 const landsBrowserDomain = window.AtlasLandsBrowser.create({
@@ -406,6 +418,7 @@ const landsBrowserDomain = window.AtlasLandsBrowser.create({
   displayUnitRange,
   renderProductState,
   switchTab,
+  renameRegion: (regionId, name) => loreEditorDomain.rename('regions', regionId, name),
 });
 
 const codexContentDomain = window.AtlasCodexContent.create({
