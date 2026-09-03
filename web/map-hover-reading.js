@@ -1,0 +1,244 @@
+/* Atlas Studio hover readings: what is under the pointer, and why.
+
+   On the Köppen, wind, biome, temperature, rainfall and relief maps the
+   coordinate chip gains a reading of the cell the pointer is over -- the
+   class and the cause of it, the wind and its belt, the biome, the value.
+   The reading comes from one light endpoint that looks the cell up in the
+   saved fields; it is cached per cell, so sweeping the map costs one
+   request per cell touched, not per movement. Nothing here changes what
+   a click does. */
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasMapHoverReading = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const THROTTLE_MS = 90;
+  const CACHE_LIMIT = 600;
+
+  /* Which maps get a reading, and which part of the reading they show. */
+  const LAYERS = Object.freeze({
+    koppen: 'koppen',
+    wind_midwinter: 'wind', wind_spring: 'wind', wind_midsummer: 'wind', wind_autumn: 'wind',
+    biomes: 'biome', biome_key: 'biome',
+    temperature: 'temperature', precipitation: 'precipitation', aridity: 'aridity',
+    relief: 'relief', drainage: 'drainage',
+  });
+  const WIND_SEASON = Object.freeze({
+    wind_midwinter: 'midwinter', wind_spring: 'spring', wind_midsummer: 'midsummer', wind_autumn: 'autumn',
+  });
+
+  function formatCoordinate(lat, lon) {
+    const ns = lat >= 0 ? 'N' : 'S';
+    const ew = lon >= 0 ? 'E' : 'W';
+    return `${Math.abs(lat).toFixed(1)}°${ns} ${Math.abs(lon).toFixed(1)}°${ew}`;
+  }
+
+  /* The line for a layer, from a reading. Exported for tests. */
+  function readingText(kind, reading) {
+    if (!reading) return '';
+    if (kind === 'koppen') {
+      if (!reading.land) return reading.biome ? reading.biome.name : 'Sea';
+      const k = reading.koppen;
+      return k ? `${k.code} ${k.name} — ${k.why}` : 'Unclassified';
+    }
+    if (kind === 'wind') {
+      const w = reading.wind;
+      if (!w) return '';
+      const from = w.from ? `from the ${w.from}` : 'calm';
+      return `${w.belt}: ${from}, ${Number(w.speed).toFixed(1)} m/s — ${w.why}`;
+    }
+    if (kind === 'biome') {
+      const parts = [];
+      if (reading.biome) parts.push(reading.biome.name);
+      if (reading.koppen) parts.push(`${reading.koppen.code} ${reading.koppen.name}`);
+      if (reading.temperature_c != null) parts.push(`${reading.temperature_c} °C`);
+      if (reading.precipitation_mm != null) parts.push(`${reading.precipitation_mm} mm`);
+      return parts.join(' · ');
+    }
+    if (kind === 'temperature') {
+      return reading.temperature_c != null ? `${reading.temperature_c} °C annual mean${reading.koppen ? ` · ${reading.koppen.code}` : ''}` : '';
+    }
+    if (kind === 'precipitation') {
+      return reading.precipitation_mm != null ? `${reading.precipitation_mm} mm a year${reading.koppen ? ` · ${reading.koppen.code}` : ''}` : '';
+    }
+    if (kind === 'aridity') {
+      return reading.aridity != null ? `aridity ${reading.aridity}${reading.koppen ? ` · ${reading.koppen.code} ${reading.koppen.name}` : ''}` : '';
+    }
+    if (kind === 'relief') {
+      const parts = [];
+      if (reading.elevation_m != null) parts.push(`${reading.land ? '' : 'sea floor '}${Math.round(reading.elevation_m)} m`);
+      if (reading.biome) parts.push(reading.biome.name);
+      return parts.join(' · ');
+    }
+    if (kind === 'drainage') {
+      const parts = [];
+      if (reading.drainage_km2 != null && reading.land) parts.push(`${Math.round(reading.drainage_km2).toLocaleString()} km² drains through here`);
+      if (reading.biome) parts.push(reading.biome.name);
+      return parts.join(' · ');
+    }
+    return '';
+  }
+
+  function createApi(doc, win) {
+    let active = false;
+    let last = 0;
+    let pending = null;
+    let current = null;          // { key, base }
+    const cache = new Map();
+    const appState = () => {
+      try { return (typeof state !== 'undefined' && state) ? state : {}; } catch (_error) { return {}; }
+    };
+    const el = id => doc.getElementById(id);
+    const image = () => el('active-map-img');
+    const chip = () => el('map-mouse-coords');
+
+    function layerKind() {
+      const st = appState();
+      const layer = st.activeLayer;
+      if (!layer || !LAYERS[layer]) return null;
+      const view = Array.isArray(st.mapCatalog) ? st.mapCatalog.find(row => row.id === layer) : null;
+      if (view && view.layout && view.layout !== 'world-map') return null;
+      return LAYERS[layer];
+    }
+
+    function busy() {
+      const st = appState();
+      return Boolean(st.mapMeasureEnabled || st.climateExplainArmed || st.regionLensArmed);
+    }
+
+    function pointFrom(event) {
+      const img = image();
+      if (!img?.naturalWidth) return null;
+      const box = img.getBoundingClientRect();
+      if (!box.width) return null;
+      const plateBox = win.AtlasMapExtras?.plateBox;
+      const plate = plateBox ? plateBox(box.width, box.height, img.naturalWidth, img.naturalHeight)
+        : { left: 0, top: 0, width: box.width, height: box.height };
+      const fx = (event.clientX - box.left - plate.left) / plate.width;
+      const fy = (event.clientY - box.top - plate.top) / plate.height;
+      if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return null;
+      return { lon: fx * 360 - 180, lat: 90 - fy * 180 };
+    }
+
+    function remember(key, value) {
+      if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
+      cache.set(key, value);
+    }
+
+    /* The reading has its own chip above the coordinates, so the
+       coordinate chip keeps its one line and the reading can wrap. */
+    function readingChip() {
+      let node = el('map-hover-reading');
+      if (node) return node;
+      const host = el('map-viewport');
+      if (!host) return null;
+      node = doc.createElement('div');
+      node.id = 'map-hover-reading';
+      node.className = 'map-reading-chip';
+      node.setAttribute('role', 'status');
+      node.setAttribute('aria-live', 'off');
+      node.hidden = true;
+      host.appendChild(node);
+      return node;
+    }
+
+    function show(base, text, overrideBase = false) {
+      const node = chip();
+      if (node && overrideBase) node.textContent = base;
+      const reading = readingChip();
+      if (!reading) return;
+      reading.textContent = text || '';
+      reading.hidden = !text;
+    }
+
+    async function fetchReading(worldId, key, lat, lon, season) {
+      try {
+        const response = await win.fetch(`/api/worlds/${encodeURIComponent(worldId)}/reading?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}${season ? `&season=${season}` : ''}`);
+        const data = await response.json();
+        const value = response.ok ? data : null;
+        remember(key, value);
+        return value;
+      } catch (_error) {
+        remember(key, null);
+        return null;
+      }
+    }
+
+    function onMove(event) {
+      if (!active || busy()) return;
+      const kind = layerKind();
+      const st = appState();
+      if (!kind || !st.activeWorldId) { current = null; return; }
+      const point = pointFrom(event);
+      const node = chip();
+      if (!point || !node) { current = null; return; }
+      const layer = st.activeLayer;
+      const season = WIND_SEASON[layer] || '';
+      /* Cells are a quarter degree on the finest saved grids; key at that. */
+      const key = `${layer}:${(Math.round(point.lat * 4) / 4).toFixed(2)},${(Math.round(point.lon * 4) / 4).toFixed(2)}`;
+      const view = Array.isArray(st.mapCatalog) ? st.mapCatalog.find(row => row.id === layer) : null;
+      /* Maps that cannot be inspected get their coordinates here; the
+         inspectable ones already show them. */
+      const overrideBase = Boolean(view && view.inspectable === false);
+      const baseText = formatCoordinate(point.lat, point.lon);
+      current = { key, base: baseText, overrideBase };
+      if (cache.has(key)) {
+        show(baseText, readingText(kind, cache.get(key)), overrideBase);
+        return;
+      }
+      const now = Date.now();
+      if (now - last < THROTTLE_MS) {
+        if (!pending) {
+          pending = win.setTimeout(() => { pending = null; onMove(event); }, THROTTLE_MS);
+        }
+        return;
+      }
+      last = now;
+      show(baseText, '…', overrideBase);
+      fetchReading(st.activeWorldId, key, point.lat, point.lon, season).then(reading => {
+        if (current?.key !== key) return;
+        show(current.base, readingText(kind, reading), current.overrideBase);
+      });
+    }
+
+    function onLeave() {
+      current = null;
+      const reading = el('map-hover-reading');
+      if (reading) { reading.hidden = true; reading.textContent = ''; }
+    }
+
+    function init() {
+      if (active) return;
+      const img = image();
+      if (!img) return;
+      active = true;
+      img.addEventListener('mousemove', onMove);
+      img.addEventListener('mouseleave', onLeave);
+    }
+
+    function dispose() {
+      if (!active) return;
+      active = false;
+      image()?.removeEventListener('mousemove', onMove);
+      image()?.removeEventListener('mouseleave', onLeave);
+      cache.clear();
+    }
+
+    return Object.freeze({ init, dispose, readingText, layerKind, cacheSize: () => cache.size });
+  }
+
+  const api = { create: createApi, readingText, LAYERS, formatCoordinate };
+  if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+    const instance = createApi(document, window);
+    api.instance = instance;
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => instance.init(), { once: true });
+    } else {
+      instance.init();
+    }
+  }
+  return Object.freeze(api);
+}));

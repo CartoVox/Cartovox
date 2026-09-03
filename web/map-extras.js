@@ -41,6 +41,35 @@
     return { x: (Number(lon) + 180) / 360 * 1000, y: (90 - Number(lat)) / 180 * 500 };
   }
 
+  /* The grid's pattern in plate units (1000 x 500 for the whole world). */
+  function gridPatternMarkup(mode, sizeValue, radiusKm) {
+    if (mode === 'square') {
+      const step = Number(sizeValue) || 10;
+      const unit = step / 360 * 1000;
+      return {
+        width: unit, height: unit,
+        shapes: `<path d="M ${unit.toFixed(3)} 0 L 0 0 L 0 ${unit.toFixed(3)}" />`,
+      };
+    }
+    const km = Number(sizeValue) || 500;
+    const degrees = km / (2 * Math.PI * radiusKm / 360);
+    const w = degrees / 360 * 1000;             // across flats, pointy-top
+    const r = w / Math.sqrt(3);                  // circumradius
+    const h = 3 * r;                             // two rows per tile
+    const hex = (cx, cy) => {
+      const points = [];
+      for (let k = 0; k < 6; k += 1) {
+        const angle = Math.PI / 6 + k * Math.PI / 3;
+        points.push(`${(cx + r * Math.cos(angle)).toFixed(3)},${(cy + r * Math.sin(angle)).toFixed(3)}`);
+      }
+      return `<polygon points="${points.join(' ')}" />`;
+    };
+    return {
+      width: w, height: h,
+      shapes: hex(w / 2, r) + hex(0, r * 2.5) + hex(w, r * 2.5),
+    };
+  }
+
   function createApi(doc, win) {
     let active = false;
     let observer = null;
@@ -862,11 +891,113 @@
       if (hd.arming) { disarmHd(); event.stopPropagation(); }
     }
 
+
+    /* ============================================================== grid */
+    /* A square (graticule) or hex grid over the plate, cycled with one
+       button. Drawn as an SVG pattern so a fine hex grid costs one tile,
+       and sized in degrees or kilometres of this world, not pixels. */
+    const GRID_MODES = ['off', 'square', 'hex'];
+    const GRID_SIZES = Object.freeze({
+      square: [['5', '5°'], ['10', '10°'], ['15', '15°'], ['30', '30°']],
+      hex: [['250', '250 km'], ['500', '500 km'], ['1000', '1,000 km'], ['2000', '2,000 km']],
+    });
+    const grid = { mode: 'off', size: { square: '10', hex: '1000' }, svg: null, card: null, nodes: {} };
+
+    function planetRadiusKm() {
+      const world = appState().activeWorldData || {};
+      const candidates = [world.planet_radius_km, world.manifest?.resolved_config?.radius_km, world.summary?.planet?.radius_km];
+      const radius = candidates.map(Number).find(value => Number.isFinite(value) && value > 0);
+      return radius || 6371;
+    }
+
+    function ensureGrid() {
+      if (grid.card) return grid.card;
+      const host = viewport();
+      const st = stage();
+      if (!host || !st) return null;
+      grid.svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      grid.svg.setAttribute('class', 'map-grid-overlay');
+      grid.svg.setAttribute('viewBox', '0 0 1000 500');
+      grid.svg.setAttribute('preserveAspectRatio', 'none');
+      grid.svg.setAttribute('aria-hidden', 'true');
+      grid.svg.hidden = true;
+      st.appendChild(grid.svg);
+      grid.card = make('div', 'map-grid-card', { hidden: '', role: 'group', 'aria-label': 'Map grid' });
+      grid.nodes.title = make('strong', null, { text: 'Grid' });
+      grid.nodes.size = make('select', 'map-grid-pick', { 'aria-label': 'Grid cell size',
+        'data-tip': 'Squares are degrees of latitude and longitude; hexes are sized in kilometres on this world.' });
+      grid.nodes.mode = make('button', 'map-grid-mode', { type: 'button', text: 'Hex',
+        'data-tip': 'Switch between a square graticule and a hex grid.' });
+      grid.nodes.off = make('button', 'map-grid-off', { type: 'button', text: 'Off' });
+      grid.card.append(grid.nodes.title, grid.nodes.size, grid.nodes.mode, grid.nodes.off);
+      host.appendChild(grid.card);
+      ['pointerdown', 'mousedown', 'click', 'wheel', 'dblclick'].forEach(type => {
+        grid.card.addEventListener(type, event => event.stopPropagation());
+      });
+      grid.nodes.size.addEventListener('change', () => {
+        grid.size[grid.mode] = grid.nodes.size.value;
+        renderGrid();
+        rememberGrid();
+      });
+      grid.nodes.mode.addEventListener('click', () => setGrid(grid.mode === 'hex' ? 'square' : 'hex'));
+      grid.nodes.off.addEventListener('click', () => setGrid('off'));
+      return grid.card;
+    }
+
+    function renderGrid() {
+      if (!grid.svg) return;
+      if (grid.mode === 'off') { grid.svg.hidden = true; return; }
+      const pattern = gridPatternMarkup(grid.mode, grid.size[grid.mode], planetRadiusKm());
+      grid.svg.innerHTML = `<defs><pattern id="map-grid-pattern" patternUnits="userSpaceOnUse" width="${pattern.width.toFixed(3)}" height="${pattern.height.toFixed(3)}">${pattern.shapes}</pattern></defs>`
+        + '<rect x="0" y="0" width="1000" height="500" fill="url(#map-grid-pattern)" />'
+        + (grid.mode === 'square' ? '<path class="map-grid-major" d="M 0 250 H 1000 M 500 0 V 500" />' : '');
+      grid.svg.hidden = false;
+      fitToPlate(grid.svg);
+      grid.nodes.size.replaceChildren();
+      GRID_SIZES[grid.mode].forEach(([value, label]) => grid.nodes.size.appendChild(make('option', null, { value, text: label })));
+      grid.nodes.size.value = grid.size[grid.mode];
+      grid.nodes.title.textContent = grid.mode === 'hex' ? 'Hex grid' : 'Square grid';
+      grid.nodes.mode.textContent = grid.mode === 'hex' ? 'Squares' : 'Hexes';
+    }
+
+    function rememberGrid() {
+      try { win.localStorage.setItem('atlasStudio.mapGrid', JSON.stringify({ mode: grid.mode, size: grid.size })); } catch (_error) { /* private mode */ }
+    }
+
+    function setGrid(mode) {
+      ensureGrid();
+      if (!grid.card) return;
+      grid.mode = GRID_MODES.includes(mode) ? mode : 'off';
+      grid.card.hidden = grid.mode === 'off';
+      el('btn-map-grid')?.setAttribute('aria-pressed', String(grid.mode !== 'off'));
+      renderGrid();
+      rememberGrid();
+    }
+
+    function cycleGrid() {
+      const next = GRID_MODES[(GRID_MODES.indexOf(grid.mode) + 1) % GRID_MODES.length];
+      setGrid(next);
+    }
+
+    function restoreGrid() {
+      let saved = null;
+      try { saved = JSON.parse(win.localStorage.getItem('atlasStudio.mapGrid') || 'null'); } catch (_error) { saved = null; }
+      if (!saved || typeof saved !== 'object') return;
+      if (saved.size && typeof saved.size === 'object') {
+        Object.keys(GRID_SIZES).forEach(mode => {
+          const value = String(saved.size[mode] ?? '');
+          if (GRID_SIZES[mode].some(([option]) => option === value)) grid.size[mode] = value;
+        });
+      }
+      if (GRID_MODES.includes(saved.mode) && saved.mode !== 'off') setGrid(saved.mode);
+    }
+
     /* ============================================================ wiring */
     function onStageChange() {
       syncMinimap();
       if (split.on) syncSplit();
       if (hd.on) fitHdImage();
+      if (grid.mode !== 'off') { fitToPlate(grid.svg); }
       if (time.on) {
         const lane = time.lanes[time.lane];
         if (lane?.kind === 'frames') fitToPlate(time.frame); else fitToPlate(time.overlay);
@@ -875,6 +1006,7 @@
 
     function onImageLoad() {
       if (split.on) fitToPlate(split.img);
+      if (grid.mode !== 'off') renderGrid();
       if ((hd.on || hd.arming) && hd.worldId && hd.worldId !== worldId()) setHd(false);
       if (time.loadedFor && time.loadedFor !== worldId()) { time.loadedFor = null; if (time.on) setTimeline(true); }
       onStageChange();
@@ -901,6 +1033,8 @@
         ?.addEventListener('click', () => setTimeline(!time.on));
       hudButton('btn-map-hd', 'HD region', 'HD region: choose a rectangle and it is re-simulated at up to 8× the saved grid, laid over the map in place. Press again to leave.')
         ?.addEventListener('click', toggleHd);
+      hudButton('btn-map-grid', 'Grid', 'Grid: cycle a square graticule, a hex grid sized in this world\'s kilometres, or none.')
+        ?.addEventListener('click', cycleGrid);
       doc.addEventListener('keydown', onHdKey, true);
       if (typeof win.MutationObserver === 'function') {
         observer = new win.MutationObserver(onStageChange);
@@ -914,6 +1048,7 @@
       let remembered = 'off';
       try { remembered = win.localStorage.getItem('atlasStudio.mapMinimap') || 'off'; } catch (_error) { remembered = 'off'; }
       if (remembered === 'on') setMinimap(true);
+      restoreGrid();
     }
 
     function dispose() {
@@ -928,12 +1063,12 @@
     }
 
     return Object.freeze({
-      init, dispose, setMinimap, setSplit, setTimeline, setHd, buildHd, syncMinimap, plateBox, lonLatToPlate,
-      visibleBounds,
+      init, dispose, setMinimap, setSplit, setTimeline, setHd, buildHd, setGrid, cycleGrid, gridPatternMarkup,
+      syncMinimap, plateBox, lonLatToPlate, visibleBounds,
     });
   }
 
-  const api = { create: createApi, plateBox, lonLatToPlate };
+  const api = { create: createApi, plateBox, lonLatToPlate, gridPatternMarkup };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = createApi(document, window);
     api.instance = instance;

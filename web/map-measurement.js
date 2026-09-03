@@ -64,6 +64,14 @@
         return radius || null;
       }
 
+      function formatMapArea(areaKm2) {
+        const value = Number(areaKm2);
+        if (!Number.isFinite(value)) return '—';
+        return displayUnit('area-km2', value, value < 100 ? 1 : 0, {
+          fixed: value < 100,
+        });
+      }
+
       function formatMapDistance(distanceKm) {
         const value = Number(distanceKm);
         if (!Number.isFinite(value)) return '—';
@@ -113,14 +121,43 @@
         }).join('');
       }
 
+      /* A closed shape's fill, in plate units: every edge sampled along
+         its great circle. A shape that crosses the antimeridian is drawn
+         as lines only; the fill would wrap the wrong way round. */
+      function measurementAreaMarkup(points, plate) {
+        if (!state.mapMeasureClosed || points.length < 3) return '';
+        const local = { left: 0, top: 0, width: plate.width, height: plate.height };
+        const ring = [];
+        for (let index = 0; index < points.length; index += 1) {
+          const from = points[index];
+          const to = points[(index + 1) % points.length];
+          const samples = geometry.sampleGreatCircle?.(from, to, 2) || [from];
+          samples.forEach(sample => ring.push(sample));
+        }
+        for (let index = 1; index < ring.length; index += 1) {
+          if (Math.abs(Number(ring[index].lon) - Number(ring[index - 1].lon)) > 180) return '';
+        }
+        const value = ring.map(sample => {
+          const projected = geometry.latLonToPoint?.(local, sample.lat, sample.lon);
+          return projected ? `${projected.x.toFixed(3)},${projected.y.toFixed(3)}` : null;
+        }).filter(Boolean).join(' ');
+        return value ? `<polygon class="measure-area-fill" points="${value}"></polygon>` : '';
+      }
+
+      function closedPath(points) {
+        return state.mapMeasureClosed && points.length > 2
+          ? [...points, points[0]] : points;
+      }
+
       function renderOverlay(plate) {
         const svg = elements.measureMapOverlay;
         if (!svg || !plate) return;
         const fixed = state.mapMeasurePoints || [];
-        const preview = fixed.length && state.mapMeasureHover
+        const preview = fixed.length && state.mapMeasureHover && !state.mapMeasureClosed
           ? [fixed[fixed.length - 1], state.mapMeasureHover] : [];
+        const area = measurementAreaMarkup(fixed, plate);
         const route = measurementSegmentsMarkup(
-          fixed, plate, 'measure-route-line', true);
+          closedPath(fixed), plate, 'measure-route-line', true);
         const live = measurementSegmentsMarkup(
           preview, plate, 'measure-route-preview');
         const points = fixed.map((point, index) => measurementPointMarkup(
@@ -128,14 +165,18 @@
         const hover = state.mapMeasureHover
           ? measurementPointMarkup(
             state.mapMeasureHover, plate, 'is-hover') : '';
-        svg.innerHTML = route + live + points + hover;
+        svg.innerHTML = area + route + live + points + hover;
         const radius = activePlanetRadiusKm();
         const total = radius
-          ? geometry.pathDistanceKm?.(fixed, radius) : null;
+          ? geometry.pathDistanceKm?.(closedPath(fixed), radius) : null;
+        const areaKm2 = radius && state.mapMeasureClosed
+          ? geometry.sphericalPolygonAreaKm2?.(fixed, radius) : null;
         svg.setAttribute?.(
-          'aria-label', fixed.length > 1 && total != null
-            ? `Measured route, ${formatMapDistance(total)} across ${fixed.length} points`
-            : 'Measured great-circle route');
+          'aria-label', areaKm2 != null
+            ? `Measured shape, ${formatMapArea(areaKm2)} inside ${fixed.length} points`
+            : fixed.length > 1 && total != null
+              ? `Measured route, ${formatMapDistance(total)} across ${fixed.length} points`
+              : 'Measured great-circle route');
       }
 
       function syncOverlay() {
@@ -180,6 +221,18 @@
             elements.mapMeasureDetail.textContent =
               `${displayUnit('distance-km', radius, 0)} planet radius · Esc exits`;
           }
+        } else if (state.mapMeasureClosed && points.length > 2) {
+          const perimeter = geometry.pathDistanceKm?.(
+            [...points, points[0]], radius);
+          const area = geometry.sphericalPolygonAreaKm2?.(points, radius);
+          if (elements.mapMeasureTotal) {
+            elements.mapMeasureTotal.textContent = area != null
+              ? `${formatMapArea(area)} inside the shape` : 'Shape closed';
+          }
+          if (elements.mapMeasureDetail) {
+            elements.mapMeasureDetail.textContent =
+              `${formatMapDistance(perimeter)} around · ${points.length} corners · Undo reopens · Esc exits`;
+          }
         } else {
           const previewTotal = Number(fixedTotal || 0)
             + Number(liveDistance || 0);
@@ -194,8 +247,10 @@
               points.length === 1 ? 'point' : 'points'}`;
             const liveLabel = liveDistance
               ? ` · +${formatMapDistance(liveDistance)} live` : '';
+            const closeHint = points.length > 2
+              ? ' · click the first point or Close shape for its area' : '';
             elements.mapMeasureDetail.textContent =
-              `${pointLabel}${liveLabel} · ${displayUnit(
+              `${pointLabel}${liveLabel}${closeHint} · ${displayUnit(
                 'distance-km', radius, 0)} radius · Esc exits`;
           }
         }
@@ -204,6 +259,12 @@
         }
         if (elements.btnMeasureClear) {
           elements.btnMeasureClear.disabled = !points.length;
+        }
+        const close = elements.btnMeasureClose
+          || doc.getElementById?.('btn-measure-close');
+        if (close) {
+          close.disabled = points.length < 3 || Boolean(state.mapMeasureClosed);
+          close.textContent = state.mapMeasureClosed ? 'Shape closed' : 'Close shape';
         }
       }
 
@@ -261,6 +322,7 @@
         if (!next || !state.mapMeasureEnabled) {
           state.mapMeasurePoints = [];
           state.mapMeasureHover = null;
+          state.mapMeasureClosed = false;
         }
         state.mapMeasureEnabled = next;
         if (next && !currentMapCanMeasure()) context.selectMapView?.('relief');
@@ -273,13 +335,37 @@
       }
 
       function setHover(point) {
-        state.mapMeasureHover = point && state.mapMeasureEnabled ? point : null;
+        state.mapMeasureHover = point && state.mapMeasureEnabled && !state.mapMeasureClosed
+          ? point : null;
         updateUI();
         syncOverlay();
       }
 
+      /* Clicking back on the first corner closes the shape. */
+      function nearFirstPoint(point) {
+        const first = state.mapMeasurePoints?.[0];
+        if (!first || state.mapMeasurePoints.length < 3) return false;
+        const radius = activePlanetRadiusKm();
+        const distance = radius
+          ? geometry.greatCircleDistanceKm?.(first, point, radius) : null;
+        if (distance == null) return false;
+        return distance <= Math.max(60, radius * 0.006);
+      }
+
+      function closeShape() {
+        if (!state.mapMeasureEnabled || (state.mapMeasurePoints || []).length < 3) return false;
+        state.mapMeasureClosed = true;
+        state.mapMeasureHover = null;
+        elements.cellInspector?.classList?.add('hidden');
+        updateUI();
+        syncOverlay();
+        return true;
+      }
+
       function addPoint(point) {
         if (!state.mapMeasureEnabled || !point) return;
+        if (state.mapMeasureClosed) return;
+        if (nearFirstPoint(point)) { closeShape(); return; }
         state.mapMeasurePoints.push({
           lat: Number(point.lat.toFixed(5)),
           lon: Number(point.lon.toFixed(5)),
@@ -301,10 +387,15 @@
         if (button.id === 'btn-map-measure') handleToggle();
         else if (button.id === 'btn-measure-undo') undoLastPoint();
         else if (button.id === 'btn-measure-clear') clearPoints();
+        else if (button.id === 'btn-measure-close') closeShape();
       }
 
       function undoLastPoint() {
-        state.mapMeasurePoints.pop();
+        if (state.mapMeasureClosed) {
+          state.mapMeasureClosed = false;
+        } else {
+          state.mapMeasurePoints.pop();
+        }
         state.mapMeasureHover = null;
         updateUI();
         syncOverlay();
@@ -313,6 +404,7 @@
       function clearPoints() {
         state.mapMeasurePoints = [];
         state.mapMeasureHover = null;
+        state.mapMeasureClosed = false;
         updateUI();
         syncOverlay();
         if (elements.mapMouseCoords) {
@@ -343,6 +435,8 @@
         setEnabled,
         setHover,
         addPoint,
+        closeShape,
+        formatMapArea,
         isInitialized: () => initialized,
       });
       return controller;

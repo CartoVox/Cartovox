@@ -2392,6 +2392,9 @@
                 <div class="map-measure-actions">
                   <button id="btn-measure-undo" class="btn btn-ghost btn-sm"
                           type="button" disabled>Undo point</button>
+                  <button id="btn-measure-close" class="btn btn-ghost btn-sm"
+                          type="button" disabled
+                          title="Join the last corner back to the first and read the area inside">Close shape</button>
                   <button id="btn-measure-clear" class="btn btn-ghost btn-sm"
                           type="button" disabled>Clear</button>
                 </div>
@@ -3907,5 +3910,6 @@
   <!-- Map extras: minimap, split view, time strip. Drawn inside the map stage
        so they pan and zoom with it; they only read the transform back. -->
   <script src="map-extras.js"></script>
+  <script src="map-hover-reading.js"></script>
 </body>
 </html>

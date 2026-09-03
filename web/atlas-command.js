@@ -58,6 +58,7 @@
     ['btn-map-split', 'Split view', 'v'],
     ['btn-map-timeline', 'Time strip', 'h'],
     ['btn-map-hd', 'HD region', 'd'],
+    ['btn-map-grid', 'Map grid', 'g'],
     ['btn-planet-advisor', 'Planet Advisor', 'a'],
     ['btn-zoom-in', 'Zoom in', '='],
     ['btn-zoom-out', 'Zoom out', '-'],

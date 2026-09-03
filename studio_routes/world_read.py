@@ -288,6 +288,22 @@ def get_downscale_image(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_reading(_world_id: str, world_dir: str, query: Query,
+                _params: Mapping[str, str]) -> JsonResponse:
+    """A hover line for one cell: Köppen and why, wind and belt, biome."""
+    from world.hover_reading import read_point
+
+    try:
+        lat = _finite_query(query, "lat", "0")
+        lon = _finite_query(query, "lon", "0")
+        season = query_value(query, "season", "") or None
+        return JsonResponse(read_point(world_dir, lat, lon, season))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_rainfall_bands(_world_id: str, world_dir: str, _query: Query,
                        _params: Mapping[str, str]) -> RouteResponse:
     from world.render import PRECIPITATION_BANDS_FILENAME
@@ -796,6 +812,7 @@ WORLD_READ_ROUTES = (
                  get_downscale),
     _world_route("/api/worlds/{world_id}/rainfall-bands", "rainfall-bands",
                  get_rainfall_bands),
+    _world_route("/api/worlds/{world_id}/reading", "reading", get_reading),
     _world_route("/api/worlds/{world_id}/dynamic-map", "dynamic-map",
                  get_dynamic_map),
     _world_route("/api/worlds/{world_id}/scaled-map", "scaled-map",

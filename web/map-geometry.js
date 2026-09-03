@@ -241,6 +241,30 @@
     return total;
   }
 
+  /* Area of a closed spherical polygon in square kilometres: the standard
+     signed sum over edges, which is exact on the sphere for polygons whose
+     edges are short in longitude and is insensitive to winding. The
+     closing edge is implied. */
+  function sphericalPolygonAreaKm2(points, radiusKm) {
+    if (!Array.isArray(points) || points.length < 3) return null;
+    const radius = Number(radiusKm);
+    if (!Number.isFinite(radius) || radius <= 0) return null;
+    const rad = Math.PI / 180;
+    let sum = 0;
+    for (let index = 0; index < points.length; index += 1) {
+      const from = points[index];
+      const to = points[(index + 1) % points.length];
+      const lat1 = Number(from.lat) * rad;
+      const lat2 = Number(to.lat) * rad;
+      if (!Number.isFinite(lat1) || !Number.isFinite(lat2)) return null;
+      let dLon = (normaliseLongitude(to.lon) - normaliseLongitude(from.lon)) * rad;
+      if (dLon > Math.PI) dLon -= 2 * Math.PI;
+      if (dLon < -Math.PI) dLon += 2 * Math.PI;
+      sum += dLon * (2 + Math.sin(lat1) + Math.sin(lat2));
+    }
+    return Math.abs(sum) * radius * radius / 2;
+  }
+
   function unitVector(point) {
     const radians = Math.PI / 180.0;
     const lat = Number(point.lat) * radians;
@@ -374,6 +398,7 @@
     initialBearingDegrees,
     destinationPoint,
     pathDistanceKm,
+    sphericalPolygonAreaKm2,
     sampleGreatCircle,
     splitAtAntimeridian,
     greatCircleSegments,

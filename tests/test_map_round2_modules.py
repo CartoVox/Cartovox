@@ -1,0 +1,105 @@
+"""Executable contracts for measured areas, the map grid and hover readings."""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+pytestmark = pytest.mark.skipif(not NODE, reason="node is required")
+
+
+def _run(script):
+    source = (
+        f"const geometry=require({json.dumps((WEB / 'map-geometry.js').as_posix())});\n"
+        f"const extras=require({json.dumps((WEB / 'map-extras.js').as_posix())});\n"
+        f"const hover=require({json.dumps((WEB / 'map-hover-reading.js').as_posix())});\n"
+        + script)
+    result = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+def test_spherical_polygon_area_matches_known_shapes():
+    result = _run("""
+      const R=6371;
+      const quarter=[{lat:0,lon:0},{lat:0,lon:90},{lat:90,lon:90},{lat:90,lon:0}];   // one eighth of the sphere
+      const box=[{lat:10,lon:10},{lat:10,lon:20},{lat:20,lon:20},{lat:20,lon:10}];
+      const reversed=[...box].reverse();
+      const dateline=[{lat:-5,lon:175},{lat:-5,lon:-175},{lat:5,lon:-175},{lat:5,lon:175}];
+      process.stdout.write(JSON.stringify({
+        eighth:geometry.sphericalPolygonAreaKm2(quarter,R)/(4*Math.PI*R*R),
+        box:geometry.sphericalPolygonAreaKm2(box,R),
+        reversed:geometry.sphericalPolygonAreaKm2(reversed,R),
+        dateline:geometry.sphericalPolygonAreaKm2(dateline,R),
+        tooFew:geometry.sphericalPolygonAreaKm2(box.slice(0,2),R),
+        noRadius:geometry.sphericalPolygonAreaKm2(box,0)}));
+    """)
+    assert result["eighth"] == pytest.approx(1 / 8, rel=1e-6)
+    # A 10 x 10 degree box near the equator: R^2 * dlon * (sin lat2 - sin lat1).
+    expected = 6371 ** 2 * (10 * 3.141592653589793 / 180) * (
+        __import__("math").sin(20 * 3.141592653589793 / 180) - __import__("math").sin(10 * 3.141592653589793 / 180))
+    assert result["box"] == pytest.approx(expected, rel=1e-6)
+    assert result["reversed"] == pytest.approx(result["box"], rel=1e-9)
+    assert result["dateline"] > 0 and result["dateline"] == pytest.approx(
+        6371 ** 2 * (10 * 3.141592653589793 / 180) * 2 * __import__("math").sin(5 * 3.141592653589793 / 180), rel=1e-6)
+    assert result["tooFew"] is None and result["noRadius"] is None
+
+
+def test_grid_patterns_are_sized_in_degrees_or_this_worlds_kilometres():
+    result = _run("""
+      const square=extras.gridPatternMarkup('square','10',6371);
+      const hexEarth=extras.gridPatternMarkup('hex','500',6371);
+      const hexSmall=extras.gridPatternMarkup('hex','500',3185.5);
+      process.stdout.write(JSON.stringify({square:[square.width,square.height,(square.shapes.match(/<path/g)||[]).length],
+        hexEarth:[hexEarth.width,hexEarth.height,(hexEarth.shapes.match(/<polygon/g)||[]).length],
+        hexSmall:[hexSmall.width,hexSmall.height]}));
+    """)
+    assert result["square"] == [pytest.approx(1000 / 36), pytest.approx(1000 / 36), 1]
+    width, height, hexes = result["hexEarth"]
+    degrees = 500 / (2 * 3.141592653589793 * 6371 / 360)
+    assert width == pytest.approx(degrees / 360 * 1000, rel=1e-6)
+    assert height == pytest.approx(width / 3 ** 0.5 * 3, rel=1e-6)
+    assert hexes == 3
+    assert result["hexSmall"][0] == pytest.approx(width * 2, rel=1e-6), \
+        "a planet half the size makes a 500 km hex twice as wide in degrees"
+
+
+def test_hover_reading_lines_say_what_and_why():
+    result = _run("""
+      const reading={land:true,elevation_m:364,biome:{name:'Wetland / marsh'},temperature_c:26.2,precipitation_mm:737,aridity:1.11,drainage_km2:6841,
+        koppen:{code:'Aw',name:'Tropical savanna, dry winter',why:'Half the year wet.'},
+        wind:{from:'ENE',speed:5.9,belt:'trade easterlies',why:'Bent west.'}};
+      const sea={land:false,elevation_m:-3000,biome:{name:'Open ocean'},wind:{from:null,speed:0,belt:'westerlies',why:'Storm track.'}};
+      const t=hover.readingText;
+      process.stdout.write(JSON.stringify({
+        koppen:t('koppen',reading), koppenSea:t('koppen',sea), wind:t('wind',reading), calm:t('wind',sea),
+        biome:t('biome',reading), relief:t('relief',sea), drainage:t('drainage',reading), none:t('koppen',null),
+        layers:Object.keys(hover.LAYERS).length, coord:hover.formatCoordinate(-12.34,56.78)}));
+    """)
+    assert result["koppen"] == "Aw Tropical savanna, dry winter — Half the year wet."
+    assert result["koppenSea"] == "Open ocean"
+    assert result["wind"].startswith("trade easterlies: from the ENE, 5.9 m/s — Bent west.")
+    assert result["calm"].startswith("westerlies: calm, 0.0 m/s")
+    assert result["biome"] == "Wetland / marsh · Aw Tropical savanna, dry winter · 26.2 °C · 737 mm"
+    assert result["relief"] == "sea floor -3000 m · Open ocean"
+    assert "6,841 km² drains through here" in result["drainage"]
+    assert result["none"] == "" and result["layers"] >= 10
+    assert result["coord"] == "12.3°S 56.8°E"
+
+
+def test_the_hover_module_and_grid_are_wired_into_the_page():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    assert '<script src="map-hover-reading.js"></script>' in index
+    assert index.index('map-extras.js') < index.index('map-hover-reading.js'), \
+        "the reading module borrows the plate box from map extras"
+    extras = (WEB / "map-extras.js").read_text(encoding="utf-8")
+    assert "'atlasStudio.mapGrid'" in extras
+    assert "hudButton('btn-map-grid'" in extras
+    settings = (WEB / "app-settings.js").read_text(encoding="utf-8")
+    assert "'atlasStudio.mapGrid'" in settings

@@ -212,6 +212,7 @@ SERVICE_OWNER_RULES = (
     ("/dynamic-map", "world.dynamic_maps"),
     ("/scaled-map", "world.upsample"),
     ("/styles/", "world.styles"),
+    ("/reading", "world.hover_reading"),
     ("/region", "world.regions"),
     ("/physiography", "world.physiography"),
     ("/classification", "world.planet_classes"),

@@ -1,0 +1,220 @@
+"""One line about a place, quickly enough to follow the pointer.
+
+The cell inspector answers a click with everything it knows, which takes
+half a second. A hover needs less and needs it at once: the Köppen class
+under the pointer and why it is that class, the wind and which belt it
+belongs to, the biome, the temperature and the rain. Everything here is
+read from fields the simulation already saved -- the Köppen raster is the
+same cached classification the map is painted from -- so a reading is a
+lookup, not a computation, and the whole world's fields stay in memory
+between readings.
+"""
+from __future__ import annotations
+
+import math
+import os
+from typing import Any, Dict, Optional
+
+import numpy as np
+
+from .biomes import BIOMES
+from .koppen import KOPPEN_CLASSES, classify_saved_world
+
+SCHEMA_VERSION = 1
+
+SEASONS = ("midwinter", "spring", "midsummer", "autumn")
+
+#: What each Köppen family means physically, by the letters that decide it.
+#: A reading pairs the class name with the cause, which is what a hover is
+#: for: the map shows the class, the reader asks why.
+KOPPEN_WHY = {
+    "Af": "Equatorial: moist air rises under the intertropical convergence and rains most of the year.",
+    "Am": "Tropical monsoon: a short dry season, then rains heavy enough to keep the forest.",
+    "Aw": "Tropical wet-and-dry: the convergence rains for half the year and the subtropical high dries the other half.",
+    "As": "Tropical wet-and-dry with a dry summer: the rains come in the cooler months.",
+    "BW": "Desert: descending dry air under the subtropical high, or a rain shadow behind mountains upwind.",
+    "BS": "Semi-arid: the fringe of the deserts, enough rain for grass but not for trees.",
+    "Cs": "Mediterranean: dry summers under the subtropical high, wet winters from the westerly storm track.",
+    "Cw": "Dry winters and a wet summer monsoon, with mild winters.",
+    "Cf": "Mild and wet in every season: the westerly storm track delivers rain the year round.",
+    "Ds": "Continental with dry summers: cold winters far from the sea's moderation.",
+    "Dw": "Continental with dry winters: cold, dry air sits over the interior in winter and the monsoon rains in summer.",
+    "Dfa": "Humid continental: cold winters but hot summers, the deciduous-forest and prairie belt.",
+    "Dfb": "Humid continental: cold winters and warm summers, far from the sea's moderation.",
+    "Dfc": "Subarctic: long cold winters and short cool summers; conifers dominate.",
+    "Dfd": "Severe subarctic: winters colder than -38 °C and a brief summer.",
+    "ET": "Tundra: the warmest month stays under 10 °C, too cold for trees.",
+    "EF": "Ice cap: no month rises above freezing.",
+}
+
+#: Prevailing surface wind belts by latitude, the reason the rain shadows,
+#: climate zones and sailing routes sit where they do.
+WIND_BELTS = (
+    (8.0, "doldrums", "Under the intertropical convergence: surface winds converge and rise, light and fitful."),
+    (30.0, "trade easterlies", "Air flowing toward the intertropical convergence, bent west by the planet's rotation."),
+    (60.0, "westerlies", "Air moving poleward from the subtropical high, bent east; the storm track lives here."),
+    (90.1, "polar easterlies", "Cold, dense air sliding off the pole, bent west; dry and carrying little moisture."),
+)
+
+COMPASS = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+           "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
+
+_FIELDS: Dict[str, Any] = {}
+_FIELDS_LIMIT = 3
+
+
+def _stamp(world_dir: str) -> tuple:
+    rows = []
+    for name in ("world_data.npz", "world_config.json"):
+        path = os.path.join(world_dir, name)
+        try:
+            stat = os.stat(path)
+            rows.append((name, stat.st_mtime_ns, stat.st_size))
+        except FileNotFoundError:
+            rows.append((name, "missing"))
+    return tuple(rows)
+
+
+def _load_fields(world_dir: str) -> Dict[str, Any]:
+    real = os.path.realpath(world_dir)
+    key = (real, _stamp(real))
+    cached = _FIELDS.get(key)
+    if cached is not None:
+        return cached
+    data_path = os.path.join(real, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError("This world has no saved data grid")
+    wanted = ["elevation", "land", "biome_id", "temp_annual", "precip_annual",
+              "wind_u", "wind_v", "drainage_km2", "aridity"]
+    wanted += [f"season_{season}_wind_{axis}" for season in SEASONS for axis in "uv"]
+    fields: Dict[str, Any] = {}
+    with np.load(data_path, allow_pickle=False) as data:
+        if "elevation" not in data.files:
+            raise ValueError("world_data.npz has no elevation grid")
+        for name in wanted:
+            if name in data.files:
+                fields[name] = np.asarray(data[name])
+    try:
+        fields["koppen"] = np.asarray(classify_saved_world(real))
+    except (OSError, ValueError, KeyError):
+        fields["koppen"] = None
+    for stale in [k for k in _FIELDS if k[0] == real]:
+        _FIELDS.pop(stale, None)
+    if len(_FIELDS) >= _FIELDS_LIMIT:
+        _FIELDS.pop(next(iter(_FIELDS)))
+    _FIELDS[key] = fields
+    return fields
+
+
+def koppen_why(code: str) -> str:
+    if code in KOPPEN_WHY:
+        return KOPPEN_WHY[code]
+    for length in (2, 1):
+        if code[:length] in KOPPEN_WHY:
+            return KOPPEN_WHY[code[:length]]
+    return ""
+
+
+def wind_belt(latitude: float) -> tuple[str, str]:
+    for limit, name, why in WIND_BELTS:
+        if abs(float(latitude)) < limit:
+            return name, why
+    return WIND_BELTS[-1][1], WIND_BELTS[-1][2]
+
+
+def compass_from(u: float, v: float) -> Optional[str]:
+    """The point the wind blows *from*, as sailors name it."""
+    if not (math.isfinite(u) and math.isfinite(v)) or math.hypot(u, v) < 1e-9:
+        return None
+    toward = (math.degrees(math.atan2(u, v)) + 360.0) % 360.0
+    origin = (toward + 180.0) % 360.0
+    return COMPASS[int((origin + 11.25) // 22.5) % 16]
+
+
+def _value(field, row: int, col: int, shape) -> Optional[float]:
+    if field is None:
+        return None
+    array = np.asarray(field)
+    if array.ndim != 2:
+        return None
+    if array.shape != tuple(shape):
+        r = min(array.shape[0] - 1, int(row * array.shape[0] / shape[0]))
+        c = min(array.shape[1] - 1, int(col * array.shape[1] / shape[1]))
+    else:
+        r, c = row, col
+    value = array[r, c]
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def read_point(world_dir: str, latitude: float, longitude: float,
+               season: Optional[str] = None) -> Dict[str, Any]:
+    """Everything a hover line needs about one place."""
+    fields = _load_fields(world_dir)
+    elevation = fields["elevation"]
+    height, width = elevation.shape
+    shape = (height, width)
+    lat = max(-90.0, min(90.0, float(latitude)))
+    lon = ((float(longitude) + 180.0) % 360.0) - 180.0
+    row = min(height - 1, max(0, int((90.0 - lat) / 180.0 * height)))
+    col = min(width - 1, max(0, int((lon + 180.0) / 360.0 * width)))
+
+    land_value = _value(fields.get("land"), row, col, shape)
+    elevation_m = _value(elevation, row, col, shape)
+    land = bool(land_value) if land_value is not None else bool((elevation_m or 0.0) > 0.0)
+
+    reading: Dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "cell": {"row": row, "col": col,
+                 "latitude": round(90.0 - (row + 0.5) * 180.0 / height, 3),
+                 "longitude": round(-180.0 + (col + 0.5) * 360.0 / width, 3)},
+        "land": land,
+        "elevation_m": None if elevation_m is None else round(elevation_m, 0),
+    }
+
+    biome_id = _value(fields.get("biome_id"), row, col, shape)
+    if biome_id is not None and 0 <= int(biome_id) < len(BIOMES):
+        reading["biome"] = {"id": int(biome_id), "name": BIOMES[int(biome_id)][1]}
+
+    for name, key, digits in (("temp_annual", "temperature_c", 1),
+                              ("precip_annual", "precipitation_mm", 0),
+                              ("aridity", "aridity", 2),
+                              ("drainage_km2", "drainage_km2", 0)):
+        value = _value(fields.get(name), row, col, shape)
+        if value is not None:
+            reading[key] = round(value, digits)
+
+    koppen = fields.get("koppen")
+    if koppen is not None and land:
+        index = _value(koppen, row, col, shape)
+        if index is not None and 0 <= int(index) < len(KOPPEN_CLASSES):
+            code, name, _colour = KOPPEN_CLASSES[int(index)]
+            why = koppen_why(code)
+            if elevation_m is not None and elevation_m > 1500.0 and code[0] in "CDE":
+                why += (" Standing this high, the lapse rate makes it colder "
+                        "than its latitude alone would.")
+            reading["koppen"] = {"code": code, "name": name, "why": why.strip()}
+
+    season_key = season if season in SEASONS else None
+    u_name = f"season_{season_key}_wind_u" if season_key else "wind_u"
+    v_name = f"season_{season_key}_wind_v" if season_key else "wind_v"
+    u = _value(fields.get(u_name), row, col, shape)
+    v = _value(fields.get(v_name), row, col, shape)
+    if (u is None or v is None) and season_key:
+        # A world saved without seasonal winds still has its annual wind.
+        season_key = None
+        u = _value(fields.get("wind_u"), row, col, shape)
+        v = _value(fields.get("wind_v"), row, col, shape)
+    if u is not None and v is not None:
+        belt, why = wind_belt(lat)
+        reading["wind"] = {
+            "season": season_key or "annual",
+            "from": compass_from(u, v),
+            "speed": round(math.hypot(u, v), 2),
+            "belt": belt,
+            "why": why,
+        }
+    return reading
