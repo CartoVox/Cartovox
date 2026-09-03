@@ -142,3 +142,20 @@ def test_lore_rename_catalog_groups_natural_regions_and_lists_every_settlement()
     assert '<optgroup label="Hills"><option value="phys_2">' in result["markup"]
     assert "<optgroup" not in result["flat"]
 
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_renaming_a_renamed_thing_updates_the_earlier_override():
+    result = _run("""
+      const calls = [];
+      const state = {activeWorldId: 'w1',
+        loreOverrides: {renames: {realms: {Nimavaniath: 'The Amber March'}}}};
+      const controller = lore.create({document: {getElementById: () => null}, state,
+        fetch: async () => ({ok: true, json: async () => ({})}),
+        elements: {activeWorldTitle: {}}});
+      controller.saveStub = true;
+      return controller.rename('realms', 'realm_1', 'The Amber Reach', 'The Amber March')
+        .then(() => state.loreOverrides.renames.realms)
+        .catch(() => state.loreOverrides.renames.realms);
+    """)
+    assert result == {"Nimavaniath": "The Amber Reach"}
+

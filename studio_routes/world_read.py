@@ -712,6 +712,62 @@ def get_world_file(_world_id: str, world_dir: str, _query: Query,
     return FileResponse(file_path)
 
 
+PREVIEW_DIR = "previews"
+PREVIEW_WIDTH = 360
+# Thumbnails take the small size; an inline figure in the Codex takes the
+# larger one. Anything else is refused rather than rendered on demand.
+PREVIEW_WIDTHS = (360, 720)
+
+
+def get_plate_preview(_world_id: str, world_dir: str, query: Query,
+                      params: Mapping[str, str]) -> RouteResponse:
+    """A small JPEG of a plate or city plan, built once and kept as cache.
+
+    The Atlas thumbnails are 56 pixels wide; loading a 15 MB PNG for each of
+    them decoded a quarter of a gigabyte to fill a sidebar. The original
+    sheets are untouched -- the viewer and every download still take the
+    PNG -- and the preview lives under ``previews/`` so the storage manager
+    treats it as rebuildable cache.
+    """
+    relative = urllib.parse.unquote(params.get("path", "")).replace("\\", "/")
+    parts = [part for part in relative.split("/") if part]
+    if (len(parts) != 2 or parts[0] not in ("plates", "city_plans")
+            or not parts[1].lower().endswith(".png") or ".." in parts[1]):
+        return JsonResponse({"error": "Invalid preview path"}, 400)
+    source = os.path.realpath(os.path.join(world_dir, parts[0], parts[1]))
+    if not source.startswith(world_dir + os.sep) or not os.path.isfile(source):
+        return JsonResponse({"error": "Plate not found"}, 404)
+    try:
+        width = int((query.get("w") or [PREVIEW_WIDTH])[0])
+    except (TypeError, ValueError):
+        width = 0
+    if width not in PREVIEW_WIDTHS:
+        return JsonResponse({"error": "Preview width must be one of "
+                             + ", ".join(str(w) for w in PREVIEW_WIDTHS)}, 400)
+    preview_dir = os.path.join(world_dir, PREVIEW_DIR, parts[0])
+    suffix = "" if width == PREVIEW_WIDTH else f"-{width}"
+    preview = os.path.join(preview_dir, parts[1][:-4] + suffix + ".jpg")
+    try:
+        stale = (not os.path.isfile(preview)
+                 or os.path.getmtime(preview) < os.path.getmtime(source))
+        if stale:
+            from PIL import Image
+            os.makedirs(preview_dir, exist_ok=True)
+            with Image.open(source) as image:
+                image = image.convert("RGB")
+                ratio = width / max(1, image.width)
+                if ratio < 1.0:
+                    image = image.resize(
+                        (width, max(1, int(image.height * ratio))),
+                        Image.LANCZOS)
+                tmp = preview + ".tmp"
+                image.save(tmp, "JPEG", quality=82, optimize=True)
+                os.replace(tmp, preview)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": f"Preview could not be built: {exc}"}, 500)
+    return FileResponse(preview)
+
+
 def get_plates(world_id: str, world_dir: str, _query: Query,
                _params: Mapping[str, str]) -> JsonResponse:
     plates = []
@@ -747,6 +803,7 @@ def get_plates(world_id: str, world_dir: str, _query: Query,
                 "variant": variant,
                 "label_mode": "none" if variant == "unlabelled" else "full",
                 "url": f"/api/worlds/{world_id}/file/plates/{filename}",
+                "preview_url": f"/api/worlds/{world_id}/plate-preview/plates/{filename}",
             })
     styles = []
     styles_dir = os.path.join(world_dir, "styles")
@@ -785,6 +842,7 @@ def get_plates(world_id: str, world_dir: str, _query: Query,
                 "realm": record.get("realm"),
                 "why": record.get("why"),
                 "url": f"/api/worlds/{world_id}/file/{CITY_PLANS_DIR}/{filename}",
+                "preview_url": f"/api/worlds/{world_id}/plate-preview/{CITY_PLANS_DIR}/{filename}",
             })
     city_plan_count = sum(1 for row in plates if row.get("kind") == "city")
     return JsonResponse({
@@ -891,6 +949,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/file/{path}",
                  r"file/(?P<path>.*)", get_world_file),
     _world_route("/api/worlds/{world_id}/plates", "plates", get_plates),
+    _world_route("/api/worlds/{world_id}/plate-preview/{path}",
+                 r"plate-preview/(?P<path>.*)", get_plate_preview),
     _world_route("/api/worlds/{world_id}/styles/{path}",
                  r"styles/(?P<path>[^/]+)", get_style),
 )

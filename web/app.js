@@ -439,6 +439,16 @@ const codexContentDomain = window.AtlasCodexContent.create({
   requestAnimationFrame: callback => window.requestAnimationFrame(callback),
 });
 
+// Rename where you read: every Codex heading that names a realm, city,
+// culture, faith, feature or region gets the lore editor's rename path.
+const codexRenameDomain = window.AtlasCodexRename.create({
+  document,
+  state,
+  renameEntity: (bucket, target, name, currentName) =>
+    loreEditorDomain.rename(bucket, target, name, currentName),
+});
+codexRenameDomain.init(elements.dossierContent);
+
 const codexBrowserDomain = window.AtlasCodexBrowser.create({
   document,
   state,
@@ -458,6 +468,7 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
   marked: window.marked,
   DOMParser: window.DOMParser,
   escapeHtml,
+  decorateRenames: host => codexRenameDomain.decorate(host),
   renderers: {
     overview: codexContentDomain.overview,
     questions: codexContentDomain.questions,

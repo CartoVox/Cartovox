@@ -211,13 +211,13 @@
                 return `
                 <div class="atlas-sheet-card" data-atlas-sheet="${escapeHtml(sheet.source)}">
                   <button class="atlas-thumb ${active ? 'active' : ''}" data-url="${escapeHtml(selected.url)}" data-title="${escapeHtml(selected.title)}" data-kind="${escapeHtml(selected.kind)}">
-                    <img src="${escapeHtml(selected.url)}" alt="${escapeHtml(selected.title)}">
+                    <img src="${escapeHtml(selected.preview_url || selected.url)}" alt="${escapeHtml(selected.title)}" loading="lazy">
                     <span>${escapeHtml(sheet.title)}</span>
                     <em>${escapeHtml(selected.kind)}</em>
                   </button>
                   ${sheet.variants.length > 1 ? `<div class="atlas-variant-toggle" aria-label="${escapeHtml(sheet.title)} lettering">
                     ${sheet.variants.map(variant => `<button type="button" data-atlas-variant
-                      data-url="${escapeHtml(variant.url)}" data-title="${escapeHtml(variant.title)}"
+                      data-url="${escapeHtml(variant.url)}" data-preview-url="${escapeHtml(variant.preview_url || '')}" data-title="${escapeHtml(variant.title)}"
                       data-kind="${escapeHtml(variant.kind)}" aria-pressed="${variant === selected}">
                       ${variant.variant === 'unlabelled' ? 'No labels' : 'Labeled'}
                     </button>`).join('')}
@@ -240,7 +240,7 @@
               thumb.dataset.kind = button.dataset.kind;
               const image = thumb.querySelector('img');
               if (image) {
-                image.src = button.dataset.url;
+                image.src = button.dataset.previewUrl || button.dataset.url;
                 image.alt = button.dataset.title;
               }
               card.querySelectorAll('[data-atlas-variant]').forEach(control => {

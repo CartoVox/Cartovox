@@ -62,11 +62,11 @@ function leRenameOptions(kind) {
   const summary = state.activeWorldData && state.activeWorldData.summary;
   const names = (summary && summary.names) || {};
   if (!lore) return [];
-  if (kind === 'realm') return lore.realms.map((r, i) => ({ value: r.name, label: r.name + ' (C' + (i + 1) + ')' }));
+  if (kind === 'realm') return lore.realms.map((r, i) => ({ value: r.id || r.name, label: r.name + ' (C' + (i + 1) + ')' }));
   if (kind === 'city') return lore.realms.map((r, i) => ({ value: 'C' + (i + 1), label: r.capital + ' (C' + (i + 1) + ')' }));
   if (kind === 'power') return (lore.places_of_power || []).map((p, i) => ({ value: 'P' + (i + 1), label: p.name }));
-  if (kind === 'culture') return lore.cultures.map(c => ({ value: c.name, label: c.name }));
-  if (kind === 'religion') return lore.religions.map(r => ({ value: r.name, label: r.name }));
+  if (kind === 'culture') return lore.cultures.map(c => ({ value: c.id || c.name, label: c.name }));
+  if (kind === 'religion') return lore.religions.map(r => ({ value: r.id || r.name, label: r.name }));
   if (kind === 'town') {
     return Object.entries(names.cities || {}).map(([k, v]) => ({ value: k, label: v + ' (' + k + ')' }));
   }
@@ -195,14 +195,20 @@ async function saveLoreOverrides() {
 
 /* One rename from anywhere in the studio: the Lands pages call this so a
    hill renamed in the Codex takes the same durable path as the editor. */
-async function renameEntity(bucket, target, name) {
+async function renameEntity(bucket, target, name, currentName = '') {
   const value = String(name || '').trim();
   if (!state.activeWorldId || !bucket || !target || !value) return false;
   if (!state.loreOverrides) await loadLoreOverrides();
   state.loreOverrides = state.loreOverrides || emptyOverrides();
   state.loreOverrides.renames = state.loreOverrides.renames || {};
-  state.loreOverrides.renames[bucket] = state.loreOverrides.renames[bucket] || {};
-  state.loreOverrides.renames[bucket][String(target)] = value;
+  const renames = state.loreOverrides.renames[bucket] = state.loreOverrides.renames[bucket] || {};
+  // Renaming a thing that was already renamed: the override keyed by its
+  // generated identity is the one to update, not a second entry keyed by
+  // a name the generated lore has never heard of.
+  const current = String(currentName || '').trim();
+  const earlier = current
+    ? Object.keys(renames).find(key => String(renames[key]) === current) : undefined;
+  renames[earlier !== undefined ? earlier : String(target)] = value;
   return saveLoreOverrides();
 }
 

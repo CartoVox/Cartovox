@@ -269,8 +269,34 @@ ${kv([
   `;
 }
 
-function generateRealmsMarkdown(lore) {
+/* The drawn plan of a realm's capital, when the world has one. Images only
+   ever point at this world's own files, which is what the Codex allows. */
+function cityPlanFigure(world, capital, figures) {
+  const plans = world?.summary?.city_plans || world?.city_plans || [];
+  const worldId = world?.id || world?.world_id;
+  const wanted = String(capital || '').trim().toLowerCase();
+  const plan = Array.isArray(plans) && worldId && wanted
+    ? plans.find(row => String(row?.name || '').trim().toLowerCase() === wanted) : null;
+  if (!plan || !plan.path || !Array.isArray(figures)) return '';
+  // The inline figure is a 720-pixel preview; the full sheet lives in the
+  // Atlas. The image itself is restored by the browser from this record, so
+  // no markdown -- imported or generated -- ever carries an image tag.
+  const index = figures.push({
+    src: `/api/worlds/${encodeURIComponent(worldId)}/plate-preview/${plan.path}?w=720`,
+    alt: `City plan of ${plan.name}`,
+    caption: `City plan of ${plan.name}${plan.why ? ` — ${plan.why}` : ''}. Open the Atlas tab for the full sheet.`,
+  }) - 1;
+  return `\n[City plan of ${plan.name}](#atlas-figure-${index})\n`;
+}
+
+function generateRealmsMarkdown(lore, world) {
   const presentation = politicalPresentation(lore);
+  const figures = [];
+  const markdown = realmsMarkdownBody(lore, world, presentation, figures);
+  return figures.length ? { markdown, actions: [], figures } : markdown;
+}
+
+function realmsMarkdownBody(lore, world, presentation, figures) {
   return `
 # Realms and geopolitics
 
@@ -299,7 +325,7 @@ ${kv([
   ['Allies', (r.allies || []).length ? r.allies.map(a => `[[${a}]]`).join(', ') : 'none — isolated'],
   ['Rivals', (r.rivals || []).length ? r.rivals.map(rv => `[[${rv}]]`).join(', ') : 'none'],
 ])}
-
+${cityPlanFigure(world, r.capital, figures)}
 ${rulerPrompt}
 
 ${governmentAlternativesMarkdown(r)}

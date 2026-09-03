@@ -143,6 +143,8 @@ def get_build_record(world_id: str | None, world_dir: str | None,
         "full_height": getattr(preset_cfg, "height", None),
         "reduced": bool(width and full_width and width < full_width),
     }
+    build_timings = (read_json(
+        os.path.join(world_dir, "world_summary.json"), {}) or {}).get("build_timings")
     atlas_dir = os.path.join(world_dir, "atlas")
     plate_files = []
     if os.path.isdir(atlas_dir):
@@ -171,6 +173,9 @@ def get_build_record(world_id: str | None, world_dir: str | None,
             "source_available": os.path.isfile(
                 os.path.join(world_dir, "atlas_source.json")),
         },
+        # Measured on this machine when the world was built; older worlds
+        # have no record and say so rather than estimating.
+        "build": build_timings if isinstance(build_timings, dict) else None,
     })
 
 

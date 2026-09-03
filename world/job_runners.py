@@ -580,6 +580,7 @@ def run_resolution_upgrade(handle: JobHandle,
                 atlas_source=os.path.isfile(os.path.join(
                     target_dir, "atlas_source.json")),
                 output_bytes=directory_size(target_dir),
+                phases=(stats.get("build_timings") or {}).get("phases"),
             )
         except Exception:
             pass

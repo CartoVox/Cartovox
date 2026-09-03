@@ -397,6 +397,7 @@
                ${escapeHtml(String(data.preset || 'balanced'))} preset apart from the
                seed. All ${escapeHtml(String(data.field_count))} other settings are as
                that preset left them.</p>`}
+          ${renderBuildTimings(data.build)}
           ${renderBuildRecordAtlas(data.atlas || {})}
           <div class="build-record-actions">
             <button type="button" class="btn btn-ghost btn-sm"
@@ -411,6 +412,41 @@
           <p class="side-note">The recipe is one file another Atlas can import
             in Create to rebuild this exact world. It carries inputs only: no
             maps, lore or file paths.</p>`;
+      }
+
+      function formatSeconds(seconds) {
+        const total = Math.max(0, Math.round(Number(seconds) || 0));
+        if (total < 60) return `${total}s`;
+        const minutes = Math.floor(total / 60);
+        const rest = total % 60;
+        if (minutes < 60) return rest ? `${minutes}m ${rest}s` : `${minutes}m`;
+        return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+      }
+
+      /* Where the build's time went, measured rather than estimated. The
+         phases are the pipeline's own; the bars are shares of the total. */
+      function renderBuildTimings(build) {
+        if (!build || !Number.isFinite(Number(build.total_seconds))) {
+          return '<p class="side-note">Build time was not recorded for this world; worlds built from now on record every phase.</p>';
+        }
+        const total = Math.max(1, Number(build.total_seconds));
+        const phases = (build.phases || [])
+          .filter(row => Number(row.seconds) > 0)
+          .sort((left, right) => Number(right.seconds) - Number(left.seconds));
+        const grid = build.grid && build.grid.width
+          ? ` at ${value(build.grid.width)} × ${value(build.grid.height)}` : '';
+        return `
+          <div class="build-timings">
+            <p><strong>Built in ${escapeHtml(formatSeconds(total))}</strong>${escapeHtml(grid)} on this machine.</p>
+            ${phases.length ? `<ol class="build-timing-list">${phases.slice(0, 8).map(row => {
+              const share = Math.min(100, Math.round(100 * Number(row.seconds) / total));
+              return `<li>
+                <span class="build-timing-label">${escapeHtml(String(row.label || row.key))}</span>
+                <span class="build-timing-bar"><i style="width:${share}%"></i></span>
+                <span class="build-timing-value">${escapeHtml(formatSeconds(row.seconds))} · ${share}%</span>
+              </li>`;
+            }).join('')}</ol>` : ''}
+          </div>`;
       }
 
       function renderBuildRecordAtlas(atlas) {

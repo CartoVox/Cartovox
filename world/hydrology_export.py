@@ -143,5 +143,5 @@ def build_hydrology_graph(hydrology: Any) -> dict:
 
 def write_hydrology_graph(world_dir: str, hydrology: Any) -> str:
     path = os.path.join(world_dir, "hydrology_graph.json")
-    atomic_write_json(path, build_hydrology_graph(hydrology))
+    atomic_write_json(path, build_hydrology_graph(hydrology), compact=True)
     return path

@@ -16,7 +16,8 @@ what matters. Phases that are skipped for a given run (no atlas, no fantasy)
 have their weight redistributed automatically.
 """
 
-from typing import Callable, List, Optional, Sequence, Tuple
+import time
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 
 # (key, label shown to the author, share of wall clock)
@@ -88,6 +89,11 @@ class Progress:
         self._cancel_check = cancel_check
         self._current: Optional[str] = None
         self._fraction = 0.0
+        # What each phase actually cost, so a finished build can say so and
+        # the next estimate is read from this machine rather than guessed.
+        self._started_at: Dict[str, float] = {}
+        self._seconds: Dict[str, float] = {}
+        self._clock = time.monotonic
 
     # -- reporting ------------------------------------------------------
     @property
@@ -110,8 +116,35 @@ class Progress:
         self._check_cancelled()
         if key not in self._span:
             return
+        self._close_phase()
         self._current = key
+        self._started_at[key] = self._clock()
         self._emit(self._span[key][0], detail)
+
+    def _close_phase(self) -> None:
+        current = self._current
+        if current is None or current not in self._started_at:
+            return
+        elapsed = max(0.0, self._clock() - self._started_at.pop(current))
+        self._seconds[current] = self._seconds.get(current, 0.0) + elapsed
+
+    def timings(self) -> List[Dict[str, Any]]:
+        """Seconds spent in each phase entered so far, in pipeline order.
+
+        A phase still open is measured up to now, so the record is useful
+        even when it is asked for before the pipeline has finished.
+        """
+        now = self._clock()
+        rows = []
+        for key in self._order:
+            seconds = self._seconds.get(key, 0.0)
+            if key == self._current and key in self._started_at:
+                seconds += max(0.0, now - self._started_at[key])
+            if key not in self._seconds and key != self._current:
+                continue
+            rows.append({"key": key, "label": self._labels[key],
+                         "seconds": round(seconds, 1)})
+        return rows
 
     def sub(self, done: float, total: float = 1.0, detail: str = "") -> None:
         """Report progress *within* the current phase; done/total in [0, 1]."""
@@ -124,6 +157,8 @@ class Progress:
 
     def finish(self, detail: str = "") -> None:
         self._check_cancelled()
+        self._close_phase()
+        self._current = None
         self._emit(1.0, detail)
 
     def subfn(self) -> Callable[[float], None]:

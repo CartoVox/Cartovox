@@ -796,6 +796,16 @@ def reapply_to_world(world_dir: str) -> Dict[str, Any]:
     summary["names"] = names
     atomic_write_json(summary_path, summary)
 
+    # A city plan carries its city's, realm's and people's names in ink. When
+    # a rename touches any of them the sheets are drawn again from the same
+    # seed and ground, so the plan and the page never disagree.
+    if subs and summary.get("city_plans"):
+        try:
+            from .city_plans import render_saved_city_plans
+            summary["city_plans"] = render_saved_city_plans(world_dir)["city_plans"]
+        except Exception as e:
+            print(f"Warning: city plans were not redrawn after the rename: {e}")
+
     build_codex_vault(world_dir, lore, summary)
     try:
         from .handbook import build_handbooks

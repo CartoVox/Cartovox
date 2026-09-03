@@ -373,14 +373,28 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     prog = Progress(RESIM_PIPELINE, progress_callback,
                     cancel_check=cancel_callback)
 
+    step_log = []
+
     def step(msg, phase=None):
         if phase:
             prog.enter(phase)
         elapsed = time.time() - t_start
+        if not msg.startswith("  ") and not msg.startswith("["):
+            step_log.append({"label": msg.strip(), "at": round(elapsed, 1)})
         formatted = f"[{elapsed:6.1f}s] {msg}"
         print(formatted, flush=True)
         if log_callback:
             log_callback(formatted)
+
+    def build_timings():
+        from .build_history import step_durations
+        return {
+            "schema_version": 1,
+            "total_seconds": round(time.time() - t_start, 1),
+            "grid": {"width": int(cfg.width), "height": int(cfg.height)},
+            "phases": prog.timings(),
+            "steps": step_durations(step_log, time.time() - t_start),
+        }
 
     step(f"Re-simulating {world_id} with author edits & story seeds...")
 
@@ -1058,6 +1072,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     atomic_write_json(f"{o}/domestication.json", _domestication_report)
 
     # Save summary json
+    stats["build_timings"] = build_timings()
     atomic_write_json(f"{o}/world_summary.json", stats)
     atomic_write_json(
         f"{o}/world_config.json",

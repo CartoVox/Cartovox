@@ -163,3 +163,24 @@ def test_generation_and_resimulation_draw_the_plans_before_the_codex():
     assert "city: 'City plans'" in browser
     assert "btn-render-city-plans" in browser
     assert "plate.kind !== 'city'" in browser
+
+
+def test_a_rename_redraws_the_plans_that_carry_the_old_name(tmp_path):
+    from world.lore_override import get_lore_overrides, reapply_to_world, save_lore_overrides
+
+    world = build_professionalization_world(tmp_path)
+    city_plans.render_saved_city_plans(str(world), width_px=360)
+    summary = json.loads((world / "world_summary.json").read_text(encoding="utf-8"))
+    first = summary["city_plans"][0]
+    before = (world / first["path"]).read_bytes()
+    lore = json.loads((world / "world_lore.json").read_text(encoding="utf-8"))
+    realm = lore["realms"][0]["name"]
+    overrides = get_lore_overrides(str(world))
+    overrides["renames"]["realms"] = {realm: "The Amber March"}
+    save_lore_overrides(str(world), overrides)
+    reapply_to_world(str(world))
+    summary = json.loads((world / "world_summary.json").read_text(encoding="utf-8"))
+    redrawn = next(row for row in summary["city_plans"] if row["key"] == first["key"])
+    assert redrawn["realm"] == "The Amber March"
+    assert (world / redrawn["path"]).read_bytes() != before
+

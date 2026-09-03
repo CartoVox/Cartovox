@@ -89,6 +89,20 @@ def directory_size(path: str) -> int:
     return int(total)
 
 
+def step_durations(step_log: List[Dict[str, Any]], total_seconds: float,
+                   limit: int = 40) -> List[Dict[str, Any]]:
+    """Turn 'this step began at t' announcements into how long each took."""
+    rows = []
+    entries = [row for row in (step_log or [])
+               if isinstance(row, dict) and isinstance(row.get("at"), (int, float))]
+    for index, row in enumerate(entries):
+        end = (entries[index + 1]["at"] if index + 1 < len(entries)
+               else float(total_seconds))
+        rows.append({"label": str(row.get("label") or "step"),
+                     "seconds": round(max(0.0, float(end) - float(row["at"])), 1)})
+    return rows[:limit]
+
+
 def record(seconds: float, *, quick: bool = False, atlas: bool = False,
            width: int = 0, height: int = 0, samples_per_year: int = 4,
            atlas_quality: str = "", atlas_supersample: int = 0,
@@ -98,6 +112,7 @@ def record(seconds: float, *, quick: bool = False, atlas: bool = False,
            render_bundles: Optional[List[str]] = None,
            output_bytes: int = 0,
            atlas_source: bool = False,
+           phases: Optional[List[Dict[str, Any]]] = None,
            data_root: Optional[str] = None) -> bool:
     """Add one finished build. Returns whether it was written.
 
@@ -125,6 +140,11 @@ def record(seconds: float, *, quick: bool = False, atlas: bool = False,
                 "architecture": platform.machine() or "unknown",
             },
             "render_bundles": list(render_bundles or []),
+            # Where the time went, phase by phase, so an estimate can say
+            # which stage will be the long one rather than only the total.
+            "phases": [
+                {"key": str(row.get("key")), "seconds": round(float(row.get("seconds") or 0.0), 1)}
+                for row in (phases or []) if isinstance(row, dict)],
         }
         if atlas:
             from world.plates import LABEL_OUTPUTS

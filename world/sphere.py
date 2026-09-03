@@ -171,9 +171,23 @@ class Noise3D:
 
         u, v, w = fade(xf), fade(yf), fade(zf)
 
+        # The eight corner hashes share their first two lookups: two x
+        # lookups, four (x, y) lookups, then one per corner. Exactly the
+        # integers ``_hash`` would produce, without recomputing the shared
+        # prefixes eight times over a whole-planet array.
+        p = self.perm
+        px = (p[xi & 255], p[(xi + 1) & 255])
+        ya, yb = yi & 255, (yi + 1) & 255
+        pxy = {(0, 0): p[(px[0] + ya) & 511], (1, 0): p[(px[1] + ya) & 511],
+               (0, 1): p[(px[0] + yb) & 511], (1, 1): p[(px[1] + yb) & 511]}
+        za, zb = zi & 255, (zi + 1) & 255
+        xf1, yf1, zf1 = xf - 1, yf - 1, zf - 1
+
         def grad(dx, dy, dz):
-            g = _GRAD3[self._hash(xi + dx, yi + dy, zi + dz)]
-            return g[..., 0] * (xf - dx) + g[..., 1] * (yf - dy) + g[..., 2] * (zf - dz)
+            g = _GRAD3[p[(pxy[(dx, dy)] + (zb if dz else za)) & 511] % 12]
+            return (g[..., 0] * (xf1 if dx else xf)
+                    + g[..., 1] * (yf1 if dy else yf)
+                    + g[..., 2] * (zf1 if dz else zf))
 
         n000, n100 = grad(0, 0, 0), grad(1, 0, 0)
         n010, n110 = grad(0, 1, 0), grad(1, 1, 0)

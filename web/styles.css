@@ -3640,6 +3640,11 @@ input[type=range]::-moz-range-thumb {
 .land-rename-form input { flex: 1 1 14ch; min-width: 0; }
 .land-rename-status { flex-basis: 100%; color: var(--ink-3); font: 500 0.71875rem/1.4 var(--sans); }
 .land-rename-status:empty { display: none; }
+/* A figure restored into a Codex page: a plate or city plan from this world. */
+.codex-figure { margin: 14px 0 18px; }
+.codex-figure img { display: block; width: 100%; max-width: 720px; border: 1px solid var(--line); border-radius: var(--r); }
+.codex-figure figcaption { margin-top: 6px; color: var(--ink-3); font: italic 0.75rem/1.4 var(--sans); }
+h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { margin-left: 10px; vertical-align: middle; font-style: normal; }
 .land-region-button, .land-neighbour-button, .land-back-button,
 .land-detail-action {
   min-height: 44px;

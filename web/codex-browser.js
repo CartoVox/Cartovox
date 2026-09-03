@@ -21,6 +21,18 @@
   const MARKDOWN_ALLOWED_ATTRS = new Set([
     'href', 'title', 'class', 'align', 'colspan', 'rowspan', 'open',
   ]);
+  // Markdown never carries an image through the sanitizer. A figure is
+  // restored out of band, like a wiki link or an action, from a record this
+  // exact render supplied -- and even then only from this studio's own world
+  // files: a plate, a city plan, a style sheet. Imported writing cannot pull
+  // in a remote image, and a placeholder in imported text stays inert.
+  const MARKDOWN_FIGURE_LINK_PREFIX = '#atlas-figure-';
+  const SAFE_IMAGE_SRC = /^\/api\/worlds\/[A-Za-z0-9_-]+\/(file|plate-preview|styles)\//;
+
+  function isSafeImageSrc(value) {
+    const src = String(value || '').trim();
+    return !/[\u0000-\u001f\u007f]/.test(src) && SAFE_IMAGE_SRC.test(src);
+  }
   const MARKDOWN_DROP_CONTENT_TAGS = new Set([
     'EMBED', 'IFRAME', 'MATH', 'NOSCRIPT', 'OBJECT', 'SCRIPT', 'STYLE', 'SVG',
     'TEMPLATE',
@@ -53,6 +65,7 @@
     const announce = context.announce || (() => {});
     const openExternal = context.openExternal || (() => {});
     const switchTab = context.switchTab || (() => {});
+    const decorateRenames = context.decorateRenames || (() => 0);
     const fetcher = context.fetch;
     const FileReaderClass = context.FileReader;
     const ownedListeners = [];
@@ -108,6 +121,7 @@
             node.removeAttribute(attribute.name);
             return;
           }
+
           if (['align', 'colspan', 'rowspan'].includes(name)
               && !['TD', 'TH'].includes(tag)) {
             node.removeAttribute(attribute.name);
@@ -170,6 +184,37 @@
       });
     }
 
+    function restoreTrustedFigures(fragment, figureTargets = []) {
+      fragment.querySelectorAll(
+        `a[href^="${MARKDOWN_FIGURE_LINK_PREFIX}"]`).forEach(link => {
+        const href = link.getAttribute('href') || '';
+        const match = href.match(/^#atlas-figure-(\d+)$/);
+        const figure = match ? figureTargets[Number(match[1])] : undefined;
+        if (!figure || !isSafeImageSrc(figure.src)) {
+          link.removeAttribute('href');
+          return;
+        }
+        const holder = doc.createElement('figure');
+        holder.className = 'codex-figure';
+        const image = doc.createElement('img');
+        image.setAttribute('src', String(figure.src));
+        image.setAttribute('alt', String(figure.alt || ''));
+        image.setAttribute('loading', 'lazy');
+        holder.append(image);
+        if (figure.caption) {
+          const caption = doc.createElement('figcaption');
+          caption.textContent = String(figure.caption);
+          holder.append(caption);
+        }
+        const paragraph = link.parentElement;
+        if (paragraph && paragraph.tagName === 'P' && paragraph.childNodes.length === 1) {
+          paragraph.replaceWith(holder);
+        } else {
+          link.replaceWith(holder);
+        }
+      });
+    }
+
     function parseWikiLinks(markdownText, wikiTargets = []) {
       if (!markdownText) return '';
       return markdownText.replace(/\[\[(.*?)\]\]/g, (match, title) => {
@@ -179,7 +224,8 @@
       });
     }
 
-    function renderMarkdownInto(target, markdownText, trustedActions = []) {
+    function renderMarkdownInto(target, markdownText, trustedActions = [],
+                                trustedFigures = []) {
       if (!target) return;
       target.replaceChildren();
       if (!markdownParser || typeof markdownParser.parse !== 'function') {
@@ -193,6 +239,7 @@
       const fragment = sanitizeMarkdownFragment(rendered);
       restoreTrustedWikiLinks(fragment, wikiTargets);
       restoreTrustedActions(fragment, trustedActions);
+      restoreTrustedFigures(fragment, trustedFigures);
       target.append(...fragment.childNodes);
     }
 
@@ -245,6 +292,7 @@
 
       let markdown = '';
       let trustedActions = [];
+      let trustedFigures = [];
       if (view === 'raw_dossier' || !lore) {
         markdown = dossier
           || '# World Physical Dossier\n\nNo physical dossier available.';
@@ -255,6 +303,7 @@
         if (result && typeof result === 'object') {
           markdown = String(result.markdown || '');
           trustedActions = Array.isArray(result.actions) ? result.actions : [];
+          trustedFigures = Array.isArray(result.figures) ? result.figures : [];
         } else {
           markdown = String(result || '');
         }
@@ -263,7 +312,10 @@
         markdown = `# Search results for "${state.codexSearchQuery}"\n\n`
           + searchMarkdownSnippets(markdown, state.codexSearchQuery);
       }
-      renderMarkdownInto(elements.dossierContent, markdown, trustedActions);
+      renderMarkdownInto(elements.dossierContent, markdown, trustedActions,
+        trustedFigures);
+      // Every heading that names a renameable thing gets its rename chip.
+      decorateRenames(elements.dossierContent);
     }
 
     function openCodexArticle(title) {
@@ -460,11 +512,12 @@
       renderMarkdown: renderMarkdownInto,
       parseWikiLinks,
       restoreActions: restoreTrustedActions,
+      restoreFigures: restoreTrustedFigures,
       searchSnippets: searchMarkdownSnippets,
       sanitize: sanitizeMarkdownFragment,
     });
     return controller;
   }
 
-  return { create, isSafeMarkdownHref };
+  return { create, isSafeMarkdownHref, isSafeImageSrc };
 }));

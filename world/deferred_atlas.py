@@ -82,7 +82,7 @@ def write_atlas_source(world_dir: str, hydrology: Any, civilization: Any,
         },
     }
     path = os.path.join(world_dir, SOURCE_FILE)
-    atomic_write_json(path, payload)
+    atomic_write_json(path, payload, compact=True)
     return path
 
 

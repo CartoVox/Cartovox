@@ -578,7 +578,15 @@ class Climate:
         dx = np.clip(dx, -w * 0.25, w * 0.25)
         dy = np.clip(dy, -h * 0.25, h * 0.25)
 
-        jj, ii = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
+        # The cell-index planes never change for a grid; building them on
+        # every one of a few thousand calls was a measurable share of the
+        # climate stage. Flat gathers read the same cells as 2-D indexing.
+        cache = getattr(self, "_trace_grid", None)
+        if cache is None or cache[0] != (h, w):
+            jj, ii = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
+            cache = ((h, w), jj.astype(np.float64), ii.astype(np.float64))
+            self._trace_grid = cache
+        _shape, jj, ii = cache
         src_x = ii - dx
         src_y = np.clip(jj - dy, 0.0, h - 1.0)
 
@@ -591,11 +599,16 @@ class Climate:
         y0 = np.clip(y0, 0, h - 1)
         y1 = np.clip(y0 + 1, 0, h - 1)
 
+        flat = np.ascontiguousarray(field).reshape(-1)
+        row0 = y0 * w
+        row1 = y1 * w
+        gx = 1 - fx
+        gy = 1 - fy
         return (
-            field[y0, x0] * (1 - fx) * (1 - fy)
-            + field[y0, x1] * fx * (1 - fy)
-            + field[y1, x0] * (1 - fx) * fy
-            + field[y1, x1] * fx * fy
+            flat[row0 + x0] * gx * gy
+            + flat[row0 + x1] * fx * gy
+            + flat[row1 + x0] * gx * fy
+            + flat[row1 + x1] * fx * fy
         )
 
     # ------------------------------------------------------------------

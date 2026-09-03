@@ -226,7 +226,9 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
 
     out_path = os.path.join(out_dir, "world_features.geojson")
     with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(geojson, f, indent=2)
+        # Compact: this file is read by machines and ran to twenty megabytes
+        # with indentation. The features are unchanged.
+        json.dump(geojson, f, separators=(",", ":"))
 
     return out_path
 

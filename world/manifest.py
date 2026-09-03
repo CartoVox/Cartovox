@@ -69,16 +69,26 @@ def json_safe(value: Any) -> Any:
     return value
 
 
-def atomic_write_json(path: str, data: Any) -> None:
-    """Write JSON atomically without leaving a half-written project file."""
+def atomic_write_json(path: str, data: Any, *, compact: bool = False) -> None:
+    """Write JSON atomically without leaving a half-written project file.
+
+    ``compact`` drops the indentation. It is for the machine-read sidecars
+    that run to tens of megabytes -- the atlas source, the river graph, the
+    vector features -- where whitespace was a third to a half of the file.
+    The data is identical either way; only what a text editor sees changes.
+    """
     parent = os.path.dirname(os.path.abspath(path))
     os.makedirs(parent, exist_ok=True)
     data = json_safe(data)
     fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(data, handle, indent=2, ensure_ascii=False,
-                      default=str, allow_nan=False)
+            if compact:
+                json.dump(data, handle, separators=(",", ":"), ensure_ascii=False,
+                          default=str, allow_nan=False)
+            else:
+                json.dump(data, handle, indent=2, ensure_ascii=False,
+                          default=str, allow_nan=False)
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
