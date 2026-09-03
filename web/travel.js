@@ -425,6 +425,14 @@
       const marketHtml = markets.length ? markets.map(row => `
         <li><strong>${escapeHtml(row.goods)}</strong><span>${escapeHtml(row.source)} · ${Math.round(row.route_share * 100)}%</span></li>`).join('')
         : '<li><strong>No dominant trade good inferred</strong><span>Author interpretation required</span></li>';
+      const journal = Array.isArray(result.journal) ? result.journal : [];
+      const journalHtml = journal.length ? `
+        <div class="travel-journal">
+          <span class="eyebrow">Travel journal</span>
+          <ol class="travel-journal-days">${journal.map(row => `<li class="travel-journal-day" ${Number.isFinite(row.lat) ? `data-travel-journal-lat="${Number(row.lat)}" data-travel-journal-lon="${Number(row.lon)}"` : ''}>
+            <strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(row.text)}</span></li>`).join('')}</ol>
+          <p class="travel-journal-note">Written from the cells the route crosses: ground, climbs, fords, borders, roads, water and settlements passed. Rephrase it in the world's own voice.</p>
+        </div>` : '';
       const stopHtml = stops.length ? stops.map(row =>
         `<span class="travel-chip">${escapeHtml(row.name)}${row.port ? ' · port' : ''}</span>`).join('')
         : `<span class="travel-chip muted">No named market lies within ${escapeHtml(displayUnit('distance-km', 180, 0))} of the solved path</span>`;
@@ -495,6 +503,7 @@
             <li><strong>Likely border delay</strong><span>${Number(tolls.estimated_delay_days || 0).toLocaleString()} days</span></li>
           </ul><p>${escapeHtml(tolls.note || '')}</p></article>
         </div>`}
+        ${journalHtml}
         <p class="travel-grid-note">${escapeHtml(result.grid_note)}</p>`;
     }
 

@@ -1656,6 +1656,8 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1) -> list:
             continue
         rebuilt.append({
             "id": int(reach.get("id", len(rebuilt))),
+            "upstream_reaches": [int(v) for v in reach.get("upstream_reaches", []) or []],
+            "downstream_reach": int(reach.get("downstream_reach", -1)),
             "stream_order": int(reach.get("stream_order", 1)),
             "geometry_xy": [
                 [first[0] * scale, first[1] * scale],

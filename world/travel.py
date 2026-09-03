@@ -587,6 +587,115 @@ def _supply_plan(path: List[Tuple[int, int]], grid: Grid, mode: str,
     }
 
 
+def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
+             days: float, biome: np.ndarray, elevation: np.ndarray,
+             rivers: np.ndarray, realm: np.ndarray, roads: np.ndarray,
+             runoff: np.ndarray, land: np.ndarray, places, factor: int,
+             realm_name, vocabulary: str = "terran",
+             max_entries: int = 40) -> List[Dict[str, Any]]:
+    """A day-by-day account of the route, written from the cells crossed.
+
+    Each entry is what a traveller would have noticed that day: the ground
+    underfoot, a climb or a descent, a river forded, a border crossed, a road
+    taken, water running short, a settlement passed. It is derived from the
+    same fields the route was solved on, so the log and the cost agree.
+    """
+    if len(path) < 2 or days <= 0:
+        return []
+    from .biome_traits import get_vocabulary
+    terrain = get_vocabulary(vocabulary or "terran")
+    parched = terrain.mask(biome, "parched")
+    land_runoff = runoff[np.isfinite(runoff)]
+    dry_threshold = float(np.nanpercentile(land_runoff, 28)) if land_runoff.size else 0.0
+    total_days = max(1, int(math.ceil(days)))
+    span = max(1, int(math.ceil(total_days / max_entries)))
+    h, w = land.shape
+    sea = ~np.asarray(land, bool)
+    coastal = np.zeros_like(sea)
+    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        coastal |= np.roll(np.roll(sea, dy, 0), dx, 1)
+    coastal &= ~sea
+    # Cells each day covers, by share of the path: the route is solved at a
+    # uniform pace in effective distance, so equal slices are a fair proxy.
+    cut = np.linspace(0, len(path) - 1, total_days + 1).round().astype(int)
+    place_cells = []
+    for place in places or []:
+        row = int(np.clip(int(place.get("row", 0)) // factor, 0, h - 1))
+        col = int(int(place.get("col", 0)) // factor) % w
+        place_cells.append((place, grid.xyz[row, col]))
+    entries = []
+    previous_realm = int(realm[path[0]]) if realm[path[0]] >= 0 else None
+    previous_elev = float(elevation[path[0]])
+    for first_day in range(0, total_days, span):
+        last_day = min(total_days, first_day + span)
+        cells = path[cut[first_day]:cut[last_day] + 1]
+        if not cells:
+            continue
+        notes = []
+        biomes = np.asarray([int(biome[c]) for c in cells])
+        counts = np.bincount(biomes, minlength=len(BIOME_NAMES))
+        dominant = int(np.argmax(counts))
+        ground = BIOME_NAMES[dominant] if 0 <= dominant < len(BIOME_NAMES) else "open country"
+        elev = np.asarray([float(elevation[c]) for c in cells])
+        climb = float(elev.max() - previous_elev)
+        drop = float(previous_elev - elev.min())
+        if mode == "ship":
+            near_shore = float(np.mean([coastal[c] or land[c] for c in cells]))
+            notes.append("coasting within sight of land" if near_shore > 0.35
+                         else "open water, no land in sight")
+        else:
+            notes.append(f"through {ground.lower()}")
+            if climb > 900.0:
+                notes.append(f"a hard climb of {int(round(climb / 100.0) * 100)} m"
+                             + (" over a high pass" if elev.max() > 2500.0 else ""))
+            elif drop > 900.0:
+                notes.append(f"a long descent of {int(round(drop / 100.0) * 100)} m")
+            fords = sum(bool(rivers[b]) and not bool(rivers[a])
+                        for a, b in zip(cells, cells[1:]))
+            if fords == 1:
+                notes.append("a river to ford")
+            elif fords > 1:
+                notes.append(f"{fords} rivers to ford")
+            road = float(np.mean([roads[c] for c in cells]))
+            if road > 0.6:
+                notes.append("on a made road")
+            elif road > 0.25:
+                notes.append("part of the way by road")
+            dry = float(np.mean([bool(parched[c]) or float(runoff[c]) <= dry_threshold
+                                 for c in cells]))
+            if dry > 0.6:
+                notes.append("water scarce, carry a reserve")
+            if any(coastal[c] for c in cells) and dominant not in (0, 1):
+                notes.append("along the coast")
+        realm_now = [int(realm[c]) for c in cells if realm[c] >= 0]
+        if realm_now and realm_now[-1] != previous_realm:
+            notes.append(f"crossed into {realm_name(realm_now[-1])}")
+            previous_realm = realm_now[-1]
+        passed = []
+        for place, xyz in place_cells:
+            distance = min(float(grid.great_circle_km(xyz, grid.xyz[c]))
+                           for c in cells[::max(1, len(cells) // 12)])
+            if distance <= 45.0:
+                passed.append(place.get("name", "a settlement"))
+        if passed:
+            notes.append("passed " + ", ".join(passed[:2]))
+        previous_elev = float(elev[-1])
+        mid = cells[len(cells) // 2]
+        lat = float(grid.lat2d[mid]) if hasattr(grid, "lat2d") else None
+        lon = float(grid.lon2d[mid]) if hasattr(grid, "lon2d") else None
+        title = (f"Day {first_day + 1}" if last_day - first_day == 1
+                 else f"Days {first_day + 1}–{last_day}")
+        entries.append({
+            "day": first_day + 1, "until": last_day, "title": title,
+            "text": "; ".join(notes[:1]).capitalize()
+                    + ("; " + "; ".join(notes[1:]) if len(notes) > 1 else "") + ".",
+            "ground": ground, "lat": lat, "lon": lon,
+        })
+    if entries:
+        entries[-1]["text"] = entries[-1]["text"].rstrip(".") + "; journey's end."
+    return entries
+
+
 def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                        mode: str = "foot", season: str = "annual",
                        profile: str = "balanced",
@@ -822,6 +931,12 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     }
 
     coordinates = _display_coordinates(grid, path)
+    journal = _journal(
+        path, grid, mode=mode, days=days, biome=biome, elevation=elevation,
+        rivers=rivers, realm=realm, roads=roads, runoff=runoff, land=land,
+        places=[p for p in catalog["places"] if p["id"] not in {start_id, end_id}],
+        factor=factor, realm_name=realm_name,
+        vocabulary=config.get("biome_vocabulary") or "terran")
     primary_cells = set(path)
     alternatives = []
     for alternate_profile in PROFILES:
@@ -895,6 +1010,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "tolls": tolls if mode != "ship" else None,
         "market_opportunities": market_opportunities[:6],
         "market_stops": market_stops[:10],
+        "journal": journal,
         "alternatives": alternatives,
         "route": {"type": "LineString", "coordinates": coordinates},
         "grid_note": (

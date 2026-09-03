@@ -633,7 +633,7 @@ REALM_PALETTE = (
     (192, 129, 94), (101, 151, 158), (170, 151, 83), (152, 96, 108),
 )
 
-DERIVED_STYLE_VERSIONS = {"political": 2, "grimdark": 2}
+DERIVED_STYLE_VERSIONS = {"political": 2, "grimdark": 2, "imhof": 1}
 
 
 def _smooth_realm_ownership(realm, width, height):
@@ -807,6 +807,96 @@ def render_grimdark_style(grid, elev, land, hydro, names=None, width_px=1440,
 # Dispatcher
 # ---------------------------------------------------------------------------
 
+
+
+# ---------------------------------------------------------------------------
+# 8. Swiss analytical relief, after Imhof
+# ---------------------------------------------------------------------------
+
+IMHOF_LAND_RAMP = (
+    (0.0,    (204, 214, 186)),
+    (300.0,  (212, 210, 178)),
+    (900.0,  (210, 196, 162)),
+    (1800.0, (200, 182, 156)),
+    (3000.0, (196, 186, 176)),
+    (4500.0, (206, 202, 198)),
+    (6500.0, (236, 236, 236)),
+)
+IMHOF_SEA_RAMP = (
+    (-6000.0, (118, 148, 178)),
+    (-2500.0, (146, 174, 200)),
+    (-600.0,  (172, 196, 216)),
+    (0.0,     (198, 216, 228)),
+)
+IMHOF_HAZE = np.array([226, 231, 236], np.float32)
+IMHOF_WARM = np.array([255, 234, 184], np.float32)
+IMHOF_COOL = np.array([92, 100, 156], np.float32)
+
+
+def imhof_shade(rgb, mask, height, light):
+    """Imhof's colour logic on a base tint, as one pure step.
+
+    `height` is 0..1 up the range, `light` the multidirectional shade in
+    0..1 with 0.5 as flat ground. Lit slopes warm toward amber and brighten,
+    shadowed slopes cool toward violet-blue and darken, both more strongly
+    the higher the ground; then the lowlands sink into haze.
+    """
+    rgb = np.asarray(rgb, np.float32)
+    mask = np.asarray(mask, bool)
+    contrast = np.where(mask, 1.3 + 1.4 * height, 0.5)
+    signed = (np.asarray(light, np.float32) - 0.5) * contrast
+    warm = np.clip(signed, 0.0, 1.0)[..., None]
+    cool = np.clip(-signed, 0.0, 1.0)[..., None]
+    rgb = rgb * (1.0 + 0.32 * warm) * (1.0 - 0.7 * cool)
+    rgb = rgb * (1.0 - 0.4 * warm) + IMHOF_WARM * 0.4 * warm
+    rgb = rgb * (1.0 - 0.6 * cool) + IMHOF_COOL * 0.6 * cool
+    haze = np.where(mask, 0.2 * (1.0 - height) ** 1.5, 0.08)[..., None]
+    return rgb * (1.0 - haze) + IMHOF_HAZE * haze
+
+
+def render_imhof_style(grid, elev, land, hydro, names=None, width_px=1440,
+                       biome_id=None, canopy=None, **_kw):
+    """
+    Analytical hillshading in the manner of Eduard Imhof.
+
+    Three things distinguish it from a single lamp at the north-west:
+
+    * the light comes from several directions at once, weighted so a ridge
+      running north-south is lit as clearly as one running east-west;
+    * lit slopes warm toward amber and shadowed slopes cool toward violet-blue,
+      which is how the eye reads sunlit ground, so form shows without heavy
+      contrast;
+    * aerial perspective: lowlands are softened toward a pale haze while the
+      high ground keeps its full contrast, so the crests come forward and the
+      plains lie back.
+    """
+    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy)
+    north = sh.up(_hillshade(grid, elev, vert_exag=5.0, az_deg=0.0))
+    west = sh.up(_hillshade(grid, elev, vert_exag=5.0, az_deg=270.0))
+    light = 0.5 * sh.hill + 0.2 * north + 0.18 * west + 0.12 * sh.hill2
+    height = np.clip(sh.elev / 3200.0, 0.0, 1.0)
+
+    rgb = np.where(sh.mask[..., None],
+                   _ramp(IMHOF_LAND_RAMP, np.maximum(sh.elev, 0.0)),
+                   _ramp(IMHOF_SEA_RAMP, np.minimum(sh.elev, 0.0)))
+    rgb = imhof_shade(rgb, sh.mask, height, light)
+    img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).convert("RGBA")
+
+    img = sh.river_lines(img, (62, 104, 150, 230), top=90,
+                         thin=max(0.9, sh.W / 1600.0),
+                         fat=max(2.2, sh.W / 460.0))
+    img = sh.tint(img, np.clip((sh.lake - 0.4) * 2.5, 0, 1) * sh.mask,
+                  (150, 186, 212, 235))
+    img = sh.coast(img, (60, 74, 96, 170), weight=max(0.9, sh.W / 1500.0))
+    img = sh.label(img, names, ink=(62, 54, 48), halo=(236, 236, 232),
+                   sea_ink=(64, 92, 122), sea_halo=(222, 232, 240),
+                   face="body", track=2, scale=0.92)
+    d = ImageDraw.Draw(img, "RGBA")
+    d.rectangle([0, 0, sh.W - 1, sh.H - 1], outline=(70, 76, 88, 255),
+                width=max(2, int(sh.W * 0.002)))
+    return img.convert("RGB")
+
+
 STYLE_RENDERERS = {
     "tolkien": ("Tolkien Sepia Hand-Drawn", render_tolkien_style),
     "nautical": ("Antique Renaissance Chart", render_nautical_style),
@@ -815,12 +905,13 @@ STYLE_RENDERERS = {
     "realms": ("Simulated Realm Territories", render_realm_territory_style),
     "ink": ("Black & White Print Map", render_ink_style),
     "grimdark": ("Grimdark Obsidian & Blood", render_grimdark_style),
+    "imhof": ("Swiss Analytical Relief", render_imhof_style),
 }
 
 
 def render_saved_derived_style(world_dir, style_key, width_px=1440):
     """Lazily add a new derived style to a world generated before it existed."""
-    if style_key not in {"ink", "political", "realms", "grimdark"}:
+    if style_key not in {"ink", "political", "realms", "grimdark", "imhof"}:
         raise ValueError(f"unsupported derived style: {style_key}")
 
     def read_json(path):
@@ -860,6 +951,10 @@ def render_saved_derived_style(world_dir, style_key, width_px=1440):
     elif style_key == "political":
         image = render_political_base_style(
             grid, elevation, land, hydro, width_px=width_px)
+    elif style_key == "imhof":
+        image = render_imhof_style(
+            grid, elevation, land, hydro, names=summary.get("names") or {},
+            width_px=width_px)
     else:
         if style_key == "realms":
             image = render_realm_territory_style(

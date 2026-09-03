@@ -500,6 +500,7 @@ STYLE_TITLES = {
     "realms": "Simulated realm territories",
     "ink": "Black & white print",
     "grimdark": "Grimdark",
+    "imhof": "Swiss analytical relief",
 }
 
 STYLE_DESCRIPTIONS = {
@@ -510,6 +511,7 @@ STYLE_DESCRIPTIONS = {
     "realms": "Travel-cost territories grown from civilisation centres, with distinct realms, frontiers, and unclaimed wilderness.",
     "ink": "High-contrast monochrome artwork for printing or paint-over work.",
     "grimdark": "An obsidian-and-blood interpretation for a harsher setting.",
+    "imhof": "Multidirectional relief after Imhof: warm lit slopes, cool shadows, and lowlands softened by aerial perspective.",
 }
 
 
@@ -567,6 +569,7 @@ STYLE_SOURCE_FIELDS = {
         "elevation", "land", "is_river", "lake", "fantasy_id",
         "fantasy_intensity",
     ),
+    "imhof": ("elevation", "land", "is_river", "lake"),
 }
 DEFAULT_STYLE_SOURCE_FIELDS = (
     "elevation", "land", "biome_id", "canopy", "is_river", "lake",
@@ -1305,7 +1308,7 @@ def _availability_routes(view: dict) -> list[dict]:
                 f"styles/style_{style}.png"],
             "all_files": [], "all_fields": [],
         })
-        if style in {"political", "realms", "ink", "grimdark"}:
+        if style in {"political", "realms", "ink", "grimdark", "imhof"}:
             routes.append({
                 "id": "saved_field_render", "any_files": [],
                 "all_files": ["world_data.npz"],
@@ -1478,7 +1481,7 @@ def _cache_contract(view: dict, stages: tuple[str, ...]) -> dict:
             ],
         }
     elif view_id.removeprefix("style_") in {
-            "political", "realms", "ink", "grimdark"}:
+            "political", "realms", "ink", "grimdark", "imhof"}:
         mode = "versioned-derived-product"
         key = {
             "algorithm": "integer-version-marker",
@@ -1719,7 +1722,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
     for key, title in STYLE_TITLES.items():
         filename = os.path.join("styles", f"style_{key}.png")
         available = os.path.isfile(os.path.join(world_dir, filename))
-        if key in {"political", "realms", "ink", "grimdark"} and has_numeric_world:
+        if key in {"political", "realms", "ink", "grimdark", "imhof"} and has_numeric_world:
             available = True
         views.append({
             "id": f"style_{key}",

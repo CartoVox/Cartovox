@@ -282,6 +282,199 @@ def _contour_paths(field: np.ndarray, level: float, sx: float, sy: float,
     return paths
 
 
+def _svg_escape(text: str) -> str:
+    return (str(text).replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace('"', "&quot;"))
+
+
+def _reading_direction(points):
+    """Points ordered so the text runs left to right."""
+    if len(points) >= 2 and points[-1][0] < points[0][0]:
+        return list(reversed(points))
+    return list(points)
+
+
+def _extend_ends(points, by):
+    """The polyline carried straight on at both ends by `by` pixels."""
+    out = list(points)
+    (x0, y0), (x1, y1) = out[0], out[1]
+    length = ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5 or 1.0
+    out.insert(0, (x0 - (x1 - x0) / length * by, y0 - (y1 - y0) / length * by))
+    (xa, ya), (xb, yb) = out[-2], out[-1]
+    length = ((xb - xa) ** 2 + (yb - ya) ** 2) ** 0.5 or 1.0
+    out.append((xb + (xb - xa) / length * by, yb + (yb - ya) / length * by))
+    return out
+
+
+def _crosses_seam(points, width):
+    return any(abs(a[0] - b[0]) > width * 0.5 for a, b in zip(points, points[1:]))
+
+
+def _path_d(points):
+    return " ".join(f'{"M" if k == 0 else "L"} {x:.1f} {y:.1f}'
+                    for k, (x, y) in enumerate(points))
+
+
+def _river_polylines(hydro: Any, sx: float, sy: float, limit: int = 30):
+    """The trunk of each major river as a screen polyline, largest first.
+
+    A live simulation carries whole channels; a saved world carries reaches.
+    From reaches the trunk is walked upstream from each mouth along the
+    predecessor carrying the most water, so the name sits on the main stem.
+    """
+    rivers = sorted(getattr(hydro, "rivers", []) or [],
+                    key=lambda r: -float(r.get("drainage_km2", 0.0)))
+    out = []
+    if rivers:
+        width = None
+        for river in rivers[:limit]:
+            path = np.asarray(river.get("path", []), dtype=np.int64)
+            if len(path) < 3:
+                continue
+            if width is None:
+                width = getattr(hydro, "grid_width", None)
+            out.append(river)
+        return [("live", river) for river in out]
+    reaches = [r for r in getattr(hydro, "river_reaches", []) or []
+               if len(r.get("geometry_xy", [])) >= 2]
+    if not reaches:
+        return []
+    by_id = {int(r.get("id", -1)): r for r in reaches}
+    if all("upstream_reaches" in r for r in reaches):
+        # The saved graph names each reach's upstream reaches; follow the
+        # one carrying the most water from every mouth to its source.
+        mouths = sorted((r for r in reaches if int(r.get("downstream_reach", -1)) < 0),
+                        key=lambda r: -float(r.get("mean_discharge_m3s", 0.0)))
+        chains = []
+        for mouth in mouths[:limit * 2]:
+            chain = [mouth]
+            seen = {int(mouth.get("id", -1))}
+            current = mouth
+            while len(chain) < 600:
+                feeders = [by_id[i] for i in current.get("upstream_reaches", [])
+                           if i in by_id and i not in seen]
+                if not feeders:
+                    break
+                # The main stem is the highest-order feeder; a lake outflow
+                # can carry more water than the trunk and still be a side
+                # stream. Among equal orders, the most water, then the one
+                # that goes on.
+                current = max(feeders, key=lambda r: (
+                    int(r.get("stream_order", 1)),
+                    float(r.get("mean_discharge_m3s", 0.0)),
+                    len(r.get("upstream_reaches", [])),
+                    float(r.get("length_km", 0.0))))
+                seen.add(int(current.get("id", -1)))
+                chain.append(current)
+            points = []
+            for reach in reversed(chain):
+                for x, y in reach["geometry_xy"]:
+                    point = (float(x) * sx, float(y) * sy)
+                    if not points or points[-1] != point:
+                        points.append(point)
+            length = sum(float(r.get("length_km", 0.0)) for r in chain)
+            chains.append((length, float(mouth.get("mean_discharge_m3s", 0.0)), points))
+        chains.sort(key=lambda row: (-row[1], -row[0]))
+        return [("saved", points) for _length, _flow, points in chains[:limit]]
+    by_end = {}
+    starts = set()
+    for reach in reaches:
+        first = tuple(round(float(v), 2) for v in reach["geometry_xy"][0])
+        last = tuple(round(float(v), 2) for v in reach["geometry_xy"][-1])
+        reach["_first"], reach["_last"] = first, last
+        by_end.setdefault(last, []).append(reach)
+        starts.add(first)
+    mouths = sorted((r for r in reaches if r["_last"] not in starts),
+                    key=lambda r: -float(r.get("mean_discharge_m3s", 0.0)))
+    chains = []
+    for mouth in mouths[:limit * 2]:
+        chain = [mouth]
+        seen = {id(mouth)}
+        current = mouth
+        while len(chain) < 400:
+            candidates = [r for r in by_end.get(current["_first"], [])
+                          if id(r) not in seen]
+            if not candidates:
+                break
+            current = max(candidates,
+                          key=lambda r: float(r.get("mean_discharge_m3s", 0.0)))
+            seen.add(id(current))
+            chain.append(current)
+        points = [chain[-1]["geometry_xy"][0]]
+        for reach in reversed(chain):
+            points.append(reach["geometry_xy"][-1])
+        length = sum(float(r.get("length_km", 0.0)) for r in chain)
+        chains.append((length, float(mouth.get("mean_discharge_m3s", 0.0)),
+                       [(float(x) * sx, float(y) * sy) for x, y in points]))
+    chains.sort(key=lambda row: (-row[1], -row[0]))
+    return [("saved", points) for _length, _flow, points in chains[:limit]]
+
+
+def _feature_name_paths(grid: Grid, land: np.ndarray, elevation, hydro: Any,
+                        named: Dict[str, Any], sx: float, sy: float,
+                        width: int):
+    lines = []
+    range_names = named.get("ranges") if isinstance(named.get("ranges"), dict) else {}
+    if range_names and elevation is not None:
+        from .analysis import label_components
+        from .labels import spine
+        high = np.asarray(land, bool) & (np.asarray(elevation, float) > 1800.0)
+        try:
+            _lab, comps = label_components(grid, high, min_area_km2=25000.0)
+        except Exception:
+            comps = []
+        for i, comp in enumerate(comps[:40], 1):
+            name = range_names.get(f"M{i}")
+            if not name:
+                continue
+            cells = comp["cells"]
+            if len(cells) < 6:
+                continue
+            points = [((c + 0.5) * sx, (r + 0.5) * sy) for r, c in spine(cells)]
+            if len(points) < 3 or _crosses_seam(points, width):
+                continue
+            points = _reading_direction(points)
+            ident = f"name-range-{i}"
+            lines.append(f'    <path id="{ident}" class="name-path" d="{_path_d(points)}"/>')
+            lines.append(f'    <text class="range-label"><textPath href="#{ident}" '
+                         f'startOffset="50%" text-anchor="middle">{_svg_escape(name)}</textPath></text>')
+    river_names = named.get("rivers") if isinstance(named.get("rivers"), dict) else {}
+    if river_names:
+        for i, (kind, river) in enumerate(_river_polylines(hydro, sx, sy), 1):
+            name = river_names.get(f"R{i}")
+            if not name:
+                continue
+            if kind == "live":
+                path = np.asarray(river.get("path", []), dtype=np.int64)
+                points = [((int(idx) % grid.w + 0.5) * sx, (int(idx) // grid.w + 0.5) * sy)
+                          for idx in path]
+            else:
+                points = river
+            if len(points) < 3 or _crosses_seam(points, width):
+                continue
+            # A name needs a channel at least as long as itself. A river a
+            # little short of that has its name path carried straight on
+            # past source and mouth, as an atlas lets a name overhang a
+            # short river; one much shorter keeps its name for the
+            # gazetteer rather than a clipped fragment on the sheet.
+            # Letters should not wobble on a D8 channel: the name follows
+            # the river's course, not every cell of it.
+            from .labels import _smooth_polyline
+            points = _reading_direction(_smooth_polyline(points, window=7))
+            run = sum(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+                      for a, b in zip(points, points[1:]))
+            need = len(name) * 5.3 + 8.0
+            if run < need * 0.45:
+                continue
+            if run < need:
+                points = _extend_ends(points, (need - run) / 2.0 + 4.0)
+            ident = f"name-river-{i}"
+            lines.append(f'    <path id="{ident}" class="name-path" d="{_path_d(points)}"/>')
+            lines.append(f'    <text class="river-label" dy="-3"><textPath href="#{ident}" '
+                         f'startOffset="50%" text-anchor="middle">{_svg_escape(name)}</textPath></text>')
+    return lines
+
+
 def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                civ: Any, fantasy: Any, settle: Any, names: Dict[str, Any],
                width: int = 1920, height: int = 960,
@@ -307,6 +500,9 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
         f'      .city-label {{ font-family: Georgia, serif; font-size: 14px; fill: #2b1f14; font-weight: bold; }}',
         f'      .power-star {{ fill: #8b5cf6; stroke: #3b0764; stroke-width: 1.5; }}',
         f'      .title-text {{ font-family: Cinzel, Georgia, serif; font-size: 28px; fill: #3a2e22; font-weight: bold; letter-spacing: 2px; }}',
+        f'      .name-path {{ fill: none; stroke: none; }}',
+        f'      .range-label {{ font-family: Cinzel, Georgia, serif; font-size: 13px; letter-spacing: 3px; fill: #5a4632; text-transform: uppercase; }}',
+        f'      .river-label {{ font-family: Georgia, serif; font-style: italic; font-size: 8.5px; fill: #3f6a86; }}',
         f'    </style>',
         f'  </defs>',
         f'  <!-- Layer 1: Ocean Background -->',
@@ -382,6 +578,16 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
             svg.append(
                 f'    <path d="{path_data}" class="river" '
                 f'style="stroke-width:{float(width_value):.2f}"/>')
+    svg.append('  </g>')
+
+    # Layer 4b: names set along the features they name. A range reads
+    # along its crest and a river along its channel, as on a printed atlas;
+    # <textPath> keeps that true at every zoom.
+    svg.append('  <!-- Layer 4b: Range and river names along their paths -->')
+    svg.append('  <g id="layer-feature-names">')
+    for line in _feature_name_paths(grid, land, elevation, hydro, named, sx, sy,
+                                    width):
+        svg.append(line)
     svg.append('  </g>')
 
     # Layer 5: Cities & Capitals

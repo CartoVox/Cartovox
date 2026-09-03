@@ -844,6 +844,7 @@
         if (data.shape) parts.push(`${data.shape[1]} × ${data.shape[0]} cells`);
         if (data.river_cells) parts.push(`${data.river_cells.toLocaleString()} river cells`);
         if (data.relief_gain_m) parts.push(`relief +${Math.round(data.relief_gain_m)} m`);
+        if (data.bifurcation_ratio) parts.push(`Horton ratio ${Number(data.bifurcation_ratio).toFixed(1)} (Earth 3–5)`);
         hd.nodes.caption.textContent = parts.join(' · ');
         hd.nodes.note.textContent = served < hd.scale
           ? `Served at ${served}× because the rectangle is large; choose a smaller one for ${hd.scale}×. ${data.provenance?.note || ''}`

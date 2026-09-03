@@ -77,6 +77,7 @@ def get_projection(world_id: str, world_dir: str, query: Query,
         "style_realms": os.path.join("styles", "style_realms.png"),
         "style_ink": os.path.join("styles", "style_ink.png"),
         "style_grimdark": os.path.join("styles", "style_grimdark.png"),
+        "style_imhof": os.path.join("styles", "style_imhof.png"),
     }
     relative_source = source_map.get(source_key)
     if not relative_source:
@@ -94,7 +95,7 @@ def get_projection(world_id: str, world_dir: str, query: Query,
             source_path = ""
     elif source_key in {
             "style_ink", "style_political", "style_realms",
-            "style_grimdark"}:
+            "style_grimdark", "style_imhof"}:
         try:
             from world.styles import (
                 render_saved_derived_style,

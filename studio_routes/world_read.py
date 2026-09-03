@@ -777,7 +777,7 @@ def get_style(_world_id: str, world_dir: str, _query: Query,
     if not STYLE_KEY_RE.fullmatch(style_key):
         return JsonResponse({"error": "Invalid style"}, 400)
     style_path = os.path.join(world_dir, "styles", f"style_{style_key}.png")
-    if style_key in {"ink", "political", "realms", "grimdark"}:
+    if style_key in {"ink", "political", "realms", "grimdark", "imhof"}:
         try:
             from world.styles import (
                 render_saved_derived_style,

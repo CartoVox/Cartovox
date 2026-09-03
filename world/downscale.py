@@ -377,6 +377,61 @@ def accumulate_flow(filled: np.ndarray, land: np.ndarray,
             "receiver": receiver}
 
 
+def strahler_orders(receiver: np.ndarray, channels: np.ndarray,
+                    accumulation: np.ndarray) -> Dict[str, Any]:
+    """Strahler orders of a channel network on the grid, and its Horton ratio.
+
+    Channel cells are visited in order of increasing catchment, so every
+    tributary is ordered before the cell it joins. A cell's order is the
+    highest order among the channels feeding it, plus one when two or more
+    of them share that highest order. A stream is a run of cells of one
+    order; the bifurcation ratio is the mean ratio of stream counts between
+    successive orders, which on Earth's dendritic networks sits at 3 to 5.
+    """
+    channels = np.asarray(channels, dtype=bool)
+    flat_receiver = np.asarray(receiver).reshape(-1)
+    flat_channel = channels.reshape(-1)
+    order = np.zeros(flat_channel.shape, dtype=np.int16)
+    if not flat_channel.any():
+        return {"max_order": 0, "stream_counts": [], "bifurcation_ratio": None}
+    indices = np.nonzero(flat_channel)[0]
+    ranked = indices[np.argsort(np.asarray(accumulation).reshape(-1)[indices])]
+    best = np.zeros(flat_channel.shape, dtype=np.int16)
+    best_count = np.zeros(flat_channel.shape, dtype=np.int16)
+    for index in ranked:
+        own = 1 if best[index] == 0 else (
+            best[index] + 1 if best_count[index] >= 2 else best[index])
+        order[index] = own
+        target = flat_receiver[index]
+        if target < 0 or not flat_channel[target]:
+            continue
+        if own > best[target]:
+            best[target] = own
+            best_count[target] = 1
+        elif own == best[target]:
+            best_count[target] += 1
+    max_order = int(order.max())
+    counts = []
+    for k in range(1, max_order + 1):
+        members = np.nonzero(order == k)[0]
+        # A stream of order k ends where its receiver is not order k.
+        targets = flat_receiver[members]
+        ends = (targets < 0) | (~flat_channel[np.clip(targets, 0, None)]) \
+            | (order[np.clip(targets, 0, None)] != k)
+        counts.append(int(ends.sum()))
+    # The top order is one trunk in a small window; a ratio against a
+    # count of one or two says nothing about branching, so it is left out.
+    usable = list(counts)
+    while len(usable) > 2 and usable[-1] < 3:
+        usable.pop()
+    ratios = [usable[k] / usable[k + 1] for k in range(len(usable) - 1)
+              if usable[k + 1] > 0]
+    ratio = round(float(np.mean(ratios)), 2) if ratios else None
+    return {"max_order": max_order, "stream_counts": counts,
+            "bifurcation_ratio": ratio,
+            "orders": order.reshape(np.asarray(receiver).shape)}
+
+
 def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
           cell_area: np.ndarray, km_per_cell: float, *,
           passes: int = EROSION_PASSES,
@@ -557,9 +612,16 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     coarse_inner = coarse_elevation[margin:-margin or None,
                                     margin:-margin or None]
 
+    network = strahler_orders(flow["receiver"], rivers, accumulation)
+    reported_orders = crop(network["orders"])
+
     result = {
         "schema_version": SCHEMA_VERSION,
         "scale": scale,
+        "strahler_max_order": int(reported_orders.max()) if reported_orders.size else 0,
+        "stream_counts": network["stream_counts"],
+        "bifurcation_ratio": network["bifurcation_ratio"],
+        "strahler_order": reported_orders,
         "bounds": list(bounds),
         "km_per_cell": round(km_per_cell, 3),
         "shape": list(reported_elevation.shape),

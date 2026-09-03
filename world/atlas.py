@@ -694,6 +694,30 @@ _FACE_CACHE = {}
 _ASSET_FONT_DIR = os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "assets", "fonts")
 
+#: The faces shipped with the studio (web/vendor/fonts, OFL). They come
+#: after an author's own assets and before whatever the host machine has,
+#: so an illustrated sheet letters the same on every platform.
+_VENDOR_FONT_DIR = os.path.join(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))), "web", "vendor", "fonts")
+_VENDOR_FACES = {
+    "display": ["Cinzel-Variable.ttf"],
+    "body": ["Newsreader-Variable.ttf"],
+    "italic": ["Newsreader-Italic-Variable.ttf"],
+}
+
+
+def _face_candidates(style):
+    """Every file the style would try, in order: assets, bundled, host, matplotlib."""
+    assets, system, bundled = _FACE_STACKS.get(style, _FACE_STACKS["body"])
+    candidates = [os.path.join(_ASSET_FONT_DIR, n) for n in assets]
+    candidates += [os.path.join(_VENDOR_FONT_DIR, n)
+                   for n in _VENDOR_FACES.get(style, _VENDOR_FACES["body"])]
+    candidates += system
+    mpl = _mpl_font_dir()
+    if mpl:
+        candidates += [os.path.join(mpl, n) for n in bundled]
+    return candidates
+
 
 def _mpl_font_dir():
     try:
@@ -728,13 +752,7 @@ def _face_path(style):
     if style in _FACE_CACHE:
         return _FACE_CACHE[style]
     from PIL import ImageFont
-    assets, system, bundled = _FACE_STACKS.get(style, _FACE_STACKS["body"])
-    mpl = _mpl_font_dir()
-    candidates = [os.path.join(_ASSET_FONT_DIR, n) for n in assets]
-    candidates += system
-    if mpl:
-        candidates += [os.path.join(mpl, n) for n in bundled]
-    for path in candidates:
+    for path in _face_candidates(style):
         try:
             ImageFont.truetype(path, 16)
         except Exception:
