@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from .config import PlanetConfig, apply_dict_overrides
@@ -185,6 +186,21 @@ THESIS_CUES = (
      "magic.prevalence", "world_defining", "world-defining magic"),
 )
 
+#: A negating word within a few words before a cue phrase: "few deserts",
+#: "no jungles", "hardly any ice". Only cues with a stated opposite flip.
+_NEGATION = re.compile(
+    r"\b(no|few|fewer|less|little|without|hardly any|scarcely any|not many|"
+    r"never|lacks?|lacking|free of|rarely)\b(?:\s+(?:[a-z]+|,))?\s*$"
+)
+
+#: What the opposite of a cue is, and how to say the negated request back.
+THESIS_INVERSE = {
+    ("climate.wetness", "arid"): ("lush", "few deserts, a lush world"),
+    ("climate.wetness", "lush"): ("arid", "little rain, an arid world"),
+    ("climate.temperature", "cold"): ("warm", "little ice, a warm world"),
+    ("climate.temperature", "warm"): ("cold", "little warmth, a cold world"),
+}
+
 THESIS_ADVICE = {
     "geography": ("Name a landform or a climate — an inner sea, fjords, a "
                   "desert interior — and the reading can set the shape "
@@ -246,13 +262,21 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None
         if field in seen_fields:
             continue
         seen_fields.add(field)
+        evidence = match.group(0)
+        # "Few deserts" asks for the opposite of "deserts". A negating word
+        # just before the phrase flips the cue where an opposite exists, and
+        # the evidence quotes the whole request so the author sees why.
+        negation = _NEGATION.search(lowered[max(0, match.start() - 40):match.start()])
+        if negation and (field, value) in THESIS_INVERSE:
+            value, label = THESIS_INVERSE[(field, value)]
+            evidence = lowered[max(0, match.start() - 40):match.end()][negation.start():]
         current = _brief_value(brief, field)
         cues.append({
             "field": field,
             "control": THESIS_FIELD_CONTROLS.get(field, ""),
             "value": value,
             "label": label,
-            "evidence": match.group(0),
+            "evidence": evidence,
             "current": current,
             "agrees": current == value,
         })
@@ -407,6 +431,52 @@ def validate_brief(raw: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
     return messages
 
 
+#: What the Rainfall control does to the engine. Raising the planetary water
+#: budget alone barely touches the deserts: a world's dry belts are made by
+#: the subtropical sinking air and by how far ocean moisture can be carried
+#: and re-evaporated inland. So each setting also moves those. Measured on
+#: one seed at half resolution: arid ~35% of land desert, varied ~20%
+#: (Earth-like), lush ~6%.
+WETNESS_OVERRIDES: Dict[str, Dict[str, float]] = {
+    "arid": {"global_mean_precip_mm": 720.0, "subsidence_suppression": 0.95,
+             "land_recycle": 0.55, "eddy_mixing": 0.35},
+    "lush": {"global_mean_precip_mm": 1500.0, "subsidence_suppression": 0.50,
+             "land_recycle": 0.85, "eddy_mixing": 0.70},
+}
+
+_DESERT_WORDS = re.compile(r"\b(deserts?|arid|dry ?lands?|drylands?|droughts?|dunes?|wastelands?)\b")
+_LUSH_WORDS = re.compile(r"\b(jungles?|rain ?forests?|monsoons?|lush|swamps?|marsh(?:es|land)?)\b")
+
+
+def _rule_text(rules: Any) -> str:
+    return " ".join(
+        str(rule.get("rule", "") if isinstance(rule, dict) else rule).lower()
+        for rule in (rules or []))
+
+
+def effective_wetness(brief: Dict[str, Any]) -> str:
+    """The Rainfall setting after the author's own rules have had their say.
+
+    The Rainfall control decides. When it is left on ``varied``, an Avoid
+    rule that names deserts asks for a lush world, and a Must-have or
+    Prefer rule that names them asks for an arid one; the reverse holds for
+    jungles and rainforests. Before this, "Avoid: deserts" was recorded and
+    shown for review but never reached the engine.
+    """
+    wetness = str((brief.get("climate") or {}).get("wetness") or "varied")
+    if wetness != "varied":
+        return wetness
+    avoid = _rule_text(brief.get("avoid"))
+    wanted = _rule_text(brief.get("must_have")) + " " + _rule_text(brief.get("prefer"))
+    wants_dry = bool(_DESERT_WORDS.search(wanted) or _LUSH_WORDS.search(avoid))
+    wants_wet = bool(_DESERT_WORDS.search(avoid) or _LUSH_WORDS.search(wanted))
+    if wants_wet and not wants_dry:
+        return "lush"
+    if wants_dry and not wants_wet:
+        return "arid"
+    return wetness
+
+
 def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]:
     """Compile creative choices into conservative, existing engine controls."""
     brief = normalize_brief(raw)
@@ -445,11 +515,11 @@ def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]
         overrides.update(equator_sst_c=23.0, polar_sst_c=-18.0)
     elif temperature == "warm":
         overrides.update(equator_sst_c=32.0, polar_sst_c=-3.0)
-    wetness = climate.get("wetness")
+    wetness = effective_wetness(brief)
     if wetness == "arid":
-        overrides["global_mean_precip_mm"] = 720.0
+        overrides.update(WETNESS_OVERRIDES["arid"])
     elif wetness == "lush":
-        overrides["global_mean_precip_mm"] = 1450.0
+        overrides.update(WETNESS_OVERRIDES["lush"])
     seasonality = climate.get("seasonality")
     if seasonality == "gentle":
         overrides["axial_tilt_deg"] = 14.0

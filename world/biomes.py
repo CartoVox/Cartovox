@@ -73,6 +73,52 @@ def smooth_biome_boundaries(grid, biome_id, mutable_land, passes=1):
     return out
 
 
+#: The two classes a small, isolated dry patch is folded out of.
+DESERT_CLASSES = ("hot_desert", "cold_desert")
+_RING = np.array([(dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx])
+
+
+def fold_small_deserts(grid, biome_id, mutable_land, steppe_for, min_area_km2):
+    """Deserts too small to be a region become the dry country around them.
+
+    Köppen's dry threshold is a knife edge, and an interior whose rainfall
+    hovers near it comes out as a mosaic: county-sized patches of desert
+    speckled through steppe and grassland, dozens to a continent. On a map
+    of a world those are not deserts, they are the dry heart of the steppe.
+    Each connected desert patch smaller than ``min_area_km2`` takes the
+    plurality class of the land touching it, or its zone's steppe when
+    nothing but water or desert touches it. Large deserts are untouched,
+    and so are the physical fields this reads: the aridity index is exact
+    everywhere, this is the classification's own scale of coherence.
+    """
+    from .analysis import label_components
+    out = np.asarray(biome_id, dtype=np.int16).copy()
+    if min_area_km2 <= 0.0:
+        return out
+    mutable = np.asarray(mutable_land, dtype=bool)
+    desert = mutable & np.isin(out, [BIOME_INDEX[name] for name in DESERT_CLASSES])
+    if not desert.any():
+        return out
+    labels, components = label_components(grid, desert)
+    height, width = out.shape
+    for component in components:
+        if component["area_km2"] >= min_area_km2:
+            continue
+        cells = component["cells"]
+        rows = cells[:, 0][:, None] + _RING[:, 0][None, :]
+        cols = (cells[:, 1][:, None] + _RING[:, 1][None, :]) % width
+        inside = (rows >= 0) & (rows < height)
+        rows, cols = rows[inside], cols[inside]
+        ring = (labels[rows, cols] != component["id"]) & mutable[rows, cols] & ~desert[rows, cols]
+        around = out[rows[ring], cols[ring]]
+        if around.size:
+            winner = int(np.bincount(around).argmax())
+        else:
+            winner = int(np.bincount(steppe_for[cells[:, 0], cells[:, 1]]).argmax())
+        out[cells[:, 0], cells[:, 1]] = winner
+    return out
+
+
 KOPPEN_WARM_HALF_SHARE = 0.70
 KOPPEN_COLD_HALF_SHARE = 0.70
 
@@ -239,6 +285,15 @@ def classify(grid, cfg, elev, land, climate, hydro):
     out = smooth_biome_boundaries(
         grid, out, mutable_land,
         passes=getattr(cfg, "biome_smoothing_passes", 1))
+    # A desert is a region, not a county. Patches below the map's scale of
+    # coherence fold into the steppe of their zone.
+    steppe_for = np.where(
+        tropical, BIOME_INDEX["semi_arid"],
+        np.where(temperate, BIOME_INDEX["temperate_grass"],
+                 np.where(boreal, BIOME_INDEX["cold_steppe"], BIOME_INDEX["tundra"]))
+    ).astype(np.int16)
+    out = fold_small_deserts(grid, out, mutable_land, steppe_for,
+                             float(cfg.desert_min_area_km2))
 
     # Standing water last, so it wins over whatever it sits in.
     out = np.where(hydro.lake, BIOME_INDEX["lake"], out)

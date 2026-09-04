@@ -311,6 +311,15 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     # ---- 4. biomes ----------------------------------------------------
     step("biomes: Koeppen classification and canopy", phase="biomes")
     biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd)
+    _land_area = grid.cell_area_km2[land].sum()
+    _desert_area = grid.cell_area_km2[land & np.isin(
+        biome_id, [BIOME_INDEX[n] for n in ("hot_desert", "cold_desert")])].sum()
+    _dry_area = grid.cell_area_km2[land & np.isin(
+        biome_id, [BIOME_INDEX[n] for n in ("hot_desert", "cold_desert", "semi_arid",
+                                             "cold_steppe", "temperate_grass")])].sum()
+    step(f"  deserts {_desert_area / max(_land_area, 1.0):.0%} of land, "
+         f"drylands {_dry_area / max(_land_area, 1.0):.0%} "
+         f"(planetary rainfall {cfg.global_mean_precip_mm:.0f} mm)")
 
     step("surface geology: bedrock, soil depth, fertility and rockiness")
     surface = SurfaceGeology(

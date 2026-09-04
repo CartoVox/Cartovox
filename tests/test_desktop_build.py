@@ -22,6 +22,8 @@ from desktop.build.build import (
     write_windows_version_info,
 )
 from desktop.build.verify_linux_compat import parse_glibc_versions, version_tuple
+from PIL import Image
+
 from desktop.build.make_icons import generate_icons, render_icon
 from desktop.build.smoke_frozen_app import RUNTIME_ASSETS, verify_runtime_assets
 from desktop.build.release_checksums import (
@@ -41,6 +43,21 @@ def test_icon_renderer_produces_scalable_rgba_artwork():
     assert icon.mode == "RGBA"
     assert icon.size == (128, 128)
     assert icon.getbbox() is not None
+    # The mark is a disc: the corners stay clear, the centre is painted.
+    assert icon.getpixel((2, 2))[3] == 0
+    assert icon.getpixel((64, 64))[3] == 255
+
+
+def test_desktop_icons_come_from_the_same_artwork_as_the_web_shell():
+    root = Path(__file__).resolve().parents[1]
+    master = Image.open(root / "assets" / "app-icon" / "AtlasStudio-1024.png").convert("RGBA")
+    assert master.size == (1024, 1024)
+    assert render_icon(1024).tobytes() == master.tobytes()
+    for size in (180, 192, 512):
+        shipped = Image.open(root / "web" / f"app-icon-{size}.png").convert("RGBA")
+        assert shipped.size == (size, size)
+        assert shipped.tobytes() == Image.open(
+            root / "assets" / "app-icon" / f"AtlasStudio-{size}.png").convert("RGBA").tobytes()
 
 
 def test_platform_icon_files_are_generated_without_sdk_tools(tmp_path):
@@ -56,12 +73,11 @@ def test_web_shell_uses_the_shared_app_icon_assets():
     root = Path(__file__).resolve().parents[1]
     index = (root / "web" / "index.html").read_text(encoding="utf-8")
     manifest = (root / "web" / "app.webmanifest").read_text(encoding="utf-8")
-    assert 'rel="icon" href="app-icon.svg"' in index
+    assert 'rel="icon" href="app-icon-192.png"' in index
     assert 'rel="apple-touch-icon" href="app-icon-180.png"' in index
     assert 'rel="manifest" href="app.webmanifest"' in index
-    assert '<img src="app-icon.svg" alt="">' in index
+    assert '<img src="app-icon-192.png" alt="">' in index
     for asset in (
-        "app-icon.svg",
         "app-icon-180.png",
         "app-icon-192.png",
         "app-icon-512.png",

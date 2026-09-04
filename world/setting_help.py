@@ -497,6 +497,9 @@ SURPRISES: Dict[str, str] = {
     "biome_smoothing_passes": "Despeckling the biome map rewrites the saved "
                               "classification, not just the picture of it. "
                               "Settlement, travel and resources all read it.",
+    "desert_min_area_km2": "Folding small deserts rewrites the saved biome "
+                           "map, not the rainfall or aridity behind it. The "
+                           "aridity sheet still shows every dry patch.",
     "seasons": "The season names are written into the saved seasonal frames, "
                "so renaming them after a build leaves the old names in place.",
 }
@@ -944,6 +947,11 @@ DEFINITIONS: Dict[str, str] = {
                               "removed. 0 leaves the raw classification. This "
                               "rewrites the saved biome map, so settlement, "
                               "travel and resources see the smoothed version.",
+    "desert_min_area_km2": "The smallest patch of desert the biome map "
+                           "shows as desert. Anything smaller becomes the "
+                           "steppe or grassland around it, so dry interiors "
+                           "read as a few real deserts rather than a mosaic "
+                           "of county-sized ones. 0 keeps every patch.",
 
     # --- the impossible layer ---
     "fantasy_enabled": "Whether the world has an impossible layer at all. Off "

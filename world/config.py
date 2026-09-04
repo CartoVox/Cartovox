@@ -427,6 +427,7 @@ class PlanetConfig:
     # the fix can be rebuilt from its own saved config and compared.
     biome_model_version: int = 2
     biome_smoothing_passes: int = 1            # 0 raw; 1-3 remove isolated map-cell speckle
+    desert_min_area_km2: float = 40000.0       # smaller deserts fold into the steppe around them
     treeline_base_m: float = 4300.0            # tree line at the equator
     treeline_fall_m_per_deg: float = 55.0      # how fast it falls with latitude
     tropical_wet_floor_mm: float = 720.0       # driest season above this = rainforest
@@ -777,6 +778,7 @@ LIMITS = {
     "hillslope_diffusion_scale": (0.0, 4.0),
     "biome_model_version": (1, 2),
     "biome_smoothing_passes": (0, 3),
+    "desert_min_area_km2": (0.0, 2.0e6),
     "hydrology_model_version": (1, 3),
     "river_convergence_min": (0.0, 50.0),
     "hydro_depression_epsilon_m": (0.0, 10.0),
