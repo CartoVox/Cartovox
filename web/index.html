@@ -468,7 +468,42 @@
                 <p class="settings-hint">Editing a draft. The dashboard keeps
                   the theme you already had until you apply this one.</p>
               </div>
+              <p class="settings-hint custom-theme-how">Click a swatch to choose
+                its colour, or type a hex value beside it. The dashboard
+                previews every change at once.</p>
               <div id="custom-theme-fields" class="custom-theme-fields"></div>
+              <div id="custom-theme-picker" class="custom-theme-picker" role="dialog"
+                   aria-label="Choose a colour" hidden>
+                <div class="custom-theme-picker-head">
+                  <span id="custom-theme-picker-preview" class="custom-theme-picker-preview" aria-hidden="true"></span>
+                  <span class="custom-theme-picker-title">Colour for <b id="custom-theme-picker-token"></b></span>
+                  <button type="button" class="close-modal custom-theme-picker-close"
+                          data-theme-picker-close aria-label="Close the colour picker">&times;</button>
+                </div>
+                <label class="custom-theme-picker-row">
+                  <span>Hue</span>
+                  <input type="range" id="custom-theme-picker-hue" class="custom-theme-picker-hue"
+                         data-theme-picker-slider min="0" max="360" step="1" value="0">
+                </label>
+                <label class="custom-theme-picker-row">
+                  <span>Saturation</span>
+                  <input type="range" id="custom-theme-picker-saturation"
+                         data-theme-picker-slider min="0" max="100" step="1" value="0">
+                </label>
+                <label class="custom-theme-picker-row">
+                  <span>Lightness</span>
+                  <input type="range" id="custom-theme-picker-lightness"
+                         data-theme-picker-slider min="0" max="100" step="1" value="0">
+                </label>
+                <div id="custom-theme-picker-presets" class="custom-theme-picker-presets"
+                     role="group" aria-label="Preset colours"></div>
+                <div class="custom-theme-picker-foot">
+                  <input type="text" id="custom-theme-picker-hex" class="custom-theme-hex"
+                         maxlength="7" spellcheck="false" placeholder="#rrggbb" aria-label="Hex value">
+                  <button type="button" class="btn btn-ghost btn-sm" data-theme-picker-system
+                          title="Open your operating system's colour dialog instead">System picker…</button>
+                </div>
+              </div>
               <div class="settings-options">
                 <button type="button" class="btn btn-primary btn-sm"
                         data-theme-action="apply">Apply theme</button>

@@ -213,6 +213,49 @@
   const MAX_THEME_BYTES = 64 * 1024;
   const MAX_NAME_LENGTH = 48;
 
+  /* Colour maths for the in-app picker: hex <-> HSL, so a slider can
+     turn without the native colour dialog, which the desktop shell does
+     not always open. */
+  function hexToHsl(hex) {
+    const match = /^#([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    if (!match) return null;
+    const value = parseInt(match[1], 16);
+    const r = ((value >> 16) & 255) / 255;
+    const g = ((value >> 8) & 255) / 255;
+    const b = (value & 255) / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    if (max === min) return { h: 0, s: 0, l: Math.round(l * 100) };
+    const d = max - min;
+    const sat = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let h;
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    return { h: Math.round(h * 60) % 360, s: Math.round(sat * 100), l: Math.round(l * 100) };
+  }
+
+  function hslToHex(h, s, l) {
+    const hue = ((Number(h) % 360) + 360) % 360;
+    const sat = Math.max(0, Math.min(100, Number(s))) / 100;
+    const light = Math.max(0, Math.min(100, Number(l))) / 100;
+    const c = (1 - Math.abs(2 * light - 1)) * sat;
+    const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+    const m = light - c / 2;
+    const sector = Math.floor(hue / 60);
+    const [r, g, b] = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][sector] || [0, 0, 0];
+    const channel = v => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+    return `#${channel(r)}${channel(g)}${channel(b)}`;
+  }
+
+  //: The picker's preset chips: a neutral ramp and a hue wheel, enough to
+  //: start from before the sliders refine one.
+  const PICKER_PRESETS = Object.freeze([
+    '#0b0d10', '#16181c', '#24272d', '#3a3f48', '#6b7280', '#9299a6', '#c4c9d2', '#eceef2', '#ffffff',
+    ...Array.from({ length: 12 }, (_, i) => hslToHex(i * 30, 62, 58)),
+  ]);
+
   const CUSTOM_THEME_TOKENS = Object.freeze([
     '--bg', '--bg-sunken', '--bg-raised', '--bg-panel', '--bg-hover',
     '--bg-active', '--ink', '--ink-2', '--ink-3', '--ink-inverse',
@@ -861,15 +904,23 @@
         const label = doc.createElement('label');
         label.className = 'custom-theme-field';
         const colour = (draft.tokens[key] || '#000000').slice(0, 7);
-        const swatch = doc.createElement('span');
+        /* The swatch is a button: it opens the in-app picker, which works
+           in every shell. The native colour input stays behind it as the
+           "System picker" option for people who prefer theirs. */
+        const swatch = doc.createElement('button');
+        swatch.type = 'button';
         swatch.className = 'custom-theme-swatch';
+        swatch.dataset.themePick = key;
         swatch.style.background = colour;
+        swatch.setAttribute('aria-label', `Choose the ${key.replace(/^--/, '')} colour`);
+        swatch.setAttribute('data-tip', `Click to choose the ${key.replace(/^--/, '')} colour`);
         const input = doc.createElement('input');
         input.type = 'color';
         input.dataset.themeToken = key;
         input.value = colour;
-        input.setAttribute('aria-label', `${key.replace(/^--/, '')} colour`);
-        swatch.appendChild(input);
+        input.tabIndex = -1;
+        input.setAttribute('aria-hidden', 'true');
+        input.className = 'custom-theme-native';
         const caption = doc.createElement('span');
         caption.className = 'custom-theme-token';
         caption.textContent = key.replace(/^--/, '');
@@ -880,10 +931,88 @@
         hex.value = colour;
         hex.maxLength = 7;
         hex.spellcheck = false;
+        hex.placeholder = '#rrggbb';
         hex.setAttribute('aria-label', `${key.replace(/^--/, '')} hex value`);
-        label.append(swatch, caption, hex);
+        label.append(swatch, input, caption, hex);
         fields.appendChild(label);
       });
+      closePicker();
+    }
+
+    /* The in-app picker: one popover for whichever token's swatch was
+       pressed. Sliders, presets and its hex field all write through
+       applyDraftColour, so the preview and the row stay in step. */
+    let pickerKey = null;
+    function pickerNode() { return doc.getElementById('custom-theme-picker'); }
+
+    function openPicker(key, anchor) {
+      const picker = pickerNode();
+      const editor = doc.getElementById('custom-theme-editor');
+      if (!picker || !editor || !draft || !CUSTOM_THEME_TOKENS.includes(key)) return false;
+      pickerKey = key;
+      const title = doc.getElementById('custom-theme-picker-token');
+      if (title) title.textContent = key.replace(/^--/, '');
+      const presets = doc.getElementById('custom-theme-picker-presets');
+      if (presets && !presets.childElementCount) {
+        PICKER_PRESETS.forEach(colour => {
+          const chip = doc.createElement('button');
+          chip.type = 'button';
+          chip.className = 'custom-theme-picker-chip';
+          chip.dataset.themePreset = colour;
+          chip.style.background = colour;
+          chip.setAttribute('aria-label', `Use ${colour}`);
+          presets.appendChild(chip);
+        });
+      }
+      picker.hidden = false;
+      if (anchor && typeof anchor.getBoundingClientRect === 'function'
+          && typeof editor.getBoundingClientRect === 'function' && picker.style) {
+        const box = anchor.getBoundingClientRect();
+        const host = editor.getBoundingClientRect();
+        const width = picker.offsetWidth || 260;
+        const left = Math.max(8, Math.min(box.left - host.left, host.width - width - 8));
+        picker.style.left = `${Math.round(left)}px`;
+        picker.style.top = `${Math.round(box.bottom - host.top + 6)}px`;
+      }
+      syncPicker(draft.tokens[key]);
+      // The settings body scrolls; a picker opened near its foot is brought into view.
+      picker.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      doc.getElementById('custom-theme-picker-hue')?.focus?.();
+      return true;
+    }
+
+    function closePicker() {
+      const picker = pickerNode();
+      if (picker) picker.hidden = true;
+      pickerKey = null;
+    }
+
+    function syncPicker(colour) {
+      const picker = pickerNode();
+      if (!picker || picker.hidden) return;
+      const hsl = hexToHsl(colour) || { h: 0, s: 0, l: 0 };
+      const set = (id, value) => {
+        const input = doc.getElementById(id);
+        if (input && doc.activeElement !== input && String(input.value) !== String(value)) input.value = String(value);
+      };
+      set('custom-theme-picker-hue', hsl.h);
+      set('custom-theme-picker-saturation', hsl.s);
+      set('custom-theme-picker-lightness', hsl.l);
+      const hex = doc.getElementById('custom-theme-picker-hex');
+      if (hex && doc.activeElement !== hex && hex.value.toLowerCase() !== String(colour).toLowerCase()) hex.value = colour;
+      const preview = doc.getElementById('custom-theme-picker-preview');
+      if (preview?.style) preview.style.background = colour;
+      const hue = doc.getElementById('custom-theme-picker-hue');
+      if (hue?.style) hue.style.setProperty('--picker-hue', String(hsl.h));
+      picker.querySelectorAll?.('[data-theme-preset]').forEach(chip => {
+        chip.classList?.toggle('is-current', chip.dataset.themePreset === String(colour).toLowerCase());
+      });
+    }
+
+    function pickerSliderColour() {
+      const read = id => Number(doc.getElementById(id)?.value);
+      return hslToHex(read('custom-theme-picker-hue'), read('custom-theme-picker-saturation'),
+        read('custom-theme-picker-lightness'));
     }
 
     function syncDraftField(key, colour) {
@@ -891,12 +1020,12 @@
       if (!fields) return;
       const swatch = fields.querySelector(`[data-theme-token="${key}"]`);
       const hex = fields.querySelector(`[data-theme-hex="${key}"]`);
-      if (swatch) {
-        if (swatch.value !== colour) swatch.value = colour;
-        if (swatch.parentElement) swatch.parentElement.style.background = colour;
-      }
+      if (swatch && swatch.value !== colour) swatch.value = colour;
+      const pick = fields.querySelector(`[data-theme-pick="${key}"]`);
+      if (pick?.style) pick.style.background = colour;
       if (hex && hex.value.toLowerCase() !== colour.toLowerCase()
           && doc.activeElement !== hex) hex.value = colour;
+      if (pickerKey === key) syncPicker(colour);
     }
 
     function openDraft(theme) {
@@ -1045,6 +1174,26 @@
           themeAction.dataset.themeId);
         return;
       }
+      const pick = event.target.closest('[data-theme-pick]');
+      if (pick) {
+        if (pickerKey === pick.dataset.themePick) closePicker();
+        else openPicker(pick.dataset.themePick, pick);
+        return;
+      }
+      const preset = event.target.closest('[data-theme-preset]');
+      if (preset && draft && pickerKey) {
+        applyDraftColour(pickerKey, preset.dataset.themePreset);
+        return;
+      }
+      if (event.target.closest('[data-theme-picker-system]') && pickerKey) {
+        doc.querySelector(`[data-theme-token="${pickerKey}"]`)?.click?.();
+        return;
+      }
+      if (event.target.closest('[data-theme-picker-close]')) {
+        closePicker();
+        return;
+      }
+      if (pickerKey && !event.target.closest('#custom-theme-picker')) closePicker();
       if (event.target.closest('[data-settings-copy-app-info]')) {
         copyAppInfo();
         return;
@@ -1202,10 +1351,22 @@
       previewDraft();
       return true;
     };
+    dialog.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && pickerKey) { closePicker(); event.stopPropagation?.(); }
+    });
+
     dialog.addEventListener('input', event => {
       const swatch = event.target.closest('[data-theme-token]');
       if (swatch && draft) {
         applyDraftColour(swatch.dataset.themeToken, swatch.value);
+        return;
+      }
+      if (event.target.closest?.('[data-theme-picker-slider]') && draft && pickerKey) {
+        applyDraftColour(pickerKey, pickerSliderColour());
+        return;
+      }
+      if (event.target.id === 'custom-theme-picker-hex' && draft && pickerKey) {
+        applyDraftColour(pickerKey, event.target.value.trim());
         return;
       }
       const hex = event.target.closest('[data-theme-hex]');
@@ -1358,6 +1519,9 @@
     cleanThemeName,
     validateTheme,
     themeProperties,
+    hexToHsl,
+    hslToHex,
+    PICKER_PRESETS,
     readCustomThemes,
     writeCustomThemes,
   };

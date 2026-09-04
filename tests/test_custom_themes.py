@@ -213,6 +213,70 @@ class ThemeImportSecurityTests(unittest.TestCase):
         self.assertNotIn("innerHTML", report)
 
 
+class ColourPickerTests(unittest.TestCase):
+    """The swatch is a control, and choosing a colour never needs the native
+    dialog, which the desktop shell does not always open."""
+
+    @unittest.skipUnless(NODE, "node is required to exercise the browser module")
+    def test_hex_and_hsl_round_trip_and_every_preset_is_a_colour(self):
+        result = _run("""
+            const samples = ['#d8b163', '#000000', '#ffffff', '#12ab56', '#808080', '#0000ff'];
+            process.stdout.write(JSON.stringify({
+                back: samples.map(hex => { const c = settings.hexToHsl(hex); return settings.hslToHex(c.h, c.s, c.l); }),
+                bad: settings.hexToHsl('red'),
+                pure: settings.hslToHex(120, 100, 50),
+                wrapped: settings.hslToHex(480, 100, 50),
+                presets: settings.PICKER_PRESETS,
+            }));
+        """)
+        for before, after in zip(['#d8b163', '#000000', '#ffffff', '#12ab56', '#808080', '#0000ff'],
+                                 result["back"]):
+            # HSL rounds to whole degrees and percents; a channel may drift by one step.
+            for i in (1, 3, 5):
+                self.assertLessEqual(abs(int(before[i:i + 2], 16) - int(after[i:i + 2], 16)), 3, (before, after))
+        self.assertIsNone(result["bad"])
+        self.assertEqual(result["pure"], "#00ff00")
+        self.assertEqual(result["wrapped"], "#00ff00")
+        self.assertEqual(len(result["presets"]), len(set(result["presets"])))
+        for colour in result["presets"]:
+            self.assertRegex(colour, r"^#[0-9a-f]{6}$")
+
+    def test_the_swatch_is_a_button_that_opens_the_in_app_picker(self):
+        module = (WEB / "app-settings.js").read_text(encoding="utf-8")
+        block = code_between(module, "function renderDraftFields", "function openPicker")
+        self.assertIn("doc.createElement('button')", block)
+        self.assertIn("swatch.dataset.themePick = key", block)
+        self.assertIn("data-tip", block, "the swatch says on hover what it does")
+        self.assertIn("input.type = 'color'", block, "the native dialog stays as the system option")
+        self.assertNotIn("innerHTML", block)
+        picker = code_between(module, "function openPicker", "function pickerSliderColour")
+        self.assertIn("PICKER_PRESETS.forEach", picker)
+        self.assertNotIn("innerHTML", picker)
+        # Every path into the draft goes through the one validated setter.
+        inputs = code_between(module, "const applyDraftColour = ", "if (!input.name) return;")
+        clicks = code_between(module, "const pick = event.target.closest('[data-theme-pick]')",
+                              "[data-settings-copy-app-info]")
+        for path in ("[data-theme-picker-slider]", "custom-theme-picker-hex"):
+            self.assertIn(path, inputs, path)
+        self.assertIn("[data-theme-preset]", clicks)
+        self.assertEqual(inputs.count("applyDraftColour(pickerKey") + clicks.count("applyDraftColour(pickerKey"), 3)
+        self.assertIn("[data-theme-picker-system]", clicks)
+
+    def test_the_picker_markup_names_every_control_the_module_reaches_for(self):
+        index = (WEB / "index.html").read_text(encoding="utf-8")
+        for node_id in ("custom-theme-picker", "custom-theme-picker-token", "custom-theme-picker-preview",
+                        "custom-theme-picker-hue", "custom-theme-picker-saturation",
+                        "custom-theme-picker-lightness", "custom-theme-picker-presets",
+                        "custom-theme-picker-hex"):
+            self.assertEqual(index.count(f'id="{node_id}"'), 1, node_id)
+        self.assertIn("data-theme-picker-system", index)
+        self.assertIn("data-theme-picker-close", index)
+        self.assertIn("Click a swatch to choose", index, "the editor says how colours are chosen")
+        styles = (WEB / "redesign.css").read_text(encoding="utf-8")
+        self.assertIn("#app .custom-theme-swatch:hover", styles)
+        self.assertIn("#app .custom-theme-picker[hidden] { display: none; }", styles)
+
+
 @unittest.skipUnless(NODE, "node is required to exercise the browser module")
 class ThemeLegibilityTests(unittest.TestCase):
     def test_an_unreadable_theme_cannot_be_saved(self):
